@@ -196,6 +196,8 @@ const WAREHOUSE_WRITE_SEGMENTS = [
   'privacy-requests',
   // RX-05: central purchasing enters the supplier's bills where it receives.
   'purchase-bills',
+  // RX-07: central purchasing pays its suppliers and sends them statements.
+  'payables',
   'purchase-orders',
   // RX-06: central purchasing sends back to the supplier what it received.
   'purchase-returns',
@@ -206,6 +208,8 @@ const WAREHOUSE_WRITE_SEGMENTS = [
   'suppliers',
   'tax',
   'team',
+  // RX-07: central purchasing pays its suppliers (and applies advances).
+  'vendor-payments',
 ];
 
 describe('warehouse write surface (RX-08)', () => {

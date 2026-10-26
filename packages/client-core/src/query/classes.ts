@@ -191,6 +191,10 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   // RX-06: purchase returns carry costs, tax and debit notes.
   [['biz', '*', 'inventory', 'purchase-returns', '**'], { class: 'C' }],
   [['biz', '*', 'inventory', 'purchase-return', '**'], { class: 'C' }],
+  // RX-07: payables and vendor payments carry money owed and paid.
+  [['biz', '*', 'inventory', 'payables', '**'], { class: 'C' }],
+  [['biz', '*', 'inventory', 'vendor-payments', '**'], { class: 'C' }],
+  [['biz', '*', 'inventory', 'vendor-payment', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],
   [['biz', '*', 'finance', '**'], { class: 'C' }],
   [['biz', '*', 'expenses', '**'], { class: 'C' }],
@@ -266,9 +270,7 @@ export function assertPersistable(queryKey: readonly unknown[]): ReadPolicy {
 /** MANAGER and above (owners, franchise owners); never STAFF or ACCOUNTANT. */
 export function isManagerRole(role: string | null | undefined): boolean {
   return (
-    !!role &&
-    role !== USER_ROLES.ACCOUNTANT &&
-    getRoleRank(role) >= getRoleRank(USER_ROLES.MANAGER)
+    !!role && role !== USER_ROLES.ACCOUNTANT && getRoleRank(role) >= getRoleRank(USER_ROLES.MANAGER)
   );
 }
 

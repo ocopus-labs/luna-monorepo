@@ -5460,6 +5460,10 @@ model Supplier {
   openingBalanceOn       DateTime? @map("opening_balance_on") @db.Date
   /// The business currency when the opening balance was written.
   openingBalanceCurrency String?   @map("opening_balance_currency")
+  /// RX-07: of a positive opening balance, what payments have paid (≤ it,
+  /// CHECK). The opening balance and its date lock once a bill, a debit note
+  /// or a payment exists for the supplier.
+  openingPaid            Decimal   @default(0) @map("opening_paid") @db.Decimal(14, 2)
 
   business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
   purchaseOrders   PurchaseOrder[]
@@ -5467,6 +5471,8 @@ model Supplier {
   autoReorderRules AutoReorderRule[]
   bills            PurchaseBill[]
   purchaseReturns  PurchaseReturn[]
+  vendorPayments   VendorPayment[]
+  payAllocations   VendorPaymentAllocation[]
 
   @@unique([businessId, id])
   @@unique([businessId, nameKey])
@@ -5549,12 +5555,16 @@ model PurchaseBill {
   cancelledAt           DateTime? @map("cancelled_at") @db.Timestamptz(3)
   cancelledBy           String?   @map("cancelled_by")
   cancelReason          String?   @map("cancel_reason")
+  /// RX-07: Σ vendor payment allocations to this bill (a counter kept under
+  /// the bill's row lock). Outstanding = total − Σ its debit notes − paid.
+  paidAmount            Decimal   @default(0) @map("paid_amount") @db.Decimal(14, 2)
 
   supplier        Supplier           @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
   lines           PurchaseBillLine[]
   /// Receipts whose freight and other charges this bill billed.
   chargedReceipts PurchaseReceipt[]  @relation("ReceiptChargesBill")
   returns         PurchaseReturn[]
+  payAllocations  VendorPaymentAllocation[]
 
   @@unique([businessId, id])
   @@unique([businessId, number])
@@ -5756,6 +5766,91 @@ model PurchaseReturnLine {
   @@index([businessId, receiptLineId])
   @@index([businessId, inventoryItemId])
   @@map("purchase_return_lines")
+}
+
+/// A payment to a supplier (RX-07, retail-erp-plan §6 lane A): cash, bank
+/// transfer, UPI or cheque (with its number), from a money account
+/// (`paid_from`: the till's open drawer, cash in hand, or the bank; the books'
+/// credit side when RX-29 projects it). Allocated to posted bills and/or the
+/// supplier's opening payable at entry (oldest due first unless named); what
+/// is left is an advance (`amount − allocated_amount`) applied to bills later.
+/// A drawer payment is a `payout` in the open session, in the same
+/// transaction. Accounting outbox row `vendor_payment` in the same
+/// transaction. A payment stands once recorded (no edit or void yet).
+/// Amounts are the server's; SQL CHECKs hold them. No personal data beyond
+/// the entering staff member's name (scrubbed on erasure and offboarding);
+/// never the supplier's bank details.
+model VendorPayment {
+  id              String   @id @default(uuid())
+  businessId      String   @map("business_id")
+  /// Per-business counter: `VP-0001` (formatVendorPaymentNumber).
+  number          Int
+  supplierId      String   @map("supplier_id")
+  /// The business date the money went (never in the future).
+  paidOn          DateTime @map("paid_on") @db.Date
+  /// VENDOR_PAYMENT_METHODS (CHECK).
+  method          String
+  /// VENDOR_PAYMENT_SOURCES (CHECK; cash ↔ drawer or cash in hand).
+  paidFrom        String   @map("paid_from")
+  /// UTR, UPI ref or cheque number (required for a cheque, CHECK).
+  reference       String?
+  amount          Decimal  @db.Decimal(14, 2)
+  /// Σ allocations (≤ amount, CHECK); the rest is an advance.
+  allocatedAmount Decimal  @default(0) @map("allocated_amount") @db.Decimal(14, 2)
+  /// The business currency when it was recorded.
+  currency        String
+  /// The drawer session the payout went into (`cash_drawer`).
+  drawerSessionId String?  @map("drawer_session_id")
+  note            String?
+  idempotencyKey  String?  @map("idempotency_key")
+  requestHash     String?  @map("request_hash")
+  createdBy       String   @map("created_by")
+  createdByName   String?  @map("created_by_name")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier    Supplier                  @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
+  allocations VendorPaymentAllocation[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, number])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, paidOn(sort: Desc)])
+  @@index([businessId, supplierId])
+  @@map("vendor_payments")
+}
+
+/// One part of a vendor payment applied to a posted bill or to the
+/// supplier's opening payable (RX-07). Written with the payment, or later
+/// when an advance is applied (`idempotency_key` = that call's key). Never
+/// more than the target still owes, decided under the bill's (or the
+/// supplier's) row lock; the bill's `paid_amount` and the supplier's
+/// `opening_paid` are the counters.
+model VendorPaymentAllocation {
+  id             String   @id @default(uuid())
+  businessId     String   @map("business_id")
+  paymentId      String   @map("payment_id")
+  supplierId     String   @map("supplier_id")
+  /// bill | opening (CHECK; a bill id exactly when `bill`).
+  target         String
+  billId         String?  @map("bill_id")
+  amount         Decimal  @db.Decimal(14, 2)
+  /// Order within one allocation call (oldest due first, or as named).
+  sortOrder      Int      @default(0) @map("sort_order")
+  /// The apply call's key (null when allocated with the payment).
+  idempotencyKey String?  @map("idempotency_key")
+  requestHash    String?  @map("request_hash")
+  createdBy      String   @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payment  VendorPayment @relation(fields: [businessId, paymentId], references: [businessId, id], onDelete: Restrict)
+  supplier Supplier      @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
+  bill     PurchaseBill? @relation(fields: [businessId, billId], references: [businessId, id], onDelete: Restrict)
+
+  @@index([businessId, paymentId])
+  @@index([businessId, billId])
+  @@index([businessId, supplierId])
+  @@map("vendor_payment_allocations")
 }
 
 /// One prep batch (inventory-brief 5.8, 6.8): ingredients out, prep item in.

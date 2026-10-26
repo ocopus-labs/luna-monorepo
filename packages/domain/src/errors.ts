@@ -2841,6 +2841,48 @@ export const ERROR_CODES = {
     description:
       "RX-06: a purchase return needs a reason; `other` and a return without a bill also need a note (details: field).",
   },
+  // ── Lane A: vendor payments and payables (RX-07) ──
+  VENDOR_PAYMENT_NOT_FOUND: {
+    httpStatus: 404,
+    area: "inventory",
+    description: "RX-07: no vendor payment with that id in this business.",
+  },
+  VENDOR_PAYMENT_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-07: the payment can't be recorded as sent: the money account doesn't suit the method (cash from the drawer or cash in hand, the rest from the bank), a cheque has no number, the date is in the future, or a drawer payment isn't dated today (details: field).",
+  },
+  VENDOR_PAYMENT_ALLOCATION_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-07: an allocation names a bill that isn't this supplier's posted bill, the opening payable when there is none to pay, the same bill twice, or the allocations add up to more than the payment (or what is left of it) (details: index?, reason).",
+  },
+  VENDOR_PAYMENT_OVER_ALLOCATED: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-07: an allocation is more than the bill (or the opening payable) still owes: total less debit notes less earlier payments, checked under the bill's row lock (details: index, outstanding).",
+  },
+  VENDOR_PAYMENT_DRAWER_CLOSED: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-07: a payment from the cash drawer needs an open drawer session; open the drawer or pay from cash in hand.",
+  },
+  PAYABLE_OPENING_LOCKED: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-07: the supplier's opening payable (and its date) can't change once a bill, a debit note or a payment exists for them.",
+  },
+  PAYABLE_RANGE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-07: the statement range is not `from` ≤ `to` as `YYYY-MM-DD`, or spans more than `SUPPLIER_STATEMENT_MAX_DAYS` (details: maxDays).",
+  },
   RECEIVE_LINE_CLOSED: {
     httpStatus: 409,
     area: "inventory",

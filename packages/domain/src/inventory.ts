@@ -1048,6 +1048,72 @@ export function canEnterPurchaseReturn(role: string | null | undefined): boolean
   return canManageInventory(role);
 }
 
+// ── Vendor payments and payables (RX-07) ───────────────────────────────
+
+/**
+ * How a supplier was paid. `cheque` needs its number as the reference; the
+ * others take a UTR or a note optionally.
+ */
+export const VENDOR_PAYMENT_METHODS = ['cash', 'bank_transfer', 'upi', 'cheque'] as const;
+export type VendorPaymentMethod = (typeof VENDOR_PAYMENT_METHODS)[number];
+
+/**
+ * Which money account paid (the books' credit side, RX-29). `cash_drawer`:
+ * the till's open drawer session (a `payout` that lowers its expected cash,
+ * so it must be open and the payment dated today). `cash_in_hand`: office
+ * cash or a safe, not the till; no drawer moves. `bank`: the business's bank
+ * account (bank transfer, UPI, cheque).
+ */
+export const VENDOR_PAYMENT_SOURCES = ['cash_drawer', 'cash_in_hand', 'bank'] as const;
+export type VendorPaymentSource = (typeof VENDOR_PAYMENT_SOURCES)[number];
+
+/** Cash comes from the drawer or cash in hand; the rest from the bank. */
+export function vendorPaymentSourceAllowed(method: VendorPaymentMethod, source: VendorPaymentSource): boolean {
+  return method === 'cash' ? source !== 'bank' : source === 'bank';
+}
+
+/** The money account a method uses when none is named. */
+export function defaultVendorPaymentSource(method: VendorPaymentMethod): VendorPaymentSource {
+  return method === 'cash' ? 'cash_in_hand' : 'bank';
+}
+
+/** What a payment pays: a posted bill or the supplier's opening payable. */
+export const VENDOR_PAYMENT_TARGETS = ['bill', 'opening'] as const;
+export type VendorPaymentTarget = (typeof VENDOR_PAYMENT_TARGETS)[number];
+
+/** The largest single payment (fits `Decimal(14,2)` with room for sums). */
+export const VENDOR_PAYMENT_MAX_AMOUNT = 9_999_999_999.99;
+
+/** A supplier statement covers at most this many days (about three years). */
+export const SUPPLIER_STATEMENT_MAX_DAYS = 1100;
+
+/** `VP-0001`: the business's payment number. */
+export function formatVendorPaymentNumber(n: number): string {
+  return `VP-${String(n).padStart(4, '0')}`;
+}
+
+/**
+ * Ageing buckets of what is still owed, by days past the due date in the
+ * business's calendar: `not_due` (due later), then 0–30 (due today up to 30
+ * days late), 31–60, 61–90 and over 90.
+ */
+export const PAYABLE_AGEING_BUCKETS = ['not_due', 'd0_30', 'd31_60', 'd61_90', 'd90_plus'] as const;
+export type PayableAgeingBucket = (typeof PAYABLE_AGEING_BUCKETS)[number];
+
+/** The bucket for a whole number of days past due (negative = not due yet). */
+export function payableAgeingBucket(daysPastDue: number): PayableAgeingBucket {
+  if (daysPastDue < 0) return 'not_due';
+  if (daysPastDue <= 30) return 'd0_30';
+  if (daysPastDue <= 60) return 'd31_60';
+  if (daysPastDue <= 90) return 'd61_90';
+  return 'd90_plus';
+}
+
+/** Record a vendor payment or apply an advance: MANAGER and above (ACCOUNTANT reads). */
+export function canRecordVendorPayment(role: string | null | undefined): boolean {
+  return canManageInventory(role);
+}
+
 /**
  * A receive line's verdict (D14, §9.3 C): `within` closes the line, `short_open`
  * leaves it open for the rest, `short_closed` closes it short with a reason,

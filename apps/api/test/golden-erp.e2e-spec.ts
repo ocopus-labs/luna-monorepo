@@ -44,6 +44,19 @@
 //     bill (an expense) project into the journal; every lane E outbox row is
 //     projected (lane A/S rows wait for RX-29); the trial balance balances
 //     and re-projection is a no-op.
+// 17. RX-07: the supplier's opening payable is locked now that bills exist.
+//     A part payment by bank transfer is named on PB-0001 (outstanding
+//     = total − D000001 − paid); more than it still owes is refused; a
+//     same-key retry records one payment; one `vendor_payment` outbox row.
+// 18. A UPI advance kept unallocated; ageing as of today (business time
+//     zone): PB-0001's rest in its bucket by due date, credits = the advance
+//     + D000003 (no bill), so buckets − credits = the payable exactly.
+// 19. The advance is applied oldest-first (PB-0001 paid in full, PB-0002 has
+//     nothing left after its full return); a retry applies once; the rest
+//     stays an advance; the CHECKs refuse paying past a total.
+// 20. The supplier statement runs bills, notes and payments to a closing
+//     balance equal to the payable (opening + bills − notes − payments);
+//     brought forward with a start date; the PDF renders.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -65,11 +78,15 @@ import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
 import { postMovements, StockAvailabilityService } from 'src/modules/inventory';
 import {
   GoodsReceiptService,
+  PayablesService,
   PurchaseBillService,
   PurchaseOrderService,
   PurchaseReturnService,
   SupplierService,
+  VendorPaymentService,
 } from 'src/modules/purchase-order';
+import { CashDrawerService } from 'src/modules/cash-drawer';
+import { payableAgeingBucket } from '@ocopus/domain';
 import { PdfService } from 'src/lib/common/services/pdf.service';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { purgeBusinesses } from './helpers/golden-cleanup';
@@ -117,13 +134,16 @@ const MENU = {
 };
 
 d(
-  'golden-erp on pos_test (RX-04/05/06: PO → approve → GRN by scan with landed cost → bill → debit note)',
+  'golden-erp on pos_test (RX-04..07: PO → approve → GRN by scan with landed cost → bill → debit note → payment → ageing → statement)',
   () => {
     let prisma: PrismaService;
     let pos: PurchaseOrderService;
     let grn: GoodsReceiptService;
     let bills: PurchaseBillService;
     let returns: PurchaseReturnService;
+    let payments: VendorPaymentService;
+    let payables: PayablesService;
+    const paymentIds: string[] = [];
     const billIds: string[] = [];
     const returnIds: string[] = [];
     let mBillLineId = '';
@@ -279,6 +299,13 @@ d(
         events,
         new PdfService(),
       );
+      payments = new VendorPaymentService(
+        prisma,
+        new CashDrawerService(prisma),
+      );
+      payables = new PayablesService(prisma, new PdfService(), {
+        send: async () => undefined,
+      } as never);
     });
 
     afterAll(async () => {
@@ -1122,6 +1149,233 @@ d(
         apply: true,
       });
       expect(again).toMatchObject({ posted: 0, reversed: 0 });
+    });
+
+    it('17. RX-07: opening locked; a part payment on PB-0001; over-allocation refused; a retry pays once', async () => {
+      const suppliers = new SupplierService(prisma);
+      await expect(
+        suppliers.update(businessId, supplierId, { openingBalance: 500 }, MGR),
+      ).rejects.toMatchObject({ response: { code: 'PAYABLE_OPENING_LOCKED' } });
+      // PB-0001: 29,379.00 − D000001 2,866.50 = 26,512.50 still owed.
+      await expect(
+        payments.create(
+          businessId,
+          {
+            supplierId,
+            amount: 30000,
+            method: 'bank_transfer',
+            allocations: [
+              { target: 'bill', billId: billIds[0], amount: 26512.51 },
+            ],
+          },
+          MGR,
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'VENDOR_PAYMENT_OVER_ALLOCATED',
+          details: { outstanding: '26512.50' },
+        },
+      });
+      const body = {
+        supplierId,
+        amount: 10000,
+        method: 'bank_transfer' as const,
+        reference: `UTR${run}`,
+        allocations: [
+          { target: 'bill' as const, billId: billIds[0], amount: 10000 },
+        ],
+        idempotencyKey: `golden-erp-${run}-vp-1`,
+      };
+      const { payment } = await payments.create(businessId, body, MGR);
+      paymentIds.push(payment.id);
+      expect(payment).toMatchObject({
+        paymentNumber: 'VP-0001',
+        method: 'bank_transfer',
+        paidFrom: 'bank',
+        amount: '10000.00',
+        allocatedAmount: '10000.00',
+        unallocatedAmount: '0.00',
+        currency: 'INR',
+        allocations: [
+          { target: 'bill', billNumber: 'PB-0001', amount: '10000.00' },
+        ],
+      });
+      const again = await payments.create(businessId, body, MGR);
+      expect(again).toMatchObject({
+        idempotentReplay: true,
+        payment: { id: payment.id },
+      });
+      expect(await prisma.vendorPayment.count({ where: { businessId } })).toBe(
+        1,
+      );
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, docType: 'vendor_payment', docId: payment.id },
+        }),
+      ).toBe(1);
+      const pb1 = await prisma.purchaseBill.findFirstOrThrow({
+        where: { id: billIds[0], businessId },
+        select: { paidAmount: true },
+      });
+      expect(pb1.paidAmount.toFixed(2)).toBe('10000.00');
+    });
+
+    it('18. an advance kept unallocated; ageing as of today: buckets − credits = the payable', async () => {
+      const { payment } = await payments.create(
+        businessId,
+        {
+          supplierId,
+          amount: 20000,
+          method: 'upi',
+          reference: `UPI${run}`,
+          allocations: [],
+          idempotencyKey: `golden-erp-${run}-vp-2`,
+        },
+        MGR,
+      );
+      paymentIds.push(payment.id);
+      expect(payment).toMatchObject({
+        paymentNumber: 'VP-0002',
+        allocatedAmount: '0.00',
+        unallocatedAmount: '20000.00',
+      });
+      const today = formatDateOnlyInTz(new Date(), 'Asia/Kolkata');
+      const list = await payables.list(businessId, { limit: 50, offset: 0 });
+      expect(list.asOf).toBe(today);
+      const row = list.suppliers.find((r) => r.supplier.id === supplierId)!;
+      // 26,452.50 owed − 30,000 paid.
+      expect(row).toMatchObject({
+        opening: '0.00',
+        billed: '34366.50',
+        returned: '7914.00',
+        paid: '30000.00',
+        balance: '-3547.50',
+        open: '16512.50',
+        // the advance 20,000 + D000003 60 (no bill)
+        credit: '20060.00',
+      });
+      const days = Math.round(
+        (Date.parse(`${today}T00:00:00Z`) -
+          Date.parse('2026-11-19T00:00:00Z')) /
+          86_400_000,
+      );
+      const bucket = payableAgeingBucket(days);
+      expect(row.ageing[bucket]).toBe('16512.50');
+      expect(row.oldestDue).toBe('2026-11-19');
+      expect(list.totals[0]).toMatchObject({
+        currency: 'INR',
+        suppliers: 1,
+        balance: '-3547.50',
+      });
+      const detail = await payables.supplierDetail(businessId, supplierId);
+      expect(
+        detail.openItems.map((i) => [i.billNumber, i.outstanding, i.bucket]),
+      ).toEqual([['PB-0001', '16512.50', bucket]]);
+      expect(detail.advances).toEqual([
+        expect.objectContaining({
+          paymentNumber: 'VP-0002',
+          unallocated: '20000.00',
+        }),
+      ]);
+      const credit = await payables.list(businessId, {
+        filter: 'credit',
+        limit: 50,
+        offset: 0,
+      });
+      expect(credit.total).toBe(1);
+      const owing = await payables.list(businessId, {
+        filter: 'owing',
+        limit: 50,
+        offset: 0,
+      });
+      expect(owing.total).toBe(0);
+    });
+
+    it('19. the advance applied oldest-first pays PB-0001 in full; a retry applies once; the CHECKs hold', async () => {
+      const apply = { idempotencyKey: `golden-erp-${run}-apply-1` };
+      const { payment } = await payments.apply(
+        businessId,
+        paymentIds[1],
+        apply,
+        MGR,
+      );
+      expect(payment).toMatchObject({
+        allocatedAmount: '16512.50',
+        unallocatedAmount: '3487.50',
+        allocations: [{ billNumber: 'PB-0001', amount: '16512.50' }],
+      });
+      const again = await payments.apply(businessId, paymentIds[1], apply, MGR);
+      expect(again.idempotentReplay).toBe(true);
+      expect(again.payment.allocatedAmount).toBe('16512.50');
+      // Nothing is left to apply it to (PB-0002 was returned in full).
+      await expect(
+        payments.apply(businessId, paymentIds[1], {}, MGR),
+      ).rejects.toMatchObject({
+        response: { details: { reason: 'nothing' } },
+      });
+      const pb1 = await prisma.purchaseBill.findFirstOrThrow({
+        where: { id: billIds[0], businessId },
+        select: { paidAmount: true },
+      });
+      expect(pb1.paidAmount.toFixed(2)).toBe('26512.50');
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_bills" SET "paid_amount" = "total_amount" + 1 WHERE "id" = ${billIds[0]}`,
+      ).rejects.toThrow(/purchase_bills_paid_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "vendor_payments" SET "allocated_amount" = "amount" + 1 WHERE "id" = ${paymentIds[1]}`,
+      ).rejects.toThrow(/vendor_payments_amount_check/);
+      const row = (await payables.list(businessId, { limit: 50, offset: 0 }))
+        .suppliers[0];
+      expect(row).toMatchObject({
+        balance: '-3547.50',
+        open: '0.00',
+        credit: '3547.50',
+        overdue: '0.00',
+      });
+    });
+
+    it('20. the statement closes at the payable; brought forward with a start; the PDF renders', async () => {
+      const st = await payables.statement(businessId, supplierId, {});
+      expect(st.rows.map((r) => [r.kind, r.credit, r.debit])).toEqual([
+        ['bill', '29379.00', '0.00'],
+        ['bill', '4987.50', '0.00'],
+        ['debit_note', '0.00', '2866.50'],
+        ['debit_note', '0.00', '4987.50'],
+        ['debit_note', '0.00', '60.00'],
+        ['payment', '0.00', '10000.00'],
+        ['payment', '0.00', '20000.00'],
+      ]);
+      expect(st.rows.map((r) => r.balance)).toEqual([
+        '29379.00',
+        '34366.50',
+        '31500.00',
+        '26512.50',
+        '26452.50',
+        '16452.50',
+        '-3547.50',
+      ]);
+      expect(st).toMatchObject({
+        broughtForward: '0.00',
+        totalCredit: '34366.50',
+        totalDebit: '37914.00',
+        closing: '-3547.50',
+      });
+      const today = formatDateOnlyInTz(new Date(), 'Asia/Kolkata');
+      const later = await payables.statement(businessId, supplierId, {
+        from: '2026-10-21',
+        to: today,
+      });
+      expect(later.broughtForward).toBe('29379.00');
+      expect(later.closing).toBe('-3547.50');
+      await expect(
+        payables.statement(businessId, supplierId, {
+          from: '2026-10-21',
+          to: '2026-10-20',
+        }),
+      ).rejects.toMatchObject({ response: { code: 'PAYABLE_RANGE_INVALID' } });
+      const pdf = await payables.statementPdf(businessId, supplierId, {});
+      expect(pdf.buffer.subarray(0, 4).toString()).toBe('%PDF');
+      expect(pdf.filename).toMatch(/^Statement-Pune-Textiles-/);
     });
   },
 );

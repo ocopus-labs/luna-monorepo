@@ -55,6 +55,7 @@ d('compliance PR-1 on pos_test', () => {
   const supplierId = randomUUID();
   const billId = randomUUID();
   const returnId = randomUUID();
+  const vendorPaymentId = randomUUID();
   // RX-34: a brand the business belongs to, the staff member an area
   // manager there, and a pending HQ invite to their address.
   const franchiseId = randomUUID();
@@ -243,6 +244,22 @@ d('compliance PR-1 on pos_test', () => {
         createdByName: 'Asha Staff',
       },
     });
+    // RX-07: and a vendor payment they recorded.
+    await prisma.vendorPayment.create({
+      data: {
+        id: vendorPaymentId,
+        businessId,
+        number: 1,
+        supplierId,
+        paidOn: new Date('2026-10-01T00:00:00Z'),
+        method: 'upi',
+        paidFrom: 'bank',
+        amount: 1,
+        currency: 'INR',
+        createdBy: staffId,
+        createdByName: 'Asha Staff',
+      },
+    });
     await prisma.twoFactor.create({
       data: { userId: staffId, secret: 'totp-secret', backupCodes: 'codes' },
     });
@@ -379,6 +396,7 @@ d('compliance PR-1 on pos_test', () => {
     await prisma.order.deleteMany({ where: { businessId } });
     await prisma.table.deleteMany({ where: { businessId } });
     await prisma.purchaseReturn.deleteMany({ where: { businessId } });
+    await prisma.vendorPayment.deleteMany({ where: { businessId } });
     await prisma.purchaseBill.deleteMany({ where: { businessId } });
     await prisma.supplier.deleteMany({ where: { businessId } });
     await prisma.businessUser.deleteMany({
@@ -501,6 +519,10 @@ d('compliance PR-1 on pos_test', () => {
       staffId,
       'Deleted User',
     ]);
+    const vp = await prisma.vendorPayment.findUniqueOrThrow({
+      where: { id: vendorPaymentId },
+    });
+    expect([vp.createdBy, vp.createdByName]).toEqual([staffId, 'Deleted User']);
 
     expect(destroyed).toEqual([`avatars/staff-${run}`]);
 

@@ -342,6 +342,61 @@ export class SupplierService {
     return out;
   }
 
+  /** Whether the update changes the opening balance or its date. */
+  private static touchesOpening(
+    dto: Pick<UpdateSupplierDto, 'openingBalance' | 'openingBalanceOn'>,
+    before: Pick<Supplier, 'openingBalance' | 'openingBalanceOn'>,
+  ): boolean {
+    if (dto.openingBalance !== undefined && dto.openingBalance !== null) {
+      const amount = new Prisma.Decimal(dto.openingBalance).toDecimalPlaces(
+        2,
+        Prisma.Decimal.ROUND_HALF_UP,
+      );
+      if (!amount.equals(before.openingBalance ?? 0)) return true;
+    }
+    if (dto.openingBalanceOn !== undefined) {
+      const was = before.openingBalanceOn
+        ? before.openingBalanceOn.toISOString().slice(0, 10)
+        : null;
+      if ((dto.openingBalanceOn ?? null) !== was) return true;
+    }
+    return false;
+  }
+
+  /**
+   * RX-07: the opening payable (and its date) locks once the supplier has a
+   * bill (held or posted), a debit note or a payment: the payable ledger has
+   * started from it. Checked under the supplier's row lock.
+   */
+  private static async assertOpeningUnlocked(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    id: string,
+  ): Promise<void> {
+    const [bill, ret, payment] = await Promise.all([
+      tx.purchaseBill.findFirst({
+        where: { businessId, supplierId: id, status: { not: 'cancelled' } },
+        select: { id: true },
+      }),
+      tx.purchaseReturn.findFirst({
+        where: { businessId, supplierId: id },
+        select: { id: true },
+      }),
+      tx.vendorPayment.findFirst({
+        where: { businessId, supplierId: id },
+        select: { id: true },
+      }),
+    ]);
+    if (bill || ret || payment) {
+      throw new ConflictException({
+        code: 'PAYABLE_OPENING_LOCKED',
+        message:
+          'The opening balance can’t change once this supplier has a bill, a debit note or a payment.',
+        details: { field: 'openingBalance' },
+      });
+    }
+  }
+
   async list(
     businessId: string,
     opts: { q?: string; status?: string; limit: number; offset: number },
@@ -481,10 +536,17 @@ export class SupplierService {
     const code = dto.code !== undefined ? supplierCodeKey(dto.code) : undefined;
     try {
       await this.prisma.$transaction(async (tx) => {
+        // RX-07: the row lock payments take first (and bill and return entry
+        // take FOR SHARE), so the opening can't change under a new document.
+        await tx.$queryRaw`SELECT "id" FROM "suppliers"
+          WHERE "business_id" = ${businessId} AND "id" = ${id} FOR UPDATE`;
         const before = await tx.supplier.findFirst({
           where: { id, businessId },
         });
         if (!before) throw new NotFoundException('Supplier not found');
+        if (SupplierService.touchesOpening(dto, before)) {
+          await SupplierService.assertOpeningUnlocked(tx, businessId, id);
+        }
         const identity = SupplierService.identity(dto, before);
         if (code !== undefined) {
           await SupplierService.assertCodeFree(tx, businessId, code, id);

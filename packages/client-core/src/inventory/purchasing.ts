@@ -57,6 +57,21 @@ export type PurchaseReturnLineInput = Schema<'PurchaseReturnLineInputDto'>;
 export type ReturnableBills = Schema<'PurchaseReturnReturnableResponseDto'>;
 export type ReturnableBill = Schema<'ReturnableBillDto'>;
 export type ReturnableBillLine = Schema<'ReturnableBillLineDto'>;
+/** RX-07: vendor payments and payables. */
+export type VendorPayment = Schema<'VendorPaymentDto'>;
+export type VendorPaymentAllocation = Schema<'VendorPaymentAllocationDto'>;
+export type VendorPaymentList = Schema<'VendorPaymentListResponseDto'>;
+export type VendorPaymentResult = Schema<'VendorPaymentResponseDto'>;
+export type CreateVendorPaymentInput = Schema<'CreateVendorPaymentDto'>;
+export type VendorPaymentAllocationInput = Schema<'VendorPaymentAllocationInputDto'>;
+export type ApplyVendorPaymentInput = Schema<'ApplyVendorPaymentDto'>;
+export type Payables = Schema<'PayablesResponseDto'>;
+export type SupplierPayable = Schema<'SupplierPayableDto'>;
+export type PayableAgeing = Schema<'PayableAgeingDto'>;
+export type SupplierPayableDetail = Schema<'SupplierPayableDetailDto'>;
+export type PayableOpenItem = Schema<'PayableOpenItemDto'>;
+export type SupplierStatement = Schema<'SupplierStatementDto'>;
+export type SupplierStatementRow = Schema<'SupplierStatementRowDto'>;
 export type PoCatalogGrid = Schema<'PoCatalogGridResponseDto'>;
 export type PoGridVariant = Schema<'PoGridVariantDto'>;
 export type PrepItemSummary = Schema<'PrepItemSummaryDto'>;
@@ -114,6 +129,29 @@ export interface PurchaseReturnFilters {
   readonly offset?: number;
 }
 
+export interface VendorPaymentFilters {
+  readonly supplierId?: string;
+  readonly method?: 'cash' | 'bank_transfer' | 'upi' | 'cheque';
+  /** Payment number, reference or supplier name. */
+  readonly q?: string;
+  /** Only payments with an advance left. */
+  readonly advance?: boolean;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface PayableFilters {
+  readonly q?: string;
+  readonly filter?: 'all' | 'owing' | 'overdue' | 'credit';
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface StatementRange {
+  readonly from?: string;
+  readonly to?: string;
+}
+
 /** Keys under `biz:<id>:inventory…`, so a stock movement invalidates them too. */
 export const purchasingKeys = {
   suppliers: (businessId: string, filters: SupplierFilters = {}) =>
@@ -153,6 +191,17 @@ export const purchasingKeys = {
     ['biz', businessId, 'inventory', 'purchase-return', id] as const,
   returnable: (businessId: string, billId = '', receiptId = '') =>
     ['biz', businessId, 'inventory', 'purchase-returns', 'returnable', billId, receiptId] as const,
+  /** RX-07 (class C: money owed and paid): payables, one supplier, statements, payments. */
+  payables: (businessId: string, filters: PayableFilters = {}) =>
+    ['biz', businessId, 'inventory', 'payables', filters] as const,
+  supplierPayable: (businessId: string, supplierId: string) =>
+    ['biz', businessId, 'inventory', 'payables', 'supplier', supplierId] as const,
+  statement: (businessId: string, supplierId: string, range: StatementRange = {}) =>
+    ['biz', businessId, 'inventory', 'payables', 'statement', supplierId, range] as const,
+  vendorPayments: (businessId: string, filters: VendorPaymentFilters = {}) =>
+    ['biz', businessId, 'inventory', 'vendor-payments', filters] as const,
+  vendorPayment: (businessId: string, id: string) =>
+    ['biz', businessId, 'inventory', 'vendor-payment', id] as const,
 } as const;
 
 const biz = (businessId: string) => ({ businessId });
@@ -751,6 +800,152 @@ export async function fetchDebitNotePdf(
     parseAs: 'blob',
   });
   return (await unwrap(result as never)) as Blob;
+}
+
+// ── Vendor payments and payables (RX-07) ──────────────────────────────
+
+export async function fetchPayables(
+  client: PolicyClient,
+  businessId: string,
+  filters: PayableFilters = {},
+): Promise<Payables> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/payables', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(filters.q ? { q: filters.q } : {}),
+          ...(filters.filter && filters.filter !== 'all' ? { filter: filters.filter } : {}),
+          limit: String(filters.limit ?? 25),
+          offset: String(filters.offset ?? 0),
+        },
+      },
+    }),
+  );
+}
+
+export async function fetchSupplierPayable(
+  client: PolicyClient,
+  businessId: string,
+  supplierId: string,
+): Promise<SupplierPayableDetail> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/payables/suppliers/{supplierId}', {
+      params: { path: { businessId, supplierId } },
+    }),
+  );
+}
+
+const rangeQuery = (range: StatementRange) => ({
+  ...(range.from ? { from: range.from } : {}),
+  ...(range.to ? { to: range.to } : {}),
+});
+
+export async function fetchSupplierStatement(
+  client: PolicyClient,
+  businessId: string,
+  supplierId: string,
+  range: StatementRange = {},
+): Promise<SupplierStatement> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement', {
+      params: { path: { businessId, supplierId }, query: rangeQuery(range) },
+    }),
+  );
+}
+
+/** The supplier statement PDF, as a blob to save or share (never bank details). */
+export async function fetchSupplierStatementPdf(
+  client: PolicyClient,
+  businessId: string,
+  supplierId: string,
+  range: StatementRange = {},
+): Promise<Blob> {
+  const result = await client.api.GET(
+    '/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement/pdf',
+    {
+      params: { path: { businessId, supplierId }, query: rangeQuery(range) },
+      parseAs: 'blob',
+    },
+  );
+  return (await unwrap(result as never)) as Blob;
+}
+
+export async function emailSupplierStatement(
+  client: PolicyClient,
+  businessId: string,
+  supplierId: string,
+  body: { email?: string; message?: string; from?: string; to?: string },
+): Promise<{ message: string; sentTo: string }> {
+  return unwrap(
+    client.api.POST(
+      '/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement/email',
+      { params: { path: { businessId, supplierId } }, body },
+    ),
+  );
+}
+
+export async function fetchVendorPayments(
+  client: PolicyClient,
+  businessId: string,
+  filters: VendorPaymentFilters = {},
+): Promise<VendorPaymentList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/vendor-payments', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(filters.supplierId ? { supplierId: filters.supplierId } : {}),
+          ...(filters.method ? { method: filters.method } : {}),
+          ...(filters.q ? { q: filters.q } : {}),
+          ...(filters.advance ? { advance: '1' as const } : {}),
+          limit: String(filters.limit ?? 25),
+          offset: String(filters.offset ?? 0),
+        },
+      },
+    }),
+  );
+}
+
+export async function fetchVendorPayment(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<VendorPayment> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/vendor-payments/{id}', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.payment;
+}
+
+export async function createVendorPayment(
+  client: PolicyClient,
+  businessId: string,
+  body: CreateVendorPaymentInput,
+): Promise<VendorPaymentResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/vendor-payments', {
+      params: { path: biz(businessId) },
+      body,
+    }),
+  );
+}
+
+/** Apply what is left of a payment (its advance) to bills; oldest due first unless named. */
+export async function applyVendorPayment(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  body: ApplyVendorPaymentInput,
+): Promise<VendorPaymentResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/vendor-payments/{id}/allocations', {
+      params: { path: { businessId, id } },
+      body,
+    }),
+  );
 }
 
 // ── Prep ──────────────────────────────────────────────────────────────

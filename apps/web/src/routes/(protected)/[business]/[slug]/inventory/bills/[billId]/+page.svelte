@@ -192,6 +192,14 @@
                 ><Icon name="undo" size={16} />{m.inv_ret_this_bill()}</Button
               >
             {/if}
+            {#if b.status === 'posted' && access.recordPayment}
+              <Button
+                variant="outline"
+                size="touch"
+                href={`${p.tenant}/inventory/payables/pay?supplier=${b.supplier.id}&bill=${b.id}`}
+                ><Icon name="payments" size={16} />{m.inv_pay_this_bill()}</Button
+              >
+            {/if}
             {#if b.status === 'held' && (access.releaseBill || access.enterBill)}
               <div class="flex gap-2">
                 {#if access.enterBill}

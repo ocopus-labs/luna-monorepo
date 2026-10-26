@@ -397,6 +397,11 @@ export class AnonymizationService {
         UPDATE "purchase_returns" SET "created_by_name" = ${DELETED_USER_NAME}
         WHERE "created_by" = ${userId} AND "created_by_name" IS NOT NULL
       `;
+      // RX-07: the name on vendor payments they recorded.
+      await tx.$executeRaw`
+        UPDATE "vendor_payments" SET "created_by_name" = ${DELETED_USER_NAME}
+        WHERE "created_by" = ${userId} AND "created_by_name" IS NOT NULL
+      `;
       await tx.$executeRaw`
         UPDATE "tables"
         SET "current_session" = jsonb_set(

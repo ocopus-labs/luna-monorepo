@@ -406,6 +406,11 @@ export class PurchaseReturnService {
     };
     try {
       result = await this.prisma.$transaction(async (tx) => {
+        // RX-07: the supplier row first (FOR SHARE: payments take it FOR
+        // UPDATE before the bill, so the order is supplier → bill here too),
+        // so the opening payable can't be edited under a new debit note.
+        await tx.$queryRaw`SELECT "id" FROM "suppliers"
+          WHERE "business_id" = ${businessId} AND "id" = ${prep.supplier.id} FOR SHARE`;
         const { computed, bill } = await this.compute(
           tx,
           businessId,

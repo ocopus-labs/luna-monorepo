@@ -20,6 +20,8 @@ export interface CashTransaction {
    * the bill). In the drawer's expected amount, reported apart from sales.
    */
   tip?: number;
+  /** RX-07: a `payout` paying a supplier (`vendor_payments.id`). */
+  vendorPaymentId?: string;
   performedBy: string;
   performedAt: string;
 }

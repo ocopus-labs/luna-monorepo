@@ -7706,6 +7706,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/payables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayablesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/payables/suppliers/{supplierId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayablesController_supplier"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayablesController_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayablesController_emailStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The statement as a PDF (never bank details). */
+        get: operations["PayablesController_statementPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/payment-credentials": {
         parameters: {
             query?: never;
@@ -10759,6 +10840,55 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["TeamController_suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/vendor-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPaymentController_list"];
+        put?: never;
+        post: operations["VendorPaymentController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/vendor-payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPaymentController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/vendor-payments/{id}/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply what is left of a payment (its advance) to bills. */
+        post: operations["VendorPaymentController_apply"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15746,6 +15876,12 @@ export interface components {
             type: "fixed" | "percentage";
             value: number;
         };
+        ApplyVendorPaymentDto: {
+            /** @description Omit: oldest due first. */
+            allocations?: components["schemas"]["VendorPaymentAllocationInputDto"][];
+            /** @description A retry with the same key applies once. */
+            idempotencyKey?: string;
+        };
         AppointmentServiceLineDto: {
             menuItemId: string;
             /**
@@ -18648,6 +18784,26 @@ export interface components {
             qty: number;
             variantId?: string;
         };
+        CreateVendorPaymentDto: {
+            /** @description Omit: oldest due first. `[]`: all of it stays an advance. */
+            allocations?: components["schemas"]["VendorPaymentAllocationInputDto"][];
+            amount: number;
+            /** @description A retry with the same key returns the first payment. */
+            idempotencyKey?: string;
+            /** @enum {string} */
+            method: "upi" | "cash" | "bank_transfer" | "cheque";
+            note?: string;
+            /**
+             * @description Cash: `cash_in_hand` (default) or `cash_drawer`; the rest: `bank`.
+             * @enum {string}
+             */
+            paidFrom?: "bank" | "cash_drawer" | "cash_in_hand";
+            /** @description The business date it was paid (default today; never later). */
+            paidOn?: string;
+            /** @description UTR, UPI reference or cheque number (required for a cheque). */
+            reference?: string;
+            supplierId: string;
+        };
         CreateZoneDto: {
             deliveryFee: string;
             estimatedMinutes: number;
@@ -19897,6 +20053,16 @@ export interface components {
              * Format: email
              * @description Default: the supplier's email on file.
              */
+            to?: string;
+        };
+        EmailSupplierStatementDto: {
+            /**
+             * Format: email
+             * @description Another address than the supplier's on file.
+             */
+            email?: string;
+            from?: string;
+            message?: string;
             to?: string;
         };
         EndCustomerNoticeDto: {
@@ -24539,6 +24705,62 @@ export interface components {
             /** @enum {string} */
             status: "pending" | "used" | "expired";
         };
+        PayableAdvanceDto: {
+            amount: string;
+            paidOn: string;
+            paymentId: string;
+            paymentNumber: string;
+            unallocated: string;
+        };
+        PayableAgeingDto: {
+            d0_30: string;
+            d31_60: string;
+            d61_90: string;
+            d90_plus: string;
+            not_due: string;
+        };
+        PayableOpenItemDto: {
+            billId: string | null;
+            billNumber: string | null;
+            /** @enum {string} */
+            bucket: "not_due" | "d0_30" | "d31_60" | "d61_90" | "d90_plus";
+            daysPastDue: number;
+            docDate: string;
+            dueDate: string;
+            /** @description What it still owes (negative: debit notes after it was paid). */
+            outstanding: string;
+            paid: string;
+            returned: string;
+            supplierInvoiceNo: string | null;
+            /** @enum {string} */
+            target: "bill" | "opening";
+            total: string;
+        };
+        PayableSupplierDto: {
+            code: string | null;
+            creditDays: number | null;
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
+        };
+        PayableTotalsDto: {
+            ageing: components["schemas"]["PayableAgeingDto"];
+            balance: string;
+            credit: string;
+            currency: string;
+            open: string;
+            overdue: string;
+            suppliers: number;
+        };
+        PayablesResponseDto: {
+            /** @description Business date the ageing is as of. */
+            asOf: string;
+            suppliers: components["schemas"]["SupplierPayableDto"][];
+            total: number;
+            /** @description Over every matching supplier, one per currency. */
+            totals: components["schemas"]["PayableTotalsDto"][];
+        };
         PaymentActorDto: {
             id: string;
             name: string | null;
@@ -28540,8 +28762,65 @@ export interface components {
             suppliers: components["schemas"]["SupplierDto"][];
             total: number;
         };
+        SupplierPayableDetailDto: {
+            advances: components["schemas"]["PayableAdvanceDto"][];
+            asOf: string;
+            /** @description Masked: the last 4 digits only (never the account on any document). */
+            bankAccountLast4: string | null;
+            openItems: components["schemas"]["PayableOpenItemDto"][];
+            payable: components["schemas"]["SupplierPayableDto"];
+        };
+        SupplierPayableDto: {
+            ageing: components["schemas"]["PayableAgeingDto"];
+            /** @description opening + billed − returned − paid (negative: the supplier owes us). */
+            balance: string;
+            /** @description Σ posted bills. */
+            billed: string;
+            /** @description Advances, debit notes without a bill, bills paid beyond their notes. */
+            credit: string;
+            currency: string;
+            oldestDue: string | null;
+            /** @description What open bills and the opening still owe (Σ ageing). */
+            open: string;
+            /** @description Opening payable (negative: an advance paid before go-live). */
+            opening: string;
+            overdue: string;
+            /** @description Σ payments. */
+            paid: string;
+            /** @description Σ debit notes. */
+            returned: string;
+            supplier: components["schemas"]["PayableSupplierDto"];
+        };
         SupplierResponseDto: {
             supplier: components["schemas"]["SupplierDto"];
+        };
+        SupplierStatementDto: {
+            broughtForward: string;
+            closing: string;
+            currency: string;
+            from: string | null;
+            rows: components["schemas"]["SupplierStatementRowDto"][];
+            supplier: components["schemas"]["VendorPaymentSupplierDto"];
+            to: string;
+            totalCredit: string;
+            totalDebit: string;
+        };
+        SupplierStatementEmailResponseDto: {
+            message: string;
+            /** @description Masked. */
+            sentTo: string;
+        };
+        SupplierStatementRowDto: {
+            balance: string;
+            /** @description Raised the payable (bills). */
+            credit: string;
+            date: string;
+            /** @description Lowered it (debit notes, payments). */
+            debit: string;
+            id: string | null;
+            /** @enum {string} */
+            kind: "payment" | "debit_note" | "bill" | "opening";
+            reference: string;
         };
         SupportAccessResponseDto: {
             sessions: components["schemas"]["SupportAccessSessionDto"][];
@@ -31056,6 +31335,58 @@ export interface components {
         VatConfigDto: {
             ossRegistered?: boolean;
             reverseChargeApplicable?: boolean;
+        };
+        VendorPaymentAllocationDto: {
+            amount: string;
+            billId: string | null;
+            /** @description `PB-0001`. */
+            billNumber: string | null;
+            createdAt: string;
+            id: string;
+            supplierInvoiceNo: string | null;
+            /** @enum {string} */
+            target: "bill" | "opening";
+        };
+        VendorPaymentAllocationInputDto: {
+            amount: number;
+            /** @description The posted bill (target `bill`). */
+            billId?: string;
+            /** @enum {string} */
+            target: "bill" | "opening";
+        };
+        VendorPaymentDto: {
+            allocatedAmount: string;
+            allocations: components["schemas"]["VendorPaymentAllocationDto"][];
+            amount: string;
+            createdAt: string;
+            createdByName: string | null;
+            currency: string;
+            id: string;
+            /** @enum {string} */
+            method: "upi" | "cash" | "bank_transfer" | "cheque";
+            note: string | null;
+            /** @enum {string} */
+            paidFrom: "bank" | "cash_drawer" | "cash_in_hand";
+            /** @description `YYYY-MM-DD`. */
+            paidOn: string;
+            /** @description `VP-0001`. */
+            paymentNumber: string;
+            reference: string | null;
+            supplier: components["schemas"]["VendorPaymentSupplierDto"];
+            /** @description The advance left to apply. */
+            unallocatedAmount: string;
+        };
+        VendorPaymentListResponseDto: {
+            payments: components["schemas"]["VendorPaymentDto"][];
+            total: number;
+        };
+        VendorPaymentResponseDto: {
+            idempotentReplay?: boolean;
+            payment: components["schemas"]["VendorPaymentDto"];
+        };
+        VendorPaymentSupplierDto: {
+            id: string;
+            name: string;
         };
         VerifyNotificationRecipientDto: {
             code: string;
@@ -44162,6 +44493,132 @@ export interface operations {
             };
         };
     };
+    PayablesController_list: {
+        parameters: {
+            query?: {
+                /** @description Supplier name or code (contains). */
+                q?: string;
+                /** @description `owing` (balance above zero), `overdue`, `credit` (below zero). */
+                filter?: "all" | "credit" | "owing" | "overdue";
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayablesResponseDto"];
+                };
+            };
+        };
+    };
+    PayablesController_supplier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierPayableDetailDto"];
+                };
+            };
+        };
+    };
+    PayablesController_statement: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierStatementDto"];
+                };
+            };
+        };
+    };
+    PayablesController_emailStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailSupplierStatementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierStatementEmailResponseDto"];
+                };
+            };
+        };
+    };
+    PayablesController_statementPdf: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
     PaymentCredentialsController_getAll: {
         parameters: {
             query?: never;
@@ -49279,6 +49736,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamMemberResponseDto"];
+                };
+            };
+        };
+    };
+    VendorPaymentController_list: {
+        parameters: {
+            query?: {
+                supplierId?: string;
+                method?: string;
+                /** @description Payment number (`VP-0003`), reference or supplier name (contains). */
+                q?: string;
+                /** @description Only payments with an advance left. */
+                advance?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentListResponseDto"];
+                };
+            };
+        };
+    };
+    VendorPaymentController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorPaymentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentResponseDto"];
+                };
+            };
+        };
+    };
+    VendorPaymentController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentResponseDto"];
+                };
+            };
+        };
+    };
+    VendorPaymentController_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyVendorPaymentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentResponseDto"];
                 };
             };
         };

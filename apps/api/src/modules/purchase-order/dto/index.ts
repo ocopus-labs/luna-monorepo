@@ -21,3 +21,4 @@ export {
 } from './goods-receipt.dto';
 export * from './purchase-bill.dto';
 export * from './purchase-return.dto';
+export * from './vendor-payment.dto';

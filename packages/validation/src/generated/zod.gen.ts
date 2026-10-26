@@ -4301,6 +4301,13 @@ export const zEmailPurchaseOrderDto = z.object({
     to: z.email().max(254).optional()
 });
 
+export const zEmailSupplierStatementDto = z.object({
+    email: z.email().max(200).optional(),
+    from: z.string().optional(),
+    message: z.string().max(500).optional(),
+    to: z.string().optional()
+});
+
 export const zEndCustomerNoticeDto = z.object({
     adult: z.boolean(),
     noticeVersion: z.string().max(20)
@@ -8607,6 +8614,61 @@ export const zPairingCodeStatusResponseDto = z.object({
         'used',
         'expired'
     ])
+});
+
+export const zPayableAdvanceDto = z.object({
+    amount: z.string(),
+    paidOn: z.string(),
+    paymentId: z.string(),
+    paymentNumber: z.string(),
+    unallocated: z.string()
+});
+
+export const zPayableAgeingDto = z.object({
+    d0_30: z.string(),
+    d31_60: z.string(),
+    d61_90: z.string(),
+    d90_plus: z.string(),
+    not_due: z.string()
+});
+
+export const zPayableOpenItemDto = z.object({
+    billId: z.string().nullable(),
+    billNumber: z.string().nullable(),
+    bucket: z.enum([
+        'not_due',
+        'd0_30',
+        'd31_60',
+        'd61_90',
+        'd90_plus'
+    ]),
+    daysPastDue: z.number(),
+    docDate: z.string(),
+    dueDate: z.string(),
+    outstanding: z.string(),
+    paid: z.string(),
+    returned: z.string(),
+    supplierInvoiceNo: z.string().nullable(),
+    target: z.enum(['bill', 'opening']),
+    total: z.string()
+});
+
+export const zPayableSupplierDto = z.object({
+    code: z.string().nullable(),
+    creditDays: z.number().nullable(),
+    id: z.string(),
+    name: z.string(),
+    status: z.enum(['active', 'inactive'])
+});
+
+export const zPayableTotalsDto = z.object({
+    ageing: zPayableAgeingDto,
+    balance: z.string(),
+    credit: z.string(),
+    currency: z.string(),
+    open: z.string(),
+    overdue: z.string(),
+    suppliers: z.number()
 });
 
 export const zPaymentActorDto = z.object({
@@ -13171,8 +13233,58 @@ export const zSupplierListResponseDto = z.object({
     total: z.number()
 });
 
+export const zSupplierPayableDto = z.object({
+    ageing: zPayableAgeingDto,
+    balance: z.string(),
+    billed: z.string(),
+    credit: z.string(),
+    currency: z.string(),
+    oldestDue: z.string().nullable(),
+    open: z.string(),
+    opening: z.string(),
+    overdue: z.string(),
+    paid: z.string(),
+    returned: z.string(),
+    supplier: zPayableSupplierDto
+});
+
+export const zPayablesResponseDto = z.object({
+    asOf: z.string(),
+    suppliers: z.array(zSupplierPayableDto),
+    total: z.number(),
+    totals: z.array(zPayableTotalsDto)
+});
+
+export const zSupplierPayableDetailDto = z.object({
+    advances: z.array(zPayableAdvanceDto),
+    asOf: z.string(),
+    bankAccountLast4: z.string().nullable(),
+    openItems: z.array(zPayableOpenItemDto),
+    payable: zSupplierPayableDto
+});
+
 export const zSupplierResponseDto = z.object({
     supplier: zSupplierDto
+});
+
+export const zSupplierStatementEmailResponseDto = z.object({
+    message: z.string(),
+    sentTo: z.string()
+});
+
+export const zSupplierStatementRowDto = z.object({
+    balance: z.string(),
+    credit: z.string(),
+    date: z.string(),
+    debit: z.string(),
+    id: z.string().nullable(),
+    kind: z.enum([
+        'payment',
+        'debit_note',
+        'bill',
+        'opening'
+    ]),
+    reference: z.string()
 });
 
 export const zSupportAccessSessionDto = z.object({
@@ -15684,6 +15796,102 @@ export const zUpdateTaxSettingsDto = z.object({
     registrationNumber: z.string().max(50).optional(),
     salesTaxConfig: zSalesTaxConfigDto.optional(),
     vatConfig: zVatConfigDto.optional()
+});
+
+export const zVendorPaymentAllocationDto = z.object({
+    amount: z.string(),
+    billId: z.string().nullable(),
+    billNumber: z.string().nullable(),
+    createdAt: z.string(),
+    id: z.string(),
+    supplierInvoiceNo: z.string().nullable(),
+    target: z.enum(['bill', 'opening'])
+});
+
+export const zVendorPaymentAllocationInputDto = z.object({
+    amount: z.number().gte(0.01),
+    billId: z.string().max(64).optional(),
+    target: z.enum(['bill', 'opening'])
+});
+
+export const zApplyVendorPaymentDto = z.object({
+    allocations: z.array(zVendorPaymentAllocationInputDto).optional(),
+    idempotencyKey: z.string().max(100).optional()
+});
+
+export const zCreateVendorPaymentDto = z.object({
+    allocations: z.array(zVendorPaymentAllocationInputDto).optional(),
+    amount: z.number().gte(0.01),
+    idempotencyKey: z.string().max(100).optional(),
+    method: z.enum([
+        'upi',
+        'cash',
+        'bank_transfer',
+        'cheque'
+    ]),
+    note: z.string().max(500).optional(),
+    paidFrom: z.enum([
+        'bank',
+        'cash_drawer',
+        'cash_in_hand'
+    ]).optional(),
+    paidOn: z.string().optional(),
+    reference: z.string().max(60).optional(),
+    supplierId: z.string().max(64)
+});
+
+export const zVendorPaymentSupplierDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zSupplierStatementDto = z.object({
+    broughtForward: z.string(),
+    closing: z.string(),
+    currency: z.string(),
+    from: z.string().nullable(),
+    rows: z.array(zSupplierStatementRowDto),
+    supplier: zVendorPaymentSupplierDto,
+    to: z.string(),
+    totalCredit: z.string(),
+    totalDebit: z.string()
+});
+
+export const zVendorPaymentDto = z.object({
+    allocatedAmount: z.string(),
+    allocations: z.array(zVendorPaymentAllocationDto),
+    amount: z.string(),
+    createdAt: z.string(),
+    createdByName: z.string().nullable(),
+    currency: z.string(),
+    id: z.string(),
+    method: z.enum([
+        'upi',
+        'cash',
+        'bank_transfer',
+        'cheque'
+    ]),
+    note: z.string().nullable(),
+    paidFrom: z.enum([
+        'bank',
+        'cash_drawer',
+        'cash_in_hand'
+    ]),
+    paidOn: z.string(),
+    paymentNumber: z.string(),
+    reference: z.string().nullable(),
+    supplier: zVendorPaymentSupplierDto,
+    unallocatedAmount: z.string()
+});
+
+export const zVendorPaymentListResponseDto = z.object({
+    payments: z.array(zVendorPaymentDto),
+    total: z.number()
+});
+
+export const zVendorPaymentResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    payment: zVendorPaymentDto
 });
 
 export const zVerifyNotificationRecipientDto = z.object({
@@ -20393,6 +20601,64 @@ export const zOwnerHomeControllerTodayPath = z.object({
 
 export const zOwnerHomeControllerTodayResponse = zOwnerHomeTodayDto;
 
+export const zPayablesControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zPayablesControllerListQuery = z.object({
+    q: z.string().max(100).optional(),
+    filter: z.enum([
+        'all',
+        'credit',
+        'owing',
+        'overdue'
+    ]).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zPayablesControllerListResponse = zPayablesResponseDto;
+
+export const zPayablesControllerSupplierPath = z.object({
+    businessId: z.string(),
+    supplierId: z.string()
+});
+
+export const zPayablesControllerSupplierResponse = zSupplierPayableDetailDto;
+
+export const zPayablesControllerStatementPath = z.object({
+    businessId: z.string(),
+    supplierId: z.string()
+});
+
+export const zPayablesControllerStatementQuery = z.object({
+    from: z.string().optional(),
+    to: z.string().optional()
+});
+
+export const zPayablesControllerStatementResponse = zSupplierStatementDto;
+
+export const zPayablesControllerEmailStatementBody = zEmailSupplierStatementDto;
+
+export const zPayablesControllerEmailStatementPath = z.object({
+    businessId: z.string(),
+    supplierId: z.string()
+});
+
+export const zPayablesControllerEmailStatementResponse = zSupplierStatementEmailResponseDto;
+
+export const zPayablesControllerStatementPdfPath = z.object({
+    businessId: z.string(),
+    supplierId: z.string()
+});
+
+export const zPayablesControllerStatementPdfQuery = z.object({
+    from: z.string().optional(),
+    to: z.string().optional()
+});
+
+export const zPayablesControllerStatementPdfResponse = z.string();
+
 export const zPaymentCredentialsControllerGetAllPath = z.object({
     businessId: z.string()
 });
@@ -22227,6 +22493,45 @@ export const zTeamControllerSuspendPath = z.object({
 });
 
 export const zTeamControllerSuspendResponse = zTeamMemberResponseDto;
+
+export const zVendorPaymentControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zVendorPaymentControllerListQuery = z.object({
+    supplierId: z.string().max(64).optional(),
+    method: z.string().optional(),
+    q: z.string().max(100).optional(),
+    advance: z.string().optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zVendorPaymentControllerListResponse = zVendorPaymentListResponseDto;
+
+export const zVendorPaymentControllerCreateBody = zCreateVendorPaymentDto;
+
+export const zVendorPaymentControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zVendorPaymentControllerCreateResponse = zVendorPaymentResponseDto;
+
+export const zVendorPaymentControllerFindOnePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zVendorPaymentControllerFindOneResponse = zVendorPaymentResponseDto;
+
+export const zVendorPaymentControllerApplyBody = zApplyVendorPaymentDto;
+
+export const zVendorPaymentControllerApplyPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zVendorPaymentControllerApplyResponse = zVendorPaymentResponseDto;
 
 export const zWaitlistControllerAddToWaitlistBody = zAddToWaitlistDto;
 
