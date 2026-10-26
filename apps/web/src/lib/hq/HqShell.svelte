@@ -46,7 +46,7 @@
       id: 'replenish',
       href: `${base}/replenish`,
       label: m.hq_nav_replenish(),
-      icon: 'refresh',
+      icon: 'cart',
     },
     { id: 'team', href: `${base}/team`, label: m.hq_nav_team(), icon: 'team' },
     { id: 'activity', href: `${base}/activity`, label: m.hq_nav_activity(), icon: 'history' },

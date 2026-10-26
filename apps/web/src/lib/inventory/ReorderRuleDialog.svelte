@@ -70,7 +70,7 @@
   let point = $state('');
   let qty = $state('');
   let max = $state('');
-  let window = $state(String(REPLENISH_VELOCITY_DEFAULT));
+  let velocityWindow = $state(String(REPLENISH_VELOCITY_DEFAULT));
   let lead = $state(String(REPLENISH_LEAD_TIME_DEFAULT));
   let cover = $state(String(REPLENISH_COVER_DEFAULT));
   let source = $state<ReplenishSource>('supplier');
@@ -90,7 +90,7 @@
     point = r ? String(Number(r.reorderPoint)) : '';
     qty = r ? String(Number(r.reorderQuantity)) : '';
     max = r?.maxLevel ? String(Number(r.maxLevel)) : '';
-    window = String(r?.velocityDays ?? REPLENISH_VELOCITY_DEFAULT);
+    velocityWindow = String(r?.velocityDays ?? REPLENISH_VELOCITY_DEFAULT);
     lead = String(r?.leadTimeDays ?? REPLENISH_LEAD_TIME_DEFAULT);
     cover = String(r?.coverDays ?? REPLENISH_COVER_DEFAULT);
     source = r?.source === 'warehouse' ? 'warehouse' : 'supplier';
@@ -202,7 +202,7 @@
           : { sourceBusinessId: warehouseId }),
         ...(mode === 'velocity'
           ? {
-              velocityDays: Number(window),
+              velocityDays: Number(velocityWindow),
               leadTimeDays: Number(lead),
               coverDays: Number(cover),
             }
@@ -236,10 +236,11 @@
 
       {#if picking}
         <div class="flex flex-col gap-2">
-          <Field.Root>
+          <Field.Root invalid={!!errors.items}>
             <Field.Label>{m.inv_items()}</Field.Label>
             <Input type="search" bind:value={search} placeholder={m.inv_search_stock()} />
             <Field.Description>{m.inv_picked_count({ count: picked.length })}</Field.Description>
+            {#if errors.items}<Field.Error>{errors.items}</Field.Error>{/if}
           </Field.Root>
           <ul class="max-h-48 divide-y overflow-y-auto border-y" aria-label={m.inv_stock_items()}>
             {#if list.isPending}
@@ -279,9 +280,6 @@
               {/each}
             {/if}
           </ul>
-          {#if errors.items}<p class="text-sm text-destructive" role="alert">
-              {errors.items}
-            </p>{/if}
         </div>
       {/if}
 
@@ -331,7 +329,11 @@
           </Field.Root>
           <Field.Root class="col-span-2">
             <Field.Label>{m.inv_ro_window()}</Field.Label>
-            <Select value={window} options={windowOptions} onValueChange={(v) => (window = v)} />
+            <Select
+              value={velocityWindow}
+              options={windowOptions}
+              onValueChange={(v) => (velocityWindow = v)}
+            />
             <Field.Description>{m.inv_ro_window_help()}</Field.Description>
           </Field.Root>
         {/if}

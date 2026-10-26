@@ -6,6 +6,7 @@ import {
   UnprocessableEntityException,
   ConflictException,
 } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import {
   PURCHASE_ORDER_STATUSES as PO_STATUSES,
@@ -116,6 +117,36 @@ interface WarehouseSide {
   /** Request by catalog variant when both outlets link it; else by item id. */
   catalogItemId: string | null;
   variantId: string | null;
+}
+
+/** This outlet's catalog link for a stock item (CAT-9 recipe). */
+interface StockLink {
+  catalogItemId: string;
+  variantId: string | null;
+}
+
+/**
+ * HQ reads (RX-34): the outlets the caller may see (covered, in its
+ * hqScope) and the outlet's franchise join, before which nothing counts.
+ */
+interface HqReadScope {
+  outlets: ReadonlySet<string>;
+  since: Date;
+}
+
+/** Base units per display unit, or null when it can't be converted (or is ≤ 0). */
+function factorOf(item: {
+  displayUnit: string;
+  baseUnit: string;
+  units: Array<{ name: string; factorBase: Prisma.Decimal }>;
+}): Decimal | null {
+  const f = unitFactor(item.displayUnit, item.baseUnit as BaseUnit, item.units);
+  return f && f.gt(ZERO) ? f : null;
+}
+
+/** A short, stable suffix for a derived idempotency key (keys stay ≤ 100 chars). */
+function keyPart(id: string): string {
+  return createHash('sha256').update(id).digest('hex').slice(0, 16);
 }
 
 interface Outlet {
@@ -440,6 +471,7 @@ export class ReplenishmentService {
     outlet: Outlet,
     now: Date,
     all: boolean,
+    hq?: HqReadScope,
   ): Promise<ReplenishmentSuggestionsDto> {
     const businessId = outlet.id;
     const end = startOfDayInTz(now, outlet.timeZone);
@@ -472,20 +504,24 @@ export class ReplenishmentService {
     if (!rules.length) return { ...base, lines: [] };
 
     const ids = rules.map((r) => r.inventoryItemId);
+    const links = await this.ownLinks(businessId, ids);
     const [demand, onOrder, committed, inbound] = await Promise.all([
-      this.demandByWindow(businessId, ids, end, outlet.timeZone),
+      this.demandByWindow(businessId, ids, end, outlet.timeZone, hq?.since),
       this.onOrderBase(businessId, ids),
       this.committedBase(businessId, ids),
-      this.inboundBase(businessId, rules),
+      this.inboundBase(businessId, rules, links, hq?.since),
     ]);
     const needsWarehouse = rules.some((r) => r.source === 'warehouse');
-    const warehouses =
+    // HQ reads only the warehouses in the caller's own scope (hqScope,
+    // covered): a partner the caller may not see is reported unavailable.
+    const warehouses = (
       needsWarehouse && transfersEnabled
         ? await this.warehousesOf(businessId)
-        : [];
+        : []
+    ).filter((w) => !hq || hq.outlets.has(w.id));
     const sides = needsWarehouse
       ? await this.warehouseSides(
-          businessId,
+          links,
           rules.filter(
             (r) =>
               r.source === 'warehouse' &&
@@ -499,7 +535,8 @@ export class ReplenishmentService {
     const lines: ReplenishmentSuggestionDto[] = [];
     for (const r of rules) {
       const line = this.suggestionLine(r, {
-        demand: demand.get(r.inventoryItemId),
+        demand: demand.sums.get(r.inventoryItemId),
+        windowDays: demand.days,
         onOrder: onOrder.get(r.inventoryItemId) ?? ZERO,
         committed: committed.get(r.inventoryItemId) ?? ZERO,
         inbound: inbound.get(r.inventoryItemId) ?? ZERO,
@@ -515,6 +552,8 @@ export class ReplenishmentService {
     r: RuleRow,
     f: {
       demand: Map<number, Decimal> | undefined;
+      /** Complete days each window covers (fewer when clipped at an HQ join). */
+      windowDays: ReadonlyMap<number, number>;
       onOrder: Decimal;
       committed: Decimal;
       inbound: Decimal;
@@ -528,15 +567,14 @@ export class ReplenishmentService {
       mode === 'velocity' && r.velocityDays
         ? r.velocityDays
         : REPLENISH_VELOCITY_DEFAULT;
-    const factor = unitFactor(
-      item.displayUnit,
-      item.baseUnit as BaseUnit,
-      item.units,
-    );
+    const factor = factorOf(item);
     const source: ReplenishSource =
       r.source === 'warehouse' ? 'warehouse' : 'supplier';
     const onHand = dec(item.stockBase);
-    const daily = dailyDemand(f.demand?.get(window) ?? ZERO, window);
+    const daily = dailyDemand(
+      f.demand?.get(window) ?? ZERO,
+      f.windowDays.get(window) ?? window,
+    );
     const position = stockPosition({
       onHand,
       onOrder: f.onOrder,
@@ -619,26 +657,46 @@ export class ReplenishmentService {
    * Net demand per item for each window in `REPLENISH_VELOCITY_WINDOWS`
    * (base units): sales and transfers out less reversals and returns to
    * stock, over complete local days ending at `end` (today's midnight).
+   * `since` (HQ: the outlet's franchise join) clips every window to the
+   * first complete day after it; `days` is what each window then covers.
    */
   private async demandByWindow(
     businessId: string,
     ids: readonly string[],
     end: Date,
     timeZone: string,
-  ): Promise<Map<string, Map<number, Decimal>>> {
-    const starts = REPLENISH_VELOCITY_WINDOWS.map((d) => ({
-      days: d,
-      from: addDaysInTz(end, -d, timeZone),
-    }));
-    const earliest = starts[starts.length - 1].from;
-    const sums = starts.map(
-      (s) =>
-        Prisma.sql`coalesce(-sum("qty_base") FILTER (WHERE "performed_at" >= ${s.from}), 0)::text`,
+    since?: Date,
+  ): Promise<{
+    sums: Map<string, Map<number, Decimal>>;
+    days: Map<number, number>;
+  }> {
+    const floor = since
+      ? startOfDayInTz(addDaysInTz(since, 1, timeZone), timeZone)
+      : null;
+    const starts = REPLENISH_VELOCITY_WINDOWS.map((d) => {
+      const from = addDaysInTz(end, -d, timeZone);
+      if (!floor || floor <= from) return { days: d, from, covered: d };
+      let covered = 0;
+      for (let c = floor; c < end && covered < d; covered++) {
+        c = addDaysInTz(c, 1, timeZone);
+      }
+      return { days: d, from: floor, covered };
+    });
+    const days = new Map(starts.map((x) => [x.days, x.covered]));
+    const sums = new Map<string, Map<number, Decimal>>();
+    if (starts.every((x) => x.covered === 0)) return { sums, days };
+    const earliest = starts.reduce(
+      (acc, x) => (x.from < acc ? x.from : acc),
+      starts[0].from,
+    );
+    const cols = starts.map(
+      (x) =>
+        Prisma.sql`coalesce(-sum("qty_base") FILTER (WHERE "performed_at" >= ${x.from}), 0)::text`,
     );
     const rows = await this.prisma.$queryRaw<
       Array<{ id: string; d: string[] }>
     >`
-      SELECT "inventory_item_id" AS id, ARRAY[${Prisma.join(sums)}] AS d
+      SELECT "inventory_item_id" AS id, ARRAY[${Prisma.join(cols)}] AS d
       FROM "stock_transactions"
       WHERE "business_id" = ${businessId}
         AND "kind" IN (${Prisma.join([...REPLENISH_DEMAND_KINDS])})
@@ -646,14 +704,15 @@ export class ReplenishmentService {
         AND "performed_at" < ${end}
         AND "inventory_item_id" IN (${Prisma.join([...ids])})
       GROUP BY "inventory_item_id"`;
-    const out = new Map<string, Map<number, Decimal>>();
     for (const row of rows) {
-      out.set(
+      sums.set(
         row.id,
-        new Map(starts.map((s, i) => [s.days, dec(row.d[i] ?? 0)])),
+        new Map(
+          starts.map((x, i) => [x.days, x.covered ? dec(row.d[i] ?? 0) : ZERO]),
+        ),
       );
     }
-    return out;
+    return { sums, days };
   }
 
   /** Open PO quantity per item (base units). */
@@ -704,41 +763,57 @@ export class ReplenishmentService {
   /**
    * What open transfers into this outlet still bring, per rule item: each
    * line placed here as a receive would place it (an earlier receive's item,
-   * the variant's stock link here, else the same SKU).
+   * the variant's stock link here, else the same SKU). Only lines that can
+   * land on a rule item are read (by item, SKU or catalog link), so no open
+   * transfer is dropped by a cap. `since` (HQ) skips transfers from before
+   * the outlet joined the franchise.
    */
   private async inboundBase(
     businessId: string,
     rules: readonly RuleRow[],
+    links: ReadonlyMap<string, StockLink>,
+    since?: Date,
   ): Promise<Map<string, Decimal>> {
-    const transfers = await this.prisma.stockTransfer.findMany({
+    const ruleIds = rules.map((r) => r.inventoryItemId);
+    const skus = [
+      ...new Set(rules.map((r) => r.inventoryItem.sku.trim()).filter(Boolean)),
+    ];
+    const linkedCatalog = [
+      ...new Set([...links.values()].map((l) => l.catalogItemId)),
+    ];
+    const lineRows = await this.prisma.stockTransferLine.findMany({
       where: {
-        toBusinessId: businessId,
-        status: { in: INBOUND_TRANSFER_STATUSES },
+        transfer: {
+          toBusinessId: businessId,
+          status: { in: INBOUND_TRANSFER_STATUSES },
+          ...(since ? { createdAt: { gte: since } } : {}),
+        },
+        OR: [
+          { toItemId: { in: ruleIds } },
+          ...skus.map((sku) => ({
+            sku: { equals: sku, mode: 'insensitive' as const },
+          })),
+          ...(linkedCatalog.length
+            ? [{ catalogItemId: { in: linkedCatalog } }]
+            : []),
+        ],
       },
       select: {
-        status: true,
-        lines: {
-          select: {
-            id: true,
-            sku: true,
-            name: true,
-            catalogItemId: true,
-            variantId: true,
-            toItemId: true,
-            qtyRequestedBase: true,
-            qtySentBase: true,
-            qtyReceivedBase: true,
-            qtyDamagedBase: true,
-          },
-        },
+        id: true,
+        sku: true,
+        name: true,
+        catalogItemId: true,
+        variantId: true,
+        toItemId: true,
+        qtyRequestedBase: true,
+        qtySentBase: true,
+        qtyReceivedBase: true,
+        qtyDamagedBase: true,
+        transfer: { select: { status: true } },
       },
-      orderBy: { createdAt: 'desc' },
-      take: 500,
     });
     const out = new Map<string, Decimal>();
-    const lines = transfers.flatMap((t) =>
-      t.lines.map((l) => ({ ...l, status: t.status })),
-    );
+    const lines = lineRows.map((l) => ({ ...l, status: l.transfer.status }));
     if (!lines.length) return out;
     const catalogIds = [
       ...new Set(
@@ -800,24 +875,20 @@ export class ReplenishmentService {
   }
 
   /**
-   * For warehouse-sourced rules: the warehouse's stock item for the same
-   * product (its own link to our catalog variant, else the same SKU, same
-   * base unit) and its on hand. `rules` name only warehouses the server
-   * listed for this outlet; those not on coverage (or grace) are read as
-   * not stocked. Quantities only.
+   * This outlet's catalog link for each of its stock items (the CAT-9
+   * recipe that maps a product or variant to exactly that one item).
    */
-  private async warehouseSides(
+  private async ownLinks(
     businessId: string,
-    rules: readonly RuleRow[],
-  ): Promise<Map<string, WarehouseSide | null>> {
-    const out = new Map<string, WarehouseSide | null>();
-    if (!rules.length) return out;
-    const itemIds = rules.map((r) => r.inventoryItemId);
-    const ours = await this.prisma.recipe.findMany({
+    itemIds: readonly string[],
+  ): Promise<Map<string, StockLink>> {
+    const out = new Map<string, StockLink>();
+    if (!itemIds.length) return out;
+    const recipes = await this.prisma.recipe.findMany({
       where: {
         businessId,
         ownerType: { in: ['catalog_option', 'catalog_item'] },
-        lines: { some: { inventoryItemId: { in: itemIds } } },
+        lines: { some: { inventoryItemId: { in: [...itemIds] } } },
       },
       select: {
         ownerType: true,
@@ -825,20 +896,31 @@ export class ReplenishmentService {
         optionId: true,
         lines: { select: { inventoryItemId: true } },
       },
-      take: itemIds.length * 4,
     });
-    const linkOf = new Map<
-      string,
-      { catalogItemId: string; variantId: string | null }
-    >();
-    for (const r of ours) {
+    for (const r of recipes) {
       const id = stockLinkOf(r);
-      if (!id || !r.menuItemId || linkOf.has(id)) continue;
-      linkOf.set(id, {
+      if (!id || !r.menuItemId || out.has(id)) continue;
+      out.set(id, {
         catalogItemId: r.menuItemId,
         variantId: r.ownerType === 'catalog_option' ? r.optionId : null,
       });
     }
+    return out;
+  }
+
+  /**
+   * For warehouse-sourced rules: the warehouse's stock item for the same
+   * product (its own link to our catalog variant, else the same SKU, same
+   * base unit) and its on hand. `rules` name only warehouses the server
+   * listed for this outlet; those not on coverage (or grace) are read as
+   * not stocked. Quantities only.
+   */
+  private async warehouseSides(
+    linkOf: ReadonlyMap<string, StockLink>,
+    rules: readonly RuleRow[],
+  ): Promise<Map<string, WarehouseSide | null>> {
+    const out = new Map<string, WarehouseSide | null>();
+    if (!rules.length) return out;
     const whIds = [
       ...new Set(rules.map((r) => r.sourceBusinessId ?? '')),
     ].filter(Boolean);
@@ -1005,14 +1087,28 @@ export class ReplenishmentService {
       },
       include: RULE_INCLUDE,
     });
-    const byItem = new Map(rules.map((r) => [r.inventoryItemId, r]));
+    // A paused rule drafts nothing, as it suggests nothing.
+    const byItem = new Map(
+      rules.filter((r) => r.enabled).map((r) => [r.inventoryItemId, r]),
+    );
     dto.lines.forEach((l, index) => {
-      if (!byItem.has(l.inventoryItemId)) {
+      const rule = byItem.get(l.inventoryItemId);
+      if (!rule) {
         throw new UnprocessableEntityException({
           code: 'REPLENISH_RULE_MISSING',
           message:
             'One item has no reorder rule here. Set a rule for it first.',
           details: { index },
+        });
+      }
+      // Pieces are whole: 0.333 of a dozen would be 3.996 pc on a document.
+      const factor = factorOf(rule.inventoryItem);
+      const base = factor ? roundQty(dec(l.qty)).mul(factor) : null;
+      if (base && rule.inventoryItem.baseUnit === 'pc' && !base.isInteger()) {
+        throw new UnprocessableEntityException({
+          code: 'REPLENISH_LINE_INVALID',
+          message: 'Each item needs a quantity above zero, once.',
+          details: { index, reason: 'qty' },
         });
       }
     });
@@ -1108,7 +1204,13 @@ export class ReplenishmentService {
     const allRules = [...groups.entries()]
       .filter(([id]) => listed.has(id))
       .flatMap(([, g]) => g.map((x) => x.rule));
-    const sides = await this.warehouseSides(businessId, allRules);
+    const sides = await this.warehouseSides(
+      await this.ownLinks(
+        businessId,
+        allRules.map((r) => r.inventoryItemId),
+      ),
+      allRules,
+    );
     for (const [whId, group] of groups) {
       const name = listed.get(whId);
       if (!name) {
@@ -1131,11 +1233,7 @@ export class ReplenishmentService {
       for (const { rule, qty } of group) {
         const side = sides.get(rule.inventoryItemId);
         const item = rule.inventoryItem;
-        const factor = unitFactor(
-          item.displayUnit,
-          item.baseUnit as BaseUnit,
-          item.units,
-        );
+        const factor = factorOf(item);
         if (!side || !factor) {
           result.skipped.push({
             inventoryItemId: rule.inventoryItemId,
@@ -1163,7 +1261,7 @@ export class ReplenishmentService {
             toBusinessId: businessId,
             lines: transferLines,
             note: 'Replenishment request',
-            idempotencyKey: `${key}:rt:${whId}`,
+            idempotencyKey: `${key}:rt:${keyPart(whId)}`,
           },
           actor,
         );
@@ -1207,7 +1305,7 @@ export class ReplenishmentService {
             quantity: qty.toNumber(),
             unit: rule.inventoryItem.displayUnit,
           })),
-          idempotencyKey: `${key}:rp:${supplierKey || 'none'}`,
+          idempotencyKey: `${key}:rp:${supplierKey ? keyPart(supplierKey) : 'none'}`,
         },
         actor,
       );
@@ -1276,6 +1374,7 @@ export class ReplenishmentService {
     });
     const covered = scope.reportable.filter((o) => o.coverage === 'covered');
     const notCovered = scope.outlets.filter((o) => o.coverage !== 'covered');
+    const coveredIds = new Set(covered.map((o) => o.businessId));
     const limit = limitConcurrency(dbFanoutLimit());
     const outlets = await Promise.all(
       covered.map((o) =>
@@ -1302,6 +1401,7 @@ export class ReplenishmentService {
               { id: o.businessId, timeZone: o.timeZone },
               now,
               false,
+              { outlets: coveredIds, since: o.joinedAt },
             );
             return {
               ...head,

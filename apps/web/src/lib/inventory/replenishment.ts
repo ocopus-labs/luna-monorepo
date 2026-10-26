@@ -1,4 +1,4 @@
-import type { ReplenishmentSuggestion } from '@ocopus/client-core';
+import { ApiError, toPresentedError, type ReplenishmentSuggestion } from '@ocopus/client-core';
 import type { ReplenishMode, ReplenishProblem, ReplenishSource } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 
@@ -116,4 +116,9 @@ export function draftLines(
     else out.push({ inventoryItemId: line.inventoryItemId, qty });
   }
   return { lines: out, invalid };
+}
+
+/** A draft group the API refused, in the UI language (its error code's sentence). */
+export function draftFailure(f: { code: string; message: string }): string {
+  return toPresentedError(new ApiError({ status: 409, code: f.code, message: f.message })).message;
 }

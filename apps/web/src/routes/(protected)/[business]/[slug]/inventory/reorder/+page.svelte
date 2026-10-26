@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    ApiError,
     createReplenishmentDrafts,
     deleteReplenishmentRule,
     fetchReplenishmentRules,
@@ -38,6 +37,7 @@
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import ReorderRuleDialog from '$lib/inventory/ReorderRuleDialog.svelte';
   import {
+    draftFailure,
     draftLines,
     draftable,
     groupSuggestions,
@@ -251,12 +251,10 @@
       icon="forbidden"
       title={m.inv_ro_forbidden_title()}
       body={m.inv_ro_forbidden_body({ business: p.businessName })}
-      href={null}
-      action={m.inv_open_features()}
     />
   {/if}
 {:else}
-  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+  <div class="flex flex-col gap-8 pb-24 md:pb-8">
     <InventoryHeader page={p} {access} current="reorder" lead={m.inv_ro_lead()}>
       {#snippet actions()}
         {#if access.reorderRules}
@@ -302,7 +300,7 @@
                 <span class="min-w-0 truncate"
                   >{m.inv_ro_result_transfer({ name: t.from.name, count: t.lineCount })}</span
                 >
-                <Button variant="link" class="h-auto p-0" href={tenantHref(`/inventory/transfers/${t.id}`)}
+                <Button variant="link" class="h-auto min-h-11 p-0" href={tenantHref(`/inventory/transfers/${t.id}`)}
                   >{m.inv_ro_open()}</Button
                 >
               </li>
@@ -318,7 +316,7 @@
                 >
                 <Button
                   variant="link"
-                  class="h-auto p-0"
+                  class="h-auto min-h-11 p-0"
                   href={tenantHref(`/inventory/purchase-orders/${po.id}`)}>{m.inv_ro_open()}</Button
                 >
               </li>
@@ -326,7 +324,7 @@
           </ul>
           {#each result.failed as f (`${f.source}:${f.sourceId}`)}
             <Alert tone="destructive" title={m.inv_ro_result_failed({ count: f.lineCount })}
-              >{toPresentedError(new ApiError({ status: 409, code: f.code, message: f.message })).message}</Alert
+              >{draftFailure(f)}</Alert
             >
           {/each}
           {#if result.skipped.length}
@@ -357,7 +355,7 @@
         {/snippet}
         {#snippet empty()}
           <EmptyState
-            icon="refresh"
+            icon="cart"
             align="start"
             title={m.inv_ro_empty_title()}
             description={m.inv_ro_empty_desc()}
@@ -394,7 +392,10 @@
                       {g.source === 'warehouse' ? m.inv_ro_makes_transfer() : m.inv_ro_makes_po()}
                     </span>
                   </div>
-                  <ul class={cn('divide-y border-y', suggestions.isFetching && 'opacity-70')}>
+                  <ul
+                    class={cn('divide-y border-y', suggestions.isFetching && 'opacity-70')}
+                    aria-busy={suggestions.isFetching}
+                  >
                     {#each g.lines as l (l.inventoryItemId)}
                       {@const can = draftable(l)}
                       {@const problem = problemLabel(l.problem)}
@@ -413,19 +414,17 @@
                           />
                           <div class="flex min-w-0 flex-col gap-0.5">
                             <Field.Label class="truncate font-medium">{l.name}</Field.Label>
-                            <span class="truncate text-xs text-muted-foreground tabular-nums">
+                            <Field.Description class="truncate text-xs tabular-nums">
                               {m.inv_ro_on_hand({ qty: qtyText(l.onHand, l.displayUnit) })}{coming(l)
                                 ? ` · ${m.inv_ro_coming({ qty: qtyText(coming(l), l.displayUnit) })}`
                                 : ''} · {levels(l)}{Number(l.dailyDemand) > 0
                                 ? ` · ${m.inv_ro_per_day({ qty: qtyText(l.dailyDemand) })}`
-                                : ''}
-                              {#if l.warehouse?.onHand != null}
-                                · {m.inv_ro_at_warehouse({ qty: qtyText(l.warehouse.onHand) })}
-                              {/if}
-                            </span>
-                            {#if problem}
-                              <span class="text-xs text-warning-soft-foreground">{problem}</span>
-                            {/if}
+                                : ''}{#if l.warehouse?.onHand != null}
+                                · {m.inv_ro_at_warehouse({ qty: qtyText(l.warehouse.onHand) })}{/if}
+                              {#if problem}<span class="block text-warning-soft-foreground"
+                                  >{problem}</span
+                                >{/if}
+                            </Field.Description>
                           </div>
                         </Field.Root>
                         <Badge tone="neutral" class="max-sm:hidden">{modeLabel(l.mode)}</Badge>
@@ -437,7 +436,7 @@
                             >{m.inv_ro_qty_for({ item: l.name })}</Field.Label
                           >
                           <Input
-                            value={edits[l.inventoryItemId] ?? qtyText(l.suggestedQty).replace(/,/g, '')}
+                            value={edits[l.inventoryItemId] ?? String(Number(l.suggestedQty))}
                             oninput={(e: Event) =>
                               edit(l.inventoryItemId, (e.currentTarget as HTMLInputElement).value)}
                             inputmode="decimal"
@@ -461,7 +460,7 @@
 
       {#if access.reorderDrafts && lines.length > 0}
         <div
-          class="sticky bottom-16 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3 sm:bottom-0"
+          class="sticky bottom-16 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3 sm:-mx-8 sm:px-8 md:bottom-0 lg:-mx-12 lg:px-12"
         >
           <p class="text-sm text-muted-foreground" role="status">
             {m.inv_ro_picked({ count: pickedCount })}
@@ -497,7 +496,7 @@
         {/snippet}
         {#snippet empty()}
           <EmptyState
-            icon="refresh"
+            icon="cart"
             align="start"
             title={m.inv_ro_rules_empty_title()}
             description={m.inv_ro_empty_desc()}
@@ -572,12 +571,16 @@
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={m.inv_ro_edit_item({ item: r.itemName })}
                           onclick={() =>
                             openRule([{ id: r.inventoryItemId, name: r.itemName }], r)}
                           >{m.inv_ro_edit()}</Button
                         >
-                        <Button variant="ghost" size="sm" onclick={() => (removing = r)}
-                          >{m.inv_ro_remove()}</Button
+                        <Button
+                          variant="destructive-ghost"
+                          size="sm"
+                          aria-label={m.inv_ro_remove_item({ item: r.itemName })}
+                          onclick={() => (removing = r)}>{m.inv_ro_remove()}</Button
                         >
                       </Table.Cell>
                     {/if}

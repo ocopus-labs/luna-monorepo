@@ -122,9 +122,15 @@ function setup(
     },
     stockTransferLine: {
       groupBy: jest.fn().mockResolvedValue(opts.committed ?? []),
-    },
-    stockTransfer: {
-      findMany: jest.fn().mockResolvedValue(opts.inbound ?? []),
+      // Inbound lines, flattened with their transfer's status.
+      findMany: jest.fn().mockResolvedValue(
+        (opts.inbound ?? []).flatMap((t) =>
+          (t.lines as Array<Record<string, unknown>>).map((l) => ({
+            ...l,
+            transfer: { status: t.status },
+          })),
+        ),
+      ),
     },
     recipe: { findMany: recipeFindMany },
     inventoryItem: {
@@ -232,8 +238,8 @@ describe('ReplenishmentService.suggestions', () => {
       businessId: 'store-1',
       transfer: { businessId: 'store-1' },
     });
-    expect(whereOf(t.prisma.stockTransfer.findMany)).toMatchObject({
-      toBusinessId: 'store-1',
+    expect(whereOf(t.prisma.stockTransferLine.findMany)).toMatchObject({
+      transfer: { toBusinessId: 'store-1' },
     });
   });
 
@@ -578,7 +584,7 @@ describe('ReplenishmentService.createDrafts', () => {
         toBusinessId: 'store-1',
         lines: [{ catalogItemId: 'cat-shirt', variantId: 'var-m', qty: 6 }],
         note: 'Replenishment request',
-        idempotencyKey: 'key-12345678:rt:wh-1',
+        idempotencyKey: 'key-12345678:rt:bac4570416d1c2e5',
       },
       ACTOR,
     );
@@ -591,7 +597,7 @@ describe('ReplenishmentService.createDrafts', () => {
       supplierId: 'sup-1',
       status: 'draft',
       items: [{ inventoryItemId: 'belt', quantity: 3, unit: 'pc' }],
-      idempotencyKey: 'key-12345678:rp:sup-1',
+      idempotencyKey: 'key-12345678:rp:3fc5ec9ce919df35',
     });
     // No prices from the client: the PO prices at cost.
     expect(first.items[0]).not.toHaveProperty('unitPrice');
@@ -749,6 +755,105 @@ describe('ReplenishmentService.createDrafts', () => {
   });
 });
 
+describe('ReplenishmentService.createDrafts (units)', () => {
+  const kgItem = (): Item => ({
+    ...item('rice', 0),
+    displayUnit: 'kg',
+    baseUnit: 'g',
+  });
+
+  it('kg on the screen → grams on the transfer, kg on the PO', async () => {
+    const t = setup({
+      rules: [
+        rule(kgItem(), { source: 'warehouse', sourceBusinessId: 'wh-1' }),
+      ],
+      whItems: [
+        {
+          id: 'wh-rice',
+          sku: 'RICE',
+          baseUnit: 'g',
+          isActive: true,
+          trackStock: true,
+          stockBase: d(90000),
+        },
+      ],
+    });
+    await t.service.createDrafts(
+      'store-1',
+      {
+        idempotencyKey: 'key-55555555',
+        lines: [{ inventoryItemId: 'rice', qty: 2.5 }],
+      },
+      ACTOR,
+    );
+    const body = (
+      t.transfers.create.mock.calls[0] as [
+        string,
+        { lines: Array<Record<string, unknown>> },
+      ]
+    )[1];
+    expect(body.lines).toEqual([{ inventoryItemId: 'wh-rice', qty: 2500 }]);
+
+    const po = setup({ rules: [rule(kgItem(), { supplier: SUPPLIER })] });
+    await po.service.createDrafts(
+      'store-1',
+      {
+        idempotencyKey: 'key-66666666',
+        lines: [{ inventoryItemId: 'rice', qty: 2.5 }],
+      },
+      ACTOR,
+    );
+    const poBody = (
+      po.purchaseOrders.create.mock.calls[0] as [
+        string,
+        { items: Array<Record<string, unknown>> },
+      ]
+    )[1];
+    expect(poBody.items).toEqual([
+      { inventoryItemId: 'rice', quantity: 2.5, unit: 'kg' },
+    ]);
+  });
+
+  it('refuses a fraction of a piece', async () => {
+    const dozen: Item = {
+      ...item('egg', 0),
+      displayUnit: 'dozen',
+      units: [],
+    };
+    const t = setup({ rules: [rule(dozen)] });
+    await expect(
+      t.service.createDrafts(
+        'store-1',
+        {
+          idempotencyKey: 'key-77777777',
+          lines: [{ inventoryItemId: 'egg', qty: 0.333 }],
+        },
+        ACTOR,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'REPLENISH_LINE_INVALID',
+        details: { index: 0, reason: 'qty' },
+      },
+    });
+    expect(t.purchaseOrders.create).not.toHaveBeenCalled();
+  });
+
+  it('a paused rule drafts nothing', async () => {
+    const t = setup({ rules: [rule(item('belt', 0), { enabled: false })] });
+    await expect(
+      t.service.createDrafts(
+        'store-1',
+        {
+          idempotencyKey: 'key-88888888',
+          lines: [{ inventoryItemId: 'belt', qty: 1 }],
+        },
+        ACTOR,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'REPLENISH_RULE_MISSING' } });
+  });
+});
+
 describe('ReplenishmentService.hqSuggestions', () => {
   it('reads covered outlets only, each in its own tenant scope; others listed, not read', async () => {
     const t = setup({ rules: [rule(item('shirt', 0))] });
@@ -798,6 +903,51 @@ describe('ReplenishmentService.hqSuggestions', () => {
       'u-1',
       expect.objectContaining({ activeOnly: true }),
     );
+  });
+
+  it('HQ never reads a partner warehouse outside the caller’s scope, and clips demand at the join', async () => {
+    const t = setup({
+      rules: [
+        rule(item('shirt', 0), {
+          source: 'warehouse',
+          sourceBusinessId: 'wh-1',
+        }),
+      ],
+      partners: [{ id: 'wh-1', name: 'Central WH', kind: 'warehouse' }],
+    });
+    jest.mocked(hqScope).mockResolvedValue({
+      // An area manager of store-1 only: wh-1 is a partner, not in scope.
+      reportable: [
+        {
+          businessId: 'store-1',
+          name: 'Andheri',
+          kind: 'store',
+          coverage: 'covered',
+          timeZone: 'Asia/Kolkata',
+          joinedAt: new Date('2026-10-20T00:00:00.000Z'),
+        },
+      ],
+      outlets: [
+        { businessId: 'store-1', name: 'Andheri', coverage: 'covered' },
+      ],
+    } as never);
+    const out = await t.service.hqSuggestions('fr-1', 'u-1', {}, NOW);
+    const line = out.outlets[0].lines[0];
+    expect(line.problem).toBe('warehouse_unavailable');
+    expect(line.warehouse).toMatchObject({ name: '', onHand: null });
+    expect(t.prisma.inventoryItem.findMany).not.toHaveBeenCalled();
+    // Joined 20 Oct (UTC) = 05:30 IST; the first complete day is 21 Oct,
+    // so every window starts there, never before the join.
+    const sqlArgs = t.prisma.$queryRaw.mock.calls[0] as unknown[];
+    expect(sqlArgs).toContainEqual(new Date('2026-10-20T18:30:00.000Z'));
+    expect(
+      sqlArgs.some(
+        (v) => v instanceof Date && v < new Date('2026-10-20T18:30:00.000Z'),
+      ),
+    ).toBe(false);
+    expect(whereOf(t.prisma.stockTransferLine.findMany)).toMatchObject({
+      transfer: { createdAt: { gte: new Date('2026-10-20T00:00:00.000Z') } },
+    });
   });
 
   it('an outlet without inventory automation is off, with nothing read', async () => {

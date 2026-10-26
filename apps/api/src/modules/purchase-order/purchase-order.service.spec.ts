@@ -928,6 +928,49 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
     });
   });
 
+  it('RX-47: the old rule route refuses a point above the max level (422, not a CHECK 500)', async () => {
+    const t = setup();
+    t.db.client.autoReorderRule.findFirst = jest
+      .fn()
+      .mockResolvedValue({ maxLevel: '10', source: 'supplier' });
+    await expect(
+      t.service.upsertAutoReorderRule(
+        'r-A',
+        { inventoryItemId: 'onion', reorderPoint: 12, reorderQuantity: 5 },
+        { userId: 'u-1' } as never,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'REPLENISH_RULE_INVALID',
+        details: { field: 'reorderPoint' },
+      },
+    });
+  });
+
+  it('RX-47: the old rule route gives no supplier to a warehouse rule', async () => {
+    const t = setup();
+    t.db.client.autoReorderRule.findFirst = jest
+      .fn()
+      .mockResolvedValue({ maxLevel: null, source: 'warehouse' });
+    await expect(
+      t.service.upsertAutoReorderRule(
+        'r-A',
+        {
+          inventoryItemId: 'onion',
+          reorderPoint: 2,
+          reorderQuantity: 5,
+          supplierId: 's-1',
+        },
+        { userId: 'u-1' } as never,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'REPLENISH_RULE_INVALID',
+        details: { field: 'supplierId' },
+      },
+    });
+  });
+
   it('drafts per supplier with source auto_reorder; skips items on an open PO; inactive supplier → none', async () => {
     const t = setup();
     // po-1 (sent) has paneer; make it partly received: still open.
@@ -980,7 +1023,10 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
   it('RX-47: a max level orders up to it from today’s stock (at least the reorder quantity)', async () => {
     const t = setup({ pos: false });
     // 0.5 kg on hand, max 12 kg → 11.5 kg; reorder quantity 5 kg is the floor.
-    const r = { ...rule('r1', 'onion', '500', { id: 's-1', status: 'active' }), maxLevel: '12' };
+    const r = {
+      ...rule('r1', 'onion', '500', { id: 's-1', status: 'active' }),
+      maxLevel: '12',
+    };
     t.db.client.autoReorderRule.findMany = jest.fn().mockResolvedValue([r]);
     const out = await t.service.checkAutoReorder();
     expect(out).toEqual({ created: 1, skipped: 0 });
@@ -999,6 +1045,18 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
     expect(q('1500', null)).toBe('5.000');
     expect(q('1500', '4')).toBe('5.000');
     expect(q('1999.5', '12')).toBe('10.001');
+  });
+
+  it('RX-47: autoReorderQty orders whole packs for pieces', () => {
+    // 7 pc on hand, max 5 boxes of 12 → 4.42 boxes → 5 whole boxes.
+    const q = PurchaseOrderService.autoReorderQty(
+      new Prisma.Decimal(7),
+      new Prisma.Decimal(12),
+      '1',
+      '5',
+      true,
+    );
+    expect(q.toFixed(3)).toBe('5.000');
   });
 
   it('a rule whose item belongs to another tenant is ignored', async () => {
