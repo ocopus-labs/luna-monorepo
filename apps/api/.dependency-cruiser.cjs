@@ -80,6 +80,7 @@ const LAYERS = {
     'daily-summary', // owner sales digest
     'expense',
     'inventory',
+    'ledger', // RX-28: chart of accounts, journal, books
     'loyalty',
     'manager-approval', // approvals for order actions (void, discount)
     'menu', // the catalog; still menu-shaped until CAT-*

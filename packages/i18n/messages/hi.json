@@ -16326,6 +16326,9 @@
   "pos_salesperson_unknown": "कोई जो इस टिल पर नहीं है",
   "err_gstr1_no_gstin": "GSTR-1 के लिए सेटिंग्स › टैक्स में GST चालू और मान्य GSTIN होना चाहिए।",
   "err_gstr1_period_invalid": "GSTR-1 के लिए एक महीना चुनें।",
+  "err_ledger_range_invalid": "खातों के लिए सही तारीख़ सीमा चुनें।",
+  "err_ledger_account_not_found": "यह लेजर खाता नहीं मिला।",
+  "err_period_lock_invalid": "खाते ज़्यादा से ज़्यादा कल तक बंद किए जा सकते हैं।",
   "finance_gstr1_problem_number_duplicate": [
     {
       "declarations": [

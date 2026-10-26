@@ -16326,6 +16326,9 @@
   "pos_salesperson_unknown": "या टिलवर नसलेली व्यक्ती",
   "err_gstr1_no_gstin": "GSTR-1 साठी सेटिंग्ज › कर मध्ये GST चालू आणि वैध GSTIN हवा.",
   "err_gstr1_period_invalid": "GSTR-1 साठी एक महिना निवडा.",
+  "err_ledger_range_invalid": "हिशोबासाठी योग्य तारखांची श्रेणी निवडा.",
+  "err_ledger_account_not_found": "हे लेजर खाते सापडले नाही.",
+  "err_period_lock_invalid": "हिशोब जास्तीत जास्त कालपर्यंत बंद करता येतात.",
   "finance_gstr1_problem_number_duplicate": [
     {
       "declarations": [

@@ -6203,10 +6203,10 @@ export const zInstantSaleTenderDto = z.object({
         'upi',
         'card',
         'cash',
+        'return_credit',
         'aggregator',
         'stripe',
         'wallet',
-        'return_credit',
         'net_banking'
     ]),
     returnCreditId: z.string().max(64).optional(),
@@ -6458,6 +6458,29 @@ export const zJoinConsentResponseDto = z.object({
     consent: zJoinConsentDto
 });
 
+export const zJournalLineDto = z.object({
+    accountCode: z.string(),
+    accountId: z.string(),
+    accountName: z.string(),
+    credit: z.number(),
+    debit: z.number(),
+    partyId: z.record(z.string(), z.unknown()).nullish(),
+    partyType: z.enum(['customer', 'supplier']).optional()
+});
+
+export const zJournalEntryDto = z.object({
+    currency: z.string(),
+    documentDate: z.string(),
+    entryDate: z.string(),
+    id: z.string(),
+    kind: z.enum(['posting', 'reversal']),
+    lines: z.array(zJournalLineDto),
+    narration: z.string(),
+    reversesEntryId: z.record(z.string(), z.unknown()).nullish(),
+    sourceId: z.string(),
+    sourceType: z.string()
+});
+
 export const zKioskExitApprovalDto = z.object({
     approverMemberId: z.string(),
     pin: z.string().regex(/^\d{4,8}$/)
@@ -6485,6 +6508,54 @@ export const zLabelSettingsDto = z.object({
 
 export const zLateCashDto = z.object({
     sessionId: z.string()
+});
+
+export const zLedgerAccountDto = z.object({
+    code: z.string(),
+    group: z.string(),
+    id: z.string(),
+    name: z.string(),
+    type: z.enum([
+        'asset',
+        'liability',
+        'equity',
+        'income',
+        'expense'
+    ])
+});
+
+export const zLedgerAccountListResponseDto = z.object({
+    accounts: z.array(zLedgerAccountDto)
+});
+
+export const zLedgerDayBookResponseDto = z.object({
+    currency: z.string(),
+    entries: z.array(zJournalEntryDto),
+    nextCursor: z.record(z.string(), z.unknown()).nullish()
+});
+
+export const zLedgerStatementLineDto = z.object({
+    balance: z.number(),
+    credit: z.number(),
+    debit: z.number(),
+    entryDate: z.string(),
+    entryId: z.string(),
+    narration: z.string(),
+    partyId: z.record(z.string(), z.unknown()).nullish(),
+    partyType: z.record(z.string(), z.unknown()).nullish(),
+    sourceId: z.string(),
+    sourceType: z.string()
+});
+
+export const zLedgerStatementResponseDto = z.object({
+    account: zLedgerAccountDto,
+    closing: z.number(),
+    currency: z.string(),
+    from: z.string(),
+    lines: z.array(zLedgerStatementLineDto),
+    opening: z.number(),
+    to: z.string(),
+    truncated: z.boolean()
 });
 
 export const zLegalHoldResponseDto = z.object({
@@ -8708,10 +8779,10 @@ export const zCreatePaymentDto = z.object({
         'upi',
         'card',
         'cash',
+        'return_credit',
         'aggregator',
         'stripe',
         'wallet',
-        'return_credit',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -8735,10 +8806,10 @@ export const zPaymentDto = z.object({
         'upi',
         'card',
         'cash',
+        'return_credit',
         'aggregator',
         'stripe',
         'wallet',
-        'return_credit',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -8973,6 +9044,11 @@ export const zOutletBrandDto = z.object({
 
 export const zOutletBrandResponseDto = z.object({
     brand: zOutletBrandDto
+});
+
+export const zPeriodLockResponseDto = z.object({
+    lockedThrough: z.record(z.string(), z.unknown()).nullish(),
+    updatedAt: z.record(z.string(), z.unknown()).nullish()
 });
 
 export const zPersonalDeviceListResponseDto = z.object({
@@ -9321,6 +9397,22 @@ export const zProduceBatchResponseDto = z.object({
 export const zProductionBatchListResponseDto = z.object({
     batches: z.array(zProductionBatchDto),
     total: z.number()
+});
+
+export const zProfitAndLossRowDto = z.object({
+    account: zLedgerAccountDto,
+    amount: z.number()
+});
+
+export const zProfitAndLossResponseDto = z.object({
+    currency: z.string(),
+    expenses: z.array(zProfitAndLossRowDto),
+    from: z.string(),
+    income: z.array(zProfitAndLossRowDto),
+    netProfit: z.number(),
+    to: z.string(),
+    totalExpenses: z.number(),
+    totalIncome: z.number()
 });
 
 export const zPromotionConditionsDto = z.object({
@@ -10136,10 +10228,10 @@ export const zProcessRefundDto = z.object({
         'upi',
         'card',
         'cash',
+        'return_credit',
         'aggregator',
         'stripe',
         'wallet',
-        'return_credit',
         'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
@@ -11527,6 +11619,10 @@ export const zSetOwnDeviceModeDto = z.object({
     ])
 });
 
+export const zSetPeriodLockDto = z.object({
+    lockedThrough: z.string()
+});
+
 export const zSetStaffCommissionDto = z.object({
     commissionType: z.enum(['percentage', 'flat']).optional(),
     commissionValue: z.number().gte(0).nullish()
@@ -11651,10 +11747,10 @@ export const zSplitPaymentItemDto = z.object({
         'upi',
         'card',
         'cash',
+        'return_credit',
         'aggregator',
         'stripe',
         'wallet',
-        'return_credit',
         'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
@@ -13520,6 +13616,23 @@ export const zAnalyticsTrendResponseDto = z.object({
     previousTotal: zSalesFiguresDto,
     range: zAnalyticsRangeDto,
     total: zSalesFiguresDto
+});
+
+export const zTrialBalanceRowDto = z.object({
+    account: zLedgerAccountDto,
+    closingCredit: z.number(),
+    closingDebit: z.number(),
+    credit: z.number(),
+    debit: z.number()
+});
+
+export const zTrialBalanceResponseDto = z.object({
+    asOf: z.string(),
+    balanced: z.boolean(),
+    currency: z.string(),
+    rows: z.array(zTrialBalanceRowDto),
+    totalCredit: z.number(),
+    totalDebit: z.number()
 });
 
 export const zUiCapabilitiesResponseDto = z.object({
@@ -18267,6 +18380,78 @@ export const zKitchenStationControllerUpdatePath = z.object({
     stationId: z.string()
 });
 
+export const zLedgerControllerAccountsPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerAccountsResponse = zLedgerAccountListResponseDto;
+
+export const zLedgerControllerStatementPath = z.object({
+    businessId: z.string(),
+    accountId: z.string()
+});
+
+export const zLedgerControllerStatementQuery = z.object({
+    partyType: z.enum(['customer', 'supplier']).optional(),
+    partyId: z.string().max(100).optional(),
+    from: z.string(),
+    to: z.string(),
+    currency: z.string().optional()
+});
+
+export const zLedgerControllerStatementResponse = zLedgerStatementResponseDto;
+
+export const zLedgerControllerDayBookPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerDayBookQuery = z.object({
+    limit: z.number().gte(1).lte(200).optional(),
+    cursor: z.string().max(200).optional(),
+    from: z.string(),
+    to: z.string(),
+    currency: z.string().optional()
+});
+
+export const zLedgerControllerDayBookResponse = zLedgerDayBookResponseDto;
+
+export const zLedgerControllerPeriodLockPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerPeriodLockResponse = zPeriodLockResponseDto;
+
+export const zLedgerControllerSetPeriodLockBody = zSetPeriodLockDto;
+
+export const zLedgerControllerSetPeriodLockPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerSetPeriodLockResponse = zPeriodLockResponseDto;
+
+export const zLedgerControllerProfitAndLossPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerProfitAndLossQuery = z.object({
+    from: z.string(),
+    to: z.string(),
+    currency: z.string().optional()
+});
+
+export const zLedgerControllerProfitAndLossResponse = zProfitAndLossResponseDto;
+
+export const zLedgerControllerTrialBalancePath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerTrialBalanceQuery = z.object({
+    asOf: z.string().optional(),
+    currency: z.string().optional()
+});
+
+export const zLedgerControllerTrialBalanceResponse = zTrialBalanceResponseDto;
+
 export const zBusinessControllerUpdateLogoBody = zUpdateBusinessLogoDto;
 
 export const zBusinessControllerUpdateLogoPath = z.object({
@@ -19502,10 +19687,10 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'upi',
         'card',
         'cash',
+        'return_credit',
         'aggregator',
         'stripe',
         'wallet',
-        'return_credit',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -19544,10 +19729,10 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'upi',
         'card',
         'cash',
+        'return_credit',
         'aggregator',
         'stripe',
         'wallet',
-        'return_credit',
         'net_banking'
     ]).optional(),
     status: z.enum([

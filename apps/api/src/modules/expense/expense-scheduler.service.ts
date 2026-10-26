@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
 import { EXPENSE_STATUSES } from '@ocopus/domain';
+import { touchAccounting } from 'src/lib/accounting';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { isValidTimeZone } from 'src/lib/common/utils/date.util';
 import {
@@ -99,29 +100,37 @@ export class ExpenseSchedulerService {
           }
 
           try {
-            await this.prisma.expense.create({
-              data: {
+            await this.prisma.$transaction(async (tx) => {
+              const copy = await tx.expense.create({
+                data: {
+                  businessId: expense.businessId,
+                  categoryId: expense.categoryId,
+                  title: expense.title,
+                  description: expense.description,
+                  amount: expense.amount,
+                  // The business's currency (BE-FIN-32), not a legacy default
+                  // the template may still carry.
+                  currency: expense.business?.currency || expense.currency,
+                  expenseDate: period.due,
+                  paymentMethod: expense.paymentMethod,
+                  vendorName: expense.vendorName,
+                  vendorContact: expense.vendorContact,
+                  receiptUrl: expense.receiptUrl,
+                  taxAmount: expense.taxAmount,
+                  taxPercentage: expense.taxPercentage,
+                  isRecurring: false, // A copy is not itself a template
+                  recurringSourceId: expense.id,
+                  tags: expense.tags,
+                  ...approvalColumns(decision, expense.createdBy, new Date()),
+                  createdBy: expense.createdBy,
+                },
+              });
+              // RX-28: an auto-approved copy is in the books at once.
+              await touchAccounting(tx, {
                 businessId: expense.businessId,
-                categoryId: expense.categoryId,
-                title: expense.title,
-                description: expense.description,
-                amount: expense.amount,
-                // The business's currency (BE-FIN-32), not a legacy default
-                // the template may still carry.
-                currency: expense.business?.currency || expense.currency,
-                expenseDate: period.due,
-                paymentMethod: expense.paymentMethod,
-                vendorName: expense.vendorName,
-                vendorContact: expense.vendorContact,
-                receiptUrl: expense.receiptUrl,
-                taxAmount: expense.taxAmount,
-                taxPercentage: expense.taxPercentage,
-                isRecurring: false, // A copy is not itself a template
-                recurringSourceId: expense.id,
-                tags: expense.tags,
-                ...approvalColumns(decision, expense.createdBy, new Date()),
-                createdBy: expense.createdBy,
-              },
+                docType: 'expense',
+                docIds: [copy.id],
+              });
             });
             created++;
           } catch (error) {

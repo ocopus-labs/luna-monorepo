@@ -33,6 +33,7 @@ export {
   type PricedOrder,
 } from './utils/order-pricing';
 export { orderTaxableValue, orderTax } from './utils/tax-value';
+export { creditNoteFor, type CreditNoteRow } from './utils/credit-notes';
 export { buildGstReturn, type GstReturn } from './utils/gst-return';
 export {
   invoiceWindowWhere,

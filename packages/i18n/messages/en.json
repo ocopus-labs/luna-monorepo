@@ -16396,6 +16396,9 @@
   "pos_salesperson_unknown": "Someone not on this till",
   "err_gstr1_no_gstin": "GSTR-1 needs GST turned on with a valid GSTIN in Settings › Tax.",
   "err_gstr1_period_invalid": "Pick a month for GSTR-1.",
+  "err_ledger_range_invalid": "Pick a valid date range for the books.",
+  "err_ledger_account_not_found": "This ledger account wasn’t found.",
+  "err_period_lock_invalid": "The books can be closed through yesterday at the latest.",
   "finance_gstr1_problem_number_duplicate": [
     {
       "declarations": [

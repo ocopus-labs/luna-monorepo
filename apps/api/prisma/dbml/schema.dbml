@@ -70,6 +70,10 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   salesReturnLines sales_return_lines [not null]
   orderRounds order_rounds [not null]
   accountingOutbox accounting_outbox [not null]
+  ledgerAccounts ledger_accounts [not null]
+  journalEntries journal_entries [not null]
+  journalLines journal_lines [not null]
+  ledgerPeriodLock ledger_period_locks
   returnCreditRedemptions return_credit_redemptions [not null]
   stockTransactions stock_transactions [not null]
   recipes recipes [not null]
@@ -4578,6 +4582,10 @@ Table accounting_outbox {
   version Int [not null, default: 1]
   createdAt DateTime [default: `now()`, not null]
   projectedAt DateTime
+  attempts Int [not null, default: 0, note: 'RX-28: projector retries (failed attempts, the next try, the last
+error class and message; no document data).']
+  nextAttemptAt DateTime
+  lastError String
   business businesses [not null]
 
   indexes {
@@ -4895,6 +4903,100 @@ row per document that moves goods once its transport details are saved,
 it is exported to an e-way bill bulk file, or its number is recorded.
 `transport` and `cancelRemark` hold field-encrypted text (vehicle,
 transporter; a free-text remark).'
+}
+
+Table ledger_accounts {
+  id String [pk]
+  businessId String [not null]
+  code String [not null]
+  name String [not null]
+  type String [not null, note: 'asset | liability | equity | income | expense (CHECK in the migration).']
+  group String [not null, note: 'Tally-style group (cash, bank, sundry_debtors, duties_taxes, sales, …).']
+  system Boolean [not null, default: true, note: 'True for template and projector-made heads (not user-created).']
+  createdAt DateTime [default: `now()`, not null]
+  business businesses [not null]
+  lines journal_lines [not null]
+
+  indexes {
+    (businessId, code) [unique]
+  }
+
+  Note: 'RX-28 (retail-erp-plan §6 Lane E): one business\'s chart of accounts.
+Seeded lazily from the Indian template (`modules/ledger/chart-of-accounts.ts`)
+the first time the projector posts for the business; rate heads (Sales @ 5%,
+Output CGST @ 2.5%), expense categories and other dynamic heads are added on
+first use. `code` is the stable key the projector posts to; `name` is the
+English ledger name (the Tally mapping in RX-32 keys on `code`). Master data,
+no personal data; removed with the business (cascade).'
+}
+
+Table journal_entries {
+  id String [pk]
+  businessId String [not null]
+  currency String [not null]
+  entryDate DateTime [not null]
+  documentDate DateTime [not null]
+  kind String [not null, note: 'posting | reversal (CHECK).']
+  sourceType String [not null]
+  sourceId String [not null]
+  sourceVersion Int [not null, default: 1, note: 'The outbox version that produced it (traceability only).']
+  unitKey String [not null, note: 'The projection unit (`order:<id>`, `expense:<id>`): every entry the
+projector owns for one unit, so a re-projection finds them all.']
+  narration String [not null, note: 'Document number(s) for the day book (`Invoice INV2627/000012`).']
+  reversesEntryId String [unique, note: 'A reversal names the posting it cancels (each posting at most once).']
+  createdAt DateTime [default: `now()`, not null]
+  business businesses [not null]
+  reverses journal_entries
+  reversal journal_entries
+  lines journal_lines [not null]
+
+  Note: 'RX-28: a balanced double-entry journal entry, projected from one document
+(`source_type`/`source_id`, an `ACCOUNTING_DOC_TYPES` value) by the ledger
+projector, never typed by hand. Append-only: an UPDATE is refused by a
+trigger; a changed document gets a `reversal` entry (`reverses_entry_id`)
+and a fresh `posting`. A deferred constraint trigger refuses a commit in
+which an entry\'s debits ≠ credits or it has fewer than two lines. One
+currency per entry. `entry_date` is the books date (business calendar);
+`document_date` the document\'s own date (they differ only when the
+document\'s month was locked and the posting moved to the open period).
+No personal data (narration carries document numbers only).'
+}
+
+Table journal_lines {
+  id String [pk]
+  entryId String [not null]
+  businessId String [not null]
+  accountId String [not null]
+  lineNo Int [not null]
+  debit Decimal [not null, default: 0]
+  credit Decimal [not null, default: 0]
+  partyType String
+  partyId String
+  entry journal_entries [not null]
+  account ledger_accounts [not null]
+  business businesses [not null]
+
+  indexes {
+    (entryId, lineNo) [unique]
+  }
+
+  Note: 'RX-28: one side of a journal entry. Exactly one of debit/credit is > 0
+(CHECK). `party_type`/`party_id` is the sub-ledger (customer → the
+per-business `customers.id`, supplier → `suppliers.id`; walk-in = type
+without id): ids only, never a name or phone. Append-only (trigger).'
+}
+
+Table ledger_period_locks {
+  businessId String [pk]
+  lockedThrough DateTime [not null]
+  lockedBy String [not null]
+  updatedAt DateTime [default: `now()`, not null]
+  business businesses [not null]
+
+  Note: 'RX-28: the books are closed through `locked_through` (inclusive, business
+calendar). A trigger refuses a journal entry dated on or before it; the
+projector dates a correction for a closed month on the first open day
+instead (its `document_date` keeps the real date). RX-30 adds the screen.'
 }
 
 Enum UserRole {
@@ -5521,3 +5623,17 @@ Ref: stock_transfer_receipts.businessId > businesses.id [delete: Restrict]
 Ref: stock_transfer_receipts.transferId > stock_transfers.id [delete: Cascade]
 
 Ref: eway_bill_documents.businessId > businesses.id [delete: Cascade]
+
+Ref: ledger_accounts.businessId > businesses.id [delete: Cascade]
+
+Ref: journal_entries.businessId > businesses.id [delete: Cascade]
+
+Ref: journal_entries.reversesEntryId - journal_entries.id [delete: Cascade]
+
+Ref: journal_lines.entryId > journal_entries.id [delete: Cascade]
+
+Ref: journal_lines.accountId > ledger_accounts.id [delete: No Action]
+
+Ref: journal_lines.businessId > businesses.id [delete: Cascade]
+
+Ref: ledger_period_locks.businessId - businesses.id [delete: Cascade]

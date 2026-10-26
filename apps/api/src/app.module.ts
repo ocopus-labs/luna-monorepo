@@ -89,6 +89,7 @@ import { AggregatorModule } from './modules/aggregator';
 import { StorefrontModule } from './modules/storefront';
 import { DailySummaryModule } from './modules/daily-summary';
 import { AccountingModule } from './modules/accounting';
+import { LedgerModule } from './modules/ledger';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
 import { AccountModule } from './modules/account';
@@ -222,6 +223,7 @@ import { importsForPacks, type PackName } from './app-packs';
     StorefrontModule,
     DailySummaryModule,
     AccountingModule,
+    LedgerModule,
     PaymentCredentialsModule,
     CustomerAuthModule,
     AccountModule,

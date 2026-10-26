@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { touchAccountingSql } from 'src/lib/accounting';
 import {
   parseFinanceRange,
   type FinanceRange,
@@ -101,8 +102,9 @@ export async function markOrderSalesDays(
   if (typeof run !== 'function') return;
   const exec = (q: Prisma.Sql) => Promise.resolve(run.call(db, q));
   const ids = [...new Set(orderIds.filter(Boolean))];
+  const sql = markWithBooksSql(businessId, ids, now);
   if (opts.savepoint === false) {
-    await exec(markSql(businessId, ids, now));
+    await exec(sql);
     return;
   }
   let savepoint = false;
@@ -114,18 +116,60 @@ export async function markOrderSalesDays(
     // failure there can't poison anything.
   }
   try {
-    await exec(markSql(businessId, ids, now));
+    await exec(sql);
     if (savepoint) await exec(Prisma.sql`RELEASE SAVEPOINT sales_rollup_mark`);
   } catch (err) {
     if (savepoint) {
       await exec(Prisma.sql`ROLLBACK TO SAVEPOINT sales_rollup_mark`).catch(
         () => undefined,
       );
+      // RX-28: the books' re-arm went with the failed marker; it doesn't
+      // depend on the zone, so it gets its own try (the nightly repair is
+      // the backstop if this fails too).
+      if (ids.length) {
+        try {
+          await exec(Prisma.sql`SAVEPOINT ledger_touch`);
+          await exec(
+            touchAccountingSql({
+              businessId,
+              docType: 'sales_invoice',
+              docIds: ids,
+            }),
+          );
+          await exec(Prisma.sql`RELEASE SAVEPOINT ledger_touch`);
+        } catch {
+          await exec(Prisma.sql`ROLLBACK TO SAVEPOINT ledger_touch`).catch(
+            () => undefined,
+          );
+        }
+      }
     }
     logger.warn(
       `sales rollup mark skipped for ${businessId} (${err instanceof Error ? err.message.slice(0, 200) : 'unknown'}); the nightly repair covers it`,
     );
   }
+}
+
+/**
+ * RX-28: the same statement also re-arms each order's books (`sales_invoice`
+ * outbox row, `touchAccountingSql`): every path that can move an order's
+ * sales figures (an invoice, a payment, a refund, a re-price, a deleted or
+ * disputed payment) is a path that can move its journal entries, so the
+ * ledger projector re-projects the order. A data-modifying CTE keeps it one
+ * statement (perf PR 2) and inside the same savepoint.
+ */
+export function markWithBooksSql(
+  businessId: string,
+  orderIds: readonly string[],
+  now: Date,
+): Prisma.Sql {
+  const mark = markSql(businessId, orderIds, now);
+  if (orderIds.length === 0) return mark;
+  return Prisma.sql`WITH books AS (${touchAccountingSql({
+    businessId,
+    docType: 'sales_invoice',
+    docIds: orderIds,
+  })}) ${mark}`;
 }
 
 /** The marker insert: one append per affected business day. */

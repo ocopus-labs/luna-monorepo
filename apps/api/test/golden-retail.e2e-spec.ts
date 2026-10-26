@@ -82,6 +82,7 @@ import { nicEwbBulkSchema } from 'src/modules/tax/eway-bill/ewb/schema/ewb-schem
 import Ajv from 'ajv';
 import { PrintService } from 'src/lib/common/services/print.service';
 import { validateRegistrationNumber } from 'src/modules/tax/utils/tax-validators';
+import { LedgerProjector, LedgerService } from 'src/modules/ledger';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { countQueries, describeStatements } from './helpers/query-count';
@@ -1377,6 +1378,43 @@ ${describeStatements(m.statements)}`,
       expect(sum.problems).toEqual([
         expect.objectContaining({ code: 'hsn_too_short', examples: ['6201'] }),
       ]);
+    });
+
+    it('15. RX-28: every document is in the books; the trial balance balances and the journal’s net sales and output tax equal the GST summary', async () => {
+      const projector = new LedgerProjector(prisma);
+      for (let i = 0; i < 10; i++) {
+        const t = await projector.drain(500, {
+          businessId,
+          onError: (k, e) => {
+            throw new Error(
+              `${k}: ${e instanceof Error ? e.message : 'unknown'}`,
+            );
+          },
+        });
+        if (t.units === 0) break;
+      }
+      const tb = await new LedgerService(prisma).trialBalance(businessId, {
+        asOf: today(),
+      });
+      expect(tb.balanced).toBe(true);
+      const net = (pred: (code: string) => boolean) =>
+        Number(
+          tb.rows
+            .filter((r) => pred(r.account.code))
+            .reduce((sum, r) => sum + r.credit - r.debit, 0)
+            .toFixed(2),
+        ) + 0;
+      const month = today().slice(0, 7);
+      const gst = await s.tax.getGstSummary(businessId, `${month}-01`, today());
+      expect(net((c) => c.startsWith('sales'))).toBe(gst.net.taxableValue);
+      expect(net((c) => c.startsWith('tax.output.'))).toBe(gst.net.totalTax);
+      expect(net((c) => c.startsWith('tax.output.cgst'))).toBe(gst.net.cgst);
+      // ORD-5: the exchange credit was issued and spent in full.
+      expect(net((c) => c === 'return_credit_liability')).toBe(0);
+      const again = await projector.rebuildBusiness(businessId, {
+        apply: true,
+      });
+      expect(again).toMatchObject({ posted: 0, reversed: 0 });
     });
   },
 );

@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 956,
+  "routeCount": 963,
   "routes": [
     {
       "method": "GET",
@@ -9833,6 +9833,208 @@
         "kds"
       ],
       "plan": "kds",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/accounts",
+      "routePath": "/business/:businessId/ledger/accounts",
+      "controller": "LedgerController",
+      "handler": "accounts",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/accounts/:accountId/statement",
+      "routePath": "/business/:businessId/ledger/accounts/:accountId/statement",
+      "controller": "LedgerController",
+      "handler": "statement",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/day-book",
+      "routePath": "/business/:businessId/ledger/day-book",
+      "controller": "LedgerController",
+      "handler": "dayBook",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/period-lock",
+      "routePath": "/business/:businessId/ledger/period-lock",
+      "controller": "LedgerController",
+      "handler": "periodLock",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/ledger/period-lock",
+      "routePath": "/business/:businessId/ledger/period-lock",
+      "controller": "LedgerController",
+      "handler": "setPeriodLock",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/profit-and-loss",
+      "routePath": "/business/:businessId/ledger/profit-and-loss",
+      "controller": "LedgerController",
+      "handler": "profitAndLoss",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/trial-balance",
+      "routePath": "/business/:businessId/ledger/trial-balance",
+      "controller": "LedgerController",
+      "handler": "trialBalance",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

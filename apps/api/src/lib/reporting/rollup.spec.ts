@@ -215,6 +215,11 @@ beforeAll(async () => {
     CREATE TABLE payments (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
+    -- RX-01's outbox: the marker re-arms each order's books (RX-28).
+    CREATE TABLE accounting_outbox (id text PRIMARY KEY, business_id text NOT NULL, doc_type text NOT NULL,
+      doc_id text NOT NULL, version integer NOT NULL DEFAULT 1,
+      created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, projected_at timestamp(3),
+      UNIQUE (business_id, doc_type, doc_id, version));
   `);
   // The real migration, so the spec breaks if the table shapes drift.
   await db.exec(
@@ -803,6 +808,59 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     ).rows.map((r) => r.d);
     expect(days).toContain('2026-10-06');
     expect(days).toContain('2026-11-05');
+  });
+
+  it('re-arms each order’s books in the same statement (RX-28)', async () => {
+    await db.query(`DELETE FROM accounting_outbox`);
+    const texts: string[] = [];
+    await db.transaction(async (tx) => {
+      const c = clientOf(tx);
+      await markOrderSalesDays(
+        {
+          ...c,
+          $executeRaw: (q: Prisma.Sql) => {
+            texts.push(q.text);
+            return c.$executeRaw(q);
+          },
+        },
+        R,
+        ['g1', 'g1'],
+        new Date(),
+        { savepoint: false },
+      );
+    });
+    expect(texts).toHaveLength(1);
+    const pending = async () =>
+      (
+        await db.query<{ doc_id: string; projected: boolean }>(
+          `SELECT doc_id, projected_at IS NOT NULL AS projected FROM accounting_outbox
+           WHERE business_id = $1 AND doc_type = 'sales_invoice'`,
+          [R],
+        )
+      ).rows;
+    expect(await pending()).toEqual([{ doc_id: 'g1', projected: false }]);
+    // Projected, then changed again: the one row is re-armed, not duplicated.
+    await db.query(`UPDATE accounting_outbox SET projected_at = now()`);
+    await db.transaction(async (tx) => {
+      await markOrderSalesDays(clientOf(tx), R, ['g1'], new Date());
+    });
+    expect(await pending()).toEqual([{ doc_id: 'g1', projected: false }]);
+    await db.query(`DELETE FROM accounting_outbox`);
+  });
+
+  it('a failing marker still re-arms the books (RX-28)', async () => {
+    await db.query(`DELETE FROM accounting_outbox`);
+    await db.transaction(async (tx) => {
+      // 'r-bad' has an invalid zone: the marker fails, the touch doesn't.
+      await markOrderSalesDays(clientOf(tx), 'r-bad', ['sale']);
+    });
+    const rows = (
+      await db.query<{ doc_id: string }>(
+        `SELECT doc_id FROM accounting_outbox WHERE business_id = 'r-bad' AND projected_at IS NULL`,
+      )
+    ).rows;
+    expect(rows).toEqual([{ doc_id: 'sale' }]);
+    await db.query(`DELETE FROM accounting_outbox`);
   });
 
   it('a client without $executeRaw (a unit-test double) is a no-op', async () => {

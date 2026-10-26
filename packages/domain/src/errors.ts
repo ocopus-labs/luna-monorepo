@@ -3673,6 +3673,25 @@ export const ERROR_CODES = {
       "RX-25: the portal cancels an e-way bill only within 24 hours of its generation. `details` = {ewbDate}.",
   },
 
+  // ── Lane E: books (RX-28) ───────────────────────────────────────────
+  LEDGER_RANGE_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-28: a books read needs `from` ≤ `to` (or `asOf`) as real `YYYY-MM-DD` dates, and a day-book `cursor` from the previous page. `details` echoes the bad value.",
+  },
+  LEDGER_ACCOUNT_NOT_FOUND: {
+    httpStatus: 404,
+    area: "finance",
+    description: "RX-28: no ledger account with this id in this business's chart of accounts.",
+  },
+  PERIOD_LOCK_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-28: the books can be closed through yesterday at the latest (business calendar), as a real `YYYY-MM-DD` date. `details` = {lockedThrough, latest}.",
+  },
+
   // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
   FRANCHISE_JOIN_CODE_INVALID: {
     httpStatus: 400,

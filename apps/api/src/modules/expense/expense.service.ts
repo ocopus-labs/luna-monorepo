@@ -14,6 +14,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { canDecideExpense, FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { touchAccounting } from 'src/lib/accounting';
 import {
   CreateExpenseCategoryDto,
   UpdateExpenseCategoryDto,
@@ -357,10 +358,7 @@ export class ExpenseService {
   ): Promise<ExpenseRowDto> {
     assertDateKey(dto.expenseDate, 'expenseDate');
     assertDateKey(dto.recurringEndDate, 'recurringEndDate');
-    const { currency } = await businessFinanceContext(
-      this.prisma,
-      businessId,
-    );
+    const { currency } = await businessFinanceContext(this.prisma, businessId);
     const recurrence = this.recurrenceFields({
       isRecurring: dto.isRecurring,
       recurringFrequency: dto.recurringFrequency,
@@ -399,6 +397,12 @@ export class ExpenseService {
           createdBy: userId,
         },
         include: EXPENSE_INCLUDE,
+      });
+      // RX-28: the books re-project it (an auto-approved one posts now).
+      await touchAccounting(tx, {
+        businessId,
+        docType: 'expense',
+        docIds: [expense.id],
       });
 
       await this.audit(
@@ -514,10 +518,7 @@ export class ExpenseService {
     businessId: string,
     options: { limit?: number; offset?: number } = {},
   ): Promise<ExpensePendingResponseDto> {
-    const { currency } = await businessFinanceContext(
-      this.prisma,
-      businessId,
-    );
+    const { currency } = await businessFinanceContext(this.prisma, businessId);
     const where: Prisma.ExpenseWhereInput = {
       businessId,
       status: EXPENSE_STATUSES.PENDING,
@@ -556,13 +557,8 @@ export class ExpenseService {
     return row;
   }
 
-  async findByIdOrFail(
-    businessId: string,
-    id: string,
-  ): Promise<ExpenseRowDto> {
-    return toExpenseRow(
-      await this.findRowOrFail(this.prisma, businessId, id),
-    );
+  async findByIdOrFail(businessId: string, id: string): Promise<ExpenseRowDto> {
+    return toExpenseRow(await this.findRowOrFail(this.prisma, businessId, id));
   }
 
   /** 409 when the client's `expectedUpdatedAt` is stale. */
@@ -605,6 +601,12 @@ export class ExpenseService {
         throw new NotFoundException(`Expense with ID ${row.id} not found`);
       throw statusChanged(now.status);
     }
+    // RX-28: an edit, approval, rejection or payment can move the books.
+    await touchAccounting(tx, {
+      businessId,
+      docType: 'expense',
+      docIds: [row.id],
+    });
     return this.findRowOrFail(tx, businessId, row.id);
   }
 
@@ -1169,10 +1171,7 @@ export class ExpenseService {
     range: FinanceRange | null;
     timeZone: string;
   }> {
-    const { timeZone } = await businessFinanceContext(
-      this.prisma,
-      businessId,
-    );
+    const { timeZone } = await businessFinanceContext(this.prisma, businessId);
     const { where, range } = await this.listWhere(businessId, options);
     const statuses = parseStatusList(options.status).filter((s) =>
       ALL_STATUSES.includes(s),
