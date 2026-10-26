@@ -39,6 +39,7 @@ export { buildGstReturn, type GstReturn } from './utils/gst-return';
 export {
   invoiceWindowWhere,
   assertWithinExportLimit,
+  loadBuyers,
 } from './utils/return-data';
 export { validateRegistrationNumber } from './utils/tax-validators';
 export { resolvePlaceOfSupply } from './utils/place-of-supply';

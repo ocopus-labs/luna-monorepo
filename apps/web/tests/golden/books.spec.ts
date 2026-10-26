@@ -25,6 +25,9 @@ import {
 // 3. Trial balance: "Balanced", debits = credits = the server's totals.
 // 4. Profit and loss: Sales @ 5 % shows the sale's taxable value; the net
 //    profit equals it (no expenses).
+// 5. RX-32 Export to Tally: the file for this month downloads as XML with the
+//    sale's Sales voucher (GSTIN of the shop, walk-in party) and its
+//    receipt, the history lists it, and the export is audited.
 //
 // Screenshots at 390/800/1280 go to RX30_SHOTS (unset: none).
 
@@ -237,6 +240,41 @@ test('books: the sale is in the day book, the trial balance balances, P&L shows 
   await expect(page.locator('[data-locked-through]')).toContainText('The books are open');
   await expectNoA11yViolations(page);
   await shots(page, 'period-lock');
+
+  // 5. Export to Tally: create, download, history, audit.
+  await page.getByRole('link', { name: 'Export to Tally' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Export to Tally' })).toBeVisible();
+  await expect(page.getByText('No Tally files yet')).toBeVisible();
+  await expectNoA11yViolations(page);
+  const tallyDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Create Tally file' }).click();
+  const file = await tallyDownload;
+  expect(file.suggestedFilename()).toMatch(/^tally-\d{4}-\d{2}-\d{2}_to_\d{4}-\d{2}-\d{2}\.xml$/);
+  const xmlPath = await file.path();
+  const { readFileSync } = await import('node:fs');
+  const xml = readFileSync(xmlPath, 'utf-8');
+  expect(xml).toContain('<TALLYREQUEST>Import Data</TALLYREQUEST>');
+  expect(xml).toContain('VCHTYPE="Sales"');
+  expect(xml).toContain('VCHTYPE="Receipt"');
+  expect(xml).toContain(`<VOUCHERNUMBER>${invoiceNumber}</VOUCHERNUMBER>`);
+  expect(xml).toContain('<CMPGSTIN>27AAACR5055K1Z7</CMPGSTIN>');
+  expect(xml).toContain('<PARTYLEDGERNAME>Walk-in customers</PARTYLEDGERNAME>');
+  const history = page.locator('[data-tally-history]');
+  await expect(history).toContainText(/\d+ vouchers?/);
+  await expect(history).toContainText('Downloaded once');
+  await expectNoA11yViolations(page);
+  await shots(page, 'tally');
+  await expect
+    .poll(() =>
+      db(async (c) => {
+        const r = await c.query<{ action: string; details: { provider?: string } }>(
+          `select action, details from audit_logs where business_id = $1 and action like 'finance.accounting.%'`,
+          [host.business.id],
+        );
+        return r.rows.map((x) => `${x.action}:${x.details.provider ?? ''}`).sort();
+      }),
+    )
+    .toEqual(['finance.accounting.download:tally', 'finance.accounting.export:tally']);
 
   expect(problems).toEqual([]);
 });

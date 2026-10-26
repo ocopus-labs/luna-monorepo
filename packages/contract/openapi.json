@@ -12295,9 +12295,9 @@
             "enum": [
               "generic",
               "quickbooks",
-              "tally",
               "xero",
-              "zoho"
+              "zoho",
+              "tally"
             ],
             "type": "string"
           },
@@ -14794,6 +14794,25 @@
           "displayName",
           "capacity",
           "position"
+        ],
+        "type": "object"
+      },
+      "CreateTallyExportDto": {
+        "properties": {
+          "from": {
+            "description": "First day, inclusive (`YYYY-MM-DD`).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
         ],
         "type": "object"
       },
@@ -76599,6 +76618,129 @@
         },
         "tags": [
           "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/tally/exports": {
+      "get": {
+        "operationId": "LedgerTallyController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingExportListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "LedgerTally"
+        ]
+      },
+      "post": {
+        "operationId": "LedgerTallyController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTallyExportDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateAccountingExportResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "LedgerTally"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/tally/exports/{id}/download": {
+      "get": {
+        "operationId": "LedgerTallyController_download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The TallyPrime import file (XML)."
+          }
+        },
+        "tags": [
+          "LedgerTally"
         ]
       }
     },

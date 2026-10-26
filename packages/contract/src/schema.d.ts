@@ -5724,6 +5724,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/ledger/tally/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerTallyController_list"];
+        put?: never;
+        post: operations["LedgerTallyController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/tally/exports/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerTallyController_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/ledger/trial-balance": {
         parameters: {
             query?: never;
@@ -18092,7 +18124,7 @@ export interface components {
             /** @description Last day, inclusive (`YYYY-MM-DD`). */
             endDate: string;
             /** @enum {string} */
-            provider: "generic" | "quickbooks" | "tally" | "xero" | "zoho";
+            provider: "generic" | "quickbooks" | "xero" | "zoho" | "tally";
             /** @description First day, inclusive (`YYYY-MM-DD`). */
             startDate: string;
         };
@@ -19025,6 +19057,12 @@ export interface components {
             /** @enum {string} */
             shape?: "round" | "square" | "rectangle" | "oval" | "booth" | "high_top";
             tableNumber: string;
+        };
+        CreateTallyExportDto: {
+            /** @description First day, inclusive (`YYYY-MM-DD`). */
+            from: string;
+            /** @description Last day, inclusive (`YYYY-MM-DD`). */
+            to: string;
         };
         CreateTransferDto: {
             /** @description The outlet stock leaves from. One of the two is the acting outlet. */
@@ -41667,6 +41705,78 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+        };
+    };
+    LedgerTallyController_list: {
+        parameters: {
+            query?: {
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountingExportListResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerTallyController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTallyExportDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateAccountingExportResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerTallyController_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The TallyPrime import file (XML). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
                 };
             };
         };

@@ -10320,6 +10320,93 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/tally/exports",
+      "routePath": "/business/:businessId/ledger/tally/exports",
+      "controller": "LedgerTallyController",
+      "handler": "list",
+      "file": "src/modules/accounting/ledger-tally.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/ledger/tally/exports",
+      "routePath": "/business/:businessId/ledger/tally/exports",
+      "controller": "LedgerTallyController",
+      "handler": "create",
+      "file": "src/modules/accounting/ledger-tally.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/tally/exports/:id/download",
+      "routePath": "/business/:businessId/ledger/tally/exports/:id/download",
+      "controller": "LedgerTallyController",
+      "handler": "download",
+      "file": "src/modules/accounting/ledger-tally.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/ledger/trial-balance",
       "routePath": "/business/:businessId/ledger/trial-balance",
       "controller": "LedgerController",

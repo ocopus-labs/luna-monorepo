@@ -3904,6 +3904,18 @@ export const ERROR_CODES = {
     description:
       "RX-28: the books can be closed through yesterday at the latest (business calendar), as a real `YYYY-MM-DD` date. `details` = {lockedThrough, latest}.",
   },
+  LEDGER_POSTING_FAILED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-32: a document keeps failing to post to the books (the projector backs off on it), so a Tally file would be incomplete and is refused. `details` = {failing}.",
+  },
+  TALLY_CURRENCY_UNSUPPORTED: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-32: Tally exports are in rupees only; the business keeps its books in another currency, or the period holds entries in one. `details` = {currencies}.",
+  },
 
   // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
   FRANCHISE_JOIN_CODE_INVALID: {

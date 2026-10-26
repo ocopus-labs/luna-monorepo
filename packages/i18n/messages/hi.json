@@ -18076,5 +18076,41 @@
   "finance_gstr3b_taxable": "कर योग्य मूल्य",
   "finance_gstr3b_documents": "बिल {bills} · डेबिट नोट {notes} · प्राप्त ट्रांसफ़र {transfers}",
   "finance_gstr3b_footnote": "सेट-ऑफ़ क्रम: IGST क्रेडिट पहले IGST पर, फिर CGST और SGST पर (पहले कमी वाले), और CGST या SGST क्रेडिट से पहले पूरा उपयोग; CGST और SGST क्रेडिट पहले अपने हेड पर, फिर IGST पर; CGST और SGST कभी आपस में नहीं (CGST अधिनियम धारा 49(5), 49A, नियम 88A)। खरीद बिल उसके इनवॉइस महीने और पोस्ट होने के महीने में से बाद वाले महीने में गिना जाता है। JSON संदर्भ के लिए GSTN के की-नाम उपयोग करता है ({format}); पोर्टल पर GSTR-3B अपलोड नहीं है, इसलिए आपके CA आँकड़े भरकर दाखिल करते हैं।",
-  "finance_gstr3b_problem_debit_note": "खरीद वापसी का क्रेडिट 4B(2) में उलटा जाता है। अगर सप्लायर का क्रेडिट नोट आपके GSTR-2B में 4A(5) पहले ही घटा देता है, तो इसे दो बार न गिनें: अपने CA से पूछें।"
+  "finance_gstr3b_problem_debit_note": "खरीद वापसी का क्रेडिट 4B(2) में उलटा जाता है। अगर सप्लायर का क्रेडिट नोट आपके GSTR-2B में 4A(5) पहले ही घटा देता है, तो इसे दो बार न गिनें: अपने CA से पूछें।",
+  "finance_books_tab_tally": "Tally में एक्सपोर्ट",
+  "finance_books_tally_lead": "किसी अवधि के इन खातों की TallyPrime इम्पोर्ट फ़ाइल: ज़रूरी लेजर और हर एंट्री का एक वाउचर। आपके अकाउंटेंट इसे कंपनी की वैधानिक बहियों में इम्पोर्ट करते हैं।",
+  "finance_books_tally_file_title": "Tally फ़ाइल",
+  "finance_books_tally_period": "अवधि: {period}",
+  "finance_books_tally_create": "Tally फ़ाइल बनाएँ",
+  "finance_books_tally_creating": "फ़ाइल बन रही है…",
+  "finance_books_tally_ready": "Tally फ़ाइल तैयार है",
+  "finance_books_tally_failed": "Tally फ़ाइल नहीं बन सकी",
+  "finance_books_tally_download_failed": "Tally फ़ाइल डाउनलोड नहीं हो सकी",
+  "finance_books_tally_vouchers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} वाउचर",
+        "countPlural=other": "{count} वाउचर"
+      }
+    }
+  ],
+  "finance_books_tally_inr_title": "Tally फ़ाइलें सिर्फ़ रुपये में बनती हैं",
+  "finance_books_tally_inr_body": "ये खाते {currency} में रखे गए हैं, इसलिए इन्हें Tally में एक्सपोर्ट नहीं किया जा सकता।",
+  "finance_books_tally_how_import": "TallyPrime में कंपनी खोलें, फिर Import › Transactions चुनकर फ़ाइल चुनें। जो लेजर कंपनी में नहीं हैं, वे बन जाते हैं।",
+  "finance_books_tally_how_reimport": "उसी अवधि को दोबारा इम्पोर्ट करने पर Tally में पहले से मौजूद वाउचर अपडेट होते हैं, कॉपी नहीं बनती। यहाँ सुधारा गया दस्तावेज़ वहाँ रद्द वाउचर के रूप में दिखता है।",
+  "finance_books_tally_how_parties": "व्यावसायिक ग्राहक और सप्लायर सिर्फ़ नाम, GSTIN और राज्य के साथ दिखते हैं। बाकी बिक्री एक Walk-in customers लेजर में जाती है।",
+  "finance_books_tally_history": "बनाई गई फ़ाइलें",
+  "finance_books_tally_history_failed": "Tally फ़ाइलें लोड नहीं हो सकीं",
+  "finance_books_tally_none_title": "अभी कोई Tally फ़ाइल नहीं",
+  "finance_books_tally_none_body": "अवधि चुनें और फ़ाइल बनाएँ। हर फ़ाइल दोबारा डाउनलोड के लिए यहाँ रहती है।",
+  "finance_books_tally_download_aria": "{period} की Tally फ़ाइल डाउनलोड करें",
+  "err_ledger_posting_failed": "कुछ दस्तावेज़ अभी खातों में दर्ज नहीं हो सके, इसलिए Tally फ़ाइल अधूरी होती। बाद में फिर कोशिश करें या सपोर्ट से संपर्क करें।",
+  "err_tally_currency_unsupported": "Tally फ़ाइलें सिर्फ़ रुपये में बनती हैं। इस अवधि के खातों में दूसरी मुद्रा है।"
 }

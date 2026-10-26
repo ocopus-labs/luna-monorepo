@@ -1,6 +1,5 @@
 import type { AccountingExportData } from './accounting-provider.interface';
 import { GenericCsvProvider } from './generic-csv.provider';
-import { TallyProvider } from './tally.provider';
 
 /** Refunds carry their GST credit-note number into the accounting exports. */
 const data = (creditNoteNumber: string | null): AccountingExportData => ({
@@ -25,20 +24,7 @@ const data = (creditNoteNumber: string | null): AccountingExportData => ({
 });
 
 describe('credit-note numbers in accounting exports', () => {
-  it('Tally: the credit note voucher is numbered with the credit-note number', async () => {
-    const xml = (
-      await new TallyProvider().generateExport(data('INV2627/C000001'))
-    ).toString();
-    expect(xml).toContain('<VOUCHERNUMBER>INV2627/C000001</VOUCHERNUMBER>');
-  });
-
-  it('Tally: no number, no VOUCHERNUMBER (older refunds, invoice-less orders)', async () => {
-    const xml = (
-      await new TallyProvider().generateExport(data(null))
-    ).toString();
-    expect(xml).not.toContain('VOUCHERNUMBER');
-  });
-
+  // Tally credit notes (journal-based since RX-32): tally-mapping.spec.ts.
   it('generic CSV: a Credit Note Number column on refunds', async () => {
     const csv = (
       await new GenericCsvProvider().generateExport(data('INV2627/C000001'))

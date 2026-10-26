@@ -11,7 +11,12 @@ import { m } from '@ocopus/i18n/messages';
  */
 
 export type BooksTab =
-  'day-book' | 'accounts' | 'trial-balance' | 'profit-and-loss' | 'period-lock';
+  | 'day-book'
+  | 'accounts'
+  | 'trial-balance'
+  | 'profit-and-loss'
+  | 'period-lock'
+  | 'tally';
 
 /** Where an entry's document opens (a sale's order, an expense), or null. */
 export function documentHref(

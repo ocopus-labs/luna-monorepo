@@ -18076,5 +18076,41 @@
   "finance_gstr3b_taxable": "करपात्र मूल्य",
   "finance_gstr3b_documents": "बिले {bills} · डेबिट नोट {notes} · मिळालेले ट्रान्सफर {transfers}",
   "finance_gstr3b_footnote": "सेट-ऑफ क्रम: IGST क्रेडिट आधी IGST वर, मग CGST आणि SGST वर (आधी कमतरता असलेले), आणि CGST किंवा SGST क्रेडिटपूर्वी पूर्ण वापर; CGST आणि SGST क्रेडिट आधी स्वतःच्या शीर्षावर, मग IGST वर; CGST आणि SGST कधीही एकमेकांवर नाहीत (CGST कायदा कलम 49(5), 49A, नियम 88A). खरेदी बिल त्याच्या इनव्हॉइस महिना आणि पोस्ट झाल्याचा महिना यांपैकी नंतरच्या महिन्यात मोजले जाते. JSON संदर्भासाठी GSTN ची की-नावे वापरते ({format}); पोर्टलवर GSTR-3B अपलोड नाही, म्हणून तुमचे CA आकडे भरून दाखल करतात.",
-  "finance_gstr3b_problem_debit_note": "खरेदी परताव्याचे क्रेडिट 4B(2) मध्ये परत केले जाते. पुरवठादाराची क्रेडिट नोट तुमच्या GSTR-2B मध्ये 4A(5) आधीच कमी करत असल्यास, ते दोनदा मोजू नका: तुमच्या CA ला विचारा."
+  "finance_gstr3b_problem_debit_note": "खरेदी परताव्याचे क्रेडिट 4B(2) मध्ये परत केले जाते. पुरवठादाराची क्रेडिट नोट तुमच्या GSTR-2B मध्ये 4A(5) आधीच कमी करत असल्यास, ते दोनदा मोजू नका: तुमच्या CA ला विचारा.",
+  "finance_books_tab_tally": "Tally मध्ये एक्सपोर्ट",
+  "finance_books_tally_lead": "एखाद्या कालावधीतील या हिशोबाची TallyPrime इम्पोर्ट फाइल: लागणारे लेजर आणि प्रत्येक एंट्रीचे एक व्हाउचर. तुमचे अकाउंटंट ती कंपनीच्या वैधानिक हिशोबात इम्पोर्ट करतात.",
+  "finance_books_tally_file_title": "Tally फाइल",
+  "finance_books_tally_period": "कालावधी: {period}",
+  "finance_books_tally_create": "Tally फाइल तयार करा",
+  "finance_books_tally_creating": "फाइल तयार होत आहे…",
+  "finance_books_tally_ready": "Tally फाइल तयार आहे",
+  "finance_books_tally_failed": "Tally फाइल तयार करता आली नाही",
+  "finance_books_tally_download_failed": "Tally फाइल डाउनलोड करता आली नाही",
+  "finance_books_tally_vouchers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} व्हाउचर",
+        "countPlural=other": "{count} व्हाउचर"
+      }
+    }
+  ],
+  "finance_books_tally_inr_title": "Tally फाइल फक्त रुपयांत बनते",
+  "finance_books_tally_inr_body": "हा हिशोब {currency} मध्ये ठेवला आहे, त्यामुळे तो Tally मध्ये एक्सपोर्ट करता येत नाही.",
+  "finance_books_tally_how_import": "TallyPrime मध्ये कंपनी उघडा, मग Import › Transactions निवडून फाइल निवडा. कंपनीत नसलेले लेजर तयार होतात.",
+  "finance_books_tally_how_reimport": "तोच कालावधी पुन्हा इम्पोर्ट केल्यास Tally मधील व्हाउचर अपडेट होतात, प्रती तयार होत नाहीत. इथे दुरुस्त केलेला दस्तऐवज तिथे रद्द व्हाउचर म्हणून दिसतो.",
+  "finance_books_tally_how_parties": "व्यावसायिक ग्राहक आणि पुरवठादार फक्त नाव, GSTIN आणि राज्यासह दिसतात. बाकी विक्री एका Walk-in customers लेजरमध्ये जाते.",
+  "finance_books_tally_history": "तयार केलेल्या फाइल",
+  "finance_books_tally_history_failed": "Tally फाइल लोड करता आल्या नाहीत",
+  "finance_books_tally_none_title": "अजून Tally फाइल नाही",
+  "finance_books_tally_none_body": "कालावधी निवडा आणि फाइल तयार करा. प्रत्येक फाइल पुन्हा डाउनलोड करण्यासाठी इथे राहते.",
+  "finance_books_tally_download_aria": "{period} ची Tally फाइल डाउनलोड करा",
+  "err_ledger_posting_failed": "काही दस्तऐवज अजून हिशोबात नोंदवता आले नाहीत, त्यामुळे Tally फाइल अपूर्ण राहिली असती. नंतर पुन्हा प्रयत्न करा किंवा सपोर्टशी संपर्क साधा.",
+  "err_tally_currency_unsupported": "Tally फाइल फक्त रुपयांत बनते. या कालावधीच्या हिशोबात दुसरे चलन आहे."
 }

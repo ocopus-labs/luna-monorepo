@@ -2777,9 +2777,9 @@ export const zCreateExportDto = z.object({
     provider: z.enum([
         'generic',
         'quickbooks',
-        'tally',
         'xero',
-        'zoho'
+        'zoho',
+        'tally'
     ]),
     startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 });
@@ -3103,6 +3103,11 @@ export const zCreateStripeIntentDto = z.object({
     currency: z.string().optional(),
     customerEmail: z.email().optional(),
     orderId: z.string()
+});
+
+export const zCreateTallyExportDto = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 });
 
 export const zCreateTransferLineDto = z.object({
@@ -19833,6 +19838,35 @@ export const zLedgerControllerProfitAndLossExportQuery = z.object({
  * The report as CSV (one currency).
  */
 export const zLedgerControllerProfitAndLossExportResponse = z.string();
+
+export const zLedgerTallyControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerTallyControllerListQuery = z.object({
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zLedgerTallyControllerListResponse = zAccountingExportListResponseDto;
+
+export const zLedgerTallyControllerCreateBody = zCreateTallyExportDto;
+
+export const zLedgerTallyControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerTallyControllerCreateResponse = zCreateAccountingExportResponseDto;
+
+export const zLedgerTallyControllerDownloadPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+/**
+ * The TallyPrime import file (XML).
+ */
+export const zLedgerTallyControllerDownloadResponse = z.string();
 
 export const zLedgerControllerTrialBalancePath = z.object({
     businessId: z.string()

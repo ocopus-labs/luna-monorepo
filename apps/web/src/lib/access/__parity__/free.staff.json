@@ -425,6 +425,8 @@
     "exportCsv": false,
     "lockHistory": false,
     "setLock": false,
+    "tallyHistory": false,
+    "tallyExport": false,
     "canEnableFeature": false,
     "customers": false
   },

@@ -113,6 +113,10 @@ export interface BooksAccess {
   readonly exportCsv: boolean;
   readonly lockHistory: boolean;
   readonly setLock: boolean;
+  /** RX-32: sees Books › Export to Tally (the file history). */
+  readonly tallyHistory: boolean;
+  /** RX-32: may create a Tally file. */
+  readonly tallyExport: boolean;
   /** Owners: may turn the feature on or change the plan. */
   readonly canEnableFeature: boolean;
   /** May search customers for a customer's statement on Debtors. */
