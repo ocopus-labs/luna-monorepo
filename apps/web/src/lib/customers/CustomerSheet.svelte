@@ -56,6 +56,7 @@
   import EraseDialog from './EraseDialog.svelte';
   import { handoffRequestId, type PrivacyHandoff } from './privacy-handoff';
   import CustomerLoyalty from '$lib/loyalty/CustomerLoyalty.svelte';
+  import CustomerAccountSection from '$lib/receivables/CustomerAccountSection.svelte';
 
   /**
    * The customer profile (customers-brief §5.2): a 480 px right sheet over
@@ -416,6 +417,16 @@
             {/if}
           {/if}
         </section>
+
+        {#if access.account && !erased}
+          <CustomerAccountSection
+            {client}
+            businessId={p.businessId}
+            customerId={id}
+            currency={p.currency}
+            tenant={p.tenant}
+          />
+        {/if}
 
         <!-- 2. Orders: what they've had -->
         <section class="flex flex-col gap-2 px-6 py-5" aria-labelledby="cus-orders-h">

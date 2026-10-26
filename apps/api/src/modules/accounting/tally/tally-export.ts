@@ -10,6 +10,7 @@ import {
   formatVendorPaymentNumber,
   registeredGstinOf,
 } from '@ocopus/domain';
+import { Prisma } from '@prisma/client';
 import type { PrismaService } from 'src/modules/prisma';
 import { assertWithinExportLimit, loadBuyers } from 'src/modules/tax';
 import { LedgerProjector, PROJECTED_DOC_TYPES, dec } from 'src/modules/ledger';
@@ -239,17 +240,28 @@ export class TallyJournalExport {
     const out = new Map<string, PartyIn>();
     const customerIds = ids('customer', 'debtors');
     if (customerIds.length) {
+      // Decrypted here, only for the file being built: name + GSTIN.
       const buyers = await loadBuyers(this.prisma, businessId, customerIds);
+      const unregistered = [...buyers]
+        .filter(([, b]) => !b.gstin)
+        .map(([id]) => id);
+      const onAccount = await onAccountCustomers(
+        this.prisma,
+        businessId,
+        unregistered,
+      );
       for (const [id, b] of buyers) {
-        // Only a registered buyer gets a ledger of their own; the name of an
-        // unregistered one never leaves Luna (walk-in ledger).
-        if (!b.gstin) continue;
+        // A registered buyer gets a ledger of their own, and (RX-31) so does
+        // an unregistered customer who buys on account (name only); every
+        // other unregistered name never leaves Luna (walk-in ledger).
+        if (!b.gstin && !onAccount.has(id)) continue;
         out.set(`customer:${id}`, {
           kind: 'customer',
           id,
           name: b.name,
           gstin: b.gstin,
-          stateCode: b.gstin.slice(0, 2),
+          stateCode: b.gstin ? b.gstin.slice(0, 2) : null,
+          ...(!b.gstin && { onAccount: true }),
         });
       }
     }
@@ -430,4 +442,29 @@ export class TallyJournalExport {
     }
     return out;
   }
+}
+
+/**
+ * RX-31: which of these customers ever bought on account or paid a receipt
+ * (a fact that never goes away, so a customer's ledger never moves back to
+ * "Walk-in customers" in a later export). Ids only.
+ */
+async function onAccountCustomers(
+  prisma: Pick<PrismaService, '$queryRaw'>,
+  businessId: string,
+  customerIds: readonly string[],
+): Promise<Set<string>> {
+  if (customerIds.length === 0) return new Set();
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+    SELECT DISTINCT o.customer_id AS id
+      FROM payments p
+      JOIN orders o ON o.id = p.order_id AND o.business_id = p.business_id
+     WHERE p.business_id = ${businessId} AND p.method = 'on_account'
+       AND o.customer_id IN (${Prisma.join([...customerIds])})
+    UNION
+    SELECT DISTINCT r.customer_id AS id
+      FROM customer_receipts r
+     WHERE r.business_id = ${businessId}
+       AND r.customer_id IN (${Prisma.join([...customerIds])})`);
+  return new Set(rows.map((r) => r.id));
 }

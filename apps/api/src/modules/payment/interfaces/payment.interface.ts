@@ -106,6 +106,12 @@ export interface PaymentSummary {
       tips: number;
     }
   >;
+  /**
+   * RX-31: bills put on customers' accounts in the period (a receivable, not
+   * money received: never in gross, net or `byMethod`), less refunds back
+   * onto the account made in the period.
+   */
+  receivable: { count: number; onAccount: number; refunds: number; net: number };
   /** Alias of `netAmount`, kept for one release. */
   totalAmount: number;
   /** Alias of `settledCount`, kept for one release. */

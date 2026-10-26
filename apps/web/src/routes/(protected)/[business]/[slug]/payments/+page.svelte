@@ -418,6 +418,12 @@
           {lead}
           {figures}
         />
+        {#if summary.data?.receivable && summary.data.receivable.net !== 0}
+          <!-- RX-31: put on account in the period: a receivable, never money received. -->
+          <p class="text-sm text-muted-foreground tabular-nums" data-on-account-note>
+            {m.finance_pay_on_account_note({ amount: money(summary.data.receivable.net, cur) })}
+          </p>
+        {/if}
 
         <section aria-labelledby="mix-h" class="flex flex-col gap-3">
           <h2 id="mix-h" class="text-[0.9375rem] font-semibold text-foreground">

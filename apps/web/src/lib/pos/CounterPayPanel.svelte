@@ -40,6 +40,7 @@
   import { untrack } from 'svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import ReturnCreditTender from '$lib/returns/ReturnCreditTender.svelte';
+  import OnAccountTender from '$lib/receivables/OnAccountTender.svelte';
   import { money } from './money';
   import { tenderLabel, tenderOptions, type TenderChoice } from './tenders';
 
@@ -94,11 +95,18 @@
     returnCredit?: boolean;
     /** Opened from an exchange: this credit is looked up straight away. */
     initialCreditId?: string | null;
+    /**
+     * RX-31: offer "On account" (online only, the caller may). `customer` is
+     * the bill's customer (null asks for one).
+     */
+    onAccount?: { customer: { id: string; name: string } | null } | null;
     onSubmit: (
       rows: SaleTenderDraft[],
       opts: {
         lateCash: boolean;
         credit: { creditId: string; amountMinor: bigint } | null;
+        /** RX-31: what is still due goes on the customer's account. */
+        onAccountMinor?: bigint;
       },
     ) => void;
     onBack: () => void;
@@ -130,6 +138,7 @@
     onPayLater,
     returnCredit = false,
     initialCreditId = null,
+    onAccount = null,
   }: Props = $props();
 
   // ── Return credit (ORD-5) ──────────────────────────────────────────────
@@ -515,6 +524,27 @@
               localError = null;
             }}
             onRemove={() => (credit = null)}
+          />
+        {/if}
+
+        {#if onAccount && totalMinor > 0n}
+          <OnAccountTender
+            {businessId}
+            {currency}
+            customer={onAccount.customer}
+            dueMinor={totalMinor}
+            offline={mode === 'offline'}
+            {busy}
+            disabled={locked}
+            onPut={(due) =>
+              onSubmit([], {
+                lateCash: false,
+                credit:
+                  credit && creditMinor > 0n
+                    ? { creditId: credit.creditId, amountMinor: creditMinor }
+                    : null,
+                onAccountMinor: due,
+              })}
           />
         {/if}
 

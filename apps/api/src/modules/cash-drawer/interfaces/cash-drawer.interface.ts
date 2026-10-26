@@ -1,6 +1,6 @@
 export interface CashTransaction {
   id: string;
-  type: 'payment' | 'refund' | 'payout' | 'adjustment';
+  type: 'payment' | 'refund' | 'payout' | 'adjustment' | 'receipt';
   amount: number;
   orderId?: string;
   orderNumber?: string;
@@ -22,6 +22,11 @@ export interface CashTransaction {
   tip?: number;
   /** RX-07: a `payout` paying a supplier (`vendor_payments.id`). */
   vendorPaymentId?: string;
+  /**
+   * RX-31: a `receipt` (cash a customer paid against their account, put in
+   * the drawer): `customer_receipts.id`. In the expected cash, never a sale.
+   */
+  customerReceiptId?: string;
   performedBy: string;
   performedAt: string;
 }

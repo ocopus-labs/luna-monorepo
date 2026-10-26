@@ -9026,6 +9026,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/receivables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReceivablesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReceivablesController_customer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** A customer's credit terms (null limit = no credit). */
+        patch: operations["ReceivablesController_updateCredit"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/credit-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The till's check before it offers "On account": STAFF too (they take
+         *     payments), but only MANAGER+ / ACCOUNTANT get the room left.
+         */
+        get: operations["ReceivablesController_creditCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReceivablesController_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReceivablesController_listReceipts"];
+        put?: never;
+        post: operations["ReceivablesController_createReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/receipts/{receiptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReceivablesController_findReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/receipts/{receiptId}/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply what is left of a receipt (its advance) to on-account bills. */
+        post: operations["ReceivablesController_applyReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/replenishment/drafts": {
         parameters: {
             query?: never;
@@ -16246,6 +16380,11 @@ export interface components {
             /** @description `percent_off`: percent; `amount_off`: amount off each unit. */
             value?: number;
         };
+        ApplyCustomerReceiptDto: {
+            /** @description Named bills; leave out to apply oldest due first. */
+            allocations?: components["schemas"]["ReceiptAllocationInputDto"][];
+            idempotencyKey: string;
+        };
         ApplyDiscountDto: {
             code?: string;
             /**
@@ -18180,6 +18319,32 @@ export interface components {
             tags?: string[];
             taxId?: string;
         };
+        CreateCustomerReceiptDto: {
+            /** @description Named bills; leave out to allocate oldest due first. */
+            allocations?: components["schemas"]["ReceiptAllocationInputDto"][];
+            amount: number;
+            customerId: string;
+            /**
+             * @description Client-minted key (a UUID), resent unchanged on every retry: a retry
+             *     returns the receipt the first request recorded, never a second one.
+             */
+            idempotencyKey: string;
+            /** @enum {string} */
+            method: "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+            note?: string;
+            /**
+             * @description Cash only: the till's open drawer or cash in hand (default `cash_in_hand`).
+             * @enum {string}
+             */
+            receivedInto?: "cash_drawer" | "cash_in_hand";
+            /** @description Business date the money came; default today, never in the future. */
+            receivedOn?: string;
+            /**
+             * @description UTR, UPI ref or cheque number (required for a cheque): letters, digits,
+             *     `/` and `-` only, so a payer's UPI id or email can't be stored here.
+             */
+            reference?: string;
+        };
         CreateDriverDto: {
             name: string;
             phone: string;
@@ -18635,7 +18800,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
             orderId: string;
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
@@ -19269,6 +19434,22 @@ export interface components {
             updatedAt: string;
             updatedByName: string | null;
         };
+        CustomerCreditCheckDto: {
+            /** @description Room left: MANAGER+ and ACCOUNTANT only (null for STAFF). */
+            available: string | null;
+            /** @description The customer has a credit limit and is active. */
+            enabled: boolean;
+            /** @description `amount` fits under the limit (true when no amount was asked). */
+            fits: boolean;
+        };
+        CustomerCreditResponseDto: {
+            credit: components["schemas"]["CustomerCreditTermsDto"];
+        };
+        CustomerCreditTermsDto: {
+            creditDays: number;
+            /** @description Null = no credit. */
+            creditLimit: string | null;
+        };
         CustomerDataExportDto: {
             appointments: Record<string, never>[];
             business: string | null;
@@ -19496,6 +19677,66 @@ export interface components {
         };
         CustomerQuoteDto: {
             items: components["schemas"]["CustomerOrderItemDto"][];
+        };
+        CustomerReceiptAllocationDto: {
+            amount: string;
+            createdAt: string;
+            id: string;
+            label: string;
+            orderId: string;
+        };
+        CustomerReceiptDto: {
+            allocatedAmount: string;
+            allocations: components["schemas"]["CustomerReceiptAllocationDto"][];
+            amount: string;
+            createdAt: string;
+            currency: string;
+            customerId: string;
+            customerName: string;
+            id: string;
+            /** @enum {string} */
+            method: "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+            note: string | null;
+            receiptNumber: string;
+            /** @enum {string|null} */
+            receivedInto: "cash_drawer" | "cash_in_hand" | null;
+            receivedOn: string;
+            reference: string | null;
+            unallocatedAmount: string;
+        };
+        CustomerReceiptListResponseDto: {
+            receipts: components["schemas"]["CustomerReceiptDto"][];
+            total: number;
+        };
+        CustomerReceiptResponseDto: {
+            idempotentReplay?: boolean;
+            receipt: components["schemas"]["CustomerReceiptDto"];
+        };
+        CustomerReceivableDetailDto: {
+            advances: components["schemas"]["ReceivableAdvanceDto"][];
+            asOf: string;
+            openInvoices: components["schemas"]["ReceivableOpenInvoiceDto"][];
+            receivable: components["schemas"]["CustomerReceivableDto"];
+        };
+        CustomerReceivableDto: {
+            ageing: components["schemas"]["ReceivableAgeingDto"];
+            /** @description Room left under the limit (null without credit). */
+            available: string | null;
+            /** @description charged − refunded − received. */
+            balance: string;
+            charged: string;
+            credit: string;
+            creditDays: number;
+            creditLimit: string | null;
+            currency: string;
+            customerId: string;
+            /** @description The customer's name (never phone, email or address). */
+            name: string;
+            oldestDue: string | null;
+            open: string;
+            overdue: string;
+            received: string;
+            refunded: string;
         };
         CustomerRecordDto: {
             address: components["schemas"]["CustomerAddressDto"] | null;
@@ -20071,7 +20312,7 @@ export interface components {
             direction: "in" | "out";
             id: string;
             /** @enum {string} */
-            kind: "refund" | "sale" | "split_sale" | "payout" | "adjustment";
+            kind: "refund" | "sale" | "receipt" | "split_sale" | "payout" | "adjustment";
             /** @description OFF-06: offline cash that synced after the session closed. */
             late?: boolean;
             orderId: string | null;
@@ -20178,6 +20419,13 @@ export interface components {
             /** @description Cash paid out of the drawer (not offered in the web app yet). */
             payoutsCount: number;
             payoutsTotal: number;
+            /**
+             * @description RX-31: cash customers paid against their account into this drawer. In
+             *     the cash in and the expected amount, never in `salesTotal` (the sale was
+             *     counted when the bill was put on account, with no cash).
+             */
+            receiptsCount: number;
+            receiptsTotal: number;
             /** @description Cash refunds handed back from the drawer. */
             refundsCount: number;
             refundsTotal: number;
@@ -22645,7 +22893,7 @@ export interface components {
             /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
              *     return's id). Online only; at most the credit's balance.
@@ -25474,7 +25722,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -25623,6 +25871,8 @@ export interface components {
             /** @description Customer self-reports awaiting confirmation; not counted in gross. */
             pendingSelfReportAmount: number;
             pendingSelfReportCount: number;
+            /** @description RX-31: on account in the period; never in gross, net or `byMethod`. */
+            receivable: components["schemas"]["PaymentSummaryReceivableDto"];
             refundCount: number;
             refundedAmount: number;
             /** @description Payments that took money in the period (completed, partly or fully refunded since). */
@@ -25638,6 +25888,16 @@ export interface components {
             /** @description Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount. */
             totalAmount: number;
             totalPayments: number;
+        };
+        PaymentSummaryReceivableDto: {
+            /** @description `on_account` payments taken in the period. */
+            count: number;
+            /** @description onAccount − refunds. */
+            net: number;
+            /** @description Their amount (put on customers' accounts). */
+            onAccount: number;
+            /** @description Refunds back onto the account made in the period. */
+            refunds: number;
         };
         PaymentSummaryResponseDto: {
             summary: components["schemas"]["PaymentSummaryDto"];
@@ -26053,7 +26313,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -26937,6 +27197,82 @@ export interface components {
              * @enum {string}
              */
             source?: "orders" | "kds";
+        };
+        ReceiptAllocationInputDto: {
+            amount: number;
+            /** @description The on-account bill (order id). */
+            orderId: string;
+        };
+        ReceivableAdvanceDto: {
+            amount: string;
+            receiptId: string;
+            receiptNumber: string;
+            receivedOn: string;
+            unallocated: string;
+        };
+        ReceivableAgeingDto: {
+            d0_30: string;
+            d31_60: string;
+            d61_90: string;
+            d90_plus: string;
+            not_due: string;
+        };
+        ReceivableOpenInvoiceDto: {
+            allocated: string;
+            /** @enum {string} */
+            bucket: "not_due" | "d0_30" | "d31_60" | "d61_90" | "d90_plus";
+            charged: string;
+            daysPastDue: number;
+            docDate: string;
+            dueDate: string;
+            /** @description Invoice number, else the order number. */
+            label: string;
+            orderId: string;
+            outstanding: string;
+            refunded: string;
+        };
+        ReceivableStatementCustomerDto: {
+            /** @description Decrypted for this response only (a registered buyer's GSTIN). */
+            gstin: string | null;
+            id: string;
+            name: string;
+        };
+        ReceivableStatementDto: {
+            broughtForward: string;
+            closing: string;
+            currency: string;
+            customer: components["schemas"]["ReceivableStatementCustomerDto"];
+            from: string | null;
+            rows: components["schemas"]["ReceivableStatementRowDto"][];
+            to: string;
+            totalCredit: string;
+            totalDebit: string;
+        };
+        ReceivableStatementRowDto: {
+            balance: string;
+            credit: string;
+            date: string;
+            debit: string;
+            id: string;
+            /** @enum {string} */
+            kind: "invoice" | "credit_note" | "receipt";
+            reference: string;
+        };
+        ReceivableTotalsDto: {
+            ageing: components["schemas"]["ReceivableAgeingDto"];
+            balance: string;
+            credit: string;
+            currency: string;
+            customers: number;
+            open: string;
+            overdue: string;
+        };
+        ReceivablesResponseDto: {
+            asOf: string;
+            customers: components["schemas"]["CustomerReceivableDto"][];
+            total: number;
+            /** @description One row (the business currency), or none when nobody owes. */
+            totals: components["schemas"]["ReceivableTotalsDto"][];
         };
         ReceiveItemDto: {
             /** @description Close the line even though it is short beyond tolerance (MGR+, needs a reason). */
@@ -28921,7 +29257,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -30969,6 +31305,12 @@ export interface components {
             publishableKey?: string;
             secretKey?: string;
             webhookSecret?: string;
+        };
+        UpdateCustomerCreditDto: {
+            /** @description Days after a bill is put on account that it falls due (0–365). */
+            creditDays?: number;
+            /** @description Most the customer may owe on account; null = no credit (on account refused). */
+            creditLimit?: number | null;
         };
         UpdateCustomerDto: {
             address?: components["schemas"]["CustomerAddressDto"];
@@ -46003,7 +46345,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -46064,7 +46406,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
@@ -47741,6 +48083,227 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ReceivablesController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                filter?: "all" | "credit" | "owing" | "overdue";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivablesResponseDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_customer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReceivableDetailDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_updateCredit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCustomerCreditDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCreditResponseDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_creditCheck: {
+        parameters: {
+            query?: {
+                amount?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCreditCheckDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_statement: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceivableStatementDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_listReceipts: {
+        parameters: {
+            query?: {
+                customerId?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReceiptListResponseDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_createReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomerReceiptDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReceiptResponseDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_findReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                receiptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReceiptResponseDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_applyReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                receiptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyCustomerReceiptDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReceiptResponseDto"];
+                };
             };
         };
     };

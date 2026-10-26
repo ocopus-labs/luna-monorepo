@@ -341,6 +341,10 @@ export function paymentMethodAccount(
       return templateAccount('aggregator_receivable');
     case 'return_credit':
       return templateAccount('return_credit_liability');
+    // RX-31: on account stays in Sundry debtors (the projector posts no
+    // payment entry for it: the invoice's debit is the receivable).
+    case 'on_account':
+      return templateAccount('debtors');
     default:
       return templateAccount('other_clearing');
   }
@@ -362,6 +366,9 @@ export function refundMethodAccount(
     case 'return_credit':
     case 'store_credit':
       return templateAccount('return_credit_liability');
+    // RX-31: back onto the customer's account (lowers the receivable).
+    case 'on_account':
+      return templateAccount('debtors');
     case 'cash':
       return templateAccount('cash');
     default:

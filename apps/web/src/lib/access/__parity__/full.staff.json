@@ -374,6 +374,7 @@
     "editLayout": false,
     "upiQr": true,
     "returnCredit": true,
+    "onAccount": true,
     "openOrders": true,
     "addRounds": true,
     "printKot": true,
@@ -677,7 +678,8 @@
       "read": true,
       "adjust": false,
       "generateReferral": false
-    }
+    },
+    "account": false
   },
   "loyalty": {
     "featureOn": true,

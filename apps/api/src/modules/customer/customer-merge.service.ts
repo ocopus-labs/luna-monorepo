@@ -5,13 +5,14 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import { touchAccounting } from 'src/lib/accounting';
 import {
   CUSTOMER_MERGE_FIELDS,
   maskPhoneLast4,
   type ConsentState,
   type CustomerMergeField,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   buildEncryptedCustomerPii,
   decryptCustomerPii,
@@ -373,10 +374,46 @@ export class CustomerMergeService {
     });
 
     // 3. History moves to the survivor.
+    // RX-31: the books post each invoice to its customer's Debtors party; the
+    // moved orders are re-projected so the survivor's party carries them (a
+    // bill on account no longer nets to zero per party).
+    const movedOrders = await tx.order.findMany({
+      where: { businessId, customerId: dRow.id },
+      select: { id: true },
+    });
     const orders = await tx.order.updateMany({
       where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },
     });
+    if (movedOrders.length) {
+      await touchAccounting(tx, {
+        businessId,
+        docType: 'sales_invoice',
+        docIds: movedOrders.map((o) => o.id),
+      });
+    }
+    // RX-31: the account follows the bills: receipts and their allocations
+    // move with the orders, and the receipts re-post to the survivor's party
+    // ledger. The survivor keeps its own credit terms.
+    const movedReceipts = await tx.customerReceipt.findMany({
+      where: { businessId, customerId: dRow.id },
+      select: { id: true },
+    });
+    if (movedReceipts.length) {
+      await tx.customerReceipt.updateMany({
+        where: { businessId, customerId: dRow.id },
+        data: { customerId: sRow.id },
+      });
+      await tx.customerReceiptAllocation.updateMany({
+        where: { businessId, customerId: dRow.id },
+        data: { customerId: sRow.id },
+      });
+      await touchAccounting(tx, {
+        businessId,
+        docType: 'customer_receipt',
+        docIds: movedReceipts.map((r) => r.id),
+      });
+    }
     const appointments = await tx.appointment.updateMany({
       where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },

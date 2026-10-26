@@ -634,6 +634,8 @@ export interface PosOrder {
   readonly externalOrderId: string | null;
   /** `ecom_9_5`: the operator pays the GST (s.9(5)); no GST on the bill. */
   readonly taxRegime: OrderTaxRegime;
+  /** RX-31: the bill's customer (an id only), for "On account". */
+  readonly customerId?: string | null;
 }
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -724,6 +726,7 @@ export function parsePosOrder(raw: unknown): PosOrder {
     channel: isAggregatorChannel(r.channel) ? r.channel : null,
     externalOrderId: isAggregatorChannel(r.channel) ? sn(r.externalOrderId) : null,
     taxRegime: r.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular',
+    customerId: sn(r.customerId),
   };
 }
 

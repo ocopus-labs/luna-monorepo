@@ -123,6 +123,18 @@ export interface BooksAccess {
   readonly customers: boolean;
 }
 
+/** RX-31: receivables on account (Finance › Receivables, a customer's account). */
+export interface ReceivablesAccess {
+  /** MANAGER+ and ACCOUNTANT: who owes what, ageing, a customer's account. */
+  readonly read: boolean;
+  readonly reason: CapabilityReason | null;
+  readonly statement: boolean;
+  /** MANAGER+: credit limit and credit days. */
+  readonly setCredit: boolean;
+  /** MANAGER+: record a payment against an account, apply an advance. */
+  readonly receive: boolean;
+}
+
 export interface FinancePage {
   readonly businessId: string;
   readonly businessName: string;

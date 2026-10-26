@@ -1,4 +1,5 @@
 import {
+  ON_ACCOUNT_TENDER,
   ORDER_PAYMENT_METHODS,
   RECEIVED_PAYMENT_STATUSES,
   isNonMoneyMethod,
@@ -65,7 +66,16 @@ export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
   let tips = 0;
   let settledCount = 0;
   let failedCount = 0;
+  // RX-31: on account is a receivable, reported beside the money.
+  const receivable = { count: 0, onAccount: 0, refunds: 0 };
   for (const g of input.payments) {
+    if (
+      g.method === ON_ACCOUNT_TENDER &&
+      (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(g.status)
+    ) {
+      receivable.count += g.count;
+      receivable.onAccount += g.amountMinor;
+    }
     // ORD-5: a payment with return credit took no money (the credit note of
     // the exchange return gave none back either): never money received.
     if (isNonMoneyMethod(g.method)) continue;
@@ -86,6 +96,7 @@ export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
   let refunded = 0;
   let refundCount = 0;
   for (const r of input.refunds) {
+    if (r.method === ON_ACCOUNT_TENDER) receivable.refunds += r.amountMinor;
     // ORD-5: a return given as credit (`exchange_credit`) paid out no money.
     if (isNonMoneyMethod(r.method)) continue;
     m[bucketOf(r.method)].refunds += r.amountMinor;
@@ -130,6 +141,12 @@ export function foldPaymentSummary(input: SummaryInput): PaymentSummary {
     pendingRefundAmount: input.pendingRefundMinor / 100,
     failedCount,
     byMethod,
+    receivable: {
+      count: receivable.count,
+      onAccount: receivable.onAccount / 100,
+      refunds: receivable.refunds / 100,
+      net: (receivable.onAccount - receivable.refunds) / 100,
+    },
     totalAmount: net,
     totalPayments: settledCount,
     pendingAmount: pendingSelfReportAmount,

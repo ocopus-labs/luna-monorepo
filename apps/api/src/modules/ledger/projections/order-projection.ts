@@ -1,5 +1,6 @@
 import {
   DELIVERY_FEE_TAX_LINE_ID,
+  ON_ACCOUNT_TENDER,
   INVOICED_PAYMENT_STATUSES,
   RECEIVED_PAYMENT_STATUSES,
 } from '@ocopus/domain';
@@ -41,6 +42,8 @@ import {
  *            Cr/Dr Round off              the paisa the total was rounded by
  *   payment  Dr Cash / UPI / Card / …     amount + tip
  *            Cr Debtors (customer)        amount
+ *            (none for `on_account`, RX-31: the invoice's debit stays as
+ *            the receivable until a customer receipt clears it)
  *            Cr Tips payable              tip (outside the bill, QA P0-5)
  *   refund   Dr Sales returns @ r%        credit-note taxable (GST return's)
  *            Dr Output tax @ c            credit-note tax
@@ -369,6 +372,9 @@ function paymentEntry(
   tz: string,
 ): DesiredEntry | null {
   if (!paymentCounts(p)) return null;
+  // RX-31: a bill put on account took no money: the invoice's Debtors debit
+  // is the customer's receivable, and a customer receipt clears it.
+  if (p.method === ON_ACCOUNT_TENDER) return null;
   const amount = dec(p.amount);
   const tip = dec(paymentTip(p));
   if (!amount.plus(tip).isPositive()) return null;
@@ -446,10 +452,14 @@ function refundEntry(
   if (r.status !== 'completed') return null;
   const amount = dec(r.amount);
   if (!amount.isPositive()) return null;
+  const leaves = refundMethodAccount(r.method, p.method);
   const signed: SignedLine[] = [
     {
-      account: refundMethodAccount(r.method, p.method),
+      account: leaves,
       amount: amount.negated(),
+      // RX-31: a refund back onto the account lowers the customer's party
+      // balance in Sundry debtors.
+      ...(leaves.code === 'debtors' && customerParty(o)),
     },
   ];
   const note = isInvoiced(o)

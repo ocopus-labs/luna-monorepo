@@ -7,6 +7,7 @@ import type {
   ExportsAccess,
   GstAccess,
   PaymentsAccess,
+  ReceivablesAccess,
 } from '$lib/finance/access';
 
 /**
@@ -152,5 +153,22 @@ export function booksAccess(set: UiCapabilitySet): BooksAccess {
     tallyExport: read.allowed && caps.allowed('books.tally.export'),
     canEnableFeature: caps.allowed('business.features.enable'),
     customers: read.allowed && caps.allowed('customers.list'),
+  };
+}
+
+/**
+ * RX-31: receivables on account. Reads (MANAGER+, ACCOUNTANT) behind
+ * `receivables.read`; credit terms and receipts MANAGER+. STAFF never see
+ * these money figures (the till only asks whether a bill fits).
+ */
+export function receivablesAccess(set: UiCapabilitySet): ReceivablesAccess {
+  const caps = uiCapabilities(set);
+  const read = caps.result('receivables.read');
+  return {
+    read: read.allowed,
+    reason: read.allowed ? null : read.reason,
+    statement: caps.allowed('receivables.statement'),
+    setCredit: caps.allowed('receivables.credit.set'),
+    receive: caps.allowed('receivables.receipts.create'),
   };
 }

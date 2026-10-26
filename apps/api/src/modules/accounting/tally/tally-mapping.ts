@@ -30,8 +30,11 @@ import { findIndianState } from '@ocopus/domain';
  *    nothing.
  *  - **Parties (PII).** Debtors lines become the customer's own ledger only
  *    for a B2B buyer (valid GSTIN): legal name + GSTIN + state, nothing
- *    else. Every other sale goes to one "Walk-in customers" ledger. Never a
- *    phone, email or address. Suppliers: name + GSTIN + state.
+ *    else; and (RX-31) for an unregistered customer who buys on account:
+ *    name only, always "Name (C1A2B3C4)" (the id's first 8), so the ledger
+ *    name never depends on who else is in the period and stays the same in
+ *    every export. Every other sale goes to one "Walk-in customers" ledger.
+ *    Never a phone, email or address. Suppliers: name + GSTIN + state.
  */
 
 export type Dec = Prisma.Decimal;
@@ -83,6 +86,11 @@ export interface PartyIn {
   gstin: string | null;
   /** Two-digit GST state code, or null. */
   stateCode: string | null;
+  /**
+   * RX-31: an unregistered customer who has bought on account (or paid a
+   * receipt): their own party ledger instead of "Walk-in customers".
+   */
+  onAccount?: boolean;
 }
 
 /** What a document adds to its voucher (all optional). */
@@ -399,7 +407,7 @@ export function buildTallyBook(input: MappingInput): TallyBook {
   const partyLedger = (kind: string, id: string | null): string => {
     if (kind === 'customer') {
       const p = id ? input.parties.get(partyKey('customer', id)) : undefined;
-      if (!p?.gstin) return walkIn();
+      if (!p?.gstin && !p?.onAccount) return walkIn();
       return partyName(p);
     }
     const p = id ? input.parties.get(partyKey('supplier', id)) : undefined;
@@ -437,10 +445,14 @@ export function buildTallyBook(input: MappingInput): TallyBook {
     // A registered buyer is always "Name (GSTIN)": buyer names repeat across
     // branches and businesses, the GSTIN doesn't, so the name never depends
     // on who else is in the period. Suppliers' names are unique per business.
+    // RX-31: an unregistered on-account customer is always "Name (id8)":
+    // stable across periods whoever else bought in them.
     const name =
       p.kind === 'customer' && p.gstin
         ? claim(`${base} (${p.gstin})`, k, shortId(p.id))
-        : claim(base, k, p.gstin ?? shortId(p.id));
+        : p.kind === 'customer'
+          ? claim(`${base} (${shortId(p.id)})`, k, p.id)
+          : claim(base, k, p.gstin ?? shortId(p.id));
     partyNames.set(k, name);
     ledgers.set(name, {
       name,

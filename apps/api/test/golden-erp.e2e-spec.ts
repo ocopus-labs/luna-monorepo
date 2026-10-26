@@ -83,6 +83,20 @@
 //     (period open), the trial balance balances with the supplier's
 //     Creditors = the payable and the bank back by 10,000; re-projection is
 //     a no-op; the Tally file shows VP-0001 cancelled (same REMOTEID).
+// 25. RX-31 receivables on account: a customer with no credit can't take
+//     the on-account tender; a ₹2,000 limit refuses a ₹2,520 bill (the sale
+//     rolls back whole); at ₹5,000 the counter sale goes on account: invoiced
+//     and settled, due in the customer's 15 credit days, nothing in any
+//     drawer, a receivable (not money) in the payments summary, and the
+//     rollup's day = the live sales figures (on-account sales are sales). A
+//     UPI receipt CR-0001 is allocated to the bill (receivable zero, one
+//     `customer_receipt` outbox row). Before it, at a non-zero balance, the
+//     customer's Debtors party = the receivable, and again after a ₹120
+//     refund back onto the account (a credit note, no money out). The
+//     books project: the trial balance
+//     balances and the customer's Sundry debtors sub-ledger is zero; the
+//     statement closes at zero; Tally gives the unregistered on-account
+//     customer a ledger of their own (name only, never their phone).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -128,6 +142,13 @@ import {
   PROJECTED_DOC_TYPES,
 } from 'src/modules/ledger';
 import { AccountingService } from 'src/modules/accounting';
+import { ReceivablesService } from 'src/modules/receivables';
+import { buildEncryptedCustomerPii } from 'src/lib/crypto/customer-pii';
+import {
+  recomputeSalesDay,
+  salesFigures,
+  businessDayWindow,
+} from 'src/lib/reporting';
 import {
   all,
   childText,
@@ -1890,6 +1911,254 @@ d(
       expect(
         vouchers.some((v) => childText(v, 'VOUCHERNUMBER') === 'REV-VP-0001'),
       ).toBe(false);
+    });
+
+    it('25. RX-31 on account: limit under lock, sale on account, receipt, receivable zero, books balance, Tally party', async () => {
+      const s = goldenServices(prisma);
+      const tz = 'Asia/Kolkata';
+      const today = formatDateOnlyInTz(new Date(), tz);
+      const receivables = new ReceivablesService(
+        prisma,
+        new CashDrawerService(prisma),
+      );
+      const customer = await prisma.customer.create({
+        data: {
+          businessId,
+          name: `Kavya Stores ${run}`,
+          createdBy: ownerId,
+          ...buildEncryptedCustomerPii({
+            phone: '+919876543210',
+            email: null,
+            address: null,
+            taxId: null,
+          }),
+        } as never,
+      });
+      const now = new Date();
+      const quota = orderQuotaHintOf(
+        await resolveEntitlement(prisma, businessId, now),
+        now,
+      );
+      const sell = (key: string) =>
+        s.orders.createOrder(
+          businessId,
+          ownerId,
+          'Omkar',
+          {
+            orderType: 'counter',
+            customerId: customer.id,
+            idempotencyKey: `golden-erp-${run}-${key}`,
+            items: [
+              {
+                menuItemId: 'm-kurta',
+                variantId: variantIds.M,
+                name: 'Linen kurta',
+                quantity: 1,
+                basePrice: 2400,
+              },
+            ],
+            settle: { payments: [{ method: 'on_account', amount: 2520 }] },
+          } as never,
+          { actorRole: 'staff', quota },
+        );
+      const codeOf = async (p: Promise<unknown>) => {
+        try {
+          await p;
+          return 'ok';
+        } catch (e) {
+          return (e as { response?: { code?: string } }).response?.code;
+        }
+      };
+      const ordersBefore = await prisma.order.count({ where: { businessId } });
+      // No credit yet: refused, nothing written.
+      expect(await codeOf(sell('oa-none'))).toBe('ON_ACCOUNT_NOT_ENABLED');
+      // A limit below the bill: refused under the customer's lock.
+      await receivables.updateCredit(
+        businessId,
+        customer.id,
+        { creditLimit: 2000, creditDays: 15 },
+        { userId: ownerId, role: USER_ROLES.MANAGER },
+      );
+      expect(await codeOf(sell('oa-over'))).toBe('ON_ACCOUNT_LIMIT_EXCEEDED');
+      expect(await prisma.order.count({ where: { businessId } })).toBe(
+        ordersBefore,
+      );
+      await receivables.updateCredit(
+        businessId,
+        customer.id,
+        { creditLimit: 5000 },
+        { userId: ownerId, role: USER_ROLES.MANAGER },
+      );
+      const sale = (await sell('oa-sale')) as any;
+      expect(sale.order.paymentStatus).toBe('paid');
+      const order = await prisma.order.findFirstOrThrow({
+        where: { id: sale.order.id, businessId },
+        select: { invoiceNumber: true, dueDate: true, customerId: true },
+      });
+      expect(order.invoiceNumber).toBeTruthy();
+      const due = new Date(`${today}T00:00:00.000Z`);
+      due.setUTCDate(due.getUTCDate() + 15);
+      expect(order.dueDate?.toISOString().slice(0, 10)).toBe(
+        due.toISOString().slice(0, 10),
+      );
+      const pay = await prisma.payment.findFirstOrThrow({
+        where: { businessId, orderId: sale.order.id },
+        select: { id: true, method: true },
+      });
+      expect(pay.method).toBe('on_account');
+      // Drawer variance unaffected: no drawer holds it.
+      const sessions = await prisma.cashDrawerSession.findMany({
+        where: { businessId },
+        select: { cashIn: true },
+      });
+      expect(JSON.stringify(sessions)).not.toContain(pay.id);
+      // Money figures: a receivable, never money received.
+      const { summary } = await s.payments.getPaymentSummary(businessId, {
+        from: today,
+        to: today,
+      });
+      expect(summary.receivable.onAccount).toBe(2520);
+      expect(
+        (summary.byMethod as Record<string, { gross: number }>).on_account
+          .gross,
+      ).toBe(0);
+      // sales_daily parity: the rollup's day = the live figures (on-account
+      // sales are sales).
+      await prisma.$transaction((tx) =>
+        recomputeSalesDay(tx as never, businessId, today, tz),
+      );
+      const rolled = await prisma.salesDaily.aggregate({
+        where: { businessId, businessDay: new Date(`${today}T00:00:00.000Z`) },
+        _sum: { invoiceCount: true, invoiceValue: true },
+      });
+      const live = await salesFigures(prisma as never, {
+        scope: businessId,
+        currency: 'INR',
+        window: businessDayWindow(today, tz),
+      });
+      expect(rolled._sum.invoiceCount).toBe(live.bills);
+      expect(Number(rolled._sum.invoiceValue)).toBeCloseTo(live.grossSales, 2);
+      // The account: owes the bill, room left = limit − balance.
+      const before = await receivables.customerDetail(businessId, customer.id);
+      expect(before.receivable).toMatchObject({
+        balance: '2520.00',
+        available: '2480.00',
+        creditLimit: '5000.00',
+        creditDays: 15,
+      });
+      expect(before.openInvoices.map((i) => i.outstanding)).toEqual([
+        '2520.00',
+      ]);
+      // The books at a non-zero balance: the customer's Debtors party = the
+      // receivable (then again after a refund back onto the account).
+      const projector = new LedgerProjector(prisma);
+      const drain = async () => {
+        for (let i = 0; i < 10; i++) {
+          const t = await projector.drain(500, {
+            businessId,
+            onError: (k, e) => {
+              throw new Error(
+                `${k}: ${e instanceof Error ? e.message : 'unknown'}`,
+              );
+            },
+          });
+          if (t.units === 0) break;
+        }
+      };
+      const partyBalance = async () => {
+        const r = await prisma.$queryRaw<{ net: Prisma.Decimal | null }[]>`
+          SELECT sum(l."debit" - l."credit") AS net FROM "journal_lines" l
+          JOIN "ledger_accounts" a ON a."id" = l."account_id" AND a."business_id" = l."business_id"
+          WHERE l."business_id" = ${businessId} AND a."code" = 'debtors'
+            AND l."party_type" = 'customer' AND l."party_id" = ${customer.id}`;
+        return Number(r[0].net ?? 0);
+      };
+      await drain();
+      expect(await partyBalance()).toBe(2520);
+      // A refund back onto the account (a credit note, no money out).
+      await s.payments.processRefund(businessId, pay.id, ownerId, {
+        amount: 120,
+        refundMethod: 'on_account',
+        reason: 'Price adjusted',
+        idempotencyKey: `golden-erp-${run}-oa-refund`,
+      } as never);
+      const mid = await receivables.customerDetail(businessId, customer.id);
+      expect(mid.receivable.balance).toBe('2400.00');
+      await drain();
+      expect(await partyBalance()).toBe(2400);
+      // A UPI receipt, allocated oldest-first; a retry replays it.
+      const body = {
+        customerId: customer.id,
+        amount: 2400,
+        method: 'upi' as const,
+        reference: '123456789012',
+        idempotencyKey: `golden-erp-${run}-cr1`,
+      };
+      const { receipt } = await receivables.createReceipt(businessId, body, {
+        userId: ownerId,
+        role: USER_ROLES.MANAGER,
+      });
+      expect(receipt.receiptNumber).toBe('CR-0001');
+      expect(receipt.allocations.map((a) => a.orderId)).toEqual([
+        sale.order.id,
+      ]);
+      const again = await receivables.createReceipt(businessId, body, {
+        userId: ownerId,
+        role: USER_ROLES.MANAGER,
+      });
+      expect(again.idempotentReplay).toBe(true);
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, docType: 'customer_receipt' },
+        }),
+      ).toBe(1);
+      const after = await receivables.customerDetail(businessId, customer.id);
+      expect(after.receivable.balance).toBe('0.00');
+      expect(after.openInvoices).toEqual([]);
+      // The books: everything projects; TB balances; the customer's
+      // Sundry debtors sub-ledger is zero.
+      await drain();
+      const tb = await new LedgerService(prisma).trialBalance(businessId, {
+        asOf: formatDateOnlyInTz(new Date(Date.now() + 86_400_000), tz),
+      });
+      expect(tb.balanced).toBe(true);
+      expect(await partyBalance()).toBe(0);
+      const upi = tb.rows.find((r) => r.account.code === 'upi_clearing');
+      expect(upi && upi.debit - upi.credit).toBeGreaterThanOrEqual(2400);
+      // The statement closes at the receivable (zero).
+      const st = await receivables.statement(businessId, customer.id, {});
+      expect(st.closing).toBe('0.00');
+      expect(st.rows.map((r) => r.kind)).toEqual([
+        'invoice',
+        'credit_note',
+        'receipt',
+      ]);
+      expect(st.customer.gstin).toBeNull();
+      // Tally: the on-account customer's own ledger, name only.
+      const accounting = new AccountingService(prisma);
+      const made = await accounting.createExport(
+        businessId,
+        'tally',
+        '2026-01-01',
+        formatDateOnlyInTz(new Date(Date.now() + 86_400_000), tz),
+        { userId: ownerId },
+        { planChecked: true },
+      );
+      const xml = (
+        await accounting.downloadExport(
+          businessId,
+          made.id,
+          { userId: ownerId },
+          { provider: 'tally' },
+        )
+      ).buffer.toString('utf-8');
+      const ledgerName = `Kavya Stores ${run} (${customer.id.replace(/-/g, '').slice(0, 8).toUpperCase()})`;
+      const ledger = all(parseXml(xml), 'LEDGER').find(
+        (l) => l.attrs.NAME === ledgerName,
+      );
+      expect(childText(ledger, 'PARENT')).toBe('Sundry Debtors');
+      expect(xml).not.toContain('9876543210');
+      expect(xml).not.toMatch(/PHONE|EMAIL|ADDRESS/);
     });
   },
 );

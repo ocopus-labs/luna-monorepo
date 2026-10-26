@@ -3196,6 +3196,21 @@ export const zCustomerConsentListResponseDto = z.object({
     events: z.array(zCustomerConsentEventDto)
 });
 
+export const zCustomerCreditCheckDto = z.object({
+    available: z.string().nullable(),
+    enabled: z.boolean(),
+    fits: z.boolean()
+});
+
+export const zCustomerCreditTermsDto = z.object({
+    creditDays: z.number(),
+    creditLimit: z.string().nullable()
+});
+
+export const zCustomerCreditResponseDto = z.object({
+    credit: zCustomerCreditTermsDto
+});
+
 export const zCustomerEmailConsentDto = z.object({
     source: z.string(),
     state: z.string(),
@@ -3359,6 +3374,48 @@ export const zCustomerProfileResponseDto = z.object({
 
 export const zCustomerQuoteDto = z.object({
     items: z.array(zCustomerOrderItemDto).min(1).max(50)
+});
+
+export const zCustomerReceiptAllocationDto = z.object({
+    amount: z.string(),
+    createdAt: z.string(),
+    id: z.string(),
+    label: z.string(),
+    orderId: z.string()
+});
+
+export const zCustomerReceiptDto = z.object({
+    allocatedAmount: z.string(),
+    allocations: z.array(zCustomerReceiptAllocationDto),
+    amount: z.string(),
+    createdAt: z.string(),
+    currency: z.string(),
+    customerId: z.string(),
+    customerName: z.string(),
+    id: z.string(),
+    method: z.enum([
+        'upi',
+        'card',
+        'cash',
+        'bank_transfer',
+        'cheque'
+    ]),
+    note: z.string().nullable(),
+    receiptNumber: z.string(),
+    receivedInto: z.enum(['cash_drawer', 'cash_in_hand']),
+    receivedOn: z.string(),
+    reference: z.string().nullable(),
+    unallocatedAmount: z.string()
+});
+
+export const zCustomerReceiptListResponseDto = z.object({
+    receipts: z.array(zCustomerReceiptDto),
+    total: z.number()
+});
+
+export const zCustomerReceiptResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    receipt: zCustomerReceiptDto
 });
 
 export const zCustomerRecordDto = z.object({
@@ -3912,6 +3969,8 @@ export const zDrawerTotalsDto = z.object({
     openingAmount: z.number(),
     payoutsCount: z.number(),
     payoutsTotal: z.number(),
+    receiptsCount: z.number(),
+    receiptsTotal: z.number(),
     refundsCount: z.number(),
     refundsTotal: z.number(),
     salesCount: z.number(),
@@ -3939,6 +3998,7 @@ export const zDrawerMovementDto = z.object({
     kind: z.enum([
         'refund',
         'sale',
+        'receipt',
         'split_sale',
         'payout',
         'adjustment'
@@ -6458,6 +6518,7 @@ export const zInstantSaleTenderDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'on_account',
         'net_banking'
     ]),
     returnCreditId: z.string().max(64).optional(),
@@ -8972,6 +9033,7 @@ export const zCreatePaymentDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'on_account',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -8999,6 +9061,7 @@ export const zPaymentDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'on_account',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -9175,6 +9238,13 @@ export const zPaymentSummaryByMethodDto = z.object({
     wallet: zPaymentMethodSummaryDto
 });
 
+export const zPaymentSummaryReceivableDto = z.object({
+    count: z.number(),
+    net: z.number(),
+    onAccount: z.number(),
+    refunds: z.number()
+});
+
 export const zPaymentSummaryDto = z.object({
     asOf: z.string(),
     byMethod: zPaymentSummaryByMethodDto,
@@ -9187,6 +9257,7 @@ export const zPaymentSummaryDto = z.object({
     pendingRefundAmount: z.number(),
     pendingSelfReportAmount: z.number(),
     pendingSelfReportCount: z.number(),
+    receivable: zPaymentSummaryReceivableDto,
     refundCount: z.number(),
     refundedAmount: z.number(),
     settledCount: z.number(),
@@ -10799,6 +10870,143 @@ export const zRecallOrderDto = z.object({
     source: z.enum(['orders', 'kds']).optional()
 });
 
+export const zReceiptAllocationInputDto = z.object({
+    amount: z.number().gte(0.01).lte(99999999.99),
+    orderId: z.string().max(64)
+});
+
+export const zApplyCustomerReceiptDto = z.object({
+    allocations: z.array(zReceiptAllocationInputDto).max(200).optional(),
+    idempotencyKey: z.string().min(8).max(100)
+});
+
+export const zCreateCustomerReceiptDto = z.object({
+    allocations: z.array(zReceiptAllocationInputDto).max(200).optional(),
+    amount: z.number().gte(0.01).lte(99999999.99),
+    customerId: z.string().max(64),
+    idempotencyKey: z.string().min(8).max(100),
+    method: z.enum([
+        'upi',
+        'card',
+        'cash',
+        'bank_transfer',
+        'cheque'
+    ]),
+    note: z.string().max(500).optional(),
+    receivedInto: z.enum(['cash_drawer', 'cash_in_hand']).optional(),
+    receivedOn: z.string().optional(),
+    reference: z.string().max(64).regex(/^[A-Za-z0-9\/-]*$/).optional()
+});
+
+export const zReceivableAdvanceDto = z.object({
+    amount: z.string(),
+    receiptId: z.string(),
+    receiptNumber: z.string(),
+    receivedOn: z.string(),
+    unallocated: z.string()
+});
+
+export const zReceivableAgeingDto = z.object({
+    d0_30: z.string(),
+    d31_60: z.string(),
+    d61_90: z.string(),
+    d90_plus: z.string(),
+    not_due: z.string()
+});
+
+export const zCustomerReceivableDto = z.object({
+    ageing: zReceivableAgeingDto,
+    available: z.string().nullable(),
+    balance: z.string(),
+    charged: z.string(),
+    credit: z.string(),
+    creditDays: z.number(),
+    creditLimit: z.string().nullable(),
+    currency: z.string(),
+    customerId: z.string(),
+    name: z.string(),
+    oldestDue: z.string().nullable(),
+    open: z.string(),
+    overdue: z.string(),
+    received: z.string(),
+    refunded: z.string()
+});
+
+export const zReceivableOpenInvoiceDto = z.object({
+    allocated: z.string(),
+    bucket: z.enum([
+        'not_due',
+        'd0_30',
+        'd31_60',
+        'd61_90',
+        'd90_plus'
+    ]),
+    charged: z.string(),
+    daysPastDue: z.number(),
+    docDate: z.string(),
+    dueDate: z.string(),
+    label: z.string(),
+    orderId: z.string(),
+    outstanding: z.string(),
+    refunded: z.string()
+});
+
+export const zCustomerReceivableDetailDto = z.object({
+    advances: z.array(zReceivableAdvanceDto),
+    asOf: z.string(),
+    openInvoices: z.array(zReceivableOpenInvoiceDto),
+    receivable: zCustomerReceivableDto
+});
+
+export const zReceivableStatementCustomerDto = z.object({
+    gstin: z.string().nullable(),
+    id: z.string(),
+    name: z.string()
+});
+
+export const zReceivableStatementRowDto = z.object({
+    balance: z.string(),
+    credit: z.string(),
+    date: z.string(),
+    debit: z.string(),
+    id: z.string(),
+    kind: z.enum([
+        'invoice',
+        'credit_note',
+        'receipt'
+    ]),
+    reference: z.string()
+});
+
+export const zReceivableStatementDto = z.object({
+    broughtForward: z.string(),
+    closing: z.string(),
+    currency: z.string(),
+    customer: zReceivableStatementCustomerDto,
+    from: z.string().nullable(),
+    rows: z.array(zReceivableStatementRowDto),
+    to: z.string(),
+    totalCredit: z.string(),
+    totalDebit: z.string()
+});
+
+export const zReceivableTotalsDto = z.object({
+    ageing: zReceivableAgeingDto,
+    balance: z.string(),
+    credit: z.string(),
+    currency: z.string(),
+    customers: z.number(),
+    open: z.string(),
+    overdue: z.string()
+});
+
+export const zReceivablesResponseDto = z.object({
+    asOf: z.string(),
+    customers: z.array(zCustomerReceivableDto),
+    total: z.number(),
+    totals: z.array(zReceivableTotalsDto)
+});
+
 export const zReceiveItemDto = z.object({
     closeShort: z.boolean().optional(),
     damagedQuantity: z.number().gte(0).lte(1000000).optional(),
@@ -10995,6 +11203,7 @@ export const zProcessRefundDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'on_account',
         'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
@@ -12904,6 +13113,7 @@ export const zSplitPaymentItemDto = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'on_account',
         'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
@@ -15198,6 +15408,11 @@ export const zUpdateCredentialDto = z.object({
     publishableKey: z.string().optional(),
     secretKey: z.string().optional(),
     webhookSecret: z.string().optional()
+});
+
+export const zUpdateCustomerCreditDto = z.object({
+    creditDays: z.number().gte(0).lte(365).optional(),
+    creditLimit: z.number().gte(0).lte(10000000).nullish()
 });
 
 export const zUpdateCustomerDto = z.object({
@@ -21432,6 +21647,7 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'on_account',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -21474,6 +21690,7 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'aggregator',
         'stripe',
         'wallet',
+        'on_account',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -22111,6 +22328,99 @@ export const zRazorpayControllerVerifyPaymentBody = zPosRazorpayVerifyDto;
 export const zRazorpayControllerVerifyPaymentPath = z.object({
     businessId: z.string()
 });
+
+export const zReceivablesControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zReceivablesControllerListQuery = z.object({
+    q: z.string().max(100).optional(),
+    filter: z.enum([
+        'all',
+        'credit',
+        'owing',
+        'overdue'
+    ]).optional(),
+    limit: z.number().optional(),
+    offset: z.number().optional()
+});
+
+export const zReceivablesControllerListResponse = zReceivablesResponseDto;
+
+export const zReceivablesControllerCustomerPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zReceivablesControllerCustomerResponse = zCustomerReceivableDetailDto;
+
+export const zReceivablesControllerUpdateCreditBody = zUpdateCustomerCreditDto;
+
+export const zReceivablesControllerUpdateCreditPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zReceivablesControllerUpdateCreditResponse = zCustomerCreditResponseDto;
+
+export const zReceivablesControllerCreditCheckPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zReceivablesControllerCreditCheckQuery = z.object({
+    amount: z.number().gte(0).lte(999999.99).optional()
+});
+
+export const zReceivablesControllerCreditCheckResponse = zCustomerCreditCheckDto;
+
+export const zReceivablesControllerStatementPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zReceivablesControllerStatementQuery = z.object({
+    from: z.string().optional(),
+    to: z.string().optional()
+});
+
+export const zReceivablesControllerStatementResponse = zReceivableStatementDto;
+
+export const zReceivablesControllerListReceiptsPath = z.object({
+    businessId: z.string()
+});
+
+export const zReceivablesControllerListReceiptsQuery = z.object({
+    customerId: z.string().max(64).optional(),
+    limit: z.number().optional(),
+    offset: z.number().optional()
+});
+
+export const zReceivablesControllerListReceiptsResponse = zCustomerReceiptListResponseDto;
+
+export const zReceivablesControllerCreateReceiptBody = zCreateCustomerReceiptDto;
+
+export const zReceivablesControllerCreateReceiptPath = z.object({
+    businessId: z.string()
+});
+
+export const zReceivablesControllerCreateReceiptResponse = zCustomerReceiptResponseDto;
+
+export const zReceivablesControllerFindReceiptPath = z.object({
+    businessId: z.string(),
+    receiptId: z.string()
+});
+
+export const zReceivablesControllerFindReceiptResponse = zCustomerReceiptResponseDto;
+
+export const zReceivablesControllerApplyReceiptBody = zApplyCustomerReceiptDto;
+
+export const zReceivablesControllerApplyReceiptPath = z.object({
+    businessId: z.string(),
+    receiptId: z.string()
+});
+
+export const zReceivablesControllerApplyReceiptResponse = zCustomerReceiptResponseDto;
 
 export const zReplenishmentControllerDraftsBody = zCreateReplenishmentDraftsDto;
 

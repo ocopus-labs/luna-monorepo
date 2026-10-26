@@ -59,6 +59,7 @@ import {
 import {
   FINANCE_EXPORT_MAX_ROWS,
   OFFLINE_SYNC_TENDERS,
+  ON_ACCOUNT_TENDER,
   RECEIVED_PAYMENT_STATUSES,
   computeSplitShare,
   offlineTenderCapCheck,
@@ -102,6 +103,14 @@ import {
   redeemReturnCreditTx,
   restoreReturnCreditTx,
 } from 'src/lib/orders/return-credit';
+import { isValidTimeZone } from 'src/lib/common/utils/date.util';
+import {
+  assertOnAccountTenderShape,
+  chargeOnAccountTx,
+  lockCustomerForCredit,
+  onAccountOfflineRefused,
+  type OnAccountOutcome,
+} from 'src/lib/receivables';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import {
   assertSameRequest as assertSamePaymentRequest,
@@ -715,6 +724,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
     PaymentService.assertManualMethod(dto.method);
     PaymentService.assertCreditTender(dto, offline);
+    PaymentService.assertOnAccountTender(dto, offline);
 
     // QA P0-5: the tip rides beside the payment, never in `amount`.
     const tip = tipFromRequest(dto.tipAmount);
@@ -1180,6 +1190,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     for (const t of settle.payments) {
       PaymentService.assertManualMethod(t.method);
       PaymentService.assertCreditTender(t, offline);
+      PaymentService.assertOnAccountTender(t, offline);
       if (
         t.method === 'cash' &&
         t.cashReceived !== undefined &&
@@ -1244,6 +1255,20 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     let change = 0;
     let drawerRecorded: boolean | undefined;
     let lateCashSessionId: string | undefined;
+    // RX-31: an on-account tender locks the customer; take that lock before
+    // any tender (a cash one locks the drawer), in the order a receipt into
+    // the drawer takes them (customer, then drawer), so the two never deadlock.
+    if (
+      settle.payments.some((t) => (t.method as string) === ON_ACCOUNT_TENDER)
+    ) {
+      const o = await tx.order.findFirst({
+        where: { id: orderId, businessId },
+        select: { customerId: true },
+      });
+      if (o?.customerId) {
+        await lockCustomerForCredit(tx, businessId, o.customerId);
+      }
+    }
     for (const [i, t] of settle.payments.entries()) {
       const dto: CreatePaymentDto = {
         orderId,
@@ -1456,6 +1481,37 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     if (verification === 'unverified' && offline) {
       offline.flags.add('upi_unverified');
     }
+    // RX-31: putting the bill on the customer's account is checked against
+    // their credit limit under the customer's row lock (after the order's,
+    // the order every money writer takes), in this transaction. Online only.
+    let onAccount: OnAccountOutcome | null = null;
+    if ((dto.method as string) === ON_ACCOUNT_TENDER) {
+      if (offline) throw onAccountOfflineRefused();
+      // The rest of the bill goes on account, never a part of it: the bill is
+      // invoiced by this payment, so its Debtors debit (the books) and the
+      // customer's receivable start together.
+      if (newBalance > 0.004) {
+        throw new BadRequestException({
+          code: 'ON_ACCOUNT_TENDER_INVALID',
+          message:
+            'Put the whole balance on account, or take the rest another way first.',
+        });
+      }
+      const biz = await tx.business.findUnique({
+        where: { id: businessId },
+        select: { timezone: true },
+      });
+      onAccount = await chargeOnAccountTx(tx, {
+        currency: order.currency,
+        businessId,
+        orderId: dto.orderId,
+        customerId: order.customerId,
+        amount: dto.amount,
+        existingDueDate: order.dueDate ?? null,
+        timeZone: tzOrUtc(biz?.timezone),
+        role: context?.actorRole ?? null,
+      });
+    }
     const tender = offlineMoney ? a.tender : undefined;
     const payment = await tx.payment.create({
       data: {
@@ -1593,6 +1649,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
             ...(invoiceNumber && { invoiceNumber }),
             ...invoiced,
             ...supplied,
+            // RX-31: the bill's due date on account (first tender only).
+            ...(onAccount?.dueDate && { dueDate: onAccount.dueDate }),
           }
         : { auditTrail: existingAuditTrail as unknown as object[] },
     });
@@ -1638,6 +1696,11 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
           ...(dto.returnCreditId && {
             returnCreditId: dto.returnCreditId,
             creditBalanceAfter,
+          }),
+          // RX-31: ids only (the customer, never their details).
+          ...(onAccount && {
+            onAccount: true,
+            customerId: order.customerId,
           }),
         },
         ipAddress: context?.ipAddress,
@@ -1998,6 +2061,25 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   }
 
   /**
+   * RX-31: an `on_account` tender is online only (`ON_ACCOUNT_OFFLINE_NOT_ALLOWED`)
+   * and carries no tip, cash handed over or split share. The customer, the
+   * limit and the due date are checked in the transaction (`chargeOnAccountTx`).
+   */
+  static assertOnAccountTender(
+    t: {
+      method: string;
+      tipAmount?: number | null;
+      cashReceived?: number | null;
+      split?: unknown;
+    },
+    offline?: unknown,
+  ): void {
+    if (t.method !== ON_ACCOUNT_TENDER) return;
+    if (offline) throw onAccountOfflineRefused();
+    assertOnAccountTenderShape(t);
+  }
+
+  /**
    * AG-02: money paid to the app goes back through the app (the app refunds
    * its customer and pays the restaurant less), so a refund of an
    * `aggregator` payment is method `aggregator`, never cash out of the
@@ -2005,6 +2087,20 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * that way.
    */
   static assertRefundMethod(paymentMethod: string, refundMethod: string): void {
+    // RX-31: a bill put on account is refunded back onto the account (a
+    // credit note that lowers the receivable), never in money: no money came.
+    if (
+      (paymentMethod === ON_ACCOUNT_TENDER) !==
+      (refundMethod === ON_ACCOUNT_TENDER)
+    ) {
+      throw new BadRequestException({
+        code: 'ON_ACCOUNT_REFUND_TO_ACCOUNT',
+        message:
+          paymentMethod === ON_ACCOUNT_TENDER
+            ? "This bill is on the customer's account. Refund it back onto the account."
+            : "Only a bill put on the customer's account is refunded onto it.",
+      });
+    }
     if ((paymentMethod === 'aggregator') !== (refundMethod === 'aggregator')) {
       throw new BadRequestException({
         code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
@@ -2146,6 +2242,15 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     // Same per-row invariants as a single payment (ORD-18).
     for (const p of dto.payments) {
       PaymentService.assertManualMethod(p.method);
+      // RX-31: on account is taken on its own (its limit check needs the
+      // customer's lock), never as a part of a split.
+      if ((p.method as string) === ON_ACCOUNT_TENDER) {
+        throw new BadRequestException({
+          code: 'ON_ACCOUNT_TENDER_INVALID',
+          message:
+            'Put the bill on account as its own payment, then split the rest.',
+        });
+      }
       // ORD-5: return credit is spent one payment at a time (POST payments).
       if (p.method === RETURN_CREDIT_TENDER) {
         throw new BadRequestException({
@@ -2473,6 +2578,12 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     });
     if (!payment || payment.orderId !== orderId) {
       throw new NotFoundException('Payment not found');
+    }
+    // RX-31: a refund onto the account changes what the bill owes: it waits
+    // for (and holds off) the customer's receipts, so an allocation never
+    // reads a stale outstanding.
+    if (payment.method === ON_ACCOUNT_TENDER && payment.order.customerId) {
+      await lockCustomerForCredit(tx, businessId, payment.order.customerId);
     }
     return payment;
   }
@@ -3048,20 +3159,55 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         .filter((p) => p.method === RETURN_CREDIT_TENDER)
         .map((p) => p.id),
     );
+    // RX-31: what was put on the customer's account goes back first (the
+    // receivable goes down before any money leaves the drawer), under the
+    // customer's lock (after the order's, as the payment path takes it).
+    const onAccountPaid = new Set(
+      payments.filter((p) => p.method === ON_ACCOUNT_TENDER).map((p) => p.id),
+    );
+    let fromAccount = 0;
+    let accountAllocation: Array<{ paymentId: string; amount: number }> | null =
+      [];
+    if (onAccountPaid.size > 0) {
+      const o = await tx.order.findFirst({
+        where: { id: orderId, businessId },
+        select: { customerId: true },
+      });
+      if (o?.customerId) {
+        await lockCustomerForCredit(tx, businessId, o.customerId);
+      }
+      const accountHeld = held.filter((p) => onAccountPaid.has(p.id));
+      fromAccount = roundMoney(
+        Math.min(
+          req.amount,
+          accountHeld.reduce((s, p) => s + Math.max(0, p.held), 0),
+        ),
+      );
+      accountAllocation =
+        fromAccount > 0 ? allocateReturnRefund(fromAccount, accountHeld) : [];
+    }
+    const restAmount = roundMoney(req.amount - fromAccount);
+    const others = held.filter((p) => !onAccountPaid.has(p.id));
+    const restAllocation =
+      restAmount <= 0.004
+        ? []
+        : req.refundMethod === 'original'
+          ? allocateReturnRefundPreferring(
+              restAmount,
+              others.filter((p) => !viaGateway.has(p.id)),
+              others.filter((p) => viaGateway.has(p.id)),
+            )
+          : req.refundMethod === EXCHANGE_CREDIT_METHOD
+            ? allocateReturnRefund(restAmount, others)
+            : allocateReturnRefundPreferring(
+                restAmount,
+                others.filter((p) => !creditPaid.has(p.id)),
+                others.filter((p) => creditPaid.has(p.id)),
+              );
     const allocation =
-      req.refundMethod === 'original'
-        ? allocateReturnRefundPreferring(
-            req.amount,
-            held.filter((p) => !viaGateway.has(p.id)),
-            held.filter((p) => viaGateway.has(p.id)),
-          )
-        : req.refundMethod === EXCHANGE_CREDIT_METHOD
-          ? allocateReturnRefund(req.amount, held)
-          : allocateReturnRefundPreferring(
-              req.amount,
-              held.filter((p) => !creditPaid.has(p.id)),
-              held.filter((p) => creditPaid.has(p.id)),
-            );
+      accountAllocation && restAllocation
+        ? [...accountAllocation, ...restAllocation]
+        : null;
     if (!allocation) {
       throw new ConflictException({
         code: 'RETURN_EXCEEDS_REFUNDABLE',
@@ -3128,9 +3274,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       const payment = step.payment;
       const last = i === plan.length - 1;
       const share = req.amount > 0 ? step.amount / req.amount : 0;
-      const stepTaxable = last
-        ? taxableLeft
-        : roundMoney(req.taxable * share);
+      const stepTaxable = last ? taxableLeft : roundMoney(req.taxable * share);
       const stepTax = last ? taxLeft : roundMoney(req.tax * share);
       taxableLeft = roundMoney(taxableLeft - stepTaxable);
       taxLeft = roundMoney(taxLeft - stepTax);
@@ -3254,6 +3398,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     paymentMethod: string,
     refundMethod: string,
   ): string {
+    // RX-31: what was put on account goes back onto the account, whatever
+    // the return asked for (no money came in for it).
+    if (paymentMethod === ON_ACCOUNT_TENDER) return ON_ACCOUNT_TENDER;
     if (refundMethod === EXCHANGE_CREDIT_METHOD) return EXCHANGE_CREDIT_METHOD;
     if (paymentMethod === RETURN_CREDIT_TENDER) {
       if (refundMethod === 'original') return EXCHANGE_CREDIT_METHOD;
@@ -4819,6 +4966,23 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         payment.orderId,
         businessId,
       );
+      // RX-31: receipts paid this bill's account: it stays on the books.
+      // Checked under the customer's lock (receipts allocate under it).
+      if (payment.method === ON_ACCOUNT_TENDER) {
+        if (order.customerId) {
+          await lockCustomerForCredit(tx, businessId, order.customerId);
+        }
+        const allocated = await tx.customerReceiptAllocation.count({
+          where: { businessId, orderId: payment.orderId },
+        });
+        if (allocated > 0) {
+          throw new ConflictException({
+            code: 'ON_ACCOUNT_CUSTOMER_LOCKED',
+            message:
+              'Receipts were applied to this bill on account, so its payment stays.',
+          });
+        }
+      }
 
       const deleted = await tx.payment.update({
         where: { id: paymentId },
@@ -4938,4 +5102,9 @@ function orderHasCoupon(order: {
   if ((order.pricing as { coupon?: unknown } | null)?.coupon) return true;
   const lines = (order.discountsApplied ?? []) as Array<{ couponId?: unknown }>;
   return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
+}
+
+/** RX-31: a valid IANA zone, else UTC (the due date's calendar). */
+function tzOrUtc(tz: string | null | undefined): string {
+  return tz && isValidTimeZone(tz) ? tz : 'UTC';
 }

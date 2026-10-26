@@ -30,5 +30,6 @@ export function customersAccess(set: UiCapabilitySet): CustomersAccess {
     recordConsent: allowed('customers.consents.record'),
     duplicates: allowed('customers.duplicates'),
     loyalty: customerLoyaltyAccess(set),
+    account: allowed('receivables.read'),
   };
 }

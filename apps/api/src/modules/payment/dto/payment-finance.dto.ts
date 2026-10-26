@@ -229,6 +229,18 @@ export class PaymentSummaryByMethodDto {
   other: PaymentMethodSummaryDto;
 }
 
+/** RX-31: bills put on account in the period (a receivable, not money). */
+export class PaymentSummaryReceivableDto {
+  /** `on_account` payments taken in the period. */
+  count: number;
+  /** Their amount (put on customers' accounts). */
+  onAccount: number;
+  /** Refunds back onto the account made in the period. */
+  refunds: number;
+  /** onAccount − refunds. */
+  net: number;
+}
+
 /**
  * Cash-basis summary (BE-FIN-10, D2): sales taken in the period, refunds made
  * in the period (on the day they were made), net = gross − refunds, which can
@@ -260,6 +272,8 @@ export class PaymentSummaryDto {
   pendingRefundAmount: number;
   failedCount: number;
   byMethod: PaymentSummaryByMethodDto;
+  /** RX-31: on account in the period; never in gross, net or `byMethod`. */
+  receivable: PaymentSummaryReceivableDto;
   /** Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount. */
   totalAmount: number;
   totalPayments: number;

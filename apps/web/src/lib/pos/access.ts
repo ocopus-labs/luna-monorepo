@@ -48,6 +48,11 @@ export interface PosAccess {
    * Online only: the server holds the credit.
    */
   readonly returnCredit: boolean;
+  /**
+   * RX-31: put what is due on the customer's account (STAFF+; the server
+   * checks the credit limit). Online only.
+   */
+  readonly onAccount: boolean;
   /** UPI QR from `POST …/qr/payment`. */
   readonly upiQr: boolean;
   /** The open-orders list (`GET …/orders/active`). */

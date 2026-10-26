@@ -109,6 +109,10 @@ function makeMocks(
       create: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    customerReceipt: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     couponRedemption: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -229,6 +233,20 @@ function makeMocks(
           excludedReason: null,
           createdAt: new Date('2026-10-02T05:59:00Z'),
           campaign: { name: 'Diwali thali' },
+        },
+      ]),
+    },
+    // RX-31: one payment against the account.
+    customerReceipt: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          number: 2,
+          receivedOn: new Date('2026-10-05T00:00:00Z'),
+          method: 'upi',
+          reference: '123456789012',
+          note: null,
+          amount: '1200.00',
+          allocations: [{ orderId: 'o-1', amount: '1200.00' }],
         },
       ]),
     },
@@ -405,6 +423,11 @@ describe('CustomerDsrService', () => {
         }),
       });
       expect(eraseKey('c-1')).toBe('erase:c-1');
+      // RX-31: receipts keep amounts and allocations; their free-text note goes.
+      expect(tx.customerReceipt.updateMany).toHaveBeenCalledWith({
+        where: { businessId: 'r-1', customerId: 'c-1' },
+        data: { note: null },
+      });
       expect(tx.loyaltyAccount.update).toHaveBeenCalledWith({
         where: { id: 'la-1' },
         data: { points: 0 },
@@ -566,6 +589,18 @@ describe('CustomerDsrService', () => {
         }),
       );
       expect(out).toHaveProperty('appointments');
+      // RX-31: payments against their account, ids and amounts only.
+      expect(out.accountReceipts).toEqual([
+        {
+          number: 2,
+          receivedOn: new Date('2026-10-05T00:00:00Z'),
+          method: 'upi',
+          reference: '123456789012',
+          note: null,
+          amount: 1200,
+          allocations: [{ orderId: 'o-1', amount: 1200 }],
+        },
+      ]);
       // No ciphertext envelope leaks into the export.
       expect(JSON.stringify(out)).not.toMatch(
         /[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]{22}==:/,

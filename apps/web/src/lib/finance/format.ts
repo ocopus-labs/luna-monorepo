@@ -27,6 +27,8 @@ const METHOD_LABELS: Record<string, () => string> = {
   stripe: () => 'Stripe',
   other: m.finance_method_other,
   aggregator: m.finance_method_aggregator,
+  // RX-31: put on the customer's account (a receivable, not money).
+  on_account: m.finance_method_on_account,
 };
 
 export const methodLabel = (method: string) => (METHOD_LABELS[method] ?? m.finance_method_other)();
@@ -111,4 +113,6 @@ export const MOVEMENT_LABELS: Record<string, () => string> = {
   refund: m.finance_movement_refund,
   payout: m.finance_movement_payout,
   adjustment: m.finance_movement_adjustment,
+  // RX-31: cash a customer paid against their account.
+  receipt: m.finance_movement_receipt,
 };

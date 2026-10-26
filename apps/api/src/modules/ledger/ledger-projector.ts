@@ -56,7 +56,7 @@ import { DOCUMENT_ROW_SOURCES, desiredForDocument } from './ledger-documents';
 /**
  * The doc types this projector handles: RX-28 the sales side + expenses;
  * RX-29 purchases, transfers, counts, GRNs, stock movements and supplier
- * openings. (`customer_receipt` waits for RX-31.)
+ * openings; RX-31 customer receipts.
  */
 export const PROJECTED_DOC_TYPES = [
   'sales_invoice',
@@ -74,6 +74,8 @@ export const PROJECTED_DOC_TYPES = [
   'goods_receipt',
   'stock_movement',
   'supplier_opening',
+  // RX-31: a customer receipt (Dr cash/bank, Cr Debtors per customer).
+  'customer_receipt',
 ] as const satisfies readonly AccountingDocType[];
 
 /** RX-29 units: one document each (a transfer is one unit per outlet). */
@@ -86,6 +88,7 @@ export const DOCUMENT_UNIT_KINDS = [
   'transfer',
   'stock_count',
   'stock_movement',
+  'customer_receipt',
 ] as const;
 export type DocumentUnitKind = (typeof DOCUMENT_UNIT_KINDS)[number];
 
@@ -123,6 +126,7 @@ const DOC_UNIT: Partial<Record<AccountingDocType, DocumentUnitKind>> = {
   transfer_invoice: 'transfer',
   stock_adjustment: 'stock_count',
   stock_movement: 'stock_movement',
+  customer_receipt: 'customer_receipt',
 };
 
 /**
@@ -144,6 +148,7 @@ const UNIT_LOCK_TABLE: Record<
   supplier_opening: 'suppliers',
   transfer: 'stock_transfers',
   stock_count: 'stock_counts',
+  customer_receipt: 'customer_receipts',
 };
 
 export interface UnitResult {
@@ -1045,6 +1050,11 @@ export class LedgerProjector {
         'transfer',
         (after) =>
           Prisma.sql`SELECT id FROM stock_transfers WHERE (business_id = ${b} OR to_business_id = ${b}) AND dispatched_at IS NOT NULL AND id > ${after} ORDER BY id LIMIT ${page}`,
+      ],
+      [
+        'customer_receipt',
+        (after) =>
+          Prisma.sql`SELECT id FROM customer_receipts WHERE business_id = ${b} AND id > ${after} ORDER BY id LIMIT ${page}`,
       ],
       [
         'stock_count',

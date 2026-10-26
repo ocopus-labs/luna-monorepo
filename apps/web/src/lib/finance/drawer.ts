@@ -45,6 +45,17 @@ export function ledgerRows(t: DrawerTotals, currency: string): LedgerRow[] {
           },
         ]
       : []),
+    // RX-31: cash customers paid against their account (never a sale).
+    ...((t.receiptsCount ?? 0) > 0
+      ? [
+          {
+            id: 'receipts',
+            label: m.finance_ledger_account_receipts(),
+            count: String(t.receiptsCount),
+            amount: signed(t.receiptsTotal, currency),
+          },
+        ]
+      : []),
     ...(t.adjustmentsCount > 0
       ? [
           {

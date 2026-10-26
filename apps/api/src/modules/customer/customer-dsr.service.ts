@@ -6,7 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   decryptCustomerPii,
   eraseCustomerPii,
@@ -192,6 +192,22 @@ export class CustomerDsrService {
           },
         }),
       ]);
+
+    // RX-31: payments the customer made against their account (ids, dates,
+    // amounts and which bills they paid; never contact details).
+    const accountReceipts = await this.prisma.customerReceipt.findMany({
+      where: { businessId, customerId },
+      orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }],
+      select: {
+        number: true,
+        receivedOn: true,
+        method: true,
+        reference: true,
+        note: true,
+        amount: true,
+        allocations: { select: { orderId: true, amount: true } },
+      },
+    });
 
     const orderIds = orders.map((o) => o.id);
     const [
@@ -430,6 +446,24 @@ export class CustomerDsrService {
         releaseReason: r.releaseReason,
         createdAt: r.createdAt,
       })),
+      // RX-31: their credit terms on account.
+      creditTerms: {
+        creditLimit:
+          row.creditLimit == null ? null : roundMoney(Number(row.creditLimit)),
+        creditDays: row.creditDays ?? 0,
+      },
+      accountReceipts: accountReceipts.map((r) => ({
+        number: r.number,
+        receivedOn: r.receivedOn,
+        method: r.method,
+        reference: r.reference,
+        note: r.note,
+        amount: roundMoney(Number(r.amount)),
+        allocations: r.allocations.map((a) => ({
+          orderId: a.orderId,
+          amount: roundMoney(Number(a.amount)),
+        })),
+      })),
       marketingEmails: sends.map((r) => ({
         campaign: r.campaign.name,
         status: r.status,
@@ -558,6 +592,12 @@ export class CustomerDsrService {
             account: { customerId },
           },
           data: { description: 'Adjusted' },
+        });
+        // RX-31: a receipt's free-text note may name them; the receipt itself
+        // (amount, method, reference, allocations) is an accounting record.
+        await tx.customerReceipt.updateMany({
+          where: { businessId, customerId },
+          data: { note: null },
         });
         await eraseCustomerPii(
           tx,

@@ -13,6 +13,7 @@ import {
   projectStockMovement,
 } from './projections/stock-projection';
 import { projectTransfer } from './projections/transfer-projection';
+import { projectCustomerReceipt } from './projections/receipt-projection';
 import type { Dec } from './journal-math';
 
 /**
@@ -34,7 +35,8 @@ export interface DocumentUnit {
     | 'supplier_opening'
     | 'transfer'
     | 'stock_count'
-    | 'stock_movement';
+    | 'stock_movement'
+    | 'customer_receipt';
   id: string;
 }
 
@@ -96,6 +98,21 @@ export async function desiredForDocument(
         },
       });
       return projectSupplierOpening(s, ctx);
+    }
+    case 'customer_receipt': {
+      const r = await tx.customerReceipt.findFirst({
+        where: { id: unit.id, businessId },
+        select: {
+          id: true,
+          number: true,
+          customerId: true,
+          receivedOn: true,
+          method: true,
+          amount: true,
+          currency: true,
+        },
+      });
+      return projectCustomerReceipt(r, ctx);
     }
     case 'transfer':
       return transfer(tx, businessId, unit.id, ctx);

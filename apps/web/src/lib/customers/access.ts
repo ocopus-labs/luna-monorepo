@@ -31,6 +31,8 @@ export interface CustomersAccess {
   readonly duplicates: boolean;
   /** The profile's Loyalty section (phase B), when the feature is on. */
   readonly loyalty: CustomerLoyaltyAccess;
+  /** RX-31: the profile's Account section (what they owe on account; MANAGER+). */
+  readonly account: boolean;
 }
 
 export interface CustomersPage {

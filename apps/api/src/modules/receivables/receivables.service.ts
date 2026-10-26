@@ -1,0 +1,1112 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+  BadRequestException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import {
+  PAYABLE_AGEING_BUCKETS,
+  canManageReceivables,
+  canSeeReceivables,
+  checkGstin,
+  formatCustomerReceiptNumber,
+  payableAgeingBucket,
+  redactFreeText,
+  type CustomerReceiptCashDestination,
+  type CustomerReceiptMethod,
+} from '@ocopus/domain';
+import { enqueueAccounting } from 'src/lib/accounting';
+import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
+import {
+  formatDateOnlyInTz,
+  isValidTimeZone,
+} from 'src/lib/common/utils/date.util';
+import { decryptCustomerPii } from 'src/lib/crypto/customer-pii';
+import { dec, ZERO, type Decimal } from 'src/lib/inventory';
+import {
+  amountOf,
+  availableCredit,
+  buildReceivableStatement,
+  daysBetween,
+  emptyReceivableBuckets,
+  invoiceOutstanding,
+  loadReceiptTotals,
+  loadReceivableInvoices,
+  lockCustomerForCredit,
+  NO_RECEIPTS,
+  nothingToApply,
+  planReceiptAllocations,
+  receivableSummary,
+  type OpenInvoice,
+  type ReceiptAllocationPlan,
+  type ReceiptAllocationRequest,
+  type ReceivableBuckets,
+  type ReceivableStatementEntry,
+  type ReceivableSummary,
+} from 'src/lib/receivables';
+import { CashDrawerService } from 'src/modules/cash-drawer';
+import { PrismaService } from 'src/modules/prisma';
+import type {
+  ApplyCustomerReceiptDto,
+  CreateCustomerReceiptDto,
+  CustomerCreditCheckDto,
+  CustomerReceiptDto,
+  CustomerReceivableDetailDto,
+  CustomerReceivableDto,
+  ReceiptAllocationInputDto,
+  ReceivableAgeingDto,
+  ReceivableFilter,
+  ReceivableStatementDto,
+  ReceivablesResponseDto,
+  UpdateCustomerCreditDto,
+} from './dto/receivables.dto';
+
+type Tx = Prisma.TransactionClient;
+
+export interface ReceivableActor {
+  userId: string;
+  role: string | null;
+  context?: { ipAddress?: string; userAgent?: string };
+}
+
+const RECEIPT_INCLUDE = {
+  customer: { select: { id: true, name: true } },
+  allocations: {
+    orderBy: [{ createdAt: 'asc' }, { sortOrder: 'asc' }, { id: 'asc' }],
+    include: {
+      order: { select: { invoiceNumber: true, orderNumber: true } },
+    },
+  },
+} satisfies Prisma.CustomerReceiptInclude;
+
+type LoadedReceipt = Prisma.CustomerReceiptGetPayload<{
+  include: typeof RECEIPT_INCLUDE;
+}>;
+
+const dateKey = (d: Date) => d.toISOString().slice(0, 10);
+const money = (v: Decimal) => v.toFixed(2);
+
+const METHOD_LABELS: Record<string, string> = {
+  cash: 'Cash',
+  upi: 'UPI',
+  card: 'Card',
+  bank_transfer: 'Bank transfer',
+  cheque: 'Cheque',
+};
+
+/**
+ * Receivables on account (RX-31, retail-erp-plan §6 lane E): customers' credit
+ * terms, what each owes and its ageing, the customer statement, and customer
+ * receipts allocated to on-account invoices. The arithmetic is
+ * `lib/receivables/receivable-core.ts`; the till's `on_account` tender is
+ * checked by `chargeOnAccountTx` inside the payment transaction.
+ *
+ * Every query is scoped by `businessId`. Recording a receipt is one
+ * transaction: a per-business advisory lock (the `CR-` number), the
+ * customer's row `FOR UPDATE` (every on-account charge and receipt of that
+ * customer serialises there), what each invoice still owes read after it,
+ * then, for drawer cash, the open drawer session, the receipt, its
+ * allocations, the drawer `receipt` movement, `enqueueAccounting
+ * (customer_receipt)` and the audit row (ids and amounts only). Idempotent on
+ * its key; the same key with another body is a 409.
+ *
+ * Personal data: receipts hold ids and amounts; the customer's name is read
+ * for a response and their GSTIN decrypted only to render a statement.
+ */
+@Injectable()
+export class ReceivablesService {
+  private readonly logger = new Logger(ReceivablesService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly drawers: CashDrawerService,
+  ) {}
+
+  // ── Credit terms ─────────────────────────────────────────────────────
+
+  async updateCredit(
+    businessId: string,
+    customerId: string,
+    dto: UpdateCustomerCreditDto,
+    actor: ReceivableActor,
+  ): Promise<{ creditLimit: string | null; creditDays: number }> {
+    this.assertCanManage(actor);
+    const row = await this.prisma.$transaction(async (tx) => {
+      const locked = await lockCustomerForCredit(tx, businessId, customerId);
+      if (!locked) throw customerNotFound();
+      if (locked.status === 'erased' || locked.status === 'merged') {
+        throw new UnprocessableEntityException({
+          code: 'ON_ACCOUNT_NOT_ENABLED',
+          message: 'An erased or merged customer can’t be given credit.',
+        });
+      }
+      const data: Prisma.CustomerUpdateManyMutationInput = {};
+      if (dto.creditLimit !== undefined) {
+        data.creditLimit =
+          dto.creditLimit === null
+            ? null
+            : amountOf(dto.creditLimit).toFixed(2);
+      }
+      if (dto.creditDays !== undefined) data.creditDays = dto.creditDays;
+      await tx.customer.updateMany({
+        where: { id: customerId, businessId },
+        data,
+      });
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId: actor.userId,
+          action: 'customer.credit_terms',
+          resource: 'customer',
+          resourceId: customerId,
+          details: {
+            creditLimit:
+              dto.creditLimit === undefined
+                ? undefined
+                : dto.creditLimit === null
+                  ? null
+                  : amountOf(dto.creditLimit).toFixed(2),
+            creditDays: dto.creditDays,
+          },
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+      return tx.customer.findFirst({
+        where: { id: customerId, businessId },
+        select: { creditLimit: true, creditDays: true },
+      });
+    });
+    return {
+      creditLimit:
+        row?.creditLimit == null ? null : money(dec(row.creditLimit)),
+      creditDays: row?.creditDays ?? 0,
+    };
+  }
+
+  /** The till's check before offering "On account" (no lock: advisory). */
+  async creditCheck(
+    businessId: string,
+    customerId: string,
+    amount: number | undefined,
+    role: string | null,
+  ): Promise<CustomerCreditCheckDto> {
+    const c = await this.prisma.customer.findFirst({
+      where: { id: customerId, businessId },
+      select: { id: true, status: true, creditLimit: true },
+    });
+    if (!c) throw customerNotFound();
+    const limit = c.creditLimit == null ? null : dec(c.creditLimit);
+    if (c.status !== 'active' || limit === null || !limit.gt(0)) {
+      return { enabled: false, fits: false, available: null };
+    }
+    const { timeZone, currency } = await this.businessOf(businessId);
+    const today = formatDateOnlyInTz(new Date(), timeZone);
+    const s = await this.summaryFor(
+      businessId,
+      customerId,
+      timeZone,
+      currency,
+      today,
+    );
+    const room = availableCredit(limit, s.balance);
+    const fits = amount === undefined ? room.gt(0) : amountOf(amount).lte(room);
+    return {
+      enabled: true,
+      fits,
+      available: canSeeReceivables(role) ? money(room) : null,
+    };
+  }
+
+  // ── Receivables list and one customer ────────────────────────────────
+
+  async list(
+    businessId: string,
+    options: {
+      q?: string;
+      filter?: ReceivableFilter;
+      limit: number;
+      offset: number;
+    },
+  ): Promise<ReceivablesResponseDto> {
+    const { timeZone, currency } = await this.businessOf(businessId);
+    const today = formatDateOnlyInTz(new Date(), timeZone);
+    const [invoices, receipts] = await Promise.all([
+      loadReceivableInvoices(this.prisma, businessId, null, timeZone, currency),
+      loadReceiptTotals(this.prisma, businessId, null, currency),
+    ]);
+    const credited = await this.prisma.customer.findMany({
+      where: { businessId, creditLimit: { not: null } },
+      select: { id: true },
+    });
+    const ids = [
+      ...new Set([
+        ...invoices.keys(),
+        ...receipts.keys(),
+        ...credited.map((c) => c.id),
+      ]),
+    ];
+    const q = options.q?.trim();
+    const customers = ids.length
+      ? await this.prisma.customer.findMany({
+          where: {
+            businessId,
+            id: { in: ids },
+            ...(q && { name: { contains: q, mode: 'insensitive' } }),
+          },
+          select: { id: true, name: true, creditLimit: true, creditDays: true },
+        })
+      : [];
+    const filter = options.filter ?? 'all';
+    const rows: Array<{ dto: CustomerReceivableDto; s: ReceivableSummary }> =
+      [];
+    for (const c of customers) {
+      const s = receivableSummary({
+        invoices: invoices.get(c.id) ?? [],
+        ...(receipts.get(c.id) ?? NO_RECEIPTS),
+        today,
+      });
+      if (filter === 'owing' && !s.balance.gt(0)) continue;
+      if (filter === 'overdue' && !s.overdue.gt(0)) continue;
+      if (filter === 'credit' && !s.balance.lt(0)) continue;
+      rows.push({ dto: this.receivableDto(c, s, currency), s });
+    }
+    rows.sort(
+      (a, b) =>
+        b.s.overdue.cmp(a.s.overdue) ||
+        b.s.balance.cmp(a.s.balance) ||
+        a.dto.name.localeCompare(b.dto.name),
+    );
+    const sum = (f: (s: ReceivableSummary) => Decimal) =>
+      money(rows.reduce((t, r) => t.add(f(r.s)), ZERO));
+    const buckets = rows.reduce((t, r) => {
+      for (const b of PAYABLE_AGEING_BUCKETS) t[b] = t[b].add(r.s.buckets[b]);
+      return t;
+    }, emptyReceivableBuckets());
+    return {
+      customers: rows
+        .slice(options.offset, options.offset + options.limit)
+        .map((r) => r.dto),
+      total: rows.length,
+      totals: rows.length
+        ? [
+            {
+              currency,
+              customers: rows.length,
+              balance: sum((s) => s.balance),
+              open: sum((s) => s.open),
+              credit: sum((s) => s.credit),
+              overdue: sum((s) => s.overdue),
+              ageing: ageingDto(buckets),
+            },
+          ]
+        : [],
+      asOf: today,
+    };
+  }
+
+  async customerDetail(
+    businessId: string,
+    customerId: string,
+  ): Promise<CustomerReceivableDetailDto> {
+    const { timeZone, currency } = await this.businessOf(businessId);
+    const today = formatDateOnlyInTz(new Date(), timeZone);
+    const c = await this.prisma.customer.findFirst({
+      where: { id: customerId, businessId },
+      select: { id: true, name: true, creditLimit: true, creditDays: true },
+    });
+    if (!c) throw customerNotFound();
+    const [invoices, receipts] = await Promise.all([
+      loadReceivableInvoices(
+        this.prisma,
+        businessId,
+        [customerId],
+        timeZone,
+        currency,
+      ),
+      loadReceiptTotals(this.prisma, businessId, [customerId], currency),
+    ]);
+    const list = invoices.get(customerId) ?? [];
+    const s = receivableSummary({
+      invoices: list,
+      ...(receipts.get(customerId) ?? NO_RECEIPTS),
+      today,
+    });
+    const openInvoices = list
+      .filter((i) =>
+        invoiceOutstanding(i.charged, i.refunded, i.allocated).gt(0),
+      )
+      .map((i) => {
+        const days = daysBetween(i.dueDate, today);
+        return {
+          orderId: i.orderId,
+          label: i.label,
+          docDate: i.docDate,
+          dueDate: i.dueDate,
+          charged: money(i.charged),
+          refunded: money(i.refunded),
+          allocated: money(i.allocated),
+          outstanding: money(
+            invoiceOutstanding(i.charged, i.refunded, i.allocated),
+          ),
+          daysPastDue: days,
+          bucket: payableAgeingBucket(days),
+        };
+      })
+      .sort(
+        (a, b) =>
+          a.dueDate.localeCompare(b.dueDate) ||
+          a.docDate.localeCompare(b.docDate) ||
+          a.label.localeCompare(b.label),
+      );
+    const advances = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        number: number;
+        received_on: Date;
+        amount: Prisma.Decimal;
+        allocated_amount: Prisma.Decimal;
+      }>
+    >`SELECT "id", "number", "received_on", "amount", "allocated_amount"
+        FROM "customer_receipts"
+       WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
+         AND "allocated_amount" < "amount"
+       ORDER BY "received_on", "number"`;
+    return {
+      receivable: this.receivableDto(c, s, currency),
+      openInvoices,
+      advances: advances.map((a) => ({
+        receiptId: a.id,
+        receiptNumber: formatCustomerReceiptNumber(a.number),
+        receivedOn: dateKey(a.received_on),
+        amount: money(dec(a.amount)),
+        unallocated: money(dec(a.amount).sub(dec(a.allocated_amount))),
+      })),
+      asOf: today,
+    };
+  }
+
+  // ── Statement ────────────────────────────────────────────────────────
+
+  async statement(
+    businessId: string,
+    customerId: string,
+    range: { from?: string; to?: string },
+  ): Promise<ReceivableStatementDto> {
+    const { timeZone, currency } = await this.businessOf(businessId);
+    const today = formatDateOnlyInTz(new Date(), timeZone);
+    const from = range.from ?? null;
+    const to = range.to ?? today;
+    checkRange(from, to);
+    const c = await this.prisma.customer.findFirst({
+      where: { id: customerId, businessId },
+      select: { id: true, name: true, taxId: true },
+    });
+    if (!c) throw customerNotFound();
+    const [charges, refunds, receipts] = await Promise.all([
+      this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          at: Date;
+          created_at: Date;
+          label: string;
+          amount: Prisma.Decimal;
+        }>
+      >`SELECT p.id, coalesce(p.client_captured_at, p.created_at) AS at,
+               p.created_at, coalesce(o.invoice_number, o.order_number) AS label,
+               p.amount
+          FROM payments p
+          JOIN orders o ON o.id = p.order_id AND o.business_id = p.business_id
+         WHERE p.business_id = ${businessId} AND o.customer_id = ${customerId}
+           AND p.method = 'on_account' AND p.deleted_at IS NULL
+           AND o.deleted_at IS NULL
+           AND p.status IN ('completed', 'partially_refunded', 'refunded')`,
+      this.prisma.$queryRaw<
+        Array<{
+          id: string;
+          refunded_at: Date;
+          label: string;
+          note: string | null;
+          amount: Prisma.Decimal;
+        }>
+      >`SELECT r.id, r.refunded_at, coalesce(o.invoice_number, o.order_number) AS label,
+               r.credit_note_number AS note, r.amount
+          FROM refunds r
+          JOIN payments p ON p.id = r.payment_id AND p.business_id = r.business_id
+          JOIN orders o ON o.id = p.order_id AND o.business_id = p.business_id
+         WHERE r.business_id = ${businessId} AND o.customer_id = ${customerId}
+           AND r.status = 'completed' AND p.method = 'on_account'
+           AND p.deleted_at IS NULL AND o.deleted_at IS NULL`,
+      this.prisma.customerReceipt.findMany({
+        where: { businessId, customerId },
+        select: {
+          id: true,
+          number: true,
+          receivedOn: true,
+          method: true,
+          reference: true,
+          amount: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+    const entries: ReceivableStatementEntry[] = [
+      ...charges.map((p) => ({
+        kind: 'invoice' as const,
+        date: formatDateOnlyInTz(p.at, timeZone),
+        id: p.id,
+        reference: p.label,
+        debit: dec(p.amount),
+        credit: ZERO,
+        at: p.created_at.getTime(),
+      })),
+      ...refunds.map((r) => ({
+        kind: 'credit_note' as const,
+        date: formatDateOnlyInTz(r.refunded_at, timeZone),
+        id: r.id,
+        reference: [r.note, r.label].filter(Boolean).join(' · '),
+        debit: ZERO,
+        credit: dec(r.amount),
+        at: r.refunded_at.getTime(),
+      })),
+      ...receipts.map((r) => ({
+        kind: 'receipt' as const,
+        date: dateKey(r.receivedOn),
+        id: r.id,
+        reference: [
+          formatCustomerReceiptNumber(r.number),
+          METHOD_LABELS[r.method] ?? r.method,
+          r.reference,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        debit: ZERO,
+        credit: dec(r.amount),
+        at: r.createdAt.getTime(),
+      })),
+    ];
+    const st = buildReceivableStatement(entries, from, to);
+    // Decrypted here, for this response only: the GSTIN of a registered
+    // buyer (phone, email and address are never read for a statement).
+    const plain = decryptCustomerPii({ taxId: c.taxId });
+    const gst = checkGstin(plain.taxId);
+    return {
+      customer: {
+        id: c.id,
+        name: c.name,
+        gstin: gst.valid ? gst.gstin : null,
+      },
+      currency,
+      from,
+      to,
+      broughtForward: money(st.broughtForward),
+      rows: st.rows.map((r) => ({
+        kind: r.kind,
+        date: r.date,
+        id: r.id,
+        reference: r.reference,
+        debit: money(r.debit),
+        credit: money(r.credit),
+        balance: money(r.balance),
+      })),
+      totalDebit: money(st.totalDebit),
+      totalCredit: money(st.totalCredit),
+      closing: money(st.closing),
+    };
+  }
+
+  // ── Receipts ─────────────────────────────────────────────────────────
+
+  async listReceipts(
+    businessId: string,
+    options: { customerId?: string; limit: number; offset: number },
+  ): Promise<{ receipts: CustomerReceiptDto[]; total: number }> {
+    const where: Prisma.CustomerReceiptWhereInput = {
+      businessId,
+      ...(options.customerId && { customerId: options.customerId }),
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.customerReceipt.findMany({
+        where,
+        include: RECEIPT_INCLUDE,
+        orderBy: [{ receivedOn: 'desc' }, { number: 'desc' }],
+        take: options.limit,
+        skip: options.offset,
+      }),
+      this.prisma.customerReceipt.count({ where }),
+    ]);
+    return { receipts: rows.map((r) => this.receiptView(r)), total };
+  }
+
+  async findReceipt(
+    businessId: string,
+    id: string,
+  ): Promise<CustomerReceiptDto> {
+    const row = await this.prisma.customerReceipt.findFirst({
+      where: { id, businessId },
+      include: RECEIPT_INCLUDE,
+    });
+    if (!row) throw receiptNotFound();
+    return this.receiptView(row);
+  }
+
+  async createReceipt(
+    businessId: string,
+    dto: CreateCustomerReceiptDto,
+    actor: ReceivableActor,
+  ): Promise<{ receipt: CustomerReceiptDto; idempotentReplay?: true }> {
+    this.assertCanManage(actor);
+    const { idempotencyKey, ...body } = dto;
+    const requestHash = requestFingerprint({ customerReceipt: body });
+    if (idempotencyKey) {
+      const prior = await this.replayOf(
+        businessId,
+        idempotencyKey,
+        requestHash,
+      );
+      if (prior) return prior;
+    }
+    const prep = await this.prepare(businessId, dto);
+    const requested = dto.allocations ? requestsOf(dto.allocations) : null;
+
+    let id: string;
+    try {
+      id = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`creceipt:${businessId}`}))`;
+        const customer = await lockCustomerForCredit(
+          tx,
+          businessId,
+          dto.customerId,
+        );
+        // An erased customer still owes: their receipt holds ids only.
+        if (!customer || customer.status === 'merged') {
+          throw invalidReceipt(
+            'customerId',
+            'That customer isn’t on this business.',
+          );
+        }
+        const open = await this.openInvoices(
+          tx,
+          businessId,
+          dto.customerId,
+          prep.timeZone,
+          prep.currency,
+        );
+        const plan = planReceiptAllocations(prep.amount, open, requested);
+        const drawerSessionId =
+          prep.receivedInto === 'cash_drawer'
+            ? await this.lockOpenDrawer(tx, businessId)
+            : null;
+        const [{ next }] = await tx.$queryRaw<{ next: number }[]>`
+          SELECT coalesce(max("number"), 0)::int + 1 AS next
+            FROM "customer_receipts" WHERE "business_id" = ${businessId}`;
+        const number = Number(next);
+        const receiptId = randomUUID();
+        await tx.customerReceipt.create({
+          select: { id: true },
+          data: {
+            id: receiptId,
+            businessId,
+            number,
+            customerId: dto.customerId,
+            receivedOn: new Date(`${prep.receivedOn}T00:00:00.000Z`),
+            method: prep.method,
+            receivedInto: prep.receivedInto,
+            reference: prep.reference,
+            amount: prep.amount.toFixed(2),
+            allocatedAmount: plan.allocated.toFixed(2),
+            currency: prep.currency,
+            drawerSessionId,
+            note: prep.note,
+            idempotencyKey: idempotencyKey ?? null,
+            requestHash,
+            createdBy: actor.userId,
+          },
+        });
+        await this.writeAllocations(
+          tx,
+          businessId,
+          dto.customerId,
+          receiptId,
+          plan,
+          actor,
+          null,
+        );
+        if (drawerSessionId) {
+          const recorded = await this.drawers.recordTransaction(
+            businessId,
+            {
+              id: randomUUID(),
+              type: 'receipt',
+              amount: Number(prep.amount.toFixed(2)),
+              description: `Customer receipt ${formatCustomerReceiptNumber(number)}`,
+              customerReceiptId: receiptId,
+              performedBy: actor.userId,
+              performedAt: new Date().toISOString(),
+            },
+            tx,
+          );
+          if (!recorded) throw drawerClosed();
+        }
+        await enqueueAccounting(tx, {
+          businessId,
+          docType: 'customer_receipt',
+          docId: receiptId,
+        });
+        await tx.auditLog.create({
+          data: {
+            businessId,
+            userId: actor.userId,
+            action: 'customer_receipt.create',
+            resource: 'customer_receipt',
+            resourceId: receiptId,
+            details: {
+              receiptNumber: formatCustomerReceiptNumber(number),
+              customerId: dto.customerId,
+              method: prep.method,
+              ...(prep.receivedInto && { receivedInto: prep.receivedInto }),
+              amount: prep.amount.toFixed(2),
+              allocated: plan.allocated.toFixed(2),
+              allocations: plan.allocations.length,
+              ...(drawerSessionId && { drawerSessionId }),
+            },
+            ipAddress: actor.context?.ipAddress,
+            userAgent: actor.context?.userAgent,
+          },
+        });
+        return receiptId;
+      });
+    } catch (err) {
+      if (idempotencyKey) {
+        const prior = await this.replayOf(
+          businessId,
+          idempotencyKey,
+          requestHash,
+        );
+        if (prior) return prior;
+      }
+      throw err;
+    }
+    const receipt = await this.findReceipt(businessId, id);
+    this.logger.log(
+      `Customer receipt ${receipt.receiptNumber} (${receipt.method}) for ${businessId}`,
+    );
+    return { receipt };
+  }
+
+  /** Apply what is left of a receipt (its advance) to on-account bills. */
+  async applyReceipt(
+    businessId: string,
+    receiptId: string,
+    dto: ApplyCustomerReceiptDto,
+    actor: ReceivableActor,
+  ): Promise<{ receipt: CustomerReceiptDto; idempotentReplay?: true }> {
+    this.assertCanManage(actor);
+    const { idempotencyKey, ...body } = dto;
+    const requestHash = requestFingerprint({ apply: body, receiptId });
+    const head = await this.prisma.customerReceipt.findFirst({
+      where: { id: receiptId, businessId },
+      select: { id: true, customerId: true },
+    });
+    if (!head) throw receiptNotFound();
+    const { timeZone, currency } = await this.businessOf(businessId);
+    const requested = dto.allocations ? requestsOf(dto.allocations) : null;
+    const replayed = await this.prisma.$transaction(async (tx) => {
+      await lockCustomerForCredit(tx, businessId, head.customerId);
+      const [locked] = await tx.$queryRaw<
+        Array<{ amount: Prisma.Decimal; allocated_amount: Prisma.Decimal }>
+      >`SELECT "amount", "allocated_amount" FROM "customer_receipts"
+         WHERE "business_id" = ${businessId} AND "id" = ${receiptId} FOR UPDATE`;
+      if (!locked) throw receiptNotFound();
+      if (idempotencyKey) {
+        const prior = await tx.customerReceiptAllocation.findFirst({
+          where: { businessId, receiptId, idempotencyKey },
+          select: { requestHash: true },
+        });
+        if (prior) {
+          if (prior.requestHash !== requestHash) throw keyReused();
+          return true;
+        }
+      }
+      const left = dec(locked.amount).sub(dec(locked.allocated_amount));
+      if (left.lte(0)) throw nothingToApply();
+      const open = await this.openInvoices(
+        tx,
+        businessId,
+        head.customerId,
+        timeZone,
+        currency,
+      );
+      const plan = planReceiptAllocations(left, open, requested);
+      if (plan.allocations.length === 0) throw nothingToApply();
+      await this.writeAllocations(
+        tx,
+        businessId,
+        head.customerId,
+        receiptId,
+        plan,
+        actor,
+        idempotencyKey ? { key: idempotencyKey, hash: requestHash } : null,
+      );
+      await tx.$executeRaw`UPDATE "customer_receipts" SET
+          "allocated_amount" = "allocated_amount" + ${plan.allocated.toFixed(2)}::numeric,
+          "updated_at" = now()
+        WHERE "business_id" = ${businessId} AND "id" = ${receiptId}`;
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId: actor.userId,
+          action: 'customer_receipt.apply',
+          resource: 'customer_receipt',
+          resourceId: receiptId,
+          details: {
+            customerId: head.customerId,
+            applied: plan.allocated.toFixed(2),
+            allocations: plan.allocations.length,
+          },
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+      return false;
+    });
+    const receipt = await this.findReceipt(businessId, receiptId);
+    return replayed ? { receipt, idempotentReplay: true } : { receipt };
+  }
+
+  // ── Internals ────────────────────────────────────────────────────────
+
+  private assertCanManage(actor: ReceivableActor): void {
+    if (actor.role != null && !canManageReceivables(actor.role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message:
+          'Only a manager can change credit or record a customer’s payment.',
+        details: { required: 'manager' },
+      });
+    }
+  }
+
+  private async businessOf(
+    businessId: string,
+  ): Promise<{ timeZone: string; currency: string }> {
+    const b = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true, currency: true },
+    });
+    if (!b) throw new NotFoundException('Business not found');
+    return { timeZone: tzOf(b.timezone), currency: b.currency || 'INR' };
+  }
+
+  private async summaryFor(
+    businessId: string,
+    customerId: string,
+    timeZone: string,
+    currency: string,
+    today: string,
+  ): Promise<ReceivableSummary> {
+    const [invoices, receipts] = await Promise.all([
+      loadReceivableInvoices(
+        this.prisma,
+        businessId,
+        [customerId],
+        timeZone,
+        currency,
+      ),
+      loadReceiptTotals(this.prisma, businessId, [customerId], currency),
+    ]);
+    return receivableSummary({
+      invoices: invoices.get(customerId) ?? [],
+      ...(receipts.get(customerId) ?? NO_RECEIPTS),
+      today,
+    });
+  }
+
+  /** The customer's invoices that still owe, read after the customer's lock. */
+  private async openInvoices(
+    tx: Tx,
+    businessId: string,
+    customerId: string,
+    timeZone: string,
+    currency: string,
+  ): Promise<OpenInvoice[]> {
+    const invoices = await loadReceivableInvoices(
+      tx,
+      businessId,
+      [customerId],
+      timeZone,
+      currency,
+    );
+    return (invoices.get(customerId) ?? []).map((i) => ({
+      orderId: i.orderId,
+      dueDate: i.dueDate,
+      docDate: i.docDate,
+      label: i.label,
+      outstanding: invoiceOutstanding(i.charged, i.refunded, i.allocated),
+    }));
+  }
+
+  private async prepare(
+    businessId: string,
+    dto: CreateCustomerReceiptDto,
+  ): Promise<{
+    amount: Decimal;
+    method: CustomerReceiptMethod;
+    receivedInto: CustomerReceiptCashDestination | null;
+    reference: string | null;
+    receivedOn: string;
+    note: string | null;
+    currency: string;
+    timeZone: string;
+  }> {
+    const { timeZone, currency } = await this.businessOf(businessId);
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: dto.customerId, businessId },
+      select: { id: true },
+    });
+    if (!customer) {
+      throw invalidReceipt(
+        'customerId',
+        'That customer isn’t on this business.',
+      );
+    }
+    const today = formatDateOnlyInTz(new Date(), timeZone);
+    const method = dto.method;
+    if (method !== 'cash' && dto.receivedInto) {
+      throw invalidReceipt(
+        'receivedInto',
+        'Only cash goes into the drawer or cash in hand.',
+      );
+    }
+    const receivedInto =
+      method === 'cash' ? (dto.receivedInto ?? 'cash_in_hand') : null;
+    const reference = dto.reference?.trim() || null;
+    if (reference && !/^[A-Za-z0-9/-]{1,64}$/.test(reference)) {
+      throw invalidReceipt(
+        'reference',
+        'Enter the UTR or cheque number only (letters and digits).',
+      );
+    }
+    if (method === 'cheque' && !reference) {
+      throw invalidReceipt('reference', 'Enter the cheque number.');
+    }
+    const receivedOn = dto.receivedOn ?? today;
+    const asDate = new Date(`${receivedOn}T00:00:00.000Z`);
+    if (Number.isNaN(asDate.getTime()) || dateKey(asDate) !== receivedOn) {
+      throw invalidReceipt('receivedOn', 'Use a real date like 2026-04-01.');
+    }
+    if (receivedOn > today) {
+      throw invalidReceipt(
+        'receivedOn',
+        'A receipt can’t be dated in the future.',
+      );
+    }
+    if (receivedInto === 'cash_drawer' && receivedOn !== today) {
+      throw invalidReceipt(
+        'receivedOn',
+        'Cash into the drawer is received today. Pick cash in hand for an earlier receipt.',
+      );
+    }
+    const note = dto.note?.trim()
+      ? redactFreeText(dto.note.trim()).slice(0, 500)
+      : null;
+    return {
+      amount: amountOf(dto.amount),
+      method,
+      receivedInto,
+      reference,
+      receivedOn,
+      note,
+      currency,
+      timeZone,
+    };
+  }
+
+  private async lockOpenDrawer(tx: Tx, businessId: string): Promise<string> {
+    const [row] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "cash_drawer_sessions"
+       WHERE "business_id" = ${businessId} AND "status" = 'open'
+       ORDER BY "opened_at" DESC LIMIT 1 FOR UPDATE`;
+    if (!row) throw drawerClosed();
+    return row.id;
+  }
+
+  private async writeAllocations(
+    tx: Tx,
+    businessId: string,
+    customerId: string,
+    receiptId: string,
+    plan: ReceiptAllocationPlan,
+    actor: ReceivableActor,
+    key: { key: string; hash: string } | null,
+  ): Promise<void> {
+    if (!plan.allocations.length) return;
+    await tx.customerReceiptAllocation.createMany({
+      data: plan.allocations.map((a, i) => ({
+        businessId,
+        sortOrder: i,
+        receiptId,
+        customerId,
+        orderId: a.orderId,
+        amount: a.amount.toFixed(2),
+        idempotencyKey: key?.key ?? null,
+        requestHash: key?.hash ?? null,
+        createdBy: actor.userId,
+      })),
+    });
+  }
+
+  private async replayOf(
+    businessId: string,
+    key: string,
+    requestHash: string,
+  ): Promise<{ receipt: CustomerReceiptDto; idempotentReplay: true } | null> {
+    const prior = await this.prisma.customerReceipt.findFirst({
+      where: { businessId, idempotencyKey: key },
+      select: { id: true, requestHash: true },
+    });
+    if (!prior) return null;
+    if (prior.requestHash !== requestHash) throw keyReused();
+    return {
+      receipt: await this.findReceipt(businessId, prior.id),
+      idempotentReplay: true,
+    };
+  }
+
+  private receivableDto(
+    c: {
+      id: string;
+      name: string;
+      creditLimit: Prisma.Decimal | null;
+      creditDays: number;
+    },
+    s: ReceivableSummary,
+    currency: string,
+  ): CustomerReceivableDto {
+    const limit = c.creditLimit == null ? null : dec(c.creditLimit);
+    return {
+      customerId: c.id,
+      name: c.name,
+      currency,
+      creditLimit: limit === null ? null : money(limit),
+      creditDays: c.creditDays,
+      available:
+        limit === null ? null : money(availableCredit(limit, s.balance)),
+      charged: money(s.charged),
+      refunded: money(s.refunded),
+      received: money(s.received),
+      balance: money(s.balance),
+      open: money(s.open),
+      credit: money(s.credit),
+      overdue: money(s.overdue),
+      oldestDue: s.oldestDue,
+      ageing: ageingDto(s.buckets),
+    };
+  }
+
+  private receiptView(r: LoadedReceipt): CustomerReceiptDto {
+    const amount = dec(r.amount);
+    const allocated = dec(r.allocatedAmount);
+    return {
+      id: r.id,
+      receiptNumber: formatCustomerReceiptNumber(r.number),
+      customerId: r.customerId,
+      customerName: r.customer.name,
+      receivedOn: dateKey(r.receivedOn),
+      method: r.method as CustomerReceiptMethod,
+      receivedInto:
+        (r.receivedInto as CustomerReceiptCashDestination | null) ?? null,
+      reference: r.reference,
+      amount: money(amount),
+      allocatedAmount: money(allocated),
+      unallocatedAmount: money(amount.sub(allocated)),
+      currency: r.currency,
+      note: r.note,
+      allocations: r.allocations.map((a) => ({
+        id: a.id,
+        orderId: a.orderId,
+        label: a.order.invoiceNumber ?? a.order.orderNumber,
+        amount: money(dec(a.amount)),
+        createdAt: a.createdAt.toISOString(),
+      })),
+      createdAt: r.createdAt.toISOString(),
+    };
+  }
+}
+
+function ageingDto(b: ReceivableBuckets): ReceivableAgeingDto {
+  return {
+    not_due: money(b.not_due),
+    d0_30: money(b.d0_30),
+    d31_60: money(b.d31_60),
+    d61_90: money(b.d61_90),
+    d90_plus: money(b.d90_plus),
+  };
+}
+
+function tzOf(tz: string | null | undefined): string {
+  return tz && isValidTimeZone(tz) ? tz : 'UTC';
+}
+
+function requestsOf(
+  input: readonly ReceiptAllocationInputDto[],
+): ReceiptAllocationRequest[] {
+  return input.map((a) => ({ orderId: a.orderId, amount: amountOf(a.amount) }));
+}
+
+function checkRange(from: string | null, to: string): void {
+  const real = (k: string) => {
+    const d = new Date(`${k}T00:00:00.000Z`);
+    return !Number.isNaN(d.getTime()) && dateKey(d) === k;
+  };
+  if ((from && !real(from)) || !real(to) || (from && from > to)) {
+    throw new BadRequestException({
+      code: 'RECEIVABLE_RANGE_INVALID',
+      message: 'Pick a start date on or before the end date.',
+      details: { from, to },
+    });
+  }
+}
+
+function customerNotFound() {
+  return new NotFoundException({
+    code: 'CUSTOMER_NOT_FOUND',
+    message: 'Customer not found',
+  });
+}
+
+function receiptNotFound() {
+  return new NotFoundException({
+    code: 'CUSTOMER_RECEIPT_NOT_FOUND',
+    message: 'That receipt isn’t on this business.',
+  });
+}
+
+function invalidReceipt(field: string, message: string) {
+  return new UnprocessableEntityException({
+    code: 'CUSTOMER_RECEIPT_INVALID',
+    message,
+    details: { field },
+  });
+}
+
+function drawerClosed() {
+  return new ConflictException({
+    code: 'CUSTOMER_RECEIPT_DRAWER_CLOSED',
+    message:
+      'The cash drawer isn’t open. Open it, or record this into cash in hand.',
+  });
+}
+
+function keyReused() {
+  return new ConflictException({
+    code: 'IDEMPOTENCY_KEY_REUSED',
+    message:
+      'This key was already used for a different receipt. Start a new one.',
+  });
+}

@@ -21,6 +21,7 @@ import {
   offlineTenderDetailsError,
   offlineCommandShapeError,
   isOfflineRefusedCommandKind,
+  offlineRefusalCode,
   offlineCommandSigningInput,
   offlineFieldsOf,
   syncReceiptSigningInput,
@@ -546,12 +547,25 @@ export class SyncService {
       typeof (raw as { id?: unknown }).id === 'string'
         ? (raw as { id: string }).id.slice(0, 64)
         : '';
-    // ORD-4: returns and refunds are online only; say so plainly.
+    // ORD-4: returns and refunds are online only; say so plainly. RX-31:
+    // so are customer receipts against an account.
     if (
       raw &&
       typeof raw === 'object' &&
       isOfflineRefusedCommandKind((raw as { kind?: unknown }).kind)
     ) {
+      if (
+        offlineRefusalCode(String((raw as { kind: string }).kind)) ===
+        'ON_ACCOUNT_OFFLINE_NOT_ALLOWED'
+      ) {
+        return {
+          id,
+          outcome: 'rejected',
+          code: 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED',
+          message:
+            'Payments against a customer’s account need a connection. Record it again once this device is online.',
+        };
+      }
       return {
         id,
         outcome: 'rejected',
@@ -1594,6 +1608,10 @@ export class SyncService {
         if ((dto.method as string) === 'return_credit') {
           throw SyncService.returnCreditRefused();
         }
+        // RX-31: the account and its limit are checked by the server.
+        if (dto.method === 'on_account') {
+          throw SyncService.onAccountRefused();
+        }
         if (offline) {
           // OFF-06 (§8.1): cash, a card on a standalone terminal (last 4 +
           // approval code) or UPI on a static QR, and only a tender the
@@ -1846,6 +1864,15 @@ export class SyncService {
     });
   }
 
+  /** RX-31: a synced command putting a bill on account (online only). */
+  private static onAccountRefused(): SyncRejection {
+    return new SyncRejection({
+      code: 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED',
+      message:
+        'Putting a bill on account needs a connection. Take it again once this device is online.',
+    });
+  }
+
   private static assertInstantSaleTenders(
     settle: NonNullable<SyncCreateOrderPayloadDto['settle']>,
     fields: OfflineCommandFields,
@@ -1865,6 +1892,9 @@ export class SyncService {
     // ORD-5: credits are server-held; never spent from a synced command.
     if (settle.payments.some((t) => (t.method as string) === 'return_credit')) {
       throw SyncService.returnCreditRefused();
+    }
+    if (settle.payments.some((t) => (t.method as string) === 'on_account')) {
+      throw SyncService.onAccountRefused();
     }
     if (!offline) return;
     for (const t of settle.payments) {

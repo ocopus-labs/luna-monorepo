@@ -47,7 +47,19 @@ export type OfflineCommandKind = (typeof OFFLINE_COMMAND_KINDS)[number];
 export const OFFLINE_REFUSED_COMMAND_KINDS = [
   'order.return',
   'payment.refund',
+  // RX-31: a receipt against a customer's account is checked against what
+  // the account owes under the customer's lock, so it is online only, as is
+  // the `on_account` tender (refused inside `payment.record` / an instant
+  // sale with `ON_ACCOUNT_OFFLINE_NOT_ALLOWED`).
+  'customer.receipt',
 ] as const;
+
+/** RX-31: the answer the sync path gives a refused command of each kind. */
+export function offlineRefusalCode(
+  kind: string,
+): 'OFFLINE_RETURN_NOT_ALLOWED' | 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED' {
+  return kind === 'customer.receipt' ? 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED' : 'OFFLINE_RETURN_NOT_ALLOWED';
+}
 
 export function isOfflineRefusedCommandKind(v: unknown): boolean {
   return (
