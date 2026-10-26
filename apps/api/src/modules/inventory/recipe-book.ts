@@ -186,6 +186,15 @@ export async function loadCatalogRecipes(
   scope: CatalogRecipeScope | null,
 ): Promise<LoadedRecipe[]> {
   if (scope && scopeIsEmpty(scope)) return [];
+  if (!scope) {
+    return allRecipesPaged((page) =>
+      db.recipe.findMany({
+        ...page,
+        where: { ...catalogRecipeWhere(businessId, null), ...page.where },
+        include: RECIPE_LINE_INCLUDE,
+      }),
+    );
+  }
   return db.recipe.findMany({
     where: catalogRecipeWhere(businessId, scope),
     include: RECIPE_LINE_INCLUDE,
@@ -203,10 +212,50 @@ export async function loadStockRecipes(
   scope: CatalogRecipeScope | null,
 ): Promise<StockRecipe[]> {
   if (scope && scopeIsEmpty(scope)) return [];
+  if (!scope) {
+    return allRecipesPaged((page) =>
+      db.recipe.findMany({
+        ...page,
+        where: { ...catalogRecipeWhere(businessId, null), ...page.where },
+        include: RECIPE_STOCK_INCLUDE,
+      }),
+    );
+  }
   return db.recipe.findMany({
     where: catalogRecipeWhere(businessId, scope),
     include: RECIPE_STOCK_INCLUDE,
   });
+}
+
+/**
+ * Recipes per page when a whole business is loaded (`scope` null). RX-41:
+ * Prisma loads an include with one `IN (…)` of the parent ids, and a retail
+ * outlet with 20k stock-linked variants has 20k+ recipes, past Postgres'
+ * bind-parameter limit (P2029), so "Recompute availability" and a low
+ * threshold change failed there. Pages keep each `IN` well under it.
+ */
+export const RECIPE_PAGE_SIZE = 5000;
+
+/** Every page of a business-wide recipe read, in id order (keyset paging). */
+export async function allRecipesPaged<R extends { id: string }>(
+  read: (page: {
+    where: { id?: { gt: string } };
+    orderBy: { id: 'asc' };
+    take: number;
+  }) => Promise<R[]>,
+): Promise<R[]> {
+  const out: R[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const rows = await read({
+      where: after === undefined ? {} : { id: { gt: after } },
+      orderBy: { id: 'asc' },
+      take: RECIPE_PAGE_SIZE,
+    });
+    out.push(...rows);
+    if (rows.length < RECIPE_PAGE_SIZE) return out;
+    after = rows[rows.length - 1].id;
+  }
 }
 
 /** Index loaded recipes into the lookups the pure walk reads. */

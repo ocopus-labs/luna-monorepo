@@ -10,6 +10,7 @@ Results and the bug list from the first run: `docs/benchmarks/2026-10-10-api-loa
 | `throughput.js` | Open-model fixed request rate of the production mix. Answers "how many requests/s before it saturates". |
 | `sockets.js` | N screens hold a Socket.IO `/orders` connection while orders are placed; measures join success and order → screen latency. |
 | `run-capacity.sh` | Steps `capacity.js` through user levels and samples API/Postgres CPU (`sample.ps1`, Windows) into `results/`. |
+| `retail-prep.mjs` + `retail.js` | RX-41 pilot readiness: 16 tills across the 8 Trendz stores (scan, quote, instant sale with schemes, line discounts, salesperson, on account, mixed tenders), Brand HQ reads, DC GRNs and transfers, and variant price edits, on the retail demo topped up to 20k variants (`seed:retail-demo --variants=20000`). pos_test only, opt-in. Results: `docs/benchmarks/2026-10-27-retail-pilot-load.md`. |
 | `qcount.cjs` | Preload (`node -r ./test/load/qcount.cjs …`) that counts pg queries per request route, with a histogram and, with `QLOG=1`, SQL samples, at `GET /__qstats` (`?reset=1`). Work after the response (listeners, queue workers) is reported as background. Bench processes only. |
 
 ## Never against a real database

@@ -15,7 +15,30 @@ import { gstinCheckCharacter } from '@ocopus/domain';
 export const DEMO_SEED_VERSION = 2;
 
 const NS = '6d3b2a7e-1f0c-4c5e-9a51-15e0c0ffee15';
-export const demoId = (key: string) => uuidv5(`trendz-demo:${key}`, NS);
+
+/**
+ * RX-41: `RETAIL_DEMO_NS=<a-z0-9, 1-8>` seeds an independent copy of the
+ * chain (own ids, slugs `trendz<ns>-…`, emails `trendz<ns>.…`, PAN and
+ * franchise), so a load test can reset and top up its copy while other
+ * work keeps using the default demo on the same pos_test. Unset = the demo.
+ */
+export function demoNamespace(raw: string | undefined): string {
+  const ns = (raw ?? '').trim();
+  if (!ns) return '';
+  if (!/^[a-z0-9]{1,8}$/.test(ns)) {
+    throw new Error('RETAIL_DEMO_NS: 1-8 lowercase letters or digits.');
+  }
+  return ns;
+}
+export const DEMO_NS = demoNamespace(process.env.RETAIL_DEMO_NS);
+/** Slug and email prefix: `trendz`, or `trendz<ns>` for a namespaced copy. */
+export const DEMO_PREFIX = `trendz${DEMO_NS}`;
+export const demoId = (key: string) =>
+  uuidv5(DEMO_NS ? `trendz-demo:${DEMO_NS}:${key}` : `trendz-demo:${key}`, NS);
+/** A made-up PAN: `AAACT9999T`, or 4 digits of the namespace's id. */
+const PAN = DEMO_NS
+  ? `AAACT${String((parseInt(demoId('pan').slice(0, 6), 16) % 9000) + 1000)}T`
+  : 'AAACT9999T';
 
 export const TZ = 'Asia/Kolkata';
 /** Days of sales history before today (today is sold live as well). */
@@ -23,13 +46,13 @@ export const HISTORY_DAYS = 30;
 
 const gstin = (first14: string) => first14 + gstinCheckCharacter(first14);
 /** Made-up PAN `AAACT9999T` (a company), one registration per state. */
-export const GSTIN_MH = gstin('27AAACT9999T1Z');
-export const GSTIN_GJ = gstin('24AAACT9999T1Z');
+export const GSTIN_MH = gstin(`27${PAN}1Z`);
+export const GSTIN_GJ = gstin(`24${PAN}1Z`);
 
 export const FRANCHISE = {
   id: demoId('franchise'),
-  name: 'Trendz Fashion',
-  slug: 'trendz-fashion',
+  name: DEMO_NS ? `Trendz Fashion (${DEMO_NS})` : 'Trendz Fashion',
+  slug: `${DEMO_PREFIX}-fashion`,
 };
 
 export interface DemoOutlet {
@@ -163,7 +186,7 @@ export const OUTLETS: DemoOutlet[] = [
 ];
 
 export const outletId = (key: string) => demoId(`outlet:${key}`);
-export const outletSlug = (key: string) => `trendz-${key}`;
+export const outletSlug = (key: string) => `${DEMO_PREFIX}-${key}`;
 
 /** Demo team. Emails are `@example.test`; names are made up. */
 export interface DemoUser {
@@ -174,23 +197,23 @@ export interface DemoUser {
 export const OWNER: DemoUser = {
   key: 'owner',
   name: 'Rohan Mehta',
-  email: 'trendz.owner@example.test',
+  email: `${DEMO_PREFIX}.owner@example.test`,
 };
 export const ACCOUNTANT: DemoUser = {
   key: 'accounts',
   name: 'Kavita Joshi',
-  email: 'trendz.accounts@example.test',
+  email: `${DEMO_PREFIX}.accounts@example.test`,
 };
 export const AREA_MANAGERS: Record<DemoOutlet['area'], DemoUser> = {
   mumbai: {
     key: 'area-mumbai',
     name: 'Sameer Khan',
-    email: 'trendz.area.mumbai@example.test',
+    email: `${DEMO_PREFIX}.area.mumbai@example.test`,
   },
   west: {
     key: 'area-west',
     name: 'Neha Kulkarni',
-    email: 'trendz.area.west@example.test',
+    email: `${DEMO_PREFIX}.area.west@example.test`,
   },
 };
 
@@ -234,7 +257,7 @@ export function outletTeam(o: DemoOutlet): {
   const person = (n: number, role: string): DemoUser => ({
     key: `${o.key}-${role}`,
     name: `${FIRST[(i * 3 + n) % FIRST.length]} ${LAST[(i + n) % LAST.length]}`,
-    email: `trendz.${o.key.replace(/-/g, '')}.${role}@example.test`,
+    email: `${DEMO_PREFIX}.${o.key.replace(/-/g, '')}.${role}@example.test`,
   });
   return {
     manager: person(0, 'manager'),
@@ -815,7 +838,7 @@ export const STYLES: DemoStyle[] = [
 ];
 
 /** The blob the warehouse's catalog starts from (styles without variants). */
-export function baseMenu() {
+export function baseMenu(extra: DemoStyle[] = []) {
   return {
     categories: CATEGORIES.map((c, i) => ({
       id: c.id,
@@ -824,7 +847,7 @@ export function baseMenu() {
       isActive: true,
       sortOrder: i,
     })),
-    items: STYLES.map((st) => ({
+    items: [...STYLES, ...extra].map((st) => ({
       id: st.id,
       categoryId: st.category,
       name: st.name,
@@ -839,6 +862,74 @@ export function baseMenu() {
     groups: [],
   };
 }
+
+/** RX-41 load styles: 10 sizes × 20 colours = 200 variants each. */
+const LOAD_SIZES = [
+  'XS',
+  'S',
+  'M',
+  'L',
+  'XL',
+  'XXL',
+  '3XL',
+  '4XL',
+  '5XL',
+  '6XL',
+];
+const LOAD_COLOURS = [
+  'Black',
+  'White',
+  'Navy',
+  'Grey',
+  'Olive',
+  'Maroon',
+  'Beige',
+  'Teal',
+  'Rust',
+  'Mustard',
+  'Sky',
+  'Pink',
+  'Lilac',
+  'Mint',
+  'Coral',
+  'Khaki',
+  'Indigo',
+  'Charcoal',
+  'Ivory',
+  'Wine',
+];
+export const LOAD_STYLE_VARIANTS = LOAD_SIZES.length * LOAD_COLOURS.length;
+/** Tag prices of the load styles, all below the ₹2,626–₹2,950 band. */
+const LOAD_PRICES = [399, 499, 599, 799, 999, 1199, 1499, 1799, 1999, 2299];
+
+/**
+ * RX-41 (pilot readiness load test): filler styles that top each outlet's
+ * catalog up to `target` variants (`seed:retail-demo --variants=20000`).
+ * Same shape as a real style (size × colour matrix, SKU, EAN-13, stock
+ * link) but never bought, transferred or sold in the seeded history, so
+ * the demo's figures are the same with or without them.
+ */
+export function loadStyles(target: number, existing: number): DemoStyle[] {
+  const n = Math.max(0, Math.ceil((target - existing) / LOAD_STYLE_VARIANTS));
+  const cats = CATEGORIES.map((c) => c.id);
+  return Array.from({ length: n }, (_, i) => ({
+    id: `tz-load-${i}`,
+    category: cats[i % cats.length],
+    name: `Core Basic ${String(i + 1).padStart(3, '0')}`,
+    style: `LD${String(i + 1).padStart(4, '0')}`,
+    hsn: '6109',
+    rate: 5,
+    price: LOAD_PRICES[i % LOAD_PRICES.length],
+    mrp: LOAD_PRICES[i % LOAD_PRICES.length],
+    sizes: LOAD_SIZES,
+    colours: LOAD_COLOURS,
+    supplier: 'mumbai' as const,
+  }));
+}
+
+/** Variants a style generates (its size × colour matrix). */
+export const styleVariantCount = (st: DemoStyle) =>
+  (st.sizes?.length ?? 1) * st.colours.length;
 
 /** The generator axes of a style (size × colour, or colour only). */
 export function axesOf(st: DemoStyle) {

@@ -51,10 +51,15 @@ describe('posLayoutFor (RX-19)', () => {
   });
 });
 
-describe('retail behind a launch flag (RX-19)', () => {
-  it('is not offered by default', () => {
-    expect(offeredBusinessTypes()).toEqual(LAUNCH_CONFIG.launchBusinessTypes);
-    expect(isLaunchBusinessType('retail')).toBe(false);
+describe('retail launch switch (RX-19, default on since RX-41)', () => {
+  it('is offered by default, after the launch types', () => {
+    expect(offeredBusinessTypes()).toEqual([...LAUNCH_CONFIG.launchBusinessTypes, 'retail']);
+    expect(isLaunchBusinessType('retail')).toBe(true);
+  });
+
+  it('the kill switch (retail: false) hides it again', () => {
+    expect(offeredBusinessTypes({ retail: false })).toEqual(LAUNCH_CONFIG.launchBusinessTypes);
+    expect(isLaunchBusinessType('retail', LAUNCH_CONFIG, { retail: false })).toBe(false);
   });
 
   it('is offered after the launch types when the switch is on', () => {

@@ -158,6 +158,8 @@
       returnTo: page.url.searchParams.get('returnTo') ? returnTo : null,
     }),
   );
+  // RX-41: retail is offered unless its kill switch is off.
+  const retailOffered = publicEnv().PUBLIC_LAUNCH_RETAIL !== 'off';
 </script>
 
 <svelte:head
@@ -165,7 +167,7 @@
 >
 
 <AuthHeading title={m.auth_register_title()}>
-  {m.auth_register_lead()}
+  {retailOffered ? m.auth_register_lead_retail() : m.auth_register_lead()}
 </AuthHeading>
 <LanguagePicker variant="sign-in" />
 

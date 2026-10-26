@@ -8,7 +8,9 @@
  *   pnpm --filter api seed:retail-demo --reset    # delete the demo, seed again
  *   pnpm --filter api seed:retail-demo --purge    # delete the demo only
  *
- * Options: `--concurrency=<1..8>` (outlets sold in parallel, default 4).
+ * Options: `--concurrency=<1..8>` (outlets sold in parallel, default 4);
+ * `--variants=<n>` (RX-41 load test: top every outlet's catalog up to n
+ * variants with filler styles that are never sold in the history).
  * The database comes from DATABASE_URL only and must be named `pos_test`
  * (`pos` is refused by name); the URL is never printed. The API's
  * FIELD_ENCRYPTION_KEY / BLIND_INDEX_KEY / BETTER_AUTH_SECRET are read from
@@ -57,6 +59,13 @@ async function main(): Promise<number> {
   const conc = /^--concurrency=(\d)$/.exec(
     process.argv.find((a) => a.startsWith('--concurrency=')) ?? '',
   );
+  const variants = /^--variants=(\d+)$/.exec(
+    process.argv.find((a) => a.startsWith('--variants=')) ?? '',
+  );
+  if (variants && Number(variants[1]) > 50_000) {
+    console.error('--variants: at most 50000 per outlet.');
+    return 2;
+  }
   Logger.overrideLogger(['error']);
   const prisma = new PrismaService();
   await prisma.$connect();
@@ -69,6 +78,7 @@ async function main(): Promise<number> {
     const out = await seedRetailDemo(prisma, {
       reset: process.argv.includes('--reset'),
       concurrency: conc ? Math.min(8, Math.max(1, Number(conc[1]))) : 4,
+      variants: variants ? Number(variants[1]) : undefined,
       log: (l) => console.log(`  ${l}`),
     });
     console.log(
@@ -84,10 +94,24 @@ main().then(
   (code) => process.exit(code),
   (e: unknown) => {
     // Error name + message only: never a query with parameters.
-    const err = e as { name?: string; message?: string; code?: string };
+    const err = e as {
+      name?: string;
+      message?: string;
+      code?: string;
+      stack?: string;
+    };
     console.error(
       `seed-retail-demo failed: ${err.name ?? 'Error'} ${err.code ?? ''} ${(err.message ?? '').split('\n').slice(-3).join(' ')}`,
     );
+    // RETAIL_DEMO_DEBUG: where it failed (code frames only, never values).
+    if (process.env.RETAIL_DEMO_DEBUG)
+      console.error(
+        (err.stack ?? '')
+          .split('\n')
+          .filter((l) => /^\s+at /.test(l) && !l.includes('node_modules'))
+          .slice(0, 12)
+          .join('\n'),
+      );
     process.exit(1);
   },
 );

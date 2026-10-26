@@ -99,11 +99,12 @@ export const publicEnvSchema = z.object({
     '',
   ),
   /**
-   * RX-19: offer the retail business type (the clothing-chain pilot) in
-   * onboarding and the business type switch. `on` or `off` (default). A
-   * rollout switch only: the API accepts every type either way.
+   * Offer the retail business type in onboarding and the business type
+   * switch. `on` (default since RX-41) or `off`, the kill switch. A rollout
+   * switch only: the API accepts every type either way, and businesses
+   * that are already retail keep working with it off.
    */
-  PUBLIC_LAUNCH_RETAIL: z._default(z.enum(['on', 'off']), 'off'),
+  PUBLIC_LAUNCH_RETAIL: z._default(z.enum(['on', 'off']), 'on'),
   /**
    * The offline grant verification keys pinned into the app builds
    * (OFF-02c, offline-write-brief §6.3): comma-separated `kid:x`, where `x`
