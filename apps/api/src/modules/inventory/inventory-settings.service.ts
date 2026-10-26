@@ -28,6 +28,8 @@ const OWNER_ONLY = [
   'billQtyTolerancePct',
   'billPriceTolerancePct',
   'countApprovalThreshold',
+  // RX-11: the value transfer invoices are raised at (a tax position).
+  'transferInvoiceValuation',
 ] as const;
 
 /**

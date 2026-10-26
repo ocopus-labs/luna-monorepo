@@ -189,6 +189,8 @@ export class InventorySettingsResponseDto {
   billPriceTolerancePct: number;
   /** RX-12: owner posts a count above this gross variance value; 0 = off. */
   countApprovalThreshold: number;
+  /** RX-11: transfer invoices at `wac` or `cost_plus_10` (owner-only). */
+  transferInvoiceValuation: 'wac' | 'cost_plus_10';
   /** Business overrides only; a group left out uses the §9.2 default. */
   tolerances: ToleranceSettingsResponseDto;
   version: number;

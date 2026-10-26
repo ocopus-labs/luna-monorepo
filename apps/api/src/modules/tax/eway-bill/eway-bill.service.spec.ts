@@ -78,6 +78,8 @@ function build(
   const executes: Prisma.Sql[] = [];
   const docs = [...(opts.docs ?? [])] as Array<Record<string, unknown>>;
   const prisma = {
+    // RX-11: the transfer source (no transfers in these cases).
+    stockTransfer: { findMany: jest.fn().mockResolvedValue([]) },
     business: {
       findUnique: jest.fn().mockResolvedValue({
         ownerId: 'owner',

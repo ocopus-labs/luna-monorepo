@@ -36,6 +36,7 @@ export const EINVOICE_SOURCE_KINDS = [
   "refund",
   "debit_note",
   "transfer",
+  "transfer_credit_note",
 ] as const;
 export type EinvoiceSourceKind = (typeof EINVOICE_SOURCE_KINDS)[number];
 
@@ -45,6 +46,8 @@ export const EINVOICE_DOC_TYPE_OF: Record<EinvoiceSourceKind, EinvoiceDocType> =
   refund: "CRN",
   debit_note: "DBN",
   transfer: "INV",
+  // RX-11: the credit note the source issues for pieces that never arrived.
+  transfer_credit_note: "CRN",
 };
 
 /**

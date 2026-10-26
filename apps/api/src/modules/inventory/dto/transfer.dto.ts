@@ -10,6 +10,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -111,6 +112,28 @@ export class DispatchTransferLineDto {
   @Max(1_000_000)
   @Type(() => Number)
   qty: number;
+
+  /**
+   * RX-11, an inter-GSTIN transfer only: the HSN code for a line whose
+   * product carries none (4, 6 or 8 digits). Ignored on a challan.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/^(\d{4}|\d{6}|\d{8})$/)
+  hsnCode?: string;
+
+  /**
+   * RX-11, an inter-GSTIN transfer only: the GST rate for the line, one of
+   * the notified rates (0, 0.25, 1.5, 3, 5, 12, 18, 28, 40). Default: the
+   * product's rate through the rate rules (apparel slab), else the
+   * business default.
+   */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(40)
+  @Type(() => Number)
+  gstRate?: number;
 }
 
 export class DispatchTransferDto extends TransferActionDto {
@@ -225,6 +248,15 @@ export class TransferLineDto {
   @ApiProperty({ nullable: true, type: String }) valueDamaged: string | null;
   /** Paisa from per-row rounding: sent = received + damaged + short − excess + rounding. */
   @ApiProperty({ nullable: true, type: String }) valueRounding: string | null;
+  /** RX-11 (invoice transfer): the line's GST rate, `5.00` (cost roles). */
+  @ApiProperty({ nullable: true, type: String }) gstRate: string | null;
+  /** RX-11: taxable value on the invoice and its heads (cost roles). */
+  @ApiProperty({ nullable: true, type: String }) taxableValue: string | null;
+  @ApiProperty({ nullable: true, type: String }) cgst: string | null;
+  @ApiProperty({ nullable: true, type: String }) sgst: string | null;
+  @ApiProperty({ nullable: true, type: String }) igst: string | null;
+  /** RX-11: the taxable value the credit note gives back for short pieces. */
+  @ApiProperty({ nullable: true, type: String }) creditTaxable: string | null;
 }
 
 export class TransferReceiptDto {
@@ -234,6 +266,53 @@ export class TransferReceiptDto {
   @ApiProperty() closes: boolean;
   @ApiProperty({ nullable: true, type: String }) value: string | null;
   @ApiProperty({ nullable: true, type: String }) note: string | null;
+}
+
+/** RX-11: the credit note for pieces that never arrived. */
+export class TransferCreditNoteDto {
+  /** The destination closed short: a credit note is due (or issued). */
+  @ApiProperty() due: boolean;
+  @ApiProperty({ nullable: true, type: String }) number: string | null;
+  @ApiProperty({ nullable: true, type: String }) date: string | null;
+  @ApiProperty({ nullable: true, type: String }) taxableValue: string | null;
+  @ApiProperty({ nullable: true, type: String }) cgst: string | null;
+  @ApiProperty({ nullable: true, type: String }) sgst: string | null;
+  @ApiProperty({ nullable: true, type: String }) igst: string | null;
+  @ApiProperty({ nullable: true, type: String }) total: string | null;
+}
+
+/** RX-11: the destination's input tax credit on the invoice (on close). */
+export class TransferItcDto {
+  @ApiProperty({ nullable: true, type: String }) cgst: string | null;
+  @ApiProperty({ nullable: true, type: String }) sgst: string | null;
+  @ApiProperty({ nullable: true, type: String }) igst: string | null;
+  @ApiProperty({ nullable: true, type: String }) total: string | null;
+  /** When it was booked (the transfer closed); null = not yet. */
+  @ApiProperty({ nullable: true, type: String }) bookedAt: string | null;
+}
+
+/**
+ * RX-11: the tax invoice of an inter-GSTIN transfer (Schedule I para 2).
+ * Number and date for every reader; amounts only for cost roles.
+ */
+export class TransferInvoiceDto {
+  @ApiProperty() number: string;
+  @ApiProperty() date: string;
+  @ApiProperty({ enum: ['wac', 'cost_plus_10'] }) valuation: string;
+  @ApiProperty({ enum: ['intra', 'inter'] }) supplyType: string;
+  @ApiProperty({ nullable: true, type: String }) placeOfSupply: string | null;
+  @ApiProperty() sellerGstin: string;
+  @ApiProperty() buyerGstin: string;
+  @ApiProperty({ nullable: true, type: String }) taxableValue: string | null;
+  @ApiProperty({ nullable: true, type: String }) cgst: string | null;
+  @ApiProperty({ nullable: true, type: String }) sgst: string | null;
+  @ApiProperty({ nullable: true, type: String }) igst: string | null;
+  @ApiProperty({ nullable: true, type: String }) total: string | null;
+  @ApiProperty({ type: TransferCreditNoteDto })
+  creditNote: TransferCreditNoteDto;
+  /** Destination only (the source sees null). */
+  @ApiProperty({ nullable: true, type: TransferItcDto })
+  itc: TransferItcDto | null;
 }
 
 export class StockTransferDto {
@@ -260,6 +339,10 @@ export class StockTransferDto {
   @ApiProperty({ nullable: true, type: String }) valueExcess: string | null;
   @ApiProperty({ nullable: true, type: String }) valueDamaged: string | null;
   @ApiProperty({ nullable: true, type: String }) valueRounding: string | null;
+  /** RX-11: `challan` (one GSTIN) or `invoice` (two GSTINs). */
+  @ApiProperty({ enum: ['challan', 'invoice'] }) documentKind: string;
+  @ApiProperty({ nullable: true, type: TransferInvoiceDto })
+  invoice: TransferInvoiceDto | null;
   @ApiProperty() lineCount: number;
   @ApiProperty({ type: [TransferLineDto] }) lines: TransferLineDto[];
   @ApiProperty({ type: [TransferReceiptDto] }) receipts: TransferReceiptDto[];
@@ -279,6 +362,8 @@ export class TransferPartnerDto {
   @ApiProperty() id: string;
   @ApiProperty() name: string;
   @ApiProperty({ enum: ['store', 'warehouse'] }) kind: string;
+  /** RX-11: a challan (same GSTIN) or a tax invoice (another GSTIN). */
+  @ApiProperty({ enum: ['challan', 'invoice'] }) document: string;
 }
 
 export class TransferPartnersResponseDto {
@@ -320,14 +405,17 @@ export class StockElsewhereOutletDto {
   @ApiProperty({ nullable: true, type: String }) onHand: string | null;
   @ApiProperty({ nullable: true, enum: ['g', 'ml', 'pc'], type: String })
   baseUnit: string | null;
-  /** Stock can move between the two by delivery challan (same GSTIN). */
+  /** Stock can move between the two (a challan, or RX-11 a transfer invoice). */
   @ApiProperty() transferable: boolean;
+  /** RX-11: on another GSTIN, so a transfer goes on a tax invoice. */
+  @ApiProperty() byInvoice: boolean;
 }
 
 /**
  * Quantities only: no cost, no value. Only the server-chosen siblings of the
- * same entity on coverage; one on another GSTIN is listed with
- * `transferable: false`.
+ * same entity on coverage; one on another GSTIN is transferable on a tax
+ * invoice (`byInvoice`), one unregistered beside a registered one is listed
+ * with `transferable: false`.
  */
 export class StockElsewhereResponseDto {
   /** "Linen kurta · M", or the stock item's name. */
@@ -335,4 +423,40 @@ export class StockElsewhereResponseDto {
   @ApiProperty({ nullable: true, type: String }) sku: string | null;
   @ApiProperty({ type: [StockElsewhereOutletDto] })
   outlets: StockElsewhereOutletDto[];
+}
+
+/** RX-11: the inward register of transfer invoices received (CA's ITC list). */
+export class TransferRegisterQueryDto {
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  from: string;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  to: string;
+}
+
+export class TransferInwardRowDto {
+  @ApiProperty() transferId: string;
+  @ApiProperty() invoiceNumber: string;
+  @ApiProperty() invoiceDate: string;
+  @ApiProperty() supplierName: string;
+  @ApiProperty() supplierGstin: string;
+  @ApiProperty({ enum: ['intra', 'inter'] }) supplyType: string;
+  @ApiProperty() taxableValue: string;
+  @ApiProperty() cgst: string;
+  @ApiProperty() sgst: string;
+  @ApiProperty() igst: string;
+  @ApiProperty() total: string;
+  @ApiProperty({ nullable: true, type: String }) creditNoteNumber:
+    string | null;
+  @ApiProperty({ nullable: true, type: String }) creditNoteTotal: string | null;
+  @ApiProperty() itcCgst: string;
+  @ApiProperty() itcSgst: string;
+  @ApiProperty() itcIgst: string;
+  @ApiProperty({ nullable: true, type: String }) itcBookedAt: string | null;
+}
+
+export class TransferInwardRegisterResponseDto {
+  @ApiProperty({ type: [TransferInwardRowDto] }) rows: TransferInwardRowDto[];
 }

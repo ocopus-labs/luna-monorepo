@@ -11,6 +11,10 @@
 
 import { canSeeRevenue, getRoleRank, isOwnerRole, USER_ROLES } from './roles';
 import { findIndianState, GSTIN_PATTERN } from './onboarding';
+import {
+  TRANSFER_INVOICE_VALUATIONS,
+  type TransferInvoiceValuation,
+} from './stock-transfers';
 
 // ── Units ──────────────────────────────────────────────────────────────
 
@@ -304,6 +308,11 @@ export interface InventorySettings {
    */
   countApprovalThreshold: number;
   /**
+   * RX-11: the value an inter-GSTIN transfer invoice is raised at: the
+   * source's weighted average cost (default), or cost + 10 %. Owner only.
+   */
+  transferInvoiceValuation: TransferInvoiceValuation;
+  /**
    * Per-business tolerance bands by group (§9.2). A group left out uses
    * {@link TOLERANCE_DEFAULTS}; an item's own override wins over both.
    */
@@ -336,6 +345,7 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = {
   billQtyTolerancePct: 0,
   billPriceTolerancePct: 2,
   countApprovalThreshold: 0,
+  transferInvoiceValuation: 'wac',
   tolerances: {},
 };
 
@@ -381,6 +391,11 @@ export function inventorySettingsOf(settings: unknown): InventorySettings {
       d.countApprovalThreshold,
       0,
       1_000_000_000,
+    ),
+    transferInvoiceValuation: pick(
+      s.transferInvoiceValuation,
+      TRANSFER_INVOICE_VALUATIONS,
+      d.transferInvoiceValuation,
     ),
     tolerances: tolerancesOf(s.tolerances),
   };

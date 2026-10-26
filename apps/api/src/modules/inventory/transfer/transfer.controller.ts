@@ -34,8 +34,10 @@ import {
   StockTransferListResponseDto,
   StockTransferResponseDto,
   TransferActionDto,
+  TransferInwardRegisterResponseDto,
   TransferListQueryDto,
   TransferPartnersResponseDto,
+  TransferRegisterQueryDto,
 } from '../dto/transfer.dto';
 import { TransferService } from './transfer.service';
 
@@ -147,6 +149,22 @@ export class TransferController {
     return this.transfers.create(businessId, dto, actorOf(session, req));
   }
 
+  /**
+   * RX-11: transfer invoices received here in a range, with the input tax
+   * credit booked (managers and accountant: it carries values).
+   */
+  @Get('inward-register')
+  @ApiOkResponse({ type: TransferInwardRegisterResponseDto })
+  @BusinessRoles(...TRANSFER_READERS)
+  async inwardRegister(
+    @Param('businessId') businessId: string,
+    @Query() query: TransferRegisterQueryDto,
+  ): Promise<TransferInwardRegisterResponseDto> {
+    return {
+      rows: await this.transfers.inwardRegister(businessId, query),
+    };
+  }
+
   @Get(':id')
   @ApiOkResponse({ type: StockTransferResponseDto })
   @BusinessRoles(...TRANSFER_READERS)
@@ -220,6 +238,69 @@ export class TransferController {
     return this.transfers.receive(businessId, id, dto, actorOf(session, req));
   }
 
+  /**
+   * RX-11: the source issues the credit note for pieces an invoice transfer
+   * closed short of (its own `credit_note` series).
+   */
+  @Post(':id/credit-note')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: StockTransferResponseDto })
+  @BusinessRoles(...TRANSFER_MANAGERS)
+  creditNote(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: TransferActionDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ): Promise<StockTransferResponseDto> {
+    return this.transfers.issueCreditNote(
+      businessId,
+      id,
+      dto,
+      actorOf(session, req),
+    );
+  }
+
+  /** RX-11: the tax invoice of a transfer to another GSTIN (Rule 46). */
+  @Get(':id/invoice.pdf')
+  @BusinessRoles(...TRANSFER_READERS)
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  async invoicePdf(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Res() res: PdfResponse,
+  ) {
+    return sendPdf(
+      res,
+      await this.transfers.taxDocPdf(businessId, id, 'invoice'),
+    );
+  }
+
+  /** RX-11: the credit note for short pieces (Rule 53). */
+  @Get(':id/credit-note.pdf')
+  @BusinessRoles(...TRANSFER_READERS)
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  async creditNotePdf(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Res() res: PdfResponse,
+  ) {
+    return sendPdf(
+      res,
+      await this.transfers.taxDocPdf(businessId, id, 'credit_note'),
+    );
+  }
+
   /** The Rule 55 delivery challan (prints values: managers and accountant). */
   @Get(':id/challan.pdf')
   @BusinessRoles(...TRANSFER_READERS)
@@ -246,4 +327,17 @@ export class TransferController {
     });
     return res.send(buffer);
   }
+}
+
+function sendPdf(
+  res: PdfResponse,
+  { buffer, filename }: { buffer: Buffer; filename: string },
+) {
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    'Content-Length': buffer.length.toString(),
+    'Cache-Control': 'private, no-store',
+  });
+  return res.send(buffer);
 }

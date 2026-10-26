@@ -33,9 +33,24 @@
 //    RX-39 (5f): HQ adds a brand size; the store sells it at once (its stock
 //    item + recipe made in the order transaction, 1 pc deducted) and HQ
 //    stock by style shows it at the store.
-// 6. Refusals: a company outlet on another GSTIN (409 TRANSFER_NEEDS_INVOICE,
-//    until RX-11), a franchisee (409 TRANSFER_NEEDS_SALE), another brand
-//    (404), an uncovered outlet (403 FEATURE_NOT_IN_PLAN).
+// 7. RX-11, Maharashtra → Gujarat (two GSTINs of one PAN, distinct persons):
+//    a) dispatch issues a tax invoice from the warehouse's `transfer_invoice`
+//       series (WH…/B000001) at WAC with IGST (Schedule I para 2, IGST Act
+//       s.7/s.10), HSN per line (the dispatch line carries it when the stock
+//       item has none), no challan, `transfer_invoice` in the books;
+//    b) the Gujarat store receives 58 of 60: stock at the dispatched cost, the
+//       credit note for 2 valued on close, ITC = invoice tax − credit;
+//    c) the warehouse issues the credit note from its `credit_note` series;
+//    d) GSTR-1 for the Maharashtra GSTIN: B2B to the Gujarat GSTIN (POS 24),
+//       CDNR for the note, HSN B2B net, Table 13 rows, reconciled;
+//    e) e-invoice: both are in the bulk file (INV-01 schema-valid, with the
+//       e-way bill's transport), the IRP response records the IRN and the
+//       e-way bill (IRP channel), GSTR-1 then carries the IRN;
+//    f) e-way bill: the same-GSTIN challan of step 2 goes to the portal file
+//       as CHL / sub-supply 5 and its number is imported.
+// 6. Refusals: one outlet unregistered beside a registered one (409
+//    TRANSFER_NEEDS_GSTIN), a franchisee (409 TRANSFER_NEEDS_SALE), another
+//    brand (404), an uncovered outlet (403 FEATURE_NOT_IN_PLAN).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -68,7 +83,10 @@ import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import { assertSeriesPrefixFree } from 'src/modules/tax';
 import { financialYearFor } from 'src/modules/tax';
-import { Gstr1Service, TaxService } from 'src/modules/tax';
+import { EwayBillService, Gstr1Service, TaxService } from 'src/modules/tax';
+import { EinvoiceDocumentsService } from 'src/modules/tax/einvoice/einvoice-documents.service';
+import { nicEinvoiceSchema } from 'src/modules/tax/einvoice/irp/schema/nic-schema';
+import Ajv from 'ajv';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { coverOutlets } from './helpers/franchise-coverage';
 import { goldenServices } from './helpers/golden-services';
@@ -81,7 +99,8 @@ const d = enabled ? describe : describe.skip;
 
 const TZ = 'Asia/Kolkata';
 const GSTIN = '27AAACR5055K1Z7';
-const GSTIN_GJ = '24AAACR5055K1Z5';
+// A valid Gujarat GSTIN of the same PAN: another registration (RX-11).
+const GSTIN_GJ = '24AAACR5055K1ZD';
 
 const menu = (sku: string) => ({
   categories: [
@@ -122,7 +141,8 @@ d(
     const gj = randomUUID();
     const fz = randomUUID();
     const xx = randomUUID();
-    const all = [wh, st, gj, fz, xx];
+    const nr = randomUUID();
+    const all = [wh, st, gj, fz, xx, nr];
     const sku = { M: `KUR-M-${run}`, L: `KUR-L-${run}` };
     const variant = {} as Record<'M' | 'L', string>;
     const whItem = {} as Record<'M' | 'L', string>;
@@ -144,6 +164,7 @@ d(
         kind?: string;
         gstin: string;
         prefix: string;
+        address?: Record<string, string>;
       },
     ) =>
       prisma.business.create({
@@ -155,7 +176,7 @@ d(
           timezone: TZ,
           currency: 'INR',
           ownerId: o.owner ?? ownerId,
-          address: {
+          address: o.address ?? {
             street: '1 Link Rd',
             city: 'Mumbai',
             state: 'Maharashtra',
@@ -279,7 +300,20 @@ d(
         prefix: 'WH',
       });
       await business(st, { name: 'Andheri', gstin: GSTIN, prefix: 'AN' });
-      await business(gj, { name: 'Surat', gstin: GSTIN_GJ, prefix: 'SU' });
+      await business(gj, {
+        name: 'Surat',
+        gstin: GSTIN_GJ,
+        prefix: 'SU',
+        address: {
+          street: '4 Ring Rd',
+          city: 'Surat',
+          state: 'Gujarat',
+          postalCode: '395003',
+          country: 'IN',
+        },
+      });
+      // A company outlet with no GSTIN yet (RX-11: neither a challan nor an invoice).
+      await business(nr, { name: 'Thane', gstin: '', prefix: 'TH' });
       await business(fz, {
         name: 'Pune',
         owner: otherOwnerId,
@@ -294,7 +328,7 @@ d(
         gstin: GSTIN,
         prefix: 'EL',
       });
-      await coverOutlets(prisma, [wh, st, gj, fz, xx]);
+      await coverOutlets(prisma, [wh, st, gj, fz, xx, nr]);
 
       // The warehouse's catalog: the kurta by size, each variant linked to its stock item.
       await seedCatalogFromBlob(prisma, wh, menu(`KUR-${run}`));
@@ -1152,8 +1186,470 @@ d(
       ).toBe(1);
     });
 
+    // ── RX-11: Maharashtra warehouse → Gujarat store, another GSTIN ──────
+    const saree = { sku: `SAR-${run}`, wh: '', gj: '' };
+    let invTransferId = '';
+    // Step 3 moved the warehouse to another series prefix (RX-23).
+    let pfx = 'WH';
+    const fyOf = () =>
+      financialYearFor(4, new Date(), TZ).replace(
+        /^(\d{2})(\d{2})-(\d{2})$/,
+        '$2$3',
+      );
+    const today = () =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+
+    it('7a. RX-11 dispatch to the Gujarat GSTIN: a tax invoice (IGST at WAC), no challan, the books', async () => {
+      const w = await prisma.business.findUniqueOrThrow({
+        where: { id: wh },
+        select: { settings: true },
+      });
+      pfx = (w.settings as { tax: { invoicePrefix: string } }).tax
+        .invoicePrefix;
+      saree.wh = (await stockItem(wh, saree.sku, 80, 1000)).id;
+      saree.gj = (await stockItem(gj, saree.sku, 0, 0)).id;
+      const partners = await transfers.partnersOf(wh);
+      expect(partners.find((p) => p.id === gj)?.document).toBe('invoice');
+      const { transfer } = await transfers.create(
+        wh,
+        {
+          fromBusinessId: wh,
+          toBusinessId: gj,
+          lines: [{ inventoryItemId: saree.wh, qty: 60 }],
+          idempotencyKey: `ghq-inv-${run}`,
+        },
+        manager(ownerId),
+      );
+      invTransferId = transfer.id;
+      expect(transfer.documentKind).toBe('invoice');
+      // The stock item has no HSN of its own: the dispatch line carries it.
+      await expect(
+        transfers.dispatch(
+          wh,
+          invTransferId,
+          { idempotencyKey: `ghq-inv-d0-${run}` },
+          manager(ownerId),
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'TRANSFER_INVOICE_LINE_INCOMPLETE' },
+      });
+      expect((await item(saree.wh)).stockBase.toFixed(3)).toBe('80.000');
+      const dto = {
+        idempotencyKey: `ghq-inv-d-${run}`,
+        lines: [{ lineId: transfer.lines[0].id, qty: 60, hsnCode: '62114200' }],
+      };
+      const { transfer: sent } = await transfers.dispatch(
+        wh,
+        invTransferId,
+        dto,
+        manager(ownerId),
+      );
+      const fy = fyOf();
+      expect(sent).toMatchObject({
+        status: 'in_transit',
+        documentKind: 'invoice',
+        challanNumber: null,
+        valueSent: '60000.00',
+      });
+      expect(sent.invoice).toMatchObject({
+        number: `${pfx}${fy}/B000001`,
+        supplyType: 'inter',
+        placeOfSupply: '24',
+        valuation: 'wac',
+        sellerGstin: GSTIN,
+        buyerGstin: GSTIN_GJ,
+        taxableValue: '60000.00',
+        cgst: '0.00',
+        sgst: '0.00',
+        // Apparel ≤ ₹2,500 a piece: 5 %.
+        igst: '3000.00',
+        total: '63000.00',
+      });
+      expect(sent.lines[0]).toMatchObject({
+        hsnCode: '62114200',
+        gstRate: '5.00',
+      });
+      expect((await item(saree.wh)).stockBase.toFixed(3)).toBe('20.000');
+      const outbox = await prisma.accountingOutbox.findMany({
+        where: { businessId: wh, docId: invTransferId },
+      });
+      expect(outbox.map((o) => [o.docType, o.version])).toEqual([
+        ['transfer_invoice', 1],
+      ]);
+      // Its own series per GSTIN prefix, beside the challans.
+      const counters = await prisma.gstNoteCounter.findMany({
+        where: { businessId: wh, kind: 'transfer_invoice' },
+      });
+      expect(counters.map((c) => c.lastNumber)).toEqual([1]);
+      const again = await transfers.dispatch(
+        wh,
+        invTransferId,
+        dto,
+        manager(ownerId),
+      );
+      expect(again.idempotentReplay).toBe(true);
+      await expect(
+        transfers.challanPdf(wh, invTransferId),
+      ).rejects.toMatchObject({ response: { code: 'TRANSFER_WRONG_STATUS' } });
+      const pdf = await transfers.taxDocPdf(gj, invTransferId, 'invoice');
+      expect(pdf.buffer.subarray(0, 4).toString()).toBe('%PDF');
+    });
+
+    it('7b. RX-11 the Gujarat store receives 58 of 60: stock at the dispatched cost, ITC net of the short credit', async () => {
+      const lines = (await transfers.get(gj, invTransferId, 'restaurant_owner'))
+        .lines;
+      const { transfer } = await transfers.receive(
+        gj,
+        invTransferId,
+        {
+          idempotencyKey: `ghq-inv-r-${run}`,
+          lines: [{ lineId: lines[0].id, qtyReceived: 58 }],
+          close: true,
+        },
+        manager(ownerId),
+      );
+      expect(transfer.status).toBe('received');
+      expect(transfer.invoice?.itc).toMatchObject({
+        igst: '2900.00',
+        cgst: '0.00',
+        sgst: '0.00',
+        total: '2900.00',
+      });
+      expect(transfer.invoice?.itc?.bookedAt).toBeTruthy();
+      expect(transfer.invoice?.creditNote).toMatchObject({
+        due: true,
+        number: null,
+        taxableValue: '2000.00',
+        igst: '100.00',
+        total: '2100.00',
+      });
+      const g = await item(saree.gj);
+      expect(g.stockBase.toFixed(3)).toBe('58.000');
+      expect(g.avgCostBase.toFixed(6)).toBe('1000.000000');
+      const outbox = await prisma.accountingOutbox.findMany({
+        where: { businessId: gj, docId: invTransferId },
+      });
+      expect(outbox.map((o) => [o.docType, o.version])).toEqual([
+        ['transfer_invoice', 1],
+      ]);
+      const rows = await transfers.inwardRegister(gj, {
+        from: today(),
+        to: today(),
+      });
+      expect(rows).toEqual([
+        expect.objectContaining({
+          invoiceNumber: `${pfx}${fyOf()}/B000001`,
+          supplierGstin: GSTIN,
+          igst: '3000.00',
+          itcIgst: '2900.00',
+        }),
+      ]);
+    });
+
+    it('7c. RX-11 the warehouse issues the credit note from its own credit-note series (once)', async () => {
+      const { transfer } = await transfers.issueCreditNote(
+        wh,
+        invTransferId,
+        { idempotencyKey: `ghq-cn-${run}` },
+        manager(ownerId),
+      );
+      expect(transfer.invoice?.creditNote).toMatchObject({
+        number: `${pfx}${fyOf()}/C000001`,
+        total: '2100.00',
+      });
+      const again = await transfers.issueCreditNote(
+        wh,
+        invTransferId,
+        { idempotencyKey: `ghq-cn-${run}` },
+        manager(ownerId),
+      );
+      expect(again.idempotentReplay).toBe(true);
+      const outbox = await prisma.accountingOutbox.findMany({
+        where: { businessId: wh, docId: invTransferId },
+        orderBy: { version: 'asc' },
+      });
+      expect(outbox.map((o) => [o.docType, o.version])).toEqual([
+        ['transfer_invoice', 1],
+        ['transfer_invoice', 2],
+      ]);
+      const pdf = await transfers.taxDocPdf(wh, invTransferId, 'credit_note');
+      expect(pdf.filename).toContain('C000001');
+    });
+
+    it('7d. RX-11 GSTR-1 for the Maharashtra GSTIN: the invoice in B2B (ctin GJ, POS 24), the note in CDNR, Table 13 rows', async () => {
+      const month = today().slice(0, 7);
+      const gstr1 = new Gstr1Service(prisma, new TaxService(prisma));
+      const out = await gstr1.file(wh, ownerId, month);
+      const fy = fyOf();
+      expect(out.file.b2b).toEqual([
+        {
+          ctin: GSTIN_GJ,
+          inv: [
+            expect.objectContaining({
+              inum: `${pfx}${fy}/B000001`,
+              val: 63000,
+              pos: '24',
+              inv_typ: 'R',
+              itms: [
+                {
+                  num: 1,
+                  itm_det: { rt: 5, txval: 60000, iamt: 3000, csamt: 0 },
+                },
+              ],
+            }),
+          ],
+        },
+      ]);
+      expect(out.file.cdnr).toEqual([
+        {
+          ctin: GSTIN_GJ,
+          nt: [
+            expect.objectContaining({
+              nt_num: `${pfx}${fy}/C000001`,
+              ntty: 'C',
+              val: 2100,
+            }),
+          ],
+        },
+      ]);
+      expect(out.file.hsn?.hsn_b2b).toEqual([
+        expect.objectContaining({
+          hsn_sc: '62114200',
+          qty: 58,
+          txval: 58000,
+          iamt: 2900,
+        }),
+      ]);
+      const docs = out.file.doc_issue?.doc_det ?? [];
+      expect(docs.map((d) => d.doc_num)).toEqual(
+        expect.arrayContaining([1, 5, 12]),
+      );
+      expect(docs.find((d) => d.doc_num === 1)?.docs).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            from: `${pfx}${fy}/B000001`,
+            net_issue: 1,
+          }),
+        ]),
+      );
+      expect(docs.find((d) => d.doc_num === 5)?.docs).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            from: `${pfx}${fy}/C000001`,
+            net_issue: 1,
+          }),
+        ]),
+      );
+      expect(out.summary.reconciliation.matches).toBe(true);
+      // The store's till sales of earlier steps raise their own problems;
+      // none names a transfer document.
+      expect(
+        out.summary.problems.flatMap((p) => p.examples).join(' '),
+      ).not.toMatch(/\/[BC]0/);
+      expect(
+        out.summary.sections.find((x) => x.section === 'b2b'),
+      ).toMatchObject({
+        count: 1,
+        taxableValue: 60000,
+        igst: 3000,
+      });
+      expect(
+        out.summary.sections.find((x) => x.section === 'cdnr'),
+      ).toMatchObject({
+        count: 1,
+        taxableValue: 2000,
+        igst: 100,
+      });
+    });
+
+    it('7e. RX-11 e-invoice: the transfer invoice and credit note are in the warehouse GSTIN’s bulk file (B2B to the GJ GSTIN, with the e-way bill), and the import records IRN and e-way bill', async () => {
+      const w = await prisma.business.findUniqueOrThrow({
+        where: { id: wh },
+        select: { settings: true },
+      });
+      const s = w.settings as { tax: Record<string, unknown> };
+      await prisma.business.update({
+        where: { id: wh },
+        data: {
+          settings: {
+            ...s,
+            tax: { ...s.tax, gstConfig: { eInvoiceEnabled: true } },
+          },
+        },
+      });
+      const tax = new TaxService(prisma);
+      const einv = new EinvoiceDocumentsService(prisma, tax);
+      const ewb = new EwayBillService(prisma, tax);
+      const range = { from: today(), to: today() };
+      // On e-invoicing the transfer invoice's e-way bill goes with its IRN.
+      const ewbList = await ewb.documents(wh, ownerId, range);
+      const ewbInv = ewbList.documents.find(
+        (x) => x.sourceId === invTransferId,
+      );
+      expect(ewbInv).toMatchObject({
+        sourceKind: 'transfer',
+        docType: 'INV',
+        channel: 'irp',
+        required: true,
+        interState: true,
+        threshold: 50000,
+      });
+      await ewb.saveTransport(wh, ownerId, 'transfer', invTransferId, {
+        distanceKm: 280,
+        mode: '1',
+        vehicleNo: 'MH04AB1234',
+      });
+
+      const list = await einv.documents(wh, ownerId, range);
+      const mine = list.documents.filter((x) => x.sourceId === invTransferId);
+      expect(
+        mine.map((x) => [x.sourceKind, x.docType, x.value]).sort(),
+      ).toEqual(
+        [
+          ['transfer', 'INV', 63000],
+          ['transfer_credit_note', 'CRN', 2100],
+        ].sort(),
+      );
+      expect(mine.every((x) => x.problems.length === 0)).toBe(true);
+      const out = await einv.exportBulk(wh, ownerId, range);
+      const validate = new Ajv({
+        strict: false,
+        allErrors: true,
+        unicodeRegExp: false,
+      }).compile(nicEinvoiceSchema());
+      const inv = out.file.find(
+        (x) => x.DocDtls.No === `${pfx}${fyOf()}/B000001`,
+      )!;
+      const crn = out.file.find((x) => x.DocDtls.Typ === 'CRN')!;
+      for (const doc of [inv, crn]) {
+        if (!validate(doc)) throw new Error(JSON.stringify(validate.errors));
+      }
+      expect(inv.SellerDtls.Gstin).toBe(GSTIN);
+      expect(inv.BuyerDtls).toMatchObject({ Gstin: GSTIN_GJ, Pos: '24' });
+      expect(inv.ValDtls).toMatchObject({
+        AssVal: 60000,
+        IgstVal: 3000,
+        TotInvVal: 63000,
+      });
+      expect(inv.ItemList[0]).toMatchObject({ HsnCd: '62114200', GstRt: 5 });
+      expect(inv.EwbDtls).toMatchObject({ Distance: 280, VehNo: 'MH04AB1234' });
+      expect(crn.RefDtls?.PrecDocDtls[0].InvNo).toBe(`${pfx}${fyOf()}/B000001`);
+
+      const irn = 'b'.repeat(63) + '1';
+      const ack = new Date(Date.now() + 330 * 60_000)
+        .toISOString()
+        .replace('T', ' ')
+        .slice(0, 19);
+      const res = await einv.importResponse(wh, ownerId, {
+        buffer: Buffer.from(
+          JSON.stringify([
+            {
+              AckNo: 112610000099001,
+              AckDt: ack,
+              Irn: irn,
+              DocNo: inv.DocDtls.No,
+              DocTyp: 'INV',
+              TotInvVal: 63000,
+              EwbNo: 241008680001,
+              EwbDt: ack,
+              EwbValidTill: ack,
+              Status: 'ACT',
+            },
+          ]),
+        ),
+        originalname: 'irp-response.json',
+      });
+      expect(res.counts).toMatchObject({ generated: 1, error: 0 });
+      const doc = await prisma.einvoiceDocument.findFirstOrThrow({
+        where: {
+          businessId: wh,
+          sourceKind: 'transfer',
+          sourceId: invTransferId,
+        },
+      });
+      expect(doc).toMatchObject({ status: 'generated', irn, orderId: null });
+      const ewbDoc = await prisma.ewayBillDocument.findFirstOrThrow({
+        where: {
+          businessId: wh,
+          sourceKind: 'transfer',
+          sourceId: invTransferId,
+        },
+      });
+      expect(ewbDoc).toMatchObject({
+        status: 'generated',
+        ewbNo: '241008680001',
+        channel: 'irp',
+        orderId: null,
+      });
+      // GSTR-1 B2B now carries the IRN.
+      const gstr1 = new Gstr1Service(prisma, tax);
+      const file = await gstr1.file(wh, ownerId, today().slice(0, 7));
+      expect(file.file.b2b?.[0].inv[0]).toMatchObject({
+        irn,
+        srctyp: 'e-Invoice',
+      });
+    });
+
+    it('7f. RX-25 transfer source: the same-GSTIN challan goes to the e-way bill portal file as CHL / own use', async () => {
+      const tax = new TaxService(prisma);
+      const ewb = new EwayBillService(prisma, tax);
+      const range = { from: today(), to: today(), all: true };
+      const list = await ewb.documents(wh, ownerId, range);
+      const chl = list.documents.find((x) => x.sourceId === transferId);
+      expect(chl).toMatchObject({
+        sourceKind: 'transfer',
+        docType: 'CHL',
+        channel: 'ewb_portal',
+        docNumber: `WH${fyOf()}/T000001`,
+        value: 3450,
+      });
+      await ewb.saveTransport(wh, ownerId, 'transfer', transferId, {
+        distanceKm: 12,
+        mode: '1',
+        vehicleNo: 'MH02CD5678',
+      });
+      const out = await ewb.exportBulk(wh, ownerId, {
+        from: today(),
+        to: today(),
+      });
+      const bill = out.file.billLists.find(
+        (b) => b.docNo === `WH${fyOf()}/T000001`,
+      )!;
+      expect(bill).toMatchObject({
+        docType: 'CHL',
+        subSupplyType: 5,
+        fromGstin: GSTIN,
+        toGstin: GSTIN,
+        totInvValue: 3450,
+        igstValue: 0,
+        cgstValue: 0,
+      });
+      const res = await ewb.importResponse(wh, ownerId, {
+        buffer: Buffer.from(
+          JSON.stringify([
+            {
+              docNo: bill.docNo,
+              docDate: bill.docDate,
+              ewayBillNo: 271008680777,
+              ewayBillDate: (() => {
+                const ist = new Date(Date.now() + 330 * 60_000).toISOString();
+                return `${ist.slice(8, 10)}/${ist.slice(5, 7)}/${ist.slice(0, 4)} ${ist.slice(11, 19)}`;
+              })(),
+              totInvValue: bill.totInvValue,
+            },
+          ]),
+        ),
+        originalname: 'ewb-result.json',
+      });
+      expect(res.counts).toMatchObject({ generated: 1, error: 0 });
+      const doc = await prisma.ewayBillDocument.findFirstOrThrow({
+        where: { businessId: wh, sourceKind: 'transfer', sourceId: transferId },
+      });
+      expect(doc).toMatchObject({ status: 'generated', ewbNo: '271008680777' });
+    });
+
     it.each([
-      ['a company outlet on another GSTIN', () => gj, 'TRANSFER_NEEDS_INVOICE'],
+      ['an outlet with no GSTIN', () => nr, 'TRANSFER_NEEDS_GSTIN'],
       ['a franchisee', () => fz, 'TRANSFER_NEEDS_SALE'],
       ['another brand', () => xx, 'TRANSFER_PARTNER_NOT_FOUND'],
     ])('6. refuses %s', async (_n, to, code) => {

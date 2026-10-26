@@ -36,6 +36,11 @@ import {
   summariseCreditNotes,
 } from '../utils/credit-notes';
 import { buildGstReturn } from '../utils/gst-return';
+import {
+  loadTransferTaxDocs,
+  transferTaxNet,
+  type TransferTaxDoc,
+} from '../utils/transfer-tax-docs';
 import { dec, orderTaxableValue } from '../utils/tax-value';
 import type { ReturnedLine } from '../einvoice/irp/irp-payload';
 import {
@@ -343,10 +348,15 @@ export class Gstr1Service {
         outlets: loaded.map((l) => ({
           id: l.outlet.outletId,
           name: l.name,
-          invoiceCount: l.outlet.invoices.filter(
-            (i) => i.taxRegime !== 'ecom_9_5',
-          ).length,
-          creditNoteCount: l.outlet.creditNotes.length,
+          invoiceCount:
+            l.outlet.invoices.filter((i) => i.taxRegime !== 'ecom_9_5').length +
+            (l.outlet.transferDocs ?? []).filter((t) => t.kind === 'invoice')
+              .length,
+          creditNoteCount:
+            l.outlet.creditNotes.length +
+            (l.outlet.transferDocs ?? []).filter(
+              (t) => t.kind === 'credit_note',
+            ).length,
         })),
         outletsNotIncluded: Math.max(0, scope.notIncluded),
         hsnMinDigits: result.hsnMinDigits,
@@ -497,6 +507,39 @@ export class Gstr1Service {
     const documents = await this.issuedDocuments(businessId, range);
     const defaultHsn = defaultHsnFor(o.type);
 
+    // RX-11: transfer invoices / credit notes to the entity's other GSTINs.
+    // The GST summary has no transfers, so the reconciliation adds them to
+    // its side from the same rows.
+    const transfers = await loadTransferTaxDocs(this.prisma, businessId, {
+      from: range.from,
+      to: range.to,
+    });
+    const transferIrns = transfers.length
+      ? await this.prisma.einvoiceDocument.findMany({
+          where: {
+            businessId,
+            status: 'generated',
+            irn: { not: null },
+            ackDate: { not: null },
+            sourceKind: { in: ['transfer', 'transfer_credit_note'] },
+            sourceId: { in: transfers.map((t) => t.transferId) },
+          },
+          select: {
+            sourceKind: true,
+            sourceId: true,
+            irn: true,
+            ackDate: true,
+          },
+        })
+      : [];
+    const transferIrnOf = (t: TransferTaxDoc) => {
+      const d = transferIrns.find(
+        (x) => x.sourceKind === t.sourceKind && x.sourceId === t.transferId,
+      );
+      return d?.irn && d.ackDate ? { irn: d.irn, ackDate: d.ackDate } : null;
+    };
+    const tNet = transferTaxNet(transfers);
+
     // The GST summary's own fold of the same rows, for the reconciliation.
     const summary = buildGstReturn({
       invoices,
@@ -510,12 +553,18 @@ export class Gstr1Service {
     return {
       name: o.name,
       summaryNet: {
-        taxableValue: summary.net.taxableValue,
-        igst: summary.net.igst,
-        cgst: summary.net.cgst,
-        sgst: summary.net.sgst,
+        taxableValue: dec(summary.net.taxableValue)
+          .plus(tNet.taxable)
+          .toNumber(),
+        igst: dec(summary.net.igst).plus(tNet.igst).toNumber(),
+        cgst: dec(summary.net.cgst).plus(tNet.cgst).toNumber(),
+        sgst: dec(summary.net.sgst).plus(tNet.sgst).toNumber(),
         cess: summary.net.otherTax,
-        totalTax: summary.net.totalTax,
+        totalTax: dec(summary.net.totalTax)
+          .plus(tNet.cgst)
+          .plus(tNet.sgst)
+          .plus(tNet.igst)
+          .toNumber(),
       },
       outlet: {
         outletId: businessId,
@@ -531,6 +580,16 @@ export class Gstr1Service {
         operatorGstins,
         ecoSupplies,
         documents,
+        transferDocs: transfers.map((t) => ({
+          kind: t.kind,
+          number: t.number,
+          date: t.date,
+          ctin: t.buyerGstin,
+          inter: t.inter,
+          value: t.value,
+          lines: t.lines,
+          einvoice: transferIrnOf(t),
+        })),
       },
     };
   }
@@ -562,7 +621,14 @@ export class Gstr1Service {
       gte: new Date(`${range.from}T00:00:00Z`),
       lte: new Date(`${range.to}T00:00:00Z`),
     };
-    const [orders, refunds, challans, debitNotes] = await Promise.all([
+    const [
+      orders,
+      refunds,
+      challans,
+      debitNotes,
+      transferInvoices,
+      transferNotes,
+    ] = await Promise.all([
       this.prisma.order.findMany({
         where: { businessId, invoiceNumber: { not: null }, invoicedAt: window },
         select: {
@@ -588,6 +654,20 @@ export class Gstr1Service {
         where: { businessId, debitNoteDate: days },
         select: { debitNoteNumber: true },
       }),
+      // RX-11: a transfer invoice can't be cancelled after dispatch (the
+      // goods moved), so each one stands; short pieces get a credit note.
+      this.prisma.stockTransfer.findMany({
+        where: { businessId, invoiceNumber: { not: null }, invoiceDate: days },
+        select: { invoiceNumber: true },
+      }),
+      this.prisma.stockTransfer.findMany({
+        where: {
+          businessId,
+          creditNoteNumber: { not: null },
+          creditNoteDate: days,
+        },
+        select: { creditNoteNumber: true },
+      }),
     ]);
     return [
       ...orders.map((o) => ({
@@ -611,6 +691,16 @@ export class Gstr1Service {
       ...debitNotes.map((n) => ({
         series: 'debit_note' as const,
         number: n.debitNoteNumber,
+        cancelled: false,
+      })),
+      ...transferInvoices.map((t) => ({
+        series: 'transfer_invoice' as const,
+        number: t.invoiceNumber ?? '',
+        cancelled: false,
+      })),
+      ...transferNotes.map((t) => ({
+        series: 'credit_note' as const,
+        number: t.creditNoteNumber ?? '',
         cancelled: false,
       })),
     ];

@@ -47,6 +47,10 @@ import { invoiceWindowWhere } from '../utils/return-data';
 import { creditNoteFor } from '../utils/credit-notes';
 import { dec, type Dec } from '../utils/tax-value';
 import {
+  loadTransferTaxDocs,
+  transferBuyers,
+} from '../utils/transfer-tax-docs';
+import {
   buildIrpDocument,
   creditNoteLines,
   invoiceLines,
@@ -145,7 +149,8 @@ export interface EinvoiceCandidate {
   outletName: string;
   sourceKind: EinvoiceSourceKind;
   sourceId: string;
-  orderId: string;
+  /** The order of an invoice / credit note; null for a transfer (RX-11). */
+  orderId: string | null;
   docType: EinvoiceDocType;
   docNumber: string;
   docDate: string;
@@ -440,7 +445,8 @@ export class EinvoiceDocumentsService {
     ctx: Ctx,
     outlet: Outlet,
     scope:
-      { range: EinvoiceRange } | { orderIds?: string[]; refundIds?: string[] },
+      | { range: EinvoiceRange }
+      | { orderIds?: string[]; refundIds?: string[]; transferIds?: string[] },
   ): Promise<EinvoiceCandidate[]> {
     const tz = outlet.timezone;
     const window =
@@ -542,12 +548,30 @@ export class EinvoiceDocumentsService {
       ...orders.map((o) => o.customerId),
       ...refunds.map((r) => r.payment.order.customerId),
     ]);
+    // RX-11: transfer invoices (B2B to the entity's other GSTIN) and their
+    // credit notes, issued by this outlet.
+    const transfers =
+      'range' in scope
+        ? await loadTransferTaxDocs(this.prisma, outlet.id, scope.range)
+        : scope.transferIds?.length
+          ? await loadTransferTaxDocs(this.prisma, outlet.id, {
+              transferIds: scope.transferIds,
+            })
+          : [];
+    const transferBuyer = await transferBuyers(
+      this.prisma,
+      transfers.map((t) => t.buyerBusinessId),
+    );
     const existing = await this.prisma.einvoiceDocument.findMany({
       where: {
         businessId: outlet.id,
         OR: [
           { sourceKind: 'order', sourceId: { in: orders.map((o) => o.id) } },
           { sourceKind: 'refund', sourceId: { in: refunds.map((r) => r.id) } },
+          {
+            sourceKind: { in: ['transfer', 'transfer_credit_note'] },
+            sourceId: { in: transfers.map((t) => t.transferId) },
+          },
         ],
       },
       select: {
@@ -570,7 +594,7 @@ export class EinvoiceDocumentsService {
     const push = (
       kind: EinvoiceSourceKind,
       sourceId: string,
-      order: (typeof orders)[number],
+      order: { id: string; irn: string | null } | null,
       docNumber: string,
       docDate: string,
       value: Dec,
@@ -578,13 +602,13 @@ export class EinvoiceDocumentsService {
     ) => {
       const doc = docOf(kind, sourceId);
       // An order whose IRN TAX-3 recorded before RX-24 has no row: it is done.
-      const legacy = kind === 'order' && !doc && !!order.irn;
+      const legacy = kind === 'order' && !doc && !!order?.irn;
       out.push({
         outletId: outlet.id,
         outletName: outlet.name,
         sourceKind: kind,
         sourceId,
-        orderId: order.id,
+        orderId: order?.id ?? null,
         docType: EINVOICE_DOC_TYPE_OF[kind],
         docNumber,
         docDate,
@@ -593,7 +617,7 @@ export class EinvoiceDocumentsService {
           (doc?.status as EinvoiceDocumentStatus | undefined) ??
           (legacy ? 'generated' : 'pending'),
         documentId: doc?.id ?? null,
-        irn: doc?.irn ?? (legacy ? order.irn : null),
+        irn: doc?.irn ?? (legacy ? (order?.irn ?? null) : null),
         ackNo: doc?.ackNo ?? null,
         ackDate: doc?.ackDate ?? null,
         lastError: doc?.lastError ?? null,
@@ -690,6 +714,29 @@ export class EinvoiceDocumentsService {
         value,
         build,
       );
+    }
+    for (const t of transfers) {
+      const b = transferBuyer.get(t.buyerBusinessId);
+      const a = addressOf(b?.address);
+      const build = buildIrpDocument({
+        docType: t.kind === 'invoice' ? 'INV' : 'CRN',
+        docNumber: t.number,
+        docDate: t.date,
+        seller,
+        buyer: {
+          gstin: t.buyerGstin,
+          legalName: b?.name ?? '',
+          address1: a.street,
+          location: a.city,
+          pin: a.postalCode,
+          stateCode: t.buyerGstin.slice(0, 2),
+        },
+        lines: t.lines,
+        otherCharges: dec(0),
+        value: t.value,
+        precedingInvoice: t.against,
+      });
+      push(t.sourceKind, t.transferId, null, t.number, t.date, t.value, build);
     }
     return out;
   }
@@ -794,22 +841,31 @@ export class EinvoiceDocumentsService {
     const now = new Date();
     // RX-25: an invoice whose e-way bill transport details are saved carries
     // them (`EwbDtls`), so the IRP makes the e-way bill with the IRN.
+    // RX-11: a transfer invoice's too (keyed `transfer:<id>`).
     const ewbByOrder = new Map<string, Record<string, string | number>>();
+    const ewbKind = (c: EinvoiceCandidate) =>
+      c.sourceKind === 'order' || c.sourceKind === 'transfer'
+        ? c.sourceKind
+        : null;
     for (const outletId of new Set(batch.map((c) => c.outletId))) {
-      const ids = batch
-        .filter((c) => c.outletId === outletId && c.sourceKind === 'order')
-        .map((c) => c.sourceId);
-      for (const [id, ewb] of await irpEwbDetailsFor(
-        this.prisma,
-        outletId,
-        ids,
-      )) {
-        ewbByOrder.set(id, ewb);
+      for (const kind of ['order', 'transfer'] as const) {
+        const ids = batch
+          .filter((c) => c.outletId === outletId && ewbKind(c) === kind)
+          .map((c) => c.sourceId);
+        for (const [id, ewb] of await irpEwbDetailsFor(
+          this.prisma,
+          outletId,
+          ids,
+          kind,
+        )) {
+          ewbByOrder.set(kind === 'order' ? id : `transfer:${id}`, ewb);
+        }
       }
     }
+    const ewbKey = (c: EinvoiceCandidate) =>
+      c.sourceKind === 'order' ? c.sourceId : `transfer:${c.sourceId}`;
     const documentOf = (c: EinvoiceCandidate): IrpDocument => {
-      const ewb =
-        c.sourceKind === 'order' ? ewbByOrder.get(c.sourceId) : undefined;
+      const ewb = ewbKind(c) ? ewbByOrder.get(ewbKey(c)) : undefined;
       return ewb ? { ...c.build.document!, EwbDtls: ewb } : c.build.document!;
     };
     const written = await this.prisma.$transaction(async (tx) => {
@@ -859,19 +915,22 @@ export class EinvoiceDocumentsService {
       }
       // RX-25: those e-way bills went in the file with their invoices.
       for (const outletId of new Set(out.map((w) => w.c.outletId))) {
-        await markIrpEwbExported(
-          tx,
-          outletId,
-          out
-            .filter(
-              (w) =>
-                w.c.outletId === outletId &&
-                w.c.sourceKind === 'order' &&
-                ewbByOrder.has(w.c.sourceId),
-            )
-            .map((w) => w.c.sourceId),
-          now,
-        );
+        for (const kind of ['order', 'transfer'] as const) {
+          await markIrpEwbExported(
+            tx,
+            outletId,
+            out
+              .filter(
+                (w) =>
+                  w.c.outletId === outletId &&
+                  ewbKind(w.c) === kind &&
+                  ewbByOrder.has(ewbKey(w.c)),
+              )
+              .map((w) => w.c.sourceId),
+            now,
+            kind,
+          );
+        }
       }
       // One audit row per outlet whose documents went in the file.
       const byOutlet = new Map<string, number>();
@@ -1054,12 +1113,19 @@ export class EinvoiceDocumentsService {
         select: { id: true, businessId: true },
         take: 2,
       });
-      if (orders.length !== 1) return null;
-      const outlet = ctx.outlets.find((o) => o.id === orders[0].businessId);
-      if (!outlet) return null;
-      found = (
-        await this.outletCandidates(ctx, outlet, { orderIds: [orders[0].id] })
-      )[0];
+      if (orders.length > 1) return null;
+      if (orders.length === 1) {
+        const outlet = ctx.outlets.find((o) => o.id === orders[0].businessId);
+        if (!outlet) return null;
+        found = (
+          await this.outletCandidates(ctx, outlet, {
+            orderIds: [orders[0].id],
+          })
+        )[0];
+      } else {
+        // RX-11: else a transfer invoice of one of these outlets.
+        found = await this.adoptTransfer(ctx, row, 'invoice');
+      }
     } else if (type === 'CRN') {
       const refunds = await this.prisma.refund.findMany({
         where: {
@@ -1069,14 +1135,18 @@ export class EinvoiceDocumentsService {
         select: { id: true, businessId: true },
         take: 2,
       });
-      if (refunds.length !== 1) return null;
-      const outlet = ctx.outlets.find((o) => o.id === refunds[0].businessId);
-      if (!outlet) return null;
-      found = (
-        await this.outletCandidates(ctx, outlet, {
-          refundIds: [refunds[0].id],
-        })
-      )[0];
+      if (refunds.length > 1) return null;
+      if (refunds.length === 1) {
+        const outlet = ctx.outlets.find((o) => o.id === refunds[0].businessId);
+        if (!outlet) return null;
+        found = (
+          await this.outletCandidates(ctx, outlet, {
+            refundIds: [refunds[0].id],
+          })
+        )[0];
+      } else {
+        found = await this.adoptTransfer(ctx, row, 'credit_note');
+      }
     }
     if (!found) return null;
     if (row.docDate && row.docDate !== found.docDate) return null;
@@ -1104,6 +1174,33 @@ export class EinvoiceDocumentsService {
       select: { id: true, businessId: true },
     });
     return doc;
+  }
+
+  /** RX-11: a transfer invoice / credit note keyed on the portal by hand. */
+  private async adoptTransfer(
+    ctx: Ctx,
+    row: IrpResponseRow,
+    kind: 'invoice' | 'credit_note',
+  ): Promise<EinvoiceCandidate | undefined> {
+    const outletIds = ctx.outlets.map((o) => o.id);
+    const rows = await this.prisma.stockTransfer.findMany({
+      where: {
+        businessId: { in: outletIds },
+        documentKind: 'invoice',
+        ...(kind === 'invoice'
+          ? { invoiceNumber: row.docNumber }
+          : { creditNoteNumber: row.docNumber }),
+      },
+      select: { id: true, businessId: true },
+      take: 2,
+    });
+    if (rows.length !== 1) return undefined;
+    const outlet = ctx.outlets.find((o) => o.id === rows[0].businessId);
+    if (!outlet) return undefined;
+    const want = kind === 'invoice' ? 'transfer' : 'transfer_credit_note';
+    return (
+      await this.outletCandidates(ctx, outlet, { transferIds: [rows[0].id] })
+    ).find((c) => c.sourceKind === want);
   }
 
   private async importRow(
@@ -1330,7 +1427,11 @@ export class EinvoiceDocumentsService {
     row: IrpResponseRow,
     userId: string,
   ): Promise<void> {
-    if (!row.ewbNo || doc.sourceKind !== 'order' || doc.docType !== 'INV') {
+    if (
+      !row.ewbNo ||
+      (doc.sourceKind !== 'order' && doc.sourceKind !== 'transfer') ||
+      doc.docType !== 'INV'
+    ) {
       return;
     }
     const ewbNo = row.ewbNo;
@@ -1348,6 +1449,7 @@ export class EinvoiceDocumentsService {
           validUntil: row.ewbValidUntil,
           userId,
           gstinOutletIds: ctx.outlets.map((o) => o.id),
+          sourceKind: doc.sourceKind === 'transfer' ? 'transfer' : 'order',
         }),
       )
       .catch((e) => {

@@ -64,7 +64,12 @@ describe('RX-01 enum snapshot', () => {
   });
 
   it('note series kinds, each with its own mark', () => {
-    expect(GST_NOTE_SERIES_KINDS).toEqual(['credit_note', 'debit_note', 'delivery_challan']);
+    expect(GST_NOTE_SERIES_KINDS).toEqual([
+      'credit_note',
+      'debit_note',
+      'delivery_challan',
+      'transfer_invoice',
+    ]);
     const marks = Object.values(GST_SERIES_MARK);
     expect(new Set(marks).size).toBe(marks.length);
     expect(
@@ -226,10 +231,11 @@ describe('RX-01 error-code lane blocks', () => {
         "S:STOCK_AUDIT_NOT_ON_COUNT",
         "S:STOCK_AUDIT_NOT_PIECES",
         "S:STOCK_AUDIT_NO_STOCK_LINK",
+        "S:TRANSFER_INVOICE_LINE_INCOMPLETE",
         "S:TRANSFER_ITEM_NOT_TRACKED",
         "S:TRANSFER_LINE_INVALID",
         "S:TRANSFER_LINE_NO_STOCK_LINK",
-        "S:TRANSFER_NEEDS_INVOICE",
+        "S:TRANSFER_NEEDS_GSTIN",
         "S:TRANSFER_NEEDS_SALE",
         "S:TRANSFER_NOT_FOUND",
         "S:TRANSFER_PARTNER_INACTIVE",

@@ -69,9 +69,15 @@ export const COMPACT_INVOICE_FORMAT_FROM: InvoiceFormatCutover | null = null;
  * The note series a business numbers per FY in `gst_note_counters.kind`
  * (every series but the invoice's own counter). `debit_note` is lane A's
  * (RX-06, purchase returns); `delivery_challan` is lane S's (RX-09, Rule 55
- * challans for same-GSTIN transfers), reserved by RX-01.
+ * challans for same-GSTIN transfers), reserved by RX-01; `transfer_invoice`
+ * is RX-11's (tax invoices of inter-GSTIN transfers).
  */
-export const GST_NOTE_SERIES_KINDS = ['credit_note', 'debit_note', 'delivery_challan'] as const;
+export const GST_NOTE_SERIES_KINDS = [
+  'credit_note',
+  'debit_note',
+  'delivery_challan',
+  'transfer_invoice',
+] as const;
 export type GstNoteSeriesKind = (typeof GST_NOTE_SERIES_KINDS)[number];
 export type GstDocumentSeries = 'invoice' | GstNoteSeriesKind;
 export type InvoiceNumberFormat = 'legacy' | 'compact';
@@ -87,6 +93,9 @@ export const GST_SERIES_MARK: Readonly<Record<GstDocumentSeries, string>> = {
   // A challan is not a tax invoice, but Rule 55(1)(b) still wants a
   // consecutive serial unique per FY: `INV2627/T000004`.
   delivery_challan: 'T',
+  // RX-11: tax invoices of inter-GSTIN branch transfers, their own series
+  // (Rule 46(b) allows several): `INV2627/B000004`.
+  transfer_invoice: 'B',
 };
 
 /** Whether `prefix` may be saved as a new invoice prefix. */

@@ -5037,6 +5037,38 @@ Table stock_transfers {
   cancelledBy String
   cancelReason String
   updatedAt DateTime [not null]
+  documentKind String [not null, default: 'challan', note: 'RX-11: `challan` (one GSTIN) | `invoice` (two GSTINs of one entity: a
+tax invoice, Schedule I para 2). Decided at dispatch.']
+  toGstin String [note: 'RX-11: the destination\'s GSTIN at dispatch (the invoice\'s buyer).']
+  invoiceNumber String [note: 'RX-11: the source\'s `transfer_invoice` series (`INV2627/B000004`).']
+  invoiceFinancialYear String
+  invoiceDate DateTime [note: 'Business calendar date of the invoice (source time zone).']
+  valuation String [note: '`wac` | `cost_plus_10` (Settings › Inventory, snapshot at dispatch).']
+  supplyType String [note: '`intra` (CGST + SGST) | `inter` (IGST).']
+  placeOfSupply String [note: 'GST state code where the movement ends (the destination\'s).']
+  taxableValue Decimal [not null, default: 0]
+  cgstAmount Decimal [not null, default: 0]
+  sgstAmount Decimal [not null, default: 0]
+  igstAmount Decimal [not null, default: 0]
+  invoiceTotal Decimal [not null, default: 0, note: 'taxable + heads (SQL CHECK).']
+  itcCgst Decimal [not null, default: 0, note: 'The destination\'s input tax credit on it, by head, set on close: the
+invoice\'s tax less the tax on what never arrived (the credit note).']
+  itcSgst Decimal [not null, default: 0]
+  itcIgst Decimal [not null, default: 0]
+  itcBookedAt DateTime
+  creditNoteTaxable Decimal [not null, default: 0, note: 'The credit note for short pieces: valued by the destination\'s close,
+numbered by the source (its `credit_note` series) when it issues it.']
+  creditNoteCgst Decimal [not null, default: 0]
+  creditNoteSgst Decimal [not null, default: 0]
+  creditNoteIgst Decimal [not null, default: 0]
+  creditNoteTotal Decimal [not null, default: 0]
+  creditNoteNumber String
+  creditNoteFinancialYear String
+  creditNoteDate DateTime
+  creditNoteKey String
+  creditNoteHash String
+  creditNoteIssuedBy String
+  creditNoteIssuedAt DateTime
   source businesses [not null]
   destination businesses [not null]
   lines stock_transfer_lines [not null]
@@ -5045,6 +5077,8 @@ Table stock_transfers {
   indexes {
     (createdInBusinessId, createKey) [unique]
     (businessId, challanNumber) [unique]
+    (businessId, invoiceNumber) [unique]
+    (businessId, creditNoteNumber) [unique]
   }
 
   Note: 'RX-09 (retail-erp-plan §6 lane S, retail-plan §2.4): one movement of stock
@@ -5088,6 +5122,16 @@ Table stock_transfer_lines {
   valueExcess Decimal [not null, default: 0]
   valueDamaged Decimal [not null, default: 0]
   valueRounding Decimal [not null, default: 0, note: 'Signed paisa left from per-row rounding on close (`settleLine`).']
+  gstRate Decimal [not null, default: 0, note: 'RX-11 (an invoice transfer): the line\'s GST rate, taxable value at the
+valuation (cost or cost + 10 %) and its heads, per head half-up.']
+  taxableValue Decimal [not null, default: 0]
+  cgstAmount Decimal [not null, default: 0]
+  sgstAmount Decimal [not null, default: 0]
+  igstAmount Decimal [not null, default: 0]
+  cnTaxable Decimal [not null, default: 0, note: 'The short pieces\' share, credited on close (the credit note\'s line).']
+  cnCgst Decimal [not null, default: 0]
+  cnSgst Decimal [not null, default: 0]
+  cnIgst Decimal [not null, default: 0]
   transfer stock_transfers [not null]
 
   indexes {

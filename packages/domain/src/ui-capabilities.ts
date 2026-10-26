@@ -350,6 +350,9 @@ export const UI_CAPABILITIES = {
   'inventory.transfers.create': op('inventory/transfers', 'POST'),
   'inventory.transfers.receive': op('inventory/transfers/:id/receive', 'POST'),
   'inventory.transfers.challan': op('inventory/transfers/:id/challan.pdf'),
+  // RX-11: the tax invoice / credit note PDFs, and the source issuing the credit note.
+  'inventory.transfers.invoice': op('inventory/transfers/:id/invoice.pdf'),
+  'inventory.transfers.creditNote': op('inventory/transfers/:id/credit-note', 'POST'),
   'inventory.transfers.elsewhere': op('inventory/transfers/stock-elsewhere'),
   /**
    * RX-05: purchase bills (gated on `purchasing`): list/read (cost roles),

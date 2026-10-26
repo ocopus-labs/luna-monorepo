@@ -90,6 +90,9 @@
     queryFn: () => fetchTransferPartners(client, p!.businessId),
     enabled: !!p && !!access?.manageTransfers,
   }));
+  const partnerByInvoice = $derived(
+    (partners.data ?? []).some((o) => o.id === partnerId && o.document === 'invoice'),
+  );
   const partnerOptions = $derived(
     (partners.data ?? []).map((o) => ({
       value: o.id,
@@ -348,6 +351,11 @@
             options={partnerOptions}
             placeholder={m.inv_tr_pick_outlet()}
           />
+          {#if partnerByInvoice}
+            <!-- RX-11: another GSTIN of the entity: a tax invoice, not a challan. -->
+            <Field.Description>{m.inv_tr_new_invoice_note()}</Field.Description
+            >
+          {/if}
         {/if}
         <Field.Error message={touched && !partnerId ? m.inv_tr_err_partner() : undefined} />
       </Field.Root>

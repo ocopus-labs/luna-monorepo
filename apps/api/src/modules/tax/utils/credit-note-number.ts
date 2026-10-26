@@ -32,7 +32,7 @@ import { resolveTaxSettings, TAX_SETTINGS_ROW_SELECT } from './tax-settings';
 
 export type GstNoteKind = Extract<
   GstDocumentSeries,
-  'credit_note' | 'debit_note' | 'delivery_challan'
+  'credit_note' | 'debit_note' | 'delivery_challan' | 'transfer_invoice'
 >;
 
 export interface IssuedGstNote {
@@ -72,8 +72,8 @@ export async function assignCreditNoteNumberInTx(
 }
 
 /**
- * Issue the next number of one note series (`debit_note`, or RX-09's
- * `delivery_challan`) with `tx`, in the FY of `at` in the business time zone.
+ * Issue the next number of one note series (`debit_note`, RX-09's
+ * `delivery_challan`, RX-11's `transfer_invoice`) with `tx`, in the FY of `at` in the business time zone.
  * Same counter, lock and no-gap rule as credit notes. Null only when the
  * business is gone.
  */

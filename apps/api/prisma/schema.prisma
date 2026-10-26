@@ -6397,6 +6397,48 @@ model StockTransfer {
   cancelledBy          String?   @map("cancelled_by")
   cancelReason         String?   @map("cancel_reason")
   updatedAt            DateTime  @updatedAt @map("updated_at")
+  /// RX-11: `challan` (one GSTIN) | `invoice` (two GSTINs of one entity: a
+  /// tax invoice, Schedule I para 2). Decided at dispatch.
+  documentKind         String    @default("challan") @map("document_kind")
+  /// RX-11: the destination's GSTIN at dispatch (the invoice's buyer).
+  toGstin              String?   @map("to_gstin")
+  /// RX-11: the source's `transfer_invoice` series (`INV2627/B000004`).
+  invoiceNumber        String?   @map("invoice_number")
+  invoiceFinancialYear String?   @map("invoice_financial_year")
+  /// Business calendar date of the invoice (source time zone).
+  invoiceDate          DateTime? @map("invoice_date") @db.Date
+  /// `wac` | `cost_plus_10` (Settings › Inventory, snapshot at dispatch).
+  valuation            String?
+  /// `intra` (CGST + SGST) | `inter` (IGST).
+  supplyType           String?   @map("supply_type")
+  /// GST state code where the movement ends (the destination's).
+  placeOfSupply        String?   @map("place_of_supply")
+  taxableValue         Decimal   @default(0) @map("taxable_value") @db.Decimal(14, 2)
+  cgstAmount           Decimal   @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount           Decimal   @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount           Decimal   @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  /// taxable + heads (SQL CHECK).
+  invoiceTotal         Decimal   @default(0) @map("invoice_total") @db.Decimal(14, 2)
+  /// The destination's input tax credit on it, by head, set on close: the
+  /// invoice's tax less the tax on what never arrived (the credit note).
+  itcCgst              Decimal   @default(0) @map("itc_cgst") @db.Decimal(14, 2)
+  itcSgst              Decimal   @default(0) @map("itc_sgst") @db.Decimal(14, 2)
+  itcIgst              Decimal   @default(0) @map("itc_igst") @db.Decimal(14, 2)
+  itcBookedAt          DateTime? @map("itc_booked_at")
+  /// The credit note for short pieces: valued by the destination's close,
+  /// numbered by the source (its `credit_note` series) when it issues it.
+  creditNoteTaxable    Decimal   @default(0) @map("credit_note_taxable") @db.Decimal(14, 2)
+  creditNoteCgst       Decimal   @default(0) @map("credit_note_cgst") @db.Decimal(14, 2)
+  creditNoteSgst       Decimal   @default(0) @map("credit_note_sgst") @db.Decimal(14, 2)
+  creditNoteIgst       Decimal   @default(0) @map("credit_note_igst") @db.Decimal(14, 2)
+  creditNoteTotal      Decimal   @default(0) @map("credit_note_total") @db.Decimal(14, 2)
+  creditNoteNumber     String?   @map("credit_note_number")
+  creditNoteFinancialYear String? @map("credit_note_financial_year")
+  creditNoteDate       DateTime? @map("credit_note_date") @db.Date
+  creditNoteKey        String?   @map("credit_note_key")
+  creditNoteHash       String?   @map("credit_note_hash")
+  creditNoteIssuedBy   String?   @map("credit_note_issued_by")
+  creditNoteIssuedAt   DateTime? @map("credit_note_issued_at")
 
   source      Business               @relation("StockTransferSource", fields: [businessId], references: [id], onDelete: Restrict)
   destination Business               @relation("StockTransferDestination", fields: [toBusinessId], references: [id], onDelete: Restrict)
@@ -6405,6 +6447,8 @@ model StockTransfer {
 
   @@unique([createdInBusinessId, createKey])
   @@unique([businessId, challanNumber])
+  @@unique([businessId, invoiceNumber])
+  @@unique([businessId, creditNoteNumber])
   @@index([businessId, status, createdAt(sort: Desc)])
   @@index([toBusinessId, status, createdAt(sort: Desc)])
   @@map("stock_transfers")
@@ -6443,6 +6487,18 @@ model StockTransferLine {
   valueDamaged     Decimal  @default(0) @map("value_damaged") @db.Decimal(14, 2)
   /// Signed paisa left from per-row rounding on close (`settleLine`).
   valueRounding    Decimal  @default(0) @map("value_rounding") @db.Decimal(14, 2)
+  /// RX-11 (an invoice transfer): the line's GST rate, taxable value at the
+  /// valuation (cost or cost + 10 %) and its heads, per head half-up.
+  gstRate          Decimal  @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  taxableValue     Decimal  @default(0) @map("taxable_value") @db.Decimal(14, 2)
+  cgstAmount       Decimal  @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount       Decimal  @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount       Decimal  @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  /// The short pieces' share, credited on close (the credit note's line).
+  cnTaxable        Decimal  @default(0) @map("cn_taxable") @db.Decimal(14, 2)
+  cnCgst           Decimal  @default(0) @map("cn_cgst") @db.Decimal(14, 2)
+  cnSgst           Decimal  @default(0) @map("cn_sgst") @db.Decimal(14, 2)
+  cnIgst           Decimal  @default(0) @map("cn_igst") @db.Decimal(14, 2)
 
   transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
 

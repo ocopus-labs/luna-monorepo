@@ -148,9 +148,11 @@ export function transferTimeline(t: StockTransfer): TimelineStep[] {
     steps.push({
       id: 'dispatched',
       at: t.dispatchedAt,
-      text: t.challanNumber
-        ? m.inv_tr_tl_dispatched_challan({ challan: t.challanNumber })
-        : m.inv_tr_tl_dispatched(),
+      text: t.invoice
+        ? m.inv_tr_tl_dispatched_invoice({ invoice: t.invoice.number })
+        : t.challanNumber
+          ? m.inv_tr_tl_dispatched_challan({ challan: t.challanNumber })
+          : m.inv_tr_tl_dispatched(),
       emphasis: true,
     });
   }

@@ -312,14 +312,18 @@ export function transferChallanPdfDoc(input: TransferDocInput) {
   };
 }
 
-/** RX-25 seam: one challan as an e-way bill source document. */
+/**
+ * RX-25 seam: one transfer as an e-way bill source document: a challan
+ * (same GSTIN, `CHL`, sub-supply 5 own use, no tax) or, RX-11, a transfer
+ * invoice (two GSTINs, `INV`, sub-supply 1 supply, with its rates and heads).
+ */
 export interface TransferEwbSource {
   sourceKind: 'transfer';
   sourceId: string;
-  /** NIC `docType`: a delivery challan. */
-  docType: 'CHL';
-  /** NIC `subSupplyType` 5: for own use (a branch transfer). */
-  subSupplyType: 5;
+  /** NIC `docType`: a delivery challan, or a tax invoice (RX-11). */
+  docType: 'CHL' | 'INV';
+  /** NIC `subSupplyType`: 5 for own use (challan), 1 supply (invoice). */
+  subSupplyType: 5 | 1;
   docNumber: string;
   /** `YYYY-MM-DD`, the source's business calendar. */
   docDate: string;
@@ -334,6 +338,11 @@ export interface TransferEwbSource {
     unit: string;
     /** ₹, the line's value at cost (no tax on a challan). */
     taxableValue: string;
+    /** RX-11 invoice: rate and heads (`0` / `0.00` on a challan). */
+    rate?: string;
+    cgst?: string;
+    sgst?: string;
+    igst?: string;
   }>;
   /** ₹, the challan's value. */
   value: string;
@@ -345,7 +354,33 @@ const NIC_UNIT: Record<string, string> = { pc: 'PCS', g: 'GMS', ml: 'MLT' };
 export function transferEwbSource(
   transferId: string,
   input: Omit<TransferDocInput, 'currency' | 'note' | 'renderedAt'>,
+  invoice?: TransferTaxDocInput | null,
 ): TransferEwbSource {
+  if (invoice) {
+    return {
+      sourceKind: 'transfer',
+      sourceId: transferId,
+      docType: 'INV',
+      subSupplyType: 1,
+      docNumber: invoice.number,
+      docDate: invoice.date,
+      consigner: invoice.supplier,
+      consignee: invoice.recipient,
+      lines: invoice.lines.map((l) => ({
+        hsn: l.hsnCode,
+        description: l.name,
+        quantity: l.qty,
+        unit: NIC_UNIT[l.baseUnit] ?? 'OTH',
+        taxableValue: l.taxable,
+        rate: l.rate,
+        cgst: l.cgst,
+        sgst: l.sgst,
+        igst: l.igst,
+      })),
+      value: invoice.total,
+      interState: invoice.supplyType === 'inter',
+    };
+  }
   return {
     sourceKind: 'transfer',
     sourceId: transferId,
@@ -369,5 +404,256 @@ export function transferEwbSource(
       !!input.consigner.stateCode &&
       !!input.consignee.stateCode &&
       input.consigner.stateCode !== input.consignee.stateCode,
+  };
+}
+
+// ── RX-11: the tax invoice and credit note of an inter-GSTIN transfer ──
+
+export interface TransferTaxDocLine {
+  lineNo: number;
+  name: string;
+  sku: string;
+  hsnCode: string | null;
+  baseUnit: string;
+  /** Base units, `12.000` (the credit note: the short pieces). */
+  qty: string;
+  /** ₹, `4920.00`. */
+  taxable: string;
+  /** `5.00`. */
+  rate: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+}
+
+export interface TransferTaxDocInput {
+  kind: 'invoice' | 'credit_note';
+  number: string;
+  /** `YYYY-MM-DD`, the source's business calendar. */
+  date: string;
+  /** A credit note's invoice. */
+  against?: { number: string; date: string } | null;
+  supplier: TransferDocParty;
+  recipient: TransferDocParty;
+  supplyType: 'intra' | 'inter';
+  placeOfSupply: string | null;
+  valuation: 'wac' | 'cost_plus_10';
+  lines: TransferTaxDocLine[];
+  taxable: string;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  total: string;
+  currency: string;
+  renderedAt: Date;
+}
+
+const VALUATION_NOTE: Record<TransferTaxDocInput['valuation'], string> = {
+  wac: 'Valued at the supplier’s weighted average cost (CGST Rule 28, second proviso: the recipient is eligible for full input tax credit).',
+  cost_plus_10: 'Valued at cost plus 10 % (CGST Rule 30).',
+};
+
+/**
+ * The Rule 46 tax invoice (or the Rule 53 credit note) of a transfer between
+ * two GSTINs of one entity, as a pdfmake document definition. Pure: every
+ * figure is the server's, pre-formatted.
+ */
+export function transferTaxDocPdf(input: TransferTaxDocInput) {
+  const { currency } = input;
+  const inter = input.supplyType === 'inter';
+  const title = input.kind === 'invoice' ? 'TAX INVOICE' : 'CREDIT NOTE';
+  const head = (text: string, right = false) => ({
+    text,
+    fontSize: 7.5,
+    bold: true,
+    color: INK500,
+    ...(right && { alignment: 'right' }),
+  });
+  const cell = (text: string, right = false) => ({
+    text,
+    ...(right && { alignment: 'right' }),
+  });
+  const taxHeads = inter
+    ? [head('IGST', true)]
+    : [head('CGST', true), head('SGST', true)];
+  const header = [
+    head('#'),
+    head('ITEM'),
+    head('HSN'),
+    head('QTY', true),
+    head(`TAXABLE (${currency})`, true),
+    head('GST %', true),
+    ...taxHeads,
+  ];
+  const body = input.lines.map((l) => [
+    cell(String(l.lineNo)),
+    {
+      stack: [
+        { text: l.name, color: INK900 },
+        { text: l.sku, fontSize: 8, color: INK500 },
+      ],
+    },
+    cell(l.hsnCode ?? '—'),
+    cell(`${trimQty(l.qty)} ${UNIT_LABEL[l.baseUnit] ?? l.baseUnit}`, true),
+    cell(l.taxable, true),
+    cell(Number(l.rate).toFixed(2).replace(/\.00$/, ''), true),
+    ...(inter
+      ? [cell(l.igst, true)]
+      : [cell(l.cgst, true), cell(l.sgst, true)]),
+  ]);
+  const meta: Array<[string, string]> = [
+    [
+      input.kind === 'invoice' ? 'Invoice number' : 'Credit note number',
+      input.number,
+    ],
+    [
+      input.kind === 'invoice' ? 'Invoice date' : 'Credit note date',
+      printedDate(input.date),
+    ],
+    ...(input.against
+      ? ([
+          ['Against invoice', input.against.number],
+          ['Invoice date', printedDate(input.against.date)],
+        ] as Array<[string, string]>)
+      : []),
+    ['Place of supply', stateLine(input.placeOfSupply) ?? '—'],
+    ['Supply', inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'],
+    ['Reverse charge', 'No'],
+  ];
+  const totals: Array<[string, string]> = [
+    [`Taxable value (${currency})`, input.taxable],
+    ...(inter
+      ? ([[`IGST (${currency})`, input.igst]] as Array<[string, string]>)
+      : ([
+          [`CGST (${currency})`, input.cgst],
+          [`SGST (${currency})`, input.sgst],
+        ] as Array<[string, string]>)),
+    [`Total (${currency})`, input.total],
+  ];
+  const widths = inter
+    ? [14, '*', 46, 52, 62, 34, 56]
+    : [14, '*', 46, 52, 62, 34, 50, 50];
+  return {
+    info: { title: `${title} ${input.number}`, creationDate: input.renderedAt },
+    pageSize: 'A4',
+    pageMargins: [40, 50, 40, 50],
+    defaultStyle: {
+      font: 'Helvetica',
+      fontSize: 9,
+      color: '#333333',
+      lineHeight: 1.3,
+    },
+    content: [
+      {
+        columns: [
+          {
+            text: input.supplier.name,
+            fontSize: 14,
+            bold: true,
+            color: INK900,
+          },
+          {
+            text: title,
+            alignment: 'right',
+            fontSize: 10,
+            bold: true,
+            characterSpacing: 1,
+            color: INK900,
+          },
+        ],
+      },
+      {
+        canvas: [
+          {
+            type: 'line',
+            x1: 0,
+            y1: 6,
+            x2: 515,
+            y2: 6,
+            lineWidth: 1,
+            lineColor: RULE,
+          },
+        ],
+        margin: [0, 6, 0, 14],
+      },
+      {
+        columns: [
+          party('SUPPLIER', input.supplier),
+          party('RECIPIENT', input.recipient),
+          {
+            stack: meta.map(([k, v]) => ({
+              columns: [
+                { text: k, color: INK500, width: '*', alignment: 'right' },
+                {
+                  text: v,
+                  color: INK900,
+                  bold: true,
+                  width: 'auto',
+                  margin: [8, 0, 0, 0],
+                },
+              ],
+              margin: [0, 0, 0, 2],
+            })),
+          },
+        ],
+        columnGap: 16,
+        margin: [0, 0, 0, 18],
+      },
+      {
+        table: { headerRows: 1, widths, body: [header, ...body] },
+        layout: {
+          hLineWidth: (i: number) => (i === 0 ? 0 : 0.6),
+          hLineColor: () => RULE,
+          vLineWidth: () => 0,
+          paddingTop: () => 5,
+          paddingBottom: () => 5,
+        },
+      },
+      {
+        margin: [0, 12, 0, 0],
+        columns: [
+          { width: '*', text: '' },
+          {
+            width: 220,
+            stack: totals.map(([k, v], i) => ({
+              columns: [
+                { text: k, color: INK500 },
+                {
+                  text: v,
+                  alignment: 'right',
+                  color: INK900,
+                  bold: i === totals.length - 1,
+                },
+              ],
+              margin: [0, 0, 0, 2],
+            })),
+          },
+        ],
+      },
+      {
+        text: [
+          'Supply of goods between distinct persons of one entity (CGST Act s.25(4), Schedule I para 2). ',
+          VALUATION_NOTE[input.valuation],
+          input.kind === 'credit_note'
+            ? ' Issued for pieces that did not arrive (CGST Act s.34).'
+            : '',
+        ].join(''),
+        fontSize: 8,
+        color: INK500,
+        margin: [0, 18, 0, 0],
+      },
+      {
+        columns: [
+          { text: '', fontSize: 8 },
+          {
+            text: `For ${input.supplier.name}\n\n\nAuthorised signatory`,
+            fontSize: 8,
+            color: INK500,
+            alignment: 'right',
+          },
+        ],
+        margin: [0, 36, 0, 0],
+      },
+    ],
   };
 }

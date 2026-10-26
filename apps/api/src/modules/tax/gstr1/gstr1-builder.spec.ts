@@ -944,3 +944,104 @@ describe('RX-26 review cases', () => {
     expect(r.file.cdnr![0].nt[0]).toMatchObject({ irngendate: '16-10-2026' });
   });
 });
+
+describe('RX-11: transfer invoices to the entity’s other GSTIN', () => {
+  const OWN_GJ = gstin('24AAPFU0939F1Z');
+  const D = (v: string) => new Prisma.Decimal(v);
+  const line = (taxable: string, igst: string, qty: number) => ({
+    itemId: `t-${taxable}`,
+    name: 'Kurta',
+    hsn: '62044200',
+    quantity: qty,
+    taxableValue: D(taxable),
+    rate: 5,
+    cgst: D('0'),
+    sgst: D('0'),
+    igst: D(igst),
+    cess: D('0'),
+  });
+  const result = buildGstr1(
+    input([
+      outlet({
+        transferDocs: [
+          {
+            kind: 'invoice',
+            number: 'INV2627/B000001',
+            date: '2026-10-12',
+            ctin: OWN_GJ,
+            inter: true,
+            value: D('2520.00'),
+            lines: [line('2400.00', '120.00', 6)],
+          },
+          {
+            kind: 'credit_note',
+            number: 'INV2627/C000004',
+            date: '2026-10-20',
+            ctin: OWN_GJ,
+            inter: true,
+            value: D('840.00'),
+            lines: [line('800.00', '40.00', 2)],
+          },
+        ],
+        documents: [
+          {
+            series: 'transfer_invoice',
+            number: 'INV2627/B000001',
+            cancelled: false,
+          },
+          {
+            series: 'credit_note',
+            number: 'INV2627/C000004',
+            cancelled: false,
+          },
+        ],
+      }),
+    ]),
+  );
+
+  it('is schema-valid: B2B 4A with the GJ GSTIN as ctin and POS 24, CDNR for the note', () => {
+    expectValid(result.file);
+    expect(result.file.b2b).toEqual([
+      {
+        ctin: OWN_GJ,
+        inv: [
+          expect.objectContaining({
+            inum: 'INV2627/B000001',
+            idt: '12-10-2026',
+            val: 2520,
+            pos: '24',
+            itms: [
+              { num: 1, itm_det: { rt: 5, txval: 2400, iamt: 120, csamt: 0 } },
+            ],
+          }),
+        ],
+      },
+    ]);
+    expect(result.file.cdnr?.[0]).toMatchObject({
+      ctin: OWN_GJ,
+      nt: [
+        expect.objectContaining({
+          nt_num: 'INV2627/C000004',
+          ntty: 'C',
+          val: 840,
+        }),
+      ],
+    });
+  });
+
+  it('nets in HSN B2B and the totals; Table 13 has its own transfer-invoice row', () => {
+    expect(result.file.hsn?.hsn_b2b?.[0]).toMatchObject({
+      hsn_sc: '62044200',
+      qty: 4,
+      txval: 1600,
+      iamt: 80,
+    });
+    expect(result.net).toMatchObject({ taxableValue: 1600, igst: 80 });
+    expect(result.documents.map((d) => [d.docNum, d.from])).toEqual(
+      expect.arrayContaining([
+        [1, 'INV2627/B000001'],
+        [5, 'INV2627/C000004'],
+      ]),
+    );
+  });
+});

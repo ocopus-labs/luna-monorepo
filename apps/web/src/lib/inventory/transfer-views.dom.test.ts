@@ -58,6 +58,12 @@ const line = (id: string, sku: string, variantId: string, sent: string) => ({
   valueExcess: null,
   valueDamaged: null,
   valueRounding: null,
+  gstRate: null,
+  taxableValue: null,
+  cgst: null,
+  sgst: null,
+  igst: null,
+  creditTaxable: null,
 });
 
 const TRANSFER: StockTransfer = {
@@ -83,6 +89,8 @@ const TRANSFER: StockTransfer = {
   valueExcess: null,
   valueDamaged: null,
   valueRounding: null,
+  documentKind: 'challan',
+  invoice: null,
   lineCount: 2,
   lines: [line('l-m', 'KUR-M', 'v-m', '3.000'), line('l-l', 'KUR-L', 'v-l', '2.000')],
   receipts: [],
@@ -238,6 +246,7 @@ describe('StockElsewhere (RX-10)', () => {
             onHand: null,
             baseUnit: null,
             transferable: true,
+            byInvoice: false,
           },
           {
             id: 'wh',
@@ -246,6 +255,7 @@ describe('StockElsewhere (RX-10)', () => {
             onHand: '14.000',
             baseUnit: 'pc',
             transferable: true,
+            byInvoice: false,
           },
           {
             id: 'gj',
@@ -253,7 +263,18 @@ describe('StockElsewhere (RX-10)', () => {
             kind: 'store',
             onHand: '2.000',
             baseUnit: 'pc',
+            // RX-11: another GSTIN of the entity moves on a tax invoice.
+            transferable: true,
+            byInvoice: true,
+          },
+          {
+            id: 'nr',
+            name: 'Thane',
+            kind: 'store',
+            onHand: '1.000',
+            baseUnit: 'pc',
             transferable: false,
+            byInvoice: false,
           },
         ],
       }),
@@ -275,8 +296,9 @@ describe('StockElsewhere (RX-10)', () => {
     );
     expect(rows[0]).toContain('DC');
     expect(rows[0]).toContain('14 pc');
-    expect(rows[1]).toContain('Other GSTIN');
-    expect(rows[2]).toContain('Not stocked');
+    expect(rows[1]).toContain('Other GSTIN: on a tax invoice');
+    expect(rows.find((r) => r.includes('Thane'))).toContain('Needs a GSTIN');
+    expect(rows.find((r) => r.includes('Bandra'))).toContain('Not stocked');
     expect(list.textContent).not.toMatch(/₹/);
     await noAxeViolations(document.body);
   });
@@ -324,5 +346,44 @@ describe('transfer helpers (RX-10)', () => {
     };
     expect(receivedLabelLines(t)).toEqual([{ catalogItemId: 'kurta', variantId: 'v-m', qty: 2 }]);
     expect(transferTimeline(t).map((s) => s.id)).toEqual(['receipt-r1', 'dispatched', 'created']);
+  });
+});
+
+describe('transfer helpers (RX-11)', () => {
+  it('an inter-GSTIN transfer is dispatched on its tax invoice, not a challan', () => {
+    const t: StockTransfer = {
+      ...TRANSFER,
+      challanNumber: null,
+      challanDate: null,
+      documentKind: 'invoice',
+      invoice: {
+        number: 'WH2627/B000001',
+        date: '2026-10-26',
+        valuation: 'wac',
+        supplyType: 'inter',
+        placeOfSupply: '24',
+        sellerGstin: '27AAACR5055K1Z7',
+        buyerGstin: '24AAACR5055K1ZD',
+        taxableValue: null,
+        cgst: null,
+        sgst: null,
+        igst: null,
+        total: null,
+        creditNote: {
+          due: false,
+          number: null,
+          date: null,
+          taxableValue: null,
+          cgst: null,
+          sgst: null,
+          igst: null,
+          total: null,
+        },
+        itc: null,
+      },
+    };
+    const step = transferTimeline(t).find((s) => s.id === 'dispatched');
+    expect(step?.text).toContain('WH2627/B000001');
+    expect(step?.text).toContain('tax invoice');
   });
 });

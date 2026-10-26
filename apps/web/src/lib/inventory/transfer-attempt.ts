@@ -17,7 +17,8 @@ import { ApiError, outcomeUnknown } from '@ocopus/client-core';
  * 403, 429) say nothing about the earlier try.
  */
 
-export type TransferAction = 'create' | 'approve' | 'cancel' | 'dispatch' | 'receive';
+export type TransferAction =
+  'create' | 'approve' | 'cancel' | 'dispatch' | 'receive' | 'credit_note';
 
 export type TransferFailureKind =
   /** No answer: it may or may not have been recorded. Retry the same request. */

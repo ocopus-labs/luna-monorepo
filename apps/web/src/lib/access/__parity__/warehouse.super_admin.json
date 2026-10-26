@@ -522,6 +522,8 @@
     "transfersReason": null,
     "manageTransfers": true,
     "transferChallan": true,
+    "transferInvoice": true,
+    "issueTransferCreditNote": true,
     "stockElsewhere": true,
     "suppliers": true,
     "manageSuppliers": true,

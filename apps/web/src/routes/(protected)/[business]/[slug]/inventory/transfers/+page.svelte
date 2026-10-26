@@ -248,7 +248,7 @@
                     >{when(t.createdAt)}</Table.Cell
                   >
                   <Table.Cell class="text-muted-foreground tabular-nums max-lg:hidden"
-                    >{t.challanNumber ?? '—'}</Table.Cell
+                    >{t.invoice?.number ?? t.challanNumber ?? '—'}</Table.Cell
                   >
                   <Table.Cell numeric>{t.lineCount}</Table.Cell>
                   {#if access.seeCost}
@@ -280,7 +280,9 @@
                       >{route(t)}</span
                     >
                     <span class="truncate text-xs text-muted-foreground tabular-nums">
-                      {when(t.createdAt)}{t.challanNumber ? ` · ${t.challanNumber}` : ''}
+                      {when(t.createdAt)}{(t.invoice?.number ?? t.challanNumber)
+                        ? ` · ${t.invoice?.number ?? t.challanNumber}`
+                        : ''}
                     </span>
                   </span>
                   <Badge tone={transferStatusTone(t.status)}>{transferStatusLabel(t.status)}</Badge>
