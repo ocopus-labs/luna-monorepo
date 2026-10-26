@@ -12678,6 +12678,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/{id}/hq/purchasing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ purchasing per outlet: open POs, receipts to bill, payables and ageing, advances */
+        get: operations["HqController_purchasing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{id}/hq/replenishment": {
         parameters: {
             query?: never;
@@ -12729,6 +12746,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/{id}/hq/stock-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ stock health (RX-43): out of stock, low and over the reorder levels, inbound transfers per covered outlet */
+        get: operations["HqReplenishmentController_stockHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{id}/hq/today": {
         parameters: {
             query?: never;
@@ -12755,6 +12789,23 @@ export interface paths {
         };
         /** HQ top items by style, or one style by variant */
         get: operations["HqController_topItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ transfers: requested, in transit (ageing, value at cost), received and discrepancies per outlet */
+        get: operations["HqController_transfers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -22626,6 +22677,91 @@ export interface components {
         HqOffersResponseDto: {
             offers: components["schemas"]["HqOffersDto"];
         };
+        HqOutletLinkDto: {
+            slug: string;
+            type: string;
+        };
+        HqPayableAgeingDto: {
+            d0_30: string;
+            d31_60: string;
+            d61_90: string;
+            d90_plus: string;
+            not_due: string;
+        };
+        HqPurchasingCurrencyDto: {
+            advances: string;
+            ageing: components["schemas"]["HqPayableAgeingDto"];
+            balance: string;
+            credit: string;
+            currency: string;
+            open: string;
+            openPoValue: string;
+            outlets: number;
+            overdue: string;
+            receiptsToBillValue: string;
+        };
+        HqPurchasingDto: {
+            asOf: string;
+            /**
+             * @description Franchisee outlets that share only the HQ console (sales, menu,
+             *     activity): their buying and what they owe their suppliers stay theirs.
+             *     Named only, no figures.
+             */
+            consoleOnly: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
+            /** @description Per currency over the outlets; empty without revenue visibility. */
+            currencies: components["schemas"]["HqPurchasingCurrencyDto"][];
+            money: boolean;
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            outlets: components["schemas"]["HqPurchasingOutletDto"][];
+        };
+        HqPurchasingOutletDto: {
+            /** @description Unallocated vendor payments (advances), voided ones excluded. */
+            advances: string | null;
+            ageing: components["schemas"]["HqPayableAgeingDto"] | null;
+            /** @description Waiting for an owner to approve (RX-03). */
+            awaitingApproval: number;
+            /** @description = the outlet's own Payables total (opening + bills − notes − payments). */
+            balance: string | null;
+            businessId: string;
+            /** @enum {string} */
+            coverage: "covered" | "grace";
+            /** @description Advances, unbilled debit notes, overpaid bills: `open − credit = balance`. */
+            credit: string | null;
+            currency: string;
+            /** @description Purchase orders still being written (not sent). */
+            draftPos: number;
+            graceUntil: string | null;
+            /**
+             * @description RX-08 `business_kind`: `store` | `warehouse`.
+             * @enum {string}
+             */
+            kind: "store" | "warehouse";
+            link: components["schemas"]["HqOutletLinkDto"] | null;
+            name: string;
+            /** @description The oldest of those receipts (outlet's calendar date). */
+            oldestReceiptToBill: string | null;
+            /** @description What is owed, before credits. */
+            open: string | null;
+            /** @description What open PO lines still have to receive (incl. tax); null without revenue visibility. */
+            openPoValue: string | null;
+            /** @description Sent or partly received (and waiting for approval): goods still due. */
+            openPos: number;
+            overdue: string | null;
+            /** @description Open POs past their expected date (outlet's calendar). */
+            overduePos: number;
+            /** @description Goods receipts with goods or charges not on a bill yet. */
+            receiptsToBill: number;
+            /** @description Their unbilled goods (at the receipt cost) plus unbilled charges. */
+            receiptsToBillValue: string | null;
+            /** @description Suppliers with something past due. */
+            suppliersOverdue: number;
+            /** @description Suppliers the outlet owes money to. */
+            suppliersOwed: number;
+        };
+        HqPurchasingResponseDto: {
+            purchasing: components["schemas"]["HqPurchasingDto"];
+        };
         HqReplenishmentDto: {
             asOf: string;
             /** @description Outlets not on Enterprise (or in grace): listed, never read. */
@@ -22688,6 +22824,52 @@ export interface components {
             outletTotals: components["schemas"]["HqStockOutletTotalDto"][] | null;
             outlets: components["schemas"]["HqStockOutletDto"][];
             rows: components["schemas"]["HqStockRowDto"][];
+        };
+        HqStockHealthDto: {
+            asOf: string;
+            /** @description Outlets not on Enterprise (or in grace): listed, never read. */
+            notCovered: components["schemas"]["HqReplenishmentNotCoveredDto"][];
+            outlets: components["schemas"]["HqStockHealthOutletDto"][];
+        };
+        HqStockHealthLineDto: {
+            displayUnit: string;
+            inventoryItemId: string;
+            max: string | null;
+            min: string;
+            name: string;
+            /** @description Display unit, 3 dp. */
+            onHand: string;
+            sku: string;
+            /**
+             * @description `low`: on hand at or below the rule's min; `over`: above its max.
+             * @enum {string}
+             */
+            state: "low" | "over";
+        };
+        HqStockHealthOutletDto: {
+            businessId: string;
+            /** @description Transfers dispatched to it (after it joined) and not all received. */
+            inboundTransfers: number;
+            /** @description Active stock items it tracks. */
+            items: number;
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            /** @description Low items first, then over; at most `REPLENISH_HQ_LINES_MAX`. Quantities only. */
+            lines: components["schemas"]["HqStockHealthLineDto"][];
+            /** @description On hand at or below the rule's min (fixed, or from demand). */
+            low: number;
+            name: string;
+            /** @description Of those, at or below zero. */
+            outOfStock: number;
+            /** @description On hand above the rule's max. */
+            over: number;
+            /** @description Items with an enabled reorder rule (RX-47). */
+            rules: number;
+            /** @description More rules than one read takes, or more lines than listed. */
+            truncated: boolean;
+        };
+        HqStockHealthResponseDto: {
+            stockHealth: components["schemas"]["HqStockHealthDto"];
         };
         HqStockMoneyDto: {
             currency: string;
@@ -22780,6 +22962,135 @@ export interface components {
         };
         HqTopItemsResponseDto: {
             topItems: components["schemas"]["HqTopItemsDto"];
+        };
+        HqTransferCurrencyDto: {
+            ageing: components["schemas"]["HqTransitAgeingDto"][];
+            currency: string;
+            damagedValue: string;
+            excessValue: string;
+            inTransit: number;
+            inTransitValue: string;
+            receivedValue: string;
+            shortValue: string;
+        };
+        HqTransferOutletDto: {
+            /** @description Approved here as the source, not dispatched yet. */
+            awaitingDispatch: number;
+            businessId: string;
+            /** @enum {string} */
+            coverage: "covered" | "grace";
+            currency: string;
+            damagedValue: string | null;
+            /** @description Of those, closed with short, excess or damaged pieces. */
+            discrepancies: number;
+            excessValue: string | null;
+            graceUntil: string | null;
+            /** @description Coming in: dispatched to it, not all received. */
+            inTransitIn: number;
+            inTransitInValue: string | null;
+            /** @description Going out: dispatched by it, not all received. */
+            inTransitOut: number;
+            inTransitOutValue: string | null;
+            /**
+             * @description RX-08 `business_kind`: `store` | `warehouse`.
+             * @enum {string}
+             */
+            kind: "store" | "warehouse";
+            link: components["schemas"]["HqOutletLinkDto"] | null;
+            name: string;
+            /** @description The oldest inbound transfer still on the road, in local days. */
+            oldestInTransitDays: number | null;
+            /** @description Closed into it in the window. */
+            received: number;
+            receivedValue: string | null;
+            /** @description Asked for (as source or destination), not approved yet. */
+            requested: number;
+            shortValue: string | null;
+        };
+        HqTransferPartyDto: {
+            businessId: string;
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            name: string;
+        };
+        HqTransferRowDto: {
+            /** @enum {string|null} */
+            ageing: "d0_2" | "d3_7" | "d8_14" | "d15_plus" | null;
+            closedAt: string | null;
+            createdAt: string;
+            /** @description The source's currency (the transfer is valued at its cost). */
+            currency: string;
+            /** @description Whole local days since dispatch at the destination while on the road. */
+            daysInTransit: number | null;
+            /** @description Closed with short, excess or damaged pieces. */
+            discrepancy: boolean;
+            dispatchedAt: string | null;
+            /**
+             * @description `challan` (one GSTIN) or `invoice` (RX-11, two GSTINs).
+             * @enum {string}
+             */
+            documentKind: "challan" | "invoice";
+            /** @description The challan or invoice number once dispatched. */
+            documentNumber: string | null;
+            from: components["schemas"]["HqTransferPartyDto"];
+            id: string;
+            lineCount: number;
+            /**
+             * @description The outlet whose transfer screen the caller may open for this row (the
+             *     destination first while it is on the road, else the source), or null.
+             */
+            openAt: components["schemas"]["HqOutletLinkDto"] | null;
+            /** @enum {string} */
+            status: "requested" | "approved" | "in_transit" | "partially_received" | "received";
+            to: components["schemas"]["HqTransferPartyDto"];
+            valueDamaged: string | null;
+            valueExcess: string | null;
+            /** @description Still on the road (sent − received − damaged, at cost). */
+            valueInTransit: string | null;
+            /** @description At the source's dispatched cost; null without revenue visibility. */
+            valueSent: string | null;
+            valueShort: string | null;
+        };
+        HqTransferSummaryDto: {
+            /** @description In-transit transfers per age bucket (counts; values per currency below). */
+            ageing: components["schemas"]["HqTransitAgeingDto"][];
+            discrepancies: number;
+            inTransit: number;
+            /**
+             * @description Closed in the window, each transfer once, by either side in scope (so it
+             *     can exceed the outlets' own `received`, which counts destinations only).
+             */
+            received: number;
+            /** @description Requested or approved, not dispatched. */
+            requested: number;
+        };
+        HqTransfersDto: {
+            asOf: string;
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
+            /** @description Per currency of the source outlet; empty without revenue visibility. */
+            currencies: components["schemas"]["HqTransferCurrencyDto"][];
+            /** @description The received / discrepancy window in local days. */
+            days: number;
+            money: boolean;
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            outlets: components["schemas"]["HqTransferOutletDto"][];
+            /** @enum {string} */
+            state: "open" | "requested" | "in_transit" | "received" | "discrepancy";
+            summary: components["schemas"]["HqTransferSummaryDto"];
+            /** @description Rows in the list for `state` (all pages). */
+            total: number;
+            /** @description A page of the list for `state`. */
+            transfers: components["schemas"]["HqTransferRowDto"][];
+        };
+        HqTransfersResponseDto: {
+            transfers: components["schemas"]["HqTransfersDto"];
+        };
+        HqTransitAgeingDto: {
+            /** @enum {string} */
+            bucket: "d0_2" | "d3_7" | "d8_14" | "d15_plus";
+            count: number;
+            /** @description Null without revenue visibility. */
+            value: string | null;
         };
         HqTrendBucketDto: {
             bills: number;
@@ -54055,6 +54366,30 @@ export interface operations {
             };
         };
     };
+    HqController_purchasing: {
+        parameters: {
+            query?: {
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqPurchasingResponseDto"];
+                };
+            };
+        };
+    };
     HqReplenishmentController_hq: {
         parameters: {
             query?: {
@@ -54145,6 +54480,29 @@ export interface operations {
             };
         };
     };
+    HqReplenishmentController_stockHealth: {
+        parameters: {
+            query?: {
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqStockHealthResponseDto"];
+                };
+            };
+        };
+    };
     HqController_today: {
         parameters: {
             query?: never;
@@ -54203,6 +54561,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HqTopItemsResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_transfers: {
+        parameters: {
+            query?: {
+                /** @description Received / discrepancy window in local days (default 30, at most 92). */
+                days?: number;
+                limit?: number;
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+                /**
+                 * @description The list: `open` (default: requested, approved, in transit),
+                 *     `requested` (requested or approved, not dispatched), `in_transit`,
+                 *     `received` (closed in the window) or `discrepancy` (closed in the window
+                 *     with short, excess or damaged pieces).
+                 */
+                state?: "open" | "requested" | "in_transit" | "received" | "discrepancy";
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqTransfersResponseDto"];
                 };
             };
         };

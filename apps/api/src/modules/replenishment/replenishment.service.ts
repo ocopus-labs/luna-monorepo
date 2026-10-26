@@ -64,6 +64,8 @@ import {
 import type {
   CreateReplenishmentDraftsDto,
   HqReplenishmentDto,
+  HqStockHealthDto,
+  HqStockHealthLineDto,
   ReplenishmentDraftsResponseDto,
   ReplenishmentPartyDto,
   ReplenishmentRuleDto,
@@ -670,18 +672,7 @@ export class ReplenishmentService {
     sums: Map<string, Map<number, Decimal>>;
     days: Map<number, number>;
   }> {
-    const floor = since
-      ? startOfDayInTz(addDaysInTz(since, 1, timeZone), timeZone)
-      : null;
-    const starts = REPLENISH_VELOCITY_WINDOWS.map((d) => {
-      const from = addDaysInTz(end, -d, timeZone);
-      if (!floor || floor <= from) return { days: d, from, covered: d };
-      let covered = 0;
-      for (let c = floor; c < end && covered < d; covered++) {
-        c = addDaysInTz(c, 1, timeZone);
-      }
-      return { days: d, from: floor, covered };
-    });
+    const starts = demandWindows(end, timeZone, since);
     const days = new Map(starts.map((x) => [x.days, x.covered]));
     const sums = new Map<string, Map<number, Decimal>>();
     if (starts.every((x) => x.covered === 0)) return { sums, days };
@@ -1428,4 +1419,295 @@ export class ReplenishmentService {
       })),
     };
   }
+
+  /**
+   * RX-43 HQ stock health: per covered outlet in the caller's `hqScope`,
+   * its items out of stock, the rule items low (on hand ≤ min) or over (on
+   * hand > max) on the levels its own Reorder screen computes
+   * (`healthLine` = `suggestionLine`'s levels, the same rule cap), with
+   * one difference HQ keeps on purpose: velocity demand is clipped at the
+   * outlet's franchise join, as for `hqSuggestions` (HQ never reads an
+   * outlet's history from before it joined), so a velocity rule's levels can
+   * differ from the outlet's own screen for its first weeks in the brand.
+   * Fixed rules match exactly. Plus the transfers on their way in.
+   * Quantities only; a fixed number of statements whatever the outlet count.
+   */
+  async hqStockHealth(
+    franchiseId: string,
+    userId: string,
+    query: { businessId?: string } = {},
+    now: Date = new Date(),
+  ): Promise<HqStockHealthDto> {
+    const scope = await hqScope(this.prisma, franchiseId, userId, {
+      activeOnly: true,
+      now,
+      ...(query.businessId ? { businessIds: [query.businessId] } : {}),
+    });
+    const covered = scope.reportable.filter((o) => o.coverage === 'covered');
+    const notCovered = scope.outlets
+      .filter((o) => o.coverage !== 'covered')
+      .map((o) => ({ businessId: o.businessId, name: o.name }));
+    if (!covered.length) {
+      return { asOf: now.toISOString(), outlets: [], notCovered };
+    }
+    const ids = covered.map((o) => o.businessId);
+    const joined = Prisma.join(
+      covered.map(
+        (o) => Prisma.sql`(${o.businessId}::text, ${o.joinedAt}::timestamp)`,
+      ),
+    );
+    // Several outlets' counts, filtered to the scope's ids (hqScope above).
+    const counts = await TenantContext.runCrossTenant(() =>
+      this.prisma.$queryRaw<
+        Array<{
+          business_id: string;
+          items: number;
+          out: number;
+          inbound: number;
+        }>
+      >(Prisma.sql`
+        WITH s(id, joined_at) AS (VALUES ${joined}),
+        i AS (
+          SELECT business_id, COUNT(*)::int AS items,
+                 COUNT(*) FILTER (WHERE stock_base <= 0)::int AS out
+            FROM inventory_items
+           WHERE business_id = ANY(${ids}::text[]) AND is_active AND track_stock
+           GROUP BY business_id
+        ),
+        t AS (
+          SELECT t.to_business_id AS business_id, COUNT(*)::int AS inbound
+            FROM stock_transfers t
+            JOIN s ON s.id = t.to_business_id AND t.dispatched_at >= s.joined_at
+           WHERE t.to_business_id = ANY(${ids}::text[])
+             AND t.status IN ('in_transit', 'partially_received')
+           GROUP BY t.to_business_id
+        )
+        SELECT s.id AS business_id, COALESCE(i.items, 0)::int AS items,
+               COALESCE(i.out, 0)::int AS out, COALESCE(t.inbound, 0)::int AS inbound
+          FROM s LEFT JOIN i ON i.business_id = s.id
+          LEFT JOIN t ON t.business_id = s.id`),
+    );
+    const byId = new Map(counts.map((c) => [c.business_id, c]));
+
+    // Every enabled rule of the outlets (what `compute` reads), one read.
+    const rules = await TenantContext.runCrossTenant(() =>
+      this.prisma.autoReorderRule.findMany({
+        where: {
+          businessId: { in: ids },
+          enabled: true,
+          inventoryItem: { isActive: true, trackStock: true },
+        },
+        select: {
+          id: true,
+          businessId: true,
+          inventoryItemId: true,
+          reorderPoint: true,
+          maxLevel: true,
+          mode: true,
+          velocityDays: true,
+          leadTimeDays: true,
+          coverDays: true,
+          inventoryItem: RULE_INCLUDE.inventoryItem,
+        },
+        orderBy: [{ inventoryItem: { name: 'asc' } }, { id: 'asc' }],
+      }),
+    );
+    // Demand of velocity rules over each rule's window, each outlet on its
+    // clock and clipped at its join (`demandWindows`, as `compute`).
+    const clocks = covered.map((o) => {
+      const end = startOfDayInTz(now, o.timeZone);
+      return {
+        businessId: o.businessId,
+        end,
+        windows: demandWindows(end, o.timeZone, o.joinedAt),
+      };
+    });
+    const windows = new Map(clocks.map((c) => [c.businessId, c.windows]));
+    // `performed_at` is a timestamp without time zone (UTC): bind as such.
+    const winRows = clocks.flatMap((c) =>
+      c.windows
+        .filter((w) => w.covered > 0)
+        .map(
+          (w) =>
+            Prisma.sql`(${c.businessId}::text, ${w.days}::int, ${w.from}::timestamp, ${c.end}::timestamp)`,
+        ),
+    );
+    const demand =
+      rules.some((r) => r.mode === 'velocity') && winRows.length
+        ? await TenantContext.runCrossTenant(() =>
+            this.prisma.$queryRaw<Array<{ id: string; d: string }>>(Prisma.sql`
+              WITH w(business_id, days, from_at, end_at) AS (VALUES ${Prisma.join(winRows)})
+              SELECT r.id, coalesce(-sum(st.qty_base), 0)::text AS d
+                FROM auto_reorder_rules r
+                JOIN w ON w.business_id = r.business_id
+                      AND w.days = COALESCE(r.velocity_days, ${REPLENISH_VELOCITY_DEFAULT}::int)
+                JOIN stock_transactions st
+                  ON st.business_id = r.business_id
+                 AND st.inventory_item_id = r.inventory_item_id
+                 AND st.kind IN (${Prisma.join([...REPLENISH_DEMAND_KINDS])})
+                 AND st.performed_at >= w.from_at AND st.performed_at < w.end_at
+               WHERE r.business_id = ANY(${ids}::text[])
+                 AND r.enabled AND r.mode = 'velocity'
+               GROUP BY r.id`),
+          )
+        : [];
+    const demandOf = new Map(demand.map((r) => [r.id, dec(r.d)]));
+
+    const outlets = covered.map((o) => {
+      // The outlet's own read takes at most REPLENISH_RULES_READ_MAX rules
+      // (by item name): the same cap here, flagged as truncated.
+      const all = rules.filter((r) => r.businessId === o.businessId);
+      const mine = all.slice(0, REPLENISH_RULES_READ_MAX);
+      const covers = new Map(
+        (windows.get(o.businessId) ?? []).map((w) => [w.days, w.covered]),
+      );
+      const health = stockHealthOf(
+        mine.map((r) => healthLine(r, demandOf.get(r.id) ?? ZERO, covers)),
+      );
+      const c = byId.get(o.businessId);
+      return {
+        businessId: o.businessId,
+        name: o.name,
+        kind: o.kind === 'warehouse' ? 'warehouse' : 'store',
+        items: Number(c?.items ?? 0),
+        outOfStock: Number(c?.out ?? 0),
+        inboundTransfers: Number(c?.inbound ?? 0),
+        rules: all.length,
+        low: health.low,
+        over: health.over,
+        truncated:
+          all.length > mine.length ||
+          health.lines.length > REPLENISH_HQ_LINES_MAX,
+        lines: health.lines.slice(0, REPLENISH_HQ_LINES_MAX),
+      };
+    });
+    return { asOf: now.toISOString(), outlets, notCovered };
+  }
+}
+
+/**
+ * The demand windows (`REPLENISH_VELOCITY_WINDOWS`) ending at `end` (today's
+ * local midnight): each window's start and the complete days it covers,
+ * clipped to the first complete day after `since` (HQ: the franchise join).
+ */
+export function demandWindows(
+  end: Date,
+  timeZone: string,
+  since?: Date,
+): Array<{ days: number; from: Date; covered: number }> {
+  const floor = since
+    ? startOfDayInTz(addDaysInTz(since, 1, timeZone), timeZone)
+    : null;
+  return REPLENISH_VELOCITY_WINDOWS.map((d) => {
+    const from = addDaysInTz(end, -d, timeZone);
+    if (!floor || floor <= from) return { days: d, from, covered: d };
+    let covered = 0;
+    for (let c = floor; c < end && covered < d; covered++) {
+      c = addDaysInTz(c, 1, timeZone);
+    }
+    return { days: d, from: floor, covered };
+  });
+}
+
+/**
+ * RX-43: one rule's on hand and levels as its outlet's Reorder screen shows
+ * them (`suggestionLine`: display unit, 3 dp; velocity levels from the
+ * demand over the rule's window and the days that window covers).
+ */
+function healthLine(
+  r: {
+    inventoryItemId: string;
+    reorderPoint: Prisma.Decimal;
+    maxLevel: Prisma.Decimal | null;
+    mode: string;
+    velocityDays: number | null;
+    leadTimeDays: number | null;
+    coverDays: number | null;
+    inventoryItem: RuleRow['inventoryItem'];
+  },
+  demandBase: Decimal,
+  covers: ReadonlyMap<number, number>,
+): HealthInput {
+  const item = r.inventoryItem;
+  const factor = factorOf(item);
+  const base = {
+    inventoryItemId: r.inventoryItemId,
+    name: item.name,
+    sku: item.sku,
+    displayUnit: item.displayUnit,
+  };
+  if (!factor) {
+    return {
+      ...base,
+      onHand: '0.000',
+      min: '0.000',
+      max: null,
+      problem: 'unknown_unit',
+    };
+  }
+  const mode: ReplenishMode = isReplenishMode(r.mode) ? r.mode : 'fixed';
+  const window =
+    mode === 'velocity' && r.velocityDays
+      ? r.velocityDays
+      : REPLENISH_VELOCITY_DEFAULT;
+  const daily = dailyDemand(demandBase, covers.get(window) ?? window);
+  const levels = ruleLevels({
+    mode,
+    reorderPointBase: dec(r.reorderPoint).mul(factor),
+    maxLevelBase: r.maxLevel == null ? null : dec(r.maxLevel).mul(factor),
+    dailyDemandBase: daily,
+    leadTimeDays: r.leadTimeDays ?? REPLENISH_LEAD_TIME_DEFAULT,
+    coverDays: r.coverDays ?? REPLENISH_COVER_DEFAULT,
+  });
+  const show = (v: Decimal) => fixed3(v.div(factor));
+  return {
+    ...base,
+    onHand: show(dec(item.stockBase)),
+    min: show(levels.min),
+    max: levels.max ? show(levels.max) : null,
+    problem: null,
+  };
+}
+
+type HealthInput = Pick<
+  ReplenishmentSuggestionDto,
+  | 'inventoryItemId'
+  | 'name'
+  | 'sku'
+  | 'displayUnit'
+  | 'onHand'
+  | 'min'
+  | 'max'
+  | 'problem'
+>;
+
+/**
+ * RX-43: low (on hand ≤ min) and over (on hand > max) among an outlet's
+ * rule lines, low first; a line of unknown unit (no levels) is neither.
+ */
+export function stockHealthOf(lines: readonly HealthInput[]): {
+  low: number;
+  over: number;
+  lines: HqStockHealthLineDto[];
+} {
+  const low: HqStockHealthLineDto[] = [];
+  const over: HqStockHealthLineDto[] = [];
+  for (const l of lines) {
+    if (l.problem === 'unknown_unit') continue;
+    const onHand = dec(l.onHand);
+    const row = {
+      inventoryItemId: l.inventoryItemId,
+      name: l.name,
+      sku: l.sku,
+      displayUnit: l.displayUnit,
+      onHand: l.onHand,
+      min: l.min,
+      max: l.max,
+    };
+    if (onHand.lte(dec(l.min))) low.push({ ...row, state: 'low' });
+    else if (l.max !== null && onHand.gt(dec(l.max))) {
+      over.push({ ...row, state: 'over' });
+    }
+  }
+  return { low: low.length, over: over.length, lines: [...low, ...over] };
 }

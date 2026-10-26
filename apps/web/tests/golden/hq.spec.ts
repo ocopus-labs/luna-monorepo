@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { test, type Page } from '@playwright/test';
 import pg from 'pg';
 import { apiSession, consent, type Owner } from '../e2e/catalog-fixtures';
-import { createVerifiedUser, grantFeatures } from '../e2e/support';
+import { createVerifiedUser, expectNoA11yViolations, grantFeatures } from '../e2e/support';
 import { expect, goldenOwner, seedCatalog, signInAs, watchConsole } from './golden-fixtures';
 
 // RX-38 golden-hq (web): an owner whose business is on Enterprise creates a
@@ -321,6 +321,85 @@ test('hq: a join code brings a franchisee in; an area manager sees only its outl
   expect(problems).toEqual([]);
 });
 
+// RX-43 golden-hq (web): HQ Transfers, Purchasing and the stock-health
+// block. The outlet owes a supplier an opening payable; HQ Purchasing shows
+// exactly the outlet's own Payables total and opens its Payables; the
+// franchisee (console only, not on Enterprise) is named, never read. Transfers
+// and Stock render (the transfer figures' parity is in the API golden-hq).
+// Each screen passes axe; screenshots at 390/800/1280 go to RX43_SHOTS.
+const SHOTS43 = process.env.RX43_SHOTS ?? '';
+
+test('hq: transfers, purchasing and stock health (RX-43)', async ({ page }) => {
+  test.setTimeout(240_000);
+  expect(hqBase).not.toBe('');
+  const problems = watchConsole(page);
+  await grantFeatures(host.business.id, [
+    'menu',
+    'pos',
+    'orders',
+    'inventory',
+    'analytics',
+    'purchasing',
+  ]);
+  const supplierName = `QA Opening Mills ${Date.now().toString(36)}`;
+  await db((c) =>
+    c.query(
+      `insert into suppliers (id, business_id, name, name_key, created_by, opening_balance,
+              opening_balance_on, opening_balance_currency, credit_days, updated_at)
+       values (gen_random_uuid(), $1, $2, lower($2), 'test:golden-hq-rx43', 5000,
+               current_date - 45, 'INR', 30, now())`,
+      [host.business.id, supplierName],
+    ),
+  );
+  const own = await host.call<{ totals: { balance: string; overdue: string }[] }>(
+    'GET',
+    `/api/v1/business/${host.business.id}/payables`,
+  );
+  expect(Number(own.totals[0]?.balance)).toBeGreaterThanOrEqual(5000);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInAs(page, host.email);
+
+  // 1. Purchasing: the outlet's row equals its own Payables total.
+  await page.goto(`${hqBase}/purchasing`);
+  const pu = page.getByTestId('hq-purchasing');
+  await expect(pu).toBeVisible({ timeout: 15_000 });
+  const row = pu.locator('tr', { hasText: host.business.name });
+  await expect(row.locator('[data-balance]')).toHaveText(inr(own.totals[0]!.balance));
+  // The franchisee (console only, not on Enterprise) is named, never read.
+  await expect(page.getByTestId('hq-not-covered')).toContainText('QA Golden Kurta Nashik');
+  await expect(pu.locator('tr', { hasText: 'QA Golden Kurta Nashik' })).toHaveCount(0);
+  await expectNoA11yViolations(page);
+  await shots(page, 'purchasing', SHOTS43);
+  await row.getByRole('link', { name: `Open ${host.business.name}’s payables` }).click();
+  await expect(page).toHaveURL(new RegExp(`${host.business.base}/inventory/payables$`));
+  await expect(page.getByRole('link', { name: supplierName })).toBeVisible({ timeout: 15_000 });
+
+  // 2. Transfers: the outlet's row, the ageing and the state filter.
+  await page.goto(`${hqBase}/transfers`);
+  const tr = page.getByTestId('hq-transfers');
+  await expect(tr).toBeVisible({ timeout: 15_000 });
+  await expect(tr.locator('tr', { hasText: host.business.name })).toBeVisible();
+  await expect(tr.locator('[data-bucket]')).toHaveCount(4);
+  await expectNoA11yViolations(page);
+  await shots(page, 'transfers', SHOTS43);
+  await page.goto(`${hqBase}/transfers?state=discrepancy&days=92`);
+  await expect(page.getByTestId('hq-transfers')).toContainText('No transfers here.', {
+    timeout: 15_000,
+  });
+
+  // 3. Stock: the health block above the grid.
+  await page.goto(`${hqBase}/stock?by=sku`);
+  const health = page.getByTestId('hq-stock-health');
+  await expect(health.locator('tr', { hasText: host.business.name })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expectNoA11yViolations(page);
+  await shots(page, 'stock-health', SHOTS43);
+
+  expect(problems).toEqual([]);
+});
+
 // RX-40 golden-hq (web): the brand catalog. HQ starts it, adds a category
 // and a brand item, generates its first size, edits the item and adds a
 // second size, sets a ±10 % price band and publishes: the company outlet
@@ -380,7 +459,10 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   });
 
   // 5. HQ edits the item (description) and adds a size.
-  await page.getByLabel(/^Description/).first().fill('Brand cotton kurta');
+  await page
+    .getByLabel(/^Description/)
+    .first()
+    .fill('Brand cotton kurta');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText(/saved/i).first()).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Add sizes or colours' }).click();

@@ -33,6 +33,10 @@
 //    RX-39 (5f): HQ adds a brand size; the store sells it at once (its stock
 //    item + recipe made in the order transaction, 1 pc deducted) and HQ
 //    stock by style shows it at the store.
+//    RX-43 (8b): HQ transfers per outlet equal each outlet's own transfer
+//    list (on the road, requested, received, short/damaged values), HQ
+//    payables at the warehouse equal its own Payables totals, the
+//    franchisee is console-only, and HQ stock health flags the low tee.
 //    RX-47 (5g, lane S): a tee low at the store with a warehouse rule →
 //    suggestion up to max with the warehouse's on hand → a transfer request
 //    from the warehouse (requested, nothing moved; a retry replays); a belt
@@ -82,7 +86,7 @@ import {
   StockAvailabilityService,
   TransferService,
 } from 'src/modules/inventory';
-import { HqReportingService } from 'src/modules/franchise';
+import { HqOversightService, HqReportingService } from 'src/modules/franchise';
 import {
   LedgerProjector,
   LedgerService,
@@ -108,10 +112,12 @@ import { goldenServices } from './helpers/golden-services';
 import { loadCatalogLines } from 'src/modules/purchase-order/goods-receipt-core';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
 import {
+  PayablesService,
+  PurchaseBillService,
   PurchaseOrderService,
   SupplierService,
 } from 'src/modules/purchase-order';
-import { ReplenishmentService } from 'src/modules/replenishment';
+import { ReplenishmentService, stockHealthOf } from 'src/modules/replenishment';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -1964,6 +1970,201 @@ d(
           reversed: 0,
         });
       }
+    });
+
+    it('8b. RX-43 HQ transfers, purchasing and stock health equal each outlet’s own figures', async () => {
+      const oversight = new HqOversightService(prisma);
+      const role = 'restaurant_owner';
+      const own = async (b: string, status: string, direction?: 'in' | 'out') =>
+        (
+          await transfers.list(
+            b,
+            {
+              status: status as never,
+              ...(direction ? { direction } : {}),
+              limit: 200,
+              offset: 0,
+            },
+            role,
+          )
+        ).transfers;
+
+      const hqT = await oversight.transfers(franchiseId, ownerId, {});
+      const at = (id: string) => hqT.outlets.find((o) => o.businessId === id);
+      for (const b of [wh, st, gj]) {
+        const road = [
+          ...(await own(b, 'in_transit')),
+          ...(await own(b, 'partially_received')),
+        ];
+        expect(at(b).inTransitIn + at(b).inTransitOut).toBe(road.length);
+        expect(at(b).requested).toBe((await own(b, 'requested')).length);
+        expect(at(b).awaitingDispatch).toBe(
+          (await own(b, 'approved', 'out')).length,
+        );
+        // Everything here closed today: inside the 30-day window.
+        const closed = await own(b, 'received', 'in');
+        expect(at(b).received).toBe(closed.length);
+        const sum = (k: 'valueShort' | 'valueDamaged' | 'valueReceived') =>
+          closed.reduce((s, t) => s + Number(t[k] ?? 0), 0).toFixed(2);
+        expect(at(b).shortValue).toBe(sum('valueShort'));
+        expect(at(b).damagedValue).toBe(sum('valueDamaged'));
+        expect(at(b).receivedValue).toBe(sum('valueReceived'));
+      }
+      // The store's partial receive (1 short, 1 damaged) and Gujarat's 58 of 60.
+      expect(at(st).discrepancies).toBeGreaterThanOrEqual(1);
+      expect(at(gj).discrepancies).toBe(1);
+      const disc = await oversight.transfers(franchiseId, ownerId, {
+        state: 'discrepancy',
+      });
+      expect(disc.transfers.map((t) => t.id)).toContain(transferId);
+      expect(disc.total).toBe(hqT.summary.discrepancies);
+      // The franchisee and the other brand never appear.
+      expect(hqT.outlets.map((o) => o.businessId)).not.toContain(xx);
+      // Goods on the road per outlet = RX-37 HQ stock's in-transit value.
+      const stockTotals = (await hq.stock(franchiseId, ownerId, { by: 'sku' }))
+        .outletTotals;
+      for (const b of [wh, st, gj]) {
+        expect(at(b).inTransitInValue).toBe(
+          stockTotals.find((t) => t.businessId === b)?.inTransitValue,
+        );
+      }
+
+      // Purchasing at the warehouse: the RX-47 draft PO and an opening payable.
+      const suppliers = new SupplierService(prisma);
+      const supplierId = (
+        await suppliers.create(
+          wh,
+          { name: `Opening Mills ${run}`, stateCode: '27' },
+          manager(ownerId),
+        )
+      ).id;
+      await prisma.supplier.update({
+        where: { id: supplierId },
+        data: {
+          openingBalance: 5000,
+          openingBalanceOn: new Date(Date.now() - 45 * 86_400_000),
+          openingBalanceCurrency: 'INR',
+        },
+      });
+      // An advance of 1,000 (unallocated) and a payment of 700 voided (RX-07b:
+      // off the books, so off HQ too).
+      const payment = (n: number, amount: number, voided: boolean) =>
+        prisma.vendorPayment.create({
+          data: {
+            businessId: wh,
+            number: 900_000 + n,
+            supplierId,
+            paidOn: new Date(),
+            method: 'bank_transfer',
+            paidFrom: 'bank',
+            amount,
+            currency: 'INR',
+            createdBy: ownerId,
+            ...(voided
+              ? { voidedAt: new Date(), voidedBy: ownerId, voidReason: 'test' }
+              : {}),
+          },
+        });
+      await payment(1, 1000, false);
+      await payment(2, 700, true);
+      // A direct receipt: 10 × ₹40, 4 already billed, ₹50 freight not billed.
+      const grn = await prisma.purchaseReceipt.create({
+        data: {
+          businessId: wh,
+          kind: 'direct',
+          number: 900_001,
+          supplierId,
+          receivedBy: ownerId,
+          goodsValue: 400,
+          freightAmount: 50,
+          landedValue: 450,
+        },
+      });
+      await prisma.purchaseReceiptLine.create({
+        data: {
+          businessId: wh,
+          receiptId: grn.id,
+          inventoryItemId: whItem.M,
+          qty: 10,
+          qtyBase: 10,
+          unitCost: 40,
+          unitCostBase: 45,
+          value: 400,
+          receivedTotalBase: 10,
+          variancePct: 0,
+          verdict: 'within',
+          billedQty: 4,
+        },
+      });
+      const hqP = await oversight.purchasing(franchiseId, ownerId, {});
+      const whP = hqP.outlets.find((o) => o.businessId === wh);
+      const payables = new PayablesService(prisma, {} as never, {} as never);
+      const mine = (await payables.list(wh, { limit: 50, offset: 0 }))
+        .totals[0];
+      expect(whP).toMatchObject({
+        balance: mine.balance,
+        open: mine.open,
+        credit: mine.credit,
+        overdue: mine.overdue,
+        ageing: mine.ageing,
+        suppliersOwed: 1,
+      });
+      // 5,000 owed less the 1,000 advance; the voided 700 counts nowhere.
+      expect(whP.balance).toBe('4000.00');
+      expect(whP.advances).toBe('1000.00');
+      // Receipts to bill = what RX-05 `billable` offers: 6 × ₹40 + ₹50 freight.
+      const billable = await new PurchaseBillService(prisma).billable(
+        wh,
+        supplierId,
+      );
+      const offered = billable.receipts.reduce(
+        (s, r) =>
+          s +
+          (r.chargesBilled ? 0 : Number(r.charges)) +
+          r.lines.reduce(
+            (t, l) =>
+              t +
+              Math.round(Number(l.unbilledQty) * Number(l.grnUnitCost) * 100) /
+                100,
+            0,
+          ),
+        0,
+      );
+      expect(billable.receipts.map((r) => r.receiptId)).toEqual([grn.id]);
+      expect(whP.receiptsToBill).toBe(1);
+      expect(whP.receiptsToBillValue).toBe(offered.toFixed(2));
+      expect(whP.receiptsToBillValue).toBe('290.00');
+      expect(whP.draftPos).toBe(
+        await prisma.purchaseOrder.count({
+          where: { businessId: wh, status: 'draft' },
+        }),
+      );
+      expect(whP.draftPos).toBeGreaterThanOrEqual(1);
+      // The franchisee shares only the console: named, never read.
+      expect(hqP.consoleOnly.map((o) => o.businessId)).toEqual([fz]);
+      expect(hqP.outlets.map((o) => o.businessId)).not.toContain(fz);
+
+      // Stock health: the store's tee (1 on hand, min 5) is low.
+      const replenish = new ReplenishmentService(
+        prisma,
+        transfers,
+        new PurchaseOrderService(
+          prisma,
+          new StockAvailabilityService(prisma),
+          { emit: () => true } as never,
+          suppliers,
+        ),
+      );
+      const health = await replenish.hqStockHealth(franchiseId, ownerId);
+      const stH = health.outlets.find((o) => o.businessId === st);
+      expect(stH.low).toBeGreaterThanOrEqual(1);
+      expect(stH.lines.map((l) => l.sku)).toContain(`TEE-${run}`);
+      const own5 = await replenish.suggestions(st, { all: true });
+      expect(stH.rules).toBe(own5.ruleCount);
+      // The same levels as the store's own Reorder screen (all rules).
+      const ownHealth = stockHealthOf(own5.lines);
+      expect([stH.low, stH.over]).toEqual([ownHealth.low, ownHealth.over]);
+      expect(stH.lines).toEqual(ownHealth.lines);
     });
 
     it('6. refuses an outlet without Enterprise coverage', async () => {

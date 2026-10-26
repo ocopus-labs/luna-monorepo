@@ -10,11 +10,16 @@ import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Sanitize, UserSession } from 'src/lib/common';
 import { HqReportingService } from './hq-reporting.service';
+import { HqOversightService } from './hq-oversight.service';
 import {
   HqCompareQueryDto,
   HqCompareResponseDto,
   HqOffersQueryDto,
   HqOffersResponseDto,
+  HqPurchasingQueryDto,
+  HqPurchasingResponseDto,
+  HqTransfersQueryDto,
+  HqTransfersResponseDto,
   HqSalesQueryDto,
   HqSalesResponseDto,
   HqStockQueryDto,
@@ -37,7 +42,10 @@ import {
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
 export class HqController {
-  constructor(private readonly hq: HqReportingService) {}
+  constructor(
+    private readonly hq: HqReportingService,
+    private readonly oversight: HqOversightService,
+  ) {}
 
   @Get(':id/hq/today')
   @ApiOperation({
@@ -122,5 +130,37 @@ export class HqController {
     @Query() query: HqStockQueryDto,
   ): Promise<HqStockResponseDto> {
     return { stock: await this.hq.stock(id, session.user.id, query) };
+  }
+
+  @Get(':id/hq/transfers')
+  @ApiOperation({
+    summary:
+      'HQ transfers: requested, in transit (ageing, value at cost), received and discrepancies per outlet',
+  })
+  @ApiOkResponse({ type: HqTransfersResponseDto })
+  async transfers(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Query() query: HqTransfersQueryDto,
+  ): Promise<HqTransfersResponseDto> {
+    return {
+      transfers: await this.oversight.transfers(id, session.user.id, query),
+    };
+  }
+
+  @Get(':id/hq/purchasing')
+  @ApiOperation({
+    summary:
+      'HQ purchasing per outlet: open POs, receipts to bill, payables and ageing, advances',
+  })
+  @ApiOkResponse({ type: HqPurchasingResponseDto })
+  async purchasing(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Query() query: HqPurchasingQueryDto,
+  ): Promise<HqPurchasingResponseDto> {
+    return {
+      purchasing: await this.oversight.purchasing(id, session.user.id, query),
+    };
   }
 }
