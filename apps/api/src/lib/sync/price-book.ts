@@ -226,6 +226,79 @@ function variantFields(i: Loose): Partial<PriceBookItem> {
   });
 }
 
+/** The change set column value of a revision (see `recordMenuRevision`). */
+function changesJson(
+  changedItemIds: readonly string[] | null | undefined,
+): string | null {
+  return changedItemIds && changedItemIds.length <= CATALOG_DELTA_MAX_ITEMS
+    ? JSON.stringify({ items: [...new Set(changedItemIds)].sort() })
+    : null;
+}
+
+/**
+ * Catalog-write scale (after RX-17): write the price book row of `revision`
+ * as the book of `previous` with only the entries of `itemIds` replaced, in
+ * ONE statement that patches the stored book in the database (no full menu
+ * read, no full book through the API process). `items` are the book entries
+ * those items have now (an id of `itemIds` without one left the menu). An
+ * entry keeps its position; a new item goes last. `modifierGroups` and
+ * `categories` are carried over: the caller only uses this when they did
+ * not change. `v` is 2 when any item of the result has variants, as
+ * `priceBookOf` decides it.
+ *
+ * Readers find items by id (`PricingMenu`), so the book is the same pricing
+ * as `priceBookOf` of the full effective menu; only the array order of new
+ * items may differ. Returns false (nothing written) when `previous` has no
+ * row (pruned, or a business whose head never had one): the caller then
+ * writes the full book.
+ */
+export async function recordMenuRevisionPatch(
+  tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  businessId: string,
+  revision: number,
+  previous: number,
+  itemIds: readonly string[],
+  items: readonly PriceBookItem[],
+  changedItemIds?: readonly string[] | null,
+): Promise<boolean> {
+  const ids = [...new Set(itemIds)];
+  const wanted = new Set(ids);
+  const entries = JSON.stringify(items.filter((i) => wanted.has(i.id)));
+  const changes = changesJson(changedItemIds);
+  const n = await tx.$executeRaw`
+    WITH prev AS (
+      SELECT pricing FROM "menu_revisions"
+       WHERE "business_id" = ${businessId} AND "revision" = ${previous}
+    ), old AS (
+      SELECT e, o FROM prev, jsonb_array_elements(prev.pricing->'items') WITH ORDINALITY AS t(e, o)
+    ), nw AS (
+      SELECT n, n->>'id' AS id, o FROM jsonb_array_elements(${entries}::jsonb) WITH ORDINALITY AS u(n, o)
+    ), merged AS (
+      SELECT COALESCE(nw.n, old.e) AS e, old.o AS o
+        FROM old LEFT JOIN nw ON nw.id = old.e->>'id'
+       WHERE nw.n IS NOT NULL OR NOT ((old.e->>'id') = ANY(${ids}::text[]))
+      UNION ALL
+      SELECT nw.n, 1000000000 + nw.o FROM nw
+       WHERE NOT EXISTS (SELECT 1 FROM old WHERE old.e->>'id' = nw.id)
+    )
+    INSERT INTO "menu_revisions" ("business_id", "revision", "published_at", "pricing", "changes")
+    SELECT ${businessId}, ${revision}, (now() AT TIME ZONE 'UTC'),
+           jsonb_build_object(
+             'v', CASE WHEN EXISTS (SELECT 1 FROM merged WHERE merged.e ? 'variants') THEN 2 ELSE 1 END,
+             'items', COALESCE((SELECT jsonb_agg(merged.e ORDER BY merged.o) FROM merged), '[]'::jsonb),
+             'modifierGroups', prev.pricing->'modifierGroups',
+             'categories', prev.pricing->'categories'),
+           ${changes}::jsonb
+      FROM prev
+     -- A previous book of another shape is never carried over: the caller
+     -- writes the full one.
+     WHERE prev.pricing ? 'items' AND prev.pricing ? 'modifierGroups'
+       AND prev.pricing ? 'categories'
+    ON CONFLICT ("business_id", "revision") DO NOTHING
+  `;
+  return n === 1;
+}
+
 /**
  * Write the price book row of `revision`. Call it inside the transaction that
  * moved `menu_items.revision` to that number. Revisions only grow under the
@@ -246,10 +319,7 @@ export async function recordMenuRevision(
   changedItemIds?: readonly string[] | null,
 ): Promise<void> {
   const pricing = JSON.stringify(priceBookOf(menuData));
-  const changes =
-    changedItemIds && changedItemIds.length <= CATALOG_DELTA_MAX_ITEMS
-      ? JSON.stringify({ items: [...new Set(changedItemIds)].sort() })
-      : null;
+  const changes = changesJson(changedItemIds);
   // UTC explicitly (OFF-04): the column has no time zone and Prisma reads it
   // as UTC, while its DEFAULT CURRENT_TIMESTAMP is the session's local time.
   await tx.$executeRaw`

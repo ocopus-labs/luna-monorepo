@@ -18,6 +18,8 @@ export {
 } from './catalog-scope';
 export {
   CatalogRepository,
+  catalogWriteStats,
+  PRICE_BOOK_REBUILD_EVERY,
   NO_BRAND_CONTEXT,
   NO_CATALOG_CHANGE,
   catalogWriteError,
@@ -27,6 +29,8 @@ export {
   type CatalogMutationContext,
   type CatalogVersionedKind,
   type CatalogWriteResult,
+  type CatalogWriteOptions,
+  type CatalogWriteScope,
   type ExpectedVersion,
 } from './catalog.repository';
 export {

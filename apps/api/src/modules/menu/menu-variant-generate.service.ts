@@ -30,7 +30,10 @@ import {
 import { PrismaService } from 'src/modules/prisma';
 import type { GenerateVariantsDto, VariantStockDto } from './dto';
 import type { MenuItem } from './interfaces';
-import { withGeneratedVariants } from './menu-variant-generate';
+import {
+  lastInternalSequence,
+  withGeneratedVariants,
+} from './menu-variant-generate';
 import { auditBrandMembers } from './menu-brand-audit';
 
 type AuditContext = { ipAddress?: string; userAgent?: string };
@@ -109,7 +112,9 @@ export class MenuVariantGenerateService {
         // Internal codes a removed variant's stock item still carries, and
         // (RX-39) the brand catalog's: its codes share this outlet's code
         // space, so the outlet continues after them instead of clashing.
-        const [used] = await tx.$queryRaw<{ seq: bigint | null }[]>(
+        const [used] = await tx.$queryRaw<
+          { seq: bigint | null; own: string[] | null }[]
+        >(
           withCatalogScope(
             businessId,
             Prisma.sql`SELECT GREATEST(
@@ -122,10 +127,31 @@ export class MenuVariantGenerateService {
                   JOIN catalog_scope s ON s.id = k.catalog_id
                   JOIN catalogs c ON c.id = k.catalog_id AND c.franchise_id IS NOT NULL
                  WHERE k.kind = 'barcode' AND k.code ~ '^20[0-9]{11}$')
-             ) AS seq`,
+             ) AS seq,
+             -- Catalog-write scale: the highest internal-looking codes of
+             -- the own catalog (the write below only reads this item), so
+             -- the sequence continues after every own item and variant as
+             -- when the generator read the whole catalog.
+             -- (Key range scans backwards on the own code space: a code of
+             -- this shape sorts by its sequence.)
+             ARRAY(SELECT x.code FROM (
+               (SELECT k.code FROM catalog_codes k
+                  JOIN catalog_scope s ON s.id = k.catalog_id
+                 WHERE k.scope_key = ${`b:${businessId}`} AND k.kind = 'barcode'
+                   AND k.code >= '20' AND k.code < '21' AND k.code ~ '^20[0-9]{11}$'
+                 ORDER BY k.code DESC LIMIT 100)
+               UNION ALL
+               (SELECT k.code FROM catalog_codes k
+                  JOIN catalog_scope s ON s.id = k.catalog_id
+                 WHERE k.scope_key = ${`b:${businessId}`} AND k.kind = 'sku'
+                   AND k.code >= '20' AND k.code < '21' AND k.code ~ '^20[0-9]{11}$'
+                 ORDER BY k.code DESC LIMIT 100)) x) AS own`,
           ),
         );
-        const usedSequence = Number(used?.seq ?? 0);
+        const usedSequence = Math.max(
+          Number(used?.seq ?? 0),
+          lastInternalSequence(used?.own ?? []),
+        );
         const write = await this.catalog.writeInExistingTx(
           tx,
           businessId,
@@ -157,6 +183,9 @@ export class MenuVariantGenerateService {
             expect: [
               { kind: 'item', id: itemId, version: dto.expectedVersion },
             ],
+            // Planned from this item's rows (a code another item holds, or
+            // a combo, falls back to the whole catalog).
+            scope: { items: [itemId] },
           },
         );
         const item = write.menu.items.find((i) => i.id === itemId);

@@ -465,6 +465,179 @@ export async function loadWritableCatalog(
   };
 }
 
+/**
+ * The RowSet tables an item-narrowed write reads and writes: the item
+ * tables narrowed to the scoped items, plus categories and library option
+ * groups (with their options) in full. Quick groups, their items and POS
+ * tabs are left out: a narrowed write never changes them.
+ */
+export const NARROW_WRITE_KEYS: readonly RowKey[] = ROW_KEYS.filter(
+  (k) => k !== 'groups' && k !== 'groupItems' && k !== 'posTabs',
+);
+
+/** What `loadWritableItems` reads under the head lock. */
+export interface WritableItems {
+  /** The own rows of the scoped items, plus every category and library group. */
+  rows: RowSet;
+  /** The business reads a brand catalog besides its own (a franchise outlet). */
+  hasBrand: boolean;
+  /**
+   * The outlet's overrides of the scoped items, their variants and their
+   * inline options (what their effective wire applies).
+   */
+  overrides: OverrideRow[];
+}
+
+/**
+ * Catalog-write scale (after RX-17): the writer's read for an edit of a
+ * few items, ONE statement, in the business's own catalog only (the local
+ * write scope): the scoped items' rows and everything hanging off them
+ * (food, service, links, inline option lists, axes, variants and their
+ * values, codes), with versions, plus the small collections in full. Its
+ * cost follows the scoped items, never the catalog size.
+ */
+export async function loadWritableItems(
+  db: RawDb,
+  businessId: string,
+  head: CatalogHeadInfo,
+  itemIds: readonly string[],
+  opts: {
+    /**
+     * Also read the business's head row (not locked) and whether a scoped
+     * item is linked to a combo, in the same statement (one snapshot with
+     * the rows): `HEAD_SNAPSHOT_SQL` columns, as `snapshot`.
+     */
+    snapshot?: Prisma.Sql;
+  } = {},
+): Promise<WritableItems & { snapshot?: Loose | null }> {
+  const ids = [...new Set(itemIds)];
+  const byItem = (col: string) =>
+    Prisma.sql`${Prisma.raw(col)} = ANY(${ids}::text[])`;
+  const groupOfScope = Prisma.sql`(t.owner_item_id IS NULL OR ${byItem('t.owner_item_id')})`;
+  const own = rowSelects({
+    scope: 'catalog_write_scope',
+    businessId,
+    withVersion: true,
+    where: {
+      items: byItem('t.id'),
+      food: byItem('t.item_id'),
+      service: byItem('t.item_id'),
+      serviceStaff: byItem('t.item_id'),
+      serviceResources: byItem('t.item_id'),
+      comboComponents: byItem('t.combo_item_id'),
+      optionGroups: groupOfScope,
+      // Uncorrelated (one hashed subplan, then key probes), never a
+      // subquery per row of the catalog.
+      options: Prisma.sql`(t.catalog_id, t.group_id) IN (
+          SELECT g.catalog_id, g.id FROM catalog_option_groups g
+            JOIN catalog_write_scope w ON w.id = g.catalog_id
+           WHERE g.owner_item_id IS NULL OR ${byItem('g.owner_item_id')})`,
+      itemOptionGroups: byItem('t.item_id'),
+      itemAxes: byItem('t.item_id'),
+      variants: byItem('t.item_id'),
+      variantValues: Prisma.sql`(t.catalog_id, t.variant_id) IN (
+          SELECT v.catalog_id, v.id FROM catalog_variants v
+            JOIN catalog_write_scope w ON w.id = v.catalog_id
+           WHERE ${byItem('v.item_id')})`,
+      codes: Prisma.sql`(t.catalog_id, t.target_kind, t.target_id) IN (
+          SELECT w.id, 'item', i FROM catalog_write_scope w, unnest(${ids}::text[]) AS i
+          UNION ALL
+          SELECT v.catalog_id, 'variant', v.id FROM catalog_variants v
+            JOIN catalog_write_scope w ON w.id = v.catalog_id
+           WHERE ${byItem('v.item_id')})`,
+    },
+  });
+  const [row] = await db.$queryRaw<
+    {
+      rows: Record<RowKey, Loose[]>;
+      hasBrand: boolean;
+      overrides: Loose[] | null;
+      snapshot?: Loose | null;
+    }[]
+  >(
+    withCatalogWriteScope(
+      businessId,
+      Prisma.sql`SELECT ${rowsJsonSql(own, NARROW_WRITE_KEYS)} AS rows,
+        EXISTS (SELECT 1 FROM catalog_scope
+                 WHERE id NOT IN (SELECT id FROM catalog_write_scope)) AS "hasBrand",
+        (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+          SELECT ${OVERRIDE_COLUMNS}
+            FROM catalog_outlet_overrides t JOIN catalog_write_scope s ON s.id = t.catalog_id
+           WHERE t.business_id = ${businessId}
+             AND ((t.target_kind = 'item' AND ${byItem('t.target_id')})
+               OR (t.target_kind = 'variant' AND (t.catalog_id, t.target_id) IN (
+                    SELECT v.catalog_id, v.id FROM catalog_variants v
+                      JOIN catalog_write_scope w ON w.id = v.catalog_id
+                     WHERE ${byItem('v.item_id')}))
+               OR (t.target_kind = 'option' AND (t.catalog_id, t.target_id) IN (
+                    SELECT o.catalog_id, o.id FROM catalog_options o
+                      JOIN catalog_option_groups g
+                        ON g.catalog_id = o.catalog_id AND g.id = o.group_id
+                      JOIN catalog_write_scope w ON w.id = g.catalog_id
+                     WHERE ${byItem('g.owner_item_id')})))) x) AS overrides${
+                       opts.snapshot
+                         ? Prisma.sql`, (${opts.snapshot}) AS snapshot`
+                         : Prisma.empty
+                     }`,
+      [catalogScopeCte(businessId)],
+    ),
+  );
+  return {
+    rows: rowSetFromJson(head, row?.rows),
+    hasBrand: row?.hasBrand !== false,
+    overrides: (row?.overrides ?? []).map(shapeOverride),
+    ...(opts.snapshot && { snapshot: row?.snapshot ?? null }),
+  };
+}
+
+/**
+ * The brand rows a narrowed write's collision check needs (LOC-1,
+ * `assertNoNewIdCollisions`): brand items with one of these ids or
+ * carrying one of these codes, brand variants carrying one, brand option
+ * groups with one of these ids. Empty outside a franchise. One statement.
+ */
+export async function loadBrandCollisionRows(
+  db: RawDb,
+  businessId: string,
+  head: CatalogHeadInfo,
+  q: {
+    itemIds: readonly string[];
+    groupIds: readonly string[];
+    codes: readonly string[];
+  },
+): Promise<RowSet> {
+  const items = [...new Set(q.itemIds)];
+  const groups = [...new Set(q.groupIds)];
+  const codes = [...new Set(q.codes)];
+  const brand = rowSelects({
+    scope: 'catalog_brand_scope',
+    businessId,
+    where: {
+      items: Prisma.sql`t.id = ANY(${items}::text[])
+        OR t.barcode = ANY(${codes}::text[]) OR t.sku = ANY(${codes}::text[])`,
+      variants: Prisma.sql`t.barcode = ANY(${codes}::text[]) OR t.sku = ANY(${codes}::text[])`,
+      optionGroups: Prisma.sql`t.id = ANY(${groups}::text[])`,
+    },
+  });
+  const keys: RowKey[] = ['items', 'variants', 'optionGroups'];
+  const [row] = await db.$queryRaw<{ brand: Record<RowKey, Loose[]> }[]>(
+    withCatalogWriteScope(
+      businessId,
+      // The brand scope is the read scope minus the write scope (the own
+      // catalog), as in `loadWritableCatalog`.
+      Prisma.sql`SELECT ${rowsJsonSql(brand, keys)} AS brand,
+        (SELECT count(*) FROM catalog_write_scope)::int AS own`,
+      [
+        catalogScopeCte(businessId),
+        Prisma.sql`catalog_brand_scope AS (
+          SELECT id FROM catalog_scope
+           WHERE id NOT IN (SELECT id FROM catalog_write_scope))`,
+      ],
+    ),
+  );
+  return rowSetFromJson(head, row?.brand);
+}
+
 /** The business's outlet overrides (none until CAT-8). */
 export async function loadOverrides(
   db: RawDb,

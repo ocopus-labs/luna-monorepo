@@ -67,6 +67,8 @@ export class MenuVariantService {
     target: CatalogWriteOwner,
     mutate: CatalogMutation<void>,
     expect: ExpectedVersion[] = [],
+    /** The one item the edit touches (a narrowed outlet write). */
+    itemId?: string,
   ) {
     if (isBrandOwner(target)) {
       if (!this.brand) throw new Error('brand variant writes are not wired');
@@ -87,7 +89,10 @@ export class MenuVariantService {
       return out;
     }
     const businessId = target;
-    const out = await this.catalog.write(businessId, mutate, { expect });
+    const out = await this.catalog.write(businessId, mutate, {
+      expect,
+      ...(itemId !== undefined && { scope: { items: [itemId] } }),
+    });
     if (out.written) {
       emitCatalogChanged(
         this.eventEmitter,
@@ -185,6 +190,7 @@ export class MenuVariantService {
         withVariantSet(item, dto, () => uuidv4(), items),
       ),
       expect,
+      itemId,
     );
     const item = MenuVariantService.find(menu.items, itemId);
     await this.audit(
@@ -217,6 +223,7 @@ export class MenuVariantService {
         withVariantPatched(item, variantId, dto),
       ),
       [{ kind: 'variant', id: variantId, version: dto.expectedVersion }],
+      itemId,
     );
     await this.audit(
       target,
@@ -249,6 +256,8 @@ export class MenuVariantService {
       MenuVariantService.edit(itemId, (item) =>
         withoutVariant(item, variantId),
       ),
+      [],
+      itemId,
     );
     await this.audit(
       target,

@@ -571,11 +571,29 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     console.log(
       `CAT-3 statements: item edit ${edit.count}, bulk price ${bulk.count}, create item ${create.count}`,
     );
-    // BEGIN, lock head, load rows, UPDATE item, UPDATE head (revision
-    // only, CAT-7a), change_log, menu_revisions, COMMIT (§3.8: ≤ 8 per item
-    // edit; the head UPDATE no longer carries the JSON copy).
-    expect(edit.count).toBeLessThanOrEqual(8);
-    expect(bulk.count).toBeLessThanOrEqual(8);
+    // An item of a combo (the burger) plans in full: BEGIN, the narrowed
+    // snapshot read (it answers "combo-linked"), lock head, load rows,
+    // UPDATE item, UPDATE head (revision only, CAT-7a), change_log,
+    // menu_revisions, COMMIT (§3.8: ≤ 8 for the full plan, + the snapshot).
+    expect(edit.count).toBeLessThanOrEqual(9);
+    expect(bulk.count).toBeLessThanOrEqual(9);
+    // Catalog-write scale: an item outside any combo is narrowed: BEGIN,
+    // snapshot read (rows of the item + head, unlocked), the staged price
+    // book, lock head, UPDATE item, one statement for the bump + change_log
+    // + book renumbering, COMMIT.
+    const plain = await countQueries(() =>
+      menu.updateItem(bizA, create.result.id, { price: 10 }, 'u-1'),
+    );
+    const plainBulk = await countQueries(() =>
+      menu.bulkUpdatePrices(bizA, 'u-1', [
+        { itemId: create.result.id, newPrice: 11 },
+      ]),
+    );
+    console.log(
+      `Narrowed statements: item edit ${plain.count}, bulk price ${plainBulk.count}`,
+    );
+    expect(plain.count).toBeLessThanOrEqual(7);
+    expect(plainBulk.count).toBeLessThanOrEqual(7);
     for (const s of [
       ...edit.statements,
       ...bulk.statements,

@@ -8,22 +8,28 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { recordChange, recordMenuRevision } from 'src/lib/sync';
-import { priceBookOf } from 'src/lib/sync/price-book';
+import { priceBookOf, recordMenuRevisionPatch } from 'src/lib/sync/price-book';
 import { PrismaService } from 'src/modules/prisma';
 import type { MenuData, MenuResponse } from 'src/modules/menu';
-import { canonicalMenu, diffValues } from './catalog-normalise';
+import {
+  canonicalMenu,
+  diffValues,
+  stableStringify,
+} from './catalog-normalise';
 import { changedItemIds } from './catalog-delta';
-import { readMenu } from './catalog-reader';
+import { readMenu, readPricingMenu } from './catalog-reader';
 import {
   applyRowDiff,
   CatalogRowVersionError,
+  loadBrandCollisionRows,
   loadWritableCatalog,
+  loadWritableItems,
   syncBrandPosTabsInTx,
   type RawDb,
   type RowDiff,
   type WritableCatalog,
 } from './catalog-rows.store';
-import { withCatalogScope } from './catalog-scope';
+import { withCatalogScope, withCatalogWriteScope } from './catalog-scope';
 import {
   assembleMenu,
   catalogIdCollisions,
@@ -32,6 +38,7 @@ import {
   variantCodes,
   explodeMenu,
   hasCatalogIdCollisions,
+  isPlaceholderCategory,
   mergeRowSets,
   type CatalogHeadInfo,
   type CatalogIdCollisions,
@@ -43,6 +50,27 @@ import { planRowWrite } from './catalog-writer';
 /** The kinds of row an edit can name with `expectedVersion`. */
 export type CatalogVersionedKind =
   'item' | 'category' | 'modifierGroup' | 'group' | 'variant';
+
+/**
+ * Catalog-write scale (after RX-17): the items an edit touches. A write
+ * that names them is planned from those items' rows only (plus categories
+ * and library option groups), so its cost follows the edit, not the
+ * catalog. The mutation then sees a draft holding only these items (and no
+ * quick groups or POS layout); it must not need any other item. Anything
+ * the narrowed plan can't prove equal to a full write (a combo, a code or
+ * id another item may hold, a change beyond these items) makes the
+ * repository run the full write instead, in the same transaction, before
+ * anything is written (the mutation runs again on the full draft).
+ */
+export interface CatalogWriteScope {
+  items: readonly string[];
+}
+
+/** Options of `CatalogRepository.write`. */
+export interface CatalogWriteOptions {
+  expect?: ExpectedVersion[];
+  scope?: CatalogWriteScope;
+}
 
 export interface ExpectedVersion {
   kind: CatalogVersionedKind;
@@ -84,7 +112,12 @@ export interface CatalogWriteResult<T> {
   written: boolean;
   /** The revision after the write (unchanged when nothing was written). */
   revision: number;
-  /** The menu as `GET …/menu` will now return it, with row versions. */
+  /**
+   * The menu as `GET …/menu` will now return it, with row versions. A
+   * narrowed write (`scope`) returns only the scoped items (with every
+   * category and library group, no quick groups): callers read their own
+   * items from it, never the whole menu.
+   */
   menu: MenuResponse;
   /** Row statements' rows changed (for logs and tests). */
   changes: number;
@@ -98,6 +131,11 @@ interface HeadLock {
   ownCatalogId: string | null;
   menuVersion: string;
   lastPublished: string | null;
+  /**
+   * With a narrowed write's scope: one of the scoped items is a combo with
+   * components or a component of an own combo (those writes plan in full).
+   */
+  comboLinked?: boolean;
 }
 
 /** Prisma surfaces a Postgres error from raw SQL with its SQLSTATE in meta. */
@@ -186,7 +224,7 @@ export class CatalogRepository {
   async write<T>(
     businessId: string,
     mutate: CatalogMutation<T>,
-    opts: { expect?: ExpectedVersion[] } = {},
+    opts: CatalogWriteOptions = {},
   ): Promise<CatalogWriteResult<T>> {
     try {
       return await this.prisma.$transaction(
@@ -207,7 +245,7 @@ export class CatalogRepository {
     tx: Prisma.TransactionClient,
     businessId: string,
     mutate: CatalogMutation<T>,
-    opts: { expect?: ExpectedVersion[] } = {},
+    opts: CatalogWriteOptions = {},
   ): Promise<CatalogWriteResult<T>> {
     return this.writeInTx(tx, businessId, mutate, opts);
   }
@@ -225,10 +263,35 @@ export class CatalogRepository {
     tx: Prisma.TransactionClient,
     businessId: string,
     mutate: CatalogMutation<T>,
-    opts: { expect?: ExpectedVersion[] },
+    opts: CatalogWriteOptions,
   ): Promise<CatalogWriteResult<T>> {
     const now = new Date().toISOString();
-    const head = await this.lockHead(tx, businessId);
+    const scoped =
+      opts.scope && narrowWritesEnabled()
+        ? (opts as CatalogWriteOptions & { scope: CatalogWriteScope })
+        : undefined;
+    // Catalog-write scale: an edit of a few items plans without the head
+    // lock first; if the head moved meanwhile, again under the lock.
+    let relock = false;
+    if (scoped) {
+      const fast = await this.writeItemsInTx(
+        tx,
+        businessId,
+        { optimistic: true },
+        now,
+        mutate,
+        scoped,
+      );
+      if (fast === NARROW_RELOCK) {
+        relock = true;
+        catalogWriteStats.relocks += 1;
+      } else if (fast !== NARROW_FALLBACK) return fast;
+    }
+    const head = await this.lockHead(
+      tx,
+      businessId,
+      relock ? scoped.scope.items : undefined,
+    );
     const catalogId =
       head.ownCatalogId ?? (await this.createCatalog(tx, businessId));
     const info: CatalogHeadInfo = {
@@ -236,6 +299,20 @@ export class CatalogRepository {
       menuVersion: Number(head.menuVersion),
       ...(head.lastPublished && { lastPublished: head.lastPublished }),
     };
+
+    if (relock && headCurrent(head, catalogId)) {
+      const narrowed = await this.writeItemsInTx(
+        tx,
+        businessId,
+        { locked: head },
+        now,
+        mutate,
+        scoped,
+      );
+      if (narrowed !== NARROW_FALLBACK && narrowed !== NARROW_RELOCK) {
+        return narrowed;
+      }
+    }
 
     const loaded = await loadWritableCatalog(tx, businessId, info);
     const before = loaded.rows;
@@ -353,10 +430,7 @@ export class CatalogRepository {
     const own = menuDataOf(menu);
     // Backstop (money path): what the rows will charge is what the edit
     // said. Never expected to fire; a mismatch rolls the write back.
-    const drift = diffValues(
-      canonicalMenu(priceBookOf(draft)),
-      canonicalMenu(priceBookOf(own)),
-    );
+    const drift = priceDrift(draft, own);
     if (drift.length) {
       this.logger.error(
         `catalog write for ${businessId} would change prices: ${drift
@@ -410,6 +484,425 @@ export class CatalogRepository {
     return { result, written: true, revision, menu, changes };
   }
 
+  /**
+   * Catalog-write scale (after RX-17): `writeInTx` for an edit of the items
+   * in `opts.scope`, planned from their rows only. Same transaction, same
+   * row writes, revision bump, change feed, price book and change set as
+   * the full write gives for that edit; the cost follows the scoped items.
+   *
+   * Two modes:
+   * - `locked` (the head row already locked by the caller): plan, then
+   *   write, as `writeInTx` does;
+   * - optimistic (no lock yet): read the head without locking it, plan from
+   *   that snapshot and (no brand rows or overrides) write the new price
+   *   book under a temporary revision number, all without the lock; then
+   *   lock the head and check nothing moved since the snapshot (every
+   *   catalog change moves the head's revision in its own transaction), so
+   *   the head lock is held only for the row writes, the bump and the
+   *   book's renumbering. If it moved, `NARROW_RELOCK`: the caller locks
+   *   and plans again.
+   *
+   * Returns `NARROW_FALLBACK`, before anything is written, whenever the
+   * narrowed plan can't be proven equal to the full one; the caller then
+   * runs the full write (the mutation runs again).
+   */
+  private async writeItemsInTx<T>(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    mode: { locked: HeadLock } | { optimistic: true },
+    now: string,
+    mutate: CatalogMutation<T>,
+    opts: CatalogWriteOptions & { scope: CatalogWriteScope },
+  ): Promise<
+    CatalogWriteResult<T> | typeof NARROW_FALLBACK | typeof NARROW_RELOCK
+  > {
+    const scope = [
+      ...new Set(opts.scope.items.filter((id) => typeof id === 'string')),
+    ];
+    if (scope.length === 0 || scope.length > NARROW_MAX_ITEMS) {
+      return this.narrowFallback(businessId, 'scope');
+    }
+    const locked = 'locked' in mode;
+    let head: HeadLock | undefined;
+    let loaded: Awaited<ReturnType<typeof loadWritableItems>>;
+    if (locked) {
+      head = mode.locked;
+      loaded = await loadWritableItems(tx, businessId, headInfoOf(head), scope);
+    } else {
+      // The head (not locked) read with the rows: one snapshot.
+      loaded = await loadWritableItems(tx, businessId, headInfoOf(), scope, {
+        snapshot: Prisma.sql`SELECT row_to_json(x) FROM (
+            ${headSelectSql(businessId, scope)}) x`,
+      });
+      head = headLockOf(loaded.snapshot);
+    }
+    // No head or a head not on the own rows yet: the locked write sets it.
+    if (!head) return NARROW_RELOCK;
+    const catalogId = head.ownCatalogId;
+    if (!catalogId || !headCurrent(head, catalogId)) {
+      return locked ? NARROW_FALLBACK : NARROW_RELOCK;
+    }
+    const info = headInfoOf(head);
+    loaded.rows.head = info;
+    // A combo, or an item a combo uses (answered with the head): its links
+    // reach items outside the scope (explode would name them; the variant
+    // rules read the combos).
+    if (head.comboLinked !== false) {
+      return this.narrowFallback(businessId, 'combo');
+    }
+    const before = loaded.rows;
+    const current = assembleMenu(before);
+    const expect = opts.expect ?? [];
+    if (!expectsCovered(current, scope, expect)) {
+      return this.narrowFallback(businessId, 'expect');
+    }
+    checkExpectedVersions(current, expect);
+    const draft = structuredClone(menuDataOf(current));
+    draft.groups = [];
+    delete draft.posLayout;
+    const liveIds = draft.items.map((i) => i.id);
+    const small = smallCollectionsKey(draft);
+    let result: T | typeof NO_CATALOG_CHANGE;
+    try {
+      result = mutate(draft, NARROW_CONTEXT);
+    } catch (e) {
+      if (e instanceof NarrowScopeError) {
+        return this.narrowFallback(businessId, 'context');
+      }
+      throw e;
+    }
+    const unchanged = (r?: T): CatalogWriteResult<T> => ({
+      result: r,
+      written: false,
+      revision: head.revision,
+      menu: current,
+      changes: 0,
+    });
+    if (result === NO_CATALOG_CHANGE) {
+      return unchanged();
+    }
+    // The edit stayed on the scoped items: none added or dropped; the
+    // categories, library groups, quick groups and layout untouched.
+    if (
+      draft.posLayout !== undefined ||
+      (draft.groups?.length ?? 0) > 0 ||
+      !sameIds(
+        draft.items.map((i) => i.id),
+        liveIds,
+      ) ||
+      smallCollectionsKey(draft) !== small
+    ) {
+      return this.narrowFallback(businessId, 'beyond-scope');
+    }
+    canonicaliseMoney(draft);
+    const ex = explodeMenu(draft, {
+      businessId,
+      catalogId,
+      head: info,
+      now,
+    });
+    if (ex.blocked) {
+      throw new Error('catalog write produced a blocked row set');
+    }
+    if (ex.leftovers.length) {
+      if (ex.leftovers.every((l) => l.reason === 'G4-duplicate-code')) {
+        throw new ConflictException(
+          'A barcode or SKU in this change is already used by another item',
+        );
+      }
+      throw new BadRequestException(
+        `These values can't be stored: ${ex.leftovers
+          .map((l) => l.path)
+          .slice(0, 5)
+          .join(', ')}`,
+      );
+    }
+    // Explode made a placeholder for an item outside the draft: a link
+    // reaches past the scope.
+    const inDraft = new Set(liveIds);
+    if (ex.rows.items.some((i) => !inDraft.has(i.id))) {
+      return this.narrowFallback(businessId, 'placeholder');
+    }
+    // Hidden placeholder categories that other (archived) items still hold
+    // stay as they are: only a full write prunes them.
+    const exCategories = new Set(ex.rows.categories.map((c) => c.id));
+    ex.rows.categories = [
+      ...ex.rows.categories,
+      ...before.categories.filter(
+        (c) => isPlaceholderCategory(c) && !exCategories.has(c.id),
+      ),
+    ];
+    const plan = planRowWrite(before, ex.rows, now);
+    const library = new Set(
+      before.optionGroups
+        .filter((g) => g.ownerItemId === undefined)
+        .map((g) => g.id),
+    );
+    if (touchesSmallCollections(plan.diff, library)) {
+      return this.narrowFallback(businessId, 'small-collections');
+    }
+    if (plan.changes === 0) return unchanged(result);
+    // A code new on these items that another item of the catalog carries:
+    // the full write names the clash (or refuses it) exactly as before.
+    if (await this.codesTakenInTx(tx, businessId, plan.diff.codes.insert)) {
+      return this.narrowFallback(businessId, 'code-taken');
+    }
+    // LOC-1, narrowed: brand rows matter only when the edit inserts a row
+    // whose id a brand row may hold or changes the scoped items' codes (a
+    // brand item may share one: the collision check refuses a new one, and
+    // one an own item gives up shows the brand item again). Outside a
+    // franchise, never.
+    const codesBefore = scopeCodes(before);
+    const codesAfter = scopeCodes(plan.rows);
+    // Any code row written (a code added, dropped, moved between items or
+    // variants, or between barcode and SKU: LOC-1 matches by kind).
+    const c = plan.diff.codes;
+    const codesMoved =
+      c.insert.length + c.update.length + c.upsert.length + c.delete.length > 0;
+    let brandTwins: string[] = [];
+    if (
+      loaded.hasBrand &&
+      (codesMoved ||
+        plan.diff.items.insert.length > 0 ||
+        plan.diff.optionGroups.insert.length > 0)
+    ) {
+      const brand = await loadBrandCollisionRows(tx, businessId, info, {
+        itemIds: plan.diff.items.insert.map((i) => i.id),
+        groupIds: plan.diff.optionGroups.insert.map((g) => g.id),
+        codes: [...new Set([...codesBefore, ...codesAfter])],
+      });
+      assertNoNewIdCollisions(plan.diff, brand, before);
+      // Brand items carrying one of those codes themselves or on a variant.
+      brandTwins = [
+        ...brand.items.map((i) => i.id),
+        ...brand.variants.map((v) => v.itemId),
+      ];
+    }
+    await this.assertNoAdoptedRevived(tx, businessId, plan.diff, before);
+
+    const revision = head.revision + 1;
+    plan.rows.head = { ...info, revision };
+    const menu = assembleMenu(plan.rows);
+    // Backstop (money path), as the full write: what the rows will charge
+    // is what the edit said.
+    const drift = priceDrift(draft, menuDataOf(menu));
+    if (drift.length) {
+      this.logger.error(
+        `catalog write for ${businessId} would change prices: ${drift
+          .slice(0, 3)
+          .map((d) => d.path)
+          .join(', ')}`,
+      );
+      throw new Error('catalog write would change prices');
+    }
+    // The items whose effective wire this edit can change: the scoped ones
+    // and (LOC-1) brand items sharing one of their codes (on the item or a
+    // variant). Brand items sharing a scoped item's id stay hidden (local
+    // wins), so the scoped items' effective wire is their own rows with
+    // the outlet's overrides, assembled here; with brand twins, the
+    // narrowed reads (`readPricingMenu`) resolve it in the database.
+    const candidates = [...new Set([...scope, ...brandTwins])];
+    const twins = brandTwins.length > 0;
+    const effective = (rows: RowSet, own: MenuResponse) =>
+      loaded.overrides.length
+        ? assembleMenu(rows, loaded.overrides, { localCatalogId: catalogId })
+        : own;
+    const effectiveBefore = twins
+      ? await readPricingMenu(tx, businessId, candidates, 0)
+      : effective(before, current);
+
+    // Every PRICE_BOOK_REBUILD_EVERY revisions the book is rebuilt from the
+    // whole effective menu (after the rows are written, under the lock), so
+    // nothing a patch carried over from an older book outlives that.
+    const rebuild = revision % PRICE_BOOK_REBUILD_EVERY === 0;
+    // Optimistic: the new price book now, under a temporary (negative)
+    // revision no reader ever sees.
+    let staged: number | undefined;
+    if (!locked && !twins && !rebuild) {
+      const r = revisionPayload(
+        candidates,
+        effectiveBefore,
+        effective(plan.rows, menu),
+      );
+      const tmp = -1 - Math.floor(Math.random() * 2_000_000_000);
+      const ok = await recordMenuRevisionPatch(
+        tx,
+        businessId,
+        tmp,
+        head.revision,
+        r.patchIds,
+        r.entries,
+        r.changed,
+      );
+      if (ok) staged = tmp;
+    }
+    if (!locked) {
+      // The head lock, then: nothing moved since the snapshot?
+      const now2 = await this.lockHead(tx, businessId);
+      if (
+        now2.revision !== head.revision ||
+        now2.rowsRevision !== head.rowsRevision ||
+        now2.catalogId !== head.catalogId ||
+        now2.id !== head.id
+      ) {
+        if (staged !== undefined) {
+          await tx.$executeRaw`
+            DELETE FROM menu_revisions
+             WHERE business_id = ${businessId} AND revision = ${staged}`;
+        }
+        return NARROW_RELOCK;
+      }
+    }
+
+    await applyRowDiff(tx, businessId, catalogId, plan.diff);
+    if (staged !== undefined) {
+      // One statement: the bump, the change-feed row (`recordChange`'s
+      // insert) and the staged book renumbered to this revision (the first
+      // row written for a revision is kept, as `recordMenuRevision` does).
+      const n = await tx.$executeRaw`
+        WITH bump AS (
+          UPDATE menu_items
+             SET revision = ${revision},
+                 rows_revision = ${revision},
+                 catalog_id = ${catalogId},
+                 updated_at = (now() AT TIME ZONE 'UTC')
+           WHERE id = ${head.id} AND business_id = ${businessId}
+          RETURNING 1
+        ), feed AS (
+          -- Same row as recordChange (lib/sync/change-log.ts); keep in step.
+          INSERT INTO "change_log" ("business_id", "entity", "entity_id", "op", "version")
+          VALUES (${businessId}, 'menu', ${head.id}, 'upsert', ${BigInt(revision)})
+          RETURNING 1
+        )
+        UPDATE menu_revisions SET revision = ${revision}
+         WHERE business_id = ${businessId} AND revision = ${staged}
+           AND NOT EXISTS (SELECT 1 FROM menu_revisions x
+                            WHERE x.business_id = ${businessId}
+                              AND x.revision = ${revision})`;
+      if (n !== 1) {
+        await tx.$executeRaw`
+          DELETE FROM menu_revisions
+           WHERE business_id = ${businessId} AND revision = ${staged}`;
+      }
+    } else {
+      await tx.$executeRaw`
+        UPDATE menu_items
+           SET revision = ${revision},
+               rows_revision = ${revision},
+               catalog_id = ${catalogId},
+               updated_at = (now() AT TIME ZONE 'UTC')
+         WHERE id = ${head.id} AND business_id = ${businessId}`;
+      await recordChange(tx, {
+        businessId,
+        entity: 'menu',
+        entityId: head.id,
+        op: 'upsert',
+        version: revision,
+      });
+      const effectiveAfter = twins
+        ? await readPricingMenu(tx, businessId, candidates, 0)
+        : effective(plan.rows, menu);
+      await this.recordItemsRevisionInTx(tx, businessId, {
+        previous: head.revision,
+        revision,
+        candidates,
+        before: effectiveBefore,
+        after: effectiveAfter,
+        full: rebuild,
+      });
+    }
+    catalogWriteStats.narrowed += 1;
+    return { result, written: true, revision, menu, changes: plan.changes };
+  }
+
+  /**
+   * A code new on a narrowed write's items is already in the own catalog's
+   * code space (`b:<business>`), as a barcode or a SKU (one namespace for
+   * the item edits' clash rules, RX-13; the full write decides): primary-key
+   * probes per code (LATERAL keeps the codes outer, never a scan of the
+   * catalog's codes per code). Conservative: a code the same item already
+   * holds in the other kind also counts (then the full write runs).
+   */
+  private async codesTakenInTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    codes: ReadonlyArray<{ kind: string; code: string }>,
+  ): Promise<boolean> {
+    if (!codes.length) return false;
+    const taken = await tx.$queryRaw<{ code: string }[]>(
+      withCatalogWriteScope(
+        businessId,
+        Prisma.sql`SELECT x.code
+            FROM unnest(${codes.map((c) => c.kind)}::text[],
+                        ${codes.map((c) => c.code)}::text[]) AS n(kind, code)
+           CROSS JOIN LATERAL (
+             SELECT t.code FROM catalog_codes t
+              WHERE t.scope_key = ${`b:${businessId}`}
+                AND t.kind IN ('barcode', 'sku') AND t.code = n.code
+                AND t.catalog_id IN (SELECT id FROM catalog_write_scope)) x
+           LIMIT 1`,
+      ),
+    );
+    return taken.length > 0;
+  }
+
+  /** A narrowed write that runs in full instead (counted, logged at debug). */
+  private narrowFallback(
+    businessId: string,
+    reason: string,
+  ): typeof NARROW_FALLBACK {
+    catalogWriteStats.fallbacks += 1;
+    this.logger.debug(
+      `narrowed catalog write of ${businessId} runs in full (${reason})`,
+    );
+    return NARROW_FALLBACK;
+  }
+
+  /**
+   * The price book and change set of `revision` when only `candidates` can
+   * have changed on the effective menu (`before` / `after`: the effective
+   * menu read for at least those items): the change set is the candidates
+   * whose effective wire differs (`changedItemIds`); the book is the
+   * previous one with those entries replaced (`recordMenuRevisionPatch`),
+   * or, without a previous book row, the full book from one `readMenu`.
+   */
+  private async recordItemsRevisionInTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    r: {
+      previous: number;
+      revision: number;
+      candidates: readonly string[];
+      before: Pick<MenuResponse, 'items'>;
+      after: Pick<MenuResponse, 'items'>;
+      /** Write the full book (a periodic rebuild) instead of a patch. */
+      full?: boolean;
+    },
+  ): Promise<void> {
+    const p = revisionPayload(r.candidates, r.before, r.after);
+    const patched =
+      !r.full &&
+      (await recordMenuRevisionPatch(
+        tx,
+        businessId,
+        r.revision,
+        r.previous,
+        p.patchIds,
+        p.entries,
+        p.changed,
+      ));
+    if (!patched) {
+      const full = await readMenu(tx, businessId);
+      await recordMenuRevision(
+        tx,
+        businessId,
+        r.revision,
+        menuDataOf(full),
+        p.changed,
+      );
+    }
+  }
+
   // ── LOC-1: revisions moved by the effective catalog ───────────────────
 
   /**
@@ -438,6 +931,15 @@ export class CatalogRepository {
      * revision refetch the menu (franchise joins and leaves, brand writes).
      */
     changedItemIds?: readonly string[],
+    opts: {
+      /**
+       * Catalog-write scale: only these items' entries can differ on the
+       * effective menu (no category or library group moved), so the price
+       * book is the previous one with them re-read (one narrowed read and
+       * one patch statement) instead of a full `readMenu`.
+       */
+      itemsOnly?: boolean;
+    } = {},
   ): Promise<number> {
     const head = await this.lockHead(tx, businessId);
     const catalogId =
@@ -457,6 +959,25 @@ export class CatalogRepository {
       op: 'upsert',
       version: revision,
     });
+    if (
+      opts.itemsOnly &&
+      changedItemIds?.length &&
+      revision % PRICE_BOOK_REBUILD_EVERY !== 0
+    ) {
+      const ids = [...new Set(changedItemIds)];
+      const keep = new Set(ids);
+      const now = await readPricingMenu(tx, businessId, ids, 0);
+      const patched = await recordMenuRevisionPatch(
+        tx,
+        businessId,
+        revision,
+        head.revision,
+        ids,
+        priceBookOf({ items: now.items.filter((i) => keep.has(i.id)) }).items,
+        changedItemIds,
+      );
+      if (patched) return revision;
+    }
     // What the reads serve now: one statement.
     const menu = await readMenu(tx, businessId);
     await recordMenuRevision(
@@ -527,6 +1048,16 @@ export class CatalogRepository {
        * the same locks as `newIds`.
        */
       newCodes?: readonly string[];
+      /**
+       * Catalog-write scale: the brand items whose wire this brand write
+       * changed, when nothing else on the brand menu moved (categories,
+       * library and quick groups unchanged). Each member then records them
+       * as its change set and patches its price book with them, instead of
+       * reading its whole effective menu. Absent = the full bump.
+       */
+      itemIds?: readonly string[];
+      /** Members bumped in full anyway (the policy just cleared some of their overrides). */
+      fullFor?: ReadonlySet<string>;
     } = {},
   ): Promise<Array<{ businessId: string; revision: number }>> {
     await this.lockBrandCatalogsInTx(tx, [franchiseId]);
@@ -576,9 +1107,14 @@ export class CatalogRepository {
     }
     const out: Array<{ businessId: string; revision: number }> = [];
     for (const { id } of members) {
+      const narrow = opts.itemIds !== undefined && !opts.fullFor?.has(id);
       out.push({
         businessId: id,
-        revision: await this.bumpRevisionInTx(tx, id),
+        revision: narrow
+          ? await this.bumpRevisionInTx(tx, id, opts.itemIds, {
+              itemsOnly: true,
+            })
+          : await this.bumpRevisionInTx(tx, id),
       });
     }
     return out;
@@ -657,11 +1193,10 @@ export class CatalogRepository {
         'No such item, option or variant in this catalog',
       );
     }
-    return this.bumpRevisionInTx(
-      tx,
-      businessId,
-      await this.overrideItemIdsInTx(tx, businessId, o),
-    );
+    const ids = await this.overrideItemIdsInTx(tx, businessId, o);
+    return this.bumpRevisionInTx(tx, businessId, ids, {
+      itemsOnly: ids.length > 0,
+    });
   }
 
   /**
@@ -715,11 +1250,10 @@ export class CatalogRepository {
        WHERE business_id = ${businessId} AND catalog_id = ${o.catalogId}
          AND target_kind = ${o.targetKind} AND target_id = ${o.targetId}`;
     if (n === 0) return undefined;
-    return this.bumpRevisionInTx(
-      tx,
-      businessId,
-      await this.overrideItemIdsInTx(tx, businessId, o),
-    );
+    const ids = await this.overrideItemIdsInTx(tx, businessId, o);
+    return this.bumpRevisionInTx(tx, businessId, ids, {
+      itemsOnly: ids.length > 0,
+    });
   }
 
   /**
@@ -794,17 +1328,14 @@ export class CatalogRepository {
    * has none (`ON CONFLICT DO NOTHING`: two first writes racing both end up
    * locking the one head).
    */
-  private async lockHead(tx: RawDb, businessId: string): Promise<HeadLock> {
-    const select = () => tx.$queryRaw<HeadLock[]>`
-      SELECT h.id, h.revision, h.rows_revision AS "rowsRevision",
-             h.catalog_id AS "catalogId",
-             (SELECT c.id FROM catalogs c WHERE c.business_id = ${businessId}) AS "ownCatalogId",
-             h.menu_version::text AS "menuVersion",
-             to_char(h.last_published, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "lastPublished"
-        FROM menu_items h
-       WHERE h.business_id = ${businessId}
-       ORDER BY h.created_at ASC, h.id ASC
-       LIMIT 1
+  private async lockHead(
+    tx: RawDb,
+    businessId: string,
+    /** A narrowed write's items: also answer `comboLinked` (same statement). */
+    scopeIds?: readonly string[],
+  ): Promise<HeadLock> {
+    const select = () =>
+      tx.$queryRaw<HeadLock[]>`${headSelectSql(businessId, scopeIds)}
        FOR UPDATE OF h`;
     let [head] = await select();
     if (!head) {
@@ -1053,6 +1584,243 @@ export function effectiveMenuData(
       localCatalogId: ownCatalogId,
     }),
   );
+}
+
+// ── Catalog-write scale: item-narrowed writes ────────────────────────────
+
+/**
+ * The business's head row (oldest; one per business since CAT-7a) and its
+ * own catalog's id; with a narrowed write's items, also `comboLinked`: one
+ * of them is a combo with components or a component of an own combo. The
+ * caller adds `FOR UPDATE OF h` to lock it.
+ */
+function headSelectSql(
+  businessId: string,
+  scopeIds?: readonly string[],
+): Prisma.Sql {
+  const combo = scopeIds
+    ? Prisma.sql`,
+           EXISTS (SELECT 1 FROM catalog_combo_components cc
+                     JOIN catalogs k ON k.id = cc.catalog_id
+                    WHERE k.business_id = ${businessId}
+                      AND (cc.component_item_id = ANY(${[...scopeIds]}::text[])
+                        OR cc.combo_item_id = ANY(${[...scopeIds]}::text[]))) AS "comboLinked"`
+    : Prisma.empty;
+  return Prisma.sql`
+    SELECT h.id, h.revision, h.rows_revision AS "rowsRevision",
+           h.catalog_id AS "catalogId",
+           (SELECT c.id FROM catalogs c WHERE c.business_id = ${businessId}) AS "ownCatalogId",
+           h.menu_version::text AS "menuVersion",
+           to_char(h.last_published, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "lastPublished"${combo}
+      FROM menu_items h
+     WHERE h.business_id = ${businessId}
+     ORDER BY h.created_at ASC, h.id ASC
+     LIMIT 1`;
+}
+
+/** A head row read as JSON (`row_to_json` of `headSelectSql`). */
+function headLockOf(
+  raw: Record<string, unknown> | null | undefined,
+): HeadLock | undefined {
+  if (!raw || typeof raw.id !== 'string') return undefined;
+  const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    id: raw.id,
+    revision: Number(raw.revision ?? 0),
+    rowsRevision: n(raw.rowsRevision),
+    catalogId: (raw.catalogId as string | null) ?? null,
+    ownCatalogId: (raw.ownCatalogId as string | null) ?? null,
+    menuVersion:
+      typeof raw.menuVersion === 'string'
+        ? raw.menuVersion
+        : JSON.stringify(raw.menuVersion ?? 1),
+    lastPublished: (raw.lastPublished as string | null) ?? null,
+    ...(typeof raw.comboLinked === 'boolean' && {
+      comboLinked: raw.comboLinked,
+    }),
+  };
+}
+
+/** The head info rows are assembled with (revision 0 until the head is known). */
+function headInfoOf(head?: HeadLock): CatalogHeadInfo {
+  if (!head) return { revision: 0, menuVersion: 1 };
+  return {
+    revision: head.revision,
+    menuVersion: Number(head.menuVersion),
+    ...(head.lastPublished && { lastPublished: head.lastPublished }),
+  };
+}
+
+/** `writeItemsInTx` couldn't prove the narrowed plan; run the full write. */
+const NARROW_FALLBACK: unique symbol = Symbol('NARROW_FALLBACK');
+
+/** The optimistic narrowed write saw the head move: plan again under the lock. */
+const NARROW_RELOCK: unique symbol = Symbol('NARROW_RELOCK');
+
+/**
+ * The change set and price-book entries of a revision where only
+ * `candidates` can have changed (`before` / `after`: effective menus read
+ * for at least those items): changed = the candidates whose wire differs;
+ * the book entries to replace are those (or every candidate when too many
+ * changed to record).
+ */
+function revisionPayload(
+  candidates: readonly string[],
+  before: Pick<MenuResponse, 'items'>,
+  after: Pick<MenuResponse, 'items'>,
+) {
+  const keep = new Set(candidates);
+  const pick = (m: Pick<MenuResponse, 'items'>) => ({
+    items: m.items.filter((i) => keep.has(i.id)),
+  });
+  const now = pick(after);
+  const changed = changedItemIds(pick(before), now);
+  return {
+    changed,
+    patchIds: changed ?? [...keep],
+    entries: priceBookOf(now).items,
+  };
+}
+
+/**
+ * Narrowed writes written, fallen back to the full write and planned again
+ * under the head lock (the head moved after the unlocked snapshot), since
+ * the process started (tests and benchmarks read it).
+ */
+export const catalogWriteStats = { narrowed: 0, fallbacks: 0, relocks: 0 };
+
+/**
+ * A patched price book copies every untouched entry from the previous one;
+ * one revision in this many is rebuilt from the whole effective menu
+ * instead (a narrowed write, an override or a brand fan-out), so an entry
+ * an older book got wrong (written before LOC-1, a pre-existing row kept
+ * by `ON CONFLICT DO NOTHING`) never outlives it for long.
+ */
+export const PRICE_BOOK_REBUILD_EVERY = 64;
+
+/** A scope this large is a bulk edit of the catalog: the full write plans it. */
+export const NARROW_MAX_ITEMS = 500;
+
+/**
+ * Kill switch: `CATALOG_NARROW_WRITES=off` plans every write from the full
+ * catalog, as before.
+ */
+export function narrowWritesEnabled(): boolean {
+  return (process.env.CATALOG_NARROW_WRITES ?? '').toLowerCase() !== 'off';
+}
+
+/** A narrowed mutation asked for something only the full draft has. */
+class NarrowScopeError extends Error {}
+
+/**
+ * The mutation context of a narrowed write: the brand layout targets are
+ * POS-layout facts a scoped edit never needs; asking falls back to the full
+ * write.
+ */
+const NARROW_CONTEXT: CatalogMutationContext = Object.freeze({
+  get brandCategoryIds(): ReadonlySet<string> {
+    throw new NarrowScopeError('brandCategoryIds');
+  },
+  get brandGroupIds(): ReadonlySet<string> {
+    throw new NarrowScopeError('brandGroupIds');
+  },
+});
+
+/**
+ * Every versioned `expect` names a row the narrowed read holds (a scoped
+ * item, one of its variants, a category or library group), so
+ * `checkExpectedVersions` checks it exactly as the full write would.
+ */
+export function expectsCovered(
+  menu: MenuResponse,
+  scope: readonly string[],
+  expect: readonly ExpectedVersion[],
+): boolean {
+  const items = new Set(scope);
+  const variants = new Set(
+    menu.items.flatMap((i) => (i.variants ?? []).map((v) => v.id)),
+  );
+  return expect.every((e) => {
+    if (e.version === undefined) return true;
+    switch (e.kind) {
+      case 'item':
+        return items.has(e.id);
+      case 'variant':
+        return variants.has(e.id);
+      case 'category':
+      case 'modifierGroup':
+        return true;
+      default:
+        return false;
+    }
+  });
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const x = [...a].sort();
+  const y = [...b].sort();
+  return x.every((id, k) => id === y[k]);
+}
+
+/** The categories and library groups of a draft, as one comparable string. */
+function smallCollectionsKey(menu: MenuData): string {
+  return stableStringify([menu.categories ?? [], menu.modifierGroups ?? []]);
+}
+
+/**
+ * The diff writes a row of a table a narrowed write keeps whole
+ * (categories, library option groups and their options, quick groups and
+ * their items, POS tabs).
+ */
+export function touchesSmallCollections(
+  diff: RowDiff,
+  libraryGroupIds: ReadonlySet<string>,
+): boolean {
+  const rows = <R>(d: {
+    insert: R[];
+    update: { row: R }[];
+    upsert: R[];
+    delete: R[];
+  }): R[] => [
+    ...d.insert,
+    ...d.update.map((u) => u.row),
+    ...d.upsert,
+    ...d.delete,
+  ];
+  if (rows(diff.categories).length || rows(diff.groups).length) return true;
+  if (rows(diff.groupItems).length || rows(diff.posTabs).length) return true;
+  if (rows(diff.optionGroups).some((g) => g.ownerItemId === undefined)) {
+    return true;
+  }
+  return rows(diff.options).some((o) => libraryGroupIds.has(o.groupId));
+}
+
+/** The raw barcodes / SKUs the items and variants of a row set carry (live items). */
+function scopeCodes(rows: RowSet): string[] {
+  const out = new Set<string>();
+  for (const i of rows.items) {
+    if (i.archivedAt !== undefined) continue;
+    if (i.barcode) out.add(i.barcode);
+    if (i.sku) out.add(i.sku);
+  }
+  for (const v of rows.variants) {
+    if (v.barcode) out.add(v.barcode);
+    if (v.sku) out.add(v.sku);
+  }
+  return [...out];
+}
+
+/**
+ * The money backstop of a write: where the price book of the edited draft
+ * and of the rows written differ ([] = none). One canonical comparison;
+ * the per-path diff only when they differ (for the log).
+ */
+export function priceDrift(draft: MenuData, own: MenuData) {
+  const a = canonicalMenu(priceBookOf(draft));
+  const b = canonicalMenu(priceBookOf(own));
+  if (stableStringify(a) === stableStringify(b)) return [];
+  return diffValues(a, b);
 }
 
 // ── CAT-8b: brand POS tabs at an outlet ──────────────────────────────────
