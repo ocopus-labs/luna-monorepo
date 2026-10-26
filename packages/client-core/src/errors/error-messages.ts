@@ -358,6 +358,12 @@ export const ERROR_MESSAGES = {
   TRANSFER_ITEM_NOT_TRACKED: m.err_transfer_item_not_tracked,
   TRANSFER_LINE_NO_STOCK_LINK: m.err_transfer_line_no_stock_link,
   TRANSFER_UNIT_MISMATCH: m.err_transfer_unit_mismatch,
+  STOCK_AUDIT_CODE_NOT_FOUND: m.err_stock_audit_code_not_found,
+  STOCK_AUDIT_NO_STOCK_LINK: m.err_stock_audit_no_stock_link,
+  STOCK_AUDIT_NOT_ON_COUNT: m.err_stock_audit_not_on_count,
+  STOCK_AUDIT_NOT_PIECES: m.err_stock_audit_not_pieces,
+  STOCK_AUDIT_BELOW_ZERO: m.err_stock_audit_below_zero,
+  STOCK_AUDIT_APPROVAL_REQUIRED: m.err_stock_audit_approval_required,
   ONLINE_ORDERING_INVALID: m.err_online_ordering_invalid,
   PAYMENT_NOT_APPLIED: m.err_payment_not_applied,
   PAYMENTS_UNAVAILABLE: m.err_payments_unavailable,
@@ -701,6 +707,12 @@ export const NAMED_ERROR_MESSAGES: Readonly<Record<string, readonly NamedErrorMe
   COUNT_LINE_REASON_REQUIRED: [
     { params: ['item'], message: m.err_count_line_reason_required_named },
   ],
+  STOCK_AUDIT_CODE_NOT_FOUND: [
+    { params: ['code'], message: m.err_stock_audit_code_not_found_named },
+  ],
+  STOCK_AUDIT_NO_STOCK_LINK: [{ params: ['item'], message: m.err_stock_audit_no_stock_link_named }],
+  STOCK_AUDIT_NOT_ON_COUNT: [{ params: ['item'], message: m.err_stock_audit_not_on_count_named }],
+  STOCK_AUDIT_NOT_PIECES: [{ params: ['item'], message: m.err_stock_audit_not_pieces_named }],
   FLOOR_AREA_NOT_EMPTY: [
     { params: ['area', 'tableCount'], message: m.err_floor_area_not_empty_named },
   ],

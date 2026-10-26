@@ -53,6 +53,13 @@
 //     per line on the value after the schemes; the "free" jacket returned
 //     refunds its own share (not 0, not the tag); the plain sale's statement
 //     count is unchanged.
+// 17. RX-12 scan stock audit: a cycle count of the jacket style; the cashier
+//     (STAFF, blind) and the owner scan variant barcodes and SKUs in two
+//     zones and the counts add up on each line (a retried scan counts once);
+//     review values each variance at the weighted average cost; above the
+//     owner-approval threshold only the owner posts; posting moves stock by
+//     the variance with a reason per line and enqueues one
+//     `stock_adjustment` accounting row in the same transaction.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -76,6 +83,8 @@ import {
 } from 'src/lib/reporting';
 import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
 import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
+import { CountService } from 'src/modules/inventory/count.service';
+import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import { ReturnsService } from 'src/modules/returns/returns.service';
 import { drawerTotals } from 'src/modules/cash-drawer/cash-drawer.totals';
 import { EinvoiceDeadlineService } from 'src/modules/tax/einvoice/einvoice-deadline.service';
@@ -1545,6 +1554,184 @@ ${describeStatements(m.statements)}`,
       cash -= expected;
       money -= expected;
       expect(Number(back.salesReturn.totalValue)).toBe(expected);
+    });
+
+    it('17. RX-12: scan stock audit: zones merge, variance at WAC, owner approval above the threshold, one stock_adjustment', async () => {
+      const counts = new CountService(
+        prisma,
+        new StockAvailabilityService(prisma),
+        { emit: () => true } as never,
+      );
+      const owner = {
+        userId: ownerId,
+        name: 'Owner',
+        role: 'restaurant_owner',
+      };
+      // The cashier joined the team in 13.
+      const cashier = { userId: staffId, name: 'Cashier', role: 'staff' };
+      const manager = { ...owner, role: 'manager' };
+      // Owner approval above Rs 1,500 of gross variance (set as the owner would).
+      const biz = await prisma.business.findUniqueOrThrow({
+        where: { id: businessId },
+        select: { settings: true },
+      });
+      const settings = biz.settings as Record<string, any>;
+      await prisma.business.update({
+        where: { id: businessId },
+        data: {
+          settings: {
+            ...settings,
+            inventory: { ...settings.inventory, countApprovalThreshold: 1500 },
+          },
+        },
+      });
+
+      // A cycle count of the jacket style: each variant's stock item.
+      const { count } = await counts.start(
+        businessId,
+        {
+          type: 'cycle',
+          scope: { styleIds: ['m-jacket'] },
+          idempotencyKey: `golden-r-count-${run}`,
+        },
+        owner,
+      );
+      expect(count.lineCount).toBe(4);
+      expect(count.scope).toEqual({ styleIds: ['m-jacket'] });
+
+      const bookL = await stock('IND-L');
+      const bookXl = await stock('BLK-XL');
+      // Indigo L: one short. The cashier scans one on Rack A; the owner, on
+      // another device, scans the rest in the store room.
+      const k1 = `golden-r-scan-${run}-1`;
+      const first = await counts.scan(
+        businessId,
+        count.id,
+        { code: barcodeOf(1), zone: 'Rack A', idempotencyKey: k1 },
+        cashier,
+      );
+      // Blind for STAFF: no expected, variance or value.
+      expect(first.line).not.toHaveProperty('expectedBase');
+      expect(first.line).not.toHaveProperty('varianceValue');
+      // A retried scan (lost answer) counts once.
+      const again = await counts.scan(
+        businessId,
+        count.id,
+        { code: barcodeOf(1), zone: 'Rack A', idempotencyKey: k1 },
+        cashier,
+      );
+      expect(again.idempotentReplay).toBe(true);
+      await counts.scan(
+        businessId,
+        count.id,
+        {
+          code: barcodeOf(1),
+          zone: 'Store room',
+          qty: bookL - 2,
+          idempotencyKey: `golden-r-scan-${run}-2`,
+        },
+        owner,
+      );
+      // Black XL: one more than the books, scanned by SKU.
+      await counts.scan(
+        businessId,
+        count.id,
+        {
+          code: `DJ-BLK-XL-${run}`,
+          zone: 'Rack A',
+          qty: bookXl + 1,
+          idempotencyKey: `golden-r-scan-${run}-3`,
+        },
+        cashier,
+      );
+
+      const review = await counts.get(businessId, count.id, manager);
+      const lineL = review.lines.find(
+        (l) => l.inventoryItemId === v['IND-L'].stockId,
+      )!;
+      const lineXl = review.lines.find(
+        (l) => l.inventoryItemId === v['BLK-XL'].stockId,
+      )!;
+      expect(lineL).toMatchObject({
+        countedBase: (bookL - 1).toFixed(3),
+        scannedBase: (bookL - 1).toFixed(3),
+        varianceBase: '-1.000',
+        withinTolerance: false,
+        zones: [
+          { zone: 'Rack A', qtyBase: '1.000', scans: 1 },
+          { zone: 'Store room', qtyBase: (bookL - 2).toFixed(3), scans: 1 },
+        ],
+      });
+      expect(lineXl).toMatchObject({ varianceBase: '1.000' });
+      const avg = async (code: VariantCode) =>
+        Number(
+          (
+            await prisma.inventoryItem.findUniqueOrThrow({
+              where: { id: v[code].stockId },
+              select: { avgCostBase: true },
+            })
+          ).avgCostBase,
+        );
+      const valueL = -(await avg('IND-L'));
+      const valueXl = await avg('BLK-XL');
+      expect(Number(lineL.varianceValue)).toBeCloseTo(valueL, 2);
+      expect(Number(lineXl.varianceValue)).toBeCloseTo(valueXl, 2);
+      // Gross about Rs 2,000 > Rs 1,500: a manager can't post it, the owner can.
+      expect(review).toMatchObject({
+        canPost: false,
+        postBlockedCode: 'STOCK_AUDIT_APPROVAL_REQUIRED',
+        needsOwnerApproval: true,
+      });
+      const reasons = [
+        { inventoryItemId: v['IND-L'].stockId, reasonCode: 'damaged' as const },
+        { inventoryItemId: v['BLK-XL'].stockId, reasonCode: 'found' as const },
+      ];
+      await expect(
+        counts.post(
+          businessId,
+          count.id,
+          { reasons, idempotencyKey: `golden-r-post-${run}-m` },
+          manager,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'STOCK_AUDIT_APPROVAL_REQUIRED' },
+      });
+      expect(await stock('IND-L')).toBe(bookL);
+
+      const { count: posted } = await counts.post(
+        businessId,
+        count.id,
+        { reasons, idempotencyKey: `golden-r-post-${run}` },
+        owner,
+      );
+      expect(posted.status).toBe('posted');
+      expect(Number(posted.varianceValue)).toBeCloseTo(valueL + valueXl, 2);
+      expect(await stock('IND-L')).toBe(bookL - 1);
+      expect(await stock('BLK-XL')).toBe(bookXl + 1);
+      const rows = await prisma.stockTransaction.findMany({
+        where: { businessId, kind: 'count_variance' },
+        select: { inventoryItemId: true, reasonCode: true, qtyBase: true },
+      });
+      expect(
+        rows
+          .map((r) => [r.inventoryItemId, r.reasonCode, Number(r.qtyBase)])
+          .sort(),
+      ).toEqual(
+        [
+          [v['IND-L'].stockId, 'damaged', -1],
+          [v['BLK-XL'].stockId, 'found', 1],
+        ].sort(),
+      );
+      // One accounting row for the adjustment, written with it.
+      const outbox = await prisma.accountingOutbox.findMany({
+        where: { businessId, docType: 'stock_adjustment' },
+      });
+      expect(outbox).toEqual([
+        expect.objectContaining({ docId: count.id, version: 1 }),
+      ]);
+      // The uncounted variants were left out (never zeroed).
+      const uncounted = review.lines.filter((l) => l.countedBase == null);
+      expect(uncounted).toHaveLength(2);
     });
   },
 );

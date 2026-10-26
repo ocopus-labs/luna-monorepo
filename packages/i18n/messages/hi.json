@@ -7418,7 +7418,7 @@
   "inv_start_count": "गिनती शुरू करें",
   "inv_start_err_days": "1 से 365 दिन दर्ज करें।",
   "inv_start_err_empty": "इससे कोई स्टॉक आइटम मेल नहीं खाता। दूसरी कैटेगरी या आइटम चुनें।",
-  "inv_start_err_scope": "कोई कैटेगरी चुनें, या हाल में न गिने गए आइटम गिनें।",
+  "inv_start_err_scope": "कोई श्रेणी या स्टाइल चुनें, या हाल में न गिने गए आइटम गिनें।",
   "inv_start_err_tick": "गिनने वाले आइटम पर टिक करें।",
   "inv_start_lead": "शुरू करते ही आइटम तय हो जाते हैं। सर्विस के दौरान भी गिनती चल सकती है: हर लाइन की तुलना उस समय के रिकॉर्ड से होती है जब वह गिनी गई।",
   "inv_start_stale": "हाल में न गिने गए आइटम भी",
@@ -17224,5 +17224,71 @@
   "settings_promo_err_before_start": "खत्म होने की तारीख शुरू होने की तारीख से पहले नहीं हो सकती।",
   "settings_promo_err_positive": "शून्य से ज़्यादा राशि डालें।",
   "settings_promo_percent_value": "{value}%",
-  "err_promotion_limit_reached": "पहले से 200 प्रमोशन हैं। पहले पुराने हटाएँ।"
+  "err_promotion_limit_reached": "पहले से 200 प्रमोशन हैं। पहले पुराने हटाएँ।",
+  "err_stock_audit_code_not_found": "यहाँ किसी चीज़ पर यह कोड नहीं है। लेबल जाँचें, या हाथ से गिनें।",
+  "err_stock_audit_code_not_found_named": "यहाँ किसी चीज़ पर कोड {code} नहीं है। लेबल जाँचें, या हाथ से गिनें।",
+  "err_stock_audit_no_stock_link": "यह प्रोडक्ट किसी एक स्टॉक आइटम से जुड़ा नहीं है, इसलिए गिना नहीं जा सकता। पहले प्रोडक्ट पर उसे जोड़ें।",
+  "err_stock_audit_no_stock_link_named": "{item} किसी एक स्टॉक आइटम से जुड़ा नहीं है, इसलिए गिना नहीं जा सकता। पहले प्रोडक्ट पर उसे जोड़ें।",
+  "err_stock_audit_not_on_count": "यह आइटम इस गिनती में नहीं है। इसे ऐसी गिनती में गिनें जिसमें यह शामिल हो।",
+  "err_stock_audit_not_on_count_named": "{item} इस गिनती में नहीं है। इसे ऐसी गिनती में गिनें जिसमें यह शामिल हो।",
+  "err_stock_audit_not_pieces": "यह आइटम तौला या नापा जाता है। स्कैन करने के बजाय इसकी गिनती लिखें।",
+  "err_stock_audit_not_pieces_named": "{item} तौला या नापा जाता है। स्कैन करने के बजाय इसकी गिनती लिखें।",
+  "err_stock_audit_below_zero": "यह इस ज़ोन में इस आइटम के स्कैन से ज़्यादा है।",
+  "err_stock_audit_approval_required": "इस गिनती का अंतर मालिक की मंज़ूरी सीमा से ज़्यादा है। मालिक से इसे पोस्ट करवाएँ।",
+  "inv_count_scan_no_zone": "कोई ज़ोन नहीं",
+  "inv_count_scan_taken_back": "एक {name} वापस लिया · {zone}",
+  "inv_count_scan_added": "{name} +{qty} · {zone}",
+  "inv_count_scan_unknown": "पिछले स्कैन का जवाब नहीं आया। अगले स्कैन के साथ वह एक बार फिर भेजा जाएगा।",
+  "inv_count_scan_err_qty": "1 से {max} तक पूरी संख्या डालें।",
+  "inv_count_zone": "ज़ोन",
+  "inv_count_zone_placeholder": "रैक A",
+  "inv_count_zone_help": "जिस रैक, शेल्फ़ या कमरे को आप गिन रहे हैं। एक ही ज़ोन वाले डिवाइस की गिनती जुड़ जाती है।",
+  "inv_count_scan_label": "बारकोड या SKU स्कैन करें या लिखें",
+  "inv_count_scan_add": "गिनें",
+  "inv_count_scan_qty": "मात्रा",
+  "inv_count_scan_take_back": "एक {name} वापस लें",
+  "inv_count_zone_qty": "{zone} {qty}",
+  "inv_count_scanned": "स्कैन किए {qty} ({zones})",
+  "inv_count_counted_total": "कुल गिनती {qty}",
+  "inv_count_owner_approval_note": "इस गिनती का अंतर मालिक की मंज़ूरी सीमा से ज़्यादा है, इसलिए मालिक इसे पोस्ट करेंगे।",
+  "inv_count_owner_approving_note": "मालिक की मंज़ूरी सीमा से ऊपर: पोस्ट करना मालिक के रूप में मंज़ूरी है।",
+  "inv_counts_styles": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} स्टाइल",
+        "countPlural=other": "{count} स्टाइल"
+      }
+    }
+  ],
+  "inv_settings_count_approval": "इससे ज़्यादा की गिनती मालिक पोस्ट करें",
+  "inv_settings_count_approval_help": "जिस गिनती की कमी और बढ़त औसत लागत पर इससे ज़्यादा हो, उसे मालिक को पोस्ट करना होगा। 0 = बंद।",
+  "inv_start_err_styles": "ज़्यादा से ज़्यादा {max} स्टाइल चुनें।",
+  "inv_start_styles": "स्टाइल",
+  "inv_start_styles_search": "प्रोडक्ट खोजें",
+  "inv_start_styles_help": "{count} चुने गए। हर स्टाइल का हर साइज़ और रंग गिना जाता है।",
+  "inv_start_styles_error": "प्रोडक्ट लोड नहीं हो सके",
+  "inv_start_style_variants": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} वेरिएंट",
+        "countPlural=other": "{count} वेरिएंट"
+      }
+    }
+  ],
+  "inv_start_styles_none": "वेरिएंट वाला कोई प्रोडक्ट नहीं मिला।",
+  "inv_count_moved_while_counting": "इसकी गिनती के दौरान स्टॉक बदला (बिक्री या माल की प्राप्ति), इसलिए हो सकता है कोई पीस गिनने के बाद बिका हो। पोस्ट करने से पहले जाँच लें।"
 }

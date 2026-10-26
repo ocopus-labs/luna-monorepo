@@ -436,6 +436,15 @@
                   {m.inv_count_self_approval_note()}
                 </p>
               {/if}
+              {#if step === 'review' && d.postBlockedCode === 'STOCK_AUDIT_APPROVAL_REQUIRED'}
+                <p class="text-sm text-muted-foreground sm:text-right">
+                  {m.inv_count_owner_approval_note()}
+                </p>
+              {:else if step === 'review' && d.needsOwnerApproval && d.canPost}
+                <p class="text-sm text-muted-foreground sm:text-right">
+                  {m.inv_count_owner_approving_note()}
+                </p>
+              {/if}
             {/if}
           </div>
 

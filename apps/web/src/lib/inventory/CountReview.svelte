@@ -95,6 +95,11 @@
       </dd>
     </div>
   </dl>
+  {#if l.movedWhileCounting}
+    <p class="flex items-start gap-2 text-sm text-muted-foreground" data-moved={l.inventoryItemId}>
+      <Icon name="info" size={16} class="mt-0.5 shrink-0" />{m.inv_count_moved_while_counting()}
+    </p>
+  {/if}
 {/snippet}
 
 <div class="flex flex-col gap-8">

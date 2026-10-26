@@ -1093,6 +1093,7 @@ Table stock_counts {
   updatedAt DateTime [not null]
   business businesses [not null]
   lines stock_count_lines [not null]
+  scans stock_count_scans [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -1110,6 +1111,7 @@ Table stock_count_lines {
   inventoryItemId String [not null]
   countedBase Decimal [note: 'Null = not counted (left out of the post, never zero; D20).']
   countedEntry Json [note: 'As entered: `[{unit:"case",qty:"2"},{unit:"kg",qty:"3.4"}]`.']
+  scannedBase Decimal [not null, default: 0, note: 'RX-12: Σ scans (all zones and devices); counted = typed entry + this.']
   countedById String
   countedBy String
   countedAt DateTime
@@ -1127,6 +1129,7 @@ Table stock_count_lines {
   updatedAt DateTime [not null]
   count stock_counts [not null]
   inventoryItem inventory_items [not null]
+  scans stock_count_scans [not null]
 
   indexes {
     (countId, inventoryItemId) [unique]
@@ -5013,6 +5016,34 @@ idempotency record of that call (`idempotency_key` + `request_hash`).
 `lines` = [{lineId, toItemId, qtyReceivedBase, qtyDamagedBase}] as posted.'
 }
 
+Table stock_count_scans {
+  id String [pk]
+  businessId String [not null]
+  countId String [not null]
+  lineId String [not null]
+  inventoryItemId String [not null]
+  zone String [not null, default: '', note: '"" = no zone; else a label like "Rack A" (`normalizeCountZone`).']
+  qty Int [not null, note: 'As sent: signed whole units scanned (a take-back is negative).']
+  qtyBase Decimal [not null, note: 'Signed, base units (qty × the link\'s or count unit\'s base quantity).']
+  code String [note: 'As scanned or typed (barcode / SKU); null for a take-back from the list.']
+  variantId String
+  countedById String
+  idempotencyKey String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  count stock_counts [not null]
+  line stock_count_lines [not null]
+
+  indexes {
+    (businessId, countId, idempotencyKey) [unique]
+  }
+
+  Note: 'RX-12 (Lane S): one scan on a stock count, by zone. Several devices scan
+the same count; a line\'s `scannedBase` is the sum of its scans (all zones
+and devices), and its counted figure is the typed entry plus that. A
+take-back is a negative scan. One row per client attempt key, so a retried
+scan counts once. Holds the counter\'s user id only (no name copy).'
+}
+
 Table eway_bill_documents {
   id String [pk]
   businessId String [not null]
@@ -5793,6 +5824,10 @@ Ref: stock_transfer_lines.transferId > stock_transfers.id [delete: Cascade]
 Ref: stock_transfer_receipts.businessId > businesses.id [delete: Restrict]
 
 Ref: stock_transfer_receipts.transferId > stock_transfers.id [delete: Cascade]
+
+Ref: stock_count_scans.(businessId, countId) > stock_counts.(businessId, id) [delete: Cascade]
+
+Ref: stock_count_scans.lineId > stock_count_lines.id [delete: Cascade]
 
 Ref: eway_bill_documents.businessId > businesses.id [delete: Cascade]
 

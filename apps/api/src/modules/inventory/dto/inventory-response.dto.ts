@@ -187,6 +187,8 @@ export class InventorySettingsResponseDto {
   billQtyTolerancePct: number;
   /** RX-05 3-way match: % a bill price may differ from the PO (or GRN) price. */
   billPriceTolerancePct: number;
+  /** RX-12: owner posts a count above this gross variance value; 0 = off. */
+  countApprovalThreshold: number;
   /** Business overrides only; a group left out uses the §9.2 default. */
   tolerances: ToleranceSettingsResponseDto;
   version: number;

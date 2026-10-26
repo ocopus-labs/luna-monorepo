@@ -37,6 +37,9 @@ export interface FakeInventoryItem {
   lastCostBase?: string | null;
   /** Custom units ("Case" = 24 pc). */
   units?: Array<{ name: string; factorBase: string }>;
+  /** RX-12: the item's own codes (default sku = id, no barcode). */
+  sku?: string;
+  barcode?: string | null;
 }
 
 export interface FakeRecipe {
@@ -149,6 +152,8 @@ export function createFakeStockDb(seed: {
     status?: string;
   }>;
   users?: Array<{ id: string; name: string }>;
+  /** RX-12: scans already on a count. */
+  stockCountScans?: Array<Record<string, any>>;
 }) {
   const items = new Map(
     (seed.items ?? []).map((i) => [
@@ -205,8 +210,8 @@ export function createFakeStockDb(seed: {
       tolerancePct: i.tolerancePct != null ? D(i.tolerancePct) : null,
       toleranceAbsBase:
         i.toleranceAbsBase != null ? D(i.toleranceAbsBase) : null,
-      sku: i.id,
-      barcode: null,
+      sku: (i as { sku?: string }).sku ?? i.id,
+      barcode: (i as { barcode?: string | null }).barcode ?? null,
       barcodeFormat: null,
       trackExpiry: false,
       expiryDate: null,
@@ -252,6 +257,7 @@ export function createFakeStockDb(seed: {
   );
   const LINE_DECIMALS = [
     'countedBase',
+    'scannedBase',
     'expectedBase',
     'usageBase',
     'bandBase',
@@ -267,6 +273,7 @@ export function createFakeStockDb(seed: {
     countedById: null,
     countedBy: null,
     countedAt: null,
+    scannedBase: '0',
     expectedBase: null,
     usageBase: null,
     bandBase: null,
@@ -282,6 +289,18 @@ export function createFakeStockDb(seed: {
   const countLines: Array<Record<string, any>> = (
     seed.stockCountLines ?? []
   ).map(newLine);
+  const scans: Array<Record<string, any>> = (seed.stockCountScans ?? []).map(
+    (r, n) => ({
+      id: `scan-seed-${n + 1}`,
+      zone: '',
+      code: null,
+      variantId: null,
+      createdAt: new Date(),
+      ...r,
+    }),
+  );
+  const outbox: Array<Record<string, any>> = [];
+  const scanRow = (r: Record<string, any>) => ({ ...r, qtyBase: D(r.qtyBase) });
   const team = (seed.businessUsers ?? []).map((m) => ({
     status: 'active',
     ...m,
@@ -361,6 +380,17 @@ export function createFakeStockDb(seed: {
         },
       ];
     }
+    if (sql.includes('FROM "stock_count_lines"')) {
+      // RX-12: a scan's line lock (FOR UPDATE) by count and item.
+      const [rid, cid, itemId] = values;
+      const l = countLines.find(
+        (x) =>
+          x.businessId === rid &&
+          x.countId === cid &&
+          x.inventoryItemId === itemId,
+      );
+      return l ? [{ id: l.id }] : [];
+    }
     if (sql.includes('FROM "stock_counts"')) {
       // The next count number, or the count row lock (FOR UPDATE).
       if (sql.includes('max("number")')) {
@@ -371,9 +401,8 @@ export function createFakeStockDb(seed: {
         return [{ next: max + 1 }];
       }
       const [cid, rid] = values;
-      return counts.some((c) => c.id === cid && c.businessId === rid)
-        ? [{ id: cid }]
-        : [];
+      const c = counts.find((x) => x.id === cid && x.businessId === rid);
+      return c ? [{ id: cid, status: c.status }] : [];
     }
     return [{ id: values[0] }];
   };
@@ -393,6 +422,13 @@ export function createFakeStockDb(seed: {
     },
     inventoryItem: {
       findFirst: jest.fn(async ({ where }: any) => {
+        if (where.id === undefined) {
+          // RX-12: by own barcode or SKU (`OR`), first created.
+          const hit = [...items.values()]
+            .map((x) => itemRow(x.id))
+            .find((r) => matches(r, where));
+          return hit ?? null;
+        }
         const i = items.get(where.id);
         if (!i || i.businessId !== where.businessId) return null;
         if (where.isActive !== undefined && i.isActive !== where.isActive)
@@ -580,6 +616,10 @@ export function createFakeStockDb(seed: {
       }),
     },
     stockCountLine: {
+      findFirst: jest.fn(async ({ where, include }: any) => {
+        const l = countLines.find((x) => matches(x, where));
+        return l ? lineRow(l, !!include) : null;
+      }),
       findMany: jest.fn(async ({ where, include }: any) =>
         countLines
           .filter((l) => matches(l, where))
@@ -606,6 +646,84 @@ export function createFakeStockDb(seed: {
           }
         }
         return { count: hit.length };
+      }),
+    },
+    stockCountScan: {
+      findFirst: jest.fn(async ({ where }: any) => {
+        const r = scans.find((x) => matches(x, where));
+        return r ? scanRow(r) : null;
+      }),
+      create: jest.fn(async ({ data }: any) => {
+        if (
+          scans.some(
+            (x) =>
+              x.businessId === data.businessId &&
+              x.countId === data.countId &&
+              x.idempotencyKey === data.idempotencyKey,
+          )
+        ) {
+          throw new Prisma.PrismaClientKnownRequestError('unique', {
+            code: 'P2002',
+            clientVersion: 'test',
+          });
+        }
+        const row = {
+          id: `scan-${scans.length + 1}`,
+          createdAt: new Date(),
+          ...data,
+        };
+        scans.push(row);
+        return scanRow(row);
+      }),
+      aggregate: jest.fn(async ({ where }: any) => {
+        const hit = scans.filter((x) => matches(x, where));
+        return {
+          _sum: {
+            qtyBase: hit.length
+              ? hit.reduce((t, x) => t.add(D(x.qtyBase)), D(0))
+              : null,
+          },
+        };
+      }),
+      groupBy: jest.fn(async ({ where, by }: any) => {
+        const keys: string[] = by;
+        const groups = new Map<string, Record<string, any>>();
+        for (const x of scans.filter((r) => matches(r, where))) {
+          const k = keys.map((f) => String(x[f])).join('|');
+          const g = groups.get(k) ?? {
+            ...Object.fromEntries(keys.map((f) => [f, x[f]])),
+            _sum: { qtyBase: D(0) },
+            _count: { _all: 0 },
+            _min: { createdAt: x.createdAt },
+          };
+          g._sum.qtyBase = g._sum.qtyBase.add(D(x.qtyBase));
+          g._count._all++;
+          if (x.createdAt < g._min.createdAt) g._min.createdAt = x.createdAt;
+          groups.set(k, g);
+        }
+        return [...groups.values()].sort((a, b) =>
+          keys
+            .map((f) => String(a[f] ?? '').localeCompare(String(b[f] ?? '')))
+            .reduce((acc, c) => acc || c, 0),
+        );
+      }),
+    },
+    accountingOutbox: {
+      createMany: jest.fn(async ({ data }: any) => {
+        for (const d of data) {
+          if (
+            !outbox.some(
+              (o) =>
+                o.businessId === d.businessId &&
+                o.docType === d.docType &&
+                o.docId === d.docId &&
+                o.version === d.version,
+            )
+          ) {
+            outbox.push({ ...d });
+          }
+        }
+        return { count: data.length };
       }),
     },
     businessUser: {
@@ -641,5 +759,7 @@ export function createFakeStockDb(seed: {
     counts,
     countLines,
     team,
+    scans,
+    outbox,
   };
 }

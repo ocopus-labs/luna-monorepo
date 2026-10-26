@@ -2476,6 +2476,10 @@ export const zCountLineReasonDto = z.object({
     note: z.string().max(500).optional(),
     reasonCode: z.enum([
         'other',
+        'expired',
+        'damaged',
+        'found',
+        'data_error',
         'theft_suspected',
         'not_logged_waste',
         'spillage',
@@ -2814,8 +2818,8 @@ export const zCreateFloorFixtureDto = z.object({
     height: z.number().optional(),
     kind: z.enum([
         'label',
-        'window',
         'zone',
+        'window',
         'wall',
         'door',
         'bar_counter',
@@ -4922,8 +4926,8 @@ export const zFloorFixtureResponseDto = z.object({
     id: z.string(),
     kind: z.enum([
         'label',
-        'window',
         'zone',
+        'window',
         'wall',
         'door',
         'bar_counter',
@@ -5004,8 +5008,8 @@ export const zFloorLayoutFixtureDto = z.object({
     id: z.string().optional(),
     kind: z.enum([
         'label',
-        'window',
         'zone',
+        'window',
         'wall',
         'door',
         'bar_counter',
@@ -11569,6 +11573,14 @@ export const zScanReceiveResponseDto = z.object({
     received: z.number()
 });
 
+export const zScanStockCountDto = z.object({
+    code: z.string().min(1).max(64).optional(),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
+    inventoryItemId: z.string().max(64).optional(),
+    qty: z.number().gte(-9999).lte(9999).optional(),
+    zone: z.string().max(40).optional()
+});
+
 export const zScheduleMemberUserDto = z.object({
     id: z.string(),
     name: z.string().nullable()
@@ -12277,59 +12289,15 @@ export const zStepUpStatusDto = z.object({
     verifiedAt: z.iso.datetime().nullable()
 });
 
-export const zStockCountLineDto = z.object({
-    bandBase: z.string().optional(),
-    baseUnit: z.enum([
-        'g',
-        'ml',
-        'pc'
-    ]),
-    category: z.string(),
-    countedAt: z.string().nullable(),
-    countedBase: z.string().nullable(),
-    countedBy: z.string().nullable(),
-    countedEntry: z.array(zCountEntryPartResponseDto).nullable(),
-    displayUnit: z.string(),
-    expectedBase: z.string().optional(),
+export const zStockCountScanDto = z.object({
+    code: z.string().nullable(),
+    createdAt: z.string(),
+    id: z.string(),
     inventoryItemId: z.string(),
-    name: z.string(),
-    note: z.string().nullable(),
-    reasonCode: z.string().nullable(),
-    toleranceAbsBase: z.string().optional(),
-    toleranceGroup: z.enum([
-        'retail',
-        'other',
-        'raw_materials',
-        'beverages',
-        'dairy',
-        'meat',
-        'seafood',
-        'vegetables',
-        'fruits',
-        'spices',
-        'condiments',
-        'packaging',
-        'cleaning',
-        'equipment',
-        'professional',
-        'consumables',
-        'prep',
-        'count_items'
-    ]).optional(),
-    tolerancePct: z.string().optional(),
-    unitCostBase: z.string().optional(),
-    units: z.array(zInventoryItemUnitDto),
-    usageBase: z.string().optional(),
-    varianceBase: z.string().nullish(),
-    variancePctOfUsage: z.string().nullish(),
-    varianceValue: z.string().nullish(),
-    withinTolerance: z.boolean().nullish()
-});
-
-export const zStockCountLinesSavedDto = z.object({
-    countedCount: z.number(),
-    lineCount: z.number(),
-    lines: z.array(zStockCountLineDto)
+    qty: z.number(),
+    qtyBase: z.string(),
+    variantId: z.string().nullable(),
+    zone: z.string()
 });
 
 export const zStockCountScopeDto = z.object({
@@ -12352,7 +12320,8 @@ export const zStockCountScopeDto = z.object({
         'consumables'
     ])).max(16).optional(),
     itemIds: z.array(z.string().max(64)).max(2000).optional(),
-    notCountedDays: z.number().gte(1).lte(365).optional()
+    notCountedDays: z.number().gte(1).lte(365).optional(),
+    styleIds: z.array(z.string().max(64)).max(200).optional()
 });
 
 export const zCreateStockCountDto = z.object({
@@ -12370,7 +12339,8 @@ export const zCreateStockCountDto = z.object({
 export const zStockCountScopeResponseDto = z.object({
     categories: z.array(z.string()).optional(),
     itemIds: z.array(z.string()).optional(),
-    notCountedDays: z.number().optional()
+    notCountedDays: z.number().optional(),
+    styleIds: z.array(z.string()).optional()
 });
 
 export const zStockCountSummaryDto = z.object({
@@ -12419,6 +12389,64 @@ export const zStockCountTotalsDto = z.object({
     withinValue: z.string().optional()
 });
 
+export const zStockCountZoneTallyDto = z.object({
+    qtyBase: z.string(),
+    scans: z.number(),
+    zone: z.string()
+});
+
+export const zStockCountLineDto = z.object({
+    bandBase: z.string().optional(),
+    baseUnit: z.enum([
+        'g',
+        'ml',
+        'pc'
+    ]),
+    category: z.string(),
+    countedAt: z.string().nullable(),
+    countedBase: z.string().nullable(),
+    countedBy: z.string().nullable(),
+    countedEntry: z.array(zCountEntryPartResponseDto).nullable(),
+    displayUnit: z.string(),
+    expectedBase: z.string().optional(),
+    inventoryItemId: z.string(),
+    movedWhileCounting: z.boolean().optional(),
+    name: z.string(),
+    note: z.string().nullable(),
+    reasonCode: z.string().nullable(),
+    scannedBase: z.string(),
+    toleranceAbsBase: z.string().optional(),
+    toleranceGroup: z.enum([
+        'retail',
+        'other',
+        'raw_materials',
+        'beverages',
+        'dairy',
+        'meat',
+        'seafood',
+        'vegetables',
+        'fruits',
+        'spices',
+        'condiments',
+        'packaging',
+        'cleaning',
+        'equipment',
+        'professional',
+        'consumables',
+        'prep',
+        'count_items'
+    ]).optional(),
+    tolerancePct: z.string().optional(),
+    unitCostBase: z.string().optional(),
+    units: z.array(zInventoryItemUnitDto),
+    usageBase: z.string().optional(),
+    varianceBase: z.string().nullish(),
+    variancePctOfUsage: z.string().nullish(),
+    varianceValue: z.string().nullish(),
+    withinTolerance: z.boolean().nullish(),
+    zones: z.array(zStockCountZoneTallyDto)
+});
+
 export const zStockCountDetailDto = z.object({
     blind: z.boolean(),
     canPost: z.boolean(),
@@ -12428,6 +12456,7 @@ export const zStockCountDetailDto = z.object({
     id: z.string(),
     lineCount: z.number(),
     lines: z.array(zStockCountLineDto),
+    needsOwnerApproval: z.boolean().optional(),
     notes: z.string().nullable(),
     number: z.number(),
     outsideCount: z.number().nullable(),
@@ -12455,9 +12484,24 @@ export const zStockCountDetailDto = z.object({
     varianceValue: z.string().nullish()
 });
 
+export const zStockCountLinesSavedDto = z.object({
+    countedCount: z.number(),
+    lineCount: z.number(),
+    lines: z.array(zStockCountLineDto)
+});
+
 export const zStockCountResponseDto = z.object({
     count: zStockCountDetailDto,
     idempotentReplay: z.boolean().optional()
+});
+
+export const zStockCountScanResponseDto = z.object({
+    countedCount: z.number(),
+    idempotentReplay: z.boolean().optional(),
+    label: z.string(),
+    line: zStockCountLineDto,
+    lineCount: z.number(),
+    scan: zStockCountScanDto
 });
 
 export const zStockElsewhereOutletDto = z.object({
@@ -13691,6 +13735,7 @@ export const zInventorySettingsResponseDto = z.object({
     billPriceTolerancePct: z.number(),
     billQtyTolerancePct: z.number(),
     blindCountsForStaff: z.boolean(),
+    countApprovalThreshold: z.number(),
     deductFromSales: z.boolean(),
     foodCostTargetPct: z.number(),
     lowPortionThreshold: z.number(),
@@ -14403,8 +14448,8 @@ export const zUpdateFloorFixtureDto = z.object({
     height: z.number().optional(),
     kind: z.enum([
         'label',
-        'window',
         'zone',
+        'window',
         'wall',
         'door',
         'bar_counter',
@@ -14505,6 +14550,7 @@ export const zUpdateInventorySettingsDto = z.object({
     billPriceTolerancePct: z.number().gte(0).lte(100).optional(),
     billQtyTolerancePct: z.number().gte(0).lte(20).optional(),
     blindCountsForStaff: z.boolean().optional(),
+    countApprovalThreshold: z.number().gte(0).lte(1000000000).optional(),
     deductFromSales: z.boolean().optional(),
     expectedVersion: z.number().gte(0).optional(),
     foodCostTargetPct: z.number().gte(1).lte(100).optional(),
@@ -18393,6 +18439,15 @@ export const zCountControllerPostPath = z.object({
 });
 
 export const zCountControllerPostResponse = zStockCountResponseDto;
+
+export const zCountControllerScanBody = zScanStockCountDto;
+
+export const zCountControllerScanPath = z.object({
+    businessId: z.string(),
+    countId: z.string()
+});
+
+export const zCountControllerScanResponse = zStockCountScanResponseDto;
 
 export const zCountControllerSubmitPath = z.object({
     businessId: z.string(),

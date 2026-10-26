@@ -2,6 +2,7 @@
   import {
     ApiError,
     fetchInventoryList,
+    fetchPoCatalogItems,
     formatQuantity,
     inventoryKeys,
     startCount,
@@ -10,6 +11,7 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
+    MAX_COUNT_STYLES,
     STOCK_COUNT_TYPES,
     type InventoryCategory,
     type StockCountType,
@@ -37,6 +39,10 @@
    * counted in N days; spot is items you tick. Blind is on by default (D13):
    * STAFF then count without seeing what the records say. One attempt key per
    * open, so a double tap never starts two counts.
+   *
+   * RX-12: a cycle count may also take catalog styles (products with
+   * variants): every variant's stock item is counted, so a shop can count
+   * one rack of kurtas in every size and colour.
    */
   interface Props {
     open: boolean;
@@ -54,6 +60,8 @@
   let staleDays = $state('7');
   let itemIds = $state<string[]>([]);
   let search = $state('');
+  let styleIds = $state<string[]>([]);
+  let styleSearch = $state('');
   let blind = $state(true);
   let notes = $state('');
   let busy = $state(false);
@@ -69,6 +77,8 @@
       staleDays = '7';
       itemIds = [];
       search = '';
+      styleIds = [];
+      styleSearch = '';
       blind = blindDefault;
       notes = '';
       error = null;
@@ -85,6 +95,13 @@
   }));
   const pickable = $derived((items.data?.items ?? []).filter((i) => i.trackStock));
 
+  const styles = createQuery(() => ({
+    queryKey: ['biz', businessId, 'inventory', 'count-styles', styleSearch.trim()] as const,
+    queryFn: () => fetchPoCatalogItems(client, businessId, styleSearch.trim() || undefined),
+    enabled: open && type === 'cycle',
+  }));
+  const pickableStyles = $derived((styles.data ?? []).filter((s) => s.variantCount > 0));
+
   const typeOptions = $derived(
     STOCK_COUNT_TYPES.map((t) => ({
       value: t,
@@ -99,7 +116,9 @@
     if (type === 'cycle') {
       if (staleOn && !(Number.isInteger(days) && days >= 1 && days <= 365))
         return m.inv_start_err_days();
-      if (!categories.length && !staleOn) return m.inv_start_err_scope();
+      if (!categories.length && !staleOn && !styleIds.length) return m.inv_start_err_scope();
+      if (styleIds.length > MAX_COUNT_STYLES)
+        return m.inv_start_err_styles({ max: MAX_COUNT_STYLES });
     }
     if (type === 'spot' && !itemIds.length) return m.inv_start_err_tick();
     return null;
@@ -123,6 +142,7 @@
             ? {
                 ...(categories.length ? { categories } : {}),
                 ...(staleOn ? { notCountedDays: days } : {}),
+                ...(styleIds.length ? { styleIds } : {}),
               }
             : type === 'spot'
               ? { itemIds }
@@ -189,6 +209,60 @@
               <Input bind:value={staleDays} inputmode="numeric" class="tabular-nums" />
             </Field.Root>
           {/if}
+          <div class="flex flex-col gap-2 border-t pt-3">
+            <Field.Root>
+              <Field.Label>{m.inv_start_styles()}</Field.Label>
+              <Input
+                type="search"
+                bind:value={styleSearch}
+                placeholder={m.inv_start_styles_search()}
+              />
+              <Field.Description
+                >{m.inv_start_styles_help({ count: styleIds.length })}</Field.Description
+              >
+            </Field.Root>
+            <ul
+              class="max-h-48 divide-y overflow-y-auto border-y"
+              aria-label={m.inv_start_styles()}
+            >
+              {#if styles.isPending}
+                {#each [0, 1, 2] as i (i)}
+                  <li class="flex items-center gap-3 py-3">
+                    <Skeleton class="size-5" /><Skeleton class="h-4 w-40" />
+                  </li>
+                {/each}
+              {:else if styles.isError}
+                <li class="py-3">
+                  <Alert tone="destructive" title={m.inv_start_styles_error()}>
+                    {#snippet actions()}<Button
+                        variant="outline"
+                        size="sm"
+                        onclick={() => styles.refetch()}>{m.common_retry()}</Button
+                      >{/snippet}
+                  </Alert>
+                </li>
+              {:else}
+                {#each pickableStyles as st (st.id)}
+                  <li>
+                    <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3 py-1">
+                      <Checkbox
+                        checked={styleIds.includes(st.id)}
+                        onCheckedChange={(v) => (styleIds = toggle(styleIds, st.id, v === true))}
+                      />
+                      <Field.Label class="flex-1 font-normal">
+                        {st.name}
+                        <span class="text-muted-foreground tabular-nums">
+                          · {m.inv_start_style_variants({ count: st.variantCount })}</span
+                        >
+                      </Field.Label>
+                    </Field.Root>
+                  </li>
+                {:else}
+                  <li class="py-3 text-sm text-muted-foreground">{m.inv_start_styles_none()}</li>
+                {/each}
+              {/if}
+            </ul>
+          </div>
         </fieldset>
       {:else if type === 'spot'}
         <div class="flex flex-col gap-2">

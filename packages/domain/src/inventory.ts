@@ -298,6 +298,12 @@ export interface InventorySettings {
    */
   billPriceTolerancePct: number;
   /**
+   * RX-12: a count whose gross variance value (Σ |line value| at the
+   * weighted average cost) is above this can be posted only by an owner. 0 =
+   * off. Gross, so a shortage can't hide behind a surplus of something else.
+   */
+  countApprovalThreshold: number;
+  /**
    * Per-business tolerance bands by group (§9.2). A group left out uses
    * {@link TOLERANCE_DEFAULTS}; an item's own override wins over both.
    */
@@ -329,6 +335,7 @@ export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = {
   receiptCostTolerancePct: 2,
   billQtyTolerancePct: 0,
   billPriceTolerancePct: 2,
+  countApprovalThreshold: 0,
   tolerances: {},
 };
 
@@ -369,6 +376,12 @@ export function inventorySettingsOf(settings: unknown): InventorySettings {
     receiptCostTolerancePct: num(s.receiptCostTolerancePct, d.receiptCostTolerancePct, 0, 100),
     billQtyTolerancePct: num(s.billQtyTolerancePct, d.billQtyTolerancePct, 0, 20),
     billPriceTolerancePct: num(s.billPriceTolerancePct, d.billPriceTolerancePct, 0, 100),
+    countApprovalThreshold: num(
+      s.countApprovalThreshold,
+      d.countApprovalThreshold,
+      0,
+      1_000_000_000,
+    ),
     tolerances: tolerancesOf(s.tolerances),
   };
 }
@@ -555,6 +568,11 @@ export const COUNT_VARIANCE_REASONS = [
   'receiving_error',
   'wrong_unit',
   'theft_suspected',
+  // RX-12: the manual adjustment and waste reasons a shop audit needs.
+  'damaged',
+  'expired',
+  'found',
+  'data_error',
   'other',
 ] as const;
 export type CountVarianceReason = (typeof COUNT_VARIANCE_REASONS)[number];
@@ -567,6 +585,10 @@ export const COUNT_VARIANCE_REASON_LABELS: Readonly<Record<CountVarianceReason, 
   receiving_error: 'Receiving error',
   wrong_unit: 'Wrong unit',
   theft_suspected: 'Theft suspected',
+  damaged: 'Damaged',
+  expired: 'Expired',
+  found: 'Found more',
+  data_error: 'Entered wrongly before',
   other: 'Other',
 };
 
@@ -574,6 +596,24 @@ export const COUNT_VARIANCE_REASON_LABELS: Readonly<Record<CountVarianceReason, 
 export const MAX_COUNT_LINES = 2000;
 /** Unit entries one counted line may hold (`2 case + 3.4 kg`). */
 export const MAX_COUNT_ENTRY_PARTS = 4;
+
+// ── Scan stock audit (RX-12) ───────────────────────────────────────────
+
+/** A zone label ("Rack A", "Store room"): what part of the shop a scan was in. */
+export const STOCK_COUNT_ZONE_MAX = 40;
+/** Most units one scan may add or take back (a typed quantity, not a typo). */
+export const STOCK_COUNT_SCAN_MAX_QTY = 9999;
+/** Catalog styles (products) a cycle count may be scoped to. */
+export const MAX_COUNT_STYLES = 200;
+
+/**
+ * Tidy a zone label: trimmed, inner whitespace collapsed, capped. Empty =
+ * no zone. Zones are labels, not records: two devices typing "Rack A" add up
+ * into the same zone.
+ */
+export function normalizeCountZone(zone: string | null | undefined): string {
+  return (zone ?? '').replace(/\s+/g, ' ').trim().slice(0, STOCK_COUNT_ZONE_MAX);
+}
 
 // ── Who may do what (inventory-brief §3) ───────────────────────────────
 
@@ -629,6 +669,14 @@ export function canEnterCount(role: string | null | undefined): boolean {
 /** Post a count (approve its variances): MANAGER and above. */
 export function canPostCount(role: string | null | undefined): boolean {
   return canManageInventory(role);
+}
+
+/**
+ * RX-12: post a count above `countApprovalThreshold` (gross variance value):
+ * an owner (or franchise owner / super admin). A manager posts below it.
+ */
+export function canPostCountAboveThreshold(role: string | null | undefined): boolean {
+  return !!role && isOwnerRole(role);
 }
 
 /** The variance report and wastage ₹: OWN/FO/MGR/ACCT. */

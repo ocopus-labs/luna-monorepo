@@ -17,6 +17,8 @@ export class StockCountScopeResponseDto {
   categories?: string[];
   itemIds?: string[];
   notCountedDays?: number;
+  /** RX-12: catalog styles (products) whose variants' stock items are counted. */
+  styleIds?: string[];
 }
 
 export class StockCountSummaryDto {
@@ -52,6 +54,14 @@ export class CountEntryPartResponseDto {
   qty: string;
 }
 
+/** RX-12: what the scans in one zone add up to (all devices). */
+export class StockCountZoneTallyDto {
+  /** "" = no zone. */
+  zone: string;
+  qtyBase: string;
+  scans: number;
+}
+
 export class StockCountLineDto {
   inventoryItemId: string;
   name: string;
@@ -64,6 +74,19 @@ export class StockCountLineDto {
   countedEntry: CountEntryPartResponseDto[] | null;
   countedBy: string | null;
   countedAt: string | null;
+  /**
+   * RX-12: Σ scans on this line (every zone and device), base units. The
+   * counted figure is the typed entry plus this.
+   */
+  scannedBase: string;
+  /** RX-12: the scans by zone (only zones with scans). */
+  zones: StockCountZoneTallyDto[];
+  /**
+   * RX-12: stock moved (a sale, a receipt) between this line's first scan
+   * and its last, so a unit may have been counted and then sold. Review
+   * only; hidden from blind STAFF.
+   */
+  movedWhileCounting?: boolean;
   /** On hand at countedAt (now, for an uncounted line). Hidden from blind STAFF. */
   expectedBase?: string;
   /** Theoretical usage since the item's previous count. */
@@ -108,8 +131,14 @@ export class StockCountDetailDto extends StockCountSummaryDto {
    * manager exists (D13).
    */
   canPost: boolean;
-  /** Why not, as an error code (COUNT_SELF_APPROVAL, …). */
+  /** Why not, as an error code (COUNT_SELF_APPROVAL, STOCK_AUDIT_APPROVAL_REQUIRED, …). */
   postBlockedCode: string | null;
+  /**
+   * RX-12: the count's gross variance value (Σ |line value| at WAC) is above
+   * the business's `countApprovalThreshold`, so only an owner can post it.
+   * Absent for roles that don't see cost.
+   */
+  needsOwnerApproval?: boolean;
   ownerNotified: boolean;
 }
 
@@ -122,6 +151,32 @@ export class StockCountLinesSavedDto {
   lines: StockCountLineDto[];
   lineCount: number;
   countedCount: number;
+}
+
+/** RX-12: the scan as recorded. */
+export class StockCountScanDto {
+  id: string;
+  inventoryItemId: string;
+  /** "" = no zone. */
+  zone: string;
+  /** Whole units as sent (a take-back is negative). */
+  qty: number;
+  /** Signed base units (a take-back is negative). */
+  qtyBase: string;
+  code: string | null;
+  variantId: string | null;
+  createdAt: string;
+}
+
+/** `POST …/counts/:id/scans`: the scan, the line it landed on and progress. */
+export class StockCountScanResponseDto {
+  scan: StockCountScanDto;
+  /** The product and variant as scanned ("Kurta · M / Blue"), else the stock item. */
+  label: string;
+  line: StockCountLineDto;
+  lineCount: number;
+  countedCount: number;
+  idempotentReplay?: boolean;
 }
 
 // ── Variance report (§5.5) ─────────────────────────────────────────────

@@ -68,6 +68,7 @@
     receiptCostTolerancePct: string;
     billQtyTolerancePct: string;
     billPriceTolerancePct: string;
+    countApprovalThreshold: string;
     tolerances: Record<ToleranceGroup, { pct: string; absBase: string }>;
   }
   const toDraft = (s: InventorySettingsView): Draft => ({
@@ -89,6 +90,7 @@
     receiptCostTolerancePct: String(s.receiptCostTolerancePct ?? 2),
     billQtyTolerancePct: String(s.billQtyTolerancePct ?? 0),
     billPriceTolerancePct: String(s.billPriceTolerancePct ?? 2),
+    countApprovalThreshold: String(s.countApprovalThreshold ?? 0),
     tolerances: Object.fromEntries(
       TOLERANCE_GROUPS.map((g) => {
         const own = s.tolerances[g];
@@ -137,6 +139,9 @@
         const pa = d.poApprovalThreshold.trim();
         if (!/^\d+$/.test(pa) || Number(pa) > 1_000_000_000)
           e.poApprovalThreshold = m.inv_settings_err_po_approval();
+        const ca = d.countApprovalThreshold.trim();
+        if (!/^\d+$/.test(ca) || Number(ca) > 1_000_000_000)
+          e.countApprovalThreshold = m.inv_settings_err_po_approval();
         const rc = d.receiptCostTolerancePct.trim();
         if (!/^\d+(\.\d{1,2})?$/.test(rc) || Number(rc) > 100)
           e.receiptCostTolerancePct = m.inv_err_0_to_100();
@@ -179,6 +184,8 @@
           receiptCostTolerancePct: Number(d.receiptCostTolerancePct),
           billQtyTolerancePct: Number(d.billQtyTolerancePct),
           billPriceTolerancePct: Number(d.billPriceTolerancePct),
+          // RX-12: whole rupees; 0 = off. Owner-only (sent unchanged otherwise).
+          countApprovalThreshold: Number(d.countApprovalThreshold),
           tolerances: Object.fromEntries(
             TOLERANCE_GROUPS.map((g) => {
               const t = d.tolerances[g];
@@ -384,6 +391,12 @@
           label={m.inv_settings_tell_owner()}
           value={formatMoney(form.draft.ownerNotifyValue, ws.currency)}
         />
+        <ReadOnlyRow
+          label={m.inv_settings_count_approval()}
+          value={Number(form.draft.countApprovalThreshold) > 0
+            ? formatMoney(form.draft.countApprovalThreshold, ws.currency)
+            : m.settings_off()}
+        />
       </div>
     {:else}
       {@const d = form.draft}
@@ -443,6 +456,21 @@
             <MoneyInput bind:value={form.draft.ownerNotifyValue} currency={ws.currency} />
             <Field.Description>{m.inv_settings_tell_owner_help()}</Field.Description>
             <Field.Error message={errors.ownerNotifyValue} />
+          </Field.Root>
+          <Field.Root invalid={!!errors.countApprovalThreshold}>
+            <Field.Label>{m.inv_settings_count_approval()}</Field.Label>
+            <MoneyInput
+              bind:value={form.draft.countApprovalThreshold}
+              currency={ws.currency}
+              decimals={0}
+              disabled={!ownerControls}
+            />
+            <Field.Description
+              >{m.inv_settings_count_approval_help()}{ownerControls
+                ? ''
+                : ` ${m.inv_settings_owner_only()}`}</Field.Description
+            >
+            <Field.Error message={errors.countApprovalThreshold} />
           </Field.Root>
         </div>
       </div>

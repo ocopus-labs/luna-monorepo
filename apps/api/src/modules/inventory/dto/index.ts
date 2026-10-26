@@ -33,6 +33,7 @@ export {
   CountLineReasonDto,
   CreateStockCountDto,
   PostStockCountDto,
+  ScanStockCountDto,
   StockCountListQueryDto,
   StockCountScopeDto,
   UpdateCountLinesDto,
