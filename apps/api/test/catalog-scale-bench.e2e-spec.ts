@@ -19,7 +19,7 @@
 //     --config ./test/jest-e2e.json test/catalog-scale-bench.e2e-spec.ts --forceExit
 //
 // RX17_PROFILE=1 also writes a CPU profile of the large catalog's order
-// loop to $TMPDIR/rx17-orders.cpuprofile (the top self-time frames are
+// loops to $TMPDIR/rx17-orders-<small|large>.cpuprofile (the top self-time frames are
 // printed).
 import { randomBytes, randomUUID } from 'crypto';
 import { writeFileSync } from 'fs';
@@ -101,6 +101,63 @@ const pct = (xs: number[], p: number) => {
   return s[Math.min(s.length - 1, Math.floor((s.length - 1) * p))];
 };
 
+/**
+ * RX17_STMT=1: client-side latency per statement text (incl. the wire),
+ * attributed to the tag set when it was issued.
+ */
+async function statementTimer() {
+  const { Client } = await import('pg');
+  // eslint-disable-next-line @typescript-eslint/unbound-method
+  const orig = Client.prototype.query;
+  const acc = new Map<string, Map<string, number>>();
+  let tag = '';
+  const add = (t: string, text: string, ms: number) => {
+    const m = acc.get(t) ?? new Map<string, number>();
+    m.set(text, (m.get(text) ?? 0) + ms);
+    acc.set(t, m);
+  };
+  Client.prototype.query = function (this: unknown, ...args: unknown[]) {
+    const first = args[0] as string | { text?: string };
+    const text = String(typeof first === 'string' ? first : first?.text)
+      .replace(/\s+/g, ' ')
+      .slice(0, Number(process.env.RX17_STMT_LEN ?? 90));
+    const t0 = performance.now();
+    const at = tag;
+    const cb = args[args.length - 1];
+    if (typeof cb === 'function') {
+      args[args.length - 1] = (...x: unknown[]) => {
+        add(at, text, performance.now() - t0);
+        return (cb as (...a: unknown[]) => unknown)(...x);
+      };
+    }
+    const r = (orig as (...a: unknown[]) => unknown).apply(this, args);
+    if (r && typeof (r as Promise<unknown>).then === 'function') {
+      void (r as Promise<unknown>).then(
+        () => add(at, text, performance.now() - t0),
+        () => undefined,
+      );
+    }
+    return r;
+  } as typeof Client.prototype.query;
+  return {
+    setTag: (t: string) => {
+      tag = t;
+    },
+    report: (n: number) => {
+      Client.prototype.query = orig;
+      for (const [t, m] of acc) {
+        const sum = [...m.values()].reduce((x, y) => x + y, 0) / n;
+        const top = [...m.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8)
+          .map(([q, v]) => `${(v / n).toFixed(2).padStart(7)} ms  ${q}`);
+        const head = `RX-17 statements ${t}: ${sum.toFixed(1)} ms/order`;
+        process.stdout.write([head, ...top, ''].join(String.fromCharCode(10)));
+      }
+    },
+  };
+}
+
 d('RX-17 catalog scale benchmark on pos_test', () => {
   let prisma: PrismaService;
   let s: GoldenServices;
@@ -111,6 +168,9 @@ d('RX-17 catalog scale benchmark on pos_test', () => {
   const small = randomUUID();
   const large = randomUUID();
   const perf: Record<string, Record<string, number | string>> = {};
+  const orders: Partial<
+    Record<'small' | 'large', (k: number) => Promise<unknown>>
+  > = {};
 
   const mkBusiness = async (id: string, tag: string) => {
     await prisma.business.create({
@@ -197,6 +257,23 @@ d('RX-17 catalog scale benchmark on pos_test', () => {
     const styles = Math.max(1, Math.ceil(TARGET / 200));
     perf.small = { buildMs: Math.round(await build(small, 'small', 1)) };
     perf.large = { buildMs: Math.round(await build(large, 'large', styles)) };
+    // Steady state: the build just inserted thousands of rows; without fresh
+    // statistics the planner can pick a scan for a business it thinks is
+    // empty (seen: the sale's recipe lookup at 14 ms instead of 0.7 ms
+    // until autovacuum analysed). A catalog that grew normally has them.
+    for (const t of [
+      'recipes',
+      'recipe_lines',
+      'inventory_items',
+      'catalog_items',
+      'catalog_variants',
+      'catalog_variant_values',
+      'catalog_codes',
+      'catalog_stock_state',
+      'menu_revisions',
+    ]) {
+      await prisma.$executeRawUnsafe(`ANALYZE ${t}`);
+    }
   }, 3_600_000);
 
   afterAll(async () => {
@@ -290,7 +367,7 @@ d('RX-17 catalog scale benchmark on pos_test', () => {
     }
     if (session) {
       const { profile: prof } = await session.post('Profiler.stop');
-      const file = join(tmpdir(), 'rx17-orders.cpuprofile');
+      const file = join(tmpdir(), `rx17-orders-${tag}.cpuprofile`);
       writeFileSync(file, JSON.stringify(prof));
       session.disconnect();
       // Top self-time frames.
@@ -372,11 +449,12 @@ d('RX-17 catalog scale benchmark on pos_test', () => {
     const sort = (m: { items: unknown[] }) =>
       [...m.items].sort(compareMenuItems);
     expect(sort(applied)).toEqual(sort(fresh));
+    orders[tag] = order;
     return { ms, statements };
   };
 
   it('small catalog', async () => {
-    await measure(small, 'small');
+    await measure(small, 'small', process.env.RX17_PROFILE === '1');
   }, 600_000);
 
   it('large catalog (POST orders ≤ +20 % of small, reported)', async () => {
@@ -392,5 +470,31 @@ d('RX-17 catalog scale benchmark on pos_test', () => {
     perf.large['POST orders median vs small'] = +ratio.toFixed(2);
     // Loose: a regression guard, the recorded numbers are the benchmark.
     expect(ratio).toBeLessThan(2);
+  }, 1_800_000);
+
+  it('interleaved POST orders (small, large alternately: same machine noise)', async () => {
+    const a: number[] = [];
+    const b: number[] = [];
+    const timer =
+      process.env.RX17_STMT === '1' ? await statementTimer() : undefined;
+    for (let k = 0; k < RUNS; k++) {
+      timer?.setTag('small');
+      let t = performance.now();
+      await orders.small!(5000 + k);
+      a.push(performance.now() - t);
+      timer?.setTag('large');
+      t = performance.now();
+      await orders.large!(5000 + k);
+      b.push(performance.now() - t);
+    }
+    timer?.report(RUNS);
+    perf.interleaved = {
+      runs: RUNS,
+      'small median ms': +pct(a, 0.5).toFixed(1),
+      'large median ms': +pct(b, 0.5).toFixed(1),
+      'small p95 ms': +pct(a, 0.95).toFixed(1),
+      'large p95 ms': +pct(b, 0.95).toFixed(1),
+      'large vs small (median)': +(pct(b, 0.5) / pct(a, 0.5)).toFixed(2),
+    };
   }, 1_800_000);
 });
