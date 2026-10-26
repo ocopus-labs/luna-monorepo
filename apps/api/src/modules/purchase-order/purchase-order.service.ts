@@ -2250,6 +2250,10 @@ export class PurchaseOrderService {
     const rules = await this.prisma.autoReorderRule.findMany({
       where: {
         enabled: true,
+        // RX-47: warehouse-sourced and velocity rules only ever produce
+        // suggestions a manager confirms (Inventory › Reorder).
+        source: 'supplier',
+        mode: 'fixed',
         inventoryItem: { isActive: true, trackStock: true },
         business: { status: 'active', enabledFeatures: { has: 'inventory' } },
       },
@@ -2336,9 +2340,17 @@ export class PurchaseOrderService {
             ? rule.supplier.id
             : '';
         const list = groups.get(supplierKey) ?? [];
+        // RX-47: with a max level, order up to it (at least the reorder
+        // quantity); without one, the reorder quantity as before.
+        const quantity = PurchaseOrderService.autoReorderQty(
+          dec(rule.inventoryItem.stockBase),
+          factor,
+          rule.reorderQuantity,
+          rule.maxLevel,
+        );
         list.push({
           inventoryItemId: rule.inventoryItemId,
-          quantity: dec(rule.reorderQuantity),
+          quantity,
           unit: rule.inventoryItem.displayUnit,
         });
         groups.set(supplierKey, list);
@@ -2363,6 +2375,25 @@ export class PurchaseOrderService {
       `Auto-reorder check complete: ${created} POs created, ${skipped} items skipped (already on an open PO)`,
     );
     return { created, skipped };
+  }
+
+  /**
+   * RX-47: the auto-reorder quantity in the display unit: up to `maxLevel`
+   * from today's stock (at least `reorderQuantity`, 3 dp, rounded up), or
+   * `reorderQuantity` when the rule has no max.
+   */
+  static autoReorderQty(
+    stockBase: Decimal,
+    factor: Decimal,
+    reorderQuantity: Prisma.Decimal | string | number,
+    maxLevel: Prisma.Decimal | string | number | null,
+  ): Decimal {
+    const minimum = dec(reorderQuantity);
+    if (maxLevel == null) return minimum;
+    const upTo = dec(maxLevel)
+      .sub(stockBase.div(factor))
+      .toDecimalPlaces(3, Prisma.Decimal.ROUND_CEIL);
+    return upTo.gt(minimum) ? upTo : minimum;
   }
 
   private async createAutoReorderDraft(

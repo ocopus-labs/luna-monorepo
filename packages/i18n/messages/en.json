@@ -17827,5 +17827,254 @@
   "settings_feature_books": "Books",
   "settings_feature_desc_books": "Day book, ledgers, trial balance, profit and loss and a period lock, kept from your sales and expenses.",
   "finance_books_currency_value": "Currency: {value}",
-  "finance_books_document_type_value": "Document type: {value}"
+  "finance_books_document_type_value": "Document type: {value}",
+  "inv_tab_reorder": "Reorder",
+  "inv_ro_lead": "What to restock now, from each item’s reorder level, and where it comes from.",
+  "inv_ro_plan_body": "Reorder levels per item and branch, from fixed min/max or recent sales, with drafts from your warehouse or suppliers.",
+  "inv_ro_forbidden_title": "Reorder is for managers",
+  "inv_ro_forbidden_body": "Ask an owner or manager of {business} to set reorder levels.",
+  "inv_ro_add_rule": "Add rule",
+  "inv_ro_view_label": "Reorder view",
+  "inv_ro_view_suggest": "Suggestions",
+  "inv_ro_view_rules": "Rules",
+  "inv_ro_show_all": "Show items that need nothing",
+  "inv_ro_noun": "reorder suggestions",
+  "inv_ro_rules_noun": "reorder rules",
+  "inv_ro_empty_title": "No reorder rules yet",
+  "inv_ro_rules_empty_title": "No reorder rules yet",
+  "inv_ro_empty_desc": "Add a rule to an item: a fixed reorder point, or levels from recent sales. Suggestions show up here.",
+  "inv_ro_all_good_title": "Nothing to restock right now",
+  "inv_ro_all_good_desc": "All {count} items with a rule are above their reorder level.",
+  "inv_ro_demand_through": "Sales counted up to {date}",
+  "inv_ro_truncated": "only the first 5,000 rules are read",
+  "inv_ro_group_warehouse": "From {name}",
+  "inv_ro_group_supplier": "From {name}",
+  "inv_ro_group_no_supplier": "No supplier yet",
+  "inv_ro_unknown_warehouse": "a warehouse",
+  "inv_ro_makes_transfer": "Becomes a transfer request",
+  "inv_ro_makes_po": "Becomes a draft purchase order",
+  "inv_ro_on_hand": "{qty} on hand",
+  "inv_ro_coming": "{qty} coming",
+  "inv_ro_min_max": "min {min}, max {max}",
+  "inv_ro_min_only": "reorder at {min}",
+  "inv_ro_per_day": "{qty} a day",
+  "inv_ro_at_warehouse": "{qty} at the warehouse",
+  "inv_ro_qty_for": "Quantity for {item}",
+  "inv_ro_picked": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} item ticked",
+        "countPlural=other": "{count} items ticked"
+      }
+    }
+  ],
+  "inv_ro_create_drafts": "Create drafts",
+  "inv_ro_drafts_done": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} draft created",
+        "countPlural=other": "{count} drafts created"
+      }
+    }
+  ],
+  "inv_ro_drafts_failed": "Couldn’t create the drafts",
+  "inv_ro_result_title": "Drafts created",
+  "inv_ro_result_transfer": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Transfer request to {name}, {count} item",
+        "countPlural=other": "Transfer request to {name}, {count} items"
+      }
+    }
+  ],
+  "inv_ro_result_po": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{number} for {name}, {count} item",
+        "countPlural=other": "{number} for {name}, {count} items"
+      }
+    }
+  ],
+  "inv_ro_result_failed": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} item wasn’t drafted",
+        "countPlural=other": "{count} items weren’t drafted"
+      }
+    }
+  ],
+  "inv_ro_result_skipped": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} item was skipped: the warehouse doesn’t stock it.",
+        "countPlural=other": "{count} items were skipped: the warehouse doesn’t stock them."
+      }
+    }
+  ],
+  "inv_ro_result_note": "Nothing has been sent. The warehouse approves its request; you send each purchase order when it’s ready.",
+  "inv_ro_open": "Open",
+  "inv_ro_no_supplier": "No supplier",
+  "inv_ro_problem_no_supplier": "No supplier on the rule: the draft PO won’t have one.",
+  "inv_ro_problem_warehouse_unavailable": "This warehouse can’t send stock here any more. Change the rule’s source.",
+  "inv_ro_problem_warehouse_not_stocked": "The warehouse doesn’t stock this item.",
+  "inv_ro_problem_unknown_unit": "This item’s unit can’t be converted. Check the item.",
+  "inv_ro_mode_fixed": "Fixed levels",
+  "inv_ro_mode_velocity": "From sales",
+  "inv_ro_source_supplier": "Supplier",
+  "inv_ro_source_warehouse": "Warehouse",
+  "inv_ro_source_supplier_help": "Suggestions become a draft purchase order per supplier.",
+  "inv_ro_source_warehouse_help": "Suggestions become a transfer request the warehouse approves.",
+  "inv_ro_source_warehouse_none": "No warehouse can send stock to this outlet.",
+  "inv_ro_new_title": "Reorder rule",
+  "inv_ro_edit_title": "Edit reorder rule",
+  "inv_ro_new_lead": "Tick the items, then set when to reorder and from where.",
+  "inv_ro_items_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} item",
+        "countPlural=other": "{count} items"
+      }
+    }
+  ],
+  "inv_ro_how": "Levels",
+  "inv_ro_fixed_help": "Reorder at the point you set; order a set quantity or up to a max.",
+  "inv_ro_velocity_help": "Levels follow recent sales: enough for the lead time plus safety stock, then a set number of days of cover.",
+  "inv_ro_point": "Reorder point",
+  "inv_ro_safety": "Safety stock",
+  "inv_ro_order_qty": "Order quantity",
+  "inv_ro_min_order": "Minimum order",
+  "inv_ro_max_optional": "Max level (optional)",
+  "inv_ro_max_help": "Order up to this level instead of a fixed quantity.",
+  "inv_ro_lead_time": "Lead time (days)",
+  "inv_ro_cover": "Days of cover",
+  "inv_ro_window": "Sales period",
+  "inv_ro_window_help": "Complete days, on this outlet’s clock.",
+  "inv_ro_last_days": "Last {days} days",
+  "inv_ro_source": "Comes from",
+  "inv_ro_supplier_optional": "Supplier (optional)",
+  "inv_ro_warehouse": "Warehouse",
+  "inv_ro_pick_warehouse": "Pick a warehouse",
+  "inv_ro_enabled": "Suggest for this rule",
+  "inv_ro_enabled_help": "Paused rules stay saved but suggest nothing.",
+  "inv_ro_save": "Save rule",
+  "inv_ro_saved": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Rule saved for {count} item",
+        "countPlural=other": "Rule saved for {count} items"
+      }
+    }
+  ],
+  "inv_ro_err_number": "Enter a number, up to 3 decimals.",
+  "inv_ro_err_max": "The max can’t be below the reorder point.",
+  "inv_ro_err_qty": "Enter an order quantity, or a max level.",
+  "inv_ro_err_days": "Enter whole days, up to {max}.",
+  "inv_ro_err_warehouse": "Pick the warehouse.",
+  "inv_ro_err_items": "Tick at least one item.",
+  "inv_ro_edit_selected": "Edit selected",
+  "inv_ro_rules_caption": "Reorder rules",
+  "inv_ro_select": "Select",
+  "inv_ro_select_item": "Select {item}",
+  "inv_ro_col_item": "Item",
+  "inv_ro_col_levels": "Levels",
+  "inv_ro_col_source": "Comes from",
+  "inv_ro_col_status": "Status",
+  "inv_ro_actions": "Actions",
+  "inv_ro_rule_velocity": "Last {days} days · {lead}-day lead · {cover} days cover",
+  "inv_ro_rule_minmax": "Min {min} · max {max}",
+  "inv_ro_rule_point": "At {point}, order {qty}",
+  "inv_ro_on": "On",
+  "inv_ro_paused": "Paused",
+  "inv_ro_edit": "Edit",
+  "inv_ro_remove": "Remove",
+  "inv_ro_remove_title": "Remove this reorder rule?",
+  "inv_ro_remove_desc": "{item} won’t get reorder suggestions any more.",
+  "inv_ro_removed": "Rule removed",
+  "inv_ro_remove_failed": "Couldn’t remove the rule",
+  "hq_nav_replenish": "Replenish",
+  "hq_ro_title": "Replenish",
+  "hq_ro_lead": "What each outlet needs now, from its own reorder levels, and where it comes from.",
+  "hq_ro_noun": "replenishment",
+  "hq_ro_warehouse": "Warehouse",
+  "hq_ro_off": "Reorder isn’t on here",
+  "hq_ro_none": "Nothing to restock",
+  "hq_ro_counts": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} item · {warehouse} from the warehouse · {supplier} from suppliers",
+        "countPlural=other": "{count} items · {warehouse} from the warehouse · {supplier} from suppliers"
+      }
+    }
+  ],
+  "hq_ro_more": "More items need stock. Open the outlet’s Inventory › Reorder to see them all.",
+  "hq_ro_note": "Each outlet’s manager creates its drafts in Inventory › Reorder. Nothing is ordered from here.",
+  "err_replenish_rule_invalid": "These reorder settings don't add up. Check the levels and try again.",
+  "err_replenish_warehouse_unavailable": "This outlet can't take stock from that warehouse. Pick another source.",
+  "err_replenish_rule_missing": "One item has no reorder rule here. Set a rule for it first.",
+  "err_replenish_line_invalid": "Each item needs a quantity above zero, once.",
+  "inv_ro_edit_item": "Edit {item}",
+  "inv_ro_remove_item": "Remove {item}"
 }

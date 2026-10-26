@@ -195,6 +195,8 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   [['biz', '*', 'inventory', 'payables', '**'], { class: 'C' }],
   [['biz', '*', 'inventory', 'vendor-payments', '**'], { class: 'C' }],
   [['biz', '*', 'inventory', 'vendor-payment', '**'], { class: 'C' }],
+  // RX-47: reorder suggestions name other outlets (warehouses) and their on hand.
+  [['biz', '*', 'inventory', 'replenishment', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],
   [['biz', '*', 'finance', '**'], { class: 'C' }],
   [['biz', '*', 'expenses', '**'], { class: 'C' }],

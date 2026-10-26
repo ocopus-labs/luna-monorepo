@@ -4638,6 +4638,13 @@ Table auto_reorder_rules {
   reorderQuantity Decimal [not null]
   enabled Boolean [not null, default: true]
   supplierId String [note: 'The supplier the auto-created draft goes to (INV-FR-31).']
+  maxLevel Decimal [note: 'RX-47: order-up-to level in the display unit (null = order `reorderQuantity`).']
+  mode String [not null, default: 'fixed', note: 'RX-47: `fixed` | `velocity` (levels from demand; @ocopus/domain replenishment).']
+  source String [not null, default: 'supplier', note: 'RX-47: `supplier` (draft PO) | `warehouse` (transfer request to `sourceBusinessId`).']
+  sourceBusinessId String [note: 'RX-47: the warehouse outlet (another tenant; no FK, re-checked by the partner rule).']
+  velocityDays Int [note: 'RX-47 velocity mode: demand window (7/14/28/56/90 complete days), lead time, cover.']
+  leadTimeDays Int
+  coverDays Int
   business businesses [not null]
   inventoryItem inventory_items [not null]
   supplier suppliers

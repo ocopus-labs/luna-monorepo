@@ -3635,6 +3635,32 @@ export const ERROR_CODES = {
       "RX-12: the count's gross variance value (Σ |line value| at the weighted average cost) is above the business's `countApprovalThreshold`; only an owner can post it. Nothing was posted. `details` = {threshold}.",
   },
 
+  // ── Lane S: replenishment (RX-47) ───────────────────────────────────
+  REPLENISH_RULE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-47: a reorder rule's settings don't hold together (a max below the reorder point, a velocity window that isn't 7/14/28/56/90, no order quantity on a fixed rule without a max, a stock item that doesn't track stock). `details` = {field}.",
+  },
+  REPLENISH_WAREHOUSE_UNAVAILABLE: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-47: the warehouse named on a rule is not one this outlet can take stock from by challan (not a warehouse of the same entity and GSTIN, closed, or stock transfers aren't on for this business).",
+  },
+  REPLENISH_RULE_MISSING: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-47: a line sent to “create drafts” names a stock item with no reorder rule here, so there is no source to draft it from. `details` = {index}.",
+  },
+  REPLENISH_LINE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-47: a line sent to “create drafts” is on the list twice or has no quantity above zero. `details` = {index, reason}.",
+  },
+
   // ── Lane C: catalog, labels and import (RX-13) ──────────────────────
   VARIANT_GEN_AXES_INVALID: {
     httpStatus: 400,

@@ -456,7 +456,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Inventory automation' },
     description: 'Auto-reorder rules and reorder suggestions',
     icon: 'RefreshCw',
-    routes: [],
+    // RX-47: Inventory › Reorder (min/max, velocity, warehouse or supplier).
+    routes: ['/inventory/reorder'],
     sidebarGroup: 'management',
     minimumTier: 'PRO',
     dependsOn: ['inventory'],

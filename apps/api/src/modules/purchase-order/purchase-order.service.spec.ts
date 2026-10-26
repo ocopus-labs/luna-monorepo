@@ -11,6 +11,7 @@ jest.mock('src/lib/locks', () => ({
   CronLock: () => () => undefined,
 }));
 
+import { Prisma } from '@prisma/client';
 import { USER_ROLES } from '@ocopus/domain';
 import { PurchaseOrderService } from './purchase-order.service';
 import { SupplierService } from './supplier.service';
@@ -872,6 +873,8 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
       expect.objectContaining({
         where: {
           enabled: true,
+          source: 'supplier',
+          mode: 'fixed',
           inventoryItem: { isActive: true, trackStock: true },
           business: {
             status: 'active',
@@ -972,6 +975,30 @@ describe('PurchaseOrderService.checkAutoReorder (BE-INV-17)', () => {
     const out = await t.service.checkAutoReorder();
     expect(out).toEqual({ created: 0, skipped: 1 });
     expect(t.db.pos.filter((p) => p.source === 'auto_reorder')).toHaveLength(0);
+  });
+
+  it('RX-47: a max level orders up to it from today’s stock (at least the reorder quantity)', async () => {
+    const t = setup({ pos: false });
+    // 0.5 kg on hand, max 12 kg → 11.5 kg; reorder quantity 5 kg is the floor.
+    const r = { ...rule('r1', 'onion', '500', { id: 's-1', status: 'active' }), maxLevel: '12' };
+    t.db.client.autoReorderRule.findMany = jest.fn().mockResolvedValue([r]);
+    const out = await t.service.checkAutoReorder();
+    expect(out).toEqual({ created: 1, skipped: 0 });
+    const line = t.db.lines.find((l) => l.inventoryItemId === 'onion')!;
+    expect(line.qtyBase.toFixed(3)).toBe('11500.000');
+  });
+
+  it('RX-47: autoReorderQty keeps the reorder quantity as the minimum and rounds up', () => {
+    const q = (stock: string, max: string | null) =>
+      PurchaseOrderService.autoReorderQty(
+        new Prisma.Decimal(stock),
+        new Prisma.Decimal(1000),
+        '5',
+        max,
+      ).toFixed(3);
+    expect(q('1500', null)).toBe('5.000');
+    expect(q('1500', '4')).toBe('5.000');
+    expect(q('1999.5', '12')).toBe('10.001');
   });
 
   it('a rule whose item belongs to another tenant is ignored', async () => {

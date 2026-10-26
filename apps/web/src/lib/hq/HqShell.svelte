@@ -42,6 +42,12 @@
     { id: 'compare', href: `${base}/compare`, label: m.hq_nav_compare(), icon: 'analytics' },
     { id: 'catalog', href: `${base}/catalog`, label: m.hq_nav_catalog(), icon: 'menu' },
     { id: 'stock', href: `${base}/stock`, label: m.hq_nav_stock(), icon: 'inventory' },
+    {
+      id: 'replenish',
+      href: `${base}/replenish`,
+      label: m.hq_nav_replenish(),
+      icon: 'refresh',
+    },
     { id: 'team', href: `${base}/team`, label: m.hq_nav_team(), icon: 'team' },
     { id: 'activity', href: `${base}/activity`, label: m.hq_nav_activity(), icon: 'history' },
     { id: 'settings', href: `${base}/settings`, label: m.hq_nav_settings(), icon: 'settings' },

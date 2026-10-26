@@ -386,6 +386,15 @@ export const UI_CAPABILITIES = {
   'inventory.payables.list': op('payables'),
   'inventory.vendorPayments.list': op('vendor-payments'),
   'inventory.vendorPayments.create': op('vendor-payments', 'POST'),
+  /**
+   * RX-47: replenishment (`inventory-automation`, PRO). Suggestions and
+   * rules (MGR+), saving rules, and confirming suggestions into drafts
+   * (transfer requests + draft POs; warehouse sources also need
+   * `stock-transfers`, checked by the API).
+   */
+  'inventory.replenishment': explain(op('replenishment/suggestions')),
+  'inventory.replenishment.rules': op('replenishment/rules', 'PUT'),
+  'inventory.replenishment.draft': op('replenishment/drafts', 'POST'),
   'inventory.suppliers.list': op('suppliers'),
   'inventory.suppliers.create': op('suppliers', 'POST'),
   'inventory.suppliers.export': op('suppliers/export'),

@@ -17757,5 +17757,254 @@
   "settings_feature_books": "हिशेब-वह्या",
   "settings_feature_desc_books": "रोजकीर्द, खातेवही, तेरीज, नफा-तोटा आणि कालावधी लॉक, तुमच्या विक्री आणि खर्चांतून आपोआप.",
   "finance_books_currency_value": "चलन: {value}",
-  "finance_books_document_type_value": "दस्तऐवजाचा प्रकार: {value}"
+  "finance_books_document_type_value": "दस्तऐवजाचा प्रकार: {value}",
+  "inv_tab_reorder": "रीऑर्डर",
+  "inv_ro_lead": "प्रत्येक आयटमच्या रीऑर्डर पातळीवरून, आता काय भरायचे आणि ते कुठून येणार.",
+  "inv_ro_plan_body": "प्रत्येक आयटम आणि शाखेसाठी रीऑर्डर पातळी, ठरलेल्या किमान/कमाल किंवा अलीकडच्या विक्रीवरून, आणि तुमच्या गोदाम किंवा पुरवठादाराकडून ड्राफ्ट.",
+  "inv_ro_forbidden_title": "रीऑर्डर मॅनेजरसाठी आहे",
+  "inv_ro_forbidden_body": "{business} च्या मालकाला किंवा मॅनेजरला रीऑर्डर पातळी ठरवायला सांगा.",
+  "inv_ro_add_rule": "नियम जोडा",
+  "inv_ro_view_label": "रीऑर्डर दृश्य",
+  "inv_ro_view_suggest": "सूचना",
+  "inv_ro_view_rules": "नियम",
+  "inv_ro_show_all": "ज्यांना काही नको ते आयटमही दाखवा",
+  "inv_ro_noun": "रीऑर्डर सूचना",
+  "inv_ro_rules_noun": "रीऑर्डर नियम",
+  "inv_ro_empty_title": "अजून रीऑर्डर नियम नाहीत",
+  "inv_ro_rules_empty_title": "अजून रीऑर्डर नियम नाहीत",
+  "inv_ro_empty_desc": "आयटमवर नियम जोडा: ठरलेला रीऑर्डर बिंदू, किंवा अलीकडच्या विक्रीवरून पातळी. सूचना इथे दिसतील.",
+  "inv_ro_all_good_title": "आत्ता काही भरायची गरज नाही",
+  "inv_ro_all_good_desc": "नियम असलेले सर्व {count} आयटम त्यांच्या रीऑर्डर पातळीच्या वर आहेत.",
+  "inv_ro_demand_through": "{date} पर्यंतची विक्री मोजली",
+  "inv_ro_truncated": "फक्त पहिले 5,000 नियम वाचले",
+  "inv_ro_group_warehouse": "{name} कडून",
+  "inv_ro_group_supplier": "{name} कडून",
+  "inv_ro_group_no_supplier": "अजून पुरवठादार नाही",
+  "inv_ro_unknown_warehouse": "एक गोदाम",
+  "inv_ro_makes_transfer": "ट्रान्सफर विनंती बनेल",
+  "inv_ro_makes_po": "ड्राफ्ट खरेदी ऑर्डर बनेल",
+  "inv_ro_on_hand": "{qty} हातात",
+  "inv_ro_coming": "{qty} येत आहे",
+  "inv_ro_min_max": "किमान {min}, कमाल {max}",
+  "inv_ro_min_only": "{min} वर रीऑर्डर",
+  "inv_ro_per_day": "दररोज {qty}",
+  "inv_ro_at_warehouse": "गोदामात {qty}",
+  "inv_ro_qty_for": "{item} चे प्रमाण",
+  "inv_ro_picked": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आयटम निवडले",
+        "countPlural=other": "{count} आयटम निवडले"
+      }
+    }
+  ],
+  "inv_ro_create_drafts": "ड्राफ्ट तयार करा",
+  "inv_ro_drafts_done": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ड्राफ्ट तयार झाले",
+        "countPlural=other": "{count} ड्राफ्ट तयार झाले"
+      }
+    }
+  ],
+  "inv_ro_drafts_failed": "ड्राफ्ट तयार होऊ शकले नाहीत",
+  "inv_ro_result_title": "तयार झालेले ड्राफ्ट",
+  "inv_ro_result_transfer": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{name} कडे ट्रान्सफर विनंती, {count} आयटम",
+        "countPlural=other": "{name} कडे ट्रान्सफर विनंती, {count} आयटम"
+      }
+    }
+  ],
+  "inv_ro_result_po": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{name} साठी {number}, {count} आयटम",
+        "countPlural=other": "{name} साठी {number}, {count} आयटम"
+      }
+    }
+  ],
+  "inv_ro_result_failed": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आयटमचा ड्राफ्ट झाला नाही",
+        "countPlural=other": "{count} आयटमचा ड्राफ्ट झाला नाही"
+      }
+    }
+  ],
+  "inv_ro_result_skipped": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आयटम वगळले: गोदामात हे ठेवले जात नाहीत.",
+        "countPlural=other": "{count} आयटम वगळले: गोदामात हे ठेवले जात नाहीत."
+      }
+    }
+  ],
+  "inv_ro_result_note": "काहीही पाठवलेले नाही. गोदाम आपली विनंती मंजूर करते; प्रत्येक खरेदी ऑर्डर तयार झाल्यावर तुम्ही पाठवता.",
+  "inv_ro_open": "उघडा",
+  "inv_ro_no_supplier": "पुरवठादार नाही",
+  "inv_ro_problem_no_supplier": "नियमावर पुरवठादार नाही: ड्राफ्ट PO मध्येही नसेल.",
+  "inv_ro_problem_warehouse_unavailable": "हे गोदाम आता इथे स्टॉक पाठवू शकत नाही. नियमाचा स्रोत बदला.",
+  "inv_ro_problem_warehouse_not_stocked": "गोदामात हा आयटम ठेवला जात नाही.",
+  "inv_ro_problem_unknown_unit": "या आयटमचे एकक बदलता येत नाही. आयटम तपासा.",
+  "inv_ro_mode_fixed": "ठरलेल्या पातळ्या",
+  "inv_ro_mode_velocity": "विक्रीवरून",
+  "inv_ro_source_supplier": "पुरवठादार",
+  "inv_ro_source_warehouse": "गोदाम",
+  "inv_ro_source_supplier_help": "सूचना प्रत्येक पुरवठादारासाठी एक ड्राफ्ट खरेदी ऑर्डर बनतात.",
+  "inv_ro_source_warehouse_help": "सूचना एक ट्रान्सफर विनंती बनतात जी गोदाम मंजूर करते.",
+  "inv_ro_source_warehouse_none": "कोणतेही गोदाम या आउटलेटला स्टॉक पाठवू शकत नाही.",
+  "inv_ro_new_title": "रीऑर्डर नियम",
+  "inv_ro_edit_title": "रीऑर्डर नियम बदला",
+  "inv_ro_new_lead": "आयटम निवडा, मग कधी आणि कुठून रीऑर्डर करायचे ते ठरवा.",
+  "inv_ro_items_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आयटम",
+        "countPlural=other": "{count} आयटम"
+      }
+    }
+  ],
+  "inv_ro_how": "पातळ्या",
+  "inv_ro_fixed_help": "तुम्ही ठरवलेल्या बिंदूवर रीऑर्डर; ठरलेले प्रमाण किंवा कमालपर्यंत ऑर्डर करा.",
+  "inv_ro_velocity_help": "पातळ्या अलीकडच्या विक्रीनुसार बदलतात: लीड टाइम आणि सुरक्षा स्टॉकपुरते, मग ठरलेल्या दिवसांचे कव्हर.",
+  "inv_ro_point": "रीऑर्डर बिंदू",
+  "inv_ro_safety": "सुरक्षा स्टॉक",
+  "inv_ro_order_qty": "ऑर्डर प्रमाण",
+  "inv_ro_min_order": "किमान ऑर्डर",
+  "inv_ro_max_optional": "कमाल पातळी (पर्यायी)",
+  "inv_ro_max_help": "ठरलेल्या प्रमाणाऐवजी या पातळीपर्यंत ऑर्डर करा.",
+  "inv_ro_lead_time": "लीड टाइम (दिवस)",
+  "inv_ro_cover": "कव्हरचे दिवस",
+  "inv_ro_window": "विक्री कालावधी",
+  "inv_ro_window_help": "पूर्ण दिवस, या आउटलेटच्या वेळेनुसार.",
+  "inv_ro_last_days": "मागील {days} दिवस",
+  "inv_ro_source": "कुठून येते",
+  "inv_ro_supplier_optional": "पुरवठादार (पर्यायी)",
+  "inv_ro_warehouse": "गोदाम",
+  "inv_ro_pick_warehouse": "गोदाम निवडा",
+  "inv_ro_enabled": "या नियमासाठी सूचना द्या",
+  "inv_ro_enabled_help": "थांबवलेले नियम जतन राहतात पण काही सुचवत नाहीत.",
+  "inv_ro_save": "नियम जतन करा",
+  "inv_ro_saved": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आयटमसाठी नियम जतन झाला",
+        "countPlural=other": "{count} आयटमसाठी नियम जतन झाला"
+      }
+    }
+  ],
+  "inv_ro_err_number": "एक संख्या लिहा, 3 दशांशांपर्यंत.",
+  "inv_ro_err_max": "कमाल, रीऑर्डर बिंदूपेक्षा कमी असू शकत नाही.",
+  "inv_ro_err_qty": "ऑर्डर प्रमाण किंवा कमाल पातळी लिहा.",
+  "inv_ro_err_days": "पूर्ण दिवस लिहा, {max} पर्यंत.",
+  "inv_ro_err_warehouse": "गोदाम निवडा.",
+  "inv_ro_err_items": "किमान एक आयटम निवडा.",
+  "inv_ro_edit_selected": "निवडलेले बदला",
+  "inv_ro_rules_caption": "रीऑर्डर नियम",
+  "inv_ro_select": "निवडा",
+  "inv_ro_select_item": "{item} निवडा",
+  "inv_ro_col_item": "आयटम",
+  "inv_ro_col_levels": "पातळ्या",
+  "inv_ro_col_source": "कुठून",
+  "inv_ro_col_status": "स्थिती",
+  "inv_ro_actions": "क्रिया",
+  "inv_ro_rule_velocity": "मागील {days} दिवस · {lead} दिवस लीड · {cover} दिवस कव्हर",
+  "inv_ro_rule_minmax": "किमान {min} · कमाल {max}",
+  "inv_ro_rule_point": "{point} वर, {qty} ऑर्डर",
+  "inv_ro_on": "चालू",
+  "inv_ro_paused": "थांबवलेला",
+  "inv_ro_edit": "बदला",
+  "inv_ro_remove": "काढा",
+  "inv_ro_remove_title": "हा रीऑर्डर नियम काढायचा?",
+  "inv_ro_remove_desc": "{item} ला आता रीऑर्डर सूचना मिळणार नाहीत.",
+  "inv_ro_removed": "नियम काढला",
+  "inv_ro_remove_failed": "नियम काढता आला नाही",
+  "hq_nav_replenish": "पुनर्भरण",
+  "hq_ro_title": "पुनर्भरण",
+  "hq_ro_lead": "प्रत्येक आउटलेटला आता काय हवे, त्याच्या स्वतःच्या रीऑर्डर पातळ्यांवरून, आणि ते कुठून येणार.",
+  "hq_ro_noun": "पुनर्भरण",
+  "hq_ro_warehouse": "गोदाम",
+  "hq_ro_off": "इथे रीऑर्डर चालू नाही",
+  "hq_ro_none": "काही भरायची गरज नाही",
+  "hq_ro_counts": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आयटम · {warehouse} गोदामातून · {supplier} पुरवठादारांकडून",
+        "countPlural=other": "{count} आयटम · {warehouse} गोदामातून · {supplier} पुरवठादारांकडून"
+      }
+    }
+  ],
+  "hq_ro_more": "आणखी आयटमना स्टॉक हवा. सर्व पाहण्यासाठी आउटलेटचे इन्व्हेंटरी › रीऑर्डर उघडा.",
+  "hq_ro_note": "प्रत्येक आउटलेटचा मॅनेजर इन्व्हेंटरी › रीऑर्डर मध्ये आपले ड्राफ्ट तयार करतो. इथून काहीही ऑर्डर होत नाही.",
+  "err_replenish_rule_invalid": "ही रीऑर्डर सेटिंग्ज जुळत नाहीत. पातळ्या तपासा आणि पुन्हा प्रयत्न करा.",
+  "err_replenish_warehouse_unavailable": "हे आउटलेट त्या गोदामातून स्टॉक घेऊ शकत नाही. दुसरा स्रोत निवडा.",
+  "err_replenish_rule_missing": "एका आयटमसाठी इथे रीऑर्डर नियम नाही. आधी त्याचा नियम ठरवा.",
+  "err_replenish_line_invalid": "प्रत्येक आयटम एकदाच आणि शून्यापेक्षा जास्त प्रमाणात हवा.",
+  "inv_ro_edit_item": "{item} बदला",
+  "inv_ro_remove_item": "{item} काढा"
 }
