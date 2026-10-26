@@ -16,6 +16,11 @@
 //    not an outstanding; buckets − credits = the payable.
 // 7. Another business can't read, pay against or see the statement of this
 //    business's supplier and bills.
+// 8. RX-07b: two voids of one payment race: one wins, the other is a 409,
+//    the bill gets its amount back exactly once; a drawer payment is voided
+//    into the same open session (its expected cash back), one whose session
+//    has closed is refused with nothing written; another business can't
+//    void it.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -568,5 +573,93 @@ d('vendor payments on pos_test (RX-07)', () => {
     expect(theirs.suppliers.map((s) => s.supplier.id)).not.toContain(
       supplierId,
     );
+  });
+
+  it('8. RX-07b voids: a race voids once; a drawer payment goes back into its open session; a closed one is refused', async () => {
+    const billId = await postedBill('400.00', '2026-10-08');
+    const { payment } = await payments.create(
+      businessId,
+      {
+        supplierId,
+        amount: 400,
+        method: 'upi',
+        allocations: [{ target: 'bill', billId, amount: 400 }],
+      },
+      MGR,
+    );
+    expect(await paidOf(billId)).toBe('400.00');
+    await expect(
+      payments.voidPayment(otherBusinessId, payment.id, 'x', MGR),
+    ).rejects.toMatchObject({ response: { code: 'VENDOR_PAYMENT_NOT_FOUND' } });
+    const results = await Promise.allSettled([
+      payments.voidPayment(businessId, payment.id, 'Duplicate', MGR),
+      payments.voidPayment(businessId, payment.id, 'Duplicate', MGR),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const lost = results.find((r) => r.status === 'rejected') as any;
+    expect(lost.reason.response.code).toBe('VENDOR_PAYMENT_ALREADY_VOIDED');
+    expect(await paidOf(billId)).toBe('0.00');
+    expect(
+      await prisma.accountingOutbox.count({
+        where: { businessId, docType: 'vendor_payment', docId: payment.id },
+      }),
+    ).toBe(2);
+
+    // The drawer payment from test 4 went into a session that has closed.
+    const closedOne = await prisma.vendorPayment.findFirstOrThrow({
+      where: { businessId, paidFrom: 'cash_drawer' },
+      select: { id: true },
+    });
+    await expect(
+      payments.voidPayment(businessId, closedOne.id, 'Mistake', MGR),
+    ).rejects.toMatchObject({
+      response: { code: 'VENDOR_PAYMENT_VOID_DRAWER_CLOSED' },
+    });
+    const still = await prisma.vendorPayment.findFirstOrThrow({
+      where: { id: closedOne.id, businessId },
+      select: { voidedAt: true },
+    });
+    expect(still.voidedAt).toBeNull();
+
+    // A new session: pay from it, void into it; its expected cash is back.
+    const drawers = new CashDrawerService(prisma);
+    const session = await prisma.cashDrawerSession.create({
+      data: { businessId, openedById: ownerId, openingAmount: 1000 },
+    });
+    const bill2 = await postedBill('300.00', '2026-10-09');
+    const cash = await payments.create(
+      businessId,
+      {
+        supplierId,
+        amount: 300,
+        method: 'cash',
+        paidFrom: 'cash_drawer',
+        allocations: [{ target: 'bill', billId: bill2, amount: 300 }],
+      },
+      MGR,
+    );
+    await payments.voidPayment(
+      businessId,
+      cash.payment.id,
+      'Paid by bank instead',
+      MGR,
+    );
+    expect(await paidOf(bill2)).toBe('0.00');
+    const row = await prisma.cashDrawerSession.findFirstOrThrow({
+      where: { id: session.id, businessId },
+    });
+    expect(row.cashIn).toEqual([
+      expect.objectContaining({
+        type: 'adjustment',
+        amount: 300,
+        vendorPaymentId: cash.payment.id,
+      }),
+    ]);
+    const current = (await drawers.getCurrentSession(businessId)) as any;
+    expect(current.session.totals.expectedAmount).toBe(1000);
+    await prisma.cashDrawerSession.update({
+      where: { id: session.id },
+      data: { status: 'closed', closedAt: new Date() },
+    });
   });
 });

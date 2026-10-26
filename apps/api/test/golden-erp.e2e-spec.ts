@@ -76,6 +76,13 @@
 //     voucher amounts per account = the journal for the period, a second
 //     file is identical (same REMOTEIDs: re-import alters), the export and
 //     its download are audited.
+// 24. RX-07b: VP-0001 (10,000 on PB-0001) is voided with a reason: PB-0001
+//     owes 10,000 again (paid_amount back), the payable rises by 10,000, the
+//     advance VP-0002 is untouched, the statement drops VP-0001; voiding
+//     twice is a 409; the projector reverses its entry beside the posting
+//     (period open), the trial balance balances with the supplier's
+//     Creditors = the payable and the bank back by 10,000; re-projection is
+//     a no-op; the Tally file shows VP-0001 cancelled (same REMOTEID).
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -1722,6 +1729,167 @@ d(
       });
       expect(audits.length).toBeGreaterThanOrEqual(4);
       expect(JSON.stringify(audits)).toContain('tally');
+    });
+
+    it('24. RX-07b: void VP-0001: PB-0001 owes again, payable up, books reversed and balanced, Tally cancels it', async () => {
+      const vp1 = paymentIds[0];
+      await expect(
+        payments.voidPayment(businessId, vp1, '   ', MGR),
+      ).rejects.toMatchObject({
+        response: { code: 'VENDOR_PAYMENT_VOID_REASON_REQUIRED' },
+      });
+      const { payment } = await payments.voidPayment(
+        businessId,
+        vp1,
+        'Entered against the wrong bill',
+        MGR,
+      );
+      expect(payment).toMatchObject({
+        paymentNumber: 'VP-0001',
+        status: 'voided',
+        voidReason: 'Entered against the wrong bill',
+        unallocatedAmount: '0.00',
+        // what it had settled stays visible as history
+        allocations: [{ billNumber: 'PB-0001', amount: '10000.00' }],
+      });
+      expect(payment.voidedAt).toEqual(expect.any(String));
+      await expect(
+        payments.voidPayment(businessId, vp1, 'again', MGR),
+      ).rejects.toMatchObject({
+        response: { code: 'VENDOR_PAYMENT_ALREADY_VOIDED' },
+      });
+      await expect(
+        payments.apply(businessId, vp1, {}, MGR),
+      ).rejects.toMatchObject({
+        response: { code: 'VENDOR_PAYMENT_ALREADY_VOIDED' },
+      });
+      const pb1 = await prisma.purchaseBill.findFirstOrThrow({
+        where: { id: billIds[0], businessId },
+        select: { paidAmount: true },
+      });
+      expect(pb1.paidAmount.toFixed(2)).toBe('16512.50');
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, docType: 'vendor_payment', docId: vp1 },
+        }),
+      ).toBe(2);
+      await expect(
+        prisma.$executeRaw`UPDATE "vendor_payments" SET "void_reason" = NULL WHERE "id" = ${vp1}`,
+      ).rejects.toThrow(/vendor_payments_void_check/);
+
+      // Payables: −3,547.50 + 10,000; PB-0001 owes 10,000; the advance stays.
+      const row = (await payables.list(businessId, { limit: 50, offset: 0 }))
+        .suppliers[0];
+      expect(row).toMatchObject({
+        paid: '20000.00',
+        balance: '6452.50',
+        open: '10000.00',
+        credit: '3547.50',
+      });
+      const detail = await payables.supplierDetail(businessId, supplierId);
+      expect(
+        detail.openItems.map((i) => [i.billNumber, i.outstanding]),
+      ).toEqual([['PB-0001', '10000.00']]);
+      expect(detail.advances.map((a) => a.paymentNumber)).toEqual(['VP-0002']);
+      const st = await payables.statement(businessId, supplierId, {});
+      expect(
+        st.rows.filter((r) => r.kind === 'payment').map((r) => r.debit),
+      ).toEqual(['20000.00']);
+      expect(st.closing).toBe('6452.50');
+      const listed = await payments.list(businessId, {
+        status: 'voided',
+        limit: 10,
+        offset: 0,
+      });
+      expect(listed.payments.map((p) => p.paymentNumber)).toEqual(['VP-0001']);
+
+      // Books: the reversal sits beside the posting; everything balances.
+      const projector = new LedgerProjector(prisma);
+      for (let i = 0; i < 10; i++) {
+        const t = await projector.drain(500, {
+          businessId,
+          onError: (k, e) => {
+            throw new Error(
+              `${k}: ${e instanceof Error ? e.message : 'unknown'}`,
+            );
+          },
+        });
+        if (t.units === 0) break;
+      }
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, projectedAt: null },
+        }),
+      ).toBe(0);
+      const entries = await prisma.journalEntry.findMany({
+        where: { businessId, sourceType: 'vendor_payment', sourceId: vp1 },
+        select: {
+          id: true,
+          kind: true,
+          entryDate: true,
+          reversesEntryId: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(entries.map((e) => e.kind)).toEqual(['posting', 'reversal']);
+      expect(entries[1].reversesEntryId).toBe(entries[0].id);
+      expect(entries[1].entryDate.toISOString()).toBe(
+        entries[0].entryDate.toISOString(),
+      );
+      const books = new LedgerService(prisma);
+      const asOf = formatDateOnlyInTz(
+        new Date(Date.now() + 86_400_000),
+        'Asia/Kolkata',
+      );
+      const tb = await books.trialBalance(businessId, { asOf });
+      expect(tb.balanced).toBe(true);
+      const bal = (code: string) => {
+        const r = tb.rows.find((x) => x.account.code === code);
+        return r ? Number((r.debit - r.credit).toFixed(2)) + 0 : 0;
+      };
+      // The supplier is in credit by the payable now; only VP-0002 left the bank.
+      expect(bal('creditors')).toBe(-6452.5);
+      expect(bal('bank')).toBe(-20000);
+      const sub = await prisma.$queryRaw<{ net: string }[]>`
+        SELECT coalesce(sum(l."debit" - l."credit"), 0)::text AS net
+        FROM "journal_lines" l
+        JOIN "ledger_accounts" a ON a."id" = l."account_id" AND a."business_id" = l."business_id"
+        WHERE l."business_id" = ${businessId} AND a."code" = 'creditors'
+          AND l."party_type" = 'supplier' AND l."party_id" = ${supplierId}`;
+      expect(Number(sub[0].net).toFixed(2)).toBe('-6452.50');
+      expect(
+        await projector.rebuildBusiness(businessId, { apply: true }),
+      ).toMatchObject({ posted: 0, reversed: 0 });
+
+      // Tally: VP-0001's Payment voucher is cancelled in place.
+      const accounting = new AccountingService(prisma);
+      const actor = { userId: ownerId };
+      const made = await accounting.createExport(
+        businessId,
+        'tally',
+        '2026-01-01',
+        asOf,
+        actor,
+        { planChecked: true },
+      );
+      const xml = (
+        await accounting.downloadExport(businessId, made.id, actor, {
+          provider: 'tally',
+        })
+      ).buffer.toString('utf-8');
+      const vouchers = all(parseXml(xml), 'VOUCHER');
+      const vp1Vouchers = vouchers.filter(
+        (v) => childText(v, 'VOUCHERNUMBER') === 'VP-0001',
+      );
+      expect(vp1Vouchers).toHaveLength(1);
+      expect(vp1Vouchers[0].attrs.REMOTEID).toBe(entries[0].id);
+      expect(childText(vp1Vouchers[0], 'ISCANCELLED')).toBe('Yes');
+      expect(vouchers.some((v) => v.attrs.REMOTEID === entries[1].id)).toBe(
+        false,
+      );
+      expect(
+        vouchers.some((v) => childText(v, 'VOUCHERNUMBER') === 'REV-VP-0001'),
+      ).toBe(false);
     });
   },
 );

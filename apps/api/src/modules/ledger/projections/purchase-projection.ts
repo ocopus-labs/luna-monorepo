@@ -366,6 +366,8 @@ export interface VendorPaymentSnapshot {
   paidFrom: string;
   amount: unknown;
   currency: string;
+  /** RX-07b: a voided payment wants no entry (its posting is reversed). */
+  voidedAt?: Date | null;
 }
 
 /**
@@ -389,7 +391,7 @@ export function projectVendorPayment(
   p: VendorPaymentSnapshot | null,
   ctx: { currency: string },
 ): DesiredEntry[] {
-  if (!p) return [];
+  if (!p || p.voidedAt) return [];
   assertBusinessCurrency(`vendor payment ${p.id}`, p.currency, ctx);
   const amount = paisa(dec(p.amount));
   if (!amount.isPositive()) return [];

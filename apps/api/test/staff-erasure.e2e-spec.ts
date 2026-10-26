@@ -258,6 +258,11 @@ d('compliance PR-1 on pos_test', () => {
         currency: 'INR',
         createdBy: staffId,
         createdByName: 'Asha Staff',
+        // RX-07b: and voided by them.
+        voidedAt: new Date(),
+        voidedBy: staffId,
+        voidedByName: 'Asha Staff',
+        voidReason: 'Entered twice',
       },
     });
     await prisma.twoFactor.create({
@@ -523,6 +528,7 @@ d('compliance PR-1 on pos_test', () => {
       where: { id: vendorPaymentId },
     });
     expect([vp.createdBy, vp.createdByName]).toEqual([staffId, 'Deleted User']);
+    expect([vp.voidedBy, vp.voidedByName]).toEqual([staffId, 'Deleted User']);
 
     expect(destroyed).toEqual([`avatars/staff-${run}`]);
 

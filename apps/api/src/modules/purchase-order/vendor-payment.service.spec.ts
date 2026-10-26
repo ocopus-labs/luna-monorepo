@@ -47,7 +47,7 @@ interface Seed {
   drawerOpen?: boolean;
   drawerRecords?: boolean;
   priorKey?: { id: string; requestHash: string } | null;
-  payment?: { amount: string; allocated: string } | null;
+  payment?: { amount: string; allocated: string; voidedAt?: Date } | null;
 }
 
 function setup(seed: Seed = {}) {
@@ -125,6 +125,7 @@ function setup(seed: Seed = {}) {
               {
                 amount: D(seed.payment.amount),
                 allocated_amount: D(seed.payment.allocated),
+                voided_at: seed.payment.voidedAt ?? null,
               },
             ]
           : [];
@@ -550,6 +551,25 @@ describe('VendorPaymentService.apply (an advance)', () => {
         details: { reason: 'exceeds_payment' },
       },
     });
+  });
+
+  it('RX-07b: a voided payment has no advance to apply (409, nothing written)', async () => {
+    const t = setup({
+      payment: {
+        amount: '100.00',
+        allocated: '0.00',
+        voidedAt: new Date('2026-10-20T05:00:00Z'),
+      },
+      bills: [{ id: 'b-9', number: 9, due: '2026-10-01', total: '1500.00' }],
+    });
+    await expect(
+      t.service.apply('biz-1', 'vp-1', {}, MGR),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'VENDOR_PAYMENT_ALREADY_VOIDED' },
+    });
+    expect(t.created.allocations).toHaveLength(0);
+    expect(order).not.toContain('bills:open');
   });
 
   it('another business’s payment is not found', async () => {

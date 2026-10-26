@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1023,
+  "routeCount": 1024,
   "routes": [
     {
       "method": "GET",
@@ -21034,6 +21034,34 @@
       "routePath": "/business/:businessId/vendor-payments/:id/allocations",
       "controller": "VendorPaymentController",
       "handler": "apply",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/vendor-payments/:id/void",
+      "routePath": "/business/:businessId/vendor-payments/:id/void",
+      "controller": "VendorPaymentController",
+      "handler": "voidPayment",
       "file": "src/modules/purchase-order/vendor-payment.controller.ts",
       "mounted": true,
       "public": false,

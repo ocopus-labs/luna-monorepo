@@ -16433,8 +16433,12 @@ export const zVendorPaymentDto = z.object({
     paidOn: z.string(),
     paymentNumber: z.string(),
     reference: z.string().nullable(),
+    status: z.enum(['active', 'voided']),
     supplier: zVendorPaymentSupplierDto,
-    unallocatedAmount: z.string()
+    unallocatedAmount: z.string(),
+    voidReason: z.string().nullable(),
+    voidedAt: z.string().nullable(),
+    voidedByName: z.string().nullable()
 });
 
 export const zVendorPaymentListResponseDto = z.object({
@@ -16512,6 +16516,10 @@ export const zReviewSummaryResponseDto = z.object({
     delivery: zDeliverySummaryDto,
     dishes: zDishSummaryDto,
     visits: zVisitSummaryDto
+});
+
+export const zVoidVendorPaymentDto = z.object({
+    reason: z.string().max(500)
 });
 
 export const zWaitlistTrackBusinessDto = z.object({
@@ -23325,6 +23333,7 @@ export const zVendorPaymentControllerListQuery = z.object({
     method: z.string().optional(),
     q: z.string().max(100).optional(),
     advance: z.string().optional(),
+    status: z.enum(['active', 'voided']).optional(),
     limit: z.string().optional(),
     offset: z.string().optional()
 });
@@ -23354,6 +23363,15 @@ export const zVendorPaymentControllerApplyPath = z.object({
 });
 
 export const zVendorPaymentControllerApplyResponse = zVendorPaymentResponseDto;
+
+export const zVendorPaymentControllerVoidPaymentBody = zVoidVendorPaymentDto;
+
+export const zVendorPaymentControllerVoidPaymentPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zVendorPaymentControllerVoidPaymentResponse = zVendorPaymentResponseDto;
 
 export const zWaitlistControllerAddToWaitlistBody = zAddToWaitlistDto;
 

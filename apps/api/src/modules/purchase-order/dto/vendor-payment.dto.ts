@@ -28,6 +28,10 @@ import {
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** RX-07b: a payment stands (`active`) or was voided. */
+export const VENDOR_PAYMENT_STATUSES = ['active', 'voided'] as const;
+export type VendorPaymentStatus = (typeof VENDOR_PAYMENT_STATUSES)[number];
+
 /**
  * One part of a vendor payment (RX-07): a posted bill of the supplier or
  * their opening payable, and how much of the payment goes to it. The server
@@ -123,6 +127,16 @@ export class ApplyVendorPaymentDto {
   idempotencyKey?: string;
 }
 
+/**
+ * Void a payment entered by mistake (RX-07b). The reason is kept on the
+ * payment and in the audit row.
+ */
+export class VoidVendorPaymentDto {
+  @IsString()
+  @MaxLength(500) // VENDOR_PAYMENT_VOID_REASON_MAX (a literal for the OpenAPI spec)
+  reason: string;
+}
+
 export class VendorPaymentListQueryDto {
   @IsOptional()
   @IsString()
@@ -143,6 +157,11 @@ export class VendorPaymentListQueryDto {
   @IsOptional()
   @IsIn(['1', 'true'])
   advance?: string;
+
+  /** `active` (not voided) or `voided`; omit for both. */
+  @IsOptional()
+  @IsIn(VENDOR_PAYMENT_STATUSES)
+  status?: VendorPaymentStatus;
 
   @IsOptional()
   @IsString()
@@ -242,9 +261,18 @@ export class VendorPaymentDto {
   unallocatedAmount: string;
   currency: string;
   note: string | null;
+  /**
+   * As recorded. On a voided payment these allocations no longer count: the
+   * bills owe their amounts again.
+   */
   allocations: VendorPaymentAllocationDto[];
   createdByName: string | null;
   createdAt: string;
+  /** RX-07b: `voided` once voided (the row stays). */
+  status: VendorPaymentStatus;
+  voidedAt: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
 }
 
 export class VendorPaymentListResponseDto {

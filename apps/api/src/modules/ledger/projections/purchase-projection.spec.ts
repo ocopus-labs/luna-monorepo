@@ -340,6 +340,18 @@ describe('projectVendorPayment / projectSupplierOpening (RX-29)', () => {
     currency: 'INR',
   };
 
+  it('RX-07b: a voided payment wants no entry (the projector reverses its posting)', () => {
+    expect(
+      projectVendorPayment(
+        { ...pay, voidedAt: new Date('2026-10-27T05:00:00Z') },
+        CTX,
+      ),
+    ).toEqual([]);
+    expect(projectVendorPayment({ ...pay, voidedAt: null }, CTX)).toHaveLength(
+      1,
+    );
+  });
+
   it('Dr the supplier, Cr the money account it was paid from', () => {
     for (const [paidFrom, head] of [
       ['bank', 'bank'],

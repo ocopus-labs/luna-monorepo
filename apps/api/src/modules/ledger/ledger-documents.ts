@@ -79,6 +79,7 @@ export async function desiredForDocument(
           paidFrom: true,
           amount: true,
           currency: true,
+          voidedAt: true,
         },
       });
       return projectVendorPayment(p, ctx);

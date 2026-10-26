@@ -223,8 +223,11 @@ export class BusinessOffboardingService {
       WHERE "business_id" = ${id} AND "created_by_name" IS NOT NULL`;
     await tx.$executeRaw`UPDATE "purchase_returns" SET "created_by_name" = ${OFFBOARDED_STAFF_NAME}
       WHERE "business_id" = ${id} AND "created_by_name" IS NOT NULL`;
-    await tx.$executeRaw`UPDATE "vendor_payments" SET "created_by_name" = ${OFFBOARDED_STAFF_NAME}
-      WHERE "business_id" = ${id} AND "created_by_name" IS NOT NULL`;
+    // RX-07b: and whoever voided one.
+    await tx.$executeRaw`UPDATE "vendor_payments" SET
+        "created_by_name" = CASE WHEN "created_by_name" IS NULL THEN NULL ELSE ${OFFBOARDED_STAFF_NAME} END,
+        "voided_by_name" = CASE WHEN "voided_by_name" IS NULL THEN NULL ELSE ${OFFBOARDED_STAFF_NAME} END
+      WHERE "business_id" = ${id} AND ("created_by_name" IS NOT NULL OR "voided_by_name" IS NOT NULL)`;
     // Suppliers (RX-02): the contact person, their phone and email, and the
     // sealed bank details go. Name, GSTIN, PAN, state and address stay: they
     // are the seller on the business's purchase records (CGST s.36).

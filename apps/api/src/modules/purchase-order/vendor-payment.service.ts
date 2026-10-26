@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import {
   canRecordVendorPayment,
+  canVoidVendorPayment,
   defaultVendorPaymentSource,
   formatPurchaseBillNumber,
   formatVendorPaymentNumber,
@@ -98,8 +99,8 @@ const money = (v: Decimal | string | number) => dec(v).toFixed(2);
  * payment, its allocations, the bills' `paid_amount` and the supplier's
  * `opening_paid` counters, the drawer `payout`, `enqueueAccounting
  * (vendor_payment)` and the audit row (ids and amounts only). Idempotent on
- * its key; the same key with a different body is a 409. A payment stands
- * once recorded.
+ * its key; the same key with a different body is a 409. No edit: a payment
+ * entered by mistake is voided (`voidPayment`, RX-07b).
  *
  * Applying an advance later moves no money: it allocates what is left of
  * the payment under the same locks (plus the payment row), so it enqueues
@@ -130,6 +131,7 @@ export class VendorPaymentService {
       method?: string;
       q?: string;
       advance?: boolean;
+      status?: 'active' | 'voided';
       limit: number;
       offset: number;
     },
@@ -141,8 +143,14 @@ export class VendorPaymentService {
       businessId,
       ...(options.supplierId && { supplierId: options.supplierId }),
       ...(options.method && { method: options.method }),
+      // "Advances only" wins over a status: a voided payment has no advance.
+      ...(!options.advance &&
+        options.status === 'active' && { voidedAt: null }),
+      ...(!options.advance &&
+        options.status === 'voided' && { voidedAt: { not: null } }),
       // An advance is left on it: allocated < amount (a column comparison).
       ...(options.advance && {
+        voidedAt: null,
         allocatedAmount: { lt: this.prisma.vendorPayment.fields.amount },
       }),
       ...(q && {
@@ -349,8 +357,12 @@ export class VendorPaymentService {
     const replayed = await this.prisma.$transaction(async (tx) => {
       const supplier = await this.lockSupplier(tx, businessId, head.supplierId);
       const [locked] = await tx.$queryRaw<
-        Array<{ amount: Prisma.Decimal; allocated_amount: Prisma.Decimal }>
-      >`SELECT "amount", "allocated_amount" FROM "vendor_payments"
+        Array<{
+          amount: Prisma.Decimal;
+          allocated_amount: Prisma.Decimal;
+          voided_at: Date | null;
+        }>
+      >`SELECT "amount", "allocated_amount", "voided_at" FROM "vendor_payments"
          WHERE "business_id" = ${businessId} AND "id" = ${paymentId} FOR UPDATE`;
       if (!locked) throw this.notFound();
       if (idempotencyKey) {
@@ -363,6 +375,9 @@ export class VendorPaymentService {
           return true;
         }
       }
+      // RX-07b: a voided payment has no advance to apply (a replay above
+      // still answers with what that apply did).
+      if (locked.voided_at) throw alreadyVoided(locked.voided_at);
       const left = dec(locked.amount).sub(dec(locked.allocated_amount));
       if (left.lte(0)) throw nothingToApply();
       const open = await this.openItems(
@@ -408,6 +423,176 @@ export class VendorPaymentService {
     });
     const payment = await this.findById(businessId, paymentId);
     return replayed ? { payment, idempotentReplay: true } : { payment };
+  }
+
+  // ── Void a payment (RX-07b) ──────────────────────────────────────────
+
+  /**
+   * Void a payment entered by mistake. One transaction, in the order every
+   * payment writer locks: the supplier row `FOR UPDATE`, the payment row
+   * `FOR UPDATE` (already voided = 409 `VENDOR_PAYMENT_ALREADY_VOIDED`,
+   * nothing written), the bills it paid `FOR UPDATE` in id order, then, for
+   * a drawer payment, the open drawer session. Then:
+   *
+   * - each bill's `paid_amount` and the supplier's `opening_paid` give back
+   *   exactly what this payment's allocations put there (summed from the
+   *   stored rows, never from the request); the allocation rows stay as
+   *   history but no longer count. A counter that would go below zero is an
+   *   invariant break (500, rolled back), never clamped;
+   * - its advance is gone with it (a voided payment is never an advance);
+   * - a drawer payout is undone by an `adjustment` into the **same** open
+   *   session; if that session has closed its count is final and the void is
+   *   refused (409 `VENDOR_PAYMENT_VOID_DRAWER_CLOSED`);
+   * - the payment is marked voided (who, when, why; the row stays);
+   * - outbox `vendor_payment` version 2: the projector finds the payment
+   *   voided, wants no entry and reverses the posted one (beside it while
+   *   its period is open, on the first open day when it is locked: the
+   *   RX-28 reversal rule every document follows);
+   * - an audit row (ids and amounts; the reason stays on the payment).
+   */
+  async voidPayment(
+    businessId: string,
+    paymentId: string,
+    reason: string | undefined,
+    actor: PurchaseActor,
+  ): Promise<{ payment: VendorPaymentDto }> {
+    if (actor.role != null && !canVoidVendorPayment(actor.role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Only a manager can void a payment to a supplier.',
+        details: { required: 'manager' },
+      });
+    }
+    const why = reason?.trim();
+    if (!why) {
+      throw new UnprocessableEntityException({
+        code: 'VENDOR_PAYMENT_VOID_REASON_REQUIRED',
+        message: 'Say why this payment is being voided.',
+        details: { field: 'reason' },
+      });
+    }
+    const head = await this.prisma.vendorPayment.findFirst({
+      where: { id: paymentId, businessId },
+      select: { id: true, supplierId: true },
+    });
+    if (!head) throw this.notFound();
+
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockSupplier(tx, businessId, head.supplierId);
+      const [p] = await tx.$queryRaw<
+        Array<{
+          number: number;
+          amount: Prisma.Decimal;
+          paid_from: string;
+          drawer_session_id: string | null;
+          voided_at: Date | null;
+        }>
+      >`SELECT "number", "amount", "paid_from", "drawer_session_id", "voided_at"
+          FROM "vendor_payments"
+         WHERE "business_id" = ${businessId} AND "id" = ${paymentId} FOR UPDATE`;
+      if (!p) throw this.notFound();
+      if (p.voided_at) throw alreadyVoided(p.voided_at);
+
+      const allocations = await tx.vendorPaymentAllocation.findMany({
+        where: { businessId, paymentId },
+        select: { target: true, billId: true, amount: true },
+      });
+      const release = releaseOf(allocations);
+      const billIds = [...release.bills.keys()].sort();
+      if (billIds.length) {
+        await tx.$queryRaw`SELECT "id" FROM "purchase_bills"
+          WHERE "business_id" = ${businessId} AND "id" IN (${Prisma.join(billIds)})
+          ORDER BY "id" FOR UPDATE`;
+      }
+      const number = formatVendorPaymentNumber(p.number);
+      const amount = dec(p.amount);
+      if (p.paid_from === 'cash_drawer') {
+        const open = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "cash_drawer_sessions"
+           WHERE "business_id" = ${businessId} AND "status" = 'open'
+           ORDER BY "opened_at" DESC LIMIT 1 FOR UPDATE`;
+        if (!open[0] || open[0].id !== p.drawer_session_id) {
+          throw voidDrawerClosed();
+        }
+      }
+      for (const billId of billIds) {
+        const x = release.bills.get(billId)!.toFixed(2);
+        const n = await tx.$executeRaw`UPDATE "purchase_bills" SET
+            "paid_amount" = "paid_amount" - ${x}::numeric
+          WHERE "business_id" = ${businessId} AND "id" = ${billId}
+            AND "paid_amount" >= ${x}::numeric`;
+        if (n !== 1) throw counterBroken(paymentId);
+      }
+      if (release.opening.gt(0)) {
+        const x = release.opening.toFixed(2);
+        const n = await tx.$executeRaw`UPDATE "suppliers" SET
+            "opening_paid" = "opening_paid" - ${x}::numeric
+          WHERE "business_id" = ${businessId} AND "id" = ${head.supplierId}
+            AND "opening_paid" >= ${x}::numeric`;
+        if (n !== 1) throw counterBroken(paymentId);
+      }
+      if (p.paid_from === 'cash_drawer') {
+        const recorded = await this.drawers.recordTransaction(
+          businessId,
+          {
+            id: randomUUID(),
+            type: 'adjustment',
+            amount: Number(amount.toFixed(2)),
+            description: `Supplier payment ${number} voided`,
+            vendorPaymentId: paymentId,
+            performedBy: actor.userId,
+            performedAt: new Date().toISOString(),
+          },
+          tx,
+        );
+        if (!recorded) throw voidDrawerClosed();
+      }
+      const marked = await tx.vendorPayment.updateMany({
+        where: { id: paymentId, businessId, voidedAt: null },
+        data: {
+          voidedAt: new Date(),
+          voidedBy: actor.userId,
+          voidedByName: actor.name,
+          voidReason: why,
+        },
+      });
+      if (marked.count !== 1) throw counterBroken(paymentId);
+      // Version 2: the void. The projector reads the payment as it is now.
+      await enqueueAccounting(tx, {
+        businessId,
+        docType: 'vendor_payment',
+        docId: paymentId,
+        version: 2,
+      });
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId: actor.userId,
+          action: 'UPDATE',
+          resource: 'vendor_payment',
+          resourceId: paymentId,
+          details: {
+            action: 'vendor_payment_voided',
+            paymentNumber: number,
+            supplierId: head.supplierId,
+            amount: amount.toFixed(2),
+            released: release.total.toFixed(2),
+            bills: billIds.length,
+            opening: release.opening.toFixed(2),
+            ...(p.drawer_session_id && {
+              drawerSessionId: p.drawer_session_id,
+            }),
+          } as object,
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+    });
+    const payment = await this.findById(businessId, paymentId);
+    this.logger.log(
+      `Vendor payment ${payment.paymentNumber} voided for ${businessId}`,
+    );
+    return { payment };
   }
 
   // ── Internals ────────────────────────────────────────────────────────
@@ -681,7 +866,8 @@ export class VendorPaymentService {
       reference: r.reference,
       amount: money(amount),
       allocatedAmount: money(allocated),
-      unallocatedAmount: money(amount.sub(allocated)),
+      // A voided payment leaves no advance.
+      unallocatedAmount: money(r.voidedAt ? ZERO : amount.sub(allocated)),
       currency: r.currency,
       note: r.note,
       allocations: r.allocations.map((a) => ({
@@ -695,6 +881,10 @@ export class VendorPaymentService {
       })),
       createdByName: r.createdByName,
       createdAt: r.createdAt.toISOString(),
+      status: r.voidedAt ? 'voided' : 'active',
+      voidedAt: r.voidedAt?.toISOString() ?? null,
+      voidedByName: r.voidedByName,
+      voidReason: r.voidReason,
     };
   }
 }
@@ -735,6 +925,55 @@ function keyReused() {
     message:
       'This key was already used for a different payment. Start a new payment.',
   });
+}
+
+/**
+ * What a payment's stored allocations put on each bill and on the opening
+ * payable (what a void gives back).
+ */
+export function releaseOf(
+  allocations: ReadonlyArray<{
+    target: string;
+    billId: string | null;
+    amount: Decimal | string | number;
+  }>,
+): { bills: Map<string, Decimal>; opening: Decimal; total: Decimal } {
+  const bills = new Map<string, Decimal>();
+  let opening: Decimal = ZERO;
+  let total: Decimal = ZERO;
+  for (const a of allocations) {
+    const x = dec(a.amount);
+    total = total.add(x);
+    if (a.target === 'bill' && a.billId) {
+      bills.set(a.billId, (bills.get(a.billId) ?? ZERO).add(x));
+    } else {
+      opening = opening.add(x);
+    }
+  }
+  return { bills, opening, total };
+}
+
+function alreadyVoided(at: Date) {
+  return new ConflictException({
+    code: 'VENDOR_PAYMENT_ALREADY_VOIDED',
+    message: 'This payment is already voided.',
+    details: { voidedAt: at.toISOString() },
+  });
+}
+
+function voidDrawerClosed() {
+  return new ConflictException({
+    code: 'VENDOR_PAYMENT_VOID_DRAWER_CLOSED',
+    message:
+      'This cash came out of a drawer session that has since closed, so the payment can’t be voided. Record the cash coming back instead.',
+  });
+}
+
+/** A counter can't give back what it never got: a bug, never clamped. */
+function counterBroken(paymentId: string) {
+  return new Error(
+    `VENDOR_PAYMENT_VOID_INVARIANT: payment ${paymentId} allocations don't match the counters`,
+  );
 }
 
 function nothingToApply() {

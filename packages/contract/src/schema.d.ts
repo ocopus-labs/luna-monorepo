@@ -11223,6 +11223,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/vendor-payments/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * RX-07b: void a payment entered by mistake (reason required). Its bills
+         *     owe again, its advance is gone, a drawer payout goes back into the same
+         *     open session and the books reverse it. Voiding twice is a 409.
+         */
+        post: operations["VendorPaymentController_voidPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/waitlist": {
         parameters: {
             query?: never;
@@ -32297,6 +32318,10 @@ export interface components {
         };
         VendorPaymentDto: {
             allocatedAmount: string;
+            /**
+             * @description As recorded. On a voided payment these allocations no longer count: the
+             *     bills owe their amounts again.
+             */
             allocations: components["schemas"]["VendorPaymentAllocationDto"][];
             amount: string;
             createdAt: string;
@@ -32313,9 +32338,17 @@ export interface components {
             /** @description `VP-0001`. */
             paymentNumber: string;
             reference: string | null;
+            /**
+             * @description RX-07b: `voided` once voided (the row stays).
+             * @enum {string}
+             */
+            status: "active" | "voided";
             supplier: components["schemas"]["VendorPaymentSupplierDto"];
             /** @description The advance left to apply. */
             unallocatedAmount: string;
+            voidReason: string | null;
+            voidedAt: string | null;
+            voidedByName: string | null;
         };
         VendorPaymentListResponseDto: {
             payments: components["schemas"]["VendorPaymentDto"][];
@@ -32391,6 +32424,9 @@ export interface components {
             privateCount: number;
             publicCount: number;
             repliedCount: number;
+        };
+        VoidVendorPaymentDto: {
+            reason: string;
         };
         WaitlistTrackBusinessDto: {
             logo: string | null;
@@ -51226,6 +51262,8 @@ export interface operations {
                 q?: string;
                 /** @description Only payments with an advance left. */
                 advance?: string;
+                /** @description `active` (not voided) or `voided`; omit for both. */
+                status?: "active" | "voided";
                 limit?: string;
                 offset?: string;
             };
@@ -51307,6 +51345,32 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ApplyVendorPaymentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPaymentResponseDto"];
+                };
+            };
+        };
+    };
+    VendorPaymentController_voidPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidVendorPaymentDto"];
             };
         };
         responses: {

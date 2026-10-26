@@ -40,7 +40,8 @@
   /**
    * Vendor payments (RX-07), newest first: who was paid, how, from which
    * money account, and what is still an advance. Supplier, method, search
-   * and "advances only" live in the URL.
+   * and "advances only" / "voided" (RX-07b) live in the URL. A row opens the
+   * payment, where a manager can void it.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -53,6 +54,7 @@
     VENDOR_PAYMENT_METHODS.find((x) => x === params.get('method')) ?? '',
   );
   const advance = $derived(params.get('advance') === '1');
+  const voidedOnly = $derived(!advance && params.get('status') === 'voided');
   const q = $derived(params.get('q') ?? '');
   const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
   const filters = $derived({
@@ -60,6 +62,7 @@
     ...(method ? { method } : {}),
     ...(q ? { q } : {}),
     ...(advance ? { advance: true } : {}),
+    ...(voidedOnly ? { status: 'voided' as const } : {}),
     limit: PAGE_SIZE,
     offset: (pageNo - 1) * PAGE_SIZE,
   });
@@ -75,7 +78,7 @@
     queryFn: () => fetchSuppliers(client, p!.businessId, { limit: 100 }),
     enabled: !!p && !!access?.suppliers,
   }));
-  const filtered = $derived(!!supplierId || !!method || !!q || advance);
+  const filtered = $derived(!!supplierId || !!method || !!q || advance || voidedOnly);
   const section = $derived(
     toSectionState(payments, { isEmpty: (d) => d.payments.length === 0 && !filtered }),
   );
@@ -90,7 +93,22 @@
   const showOptions = $derived([
     { value: '', label: m.inv_pay_show_all_payments() },
     { value: '1', label: m.inv_pay_show_advances() },
+    { value: 'voided', label: m.inv_pay_show_voided() },
   ]);
+  /** "Show": advances only (`advance=1`) or voided only (`status=voided`). */
+  function setShow(v: string) {
+    const url = new URL(page.url);
+    url.searchParams.delete('advance');
+    url.searchParams.delete('status');
+    if (v === '1') url.searchParams.set('advance', '1');
+    if (v === 'voided') url.searchParams.set('status', 'voided');
+    url.searchParams.delete('page');
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      keepFocus: true,
+      noScroll: true,
+    });
+  }
 
   function setParam(key: string, value: string) {
     const url = new URL(page.url);
@@ -118,7 +136,7 @@
   };
   const total = $derived(payments.data?.total ?? 0);
   const money = (v: string, c: string) => formatMoney(v, c);
-  const supplierHref = (r: VendorPayment) => `${p!.tenant}/inventory/payables/${r.supplier.id}`;
+  const paymentHref = (r: VendorPayment) => `${p!.tenant}/inventory/payables/payments/${r.id}`;
   const backHref = $derived(p ? `${p.tenant}/inventory/payables` : '');
   const payHref = $derived(p ? `${p.tenant}/inventory/payables/pay` : '');
 </script>
@@ -191,9 +209,9 @@
       />
       <Select
         aria-label={m.inv_pay_show()}
-        value={advance ? '1' : ''}
+        value={advance ? '1' : voidedOnly ? 'voided' : ''}
         options={showOptions}
-        onValueChange={(v) => setParam('advance', v)}
+        onValueChange={setShow}
         class="w-full sm:w-48"
       />
     </div>
@@ -260,7 +278,7 @@
                   <Table.Cell>
                     <Button
                       variant="link"
-                      href={supplierHref(r)}
+                      href={paymentHref(r)}
                       data-row-primary
                       class="h-auto min-h-11 p-0 font-medium text-foreground tabular-nums"
                       >{r.paymentNumber}</Button
@@ -268,6 +286,9 @@
                     <span class="block text-xs text-muted-foreground tabular-nums"
                       >{formatDateKey(r.paidOn)}</span
                     >
+                    {#if r.status === 'voided'}
+                      <Badge tone="destructive">{m.inv_pay_voided()}</Badge>
+                    {/if}
                   </Table.Cell>
                   <Table.Cell>{r.supplier.name}</Table.Cell>
                   <Table.Cell class="text-muted-foreground">
@@ -277,7 +298,12 @@
                   <Table.Cell class="text-muted-foreground tabular-nums max-lg:hidden"
                     >{r.reference ?? '—'}</Table.Cell
                   >
-                  <Table.Cell numeric class="font-medium">{money(r.amount, r.currency)}</Table.Cell>
+                  <Table.Cell
+                    numeric
+                    class={r.status === 'voided'
+                      ? 'text-muted-foreground line-through'
+                      : 'font-medium'}>{money(r.amount, r.currency)}</Table.Cell
+                  >
                   <Table.Cell numeric class="max-lg:hidden">
                     {#if isZero(r.unallocatedAmount)}
                       <span class="text-muted-foreground">—</span>
@@ -297,7 +323,7 @@
               <li>
                 <Button
                   variant="ghost"
-                  href={supplierHref(r)}
+                  href={paymentHref(r)}
                   class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
                 >
                   <span class="flex min-w-0 flex-col gap-1">
@@ -305,15 +331,20 @@
                       >{r.paymentNumber} · {r.supplier.name}</span
                     >
                     <span class="truncate text-xs text-muted-foreground tabular-nums">
-                      {paymentMethodLabel(r.method)} · {formatDateKey(r.paidOn)}{isZero(
-                        r.unallocatedAmount,
-                      )
+                      {r.status === 'voided' ? `${m.inv_pay_voided()} · ` : ''}{paymentMethodLabel(
+                        r.method,
+                      )} · {formatDateKey(r.paidOn)}{isZero(r.unallocatedAmount)
                         ? ''
                         : ` · ${m.inv_pay_advance_left({ amount: money(r.unallocatedAmount, r.currency) })}`}
                     </span>
                   </span>
-                  <span class="shrink-0 text-sm text-foreground tabular-nums"
-                    >{money(r.amount, r.currency)}</span
+                  <span
+                    class={[
+                      'shrink-0 text-sm tabular-nums',
+                      r.status === 'voided'
+                        ? 'text-muted-foreground line-through'
+                        : 'text-foreground',
+                    ]}>{money(r.amount, r.currency)}</span
                   >
                 </Button>
               </li>

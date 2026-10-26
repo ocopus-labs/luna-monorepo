@@ -397,10 +397,17 @@ export class AnonymizationService {
         UPDATE "purchase_returns" SET "created_by_name" = ${DELETED_USER_NAME}
         WHERE "created_by" = ${userId} AND "created_by_name" IS NOT NULL
       `;
-      // RX-07: the name on vendor payments they recorded.
+      // RX-07: the name on vendor payments they recorded (and, RX-07b,
+      // voided). One statement: each name only where it is theirs.
       await tx.$executeRaw`
-        UPDATE "vendor_payments" SET "created_by_name" = ${DELETED_USER_NAME}
-        WHERE "created_by" = ${userId} AND "created_by_name" IS NOT NULL
+        UPDATE "vendor_payments" SET "created_by_name" = CASE
+            WHEN "created_by" = ${userId} AND "created_by_name" IS NOT NULL
+            THEN ${DELETED_USER_NAME} ELSE "created_by_name" END,
+          "voided_by_name" = CASE
+            WHEN "voided_by" = ${userId} AND "voided_by_name" IS NOT NULL
+            THEN ${DELETED_USER_NAME} ELSE "voided_by_name" END
+        WHERE ("created_by" = ${userId} AND "created_by_name" IS NOT NULL)
+           OR ("voided_by" = ${userId} AND "voided_by_name" IS NOT NULL)
       `;
       await tx.$executeRaw`
         UPDATE "tables"

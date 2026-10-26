@@ -383,8 +383,9 @@ export class SupplierService {
         where: { businessId, supplierId: id },
         select: { id: true },
       }),
+      // A voided payment (RX-07b) no longer counts.
       tx.vendorPayment.findFirst({
-        where: { businessId, supplierId: id },
+        where: { businessId, supplierId: id, voidedAt: null },
         select: { id: true },
       }),
     ]);
