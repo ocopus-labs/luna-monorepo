@@ -28248,7 +28248,7 @@ export interface components {
             salespeople: components["schemas"]["SalespersonDto"][];
         };
         SalespersonCommissionDto: {
-            /** @description Commission earned in the range (`staff_commissions`, by `earned_at`). */
+            /** @description Commission earned in the range (`staff_commissions`, by `earned_at`: when the order was placed). */
             earned: number;
             /** @description Earning lines in the range. */
             lines: number;
