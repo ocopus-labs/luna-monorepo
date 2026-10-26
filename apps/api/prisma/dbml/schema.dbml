@@ -1198,6 +1198,9 @@ duplicate hint without decrypting every row. Not identifying alone.']
   mergedIntoId String [note: 'Set on the duplicate when it is merged; reads redirect to the survivor.']
   erasedAt DateTime [note: 'Crypto-erase in place (customers-brief BE-CUS-15): PII nulled/redacted.']
   erasedBy String
+  creditLimit Decimal [note: 'RX-31: most this customer may owe on account (null = no credit: the
+`on_account` tender is refused). A business term, not personal data.']
+  creditDays Int [not null, default: 0, note: 'RX-31: days after a bill is put on account that it falls due.']
   business businesses [not null]
   endCustomer end_customers
   orders orders [not null]
@@ -1211,6 +1214,8 @@ duplicate hint without decrypting every row. Not identifying alone.']
   mergedFrom customers [not null]
   consents customer_consents [not null]
   consentEvents customer_consent_events [not null]
+  receipts customer_receipts [not null]
+  receiptAllocations customer_receipt_allocations [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -1577,6 +1582,8 @@ invoice = the earliest device capture time of the payments on the
 order; null when the time of supply is the invoice date (every online
 sale). Tax summaries and sales reports bucket by
 `COALESCE(supplied_at, invoiced_at)`.']
+  dueDate DateTime [note: 'RX-31: when the part of the bill put on the customer\'s account falls
+due (business date of the first `on_account` tender + credit days).']
   businessId String [not null]
   customerId String
   endCustomerId String [note: 'QA-6 P1-3: the guest account that placed it online (a signed-in
@@ -1677,6 +1684,7 @@ meaning, the id outlives a membership). Each line may name its own
   appointment appointments
   staffCommissions staff_commissions [not null]
   salesReturns sales_returns [not null]
+  receiptAllocations customer_receipt_allocations [not null]
   rounds order_rounds [not null]
   gatewayAttempt pending_gateway_attempts
 
@@ -5439,6 +5447,64 @@ projector dates a correction for a closed month on the first open day
 instead (its `document_date` keeps the real date). RX-30 adds the screen.'
 }
 
+Table customer_receipts {
+  id String [pk]
+  businessId String [not null]
+  number Int [not null, note: 'Per-business counter: `CR-0001` (formatCustomerReceiptNumber).']
+  customerId String [not null]
+  receivedOn DateTime [not null, note: 'The business date the money came (never in the future).']
+  method String [not null, note: 'CUSTOMER_RECEIPT_METHODS (CHECK).']
+  receivedInto String [note: 'cash only: cash_drawer | cash_in_hand (CHECK); null otherwise.']
+  reference String [note: 'UTR, UPI ref or cheque number (required for a cheque, CHECK).']
+  amount Decimal [not null]
+  allocatedAmount Decimal [not null, default: 0, note: 'Σ allocations (≤ amount, CHECK); the rest is an advance.']
+  currency String [not null]
+  drawerSessionId String
+  note String [note: 'Free text, scrubbed of contact details before it is stored.']
+  idempotencyKey String
+  requestHash String
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  customer customers [not null]
+  allocations customer_receipt_allocations [not null]
+
+  indexes {
+    (businessId, id) [unique]
+    (businessId, number) [unique]
+    (businessId, idempotencyKey) [unique]
+  }
+
+  Note: 'RX-31: money a customer paid against their account (`CR-0001`), allocated
+to their on-account invoices (oldest due first unless named); what is left
+is an advance applied later. Ids and amounts only: never a copy of the
+customer\'s contact details. Cash into the till\'s drawer is a `receipt`
+movement of the open session. The accounting outbox row (doc type
+`customer_receipt`) is written in the same transaction.'
+}
+
+Table customer_receipt_allocations {
+  id String [pk]
+  businessId String [not null]
+  receiptId String [not null]
+  customerId String [not null]
+  orderId String [not null]
+  amount Decimal [not null]
+  sortOrder Int [not null, default: 0]
+  idempotencyKey String [note: 'The apply call\'s key (null when allocated with the receipt).']
+  requestHash String
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  receipt customer_receipts [not null]
+  customer customers [not null]
+  order orders [not null]
+
+  Note: 'RX-31: one part of a customer receipt applied to an on-account invoice.
+Never more than the invoice still owes, decided under the customer\'s row
+lock (every on-account charge, receipt and allocation of the customer
+takes it).'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -6115,3 +6181,11 @@ Ref: journal_lines.accountId > ledger_accounts.id [delete: No Action]
 Ref: journal_lines.businessId > businesses.id [delete: Cascade]
 
 Ref: ledger_period_locks.businessId - businesses.id [delete: Cascade]
+
+Ref: customer_receipts.(businessId, customerId) > customers.(businessId, id) [delete: Restrict]
+
+Ref: customer_receipt_allocations.(businessId, receiptId) > customer_receipts.(businessId, id) [delete: Restrict]
+
+Ref: customer_receipt_allocations.(businessId, customerId) > customers.(businessId, id) [delete: Restrict]
+
+Ref: customer_receipt_allocations.orderId > orders.id [delete: Restrict]

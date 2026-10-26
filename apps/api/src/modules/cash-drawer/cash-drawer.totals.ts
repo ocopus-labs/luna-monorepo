@@ -46,6 +46,8 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
   let adjustmentsCount = 0;
   let tips = 0;
   let tipsCount = 0;
+  let receipts = 0;
+  let receiptsCount = 0;
   let inTotal = 0;
   for (const e of cashIn) {
     const m = toMinor(e.amount);
@@ -53,6 +55,10 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
     if (e.type === 'adjustment') {
       adjustments += m;
       adjustmentsCount += 1;
+    } else if (e.type === 'receipt') {
+      // RX-31: money against an account, not a sale.
+      receipts += m;
+      receiptsCount += 1;
     } else {
       // QA P0-5: a cash tip is in the drawer but is not a sale.
       const tip = Math.min(Math.max(0, toMinor(e.tip)), m);
@@ -95,6 +101,8 @@ export function drawerTotals(session: DrawerSessionLike): DrawerTotalsDto {
     refundsTotal: fromMinor(refunds),
     payoutsCount,
     payoutsTotal: fromMinor(payouts),
+    receiptsCount,
+    receiptsTotal: fromMinor(receipts),
     adjustmentsCount,
     adjustmentsTotal: fromMinor(adjustments),
     cashInCount: cashIn.length,
@@ -123,6 +131,7 @@ export function movementActorIds(session: DrawerSessionLike): string[] {
 function kindOf(e: CashTransaction, out: boolean): DrawerMovementDto['kind'] {
   if (out) return e.type === 'payout' ? 'payout' : 'refund';
   if (e.type === 'adjustment') return 'adjustment';
+  if (e.type === 'receipt') return 'receipt';
   // Rows written before `split` existed are recognised by their description.
   if (e.split || /\(split\)/i.test(e.description ?? '')) return 'split_sale';
   return 'sale';

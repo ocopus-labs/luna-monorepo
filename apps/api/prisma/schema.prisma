@@ -1404,6 +1404,11 @@ model Customer {
   /// Crypto-erase in place (customers-brief BE-CUS-15): PII nulled/redacted.
   erasedAt         DateTime? @map("erased_at")
   erasedBy         String?   @map("erased_by")
+  /// RX-31: most this customer may owe on account (null = no credit: the
+  /// `on_account` tender is refused). A business term, not personal data.
+  creditLimit      Decimal?  @map("credit_limit") @db.Decimal(14, 2)
+  /// RX-31: days after a bill is put on account that it falls due.
+  creditDays       Int       @default(0) @map("credit_days")
 
   business           Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
   endCustomer        EndCustomer?           @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
@@ -1418,6 +1423,8 @@ model Customer {
   mergedFrom         Customer[]             @relation("CustomerMerge")
   consents           CustomerConsent[]
   consentEvents      CustomerConsentEvent[]
+  receipts           CustomerReceipt[]
+  receiptAllocations CustomerReceiptAllocation[]
 
   // No unique over `phone`: it is AES-GCM ciphertext with a random IV, so a
   // unique there never matches two encryptions of one number. Dedup is
@@ -1856,6 +1863,9 @@ model Order {
   /// sale). Tax summaries and sales reports bucket by
   /// `COALESCE(supplied_at, invoiced_at)`.
   suppliedAt              DateTime?               @map("supplied_at")
+  /// RX-31: when the part of the bill put on the customer's account falls
+  /// due (business date of the first `on_account` tender + credit days).
+  dueDate                 DateTime?               @map("due_date") @db.Date
   businessId              String                  @map("business_id")
   customerId              String?                 @map("customer_id")
   /// QA-6 P1-3: the guest account that placed it online (a signed-in
@@ -1981,6 +1991,7 @@ model Order {
   appointment             Appointment?
   staffCommissions        StaffCommission[]
   salesReturns            SalesReturn[]
+  receiptAllocations      CustomerReceiptAllocation[]
   rounds                  OrderRound[]
   gatewayAttempt          PendingGatewayAttempt?
 
@@ -6871,4 +6882,78 @@ model LedgerPeriodLock {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@map("ledger_period_locks")
+}
+
+// ── Lane E: receivables on account (RX-31) ──────────────────────────────
+
+/// RX-31: money a customer paid against their account (`CR-0001`), allocated
+/// to their on-account invoices (oldest due first unless named); what is left
+/// is an advance applied later. Ids and amounts only: never a copy of the
+/// customer's contact details. Cash into the till's drawer is a `receipt`
+/// movement of the open session. The accounting outbox row (doc type
+/// `customer_receipt`) is written in the same transaction.
+model CustomerReceipt {
+  id              String   @id @default(uuid())
+  businessId      String   @map("business_id")
+  /// Per-business counter: `CR-0001` (formatCustomerReceiptNumber).
+  number          Int
+  customerId      String   @map("customer_id")
+  /// The business date the money came (never in the future).
+  receivedOn      DateTime @map("received_on") @db.Date
+  /// CUSTOMER_RECEIPT_METHODS (CHECK).
+  method          String
+  /// cash only: cash_drawer | cash_in_hand (CHECK); null otherwise.
+  receivedInto    String?  @map("received_into")
+  /// UTR, UPI ref or cheque number (required for a cheque, CHECK).
+  reference       String?
+  amount          Decimal  @db.Decimal(14, 2)
+  /// Σ allocations (≤ amount, CHECK); the rest is an advance.
+  allocatedAmount Decimal  @default(0) @map("allocated_amount") @db.Decimal(14, 2)
+  currency        String
+  drawerSessionId String?  @map("drawer_session_id")
+  /// Free text, scrubbed of contact details before it is stored.
+  note            String?
+  idempotencyKey  String?  @map("idempotency_key")
+  requestHash     String?  @map("request_hash")
+  createdBy       String   @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer    Customer                    @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: Restrict)
+  allocations CustomerReceiptAllocation[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, number])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, receivedOn(sort: Desc)])
+  @@index([businessId, customerId])
+  @@map("customer_receipts")
+}
+
+/// RX-31: one part of a customer receipt applied to an on-account invoice.
+/// Never more than the invoice still owes, decided under the customer's row
+/// lock (every on-account charge, receipt and allocation of the customer
+/// takes it).
+model CustomerReceiptAllocation {
+  id             String   @id @default(uuid())
+  businessId     String   @map("business_id")
+  receiptId      String   @map("receipt_id")
+  customerId     String   @map("customer_id")
+  orderId        String   @map("order_id")
+  amount         Decimal  @db.Decimal(14, 2)
+  sortOrder      Int      @default(0) @map("sort_order")
+  /// The apply call's key (null when allocated with the receipt).
+  idempotencyKey String?  @map("idempotency_key")
+  requestHash    String?  @map("request_hash")
+  createdBy      String   @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  receipt  CustomerReceipt @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Restrict)
+  customer Customer        @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: Restrict)
+  order    Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, receiptId])
+  @@index([businessId, orderId])
+  @@index([businessId, customerId])
+  @@map("customer_receipt_allocations")
 }

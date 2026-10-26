@@ -8,10 +8,17 @@ import { isNonMoneyMethod } from '@ocopus/domain';
 export const RETURN_CREDIT_LEDGER = 'Return Credit';
 
 /**
+ * RX-31: a bill put on the customer's account (and a refund back onto it)
+ * stays in Sundry Debtors: no money ledger moves.
+ */
+export const ON_ACCOUNT_LEDGER = 'Sundry Debtors';
+
+/**
  * The money ledger a payment or refund posts to: the return-credit liability
  * for the non-money methods (ORD-5), otherwise `moneyLedger`.
  */
 export function ledgerForMethod(method: string, moneyLedger: string): string {
+  if (method === 'on_account') return ON_ACCOUNT_LEDGER;
   return isNonMoneyMethod(method) ? RETURN_CREDIT_LEDGER : moneyLedger;
 }
 

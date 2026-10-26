@@ -109,6 +109,7 @@ function makeMocks(
       create: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    customerReceipt: { findMany: jest.fn().mockResolvedValue([]) },
     couponRedemption: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -229,6 +230,18 @@ function makeMocks(
           excludedReason: null,
           createdAt: new Date('2026-10-02T05:59:00Z'),
           campaign: { name: 'Diwali thali' },
+        },
+      ]),
+    },
+    // RX-31: one payment against the account.
+    customerReceipt: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          number: 2,
+          receivedOn: new Date('2026-10-05T00:00:00Z'),
+          method: 'upi',
+          amount: '1200.00',
+          allocations: [{ orderId: 'o-1', amount: '1200.00' }],
         },
       ]),
     },
@@ -566,6 +579,16 @@ describe('CustomerDsrService', () => {
         }),
       );
       expect(out).toHaveProperty('appointments');
+      // RX-31: payments against their account, ids and amounts only.
+      expect(out.accountReceipts).toEqual([
+        {
+          number: 2,
+          receivedOn: new Date('2026-10-05T00:00:00Z'),
+          method: 'upi',
+          amount: 1200,
+          allocations: [{ orderId: 'o-1', amount: 1200 }],
+        },
+      ]);
       // No ciphertext envelope leaks into the export.
       expect(JSON.stringify(out)).not.toMatch(
         /[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]{22}==:/,

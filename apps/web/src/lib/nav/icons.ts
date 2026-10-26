@@ -24,6 +24,8 @@ const ICONS: Record<string, IconName> = {
   CreditCard: 'pos',
   FileChartColumn: 'reports',
   FileDown: 'exports',
+  // RX-31: Finance › Receivables.
+  HandCoins: 'receipts',
   Hourglass: 'waiting',
   LayoutDashboard: 'dashboard',
   Megaphone: 'campaigns',

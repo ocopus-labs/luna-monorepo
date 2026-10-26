@@ -1,0 +1,364 @@
+<script lang="ts">
+  import {
+    fetchCustomerReceivable,
+    fetchReceivableStatement,
+    formatDateKey,
+    formatMoney,
+    invalidateReceivables,
+    receivableKeys,
+    toPresentedError,
+    toSectionState,
+    updateCustomerCredit,
+  } from '@ocopus/client-core';
+  import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import {
+    Alert,
+    Button,
+    Field,
+    Icon,
+    Input,
+    MoneyInput,
+    Skeleton,
+    StatStrip,
+    Table,
+    cn,
+    toast,
+    type Stat,
+  } from '@ocopus/ui';
+  import { m } from '@ocopus/i18n/messages';
+  import { financePage } from '$lib/finance/access';
+  import {
+    absMoney,
+    ageingBucketLabel,
+    isNegative,
+    isZero,
+    sumPaise,
+  } from '$lib/inventory/payables';
+  import { statementKindLabel } from '$lib/receivables/format';
+  import ReceivePaymentDialog from '$lib/receivables/ReceivePaymentDialog.svelte';
+  import SectionView from '$lib/section/SectionView.svelte';
+  import StateNotice from '$lib/section/StateNotice.svelte';
+  import { browserStaffClient } from '$lib/session/staff';
+  import type { PageProps } from './$types';
+
+  /**
+   * One customer's account (RX-31): balance, credit left, credit terms
+   * (MANAGER+ edit), the bills still owed with their ageing, advances, the
+   * statement for a period and "Receive payment". Every figure is the
+   * server's; the GSTIN on the statement is decrypted by the server only for
+   * that response. MANAGER+ and the accountant; STAFF never.
+   */
+  let { data }: PageProps = $props();
+  const p = $derived(financePage(data));
+  const access = $derived(data.receivables);
+  const customerId = $derived(data.customerId);
+  const client = browserStaffClient();
+  const queryClient = useQueryClient();
+
+  const detail = createQuery(() => ({
+    queryKey: receivableKeys.customer(p?.businessId ?? '', customerId),
+    queryFn: () => fetchCustomerReceivable(client, p!.businessId, customerId),
+    enabled: !!p && !!access?.read,
+  }));
+  const section = $derived(toSectionState(detail));
+  const r = $derived(detail.data?.receivable ?? null);
+  const money = (v: string | null | undefined) =>
+    v == null || !p ? '—' : formatMoney(v, r?.currency ?? p.currency);
+  const balanceText = (v: string) =>
+    isNegative(v) ? m.finance_recv_credit_of({ amount: money(absMoney(v)) }) : money(v);
+  const stats = $derived<Stat[]>(
+    r
+      ? [
+          { id: 'balance', label: m.finance_recv_col_balance(), value: balanceText(r.balance) },
+          { id: 'overdue', label: m.finance_recv_overdue(), value: money(r.overdue) },
+          {
+            id: 'available',
+            label: m.finance_recv_available(),
+            value: r.available === null ? m.finance_recv_no_credit() : money(r.available),
+          },
+        ]
+      : [],
+  );
+
+  // ── Credit terms ───────────────────────────────────────────────────────
+  let limit = $state('');
+  let days = $state('0');
+  let termsBusy = $state(false);
+  let termsError = $state<string | null>(null);
+  let seededFor = $state('');
+  $effect(() => {
+    if (r && seededFor !== r.customerId) {
+      seededFor = r.customerId;
+      limit = r.creditLimit ?? '';
+      days = String(r.creditDays);
+    }
+  });
+  async function saveTerms(event: SubmitEvent) {
+    event.preventDefault();
+    if (!p || termsBusy) return;
+    termsBusy = true;
+    termsError = null;
+    try {
+      await updateCustomerCredit(client, p.businessId, customerId, {
+        creditLimit: limit.trim() ? Number(limit) : null,
+        creditDays: Math.min(365, Math.max(0, Math.trunc(Number(days) || 0))),
+      });
+      toast.success(m.finance_recv_saved());
+      void invalidateReceivables(queryClient, p.businessId);
+    } catch (e) {
+      termsError = toPresentedError(e).message;
+    } finally {
+      termsBusy = false;
+    }
+  }
+
+  // ── Statement ──────────────────────────────────────────────────────────
+  let from = $state('');
+  let to = $state('');
+  const range = $derived({ ...(from ? { from } : {}), ...(to ? { to } : {}) });
+  const statement = createQuery(() => ({
+    queryKey: receivableKeys.statement(p?.businessId ?? '', customerId, range),
+    queryFn: () => fetchReceivableStatement(client, p!.businessId, customerId, range),
+    enabled: !!p && !!access?.statement,
+  }));
+  const statementSection = $derived(toSectionState(statement));
+
+  let receiveOpen = $state(false);
+  const backHref = $derived(p ? `${p.tenant}/receivables` : '');
+</script>
+
+<svelte:head
+  ><title>{r?.name ?? m.finance_recv_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+>
+
+{#if !p || !access}
+  <!-- the tenant layout renders the outcome -->
+{:else if !access.read}
+  <StateNotice
+    icon="forbidden"
+    title={m.finance_recv_title()}
+    body={m.finance_recv_forbidden({ business: p.businessName })}
+  />
+{:else}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div class="flex min-w-0 flex-col gap-1">
+        <Button variant="link" href={backHref} class="h-auto self-start p-0 text-sm"
+          ><Icon name="arrow-left" size={16} />{m.finance_recv_title()}</Button
+        >
+        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
+          {#if r}{r.name}{:else}<Skeleton class="h-8 w-48" />{/if}
+        </h1>
+      </div>
+      {#if access.receive && r}
+        <Button onclick={() => (receiveOpen = true)} data-receive-open
+          ><Icon name="plus" size={16} />{m.finance_recv_receive()}</Button
+        >
+      {/if}
+    </header>
+
+    <SectionView
+      state={section}
+      noun={m.finance_recv_noun()}
+      featureLabel={m.finance_recv_title()}
+      onRetry={() => detail.refetch()}
+      retrying={detail.isFetching}
+    >
+      {#snippet loading()}
+        <div class="flex flex-col gap-4">
+          <Skeleton class="h-16 w-full" />
+          <Skeleton class="h-40 w-full" />
+        </div>
+      {/snippet}
+      {#snippet empty()}
+        <p class="text-sm text-muted-foreground">{m.finance_recv_no_open()}</p>
+      {/snippet}
+      {#snippet data(d)}
+        <div class="flex flex-col gap-8">
+          <StatStrip {stats} />
+
+          {#if access.setCredit}
+            <section class="flex max-w-2xl flex-col gap-4 border-t pt-6" aria-labelledby="terms">
+              <h2 id="terms" class="text-base font-semibold text-foreground">
+                {m.finance_recv_terms_heading()}
+              </h2>
+              <form class="grid gap-4 sm:grid-cols-2" onsubmit={saveTerms} data-credit-terms>
+                <Field.Root>
+                  <Field.Label>{m.finance_recv_col_limit()}</Field.Label>
+                  <MoneyInput bind:value={limit} currency={d.receivable.currency} class="h-12" />
+                  <Field.Description>{m.finance_recv_limit_hint()}</Field.Description>
+                </Field.Root>
+                <Field.Root>
+                  <Field.Label>{m.finance_recv_days_label()}</Field.Label>
+                  <Input
+                    type="number"
+                    inputmode="numeric"
+                    min={0}
+                    max={365}
+                    bind:value={days}
+                    class="h-12"
+                  />
+                  <Field.Description>{m.finance_recv_days_hint()}</Field.Description>
+                </Field.Root>
+                {#if termsError}<Alert tone="destructive" role="alert" class="sm:col-span-2"
+                    >{termsError}</Alert
+                  >{/if}
+                <div class="sm:col-span-2">
+                  <Button type="submit" disabled={termsBusy} aria-busy={termsBusy}
+                    >{m.finance_recv_save()}</Button
+                  >
+                </div>
+              </form>
+            </section>
+          {/if}
+
+          <section class="flex flex-col gap-3 border-t pt-6" aria-labelledby="open-bills">
+            <h2 id="open-bills" class="text-base font-semibold text-foreground">
+              {m.finance_recv_open_heading()}
+            </h2>
+            {#if d.openInvoices.length === 0}
+              <p class="text-sm text-muted-foreground">{m.finance_recv_no_open()}</p>
+            {:else}
+              <Table.Root caption={m.finance_recv_open_heading()}>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>{m.finance_recv_col_bill()}</Table.Head>
+                    <Table.Head>{m.finance_recv_col_due()}</Table.Head>
+                    <Table.Head class="max-md:hidden">{m.finance_recv_overdue()}</Table.Head>
+                    <Table.Head numeric>{m.finance_recv_col_outstanding()}</Table.Head>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {#each d.openInvoices as inv (inv.orderId)}
+                    <Table.Row>
+                      <Table.Cell>
+                        <Button
+                          variant="link"
+                          href={`${p.tenant}/orders/${inv.orderId}`}
+                          class="h-auto min-h-11 p-0 font-medium text-foreground"
+                          >{inv.label}</Button
+                        >
+                      </Table.Cell>
+                      <Table.Cell class="tabular-nums">{formatDateKey(inv.dueDate)}</Table.Cell>
+                      <Table.Cell
+                        class={cn('max-md:hidden', inv.bucket !== 'not_due' && 'text-destructive')}
+                        >{ageingBucketLabel(inv.bucket)}</Table.Cell
+                      >
+                      <Table.Cell numeric class="font-medium">{money(inv.outstanding)}</Table.Cell>
+                    </Table.Row>
+                  {/each}
+                </Table.Body>
+              </Table.Root>
+            {/if}
+            {#if d.advances.length > 0}
+              <p class="text-sm text-muted-foreground">
+                {m.finance_recv_advances({
+                  amount: money(sumPaise(d.advances.map((a) => a.unallocated))),
+                })}
+              </p>
+            {/if}
+          </section>
+        </div>
+      {/snippet}
+    </SectionView>
+
+    {#if access.statement}
+      <section class="flex flex-col gap-4 border-t pt-6" aria-labelledby="statement">
+        <h2 id="statement" class="text-base font-semibold text-foreground">
+          {m.finance_recv_statement_heading()}
+        </h2>
+        <div class="flex flex-wrap items-end gap-3">
+          <Field.Root class="w-44">
+            <Field.Label>{m.finance_recv_from()}</Field.Label>
+            <Input type="date" bind:value={from} class="h-11" />
+          </Field.Root>
+          <Field.Root class="w-44">
+            <Field.Label>{m.finance_recv_to()}</Field.Label>
+            <Input type="date" bind:value={to} class="h-11" />
+          </Field.Root>
+        </div>
+        <SectionView
+          state={statementSection}
+          noun={m.finance_recv_statement_heading()}
+          featureLabel={m.finance_recv_title()}
+          onRetry={() => statement.refetch()}
+          retrying={statement.isFetching}
+        >
+          {#snippet loading()}
+            <div class="divide-y border-y">
+              {#each [0, 1, 2] as i (i)}
+                <div class="flex gap-4 py-3">
+                  <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-40" /><Skeleton
+                    class="ml-auto h-4 w-20"
+                  />
+                </div>
+              {/each}
+            </div>
+          {/snippet}
+          {#snippet empty()}
+            <p class="text-sm text-muted-foreground">{m.finance_recv_no_rows()}</p>
+          {/snippet}
+          {#snippet data(st)}
+            <Table.Root caption={m.finance_recv_statement_heading()}>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>{m.finance_recv_col_date()}</Table.Head>
+                  <Table.Head>{m.finance_recv_col_ref()}</Table.Head>
+                  <Table.Head numeric>{m.finance_recv_col_debit()}</Table.Head>
+                  <Table.Head numeric>{m.finance_recv_col_credit()}</Table.Head>
+                  <Table.Head numeric>{m.finance_recv_col_balance()}</Table.Head>
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                <Table.Row>
+                  <Table.Cell colspan={4} class="text-muted-foreground"
+                    >{m.finance_recv_brought_forward()}</Table.Cell
+                  >
+                  <Table.Cell numeric>{money(st.broughtForward)}</Table.Cell>
+                </Table.Row>
+                {#each st.rows as row (row.kind + row.id)}
+                  <Table.Row>
+                    <Table.Cell class="tabular-nums">{formatDateKey(row.date)}</Table.Cell>
+                    <Table.Cell>
+                      <span class="block text-foreground">{statementKindLabel(row.kind)}</span>
+                      <span class="block text-xs text-muted-foreground">{row.reference}</span>
+                    </Table.Cell>
+                    <Table.Cell numeric>{isZero(row.debit) ? '' : money(row.debit)}</Table.Cell>
+                    <Table.Cell numeric>{isZero(row.credit) ? '' : money(row.credit)}</Table.Cell>
+                    <Table.Cell numeric class="font-medium">{balanceText(row.balance)}</Table.Cell>
+                  </Table.Row>
+                {:else}
+                  <Table.Row>
+                    <Table.Cell colspan={5} class="text-muted-foreground"
+                      >{m.finance_recv_no_rows()}</Table.Cell
+                    >
+                  </Table.Row>
+                {/each}
+                <Table.Row>
+                  <Table.Cell colspan={4} class="font-medium">{m.finance_recv_closing()}</Table.Cell
+                  >
+                  <Table.Cell numeric class="font-semibold">{balanceText(st.closing)}</Table.Cell>
+                </Table.Row>
+              </Table.Body>
+            </Table.Root>
+          {/snippet}
+        </SectionView>
+      </section>
+    {/if}
+  </div>
+
+  {#if access.receive && r}
+    <ReceivePaymentDialog
+      bind:open={receiveOpen}
+      {client}
+      businessId={p.businessId}
+      customerId={r.customerId}
+      customerName={r.name}
+      currency={r.currency}
+      onRecorded={(res) => {
+        toast.success(m.finance_recv_recorded({ number: res.receipt.receiptNumber }));
+        void invalidateReceivables(queryClient, p!.businessId);
+      }}
+    />
+  {/if}
+{/if}

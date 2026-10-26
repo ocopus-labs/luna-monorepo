@@ -273,6 +273,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
     route: biz('tax/gst-summary'),
   },
   {
+    // RX-31: Finance › Receivables (who owes on account, ageing, receipts).
+    // MANAGER+ and the accountant; STAFF never (money).
+    id: 'receivables',
+    group: 'finance',
+    label: 'Receivables',
+    path: '/receivables',
+    icon: 'HandCoins',
+    route: biz('receivables'),
+  },
+  {
     // RX-30: Finance › Books (day book, ledgers, trial balance, P&L, period
     // lock). MANAGER+ and the accountant; STAFF never (money).
     id: 'books',

@@ -221,6 +221,17 @@ describe('capture', () => {
         grantId: GRANT,
       }),
     ).rejects.toMatchObject({ code: 'OUTBOX_TENDER_UNAVAILABLE' });
+    // RX-31: on account is never captured, offline or with an online grant.
+    for (const grantId of [GRANT, 'online']) {
+      await expect(
+        outbox.capture({
+          kind: 'payment.record',
+          payload: { orderId: o.orderId!, amount: 10, method: 'on_account' },
+          actorUserId: ACTOR,
+          grantId,
+        }),
+      ).rejects.toMatchObject({ code: 'OUTBOX_ON_ACCOUNT_UNAVAILABLE' });
+    }
     // …a card needs its last 4 and approval code, never a full number…
     for (const extra of [
       {},

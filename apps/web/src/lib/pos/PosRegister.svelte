@@ -20,6 +20,8 @@
     instantSaleExpectedTotal,
     instantSaleSettle,
     returnCreditTender,
+    onAccountTender,
+    invalidateReceivables,
     offlineSaleTenders,
     saleChangeMinor,
     currencyMinorDigits,
@@ -1626,7 +1628,11 @@
    */
   async function submitCounterSale(
     rows: SaleTenderDraft[],
-    opts: { lateCash: boolean; credit?: { creditId: string; amountMinor: bigint } | null },
+    opts: {
+      lateCash: boolean;
+      credit?: { creditId: string; amountMinor: bigint } | null;
+      onAccountMinor?: bigint;
+    },
   ) {
     const sale = counterPay;
     if (!menu || !sale || counterBusy || counterWentThrough) return;
@@ -1645,7 +1651,10 @@
         return {
           ...createBody(cart, menu!, k, { tableNumber: null, managerApprovalToken: approvalToken }),
           settle: withReturnCredit(
-            instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
+            opts.onAccountMinor && opts.onAccountMinor > 0n
+              ? // RX-31: what is due goes on the customer's account (online only).
+                { payments: [onAccountTender(toApiAmount(opts.onAccountMinor, currency))] }
+              : instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
             opts.credit ?? null,
           ),
         };
@@ -1683,6 +1692,8 @@
       if (hasCash) void cashTendered();
       if (result.drawerWarning) toast.warning(result.drawerWarning);
       if (sent.some((p) => p.method === 'return_credit')) exchangeCredit = null;
+      if (sent.some((p) => p.method === 'on_account'))
+        void invalidateReceivables(queryClient, businessId);
       counterPay = null;
       payingFromCart = true;
       paid(result.order, hasCash ? minorFromApi(result.change, currency) : null);
@@ -2961,6 +2972,19 @@
         returnCredit={access.returnCredit}
         initialCreditId={exchangeCredit}
         onReturnCreditUsed={() => (exchangeCredit = null)}
+        onAccount={access.onAccount
+          ? {
+              customer: paying.customerId
+                ? {
+                    id: paying.customerId,
+                    name:
+                      customer && customer.id === paying.customerId
+                        ? shortName(customer.name)
+                        : m.pay_on_account_this_customer(),
+                  }
+                : null,
+            }
+          : null}
       />
     {/key}
   {:else if panel === 'counter-pay' && counterPay}
@@ -2994,6 +3018,14 @@
       {showKeys}
       returnCredit={access.returnCredit}
       initialCreditId={exchangeCredit}
+      onAccount={access.onAccount && counterPay.mode === 'online'
+        ? {
+            customer:
+              customer && register.cart.customerId
+                ? { id: register.cart.customerId, name: shortName(customer.name) }
+                : null,
+          }
+        : null}
       onSubmit={(rows, opts) => void submitCounterSale(rows, opts)}
       onBack={closeCounterPay}
       onPayLater={() => void counterPayLater()}

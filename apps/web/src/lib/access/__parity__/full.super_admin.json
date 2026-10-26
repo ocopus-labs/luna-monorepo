@@ -292,6 +292,19 @@
             "href": "/restaurant/spice-route/gst"
           },
           {
+            "id": "receivables",
+            "group": "finance",
+            "label": "Receivables",
+            "path": "/receivables",
+            "icon": "HandCoins",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/receivables"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/receivables"
+          },
+          {
             "id": "exports",
             "group": "finance",
             "label": "Exports",
@@ -499,6 +512,7 @@
     "editLayout": true,
     "upiQr": true,
     "returnCredit": true,
+    "onAccount": true,
     "openOrders": true,
     "addRounds": true,
     "printKot": true,
@@ -802,7 +816,8 @@
       "read": true,
       "adjust": true,
       "generateReferral": true
-    }
+    },
+    "account": true
   },
   "loyalty": {
     "featureOn": true,

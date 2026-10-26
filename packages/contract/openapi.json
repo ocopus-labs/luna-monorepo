@@ -5897,6 +5897,24 @@
         ],
         "type": "object"
       },
+      "ApplyCustomerReceiptDto": {
+        "properties": {
+          "allocations": {
+            "description": "Named bills; leave out to apply oldest due first.",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptAllocationInputDto"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "idempotencyKey": {
+            "maxLength": 100,
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ApplyDiscountDto": {
         "properties": {
           "code": {
@@ -12143,6 +12161,70 @@
         ],
         "type": "object"
       },
+      "CreateCustomerReceiptDto": {
+        "properties": {
+          "allocations": {
+            "description": "Named bills; leave out to allocate oldest due first.",
+            "items": {
+              "$ref": "#/components/schemas/ReceiptAllocationInputDto"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "amount": {
+            "maximum": 99999999.99,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "customerId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "Client-minted key, resent unchanged on a retry.",
+            "maxLength": 100,
+            "minLength": 8,
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "upi",
+              "card",
+              "cash",
+              "bank_transfer",
+              "cheque"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "receivedInto": {
+            "description": "Cash only: the till's open drawer or cash in hand (default `cash_in_hand`).",
+            "enum": [
+              "cash_drawer",
+              "cash_in_hand"
+            ],
+            "type": "string"
+          },
+          "receivedOn": {
+            "description": "Business date the money came; default today, never in the future.",
+            "type": "string"
+          },
+          "reference": {
+            "description": "UTR, UPI ref or cheque number (required for a cheque).",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "amount",
+          "method"
+        ],
+        "type": "object"
+      },
       "CreateDriverDto": {
         "properties": {
           "name": {
@@ -13368,6 +13450,7 @@
               "aggregator",
               "stripe",
               "wallet",
+              "on_account",
               "net_banking"
             ],
             "type": "string"
@@ -15199,6 +15282,57 @@
         ],
         "type": "object"
       },
+      "CustomerCreditCheckDto": {
+        "properties": {
+          "available": {
+            "description": "Room left: MANAGER+ and ACCOUNTANT only (null for STAFF).",
+            "nullable": true,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "The customer has a credit limit and is active.",
+            "type": "boolean"
+          },
+          "fits": {
+            "description": "`amount` fits under the limit (true when no amount was asked).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "fits",
+          "available"
+        ],
+        "type": "object"
+      },
+      "CustomerCreditResponseDto": {
+        "properties": {
+          "credit": {
+            "$ref": "#/components/schemas/CustomerCreditTermsDto"
+          }
+        },
+        "required": [
+          "credit"
+        ],
+        "type": "object"
+      },
+      "CustomerCreditTermsDto": {
+        "properties": {
+          "creditDays": {
+            "type": "number"
+          },
+          "creditLimit": {
+            "description": "Null = no credit.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "creditLimit",
+          "creditDays"
+        ],
+        "type": "object"
+      },
       "CustomerDataExportDto": {
         "properties": {
           "appointments": {
@@ -15999,6 +16133,251 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CustomerReceiptAllocationDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderId",
+          "label",
+          "amount",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CustomerReceiptDto": {
+        "properties": {
+          "allocatedAmount": {
+            "type": "string"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerReceiptAllocationDto"
+            },
+            "type": "array"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "upi",
+              "card",
+              "cash",
+              "bank_transfer",
+              "cheque"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "receiptNumber": {
+            "type": "string"
+          },
+          "receivedInto": {
+            "enum": [
+              "cash_drawer",
+              "cash_in_hand"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "receivedOn": {
+            "type": "string"
+          },
+          "reference": {
+            "nullable": true,
+            "type": "string"
+          },
+          "unallocatedAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "receiptNumber",
+          "customerId",
+          "customerName",
+          "receivedOn",
+          "method",
+          "receivedInto",
+          "reference",
+          "amount",
+          "allocatedAmount",
+          "unallocatedAmount",
+          "currency",
+          "note",
+          "allocations",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CustomerReceiptListResponseDto": {
+        "properties": {
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerReceiptDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "receipts",
+          "total"
+        ],
+        "type": "object"
+      },
+      "CustomerReceiptResponseDto": {
+        "properties": {
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/CustomerReceiptDto"
+          }
+        },
+        "required": [
+          "receipt"
+        ],
+        "type": "object"
+      },
+      "CustomerReceivableDetailDto": {
+        "properties": {
+          "advances": {
+            "items": {
+              "$ref": "#/components/schemas/ReceivableAdvanceDto"
+            },
+            "type": "array"
+          },
+          "asOf": {
+            "type": "string"
+          },
+          "openInvoices": {
+            "items": {
+              "$ref": "#/components/schemas/ReceivableOpenInvoiceDto"
+            },
+            "type": "array"
+          },
+          "receivable": {
+            "$ref": "#/components/schemas/CustomerReceivableDto"
+          }
+        },
+        "required": [
+          "receivable",
+          "openInvoices",
+          "advances",
+          "asOf"
+        ],
+        "type": "object"
+      },
+      "CustomerReceivableDto": {
+        "properties": {
+          "ageing": {
+            "$ref": "#/components/schemas/ReceivableAgeingDto"
+          },
+          "available": {
+            "description": "Room left under the limit (null without credit).",
+            "nullable": true,
+            "type": "string"
+          },
+          "balance": {
+            "description": "charged − refunded − received.",
+            "type": "string"
+          },
+          "charged": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "creditDays": {
+            "type": "number"
+          },
+          "creditLimit": {
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The customer's name (never phone, email or address).",
+            "type": "string"
+          },
+          "oldestDue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "open": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "string"
+          },
+          "received": {
+            "type": "string"
+          },
+          "refunded": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "name",
+          "currency",
+          "creditLimit",
+          "creditDays",
+          "available",
+          "charged",
+          "refunded",
+          "received",
+          "balance",
+          "open",
+          "credit",
+          "overdue",
+          "oldestDue",
+          "ageing"
         ],
         "type": "object"
       },
@@ -18014,6 +18393,7 @@
             "enum": [
               "refund",
               "sale",
+              "receipt",
               "split_sale",
               "payout",
               "adjustment"
@@ -18360,6 +18740,13 @@
           "payoutsTotal": {
             "type": "number"
           },
+          "receiptsCount": {
+            "description": "RX-31: cash customers paid against their account into this drawer. In\nthe cash in and the expected amount, never in `salesTotal` (the sale was\ncounted when the bill was put on account, with no cash).",
+            "type": "number"
+          },
+          "receiptsTotal": {
+            "type": "number"
+          },
           "refundsCount": {
             "description": "Cash refunds handed back from the drawer.",
             "type": "number"
@@ -18390,6 +18777,8 @@
           "refundsTotal",
           "payoutsCount",
           "payoutsTotal",
+          "receiptsCount",
+          "receiptsTotal",
           "adjustmentsCount",
           "adjustmentsTotal",
           "cashInCount",
@@ -27156,6 +27545,7 @@
               "aggregator",
               "stripe",
               "wallet",
+              "on_account",
               "net_banking"
             ],
             "type": "string"
@@ -36429,6 +36819,7 @@
               "aggregator",
               "stripe",
               "wallet",
+              "on_account",
               "net_banking"
             ],
             "type": "string"
@@ -36933,6 +37324,14 @@
           "pendingSelfReportCount": {
             "type": "number"
           },
+          "receivable": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentSummaryReceivableDto"
+              }
+            ],
+            "description": "RX-31: on account in the period; never in gross, net or `byMethod`."
+          },
           "refundCount": {
             "type": "number"
           },
@@ -36978,9 +37377,37 @@
           "pendingRefundAmount",
           "failedCount",
           "byMethod",
+          "receivable",
           "totalAmount",
           "totalPayments",
           "pendingAmount"
+        ],
+        "type": "object"
+      },
+      "PaymentSummaryReceivableDto": {
+        "properties": {
+          "count": {
+            "description": "`on_account` payments taken in the period.",
+            "type": "number"
+          },
+          "net": {
+            "description": "onAccount − refunds.",
+            "type": "number"
+          },
+          "onAccount": {
+            "description": "Their amount (put on customers' accounts).",
+            "type": "number"
+          },
+          "refunds": {
+            "description": "Refunds back onto the account made in the period.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "onAccount",
+          "refunds",
+          "net"
         ],
         "type": "object"
       },
@@ -38364,6 +38791,7 @@
               "aggregator",
               "stripe",
               "wallet",
+              "on_account",
               "net_banking"
             ],
             "type": "string"
@@ -41526,6 +41954,307 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ReceiptAllocationInputDto": {
+        "properties": {
+          "amount": {
+            "maximum": 99999999.99,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "orderId": {
+            "description": "The on-account bill (order id).",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "ReceivableAdvanceDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "receiptId": {
+            "type": "string"
+          },
+          "receiptNumber": {
+            "type": "string"
+          },
+          "receivedOn": {
+            "type": "string"
+          },
+          "unallocated": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receiptId",
+          "receiptNumber",
+          "receivedOn",
+          "amount",
+          "unallocated"
+        ],
+        "type": "object"
+      },
+      "ReceivableAgeingDto": {
+        "properties": {
+          "d0_30": {
+            "type": "string"
+          },
+          "d31_60": {
+            "type": "string"
+          },
+          "d61_90": {
+            "type": "string"
+          },
+          "d90_plus": {
+            "type": "string"
+          },
+          "not_due": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "not_due",
+          "d0_30",
+          "d31_60",
+          "d61_90",
+          "d90_plus"
+        ],
+        "type": "object"
+      },
+      "ReceivableOpenInvoiceDto": {
+        "properties": {
+          "allocated": {
+            "type": "string"
+          },
+          "bucket": {
+            "enum": [
+              "not_due",
+              "d0_30",
+              "d31_60",
+              "d61_90",
+              "d90_plus"
+            ],
+            "type": "string"
+          },
+          "charged": {
+            "type": "string"
+          },
+          "daysPastDue": {
+            "type": "number"
+          },
+          "docDate": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "label": {
+            "description": "Invoice number, else the order number.",
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "outstanding": {
+            "type": "string"
+          },
+          "refunded": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "label",
+          "docDate",
+          "dueDate",
+          "charged",
+          "refunded",
+          "allocated",
+          "outstanding",
+          "daysPastDue",
+          "bucket"
+        ],
+        "type": "object"
+      },
+      "ReceivableStatementCustomerDto": {
+        "properties": {
+          "gstin": {
+            "description": "Decrypted for this response only (a registered buyer's GSTIN).",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "gstin"
+        ],
+        "type": "object"
+      },
+      "ReceivableStatementDto": {
+        "properties": {
+          "broughtForward": {
+            "type": "string"
+          },
+          "closing": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/ReceivableStatementCustomerDto"
+          },
+          "from": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReceivableStatementRowDto"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          },
+          "totalCredit": {
+            "type": "string"
+          },
+          "totalDebit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer",
+          "currency",
+          "from",
+          "to",
+          "broughtForward",
+          "rows",
+          "totalDebit",
+          "totalCredit",
+          "closing"
+        ],
+        "type": "object"
+      },
+      "ReceivableStatementRowDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "debit": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "invoice",
+              "credit_note",
+              "receipt"
+            ],
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "id",
+          "reference",
+          "debit",
+          "credit",
+          "balance"
+        ],
+        "type": "object"
+      },
+      "ReceivableTotalsDto": {
+        "properties": {
+          "ageing": {
+            "$ref": "#/components/schemas/ReceivableAgeingDto"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customers": {
+            "type": "number"
+          },
+          "open": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "customers",
+          "balance",
+          "open",
+          "credit",
+          "overdue",
+          "ageing"
+        ],
+        "type": "object"
+      },
+      "ReceivablesResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "customers": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerReceivableDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totals": {
+            "description": "One row (the business currency), or none when nobody owes.",
+            "items": {
+              "$ref": "#/components/schemas/ReceivableTotalsDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "customers",
+          "total",
+          "totals",
+          "asOf"
+        ],
         "type": "object"
       },
       "ReceiveItemDto": {
@@ -48421,6 +49150,7 @@
               "aggregator",
               "stripe",
               "wallet",
+              "on_account",
               "net_banking"
             ],
             "type": "string"
@@ -55434,6 +56164,24 @@
           },
           "webhookSecret": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateCustomerCreditDto": {
+        "properties": {
+          "creditDays": {
+            "description": "Days after a bill is put on account that it falls due (0–365).",
+            "maximum": 365,
+            "minimum": 0,
+            "type": "number"
+          },
+          "creditLimit": {
+            "description": "Most the customer may owe on account; null = no credit (on account refused).",
+            "maximum": 10000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
           }
         },
         "type": "object"
@@ -84302,6 +85050,7 @@
                 "aggregator",
                 "stripe",
                 "wallet",
+                "on_account",
                 "net_banking"
               ],
               "type": "string"
@@ -84455,6 +85204,7 @@
                 "aggregator",
                 "stripe",
                 "wallet",
+                "on_account",
                 "net_banking"
               ],
               "type": "string"
@@ -87590,6 +88340,445 @@
         "summary": "Verify the checkout signature with the business's key, then settle from\nwhat Razorpay captured (bound to this order via the Razorpay order notes,\nidempotent on the payment id). Returns the server-side settlement.",
         "tags": [
           "Razorpay"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables": {
+      "get": {
+        "operationId": "ReceivablesController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "credit",
+                "owing",
+                "overdue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivablesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}": {
+      "get": {
+        "operationId": "ReceivablesController_customer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReceivableDetailDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/credit": {
+      "patch": {
+        "operationId": "ReceivablesController_updateCredit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCustomerCreditDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCreditResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A customer's credit terms (null limit = no credit).",
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/credit-check": {
+      "get": {
+        "operationId": "ReceivablesController_creditCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "amount",
+            "required": false,
+            "schema": {
+              "maximum": 999999.99,
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCreditCheckDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The till's check before it offers \"On account\": STAFF too (they take\npayments), but only MANAGER+ / ACCOUNTANT get the room left.",
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/statement": {
+      "get": {
+        "operationId": "ReceivablesController_statement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivableStatementDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/receipts": {
+      "get": {
+        "operationId": "ReceivablesController_listReceipts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customerId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReceiptListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Receivables"
+        ]
+      },
+      "post": {
+        "operationId": "ReceivablesController_createReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomerReceiptDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReceiptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/receipts/{receiptId}": {
+      "get": {
+        "operationId": "ReceivablesController_findReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "receiptId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReceiptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/receipts/{receiptId}/allocations": {
+      "post": {
+        "operationId": "ReceivablesController_applyReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "receiptId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyCustomerReceiptDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReceiptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Apply what is left of a receipt (its advance) to on-account bills.",
+        "tags": [
+          "Receivables"
         ]
       }
     },

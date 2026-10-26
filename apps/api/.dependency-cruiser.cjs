@@ -91,6 +91,7 @@ const LAYERS = {
     'payment-credentials',
     'purchase-order',
     'receipt',
+    'receivables', // RX-31: customer credit, receipts, ageing
     'replenishment', // RX-47 reorder levels + drafts (restaurants reorder too)
     'returns', // ORD-4 line returns
     'review',

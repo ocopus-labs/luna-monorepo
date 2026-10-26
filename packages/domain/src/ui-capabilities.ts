@@ -114,6 +114,9 @@ export const UI_CAPABILITIES = {
   'pos.sendReceipt': op('orders/:orderId/send-receipt', 'POST', POS),
   /** ORD-5: read a return credit's balance to take it as a payment (STAFF+). */
   'pos.returnCredit': op('returns/credits/:creditId'),
+  // RX-31: the till's "On account" tender (STAFF too: whether a bill fits,
+  // never the room left).
+  'pos.onAccount': op('receivables/customers/:customerId/credit-check', 'GET', POS),
   /** The till may record sales through the offline outbox (OFF-04, offline-write-brief §3.6). */
   'pos.offlineSync': op('sync/commands', 'POST', POS),
   /** Stock states on tiles and menus (D24). */
@@ -297,6 +300,14 @@ export const UI_CAPABILITIES = {
   // RX-32: Books › Export to Tally (history read; generating is a write).
   'books.tally.history': op('ledger/tally/exports'),
   'books.tally.export': op('ledger/tally/exports', 'POST'),
+  /**
+   * RX-31: receivables on account (MANAGER+ and ACCOUNTANT read; credit
+   * terms and receipts MANAGER+). STAFF never (money).
+   */
+  'receivables.read': op('receivables'),
+  'receivables.statement': op('receivables/customers/:customerId/statement'),
+  'receivables.credit.set': op('receivables/customers/:customerId/credit', 'PATCH'),
+  'receivables.receipts.create': op('receivables/receipts', 'POST'),
   'exports.accounting': op('accounting/exports'),
   'exports.generate': op('accounting/export', 'POST'),
   'exports.expenses': gate('expenses/export', 'GET', ['expenses']),

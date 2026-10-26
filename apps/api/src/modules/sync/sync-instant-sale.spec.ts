@@ -775,6 +775,18 @@ describe('ORD-3 instant sale — offline (order.create with embedded payments)',
     expect(env.db.payments).toHaveLength(0);
   });
 
+  it('RX-31: a sale put on account is refused from a synced command', async () => {
+    const env = createSyncEnv({ invoicing: true });
+    const sale = offlineSale(env, [{ method: 'on_account', amount: 84 } as never]);
+    const res = await env.send([sale.command]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED',
+    });
+    expect(env.db.orders).toHaveLength(0);
+    expect(env.db.payments).toHaveLength(0);
+  });
+
   it('ORD-5: a sale spending return credit is refused from a synced command (credits are server-held)', async () => {
     const env = createSyncEnv({ invoicing: true });
     const credit = offlineSale(env, [

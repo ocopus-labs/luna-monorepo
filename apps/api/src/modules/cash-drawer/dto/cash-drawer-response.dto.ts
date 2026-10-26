@@ -21,6 +21,13 @@ export class DrawerTotalsDto {
   /** Cash paid out of the drawer (not offered in the web app yet). */
   payoutsCount: number;
   payoutsTotal: number;
+  /**
+   * RX-31: cash customers paid against their account into this drawer. In
+   * the cash in and the expected amount, never in `salesTotal` (the sale was
+   * counted when the bill was put on account, with no cash).
+   */
+  receiptsCount: number;
+  receiptsTotal: number;
   /** Signed corrections recorded against the drawer. */
   adjustmentsCount: number;
   adjustmentsTotal: number;
@@ -46,7 +53,7 @@ export class DrawerTotalsDto {
 
 export class DrawerMovementDto {
   id: string;
-  kind: 'sale' | 'split_sale' | 'refund' | 'payout' | 'adjustment';
+  kind: 'sale' | 'split_sale' | 'refund' | 'payout' | 'adjustment' | 'receipt';
   direction: 'in' | 'out';
   /** Signed: positive into the drawer, negative out of it. */
   amount: number;

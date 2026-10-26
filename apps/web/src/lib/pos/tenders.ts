@@ -38,5 +38,7 @@ export function tenderLabel(t: TenderChoice | string): string {
   if (t === 'split') return m.pos_tender_split();
   // ORD-5: a payment made with, or a refund given as, return credit.
   if (t === 'return_credit' || t === 'exchange_credit') return m.pos_tender_return_credit();
+  // RX-31: put on the customer's account.
+  if (t === 'on_account') return m.pos_tender_on_account();
   return TENDER_WORDS[t as ManualTender]?.() ?? t;
 }

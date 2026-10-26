@@ -5,13 +5,14 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import { touchAccounting } from 'src/lib/accounting';
 import {
   CUSTOMER_MERGE_FIELDS,
   maskPhoneLast4,
   type ConsentState,
   type CustomerMergeField,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   buildEncryptedCustomerPii,
   decryptCustomerPii,
@@ -377,6 +378,28 @@ export class CustomerMergeService {
       where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },
     });
+    // RX-31: the account follows the bills: receipts and their allocations
+    // move with the orders, and the receipts re-post to the survivor's party
+    // ledger. The survivor keeps its own credit terms.
+    const movedReceipts = await tx.customerReceipt.findMany({
+      where: { businessId, customerId: dRow.id },
+      select: { id: true },
+    });
+    if (movedReceipts.length) {
+      await tx.customerReceipt.updateMany({
+        where: { businessId, customerId: dRow.id },
+        data: { customerId: sRow.id },
+      });
+      await tx.customerReceiptAllocation.updateMany({
+        where: { businessId, customerId: dRow.id },
+        data: { customerId: sRow.id },
+      });
+      await touchAccounting(tx, {
+        businessId,
+        docType: 'customer_receipt',
+        docIds: movedReceipts.map((r) => r.id),
+      });
+    }
     const appointments = await tx.appointment.updateMany({
       where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },

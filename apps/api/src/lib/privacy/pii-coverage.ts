@@ -87,6 +87,16 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     WaitlistEntry: [r(GUEST_EXPORT)],
     Delivery: [r(GUEST_EXPORT)],
     ReceiptDelivery: [r(GUEST_EXPORT)],
+    // RX-31: payments against the customer's account (ids and amounts; no
+    // contact details). Accounting records: kept for the statutory term, so
+    // not erased (the customer's PII lives only on the encrypted Customer row).
+    CustomerReceipt: [r(GUEST_EXPORT)],
+    CustomerReceiptAllocation: [
+      r(
+        GUEST_EXPORT,
+        'allocations: { select: { orderId: true, amount: true } }',
+      ),
+    ],
 
     EndCustomer: [r(END_CUSTOMER_EXPORT)],
     EndCustomerSession: [r(END_CUSTOMER_EXPORT)],

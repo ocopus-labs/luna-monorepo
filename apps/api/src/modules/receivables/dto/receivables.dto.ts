@@ -1,0 +1,352 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import {
+  CUSTOMER_RECEIPT_CASH_DESTINATIONS,
+  CUSTOMER_RECEIPT_METHODS,
+  PAYABLE_AGEING_BUCKETS,
+  type CustomerReceiptCashDestination,
+  type CustomerReceiptMethod,
+} from '@ocopus/domain';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const KEY = /^[A-Za-z0-9_.:-]+$/;
+
+// ── Requests ───────────────────────────────────────────────────────────
+
+/** RX-31: a customer's credit terms. `creditLimit` null turns credit off. */
+export class UpdateCustomerCreditDto {
+  /** Most the customer may owe on account; null = no credit (on account refused). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(10_000_000) // CUSTOMER_CREDIT_LIMIT_MAX (a literal so the OpenAPI plugin documents it)
+  creditLimit?: number | null;
+
+  /** Days after a bill is put on account that it falls due (0–365). */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365) // CUSTOMER_CREDIT_DAYS_MAX
+  creditDays?: number;
+}
+
+/** Till check: does `amount` fit this customer's credit? */
+export class CustomerCreditCheckQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(999999.99)
+  amount?: number;
+}
+
+export class ReceiptAllocationInputDto {
+  /** The on-account bill (order id). */
+  @IsString()
+  @MaxLength(64)
+  orderId: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(99_999_999.99)
+  amount: number;
+}
+
+export class CreateCustomerReceiptDto {
+  @IsString()
+  @MaxLength(64)
+  customerId: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(99_999_999.99)
+  amount: number;
+
+  @IsIn(CUSTOMER_RECEIPT_METHODS)
+  method: CustomerReceiptMethod;
+
+  /** Cash only: the till's open drawer or cash in hand (default `cash_in_hand`). */
+  @IsOptional()
+  @IsIn(CUSTOMER_RECEIPT_CASH_DESTINATIONS)
+  receivedInto?: CustomerReceiptCashDestination;
+
+  /** UTR, UPI ref or cheque number (required for a cheque). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  reference?: string;
+
+  /** Business date the money came; default today, never in the future. */
+  @IsOptional()
+  @Matches(DATE)
+  receivedOn?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+
+  /** Named bills; leave out to allocate oldest due first. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => ReceiptAllocationInputDto)
+  allocations?: ReceiptAllocationInputDto[];
+
+  /** Client-minted key, resent unchanged on a retry. */
+  @IsOptional()
+  @IsString()
+  @Length(8, 100)
+  @Matches(KEY)
+  idempotencyKey?: string;
+}
+
+export class ApplyCustomerReceiptDto {
+  /** Named bills; leave out to apply oldest due first. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => ReceiptAllocationInputDto)
+  allocations?: ReceiptAllocationInputDto[];
+
+  @IsOptional()
+  @IsString()
+  @Length(8, 100)
+  @Matches(KEY)
+  idempotencyKey?: string;
+}
+
+export const RECEIVABLE_FILTERS = [
+  'all',
+  'owing',
+  'overdue',
+  'credit',
+] as const;
+export type ReceivableFilter = (typeof RECEIVABLE_FILTERS)[number];
+
+export class ReceivablesQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+
+  @IsOptional()
+  @IsIn(RECEIVABLE_FILTERS)
+  filter?: ReceivableFilter;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  offset?: number;
+}
+
+export class ReceivableStatementQueryDto {
+  @IsOptional()
+  @Matches(DATE)
+  from?: string;
+
+  @IsOptional()
+  @Matches(DATE)
+  to?: string;
+}
+
+export class CustomerReceiptListQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  customerId?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  offset?: number;
+}
+
+// ── Responses ──────────────────────────────────────────────────────────
+
+/** Amounts are 2-dp strings in the business currency. */
+export class ReceivableAgeingDto {
+  not_due: string;
+  d0_30: string;
+  d31_60: string;
+  d61_90: string;
+  d90_plus: string;
+}
+
+export class CustomerCreditTermsDto {
+  /** Null = no credit. */
+  creditLimit: string | null;
+  creditDays: number;
+}
+
+export class CustomerReceivableDto {
+  customerId: string;
+  /** The customer's name (never phone, email or address). */
+  name: string;
+  currency: string;
+  creditLimit: string | null;
+  creditDays: number;
+  /** Room left under the limit (null without credit). */
+  available: string | null;
+  charged: string;
+  refunded: string;
+  received: string;
+  /** charged − refunded − received. */
+  balance: string;
+  open: string;
+  credit: string;
+  overdue: string;
+  oldestDue: string | null;
+  ageing: ReceivableAgeingDto;
+}
+
+export class ReceivableTotalsDto {
+  currency: string;
+  customers: number;
+  balance: string;
+  open: string;
+  credit: string;
+  overdue: string;
+  ageing: ReceivableAgeingDto;
+}
+
+export class ReceivablesResponseDto {
+  customers: CustomerReceivableDto[];
+  total: number;
+  /** One row (the business currency), or none when nobody owes. */
+  totals: ReceivableTotalsDto[];
+  asOf: string;
+}
+
+export class ReceivableOpenInvoiceDto {
+  orderId: string;
+  /** Invoice number, else the order number. */
+  label: string;
+  docDate: string;
+  dueDate: string;
+  charged: string;
+  refunded: string;
+  allocated: string;
+  outstanding: string;
+  daysPastDue: number;
+  bucket: (typeof PAYABLE_AGEING_BUCKETS)[number];
+}
+
+export class ReceivableAdvanceDto {
+  receiptId: string;
+  receiptNumber: string;
+  receivedOn: string;
+  amount: string;
+  unallocated: string;
+}
+
+export class CustomerReceivableDetailDto {
+  receivable: CustomerReceivableDto;
+  openInvoices: ReceivableOpenInvoiceDto[];
+  advances: ReceivableAdvanceDto[];
+  asOf: string;
+}
+
+export class CustomerCreditCheckDto {
+  /** The customer has a credit limit and is active. */
+  enabled: boolean;
+  /** `amount` fits under the limit (true when no amount was asked). */
+  fits: boolean;
+  /** Room left: MANAGER+ and ACCOUNTANT only (null for STAFF). */
+  available: string | null;
+}
+
+export class CustomerCreditResponseDto {
+  credit: CustomerCreditTermsDto;
+}
+
+export class ReceivableStatementRowDto {
+  kind: 'invoice' | 'credit_note' | 'receipt';
+  date: string;
+  id: string;
+  reference: string;
+  debit: string;
+  credit: string;
+  balance: string;
+}
+
+export class ReceivableStatementCustomerDto {
+  id: string;
+  name: string;
+  /** Decrypted for this response only (a registered buyer's GSTIN). */
+  gstin: string | null;
+}
+
+export class ReceivableStatementDto {
+  customer: ReceivableStatementCustomerDto;
+  currency: string;
+  from: string | null;
+  to: string;
+  broughtForward: string;
+  rows: ReceivableStatementRowDto[];
+  totalDebit: string;
+  totalCredit: string;
+  closing: string;
+}
+
+export class CustomerReceiptAllocationDto {
+  id: string;
+  orderId: string;
+  label: string;
+  amount: string;
+  createdAt: string;
+}
+
+export class CustomerReceiptDto {
+  id: string;
+  receiptNumber: string;
+  customerId: string;
+  customerName: string;
+  receivedOn: string;
+  method: CustomerReceiptMethod;
+  receivedInto: CustomerReceiptCashDestination | null;
+  reference: string | null;
+  amount: string;
+  allocatedAmount: string;
+  unallocatedAmount: string;
+  currency: string;
+  note: string | null;
+  allocations: CustomerReceiptAllocationDto[];
+  createdAt: string;
+}
+
+export class CustomerReceiptResponseDto {
+  receipt: CustomerReceiptDto;
+  idempotentReplay?: boolean;
+}
+
+export class CustomerReceiptListResponseDto {
+  receipts: CustomerReceiptDto[];
+  total: number;
+}

@@ -3940,6 +3940,85 @@ export const ERROR_CODES = {
       "RX-32: Tally exports are in rupees only; the business keeps its books in another currency, or the period holds entries in one. `details` = {currencies}.",
   },
 
+  // ── Lane E: receivables on account (RX-31) ─────────────────────────
+  ON_ACCOUNT_CUSTOMER_REQUIRED: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "RX-31: an `on_account` tender needs a customer on the bill (the receivable is theirs). Add the customer, then put it on account.",
+  },
+  ON_ACCOUNT_NOT_ENABLED: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "RX-31: this customer has no credit limit (or is inactive), so nothing can be put on their account. A manager sets one on the customer's page.",
+  },
+  ON_ACCOUNT_LIMIT_EXCEEDED: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "RX-31: the bill would take the customer's receivable over their credit limit, checked under the customer's row lock. `details` = {available} for MANAGER+, else {}.",
+  },
+  ON_ACCOUNT_OFFLINE_NOT_ALLOWED: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "RX-31: putting a bill on account and recording a customer receipt are online only (the credit limit and the account are checked by the server). A sync command carrying them is `rejected`; take it again once the device is online.",
+  },
+  ON_ACCOUNT_TENDER_INVALID: {
+    httpStatus: 400,
+    area: "payments",
+    description:
+      "RX-31: an `on_account` tender carries no tip, cash handed over or split share, and is taken on its own (not inside a split payment).",
+  },
+  ON_ACCOUNT_REFUND_TO_ACCOUNT: {
+    httpStatus: 400,
+    area: "refunds",
+    description:
+      "RX-31: an `on_account` payment is refunded only back onto the customer's account (refund method `on_account`, a credit note that lowers the receivable), and only such a payment can be.",
+  },
+  ON_ACCOUNT_CUSTOMER_LOCKED: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "RX-31: part of this bill is on a customer's account, so its customer can't be changed or removed, and its on-account payment can't be deleted once receipts were allocated to it.",
+  },
+  CUSTOMER_RECEIPT_INVALID: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "RX-31: a customer receipt field is wrong: cash names `cash_drawer` or `cash_in_hand` (other methods none), a cheque needs its number, the date is real and not in the future, drawer cash is dated today. `details` = {field}.",
+  },
+  CUSTOMER_RECEIPT_NOT_FOUND: {
+    httpStatus: 404,
+    area: "finance",
+    description: "RX-31: no customer receipt with this id in this business.",
+  },
+  CUSTOMER_RECEIPT_DRAWER_CLOSED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-31: a receipt into the cash drawer needs an open drawer session; open the drawer or record it into cash in hand.",
+  },
+  RECEIVABLE_ALLOCATION_INVALID: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "RX-31: an allocation names a bill that isn't this customer's on-account invoice, the same bill twice, an amount of zero, or the allocations add up to more than the receipt (or what is left of it) (details: index?, reason).",
+  },
+  RECEIVABLE_OVER_ALLOCATED: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "RX-31: an allocation is more than the invoice still owes on account (its on-account charge less refunds onto the account and earlier receipts), checked under the customer's row lock (details: index, outstanding).",
+  },
+  RECEIVABLE_RANGE_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-31: a statement range needs `from` ≤ `to` as real `YYYY-MM-DD` dates.",
+  },
+
   // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
   FRANCHISE_JOIN_CODE_INVALID: {
     httpStatus: 400,

@@ -26,15 +26,36 @@ export const ORDER_PAYMENT_METHODS = [
   // money-received figures or the payment mix (`NON_MONEY_PAYMENT_METHODS`).
   // Online only.
   'return_credit',
+  // RX-31: put on the customer's account (a credit sale). The invoice is a
+  // sale and the bill is settled, but no money moved: the amount is a
+  // receivable on the customer's account until a customer receipt clears it.
+  // Never in a drawer, the money-received figures or the payment mix
+  // (`NON_MONEY_PAYMENT_METHODS`); needs a customer with a credit limit, is
+  // checked against that limit under the customer's row lock, and is
+  // online only (`ON_ACCOUNT_OFFLINE_NOT_ALLOWED`).
+  'on_account',
 ] as const;
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
 
 /**
- * ORD-5: payment methods that move no money (`return_credit`). They settle a
+ * ORD-5: payment methods that move no money (`return_credit`, and RX-31's
+ * `on_account`). They settle a
  * bill and its invoice counts as a sale, but money-received figures, the
  * payment mix and the cash drawer leave them out.
  */
-export const NON_MONEY_PAYMENT_METHODS = ['return_credit'] as const satisfies readonly OrderPaymentMethod[];
+export const NON_MONEY_PAYMENT_METHODS = [
+  'return_credit',
+  // RX-31: a receivable, not money received (see `on_account` above).
+  'on_account',
+] as const satisfies readonly OrderPaymentMethod[];
+
+/** RX-31: the tender that puts a bill on the customer's account. */
+export const ON_ACCOUNT_TENDER = 'on_account' as const satisfies OrderPaymentMethod;
+
+/** RX-31: true for a payment that is a receivable, not money (`on_account`). */
+export function isOnAccountMethod(method: string | null | undefined): boolean {
+  return method === ON_ACCOUNT_TENDER;
+}
 
 /**
  * ORD-5: `Refund.method` of a return settled as credit instead of money

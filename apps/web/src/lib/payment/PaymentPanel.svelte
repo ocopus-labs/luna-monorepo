@@ -16,6 +16,8 @@
     quickCashAmounts,
     recordPayment,
     recordReturnCreditPayment,
+    recordOnAccountPayment,
+    invalidateReceivables,
     recordSplitPayment,
     toApiAmount,
     callNumber,
@@ -45,7 +47,7 @@
     cn,
     type KeypadKeyValue,
   } from '@ocopus/ui';
-  import { createQuery } from '@ocopus/client-core/svelte';
+  import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { cardReferenceSchema, firstIssue, upiReferenceSchema } from '@ocopus/validation';
   import { untrack } from 'svelte';
   import GatewayGuard from './GatewayGuard.svelte';
@@ -62,6 +64,7 @@
   import { track } from '$lib/analytics/gate';
   import { offlineState } from '$lib/offline/status.svelte';
   import ReturnCreditTender from '$lib/returns/ReturnCreditTender.svelte';
+  import OnAccountTender from '$lib/receivables/OnAccountTender.svelte';
 
   /**
    * Taking payment, in the menu's place (pos-redesign-brief §8). It always
@@ -98,6 +101,11 @@
     initialCreditId?: string | null;
     /** A return credit paid part or all of the bill. */
     onReturnCreditUsed?: () => void;
+    /**
+     * RX-31: offer "On account" (online only, the caller may). `customer` is
+     * the bill's customer (null asks for one).
+     */
+    onAccount?: { customer: { id: string; name: string } | null } | null;
   }
 
   let {
@@ -118,9 +126,11 @@
     returnCredit = false,
     initialCreditId = null,
     onReturnCreditUsed,
+    onAccount = null,
   }: Props = $props();
 
   const client = browserStaffClient();
+  const queryClient = useQueryClient();
   const countdown = new RetryCountdown();
   const currency = $derived(order.currency);
   const balance = $derived(order.balanceDueMinor);
@@ -474,6 +484,25 @@
     });
   }
 
+  /**
+   * RX-31: what is due goes on the customer's account; the server checks the
+   * credit limit under the customer's lock. One key per attempt.
+   */
+  async function payOnAccount(dueMinor: bigint) {
+    if (busy || countdown.active || blocked || dueMinor <= 0n) return;
+    const k = key(`on_account|${order.id}|${dueMinor}`);
+    await settle(async () => {
+      await recordOnAccountPayment(client, businessId, {
+        orderId: order.id,
+        amount: toApiAmount(dueMinor, currency),
+        idempotencyKey: k,
+      });
+      track('pos_payment_completed', { method: 'on_account' });
+      void invalidateReceivables(queryClient, businessId);
+      finish(await fetchPosOrder(client, businessId, order.id), null);
+    });
+  }
+
   function payLater() {
     if (busy) return;
     countdown.stop();
@@ -650,6 +679,17 @@
                 onApply={(c) => void payWithCredit(c)}
               />
             {/key}
+          {/if}
+          {#if onAccount && !splitOpen && method !== 'split'}
+            <OnAccountTender
+              {businessId}
+              {currency}
+              customer={onAccount.customer}
+              dueMinor={balance}
+              offline={offlineState.active}
+              {busy}
+              onPut={(due) => void payOnAccount(due)}
+            />
           {/if}
           {#if order.orderType === 'dine_in' || order.payments.length > 0 || splitOpen}
             <Button

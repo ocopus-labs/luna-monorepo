@@ -291,6 +291,17 @@ describe('OFF-06 — offline tenders (offline-write-brief §8.1, §8.2)', () => 
     expect(env.db.payments).toHaveLength(0);
   });
 
+  it('RX-31: putting a bill on account is refused from a synced command (the limit is server-held)', async () => {
+    const env = createSyncEnv();
+    const { orderId } = await placed(env);
+    const res = await env.send([pay(env, orderId, 84, 'on_account' as never)]);
+    expect(res.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED',
+    });
+    expect(env.db.payments).toHaveLength(0);
+  });
+
   it('a tender the person’s grant doesn’t list is refused', async () => {
     const env = createSyncEnv();
     const { orderId } = await placed(env);

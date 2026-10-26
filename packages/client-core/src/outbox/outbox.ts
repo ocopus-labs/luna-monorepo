@@ -4,6 +4,7 @@ import {
   OFFLINE_ONLINE_GRANT,
   OFFLINE_SYNC_LIMITS,
   OFFLINE_SYNC_TENDERS,
+  ON_ACCOUNT_TENDER,
   OFFLINE_TENDER_OF_METHOD,
   INSTANT_SALE_MAX_TENDERS,
   ORDER_ITEM_CANCEL_REASONS,
@@ -77,6 +78,12 @@ export type CaptureErrorCode =
   | 'OUTBOX_ITEM_NOT_ON_MENU'
   /** Not a tender this person may take offline (cash, card terminal, UPI: OFF-06). */
   | 'OUTBOX_TENDER_UNAVAILABLE'
+  /**
+   * RX-31: on account (and receipts against an account) need the server: the
+   * credit limit is checked under the customer's lock. Never captured, even
+   * with an online grant.
+   */
+  | 'OUTBOX_ON_ACCOUNT_UNAVAILABLE'
   /** The command would exceed the per-command size limit. */
   | 'OUTBOX_TOO_LARGE'
   /** The device has no key or id (not paired). */
@@ -547,6 +554,12 @@ function checkPayload(input: CaptureInput): void {
       (p.cashReceived as number) < (p.amount as number)
     ) {
       invalid('Cash received is less than the amount.');
+    }
+    if (p.method === ON_ACCOUNT_TENDER) {
+      throw new OutboxCaptureError(
+        'OUTBOX_ON_ACCOUNT_UNAVAILABLE',
+        'Putting a bill on account needs a connection. Take another payment, or try again once you’re online.',
+      );
     }
     if (input.grantId !== OFFLINE_ONLINE_GRANT) {
       if (!(OFFLINE_SYNC_TENDERS as readonly string[]).includes(p.method)) {

@@ -54,6 +54,7 @@ interface World {
   survivorReferred?: number;
   accounts?: Array<Record<string, unknown>>;
   credits?: Array<Record<string, unknown>>;
+  receipts?: Array<{ id: string }>;
 }
 
 function makeMocks(w: World = {}) {
@@ -100,6 +101,14 @@ function makeMocks(w: World = {}) {
       updateMany: jest.fn().mockResolvedValue({ count: 4 }),
     },
     appointment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    // RX-31: receipts follow the bills to the survivor.
+    customerReceipt: {
+      findMany: jest.fn().mockResolvedValue(w.receipts ?? []),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    customerReceiptAllocation: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     campaignRecipient: {
       updateMany: jest.fn().mockResolvedValue({ count: 2 }),
     },
@@ -387,6 +396,31 @@ describe('CustomerMergeService.merge', () => {
         referrals: 2,
       });
       expect(res.replayed).toBe(false);
+    });
+
+    it('RX-31: receipts and their allocations follow the bills; the receipts re-post (accounting touch)', async () => {
+      const { service, tx } = makeMocks({ receipts: [{ id: 'cr-2' }, { id: 'cr-1' }] });
+      await service.merge('r-1', dto(), MANAGER);
+      expect(tx.customerReceipt.updateMany).toHaveBeenCalledWith({
+        where: { businessId: 'r-1', customerId: D },
+        data: { customerId: S },
+      });
+      expect(tx.customerReceiptAllocation.updateMany).toHaveBeenCalledWith({
+        where: { businessId: 'r-1', customerId: D },
+        data: { customerId: S },
+      });
+      const touch = tx.$executeRaw.mock.calls
+        .map(([q]: any) => q)
+        .find((q: any) => q?.sql?.includes('accounting_outbox'));
+      expect(touch.values).toEqual(
+        expect.arrayContaining(['r-1', 'customer_receipt', ['cr-1', 'cr-2']]),
+      );
+    });
+
+    it('RX-31: no receipts, nothing moves or re-posts', async () => {
+      const { service, tx } = makeMocks();
+      await service.merge('r-1', dto(), MANAGER);
+      expect(tx.customerReceipt.updateMany).not.toHaveBeenCalled();
     });
 
     it('loyalty: 1,250 + 300 → the duplicate ledger moves to the survivor account, with keyed markers', async () => {
