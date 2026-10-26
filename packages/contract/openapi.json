@@ -17608,7 +17608,7 @@
       "DispatchTransferLineDto": {
         "properties": {
           "gstRate": {
-            "description": "RX-11, an inter-GSTIN transfer only: the GST rate for the line, one of\nthe notified rates (0, 0.25, 1.5, 3, 5, 12, 18, 28, 40). Default: the\nproduct's rate through the rate rules (apparel slab), else the\nbusiness default.",
+            "description": "RX-11, an inter-GSTIN transfer only: the GST rate for the line, one of\nthe notified rates (0, 0.25, 1.5, 3, 5, 12, 18, 28, 40), for a line\nwhose product has no rate of its own (ignored when it has one: the\nproduct's rate goes through the rate rules, e.g. the apparel slab).\nDefault: the business default through the rate rules. Audited.",
             "maximum": 40,
             "minimum": 0,
             "type": "number"
