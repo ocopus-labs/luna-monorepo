@@ -66,6 +66,29 @@
   );
   let busy = $state(false);
   let failure = $state<string | null>(null);
+  // New stored values came back (after a save or a reset, or a refetch):
+  // a row the user hadn't changed shows them; a row still being edited (a
+  // size refused or not sent yet) keeps what was typed. A refusal on screen
+  // stays: the panel is not re-created, so an answer that lands after the
+  // refetch is still shown (the next save or reset clears it). The page
+  // re-creates the panel for another item.
+  // svelte-ignore state_referenced_locally
+  let shown = item;
+  $effect.pre(() => {
+    if (item === shown) return;
+    const was = shown;
+    shown = item;
+    const keep = (prev: Parameters<typeof rowOf>[0] | undefined, r: Row | undefined) =>
+      prev !== undefined && r !== undefined && patchOf(prev, r) !== null;
+    head = keep(was, head) ? head : rowOf(item);
+    const before = new Map(was.variants.map((v) => [v.id, v]));
+    sizes = Object.fromEntries(
+      item.variants.map((v) => {
+        const r = sizes[v.id];
+        return [v.id, keep(before.get(v.id), r) ? r! : rowOf(v)];
+      }),
+    );
+  });
 
   const labelOf = (v: OutletBrandVariant) =>
     Object.values(v.values).filter(Boolean).join(' / ') || v.sku || v.id;
@@ -130,6 +153,7 @@
     if (!writes.length) return;
     busy = true;
     let saved = 0;
+    let refused = false;
     try {
       for (const w of writes) {
         try {
@@ -137,25 +161,38 @@
           saved += 1;
         } catch (e) {
           failure = refusal(e, w.label);
-          return;
+          refused = true;
+          break;
         }
       }
-      toast.success(m.catalog_brand_saved());
+      // The stored values are read back before the form is usable again, so
+      // the next save starts from them and nothing lands mid-refresh.
+      if (saved) await refresh();
     } finally {
       busy = false;
-      if (saved) await refresh();
     }
+    if (!refused) toast.success(m.catalog_brand_saved());
   }
 
   async function reset(kind: 'item' | 'variant', id: string, label: string) {
     failure = null;
     busy = true;
     try {
-      await clearBrandOverride(client, catalog.businessId, kind, id);
-      toast.success(m.catalog_brand_reset_done({ name: label }));
+      try {
+        await clearBrandOverride(client, catalog.businessId, kind, id);
+      } catch (e) {
+        failure = refusal(e, label);
+        return;
+      }
       await refresh();
-    } catch (e) {
-      failure = refusal(e, label);
+      // The reset row shows the brand's values again, even if it had an
+      // unsaved edit (which the refetch keeps on other rows).
+      if (kind === 'item') head = rowOf(item);
+      else {
+        const v = item.variants.find((x) => x.id === id);
+        if (v) sizes = { ...sizes, [id]: rowOf(v) };
+      }
+      toast.success(m.catalog_brand_reset_done({ name: label }));
     } finally {
       busy = false;
     }

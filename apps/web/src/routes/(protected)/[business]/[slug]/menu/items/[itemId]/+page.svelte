@@ -150,7 +150,9 @@
           {/snippet}
         </StateNotice>
       {:else if isBrandItem && brandItem.data && brand.data}
-        {#key brandItem.dataUpdatedAt}
+        <!-- Keyed on the item, not on each refetch: the panel takes the
+             stored values back itself and keeps a refusal on screen. -->
+        {#key brandItem.data.id}
           <BrandItemPanel
             {catalog}
             item={brandItem.data}
