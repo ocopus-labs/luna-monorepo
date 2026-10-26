@@ -112,7 +112,12 @@ export interface CatalogWriteResult<T> {
   written: boolean;
   /** The revision after the write (unchanged when nothing was written). */
   revision: number;
-  /** The menu as `GET …/menu` will now return it, with row versions. */
+  /**
+   * The menu as `GET …/menu` will now return it, with row versions. A
+   * narrowed write (`scope`) returns only the scoped items (with every
+   * category and library group, no quick groups): callers read their own
+   * items from it, never the whole menu.
+   */
   menu: MenuResponse;
   /** Row statements' rows changed (for logs and tests). */
   changes: number;
@@ -649,9 +654,11 @@ export class CatalogRepository {
     // franchise, never.
     const codesBefore = scopeCodes(before);
     const codesAfter = scopeCodes(plan.rows);
+    // Any code row written (a code added, dropped, moved between items or
+    // variants, or between barcode and SKU: LOC-1 matches by kind).
+    const c = plan.diff.codes;
     const codesMoved =
-      codesBefore.length !== codesAfter.length ||
-      !sameIds(codesBefore, codesAfter);
+      c.insert.length + c.update.length + c.upsert.length + c.delete.length > 0;
     let brandTwins: string[] = [];
     if (
       loaded.hasBrand &&
@@ -704,10 +711,14 @@ export class CatalogRepository {
       ? await readPricingMenu(tx, businessId, candidates, 0)
       : effective(before, current);
 
+    // Every PRICE_BOOK_REBUILD_EVERY revisions the book is rebuilt from the
+    // whole effective menu (after the rows are written, under the lock), so
+    // nothing a patch carried over from an older book outlives that.
+    const rebuild = revision % PRICE_BOOK_REBUILD_EVERY === 0;
     // Optimistic: the new price book now, under a temporary (negative)
     // revision no reader ever sees.
     let staged: number | undefined;
-    if (!locked && !twins) {
+    if (!locked && !twins && !rebuild) {
       const r = revisionPayload(
         candidates,
         effectiveBefore,
@@ -758,6 +769,7 @@ export class CatalogRepository {
            WHERE id = ${head.id} AND business_id = ${businessId}
           RETURNING 1
         ), feed AS (
+          -- Same row as recordChange (lib/sync/change-log.ts); keep in step.
           INSERT INTO "change_log" ("business_id", "entity", "entity_id", "op", "version")
           VALUES (${businessId}, 'menu', ${head.id}, 'upsert', ${BigInt(revision)})
           RETURNING 1
@@ -796,6 +808,7 @@ export class CatalogRepository {
         candidates,
         before: effectiveBefore,
         after: effectiveAfter,
+        full: rebuild,
       });
     }
     catalogWriteStats.narrowed += 1;
@@ -804,8 +817,11 @@ export class CatalogRepository {
 
   /**
    * A code new on a narrowed write's items is already in the own catalog's
-   * code space (`b:<business>`): one primary-key probe per code (LATERAL
-   * keeps the codes outer, never a scan of the catalog's codes per code).
+   * code space (`b:<business>`), as a barcode or a SKU (one namespace for
+   * the item edits' clash rules, RX-13; the full write decides): primary-key
+   * probes per code (LATERAL keeps the codes outer, never a scan of the
+   * catalog's codes per code). Conservative: a code the same item already
+   * holds in the other kind also counts (then the full write runs).
    */
   private async codesTakenInTx(
     tx: Prisma.TransactionClient,
@@ -822,7 +838,7 @@ export class CatalogRepository {
            CROSS JOIN LATERAL (
              SELECT t.code FROM catalog_codes t
               WHERE t.scope_key = ${`b:${businessId}`}
-                AND t.kind = n.kind AND t.code = n.code
+                AND t.kind IN ('barcode', 'sku') AND t.code = n.code
                 AND t.catalog_id IN (SELECT id FROM catalog_write_scope)) x
            LIMIT 1`,
       ),
@@ -859,18 +875,22 @@ export class CatalogRepository {
       candidates: readonly string[];
       before: Pick<MenuResponse, 'items'>;
       after: Pick<MenuResponse, 'items'>;
+      /** Write the full book (a periodic rebuild) instead of a patch. */
+      full?: boolean;
     },
   ): Promise<void> {
     const p = revisionPayload(r.candidates, r.before, r.after);
-    const patched = await recordMenuRevisionPatch(
-      tx,
-      businessId,
-      r.revision,
-      r.previous,
-      p.patchIds,
-      p.entries,
-      p.changed,
-    );
+    const patched =
+      !r.full &&
+      (await recordMenuRevisionPatch(
+        tx,
+        businessId,
+        r.revision,
+        r.previous,
+        p.patchIds,
+        p.entries,
+        p.changed,
+      ));
     if (!patched) {
       const full = await readMenu(tx, businessId);
       await recordMenuRevision(
@@ -939,7 +959,11 @@ export class CatalogRepository {
       op: 'upsert',
       version: revision,
     });
-    if (opts.itemsOnly && changedItemIds?.length) {
+    if (
+      opts.itemsOnly &&
+      changedItemIds?.length &&
+      revision % PRICE_BOOK_REBUILD_EVERY !== 0
+    ) {
       const ids = [...new Set(changedItemIds)];
       const keep = new Set(ids);
       const now = await readPricingMenu(tx, businessId, ids, 0);
@@ -1664,6 +1688,15 @@ function revisionPayload(
  * the process started (tests and benchmarks read it).
  */
 export const catalogWriteStats = { narrowed: 0, fallbacks: 0, relocks: 0 };
+
+/**
+ * A patched price book copies every untouched entry from the previous one;
+ * one revision in this many is rebuilt from the whole effective menu
+ * instead (a narrowed write, an override or a brand fan-out), so an entry
+ * an older book got wrong (written before LOC-1, a pre-existing row kept
+ * by `ON CONFLICT DO NOTHING`) never outlives it for long.
+ */
+export const PRICE_BOOK_REBUILD_EVERY = 64;
 
 /** A scope this large is a bulk edit of the catalog: the full write plans it. */
 export const NARROW_MAX_ITEMS = 500;

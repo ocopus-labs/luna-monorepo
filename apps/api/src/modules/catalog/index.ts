@@ -19,6 +19,7 @@ export {
 export {
   CatalogRepository,
   catalogWriteStats,
+  PRICE_BOOK_REBUILD_EVERY,
   NO_BRAND_CONTEXT,
   NO_CATALOG_CHANGE,
   catalogWriteError,

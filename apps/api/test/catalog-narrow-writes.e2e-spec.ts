@@ -42,6 +42,7 @@ import {
   CatalogRepository,
   catalogWriteStats,
   changedItemIds,
+  PRICE_BOOK_REBUILD_EVERY,
   menuDataOf,
   readMenu,
 } from 'src/modules/catalog';
@@ -208,7 +209,11 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
    * set the full menus' diff, and the delta catalog folds `before` into
    * the menu now.
    */
-  const expectRevisionExact = async (id: string, before: Menu) => {
+  const expectRevisionExact = async (
+    id: string,
+    before: Menu,
+    opts: { unrecorded?: boolean } = {},
+  ) => {
     const after = await wire(id);
     const row = await revisionRow(id);
     expect(Number(row.revision)).toBe(after.revision);
@@ -216,6 +221,14 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
     const stored = row.pricing as ReturnType<typeof priceBookOf>;
     expect(stored.v).toBe(full.v);
     expect(canonicalMenu(stored)).toEqual(canonicalMenu(full));
+    if (opts.unrecorded) {
+      // A full bump records no change set: devices refetch the menu.
+      expect(row.changes).toBeNull();
+      expect((await menu.getCatalogChanges(id, before.revision)).full).toBe(
+        true,
+      );
+      return after;
+    }
     expect(row.changes?.items ?? null).toEqual(changedItemIds(before, after));
     const delta = await menu.getCatalogChanges(id, before.revision);
     expect(delta.full).toBe(false);
@@ -425,6 +438,36 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
       ),
     );
     expect(errorOf(generated.outA)?.message).toBeUndefined();
+    // Two variants swap their SKUs in one set (the union of codes is the
+    // same; the code rows move).
+    await twin((id) =>
+      variants.setItemVariants(
+        id,
+        's1',
+        {
+          axes: [
+            { key: 'size', label: 'Size' },
+            { key: 'colour', label: 'Colour' },
+          ],
+          variants: [
+            {
+              id: 's1-S-Red',
+              values: { size: 'S', colour: 'Red' },
+              sku: 'ST1-M-Red',
+            },
+            {
+              id: 's1-M-Red',
+              values: { size: 'M', colour: 'Red' },
+              sku: 'ST1-S-Red',
+            },
+            { id: 's1-S-Blue', values: { size: 'S', colour: 'Blue' } },
+            { id: 's1-M-Blue', values: { size: 'M', colour: 'Blue' } },
+            { id: 's1-L-Red', values: { size: 'L', colour: 'Red' } },
+          ],
+        } as never,
+        ownerId,
+      ),
+    );
     // Not found: the same 404 either way, nothing written.
     await twin((id) =>
       variants.updateVariant(id, 'nope', 'x', { price: 1 } as never, ownerId),
@@ -455,6 +498,13 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
           { barcode: '890000000000' } as never,
           ownerId,
         ),
+      false,
+    );
+    // A SKU equal to another item's BARCODE (one namespace, RX-13): the
+    // full write names the clash.
+    await twin(
+      (id) =>
+        menu.updateItem(id, 'p4', { sku: '890000000000' } as never, ownerId),
       false,
     );
     // A variant SKU another item carries.
@@ -623,20 +673,89 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
         price: '650',
       }),
     );
+    await expectRevisionExact(outlet, held);
+
+    // A code moved from barcode to SKU on the same own item, while a brand
+    // item carries it as a barcode: the brand item comes back (LOC-1
+    // matches by kind). Exact book and change set, whichever plan ran.
+    const scarfCode = '8907777000035';
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        UPDATE catalog_items SET barcode = ${scarfCode}
+         WHERE catalog_id = ${brandCatalog} AND id = 'catw-b-belt'`;
+      await tx.$executeRaw`
+        INSERT INTO catalog_codes (scope_key, kind, code, catalog_id, target_kind, target_id)
+        VALUES (${`f:${brandF}`}, 'barcode', ${scarfCode}, ${brandCatalog}, 'item', 'catw-b-belt')`;
+      await tx.$executeRaw`
+        UPDATE catalog_items i SET barcode = ${scarfCode}
+          FROM catalogs c
+         WHERE c.id = i.catalog_id AND c.business_id = ${outlet} AND i.id = ${scarf}`;
+      await tx.$executeRaw`
+        INSERT INTO catalog_codes (scope_key, kind, code, catalog_id, target_kind, target_id)
+        SELECT ${`b:${outlet}`}, 'barcode', ${scarfCode}, c.id, 'item', ${scarf}
+          FROM catalogs c WHERE c.business_id = ${outlet}`;
+      await repo.bumpFranchiseMembersInTx(tx, brandF);
+    });
+    held = await wire(outlet);
+    expect(held.items.some((i) => i.id === 'catw-b-belt')).toBe(false);
+    await menu.updateItem(
+      outlet,
+      scarf,
+      { barcode: null, sku: scarfCode } as never,
+      ownerId,
+    );
     held = await expectRevisionExact(outlet, held);
+    expect(held.items.some((i) => i.id === 'catw-b-belt')).toBe(true);
+    expect((await revisionRow(outlet)).changes?.items).toEqual(
+      [scarf, 'catw-b-belt'].sort(),
+    );
 
     // A brand write (HQ): each member patches its book with the brand items.
-    const held2 = await wire(outlet2);
+    let held2 = await wire(outlet2);
     await brandRepo.writeBrand(brandF, (draft) => {
       const belt = draft.items.find((i) => i.id === 'catw-b-belt');
       belt.price = 640;
       belt.name = 'Brand belt II';
     });
-    await expectRevisionExact(outlet, held);
-    await expectRevisionExact(outlet2, held2);
+    held = await expectRevisionExact(outlet, held);
+    held2 = await expectRevisionExact(outlet2, held2);
     expect((await revisionRow(outlet2)).changes?.items).toEqual([
       'catw-b-belt',
     ]);
+
+    // A brand write that adds an item and archives another: appended and
+    // removed entries.
+    await brandRepo.writeBrand(brandF, (draft) => {
+      draft.items = draft.items.filter((i) => i.id !== 'catw-b-jeans');
+      draft.items.push({
+        id: 'catw-b-sock',
+        categoryId: 'catw-bcat',
+        name: 'Brand sock',
+        price: 90,
+        isAvailable: true,
+      } as never);
+    });
+    held = await expectRevisionExact(outlet, held);
+    held2 = await expectRevisionExact(outlet2, held2);
+    expect(held2.items.some((i) => i.id === 'catw-b-sock')).toBe(true);
+    expect(held2.items.some((i) => i.id === 'catw-b-jeans')).toBe(false);
+
+    // A banded price policy: the brand price moves so far that the outlet's
+    // belt override (650) leaves the band and is cleared: that member takes
+    // the full bump, the other a patch; both books exact.
+    await prisma.$executeRaw`
+      UPDATE catalogs SET price_policy = 'band', price_band_pct = 5
+       WHERE id = ${brandCatalog}`;
+    await brandRepo.writeBrand(brandF, (draft) => {
+      const belt = draft.items.find((i) => i.id === 'catw-b-belt');
+      belt.price = 1000;
+    });
+    const cleared = await prisma.$queryRaw<{ price: string | null }[]>`
+      SELECT price::text AS price FROM catalog_outlet_overrides
+       WHERE business_id = ${outlet} AND target_id = 'catw-b-belt'`;
+    expect(cleared.every((o) => o.price === null)).toBe(true);
+    await expectRevisionExact(outlet, held, { unrecorded: true });
+    await expectRevisionExact(outlet2, held2);
   }, 300_000);
 
   it('4. a head without a price book row: the full book', async () => {
@@ -719,4 +838,38 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
     );
     expect(comparable(applied as Menu)).toEqual(comparable(after));
   }, 120_000);
+
+  it('6. a wrong entry a patch carries over is gone by the next periodic full rebuild', async () => {
+    const start = await wire(A);
+    // Corrupt an untouched item's entry in the head's book.
+    await prisma.$executeRaw`
+      UPDATE menu_revisions
+         SET pricing = jsonb_set(pricing, '{items}', (
+           SELECT jsonb_agg(CASE WHEN e->>'id' = 'p4'
+                                 THEN jsonb_set(e, '{price}', '1') ELSE e END)
+             FROM jsonb_array_elements(pricing->'items') e))
+       WHERE business_id = ${A} AND revision = ${start.revision}`;
+    let rev = start.revision;
+    let k = 0;
+    // Narrowed edits of another item until a multiple of the rebuild period.
+    do {
+      await menu.updateItem(
+        A,
+        'p0',
+        { price: 400 + (k++ % 50) } as never,
+        ownerId,
+      );
+      rev += 1;
+      const row = await revisionRow(A);
+      const p4 = (row.pricing as ReturnType<typeof priceBookOf>).items.find(
+        (i) => i.id === 'p4',
+      );
+      if (rev % PRICE_BOOK_REBUILD_EVERY !== 0) expect(p4?.price).toBe(1);
+      else expect(p4?.price).not.toBe(1);
+    } while (rev % PRICE_BOOK_REBUILD_EVERY !== 0);
+    const after = await wire(A);
+    expect(canonicalMenu((await revisionRow(A)).pricing)).toEqual(
+      canonicalMenu(priceBookOf(menuDataOf(after))),
+    );
+  }, 300_000);
 });

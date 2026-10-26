@@ -286,10 +286,14 @@ export async function recordMenuRevisionPatch(
            jsonb_build_object(
              'v', CASE WHEN EXISTS (SELECT 1 FROM merged WHERE merged.e ? 'variants') THEN 2 ELSE 1 END,
              'items', COALESCE((SELECT jsonb_agg(merged.e ORDER BY merged.o) FROM merged), '[]'::jsonb),
-             'modifierGroups', COALESCE(prev.pricing->'modifierGroups', '[]'::jsonb),
-             'categories', COALESCE(prev.pricing->'categories', '[]'::jsonb)),
+             'modifierGroups', prev.pricing->'modifierGroups',
+             'categories', prev.pricing->'categories'),
            ${changes}::jsonb
       FROM prev
+     -- A previous book of another shape is never carried over: the caller
+     -- writes the full one.
+     WHERE prev.pricing ? 'items' AND prev.pricing ? 'modifierGroups'
+       AND prev.pricing ? 'categories'
     ON CONFLICT ("business_id", "revision") DO NOTHING
   `;
   return n === 1;
