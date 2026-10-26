@@ -230,7 +230,7 @@ export class OrderConsumptionService {
               r.menuItemId === l.menuItemId &&
               r.optionId === l.variantId,
           )
-            ? [{ itemId: l.menuItemId!, variantId: l.variantId }]
+            ? [{ itemId: l.menuItemId, variantId: l.variantId }]
             : [],
         );
         if (unlinked.length) {
