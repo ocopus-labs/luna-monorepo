@@ -18,6 +18,10 @@ export type FinanceExportKind =
   | 'report_builder'
   /** RX-26: the GSTR-1 offline-tool JSON for one GSTIN and month. */
   | 'gstr1'
+  /** RX-27: the GSTR-3B reference JSON for one GSTIN and month. */
+  | 'gstr3b'
+  /** RX-27: the month's purchase / ITC register CSV for one GSTIN. */
+  | 'itc_register'
   /** RX-30: the books reports as CSV (day book, a ledger statement, TB, P&L). */
   | 'ledger_day_book'
   | 'ledger_statement'

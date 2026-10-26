@@ -64,6 +64,11 @@
 //     GRNI holds only GRN-0003's unbilled freight; the supplier's ledger
 //     statement (party filter) closes at the same figure; re-projection is a
 //     no-op.
+// 22. RX-27: GSTR-3B for this month on the outlet's GSTIN: outward (3.1)
+//     = GSTR-1's net to the paisa (the counter sale); 4A(5) = the posted
+//     bills' claimable ITC; 4B(2) = the debit notes' ITC reversal (D000001
+//     68.25 + 68.25 included); 4C nets them; 6.1 sets CGST/SGST off against
+//     their own credit; the ITC register lists each bill and debit note.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -93,7 +98,8 @@ import {
   VendorPaymentService,
 } from 'src/modules/purchase-order';
 import { CashDrawerService } from 'src/modules/cash-drawer';
-import { payableAgeingBucket } from '@ocopus/domain';
+import { gstinCheckCharacter, payableAgeingBucket } from '@ocopus/domain';
+import { Gstr1Service, Gstr3bService, TaxService } from 'src/modules/tax';
 import { PdfService } from 'src/lib/common/services/pdf.service';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { purgeBusinesses } from './helpers/golden-cleanup';
@@ -1467,6 +1473,97 @@ d(
       expect(
         await projector.rebuildBusiness(businessId, { apply: true }),
       ).toMatchObject({ posted: 0, reversed: 0 });
+    });
+
+    it('22. RX-27: GSTR-3B outward = GSTR-1; ITC from the bills, reversal from the debit notes; the register', async () => {
+      // The outlet registers its GSTIN now (GSTR-1/3B need a valid one).
+      const own = `27AAPFG1234K1Z`;
+      const ownGstin = own + gstinCheckCharacter(own);
+      const biz = await prisma.business.findUniqueOrThrow({
+        where: { id: businessId },
+        select: { settings: true },
+      });
+      const settings = biz.settings as { tax: Record<string, unknown> };
+      await prisma.business.update({
+        where: { id: businessId },
+        data: {
+          settings: {
+            ...settings,
+            tax: { ...settings.tax, registrationNumber: ownGstin },
+          } as never,
+        },
+      });
+      const month = formatDateOnlyInTz(new Date(), 'Asia/Kolkata').slice(0, 7);
+      const tax = new TaxService(prisma);
+      const gstr1 = new Gstr1Service(prisma, tax);
+      const gstr3b = new Gstr3bService(prisma, gstr1);
+      const g1 = (await gstr1.build(businessId, ownerId, month)).summary;
+      const s = await gstr3b.summary(businessId, ownerId, month);
+
+      // 3B = 1: the counter sale (2,400 at 5 %), to the paisa.
+      expect(s.reconciliation.matches).toBe(true);
+      expect(s.table31.a).toMatchObject({
+        taxableValue: g1.net.taxableValue,
+        igst: g1.net.igst,
+        cgst: g1.net.cgst,
+        sgst: g1.net.sgst,
+      });
+      expect(g1.net.cgst).toBe(60);
+      expect(s.table31.c.taxableValue).toBe(0);
+
+      // ITC from the bills (all posted today), reversals from the notes.
+      const bills = await prisma.purchaseBill.findMany({
+        where: { businessId, status: 'posted' },
+        select: { itcCgst: true, itcSgst: true, itcIgst: true },
+      });
+      const notes = await prisma.purchaseReturn.findMany({
+        where: { businessId },
+        select: {
+          debitNoteNumber: true,
+          itcReversalCgst: true,
+          itcReversalSgst: true,
+        },
+      });
+      const sum = (xs: Prisma.Decimal[]) =>
+        xs.reduce((a, b) => a.plus(b), new Prisma.Decimal(0)).toNumber();
+      expect(bills.length).toBeGreaterThanOrEqual(2);
+      expect(s.table4.available.allOther.cgst).toBe(
+        sum(bills.map((b) => b.itcCgst)),
+      );
+      expect(s.table4.available.allOther.sgst).toBe(
+        sum(bills.map((b) => b.itcSgst)),
+      );
+      expect(s.table4.reversed.rules.cgst).toBe(0);
+      expect(
+        notes
+          .find((n) => n.debitNoteNumber.endsWith('/D000001'))
+          ?.itcReversalCgst.toFixed(2),
+      ).toBe('68.25');
+      expect(s.table4.reversed.others.cgst).toBe(
+        sum(notes.map((n) => n.itcReversalCgst)),
+      );
+      expect(s.table4.net.cgst).toBe(
+        new Prisma.Decimal(s.table4.available.allOther.cgst)
+          .minus(s.table4.reversed.others.cgst)
+          .toNumber(),
+      );
+      expect(s.outlets[0]).toMatchObject({
+        bills: bills.length,
+        debitNotes: notes.length,
+        transfersIn: 0,
+      });
+
+      // 6.1: CGST 60 paid from CGST credit, nothing in cash.
+      const cg = s.table61.rows.find((r) => r.head === 'cgst')!;
+      expect(cg).toMatchObject({ payable: 60, paidInCash: 0 });
+      expect(cg.paidByItc.cgst).toBe(60);
+
+      const reg = await gstr3b.registerCsv(businessId, ownerId, month);
+      expect(reg.csv).toContain('PB-0001');
+      expect(reg.csv).toMatch(/D000001/);
+      expect(reg.csv).toContain('27AAPFU0939F1ZV');
+      expect(reg.csv.split(/\n/)).toHaveLength(1 + bills.length + notes.length);
+      expect(JSON.stringify(s)).not.toContain('27AAPFU0939F1ZV');
     });
   },
 );

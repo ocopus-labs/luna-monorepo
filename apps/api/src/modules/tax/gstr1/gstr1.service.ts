@@ -122,7 +122,8 @@ export interface Gstr1Summary {
   reconciliation: Gstr1Reconciliation;
 }
 
-interface Scope {
+/** The GSTIN and the caller's outlets on it (RX-26 scope rule). */
+export interface Gstr1Scope {
   gstin: string;
   aatoBand: EinvoiceAatoBand | null;
   outlets: Array<{
@@ -190,7 +191,7 @@ export class Gstr1Service {
 
   // ── Scope ────────────────────────────────────────────────────────────
 
-  private async scope(businessId: string, userId: string): Promise<Scope> {
+  private async scope(businessId: string, userId: string): Promise<Gstr1Scope> {
     const settings = await this.taxService.getSettings(businessId);
     const check =
       settings.enabled && settings.regime === 'gst_india'
@@ -273,11 +274,16 @@ export class Gstr1Service {
 
   // ── Build ────────────────────────────────────────────────────────────
 
-  private async build(
+  /**
+   * The month's GSTR-1 for the caller's outlets on this GSTIN, with the
+   * scope it was built over. RX-27 builds GSTR-3B on it, so both returns
+   * read the same outlets and the same outward rows.
+   */
+  async build(
     businessId: string,
     userId: string,
     period: string | undefined,
-  ): Promise<{ file: Gstr1File; summary: Gstr1Summary }> {
+  ): Promise<{ file: Gstr1File; summary: Gstr1Summary; scope: Gstr1Scope }> {
     const p = (period ?? '').trim();
     const m = PERIOD.exec(p);
     if (!m) {
@@ -339,6 +345,7 @@ export class Gstr1Service {
 
     return {
       file: result.file,
+      scope,
       summary: {
         gstin: scope.gstin,
         period: p,
@@ -374,7 +381,7 @@ export class Gstr1Service {
 
   /** One outlet's month (run inside `crossOutlet`; every query on `o.id`). */
   private async loadOutlet(
-    o: Scope['outlets'][number],
+    o: Gstr1Scope['outlets'][number],
     range: FinanceRange,
   ): Promise<{ outlet: Gstr1Outlet; name: string; summaryNet: Gstr1Heads }> {
     const businessId = o.id;

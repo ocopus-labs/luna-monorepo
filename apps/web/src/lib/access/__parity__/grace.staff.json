@@ -541,6 +541,7 @@
     "exportCsv": false,
     "settings": false,
     "gstr1": false,
+    "gstr3b": false,
     "einvoice": {
       "read": false,
       "export": false,

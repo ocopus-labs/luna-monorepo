@@ -10611,6 +10611,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/tax/gstr3b": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tables 3.1–6.1 and the check against GSTR-1. No suppliers. */
+        get: operations["Gstr3bController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/gstr3b/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The return in GSTN key names, a reference for the CA (not a filing file). */
+        get: operations["Gstr3bController_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/gstr3b/itc-register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The month's purchase / ITC register, document-wise (suppliers' GSTINs). */
+        get: operations["Gstr3bController_itcRegister"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tax/regimes": {
         parameters: {
             query?: never;
@@ -18450,7 +18501,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
@@ -21499,6 +21550,142 @@ export interface components {
         Gstr1SummaryResponseDto: {
             summary: components["schemas"]["Gstr1SummaryDto"];
         };
+        Gstr3bInterIntraDto: {
+            inter: number;
+            intra: number;
+        };
+        Gstr3bItcAvailableDto: {
+            /** @description 4A(5): bills (incl. blocked lines, reversed in 4B) + transfer invoices received. */
+            allOther: components["schemas"]["Gstr3bTaxDto"];
+            importGoods: components["schemas"]["Gstr3bTaxDto"];
+            importServices: components["schemas"]["Gstr3bTaxDto"];
+            isd: components["schemas"]["Gstr3bTaxDto"];
+            reverseCharge: components["schemas"]["Gstr3bTaxDto"];
+        };
+        Gstr3bItcIneligibleDto: {
+            /** @description 4D(1): reclaimed (none tracked). */
+            reclaimed: components["schemas"]["Gstr3bTaxDto"];
+            /** @description 4D(2): ineligible under s.16(4). */
+            section16_4: components["schemas"]["Gstr3bTaxDto"];
+        };
+        Gstr3bItcReversedDto: {
+            /** @description 4B(2): debit notes on purchase returns, other blocks. */
+            others: components["schemas"]["Gstr3bTaxDto"];
+            /** @description 4B(1): rules 38/42/43 and s.17(5). */
+            rules: components["schemas"]["Gstr3bTaxDto"];
+        };
+        Gstr3bOutletDto: {
+            bills: number;
+            debitNotes: number;
+            id: string;
+            name: string;
+            transfersIn: number;
+        };
+        Gstr3bPaymentRowDto: {
+            /** @enum {string} */
+            head: "igst" | "cgst" | "sgst" | "cess";
+            /** @description Paid through each credit head. */
+            paidByItc: components["schemas"]["Gstr3bTaxDto"];
+            paidInCash: number;
+            payable: number;
+        };
+        Gstr3bPlaceRowDto: {
+            igst: number;
+            /** @description State code of the place of supply. */
+            pos: string;
+            taxableValue: number;
+        };
+        Gstr3bProblemDto: {
+            blocking: boolean;
+            /** @enum {string} */
+            code: "gstr1_blocking" | "reconciliation_mismatch" | "place_of_supply_unknown" | "nil_rated_outward" | "outward_negative" | "net_itc_negative" | "itc_blocked_other" | "itc_lapsed" | "rcm_not_tracked" | "debit_note_reversal";
+            count: number;
+            /** @description Up to five Luna references, GSTR-1 problem codes or heads. */
+            examples: string[];
+        };
+        Gstr3bReconciliationDto: {
+            gstr1: components["schemas"]["Gstr1HeadsDto"];
+            gstr3b: components["schemas"]["Gstr1HeadsDto"];
+            matches: boolean;
+        };
+        Gstr3bSummaryDto: {
+            /** @description `luna-gstr3b-reference-v1`. */
+            format: string;
+            /** @description `MMYYYY`. */
+            fp: string;
+            gstin: string;
+            outlets: components["schemas"]["Gstr3bOutletDto"][];
+            outletsNotIncluded: number;
+            /** @description `YYYY-MM`. */
+            period: string;
+            problems: components["schemas"]["Gstr3bProblemDto"][];
+            reconciliation: components["schemas"]["Gstr3bReconciliationDto"];
+            table31: components["schemas"]["Gstr3bTable31Dto"];
+            table311: components["schemas"]["Gstr3bTable311Dto"];
+            table32: components["schemas"]["Gstr3bTable32Dto"];
+            table4: components["schemas"]["Gstr3bTable4Dto"];
+            table5: components["schemas"]["Gstr3bTable5Dto"];
+            table61: components["schemas"]["Gstr3bTable61Dto"];
+        };
+        Gstr3bSummaryResponseDto: {
+            summary: components["schemas"]["Gstr3bSummaryDto"];
+        };
+        Gstr3bTable311Dto: {
+            /** @description (i) supplies on which the e-commerce operator pays tax as supplier (not us). */
+            ecoPays: components["schemas"]["Gstr3bValueHeadsDto"];
+            /** @description (ii) our supplies through an operator under s.9(5): value only. */
+            throughEco: components["schemas"]["Gstr3bValueDto"];
+        };
+        Gstr3bTable31Dto: {
+            /** @description (a) outward taxable supplies (other than zero-rated, nil, exempt). */
+            a: components["schemas"]["Gstr3bValueHeadsDto"];
+            /** @description (b) zero-rated (none recorded in Luna). */
+            b: components["schemas"]["Gstr3bValueHeadsDto"];
+            /** @description (c) nil-rated and exempt: rate-0 rows of GSTR-1. */
+            c: components["schemas"]["Gstr3bValueDto"];
+            /** @description (d) inward supplies liable to reverse charge (not tracked: 0). */
+            d: components["schemas"]["Gstr3bValueHeadsDto"];
+            /** @description (e) non-GST outward supplies (none). */
+            e: components["schemas"]["Gstr3bValueDto"];
+        };
+        Gstr3bTable32Dto: {
+            /** @description Inter-state supplies to unregistered persons, by place of supply. */
+            unregistered: components["schemas"]["Gstr3bPlaceRowDto"][];
+        };
+        Gstr3bTable4Dto: {
+            available: components["schemas"]["Gstr3bItcAvailableDto"];
+            ineligible: components["schemas"]["Gstr3bItcIneligibleDto"];
+            /** @description 4C = 4A − 4B (can be negative). */
+            net: components["schemas"]["Gstr3bTaxDto"];
+            reversed: components["schemas"]["Gstr3bItcReversedDto"];
+        };
+        Gstr3bTable5Dto: {
+            exemptNil: components["schemas"]["Gstr3bInterIntraDto"];
+            nonGst: components["schemas"]["Gstr3bInterIntraDto"];
+        };
+        Gstr3bTable61Dto: {
+            creditLeft: components["schemas"]["Gstr3bTaxDto"];
+            reverseChargeCash: components["schemas"]["Gstr3bTaxDto"];
+            rows: components["schemas"]["Gstr3bPaymentRowDto"][];
+        };
+        Gstr3bTaxDto: {
+            cess: number;
+            cgst: number;
+            igst: number;
+            /** @description SGST or UTGST. */
+            sgst: number;
+        };
+        Gstr3bValueDto: {
+            taxableValue: number;
+        };
+        Gstr3bValueHeadsDto: {
+            cess: number;
+            cgst: number;
+            igst: number;
+            /** @description SGST or UTGST. */
+            sgst: number;
+            taxableValue: number;
+        };
         GuestBillDto: {
             balanceDue: number;
             currency: string;
@@ -22274,7 +22461,7 @@ export interface components {
             /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
              *     return's id). Online only; at most the credit's balance.
@@ -25040,7 +25227,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -25619,7 +25806,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -25884,7 +26071,7 @@ export interface components {
             igstAmount: string;
             inventoryItemId: string | null;
             /** @enum {string|null} */
-            itcBlockReason: "other" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | "no_supplier_gstin" | "time_barred" | "not_on_gst" | null;
+            itcBlockReason: "other" | "time_barred" | "no_supplier_gstin" | "not_on_gst" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | null;
             itcEligible: boolean;
             /** @enum {string} */
             kind: "goods" | "charges";
@@ -28373,7 +28560,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -45303,7 +45490,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -45364,7 +45551,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
@@ -49797,6 +49984,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    Gstr3bController_summary: {
+        parameters: {
+            query: {
+                /** @description The return month, `YYYY-MM`. */
+                period: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gstr3bSummaryResponseDto"];
+                };
+            };
+        };
+    };
+    Gstr3bController_file: {
+        parameters: {
+            query: {
+                /** @description The return month, `YYYY-MM`. */
+                period: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The GSTR-3B reference JSON (attachment). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    Gstr3bController_itcRegister: {
+        parameters: {
+            query: {
+                /** @description The return month, `YYYY-MM`. */
+                period: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
         };

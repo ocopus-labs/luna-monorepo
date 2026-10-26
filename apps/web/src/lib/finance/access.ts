@@ -67,6 +67,8 @@ export interface GstAccess {
    */
   /** RX-26: GSTR-1 per GSTIN (the GST report roles; never plan-gated). */
   readonly gstr1: boolean;
+  /** RX-27: GSTR-3B + ITC register per GSTIN (the GST report roles; never plan-gated). */
+  readonly gstr3b: boolean;
   readonly einvoice: {
     readonly read: boolean;
     readonly export: boolean;
