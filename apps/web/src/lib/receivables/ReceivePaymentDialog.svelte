@@ -21,7 +21,7 @@
     Select,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import { receiptMethodOptions } from './format';
+  import { receiptMethodLabel, receiptMethodOptions } from './format';
 
   /**
    * Receive a payment against a customer's account (RX-31). The server
@@ -119,7 +119,7 @@
       <Field.Root>
         <Field.Label>{m.finance_recv_method()}</Field.Label>
         <Select
-          aria-label={m.finance_recv_method()}
+          aria-label={`${m.finance_recv_method()}: ${receiptMethodLabel(method)}`}
           value={method}
           options={receiptMethodOptions()}
           onValueChange={(v) => (method = v as CustomerReceiptMethod)}

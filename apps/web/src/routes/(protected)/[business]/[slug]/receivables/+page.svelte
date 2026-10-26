@@ -178,7 +178,7 @@
         />
       </Field.Root>
       <Select
-        aria-label={m.finance_recv_filter()}
+        aria-label={`${m.finance_recv_filter()}: ${filterOptions.find((o) => o.value === filter)?.label ?? ''}`}
         value={filter}
         options={filterOptions}
         onValueChange={(v) => setParam('filter', v)}
