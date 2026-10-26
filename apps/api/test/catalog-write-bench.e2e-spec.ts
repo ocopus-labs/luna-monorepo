@@ -30,6 +30,7 @@ process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
 
 import { Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import * as priceBooks from 'src/lib/sync/price-book';
 import { recordMenuRevision } from 'src/lib/sync/price-book';
 import { MenuVariantGenerateService } from 'src/modules/menu/menu-variant-generate.service';
 import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
@@ -399,6 +400,63 @@ ${locks.statements(RUNS)}
       ),
     );
     await timed('generator (200 variants)', 1, () => generate(styles));
+    // RX-17b: the full write path (kill switch on), 3 item edits.
+    process.env.CATALOG_NARROW_WRITES = 'off';
+    try {
+      await timed('item edit (full write)', 3, (k) =>
+        s.menu.updateItem(
+          biz,
+          `g-plain-${k % 20}`,
+          { price: 700 + k } as never,
+          ownerId,
+        ),
+      );
+    } finally {
+      delete process.env.CATALOG_NARROW_WRITES;
+    }
+  }, 1_800_000);
+
+  it('price book storage and reads', async () => {
+    // RX-17b: what every revision written by the edits above stored, and
+    // what reading a book back costs (head, and the revision 5 before it).
+    const [size] = await prisma.$queryRaw<
+      { n: number; avg: number; total: number; deltas: number; dmax: number }[]
+    >`SELECT count(*)::int AS n, avg(pg_column_size(pricing))::float8 AS avg,
+             sum(pg_column_size(pricing))::float8 AS total,
+             (count(*) FILTER (WHERE pricing->>'v' = '3'))::int AS deltas,
+             COALESCE(max(pg_column_size(pricing)) FILTER (WHERE pricing->>'v' = '3'), 0)::float8 AS dmax
+        FROM menu_revisions WHERE business_id = ${biz}`;
+    perf['price book rows'] = size.n;
+    perf['price book v3 delta rows'] = size.deltas;
+    perf['price book v3 delta max stored bytes'] = Math.round(size.dmax);
+    perf['price book stored bytes / revision (avg)'] = Math.round(size.avg);
+    perf['price book stored bytes (all revisions)'] = Math.round(size.total);
+    const head = await prisma.catalogHead.findFirst({
+      where: { businessId: biz },
+      select: { revision: true },
+    });
+    const read = async (revision: number) => {
+      const r = (priceBooks as Record<string, unknown>).readPriceBook as
+        ((db: unknown, b: string, r: number) => Promise<unknown>) | undefined;
+      if (r) return r(prisma, biz, revision);
+      const row = await prisma.menuRevision.findUnique({
+        where: { businessId_revision: { businessId: biz, revision } },
+      });
+      return row?.pricing;
+    };
+    for (const [name, rev] of [
+      ['price book read (head)', head!.revision],
+      ['price book read (head - 5)', head!.revision - 5],
+    ] as const) {
+      await read(rev);
+      const ms: number[] = [];
+      for (let k = 0; k < RUNS; k++) {
+        const t0 = performance.now();
+        expect(await read(rev)).toBeTruthy();
+        ms.push(performance.now() - t0);
+      }
+      perf[`${name} median ms`] = r1(pct(ms, 0.5));
+    }
   }, 1_800_000);
 
   it('POST orders and GET menu while a variant edit runs', async () => {
@@ -505,6 +563,14 @@ ${locks.statements(RUNS)}
       await Promise.all([w, o, m, diag]);
     }
     perf['POST orders idle median ms'] = r1(pct(base, 0.5));
+    const idle: number[] = [];
+    for (let k = 0; k < 40; k++) {
+      const t0 = performance.now();
+      await order();
+      idle.push(performance.now() - t0);
+    }
+    perf['POST orders idle (40) median ms'] = r1(pct(idle, 0.5));
+    perf['POST orders idle (40) p95 ms'] = r1(pct(idle, 0.95));
     perf['POST orders during edit median ms'] = r1(pct(during, 0.5));
     perf['POST orders during edit p95 ms'] = r1(pct(during, 0.95));
     perf['POST orders during edit max ms'] = r1(Math.max(...during));

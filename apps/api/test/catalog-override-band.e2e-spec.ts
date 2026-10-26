@@ -16,7 +16,7 @@ import {
   readMenu,
 } from 'src/modules/catalog';
 import { canonicalMenu } from 'src/modules/catalog/catalog-normalise';
-import { priceBookOf } from 'src/lib/sync/price-book';
+import { priceBookOf, readPriceBook } from 'src/lib/sync/price-book';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 import { countQueries } from './helpers/query-count';
 
@@ -34,10 +34,15 @@ d('outlet overrides within the brand band on pos_test', () => {
   const outlet = randomUUID();
 
   const book = async () => {
-    const [row] = await prisma.$queryRaw<{ pricing: unknown }[]>`
-      SELECT pricing FROM menu_revisions WHERE business_id = ${outlet}
+    const [row] = await prisma.$queryRaw<{ revision: number }[]>`
+      SELECT revision FROM menu_revisions WHERE business_id = ${outlet}
        ORDER BY revision DESC LIMIT 1`;
-    return row.pricing as ReturnType<typeof priceBookOf>;
+    // RX-17b: materialised (a v3 row is a delta).
+    return (await readPriceBook(
+      prisma,
+      outlet,
+      Number(row.revision),
+    )) as ReturnType<typeof priceBookOf>;
   };
 
   beforeAll(async () => {

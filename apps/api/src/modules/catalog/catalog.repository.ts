@@ -474,13 +474,13 @@ export class CatalogRepository {
       catalogId,
       menuDataOf(current),
     );
-    await recordMenuRevision(
-      tx,
-      businessId,
+    await recordFullWriteRevision(tx, businessId, {
+      previous: head.revision,
       revision,
-      effectiveAfter,
-      changedItemIds(effectiveBefore, effectiveAfter),
-    );
+      before: effectiveBefore,
+      after: effectiveAfter,
+      changed: changedItemIds(effectiveBefore, effectiveAfter),
+    });
     return { result, written: true, revision, menu, changes };
   }
 
@@ -1680,6 +1680,61 @@ function revisionPayload(
     patchIds: changed ?? [...keep],
     entries: priceBookOf(now).items,
   };
+}
+
+/**
+ * RX-17b: the price book of a full catalog write. The write has both whole
+ * effective menus in hand, so when only items changed in the book (its
+ * library groups and category kitchen flags are the same) and the change
+ * set is recorded, the book is a v3 delta with the changed items' entries
+ * (`recordMenuRevisionPatch`: no full book built or stored); else, on a
+ * periodic rebuild revision, or when the patch can't be written, the full
+ * book of `after`.
+ */
+async function recordFullWriteRevision(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  r: {
+    previous: number;
+    revision: number;
+    before: MenuData;
+    after: MenuData;
+    changed: string[] | null;
+  },
+): Promise<void> {
+  if (
+    r.changed !== null &&
+    r.revision % PRICE_BOOK_REBUILD_EVERY !== 0 &&
+    sameBookShared(r.before, r.after)
+  ) {
+    const keep = new Set(r.changed);
+    const entries = priceBookOf({
+      items: (r.after.items ?? []).filter((i) => keep.has(i.id)),
+    }).items;
+    const patched = await recordMenuRevisionPatch(
+      tx,
+      businessId,
+      r.revision,
+      r.previous,
+      r.changed,
+      entries,
+      r.changed,
+    );
+    if (patched) return;
+  }
+  await recordMenuRevision(tx, businessId, r.revision, r.after, r.changed);
+}
+
+/** The book's library groups and category flags are the same in both menus. */
+function sameBookShared(before: MenuData, after: MenuData): boolean {
+  const shared = (m: MenuData) => {
+    const b = priceBookOf({
+      modifierGroups: m.modifierGroups,
+      categories: m.categories,
+    });
+    return JSON.stringify([b.modifierGroups, b.categories]);
+  };
+  return shared(before) === shared(after);
 }
 
 /**

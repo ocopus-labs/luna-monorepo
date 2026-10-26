@@ -911,6 +911,7 @@ Table menu_revisions {
   publishedAt DateTime [default: `now()`, not null]
   pricing Json [not null, note: '`PriceBook` (lib/sync/price-book.ts).']
   changes Json [note: 'RX-17: `{ items: [<wire id>…] }` this revision changed; NULL = not recorded (delta refused, full refetch).']
+  baseRevision Int [note: 'RX-17b: NULL = `pricing` is a full book (v1/v2); else `pricing` is a v3 delta against this revision\'s full book (read with `readPriceBook`).']
   business businesses [not null]
 
   indexes {

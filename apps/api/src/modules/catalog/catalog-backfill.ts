@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import type { PricingMenu, SubmittedLine } from '@ocopus/domain';
-import { priceBookOf } from 'src/lib/sync/price-book';
+import { materialisePriceBook, priceBookOf } from 'src/lib/sync/price-book';
 import type { MenuResponse } from 'src/modules/menu';
 import {
   canonicalMenu,
@@ -220,10 +220,19 @@ async function storedPriceBook(
   businessId: string,
   revision: number,
 ): Promise<unknown> {
-  const [row] = await db.$queryRaw<{ pricing: unknown }[]>`
-    SELECT pricing FROM menu_revisions
-     WHERE business_id = ${businessId} AND revision = ${revision}`;
-  return row?.pricing;
+  // RX-17b: a v3 row is a delta against its base's full book.
+  const [row] = await db.$queryRaw<
+    { pricing: unknown; base_pricing: unknown }[]
+  >`
+    SELECT r.pricing, b.pricing AS base_pricing
+      FROM menu_revisions r
+      LEFT JOIN menu_revisions b
+        ON b.business_id = r.business_id AND b.revision = r.base_revision
+       AND b.base_revision IS NULL
+     WHERE r.business_id = ${businessId} AND r.revision = ${revision}`;
+  return row
+    ? (materialisePriceBook(row.pricing, row.base_pricing) ?? undefined)
+    : undefined;
 }
 
 /** Rows-only parity of one business (read-only; run inside one snapshot). */

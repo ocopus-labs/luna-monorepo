@@ -29,6 +29,7 @@ import {
   priceLocalLines,
   reducerContextFrom,
 } from '@ocopus/domain';
+import { readPriceBook } from 'src/lib/sync/price-book';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MenuService } from 'src/modules/menu/menu.service';
 import type { MenuResponse } from 'src/modules/menu/interfaces';
@@ -103,13 +104,8 @@ d('LOC-1 effective catalog (own ∪ brand, overrides) on pos_test', () => {
   const revisionOf = async (businessId: string) =>
     (await loadHeads(prisma, businessId))[0]?.revision ?? 0;
   const priceBook = async (businessId: string, revision: number) => {
-    const [row] = await prisma.$queryRaw<
-      {
-        pricing: { items: Array<{ id: string; name: string; price: number }> };
-      }[]
-    >`SELECT pricing FROM menu_revisions
-       WHERE business_id = ${businessId} AND revision = ${revision}`;
-    return row?.pricing;
+    // RX-17b: materialised (a v3 row is a delta).
+    return (await readPriceBook(prisma, businessId, revision)) ?? undefined;
   };
   const brandWrite = async (franchiseId: string, sql: () => Promise<unknown>) =>
     prisma.$transaction(async (tx) => {
