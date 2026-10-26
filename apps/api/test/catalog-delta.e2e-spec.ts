@@ -589,6 +589,60 @@ d('RX-17 delta catalog on pos_test', () => {
     }
   }, 60_000);
 
+  it('4c. brand variants (RX-39): a brand variant write is full; a per-variant outlet override is an exact delta', async () => {
+    let held = await wire(outlet);
+    await brandWrite(async () => {
+      await prisma.catalogItem.create({
+        data: {
+          catalogId: brandCatalog,
+          id: 'rx17-b-tee',
+          categoryId: 'rx17-bcat',
+          name: 'Brand tee',
+          price: '500',
+        },
+      });
+      await prisma.catalogItemAxis.create({
+        data: {
+          catalogId: brandCatalog,
+          itemId: 'rx17-b-tee',
+          key: 'size',
+          label: 'Size',
+        },
+      });
+      for (const [i, size] of ['S', 'M'].entries()) {
+        await prisma.catalogVariant.create({
+          data: {
+            catalogId: brandCatalog,
+            id: `rx17-b-tee-${size}`,
+            itemId: 'rx17-b-tee',
+            sortOrder: i,
+            values: { create: [{ axisKey: 'size', value: size }] },
+          },
+        });
+      }
+    });
+    expect((await changes(outlet, held.revision)).full).toBe(true);
+    held = await wire(outlet);
+    expect(
+      held.items.find((i) => i.id === 'rx17-b-tee')!.variants,
+    ).toHaveLength(2);
+    await prisma.$transaction((tx) =>
+      repo.writeOverrideInTx(tx, outlet, {
+        catalogId: brandCatalog,
+        targetKind: 'variant',
+        targetId: 'rx17-b-tee-M',
+        price: '450',
+      }),
+    );
+    const r = await expectParity(outlet, held);
+    expect(r.delta.items.map((i) => i.id)).toEqual(['rx17-b-tee']);
+    expect(
+      r.full.items
+        .find((i) => i.id === 'rx17-b-tee')!
+        .variants!.find((v) => v.id === 'rx17-b-tee-M')!.price,
+    ).toBe(450);
+  }, 60_000);
+
   it('5. tenant isolation: a delta names only its own business’s items', async () => {
     const shopIds = new Set((await wire(shop)).items.map((i) => i.id));
     const outletIds = new Set((await wire(outlet)).items.map((i) => i.id));
