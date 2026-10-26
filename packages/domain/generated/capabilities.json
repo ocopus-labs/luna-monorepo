@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 987,
+  "routeCount": 991,
   "routes": [
     {
       "method": "GET",
@@ -9528,6 +9528,63 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/business/:businessId/inventory/transfers/:id/credit-note",
+      "routePath": "/business/:businessId/inventory/transfers/:id/credit-note",
+      "controller": "TransferController",
+      "handler": "creditNote",
+      "file": "src/modules/inventory/transfer/transfer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "stock-transfers"
+      ],
+      "plan": "stock-transfers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/transfers/:id/credit-note.pdf",
+      "routePath": "/business/:businessId/inventory/transfers/:id/credit-note.pdf",
+      "controller": "TransferController",
+      "handler": "creditNotePdf",
+      "file": "src/modules/inventory/transfer/transfer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "stock-transfers"
+      ],
+      "plan": "stock-transfers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/business/:businessId/inventory/transfers/:id/dispatch",
       "routePath": "/business/:businessId/inventory/transfers/:id/dispatch",
       "controller": "TransferController",
@@ -9541,6 +9598,35 @@
         "restaurant_owner",
         "franchise_owner",
         "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "stock-transfers"
+      ],
+      "plan": "stock-transfers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/transfers/:id/invoice.pdf",
+      "routePath": "/business/:businessId/inventory/transfers/:id/invoice.pdf",
+      "controller": "TransferController",
+      "handler": "invoicePdf",
+      "file": "src/modules/inventory/transfer/transfer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -9569,6 +9655,35 @@
         "restaurant_owner",
         "franchise_owner",
         "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "stock-transfers"
+      ],
+      "plan": "stock-transfers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/inventory/transfers/inward-register",
+      "routePath": "/business/:businessId/inventory/transfers/inward-register",
+      "controller": "TransferController",
+      "handler": "inwardRegister",
+      "file": "src/modules/inventory/transfer/transfer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
