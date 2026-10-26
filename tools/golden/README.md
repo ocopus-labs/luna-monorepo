@@ -10,7 +10,7 @@ One happy path per vertical, end to end over real services and the real
 | counter | `apps/api/test/golden-counter.e2e-spec.ts` | — | live |
 | tables | `apps/api/test/golden-tables.e2e-spec.ts` | — | live |
 | salon | `apps/api/test/golden-salon.e2e-spec.ts` | `apps/web/tests/golden/salon.spec.ts` | live |
-| retail | `apps/api/test/golden-retail.e2e-spec.ts` | `apps/web/tests/golden/retail.spec.ts` | live; till PRs (lane T) extend it |
+| retail | `apps/api/test/golden-retail.e2e-spec.ts` | `apps/web/tests/golden/retail.spec.ts`, `apps/web/tests/golden/stock-count.spec.ts` | live; till PRs (lane T) extend it; RX-12 adds a scan stock audit (cycle count by style, scans in two zones merged, variance at WAC, owner approval above the threshold, post with reasons, one `stock_adjustment` outbox row) |
 | erp | `apps/api/test/golden-erp.e2e-spec.ts` | — | live (RX-04: PO → approve → GRN by scan with landed cost → stock + WAC; direct GRN; RX-05: purchase bill matched 3 ways → posted with ITC + revaluation + outbox row, duplicate invoice refused, held bill released by the owner); RX-06..07 extend it |
 | hq | `apps/api/test/golden-hq.e2e-spec.ts` | `apps/web/tests/golden/hq.spec.ts`, `apps/web/tests/golden/transfers.spec.ts` | live (RX-09: same-GSTIN challan transfer warehouse → store; RX-10 web: transfer created by scan, dispatched on a challan, received by scan with one line short, stock and in transit checked); lanes B, D and S extend it |
 

@@ -4863,6 +4863,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/inventory/counts/{countId}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * RX-12: count by scan (STAFF+). Several devices may scan one count at
+         *     once; each scan is idempotent per attempt key.
+         */
+        post: operations["CountController_scan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory/counts/{countId}/submit": {
         parameters: {
             query?: never;
@@ -17165,7 +17185,7 @@ export interface components {
             /** @description Required with `other`. */
             note?: string;
             /** @enum {string} */
-            reasonCode: "other" | "theft_suspected" | "not_logged_waste" | "spillage" | "over_portioning" | "recipe_wrong" | "receiving_error" | "wrong_unit";
+            reasonCode: "other" | "expired" | "damaged" | "found" | "data_error" | "theft_suspected" | "not_logged_waste" | "spillage" | "over_portioning" | "recipe_wrong" | "receiving_error" | "wrong_unit";
         };
         CouponDeletedResponseDto: {
             deleted: boolean;
@@ -17540,7 +17560,7 @@ export interface components {
             color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             height?: number;
             /** @enum {string} */
-            kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
             label?: string | null;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -20270,7 +20290,7 @@ export interface components {
             height: number;
             id: string;
             /** @enum {string} */
-            kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label: string | null;
             /** @deprecated */
             restaurantId: string;
@@ -20290,7 +20310,7 @@ export interface components {
             height: number;
             id?: string;
             /** @enum {string} */
-            kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label?: string | null;
             rotation: number;
             width: number;
@@ -21770,6 +21790,8 @@ export interface components {
             /** @description RX-05 3-way match: % a bill may bill above the receipt's unbilled quantity. */
             billQtyTolerancePct: number;
             blindCountsForStaff: boolean;
+            /** @description RX-12: owner posts a count above this gross variance value; 0 = off. */
+            countApprovalThreshold: number;
             deductFromSales: boolean;
             foodCostTargetPct: number;
             lowPortionThreshold: number;
@@ -26888,6 +26910,14 @@ export interface components {
             /** @description Scans posted. */
             received: number;
         };
+        ScanStockCountDto: {
+            code?: string;
+            idempotencyKey: string;
+            inventoryItemId?: string;
+            qty?: number;
+            /** @description "Rack A", "Store room"; empty = no zone. Devices with the same label add up. */
+            zone?: string;
+        };
         ScheduleMemberDto: {
             /** @description `BusinessUser` id. */
             id: string;
@@ -27484,12 +27514,18 @@ export interface components {
             id: string;
             lineCount: number;
             lines: components["schemas"]["StockCountLineDto"][];
+            /**
+             * @description RX-12: the count's gross variance value (Σ |line value| at WAC) is above
+             *     the business's `countApprovalThreshold`, so only an owner can post it.
+             *     Absent for roles that don't see cost.
+             */
+            needsOwnerApproval?: boolean;
             notes: string | null;
             number: number;
             /** @description Set at post. */
             outsideCount: number | null;
             ownerNotified: boolean;
-            /** @description Why not, as an error code (COUNT_SELF_APPROVAL, …). */
+            /** @description Why not, as an error code (COUNT_SELF_APPROVAL, STOCK_AUDIT_APPROVAL_REQUIRED, …). */
             postBlockedCode: string | null;
             postedAt: string | null;
             postedBy: string | null;
@@ -27521,9 +27557,20 @@ export interface components {
             /** @description On hand at countedAt (now, for an uncounted line). Hidden from blind STAFF. */
             expectedBase?: string;
             inventoryItemId: string;
+            /**
+             * @description RX-12: stock moved (a sale, a receipt) between this line's first scan
+             *     and its last, so a unit may have been counted and then sold. Review
+             *     only; hidden from blind STAFF.
+             */
+            movedWhileCounting?: boolean;
             name: string;
             note: string | null;
             reasonCode: string | null;
+            /**
+             * @description RX-12: Σ scans on this line (every zone and device), base units. The
+             *     counted figure is the typed entry plus this.
+             */
+            scannedBase: string;
             toleranceAbsBase?: string;
             /** @enum {string} */
             toleranceGroup?: "retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables" | "prep" | "count_items";
@@ -27539,6 +27586,8 @@ export interface components {
             variancePctOfUsage?: string | null;
             varianceValue?: string | null;
             withinTolerance?: boolean | null;
+            /** @description RX-12: the scans by zone (only zones with scans). */
+            zones: components["schemas"]["StockCountZoneTallyDto"][];
         };
         StockCountLinesSavedDto: {
             countedCount: number;
@@ -27553,6 +27602,28 @@ export interface components {
             count: components["schemas"]["StockCountDetailDto"];
             idempotentReplay?: boolean;
         };
+        StockCountScanDto: {
+            code: string | null;
+            createdAt: string;
+            id: string;
+            inventoryItemId: string;
+            /** @description Whole units as sent (a take-back is negative). */
+            qty: number;
+            /** @description Signed base units (a take-back is negative). */
+            qtyBase: string;
+            variantId: string | null;
+            /** @description "" = no zone. */
+            zone: string;
+        };
+        StockCountScanResponseDto: {
+            countedCount: number;
+            idempotentReplay?: boolean;
+            /** @description The product and variant as scanned ("Kurta · M / Blue"), else the stock item. */
+            label: string;
+            line: components["schemas"]["StockCountLineDto"];
+            lineCount: number;
+            scan: components["schemas"]["StockCountScanDto"];
+        };
         StockCountScopeDto: {
             /** @description cycle: these categories. */
             categories?: ("retail" | "other" | "raw_materials" | "beverages" | "dairy" | "meat" | "seafood" | "vegetables" | "fruits" | "spices" | "condiments" | "packaging" | "cleaning" | "equipment" | "professional" | "consumables")[];
@@ -27560,11 +27631,19 @@ export interface components {
             itemIds?: string[];
             /** @description cycle: items not counted in this many days (or never). */
             notCountedDays?: number;
+            /**
+             * @description RX-12 cycle: these catalog styles (products). Each variant's stock item
+             *     (its single-line stock link) is counted; a style with no linked variant
+             *     adds nothing.
+             */
+            styleIds?: string[];
         };
         StockCountScopeResponseDto: {
             categories?: string[];
             itemIds?: string[];
             notCountedDays?: number;
+            /** @description RX-12: catalog styles (products) whose variants' stock items are counted. */
+            styleIds?: string[];
         };
         StockCountSummaryDto: {
             blind: boolean;
@@ -27600,6 +27679,12 @@ export interface components {
             withinCount: number;
             /** @description Cost roles only. */
             withinValue?: string;
+        };
+        StockCountZoneTallyDto: {
+            qtyBase: string;
+            scans: number;
+            /** @description "" = no zone. */
+            zone: string;
         };
         StockElsewhereOutletDto: {
             /** @enum {string|null} */
@@ -29346,7 +29431,7 @@ export interface components {
             color?: "info" | "muted" | "border" | "success" | "warning" | "destructive" | "chart-8" | "foreground" | "primary" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | null;
             height?: number;
             /** @enum {string} */
-            kind?: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind?: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
             label?: string | null;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -29435,6 +29520,11 @@ export interface components {
             /** @description RX-05 3-way match: % (of the receipt line) a bill may bill above what is unbilled. */
             billQtyTolerancePct?: number;
             blindCountsForStaff?: boolean;
+            /**
+             * @description RX-12: a count whose gross variance value (Σ |line value| at WAC) is
+             *     above this can be posted only by an owner. 0 = off. Owner-only setting.
+             */
+            countApprovalThreshold?: number;
             deductFromSales?: boolean;
             /** @description The version loaded; a stale one is 409 SETTINGS_CONFLICT. */
             expectedVersion?: number;
@@ -38722,6 +38812,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockCountResponseDto"];
+                };
+            };
+        };
+    };
+    CountController_scan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                countId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScanStockCountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountScanResponseDto"];
                 };
             };
         };

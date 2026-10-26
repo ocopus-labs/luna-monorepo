@@ -68,6 +68,8 @@
     if (c.scope.notCountedDays)
       parts.push(m.inv_counts_not_counted_in({ days: c.scope.notCountedDays }));
     if (c.scope.itemIds?.length) parts.push(m.inv_items_plural({ count: c.scope.itemIds.length }));
+    if (c.scope.styleIds?.length)
+      parts.push(m.inv_counts_styles({ count: c.scope.styleIds.length }));
     return parts.join(' · ') || m.inv_items_count({ count: c.lineCount });
   }
   const day = (iso: string) => formatDate(iso, { timeZone: p?.timezone });

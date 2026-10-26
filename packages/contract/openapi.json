@@ -11171,6 +11171,10 @@
           "reasonCode": {
             "enum": [
               "other",
+              "expired",
+              "damaged",
+              "found",
+              "data_error",
               "theft_suspected",
               "not_logged_waste",
               "spillage",
@@ -12370,8 +12374,8 @@
           "kind": {
             "enum": [
               "label",
-              "window",
               "zone",
+              "window",
               "wall",
               "door",
               "bar_counter",
@@ -21253,8 +21257,8 @@
           "kind": {
             "enum": [
               "label",
-              "window",
               "zone",
+              "window",
               "wall",
               "door",
               "bar_counter",
@@ -21351,8 +21355,8 @@
           "kind": {
             "enum": [
               "label",
-              "window",
               "zone",
+              "window",
               "wall",
               "door",
               "bar_counter",
@@ -26525,6 +26529,10 @@
           "blindCountsForStaff": {
             "type": "boolean"
           },
+          "countApprovalThreshold": {
+            "description": "RX-12: owner posts a count above this gross variance value; 0 = off.",
+            "type": "number"
+          },
           "deductFromSales": {
             "type": "boolean"
           },
@@ -26592,6 +26600,7 @@
           "receiptCostTolerancePct",
           "billQtyTolerancePct",
           "billPriceTolerancePct",
+          "countApprovalThreshold",
           "tolerances",
           "version"
         ],
@@ -43720,6 +43729,39 @@
         ],
         "type": "object"
       },
+      "ScanStockCountDto": {
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "qty": {
+            "maximum": 9999,
+            "minimum": -9999,
+            "type": "number"
+          },
+          "zone": {
+            "description": "\"Rack A\", \"Store room\"; empty = no zone. Devices with the same label add up.",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
       "ScheduleMemberDto": {
         "properties": {
           "id": {
@@ -45696,6 +45738,10 @@
             },
             "type": "array"
           },
+          "needsOwnerApproval": {
+            "description": "RX-12: the count's gross variance value (Σ |line value| at WAC) is above\nthe business's `countApprovalThreshold`, so only an owner can post it.\nAbsent for roles that don't see cost.",
+            "type": "boolean"
+          },
           "notes": {
             "nullable": true,
             "type": "string"
@@ -45712,7 +45758,7 @@
             "type": "boolean"
           },
           "postBlockedCode": {
-            "description": "Why not, as an error code (COUNT_SELF_APPROVAL, …).",
+            "description": "Why not, as an error code (COUNT_SELF_APPROVAL, STOCK_AUDIT_APPROVAL_REQUIRED, …).",
             "nullable": true,
             "type": "string"
           },
@@ -45844,6 +45890,10 @@
           "inventoryItemId": {
             "type": "string"
           },
+          "movedWhileCounting": {
+            "description": "RX-12: stock moved (a sale, a receipt) between this line's first scan\nand its last, so a unit may have been counted and then sold. Review\nonly; hidden from blind STAFF.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -45853,6 +45903,10 @@
           },
           "reasonCode": {
             "nullable": true,
+            "type": "string"
+          },
+          "scannedBase": {
+            "description": "RX-12: Σ scans on this line (every zone and device), base units. The\ncounted figure is the typed entry plus this.",
             "type": "string"
           },
           "toleranceAbsBase": {
@@ -45915,6 +45969,13 @@
           "withinTolerance": {
             "nullable": true,
             "type": "boolean"
+          },
+          "zones": {
+            "description": "RX-12: the scans by zone (only zones with scans).",
+            "items": {
+              "$ref": "#/components/schemas/StockCountZoneTallyDto"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -45928,6 +45989,8 @@
           "countedEntry",
           "countedBy",
           "countedAt",
+          "scannedBase",
+          "zones",
           "reasonCode",
           "note"
         ],
@@ -45987,6 +46050,81 @@
         ],
         "type": "object"
       },
+      "StockCountScanDto": {
+        "properties": {
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "qty": {
+            "description": "Whole units as sent (a take-back is negative).",
+            "type": "number"
+          },
+          "qtyBase": {
+            "description": "Signed base units (a take-back is negative).",
+            "type": "string"
+          },
+          "variantId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "zone": {
+            "description": "\"\" = no zone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "inventoryItemId",
+          "zone",
+          "qty",
+          "qtyBase",
+          "code",
+          "variantId",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "StockCountScanResponseDto": {
+        "properties": {
+          "countedCount": {
+            "type": "number"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "label": {
+            "description": "The product and variant as scanned (\"Kurta · M / Blue\"), else the stock item.",
+            "type": "string"
+          },
+          "line": {
+            "$ref": "#/components/schemas/StockCountLineDto"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/StockCountScanDto"
+          }
+        },
+        "required": [
+          "scan",
+          "label",
+          "line",
+          "lineCount",
+          "countedCount"
+        ],
+        "type": "object"
+      },
       "StockCountScopeDto": {
         "properties": {
           "categories": {
@@ -46029,6 +46167,15 @@
             "maximum": 365,
             "minimum": 1,
             "type": "number"
+          },
+          "styleIds": {
+            "description": "RX-12 cycle: these catalog styles (products). Each variant's stock item\n(its single-line stock link) is counted; a style with no linked variant\nadds nothing.",
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
           }
         },
         "type": "object"
@@ -46049,6 +46196,13 @@
           },
           "notCountedDays": {
             "type": "number"
+          },
+          "styleIds": {
+            "description": "RX-12: catalog styles (products) whose variants' stock items are counted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -46186,6 +46340,26 @@
           "uncountedCount",
           "withinCount",
           "outsideCount"
+        ],
+        "type": "object"
+      },
+      "StockCountZoneTallyDto": {
+        "properties": {
+          "qtyBase": {
+            "type": "string"
+          },
+          "scans": {
+            "type": "number"
+          },
+          "zone": {
+            "description": "\"\" = no zone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "qtyBase",
+          "scans"
         ],
         "type": "object"
       },
@@ -52027,8 +52201,8 @@
           "kind": {
             "enum": [
               "label",
-              "window",
               "zone",
+              "window",
               "wall",
               "door",
               "bar_counter",
@@ -52310,6 +52484,12 @@
           },
           "blindCountsForStaff": {
             "type": "boolean"
+          },
+          "countApprovalThreshold": {
+            "description": "RX-12: a count whose gross variance value (Σ |line value| at WAC) is\nabove this can be posted only by an owner. 0 = off. Owner-only setting.",
+            "maximum": 1000000000,
+            "minimum": 0,
+            "type": "number"
           },
           "deductFromSales": {
             "type": "boolean"
@@ -70487,6 +70667,55 @@
             "description": ""
           }
         },
+        "tags": [
+          "Count"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/counts/{countId}/scans": {
+      "post": {
+        "operationId": "CountController_scan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "countId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScanStockCountDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountScanResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-12: count by scan (STAFF+). Several devices may scan one count at\nonce; each scan is idempotent per attempt key.",
         "tags": [
           "Count"
         ]

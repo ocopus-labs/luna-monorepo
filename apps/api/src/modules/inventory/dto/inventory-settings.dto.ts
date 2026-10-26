@@ -250,6 +250,16 @@ export class UpdateInventorySettingsDto {
   @Max(100)
   billPriceTolerancePct?: number;
 
+  /**
+   * RX-12: a count whose gross variance value (Σ |line value| at WAC) is
+   * above this can be posted only by an owner. 0 = off. Owner-only setting.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000_000)
+  countApprovalThreshold?: number;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => ToleranceSettingsDto)

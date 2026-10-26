@@ -19,13 +19,15 @@ import { StockAvailabilityService } from './stock-availability.service';
 
 /**
  * Settings only an owner may change (RX-03 approval, RX-04 receipt cost,
- * RX-05 bill match tolerances: wider bands post bills no one looked at).
+ * RX-05 bill match tolerances: wider bands post bills no one looked at,
+ * RX-12 count approval).
  */
 const OWNER_ONLY = [
   'poApprovalThreshold',
   'receiptCostTolerancePct',
   'billQtyTolerancePct',
   'billPriceTolerancePct',
+  'countApprovalThreshold',
 ] as const;
 
 /**

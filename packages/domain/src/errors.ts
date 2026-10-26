@@ -3519,6 +3519,44 @@ export const ERROR_CODES = {
       "RX-09: the destination's stock item counts in another base unit (g/ml/pc) than the source's, so the quantity can't be carried over. `details` = {lineId, sourceUnit, destinationUnit}.",
   },
 
+  // ── Lane S: scan stock audit (RX-12) ────────────────────────────────
+  STOCK_AUDIT_CODE_NOT_FOUND: {
+    httpStatus: 404,
+    area: "inventory",
+    description:
+      "RX-12: a scanned barcode or typed SKU matches no catalog variant and no active stock item of this business. `details` = {code}.",
+  },
+  STOCK_AUDIT_NO_STOCK_LINK: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-12: the scanned variant isn't linked to exactly one stock item (its option recipe has no line, or more than one), so there is nothing to count it against. `details` = {code, item}.",
+  },
+  STOCK_AUDIT_NOT_ON_COUNT: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-12: the scanned item resolves to a stock item that isn't on this count (outside its categories/styles, untracked, or added after the count started). `details` = {code, inventoryItemId, item}.",
+  },
+  STOCK_AUDIT_NOT_PIECES: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-12: the item is weighed or measured (g/ml) and has no count unit, so a scan can't say how much one is. Type its count instead. `details` = {inventoryItemId, item}.",
+  },
+  STOCK_AUDIT_BELOW_ZERO: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-12: taking back more than was scanned for this item in this zone. `details` = {inventoryItemId, zone, scannedBase}.",
+  },
+  STOCK_AUDIT_APPROVAL_REQUIRED: {
+    httpStatus: 403,
+    area: "inventory",
+    description:
+      "RX-12: the count's gross variance value (Σ |line value| at the weighted average cost) is above the business's `countApprovalThreshold`; only an owner can post it. Nothing was posted. `details` = {threshold}.",
+  },
+
   // ── Lane C: catalog, labels and import (RX-13) ──────────────────────
   VARIANT_GEN_AXES_INVALID: {
     httpStatus: 400,

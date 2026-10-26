@@ -7418,7 +7418,7 @@
   "inv_start_count": "मोजणी सुरू करा",
   "inv_start_err_days": "1 ते 365 दिवस भरा.",
   "inv_start_err_empty": "याच्याशी कोणताही स्टॉक आयटम जुळत नाही. दुसऱ्या कॅटेगरी किंवा आयटम निवडा.",
-  "inv_start_err_scope": "एखादी कॅटेगरी निवडा, किंवा अलीकडे न मोजलेले आयटम मोजा.",
+  "inv_start_err_scope": "एखादी श्रेणी किंवा स्टाइल निवडा, किंवा अलीकडे न मोजलेले आयटम मोजा.",
   "inv_start_err_tick": "मोजायचे आयटम टिक करा.",
   "inv_start_lead": "सुरू करताच आयटम ठरतात. सर्व्हिस सुरू असतानाही मोजणी करता येते: प्रत्येक ओळ मोजली त्या क्षणीच्या रेकॉर्डशी तुलना केली जाते.",
   "inv_start_stale": "अलीकडे न मोजलेले आयटमही",
@@ -17224,5 +17224,71 @@
   "settings_promo_err_before_start": "संपण्याची तारीख सुरू होण्याच्या तारखेच्या आधी असू शकत नाही.",
   "settings_promo_err_positive": "शून्यापेक्षा जास्त रक्कम टाका.",
   "settings_promo_percent_value": "{value}%",
-  "err_promotion_limit_reached": "आधीच 200 प्रमोशन आहेत. आधी जुने काढा."
+  "err_promotion_limit_reached": "आधीच 200 प्रमोशन आहेत. आधी जुने काढा.",
+  "err_stock_audit_code_not_found": "येथे कशावरही हा कोड नाही. लेबल तपासा, किंवा हाताने मोजा.",
+  "err_stock_audit_code_not_found_named": "येथे कशावरही {code} हा कोड नाही. लेबल तपासा, किंवा हाताने मोजा.",
+  "err_stock_audit_no_stock_link": "हे प्रॉडक्ट एका स्टॉक आयटमशी जोडलेले नाही, म्हणून मोजता येत नाही. आधी प्रॉडक्टवर ते जोडा.",
+  "err_stock_audit_no_stock_link_named": "{item} एका स्टॉक आयटमशी जोडलेले नाही, म्हणून मोजता येत नाही. आधी प्रॉडक्टवर ते जोडा.",
+  "err_stock_audit_not_on_count": "हा आयटम या मोजणीत नाही. ज्या मोजणीत तो आहे तिथे मोजा.",
+  "err_stock_audit_not_on_count_named": "{item} या मोजणीत नाही. ज्या मोजणीत ते आहे तिथे मोजा.",
+  "err_stock_audit_not_pieces": "हा आयटम वजनाने किंवा मापाने मोजला जातो. स्कॅन करण्याऐवजी त्याची मोजणी लिहा.",
+  "err_stock_audit_not_pieces_named": "{item} वजनाने किंवा मापाने मोजले जाते. स्कॅन करण्याऐवजी त्याची मोजणी लिहा.",
+  "err_stock_audit_below_zero": "हे या झोनमध्ये या आयटमसाठी स्कॅन केलेल्यापेक्षा जास्त आहे.",
+  "err_stock_audit_approval_required": "या मोजणीतील फरक मालकाच्या मंजुरी मर्यादेपेक्षा जास्त आहे. मालकाला ती पोस्ट करायला सांगा.",
+  "inv_count_scan_no_zone": "झोन नाही",
+  "inv_count_scan_taken_back": "एक {name} परत घेतले · {zone}",
+  "inv_count_scan_added": "{name} +{qty} · {zone}",
+  "inv_count_scan_unknown": "मागील स्कॅनला उत्तर आले नाही. पुढच्या स्कॅनसोबत तो एकदा पुन्हा पाठवला जाईल.",
+  "inv_count_scan_err_qty": "1 ते {max} पर्यंत पूर्ण संख्या लिहा.",
+  "inv_count_zone": "झोन",
+  "inv_count_zone_placeholder": "रॅक A",
+  "inv_count_zone_help": "तुम्ही मोजत असलेला रॅक, शेल्फ किंवा खोली. एकाच झोनमधील डिव्हाइसची मोजणी एकत्र होते.",
+  "inv_count_scan_label": "बारकोड किंवा SKU स्कॅन करा किंवा लिहा",
+  "inv_count_scan_add": "मोजा",
+  "inv_count_scan_qty": "प्रमाण",
+  "inv_count_scan_take_back": "एक {name} परत घ्या",
+  "inv_count_zone_qty": "{zone} {qty}",
+  "inv_count_scanned": "स्कॅन केले {qty} ({zones})",
+  "inv_count_counted_total": "एकूण मोजणी {qty}",
+  "inv_count_owner_approval_note": "या मोजणीतील फरक मालकाच्या मंजुरी मर्यादेपेक्षा जास्त आहे, म्हणून मालक ती पोस्ट करतील.",
+  "inv_count_owner_approving_note": "मालकाच्या मंजुरी मर्यादेच्या वर: पोस्ट करणे म्हणजे मालक म्हणून मंजुरी.",
+  "inv_counts_styles": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} स्टाइल",
+        "countPlural=other": "{count} स्टाइल"
+      }
+    }
+  ],
+  "inv_settings_count_approval": "यापेक्षा जास्तच्या मोजण्या मालक पोस्ट करतील",
+  "inv_settings_count_approval_help": "ज्या मोजणीतील कमतरता आणि जादा सरासरी किमतीला यापेक्षा जास्त होते, ती मालकाने पोस्ट करावी लागते. 0 = बंद.",
+  "inv_start_err_styles": "जास्तीत जास्त {max} स्टाइल निवडा.",
+  "inv_start_styles": "स्टाइल",
+  "inv_start_styles_search": "प्रॉडक्ट शोधा",
+  "inv_start_styles_help": "{count} निवडले. प्रत्येक स्टाइलचा प्रत्येक साइज आणि रंग मोजला जातो.",
+  "inv_start_styles_error": "प्रॉडक्ट लोड झाले नाहीत",
+  "inv_start_style_variants": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} व्हेरिएंट",
+        "countPlural=other": "{count} व्हेरिएंट"
+      }
+    }
+  ],
+  "inv_start_styles_none": "व्हेरिएंट असलेले कोणतेही प्रॉडक्ट जुळले नाही.",
+  "inv_count_moved_while_counting": "हे मोजत असताना स्टॉक बदलला (विक्री किंवा माल मिळाला), त्यामुळे एखादा पीस मोजल्यानंतर विकला गेला असेल. पोस्ट करण्याआधी तपासा."
 }

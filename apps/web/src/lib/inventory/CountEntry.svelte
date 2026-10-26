@@ -10,10 +10,12 @@
     groupByCategory,
     saveCountLines,
     toPresentedError,
+    withScannedLine,
     type CountEntryDraft,
     type PolicyClient,
     type StockCountDetail,
     type StockCountLine,
+    type StockCountScanResult,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { MAX_COUNT_ENTRY_PARTS } from '@ocopus/domain/browser';
@@ -33,6 +35,7 @@
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { categoryLabel } from './format';
+  import CountScanField from './CountScanField.svelte';
 
   /**
    * Count entry (inventory-brief §5.4, §4 tablet frame): one row per item,
@@ -42,6 +45,10 @@
    * leaving the field); resending the same entry is a no-op on the server.
    * Blind for STAFF (D13): the server sends no expected figure, so there is
    * nothing to show. A manager can toggle "Show expected".
+   *
+   * RX-12: above the rows, count by scan (a variant barcode or SKU, in this
+   * device's zone). Scans from every device add up on the line; a typed
+   * entry adds to them. Each line shows what was scanned, by zone.
    */
   interface Props {
     count: StockCountDetail;
@@ -132,6 +139,7 @@
           : old,
       );
       saving = { ...saving, ...Object.fromEntries(lines.map((l) => [l.inventoryItemId, 'saved'])) };
+      resyncSoon();
       error = null;
     } catch (e) {
       for (const l of lines) dirty.add(l.inventoryItemId);
@@ -147,6 +155,48 @@
     }
   });
 
+  /**
+   * The count's totals, Post guard and review flags are the server's: after
+   * scans (or typed saves) settle for a moment, reload the count once, so
+   * Review never shows the figures from before the scanning.
+   */
+  let resyncTimer: ReturnType<typeof setTimeout> | null = null;
+  function resyncSoon() {
+    if (resyncTimer) clearTimeout(resyncTimer);
+    resyncTimer = setTimeout(() => {
+      resyncTimer = null;
+      onResync();
+    }, 1500);
+  }
+  // Leaving entry (to Review) with a reload pending: reload now.
+  $effect(() => () => {
+    if (resyncTimer) {
+      clearTimeout(resyncTimer);
+      resyncTimer = null;
+      onResync();
+    }
+  });
+  function onScanned(res: StockCountScanResult) {
+    queryClient.setQueryData<StockCountDetail>(countKeys.detail(businessId, count.id), (old) =>
+      old ? withScannedLine(old, res) : old,
+    );
+    resyncSoon();
+  }
+  function onResync() {
+    void queryClient.invalidateQueries({ queryKey: countKeys.detail(businessId, count.id) });
+  }
+  /** A dot separator that keeps its spaces next to an interpolation. */
+  const SEP = ' · ';
+  const zonesOf = (l: StockCountLine) =>
+    l.zones
+      .map((z) =>
+        m.inv_count_zone_qty({
+          zone: z.zone || m.inv_count_scan_no_zone(),
+          qty: formatQuantity(z.qtyBase, l.baseUnit, l.displayUnit),
+        }),
+      )
+      .join(', ');
+
   const show = (base: string | null | undefined, l: StockCountLine) =>
     formatQuantity(base ?? null, l.baseUnit, l.displayUnit);
   const keepInView = (e: FocusEvent) =>
@@ -154,6 +204,9 @@
 </script>
 
 <div class="flex flex-col gap-6">
+  {#if editable}
+    <CountScanField {client} {businessId} countId={count.id} {onScanned} {onResync} />
+  {/if}
   <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
     <div class="flex min-w-60 flex-1 flex-col gap-2">
       <p class="text-sm text-muted-foreground tabular-nums" role="status">
@@ -289,6 +342,16 @@
                   <span>= <span class="font-medium text-foreground">{show(total, l)}</span></span>
                 {:else if d.some((p) => p.qty.trim())}
                   <span class="text-destructive">{m.inv_err_enter_number()}</span>
+                {/if}
+                {#if Number(l.scannedBase) > 0}
+                  <span data-scanned={l.inventoryItemId}
+                    >{m.inv_count_scanned({
+                      qty: show(l.scannedBase, l),
+                      zones: zonesOf(l),
+                    })}{#if l.countedBase}{SEP}{m.inv_count_counted_total({
+                        qty: show(l.countedBase, l),
+                      })}{/if}</span
+                  >
                 {/if}
                 {#if state === 'saving'}<span>{m.common_saving()}</span
                   >{:else if state === 'saved'}<span class="inline-flex items-center gap-1"

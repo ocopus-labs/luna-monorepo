@@ -51,6 +51,18 @@ export class StockCountScopeDto {
   @Min(1)
   @Max(365)
   notCountedDays?: number;
+
+  /**
+   * RX-12 cycle: these catalog styles (products). Each variant's stock item
+   * (its single-line stock link) is counted; a style with no linked variant
+   * adds nothing.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200) // MAX_COUNT_STYLES
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  styleIds?: string[];
 }
 
 /**
@@ -149,6 +161,43 @@ export class PostStockCountDto {
   @ValidateNested({ each: true })
   @Type(() => CountLineReasonDto)
   reasons?: CountLineReasonDto[];
+
+  @IsString()
+  @Length(8, 100)
+  @Matches(/^[A-Za-z0-9_.:-]+$/)
+  idempotencyKey: string;
+}
+
+/**
+ * RX-12 `POST …/counts/:id/scans` (STAFF+): one scan. `code` (a variant
+ * barcode or SKU, else a stock item's own) or `inventoryItemId` (a take-back
+ * from the list, in pieces / the count unit). `qty` defaults to 1 (one
+ * scan = the variant link's quantity, else one piece or count unit);
+ * negative takes back what was scanned in this zone. One `idempotencyKey` per scan attempt: a retry with
+ * it counts once; another body under it is 409 `IDEMPOTENCY_KEY_REUSED`.
+ */
+export class ScanStockCountDto {
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  code?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  inventoryItemId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(-9999) // STOCK_COUNT_SCAN_MAX_QTY
+  @Max(9999)
+  qty?: number;
+
+  /** "Rack A", "Store room"; empty = no zone. Devices with the same label add up. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40) // STOCK_COUNT_ZONE_MAX
+  zone?: string;
 
   @IsString()
   @Length(8, 100)

@@ -27,6 +27,10 @@ export type VarianceWeek = Schema<'VarianceWeekDto'>;
 export type WastageReport = Schema<'WastageReportDto'>;
 export type WastageRow = Schema<'WastageRowDto'>;
 export type RestockableLine = Schema<'RestockableLineDto'>;
+/** RX-12: one scan on a count, and what it landed on. */
+export type ScanCountInput = Schema<'ScanStockCountDto'>;
+export type StockCountScanResult = Schema<'StockCountScanResponseDto'>;
+export type StockCountZoneTally = Schema<'StockCountZoneTallyDto'>;
 
 export interface CountListFilters {
   readonly status?: StockCountSummary['status'];
@@ -112,6 +116,24 @@ export async function saveCountLines(
     client.api.PATCH('/api/v1/business/{businessId}/inventory/counts/{countId}/lines', {
       params: { path: { businessId, countId } },
       body: { lines },
+    }),
+  );
+}
+
+/**
+ * RX-12: count by scan. One `idempotencyKey` per scan attempt: resend the
+ * same key and body when the answer was lost, so the scan counts once.
+ */
+export async function scanCount(
+  client: PolicyClient,
+  businessId: string,
+  countId: string,
+  body: ScanCountInput,
+): Promise<StockCountScanResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/inventory/counts/{countId}/scans', {
+      params: { path: { businessId, countId } },
+      body,
     }),
   );
 }
@@ -257,6 +279,21 @@ export function draftFromLine(
   const saved = line.countedEntry ?? [];
   if (saved.length) return saved.map((p) => ({ unit: p.unit, qty: String(p.qty) }));
   return defaults.map((unit) => ({ unit, qty: '' }));
+}
+
+/**
+ * RX-12: a scan's answer folded into the cached count: its line replaced,
+ * the counted tally updated. Other lines stay as they were.
+ */
+export function withScannedLine(
+  detail: StockCountDetail,
+  res: Pick<StockCountScanResult, 'line' | 'countedCount'>,
+): StockCountDetail {
+  return {
+    ...detail,
+    countedCount: res.countedCount,
+    lines: detail.lines.map((l) => (l.inventoryItemId === res.line.inventoryItemId ? res.line : l)),
+  };
 }
 
 /** Lines grouped by category, in the server's order (category, then name). */

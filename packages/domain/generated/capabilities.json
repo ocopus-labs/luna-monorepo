@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 979,
+  "routeCount": 980,
   "routes": [
     {
       "method": "GET",
@@ -8929,6 +8929,52 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/inventory/counts/:countId/scans",
+      "routePath": "/business/:businessId/inventory/counts/:countId/scans",
+      "controller": "CountController",
+      "handler": "scan",
+      "file": "src/modules/inventory/count.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory"
+      ],
+      "plan": "inventory",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": true,
+      "actorThrottle": {
+        "scope": "count-scans",
+        "limits": {
+          "short": {
+            "ttl": 1000,
+            "limit": 10
+          },
+          "medium": {
+            "ttl": 10000,
+            "limit": 60
+          },
+          "long": {
+            "ttl": 60000,
+            "limit": 300
+          }
+        }
+      },
       "cacheTtlSeconds": null
     },
     {

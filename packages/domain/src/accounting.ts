@@ -25,6 +25,11 @@ export const ACCOUNTING_DOC_TYPES = [
   // Stock movement (lane S posts, RX-09/11/12).
   'transfer_challan',
   'transfer_invoice',
+  // RX-12: doc id = `stock_counts.id` of a posted count that moved stock;
+  // the projector reads its `count_variance` ledger rows (source
+  // `count_line`, signed value at WAC, reason code per line). Manual
+  // adjustments don't enqueue (yet); a later writer needs its own type or an
+  // id the projector can tell apart.
   'stock_adjustment',
 ] as const;
 export type AccountingDocType = (typeof ACCOUNTING_DOC_TYPES)[number];

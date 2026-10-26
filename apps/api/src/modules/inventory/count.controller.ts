@@ -16,10 +16,12 @@ import { ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { canSeeStockCost } from '@ocopus/domain';
 import {
+  ActorThrottle,
   BusinessRoles,
   clampPagination,
   RequireBusinessFeature,
   Sanitize,
+  SkipIpThrottle,
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -32,6 +34,8 @@ import {
   CreateStockCountDto,
   PostStockCountDto,
   RestockableResponseDto,
+  ScanStockCountDto,
+  StockCountScanResponseDto,
   StockCountLinesSavedDto,
   StockCountListQueryDto,
   StockCountListResponseDto,
@@ -49,6 +53,20 @@ const MANAGERS = [
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.MANAGER,
 ] as const;
+
+/**
+ * RX-12: a hand scanner reads a few labels a second, and every scanner in a
+ * shop shares one IP, so scans skip the per-IP tiers and are counted per
+ * user and business instead.
+ */
+const COUNT_SCAN_THROTTLE = {
+  scope: 'count-scans',
+  limits: {
+    short: { ttl: 1_000, limit: 10 },
+    medium: { ttl: 10_000, limit: 60 },
+    long: { ttl: 60_000, limit: 300 },
+  },
+};
 
 const actorOf = (
   session: UserSession,
@@ -138,6 +156,26 @@ export class CountController {
       dto,
       actorOf(session, req),
     );
+  }
+
+  /**
+   * RX-12: count by scan (STAFF+). Several devices may scan one count at
+   * once; each scan is idempotent per attempt key.
+   */
+  @Post('counts/:countId/scans')
+  @HttpCode(HttpStatus.OK)
+  @SkipIpThrottle()
+  @ActorThrottle(COUNT_SCAN_THROTTLE)
+  @ApiOkResponse({ type: StockCountScanResponseDto })
+  @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
+  scan(
+    @Param('businessId') businessId: string,
+    @Param('countId') countId: string,
+    @Body() dto: ScanStockCountDto,
+    @Session() session: UserSession,
+    @Req() req: InventoryRequest,
+  ) {
+    return this.counts.scan(businessId, countId, dto, actorOf(session, req));
   }
 
   @Post('counts/:countId/submit')

@@ -7418,7 +7418,7 @@
   "inv_start_count": "Start count",
   "inv_start_err_days": "Enter 1 to 365 days.",
   "inv_start_err_empty": "No stock items match that. Pick other categories or items.",
-  "inv_start_err_scope": "Pick a category, or count items not counted lately.",
+  "inv_start_err_scope": "Pick a category or style, or count items not counted lately.",
   "inv_start_err_tick": "Tick the items to count.",
   "inv_start_lead": "The items are fixed when you start. Counting can carry on during service: each line is compared with what the records said at the moment it was counted.",
   "inv_start_stale": "Also items not counted lately",
@@ -17294,5 +17294,71 @@
   "settings_promo_err_before_start": "The end date can’t be before the start date.",
   "settings_promo_err_positive": "Enter an amount above zero.",
   "settings_promo_percent_value": "{value}%",
-  "err_promotion_limit_reached": "There are already 200 promotions. Remove old ones first."
+  "err_promotion_limit_reached": "There are already 200 promotions. Remove old ones first.",
+  "err_stock_audit_code_not_found": "Nothing here has that code. Check the label, or count it by hand.",
+  "err_stock_audit_code_not_found_named": "Nothing here has the code {code}. Check the label, or count it by hand.",
+  "err_stock_audit_no_stock_link": "This product isn't linked to one stock item, so it can't be counted. Link it on the product first.",
+  "err_stock_audit_no_stock_link_named": "{item} isn't linked to one stock item, so it can't be counted. Link it on the product first.",
+  "err_stock_audit_not_on_count": "That item isn't on this count. Count it on a count that covers it.",
+  "err_stock_audit_not_on_count_named": "{item} isn't on this count. Count it on a count that covers it.",
+  "err_stock_audit_not_pieces": "This item is weighed or measured. Type its count instead of scanning.",
+  "err_stock_audit_not_pieces_named": "{item} is weighed or measured. Type its count instead of scanning.",
+  "err_stock_audit_below_zero": "That's more than was scanned for this item in this zone.",
+  "err_stock_audit_approval_required": "This count's difference is above the owner approval limit. Ask the owner to post it.",
+  "inv_count_scan_no_zone": "No zone",
+  "inv_count_scan_taken_back": "Took back one {name} · {zone}",
+  "inv_count_scan_added": "{name} +{qty} · {zone}",
+  "inv_count_scan_unknown": "The last scan didn't get an answer. It will be sent again, once, with your next scan.",
+  "inv_count_scan_err_qty": "Enter a whole number from 1 to {max}.",
+  "inv_count_zone": "Zone",
+  "inv_count_zone_placeholder": "Rack A",
+  "inv_count_zone_help": "The rack, shelf or room you're counting. Devices using the same zone add up.",
+  "inv_count_scan_label": "Scan or type a barcode or SKU",
+  "inv_count_scan_add": "Count",
+  "inv_count_scan_qty": "Qty",
+  "inv_count_scan_take_back": "Take back one {name}",
+  "inv_count_zone_qty": "{zone} {qty}",
+  "inv_count_scanned": "Scanned {qty} ({zones})",
+  "inv_count_counted_total": "counted {qty} in all",
+  "inv_count_owner_approval_note": "This count's difference is above the owner approval limit, so the owner posts it.",
+  "inv_count_owner_approving_note": "Above the owner approval limit: posting it approves it as the owner.",
+  "inv_counts_styles": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} style",
+        "countPlural=other": "{count} styles"
+      }
+    }
+  ],
+  "inv_settings_count_approval": "Owner posts counts above",
+  "inv_settings_count_approval_help": "A count whose shortages and surpluses add up to more than this, at average cost, needs the owner to post it. 0 = off.",
+  "inv_start_err_styles": "Pick at most {max} styles.",
+  "inv_start_styles": "Styles",
+  "inv_start_styles_search": "Search products",
+  "inv_start_styles_help": "{count} picked. Every size and colour of a style is counted.",
+  "inv_start_styles_error": "Couldn't load products",
+  "inv_start_style_variants": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} variant",
+        "countPlural=other": "{count} variants"
+      }
+    }
+  ],
+  "inv_start_styles_none": "No products with variants match.",
+  "inv_count_moved_while_counting": "Stock moved while this was being counted (a sale or a receipt), so a piece may have been counted and then sold. Check it before you post."
 }

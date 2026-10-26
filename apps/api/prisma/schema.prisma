@@ -1274,6 +1274,7 @@ model StockCount {
   updatedAt      DateTime         @updatedAt @map("updated_at")
   business       Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   lines          StockCountLine[]
+  scans          StockCountScan[]
 
   @@unique([businessId, id])
   @@unique([businessId, number])
@@ -1293,6 +1294,8 @@ model StockCountLine {
   countedBase     Decimal?      @map("counted_base") @db.Decimal(14, 3)
   /// As entered: `[{unit:"case",qty:"2"},{unit:"kg",qty:"3.4"}]`.
   countedEntry    Json?         @map("counted_entry")
+  /// RX-12: Σ scans (all zones and devices); counted = typed entry + this.
+  scannedBase     Decimal       @default(0) @map("scanned_base") @db.Decimal(14, 3)
   countedById     String?       @map("counted_by_id")
   countedBy       String?       @map("counted_by")
   countedAt       DateTime?     @map("counted_at") @db.Timestamptz(3)
@@ -1311,6 +1314,7 @@ model StockCountLine {
   updatedAt       DateTime      @updatedAt @map("updated_at")
   count           StockCount    @relation(fields: [businessId, countId], references: [businessId, id], onDelete: Cascade)
   inventoryItem   InventoryItem @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
+  scans           StockCountScan[]
 
   @@unique([countId, inventoryItemId])
   @@index([businessId, inventoryItemId])
@@ -6328,6 +6332,38 @@ model StockTransferReceipt {
   @@unique([businessId, idempotencyKey])
   @@index([transferId])
   @@map("stock_transfer_receipts")
+}
+
+/// RX-12 (Lane S): one scan on a stock count, by zone. Several devices scan
+/// the same count; a line's `scannedBase` is the sum of its scans (all zones
+/// and devices), and its counted figure is the typed entry plus that. A
+/// take-back is a negative scan. One row per client attempt key, so a retried
+/// scan counts once. Holds the counter's user id only (no name copy).
+model StockCountScan {
+  id              String         @id @default(uuid())
+  businessId      String         @map("business_id")
+  countId         String         @map("count_id")
+  lineId          String         @map("line_id")
+  inventoryItemId String         @map("inventory_item_id")
+  /// "" = no zone; else a label like "Rack A" (`normalizeCountZone`).
+  zone            String         @default("")
+  /// As sent: signed whole units scanned (a take-back is negative).
+  qty             Int
+  /// Signed, base units (qty × the link's or count unit's base quantity).
+  qtyBase         Decimal        @map("qty_base") @db.Decimal(14, 3)
+  /// As scanned or typed (barcode / SKU); null for a take-back from the list.
+  code            String?
+  variantId       String?        @map("variant_id")
+  countedById     String?        @map("counted_by_id")
+  idempotencyKey  String         @map("idempotency_key")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  count           StockCount     @relation(fields: [businessId, countId], references: [businessId, id], onDelete: Cascade)
+  line            StockCountLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, countId, idempotencyKey])
+  @@index([businessId, countId, inventoryItemId, zone])
+  @@index([lineId])
+  @@map("stock_count_scans")
 }
 
 /// RX-25: e-way bill by manual bulk upload (docs/tax/eway-bill-bulk.md). One
