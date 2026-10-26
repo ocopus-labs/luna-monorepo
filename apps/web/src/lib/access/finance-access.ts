@@ -148,6 +148,8 @@ export function booksAccess(set: UiCapabilitySet): BooksAccess {
     exportCsv: read.allowed && caps.allowed('books.export'),
     lockHistory: read.allowed && caps.allowed('books.periodLock.history'),
     setLock: read.allowed && caps.allowed('books.periodLock.set'),
+    tallyHistory: read.allowed && caps.allowed('books.tally.history'),
+    tallyExport: read.allowed && caps.allowed('books.tally.export'),
     canEnableFeature: caps.allowed('business.features.enable'),
     customers: read.allowed && caps.allowed('customers.list'),
   };

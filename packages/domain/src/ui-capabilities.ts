@@ -294,6 +294,9 @@ export const UI_CAPABILITIES = {
   'books.export': op('ledger/day-book/export'),
   'books.periodLock.history': op('ledger/period-lock/history'),
   'books.periodLock.set': op('ledger/period-lock', 'PUT'),
+  // RX-32: Books › Export to Tally (history read; generating is a write).
+  'books.tally.history': op('ledger/tally/exports'),
+  'books.tally.export': op('ledger/tally/exports', 'POST'),
   'exports.accounting': op('accounting/exports'),
   'exports.generate': op('accounting/export', 'POST'),
   'exports.expenses': gate('expenses/export', 'GET', ['expenses']),

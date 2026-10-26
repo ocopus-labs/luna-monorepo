@@ -1,6 +1,5 @@
 import type { AccountingExportData } from './accounting-provider.interface';
 import { RETURN_CREDIT_LEDGER } from './accounting-provider.interface';
-import { TallyProvider } from './tally.provider';
 import { QuickBooksProvider } from './quickbooks.provider';
 import { ZohoProvider } from './zoho.provider';
 import { XeroProvider } from './xero.provider';
@@ -63,19 +62,7 @@ const data: AccountingExportData = {
 const MONEY = ['Cash', 'Petty Cash', 'Bank Account'];
 
 describe('accounting exports of return credit (ORD-5)', () => {
-  it('Tally: credit legs post to Return Credit, the cash leg to Cash', async () => {
-    const xml = (await new TallyProvider().generateExport(data)).toString();
-    const vouchers = xml.split('<VOUCHER ').slice(1);
-    const ledgers = (v: string) =>
-      [...v.matchAll(/<LEDGERNAME>([^<]+)<\/LEDGERNAME>/g)].map((m) => m[1]);
-    const [creditSale, cashSale, exchangeNote, restore] = vouchers;
-    expect(ledgers(creditSale)).toContain(RETURN_CREDIT_LEDGER);
-    expect(ledgers(creditSale)).not.toContain('Cash');
-    expect(ledgers(cashSale)).toContain('Cash');
-    expect(ledgers(exchangeNote)).toEqual(['Sales Returns', RETURN_CREDIT_LEDGER]);
-    expect(ledgers(restore)).toEqual(['Sales Returns', RETURN_CREDIT_LEDGER]);
-  });
-
+  // Tally is built from the journal since RX-32 (tally-mapping.spec.ts).
   it.each([
     ['QuickBooks', new QuickBooksProvider()],
     ['Zoho', new ZohoProvider()],
@@ -90,7 +77,9 @@ describe('accounting exports of return credit (ORD-5)', () => {
         r.includes(RETURN_CREDIT_LEDGER),
     );
     const moneyRows = creditRows.filter((r) =>
-      MONEY.some((m) => r.split(/[\t,]/).some((cell) => cell.replace(/"/g, '') === m)),
+      MONEY.some((m) =>
+        r.split(/[\t,]/).some((cell) => cell.replace(/"/g, '') === m),
+      ),
     );
     expect(moneyRows).toEqual([]);
     expect(out).toContain(RETURN_CREDIT_LEDGER);
@@ -98,7 +87,9 @@ describe('accounting exports of return credit (ORD-5)', () => {
     const cashRows = rows.filter((r) => r.includes('PAY-CASH'));
     expect(
       cashRows.some((r) =>
-        MONEY.some((m) => r.split(/[\t,]/).some((cell) => cell.replace(/"/g, '') === m)),
+        MONEY.some((m) =>
+          r.split(/[\t,]/).some((cell) => cell.replace(/"/g, '') === m),
+        ),
       ),
     ).toBe(true);
   });

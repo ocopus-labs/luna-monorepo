@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
 import { AccountingController } from './accounting.controller';
 import { AccountingService } from './accounting.service';
-import { PrismaModule } from '../prisma/prisma.module';
-import { BusinessModule } from '../business/business.module';
+import { LedgerTallyController } from './ledger-tally.controller';
+import { PrismaModule } from 'src/modules/prisma';
+import { BusinessModule } from 'src/modules/business';
 
 @Module({
   imports: [PrismaModule, BusinessModule],
-  controllers: [AccountingController],
+  controllers: [AccountingController, LedgerTallyController],
   providers: [AccountingService],
   exports: [AccountingService],
 })

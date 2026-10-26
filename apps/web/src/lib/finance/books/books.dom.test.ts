@@ -34,6 +34,8 @@ import TrialBalance from '../../../routes/(protected)/[business]/[slug]/books/tr
 import ProfitAndLoss from '../../../routes/(protected)/[business]/[slug]/books/profit-and-loss/+page.svelte';
 import PeriodLock from '../../../routes/(protected)/[business]/[slug]/books/period-lock/+page.svelte';
 import Accounts from '../../../routes/(protected)/[business]/[slug]/books/accounts/+page.svelte';
+import Tally from '../../../routes/(protected)/[business]/[slug]/books/tally/+page.svelte';
+import { saveFile } from '$lib/files/save';
 import { accountLabel } from './labels';
 
 /**
@@ -65,6 +67,8 @@ const FULL: BooksAccess = {
   exportCsv: true,
   lockHistory: true,
   setLock: true,
+  tallyHistory: true,
+  tallyExport: true,
   canEnableFeature: true,
   customers: true,
 };
@@ -528,6 +532,88 @@ describe('Period lock (RX-30)', () => {
     expect(root.querySelector('input[type="date"]')).toBeNull();
     expect(text(root)).toContain('The owner or the accountant closes the books.');
     expect(text(root)).toContain('The period lock hasn’t been set yet.');
+  });
+});
+
+describe('Export to Tally (RX-32)', () => {
+  const FILE = {
+    id: 'x1',
+    provider: 'tally',
+    format: 'xml',
+    from: '2026-09-01',
+    to: '2026-09-30',
+    startDate: '2026-09-01T00:00:00.000Z',
+    endDate: '2026-09-30T00:00:00.000Z',
+    status: 'ready',
+    recordCount: 42,
+    error: null,
+    createdBy: 'u1',
+    createdByName: 'Neha',
+    createdAt: '2026-10-02T06:30:00.000Z',
+    downloadedAt: null,
+    downloadCount: 0,
+  };
+
+  it('creates the file for the URL period, downloads it, lists the history; no axe violations', async () => {
+    h.url = new URL('https://app.test/retail/rx/books/tally?from=2026-09-01&to=2026-09-30');
+    const posted: unknown[] = [];
+    const sent = harness(async (path, _url, req) => {
+      if (path.endsWith('/ledger/overview')) return json(overview());
+      if (path.endsWith('/ledger/tally/exports') && req.method === 'POST') {
+        posted.push(await req.json());
+        return json({ message: 'ok', export: FILE }, 201);
+      }
+      if (path.endsWith('/ledger/tally/exports')) return json({ exports: [FILE], total: 1 });
+      if (path.endsWith('/ledger/tally/exports/x1/download'))
+        return new Response('<ENVELOPE/>', { headers: { 'content-type': 'application/xml' } });
+      return json({});
+    });
+    const root = mountPage(Tally);
+    await settle();
+    expect(text(root.querySelector('h1'))).toBe('Export to Tally');
+    expect(text(root.querySelector('[data-tally-history]'))).toContain('42 vouchers');
+    expect(text(root.querySelector('[data-tally-history]'))).toContain('Neha');
+    await noAxeViolations(root);
+    root.querySelector<HTMLButtonElement>('[data-tally-create]')!.click();
+    await settle();
+    expect(posted).toEqual([{ from: '2026-09-01', to: '2026-09-30' }]);
+    expect(sent.some((u) => u.pathname.endsWith('/ledger/tally/exports/x1/download'))).toBe(true);
+    expect(vi.mocked(saveFile)).toHaveBeenCalledWith(expect.anything(), 'tally-2026-09-01_to_2026-09-30.xml');
+  });
+
+  it('books in another currency: told Tally is rupees only, the button is off', async () => {
+    harness((path) => {
+      if (path.endsWith('/ledger/overview'))
+        return json({
+          ...overview([{ currency: 'AED', entries: 2, firstEntryDate: TODAY, lastEntryDate: TODAY }]),
+          currency: 'AED',
+        });
+      if (path.endsWith('/ledger/tally/exports')) return json({ exports: [], total: 0 });
+      return json({});
+    });
+    const root = mountPage(Tally);
+    await settle();
+    expect(text(root)).toContain('Tally files are in rupees only');
+    expect(root.querySelector<HTMLButtonElement>('[data-tally-create]')!.disabled).toBe(true);
+    expect(text(root)).toContain('No Tally files yet');
+  });
+
+  it('a reader without export sees the history but no create button; the tab only with access', async () => {
+    harness((path) => {
+      if (path.endsWith('/ledger/overview')) return json(overview());
+      if (path.endsWith('/ledger/tally/exports')) return json({ exports: [FILE], total: 1 });
+      return json({});
+    });
+    const root = mountPage(Tally, { ...FULL, tallyExport: false });
+    await settle();
+    expect(root.querySelector('[data-tally-create]')).toBeNull();
+    expect(root.querySelector('[data-tally-history]')).not.toBeNull();
+    unmount(app!);
+    app = null;
+    document.body.innerHTML = '';
+    const none = mountPage(DayBook, { ...FULL, tallyHistory: false, tallyExport: false });
+    await settle();
+    expect([...none.querySelectorAll('a')].some((a) => text(a) === 'Export to Tally')).toBe(false);
   });
 });
 

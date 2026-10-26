@@ -16,7 +16,7 @@ import {
   type AccountingExportStatus,
   type AccountingProviderId,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   assertStaffPlanFeature,
   loadGuestFeatureState,
@@ -44,9 +44,9 @@ import type {
 } from './providers/accounting-provider.interface';
 import { GenericCsvProvider } from './providers/generic-csv.provider';
 import { QuickBooksProvider } from './providers/quickbooks.provider';
-import { TallyProvider } from './providers/tally.provider';
 import { XeroProvider } from './providers/xero.provider';
 import { ZohoProvider } from './providers/zoho.provider';
+import { TallyJournalExport } from './tally/tally-export';
 
 /**
  * Pricing v3 §3.10: the generic CSV is on every plan; a provider file
@@ -119,22 +119,32 @@ export interface AccountingActor {
 export class AccountingService {
   private readonly logger = new Logger(AccountingService.name);
   private readonly providers: Map<string, AccountingProvider>;
+  /** RX-32: Tally is built from the journal, not from the documents. */
+  private readonly tally: TallyJournalExport;
 
   constructor(private readonly prisma: PrismaService) {
+    // Document-based CSV/IIF files (their importers want invoices, payments
+    // and expenses as such). Tally (`tally`) reads the journal instead.
     this.providers = new Map<string, AccountingProvider>();
     this.providers.set('generic', new GenericCsvProvider());
     this.providers.set('quickbooks', new QuickBooksProvider());
-    this.providers.set('tally', new TallyProvider());
     this.providers.set('xero', new XeroProvider());
     this.providers.set('zoho', new ZohoProvider());
+    this.tally = new TallyJournalExport(prisma);
   }
 
+  /**
+   * `opts.planChecked`: the caller's route already gates the plan (Books ›
+   * Export to Tally is behind `accounting-ledgers`, PRO), so the provider's
+   * `accounting-integrations` check is not repeated.
+   */
   async createExport(
     businessId: string,
     providerName: string,
     from: string,
     to: string,
     actor: AccountingActor,
+    opts: { planChecked?: boolean } = {},
   ): Promise<AccountingExportRow> {
     if (!SUPPORTED_PROVIDERS.includes(providerName as AccountingProviderId)) {
       throw new BadRequestException({
@@ -144,21 +154,24 @@ export class AccountingService {
       });
     }
     // Pricing v3 §3.10: REST and the assistant / MCP tool both land here.
-    assertAccountingProviderAllowed(
-      providerName === 'generic'
-        ? null
-        : await loadGuestFeatureState(null, this.prisma, businessId),
-      providerName,
-    );
+    if (!opts.planChecked) {
+      assertAccountingProviderAllowed(
+        providerName === 'generic'
+          ? null
+          : await loadGuestFeatureState(null, this.prisma, businessId),
+        providerName,
+      );
+    }
     const context = await businessFinanceContext(this.prisma, businessId);
     const range = parseFinanceRange(from, to, context.timeZone);
     const provider = this.providers.get(providerName);
+    const format = providerName === 'tally' ? 'xml' : provider.format;
 
     const exportRecord = await this.prisma.accountingExport.create({
       data: {
         businessId,
         provider: providerName,
-        format: provider.format,
+        format,
         startDate: dateOfKey(range.from),
         endDate: dateOfKey(range.to),
         status: 'generating',
@@ -169,19 +182,27 @@ export class AccountingService {
     let recordCount: number;
     let fileUrl: string;
     try {
-      const data = await this.fetchFinancialData(
-        businessId,
-        range,
-        context.currency,
-      );
-      const buffer = await provider.generateExport(data);
-      recordCount =
-        data.orders.length +
-        data.payments.length +
-        data.expenses.length +
-        data.refunds.length;
+      let buffer: Buffer;
+      if (providerName === 'tally') {
+        // RX-32: vouchers and masters from the journal (INR only).
+        const out = await this.tally.build(businessId, range);
+        buffer = Buffer.from(out.xml, 'utf-8');
+        recordCount = out.vouchers;
+      } else {
+        const data = await this.fetchFinancialData(
+          businessId,
+          range,
+          context.currency,
+        );
+        buffer = await provider.generateExport(data);
+        recordCount =
+          data.orders.length +
+          data.payments.length +
+          data.expenses.length +
+          data.refunds.length;
+      }
       // The file is stored in the row as a data URL (object storage later).
-      fileUrl = `data:${this.getMimeType(provider.format)};base64,${buffer.toString('base64')}`;
+      fileUrl = `data:${this.getMimeType(format)};base64,${buffer.toString('base64')}`;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       await this.prisma.accountingExport.updateMany({
@@ -210,7 +231,7 @@ export class AccountingService {
       kind: 'accounting',
       from: range.from,
       to: range.to,
-      format: provider.format,
+      format,
       provider: providerName,
       rows: recordCount,
       exportId: exportRecord.id,
@@ -229,11 +250,13 @@ export class AccountingService {
     businessId: string,
     limit: number = 20,
     offset: number = 0,
+    provider?: AccountingProviderId,
   ): Promise<{ exports: AccountingExportRow[]; total: number }> {
+    const where = provider ? { provider } : {};
     const [exports, total] = await Promise.all([
-      this.listRows(businessId, {}, limit, offset),
+      this.listRows(businessId, where, limit, offset),
       this.prisma.accountingExport.count({
-        where: { businessId },
+        where: { businessId, ...where },
       }),
     ]);
     return { exports, total };
@@ -241,7 +264,7 @@ export class AccountingService {
 
   private async listRows(
     businessId: string,
-    where: { id?: string },
+    where: { id?: string; provider?: string },
     limit = 1,
     offset = 0,
   ): Promise<AccountingExportRow[]> {
@@ -291,9 +314,14 @@ export class AccountingService {
     businessId: string,
     exportId: string,
     actor?: AccountingActor,
+    opts: { provider?: AccountingProviderId } = {},
   ) {
     const exportRecord = await this.prisma.accountingExport.findFirst({
-      where: { id: exportId, businessId },
+      where: {
+        id: exportId,
+        businessId,
+        ...(opts.provider ? { provider: opts.provider } : {}),
+      },
     });
 
     if (!exportRecord) {

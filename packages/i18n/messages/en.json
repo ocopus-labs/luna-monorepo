@@ -18146,5 +18146,42 @@
   "finance_gstr3b_taxable": "Taxable value",
   "finance_gstr3b_documents": "Bills {bills} · debit notes {notes} · transfers received {transfers}",
   "finance_gstr3b_footnote": "Set-off order: IGST credit first against IGST, then against CGST and SGST (shortfalls first), and used up before CGST or SGST credit; CGST and SGST credit against their own head, then IGST; CGST and SGST never cross (CGST Act s.49(5), s.49A, rule 88A). A purchase bill counts in the later of its invoice month and the month it was posted. The JSON uses GSTN’s key names as a reference ({format}); the portal has no GSTR-3B upload, so your CA enters the figures and files.",
-  "finance_gstr3b_problem_debit_note": "Purchase returns reverse their credit in 4B(2). If the supplier’s credit note already lowers 4A(5) in your GSTR-2B, don’t count it twice: ask your CA."
+  "finance_gstr3b_problem_debit_note": "Purchase returns reverse their credit in 4B(2). If the supplier’s credit note already lowers 4A(5) in your GSTR-2B, don’t count it twice: ask your CA.",
+  "finance_books_tab_tally": "Export to Tally",
+  "finance_books_tally_lead": "A TallyPrime import file of these books for a period: the ledgers it needs and one voucher per entry. Your accountant imports it into the company's statutory books.",
+  "finance_books_tally_file_title": "Tally file",
+  "finance_books_tally_period": "Period: {period}",
+  "finance_books_tally_create": "Create Tally file",
+  "finance_books_tally_creating": "Creating file…",
+  "finance_books_tally_ready": "Tally file ready",
+  "finance_books_tally_failed": "Couldn't create the Tally file",
+  "finance_books_tally_download_failed": "Couldn't download the Tally file",
+  "finance_books_tally_vouchers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} voucher",
+        "countPlural=other": "{count} vouchers"
+      }
+    }
+  ],
+  "finance_books_tally_inr_title": "Tally files are in rupees only",
+  "finance_books_tally_inr_body": "These books are kept in {currency}, so they can't be exported to Tally.",
+  "finance_books_tally_how_import": "In TallyPrime, open the company, then Import › Transactions and choose the file. Ledgers the company doesn't have yet are created.",
+  "finance_books_tally_how_reimport": "Importing the same period again updates the vouchers already in Tally instead of adding copies. A document corrected here shows there as a cancelled voucher.",
+  "finance_books_tally_how_parties": "Business customers and suppliers appear with their name, GSTIN and state only. Other sales go to one Walk-in customers ledger.",
+  "finance_books_tally_history": "Files made",
+  "finance_books_tally_history_failed": "Couldn't load the Tally files",
+  "finance_books_tally_none_title": "No Tally files yet",
+  "finance_books_tally_none_body": "Pick a period and create a file. Each one stays here to download again.",
+  "finance_books_tally_download_aria": "Download Tally file for {period}",
+  "err_ledger_posting_failed": "Some documents couldn't be posted to the books yet, so the Tally file would be incomplete. Try again later or contact support.",
+  "err_tally_currency_unsupported": "Tally files are in rupees only. These books hold another currency for this period.",
+  "err_ledger_posting_pending": "Some documents are still being posted to the books. Try again in a minute."
 }

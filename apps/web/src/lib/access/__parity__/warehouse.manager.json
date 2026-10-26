@@ -483,6 +483,8 @@
     "exportCsv": true,
     "lockHistory": true,
     "setLock": false,
+    "tallyHistory": true,
+    "tallyExport": true,
     "canEnableFeature": false,
     "customers": false
   },

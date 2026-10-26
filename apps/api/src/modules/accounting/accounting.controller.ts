@@ -36,7 +36,7 @@ import {
  * accountant's one "write" is generating an export, which is a read of the
  * books). SUPER_ADMIN matches the other finance controllers (BE-FIN-29).
  */
-const ACCOUNTING_ROLES = [
+export const ACCOUNTING_ROLES = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.RESTAURANT_OWNER,

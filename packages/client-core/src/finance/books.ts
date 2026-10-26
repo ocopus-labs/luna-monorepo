@@ -69,6 +69,7 @@ export const booksKeys = {
     [...root(businessId), 'profit-and-loss', r.currency, r.from, r.to] as const,
   periodLockHistory: (businessId: string) =>
     [...root(businessId), 'period-lock', 'history'] as const,
+  tallyExports: (businessId: string) => [...root(businessId), 'tally-exports'] as const,
 } as const;
 
 function partyKey(p: StatementParty): string {
@@ -203,6 +204,59 @@ export async function setPeriodLock(
       body: { lockedThrough },
     }),
   );
+}
+
+// ── Export to Tally (RX-32; MANAGER+ and the accountant; audited) ──────
+
+export type TallyExport = Schema<'AccountingExportDto'>;
+export type TallyExportList = Schema<'AccountingExportListResponseDto'>;
+
+/** The Tally files made for this business, newest first. */
+export async function fetchTallyExports(
+  client: PolicyClient,
+  businessId: string,
+  offset = 0,
+  limit = 10,
+): Promise<TallyExportList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/ledger/tally/exports', {
+      params: { path: path(businessId), query: { offset: String(offset), limit: String(limit) } },
+    }),
+  );
+}
+
+/** Build the TallyPrime file (masters + vouchers) from the journal for a period. */
+export async function createTallyExport(
+  client: PolicyClient,
+  businessId: string,
+  range: { from: string; to: string },
+): Promise<TallyExport> {
+  const res = await unwrap(
+    client.api.POST('/api/v1/business/{businessId}/ledger/tally/exports', {
+      params: { path: path(businessId) },
+      body: { from: range.from, to: range.to },
+    }),
+  );
+  return res.export;
+}
+
+/** The file again (any number of times; each download is audited). */
+export function downloadTallyExport(
+  client: PolicyClient,
+  businessId: string,
+  exportId: string,
+): Promise<Blob> {
+  return blob(
+    client.api.GET('/api/v1/business/{businessId}/ledger/tally/exports/{id}/download', {
+      params: { path: { businessId, id: exportId } },
+      parseAs: 'blob',
+    }),
+  );
+}
+
+/** The download name: `tally-<from>_to_<to>.xml`. */
+export function tallyExportFileName(e: Pick<TallyExport, 'from' | 'to'>): string {
+  return `tally-${e.from}_to_${e.to}.xml`;
 }
 
 // ── CSV exports (MANAGER+ and the accountant; each download is audited) ──

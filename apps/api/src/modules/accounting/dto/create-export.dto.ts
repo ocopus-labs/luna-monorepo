@@ -77,3 +77,17 @@ export class CreateAccountingExportResponseDto {
   message: string;
   export: AccountingExportDto;
 }
+
+/**
+ * RX-32: Books › Export to Tally. A period of books dates (business
+ * calendar), both inclusive, at most 366 days.
+ */
+export class CreateTallyExportDto {
+  /** First day, inclusive (`YYYY-MM-DD`). */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from must be a YYYY-MM-DD date' })
+  from: string;
+
+  /** Last day, inclusive (`YYYY-MM-DD`). */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to must be a YYYY-MM-DD date' })
+  to: string;
+}

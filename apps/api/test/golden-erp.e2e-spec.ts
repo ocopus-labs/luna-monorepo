@@ -69,6 +69,13 @@
 //     bills' claimable ITC; 4B(2) = the debit notes' ITC reversal (D000001
 //     68.25 + 68.25 included); 4C nets them; 6.1 sets CGST/SGST off against
 //     their own credit; the ITC register lists each bill and debit note.
+// 23. RX-32 Tally export of the whole flow from the journal: one voucher per
+//     entry (Sales, Purchase, Debit Note, Payment, Journal for GRNs/COGS),
+//     every voucher balances, the supplier is a Sundry Creditors party with
+//     its GSTIN and state, the counter sale goes to Walk-in customers, Σ
+//     voucher amounts per account = the journal for the period, a second
+//     file is identical (same REMOTEIDs: re-import alters), the export and
+//     its download are audited.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -113,6 +120,12 @@ import {
   LedgerService,
   PROJECTED_DOC_TYPES,
 } from 'src/modules/ledger';
+import { AccountingService } from 'src/modules/accounting';
+import {
+  all,
+  childText,
+  parseXml,
+} from 'src/modules/accounting/tally/tally-xml.testing';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -1564,6 +1577,151 @@ d(
       expect(reg.csv).toContain('27AAPFU0939F1ZV');
       expect(reg.csv.split(/\n/)).toHaveLength(1 + bills.length + notes.length);
       expect(JSON.stringify(s)).not.toContain('27AAPFU0939F1ZV');
+    });
+
+    it('23. RX-32 Tally export of the flow: vouchers balance, parties correct, Σ vouchers = journal, re-export identical, audited', async () => {
+      const accounting = new AccountingService(prisma);
+      const to = formatDateOnlyInTz(
+        new Date(Date.now() + 86_400_000),
+        'Asia/Kolkata',
+      );
+      const from = '2026-01-01';
+      const actor = { userId: ownerId };
+      const made = await accounting.createExport(
+        businessId,
+        'tally',
+        from,
+        to,
+        actor,
+        {
+          planChecked: true,
+        },
+      );
+      expect(made).toMatchObject({
+        provider: 'tally',
+        format: 'xml',
+        status: 'ready',
+      });
+      const file = await accounting.downloadExport(businessId, made.id, actor, {
+        provider: 'tally',
+      });
+      expect(file.mimeType).toBe('application/xml');
+      const xml = file.buffer.toString('utf-8');
+      const root = parseXml(xml);
+      const vouchers = all(root, 'VOUCHER');
+      const entries = await prisma.journalEntry.count({
+        where: { businessId },
+      });
+      // One voucher per entry, less the same-day reversals shown as cancellations.
+      const sameDayReversals = await prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM "journal_entries" r
+        JOIN "journal_entries" p ON p."id" = r."reverses_entry_id" AND p."business_id" = r."business_id"
+        WHERE r."business_id" = ${businessId} AND r."entry_date" = p."entry_date"`;
+      expect(vouchers).toHaveLength(entries - sameDayReversals[0].n);
+      expect(made.recordCount).toBe(vouchers.length);
+      const types = new Set(vouchers.map((v) => v.attrs.VCHTYPE));
+      for (const t of ['Sales', 'Purchase', 'Debit Note', 'Payment', 'Journal'])
+        expect([t, types.has(t)]).toEqual([t, true]);
+
+      // Every voucher balances; Σ per ledger = the trial balance per head.
+      const perLedger = new Map<string, Prisma.Decimal>();
+      for (const v of vouchers) {
+        let sum = new Prisma.Decimal(0);
+        for (const e of v.children.filter(
+          (c) => c.tag === 'ALLLEDGERENTRIES.LIST',
+        )) {
+          const amount = new Prisma.Decimal(childText(e, 'AMOUNT'));
+          sum = sum.plus(amount);
+          const name = childText(e, 'LEDGERNAME');
+          perLedger.set(
+            name,
+            (perLedger.get(name) ?? new Prisma.Decimal(0)).minus(amount),
+          );
+        }
+        expect([childText(v, 'VOUCHERNUMBER'), sum.toFixed(2)]).toEqual([
+          childText(v, 'VOUCHERNUMBER'),
+          '0.00',
+        ]);
+      }
+      const tb = await new LedgerService(prisma).trialBalance(businessId, {
+        asOf: to,
+      });
+      const supplierName = `Pune Textiles ${run}`;
+      for (const r of tb.rows) {
+        const net = (r.debit - r.credit).toFixed(2);
+        if (r.account.code === 'creditors') {
+          // Creditors are the supplier's own ledger in Tally.
+          expect(
+            (perLedger.get(supplierName) ?? new Prisma.Decimal(0)).toFixed(2),
+          ).toBe(net);
+        } else if (r.account.code === 'debtors') {
+          expect(
+            (
+              perLedger.get('Walk-in customers') ?? new Prisma.Decimal(0)
+            ).toFixed(2),
+          ).toBe(net);
+        } else {
+          expect([
+            r.account.code,
+            (perLedger.get(r.account.name) ?? new Prisma.Decimal(0)).toFixed(2),
+          ]).toEqual([r.account.code, net]);
+        }
+      }
+
+      // Parties: the supplier with GSTIN and state; walk-in for the counter sale.
+      const ledgers = new Map(
+        all(root, 'LEDGER').map((l) => [l.attrs.NAME, l] as const),
+      );
+      const sup = ledgers.get(supplierName);
+      expect(childText(sup, 'PARENT')).toBe('Sundry Creditors');
+      expect(childText(sup, 'PARTYGSTIN')).toBe('27AAPFU0939F1ZV');
+      expect(childText(sup, 'LEDSTATENAME')).toBe('Maharashtra');
+      expect(childText(sup, 'ISBILLWISEON')).toBe('Yes');
+      expect(childText(ledgers.get('Walk-in customers'), 'PARENT')).toBe(
+        'Sundry Debtors',
+      );
+      const bill = vouchers.find((v) => v.attrs.VCHTYPE === 'Purchase');
+      expect(childText(bill, 'PARTYLEDGERNAME')).toBe(supplierName);
+      expect(xml).not.toMatch(/PHONE|EMAIL|ADDRESS/);
+
+      // Idempotent: a second file has the same vouchers (REMOTEID = entry id).
+      const again = await accounting.createExport(
+        businessId,
+        'tally',
+        from,
+        to,
+        actor,
+        {
+          planChecked: true,
+        },
+      );
+      const second = (
+        await accounting.downloadExport(businessId, again.id, actor, {
+          provider: 'tally',
+        })
+      ).buffer.toString('utf-8');
+      expect(second).toBe(xml);
+      const ids = vouchers.map((v) => v.attrs.REMOTEID);
+      expect(new Set(ids).size).toBe(ids.length);
+      const journalIds = new Set(
+        (
+          await prisma.journalEntry.findMany({
+            where: { businessId },
+            select: { id: true },
+          })
+        ).map((e) => e.id),
+      );
+      for (const id of ids) expect(journalIds.has(id)).toBe(true);
+
+      // History and audit.
+      const list = await accounting.getExports(businessId, 10, 0, 'tally');
+      expect(list.total).toBe(2);
+      const audits = await prisma.auditLog.findMany({
+        where: { businessId, action: { startsWith: 'finance.accounting' } },
+        select: { action: true, details: true },
+      });
+      expect(audits.length).toBeGreaterThanOrEqual(4);
+      expect(JSON.stringify(audits)).toContain('tally');
     });
   },
 );

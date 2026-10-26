@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  RX-32 reference sample: the TallyPrime "Import Data" envelope as TallyPrime's
+  own Data Interchange export writes vouchers with their dependent masters
+  (accounts-only company, GST enabled). Tags and nesting follow Tally's XML
+  integration help (help.tallysolutions.com/sample-xml, /xml-integration) and
+  the TallyPrime 4.x export of a GST sales voucher in Accounting Voucher View.
+  tally-export.spec.ts checks that every element Luna writes, under every
+  parent, is one this sample uses, and that the required tags are present.
+  It must be re-checked by a real TallyPrime import (plan §6 RX-32: "XML
+  snapshot imports into TallyPrime, manual check once").
+-->
+<ENVELOPE>
+  <HEADER>
+    <TALLYREQUEST>Import Data</TALLYREQUEST>
+  </HEADER>
+  <BODY>
+    <IMPORTDATA>
+      <REQUESTDESC>
+        <REPORTNAME>Vouchers</REPORTNAME>
+        <STATICVARIABLES>
+          <SVCURRENTCOMPANY>Thread Co</SVCURRENTCOMPANY>
+        </STATICVARIABLES>
+      </REQUESTDESC>
+      <REQUESTDATA>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <LEDGER NAME="Acme Traders" RESERVEDNAME="">
+            <NAME.LIST TYPE="String">
+              <NAME>Acme Traders</NAME>
+            </NAME.LIST>
+            <PARENT>Sundry Debtors</PARENT>
+            <ISBILLWISEON>Yes</ISBILLWISEON>
+            <AFFECTSSTOCK>No</AFFECTSSTOCK>
+            <COUNTRYNAME>India</COUNTRYNAME>
+            <LEDSTATENAME>Maharashtra</LEDSTATENAME>
+            <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>
+            <PARTYGSTIN>27AAPFU0939F1ZV</PARTYGSTIN>
+          </LEDGER>
+        </TALLYMESSAGE>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <LEDGER NAME="Output CGST @ 9%" RESERVEDNAME="">
+            <NAME.LIST TYPE="String">
+              <NAME>Output CGST @ 9%</NAME>
+            </NAME.LIST>
+            <PARENT>Duties &amp; Taxes</PARENT>
+            <ISBILLWISEON>No</ISBILLWISEON>
+            <AFFECTSSTOCK>No</AFFECTSSTOCK>
+            <TAXTYPE>GST</TAXTYPE>
+            <GSTDUTYHEAD>Central Tax</GSTDUTYHEAD>
+            <RATEOFTAXCALCULATION>9</RATEOFTAXCALCULATION>
+          </LEDGER>
+        </TALLYMESSAGE>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <LEDGER NAME="Sales @ 18%" RESERVEDNAME="">
+            <NAME.LIST TYPE="String">
+              <NAME>Sales @ 18%</NAME>
+            </NAME.LIST>
+            <PARENT>Sales Accounts</PARENT>
+            <ISBILLWISEON>No</ISBILLWISEON>
+            <AFFECTSSTOCK>No</AFFECTSSTOCK>
+            <GSTAPPLICABLE>&#4; Applicable</GSTAPPLICABLE>
+            <GSTTYPEOFSUPPLY>Goods</GSTTYPEOFSUPPLY>
+            <GSTDETAILS.LIST>
+              <APPLICABLEFROM>20170701</APPLICABLEFROM>
+              <HSNCODE>6109</HSNCODE>
+              <TAXABILITY>Taxable</TAXABILITY>
+              <STATEWISEDETAILS.LIST>
+                <STATENAME>&#4; Any</STATENAME>
+                <RATEDETAILS.LIST>
+                  <GSTRATEDUTYHEAD>Central Tax</GSTRATEDUTYHEAD>
+                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+                  <GSTRATE>9</GSTRATE>
+                </RATEDETAILS.LIST>
+                <RATEDETAILS.LIST>
+                  <GSTRATEDUTYHEAD>State Tax</GSTRATEDUTYHEAD>
+                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+                  <GSTRATE>9</GSTRATE>
+                </RATEDETAILS.LIST>
+                <RATEDETAILS.LIST>
+                  <GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD>
+                  <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+                  <GSTRATE>18</GSTRATE>
+                </RATEDETAILS.LIST>
+              </STATEWISEDETAILS.LIST>
+            </GSTDETAILS.LIST>
+          </LEDGER>
+        </TALLYMESSAGE>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <VOUCHER REMOTEID="0b6f1c1e-6a52-4b8f-9a55-0d6c2b9c0a11" VCHTYPE="Sales" ACTION="Create" OBJVIEW="Accounting Voucher View">
+            <DATE>20261012</DATE>
+            <GUID>0b6f1c1e-6a52-4b8f-9a55-0d6c2b9c0a11</GUID>
+            <VOUCHERTYPENAME>Sales</VOUCHERTYPENAME>
+            <VOUCHERNUMBER>INV2627/000012</VOUCHERNUMBER>
+            <GSTREGISTRATIONTYPE>Regular</GSTREGISTRATIONTYPE>
+            <STATENAME>Maharashtra</STATENAME>
+            <COUNTRYOFRESIDENCE>India</COUNTRYOFRESIDENCE>
+            <PARTYGSTIN>27AAPFU0939F1ZV</PARTYGSTIN>
+            <PLACEOFSUPPLY>Maharashtra</PLACEOFSUPPLY>
+            <CMPGSTIN>27AAACT2727Q1ZW</CMPGSTIN>
+            <CMPGSTSTATE>Maharashtra</CMPGSTSTATE>
+            <PARTYNAME>Acme Traders</PARTYNAME>
+            <PARTYLEDGERNAME>Acme Traders</PARTYLEDGERNAME>
+            <NARRATION>Sales invoice INV2627/000012</NARRATION>
+            <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>
+            <ISINVOICE>No</ISINVOICE>
+            <ISCANCELLED>No</ISCANCELLED>
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Acme Traders</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>
+              <AMOUNT>-1180.00</AMOUNT>
+              <BILLALLOCATIONS.LIST>
+                <NAME>INV2627/000012</NAME>
+                <BILLTYPE>New Ref</BILLTYPE>
+                <AMOUNT>-1180.00</AMOUNT>
+              </BILLALLOCATIONS.LIST>
+            </ALLLEDGERENTRIES.LIST>
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Sales @ 18%</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+              <ISPARTYLEDGER>No</ISPARTYLEDGER>
+              <GSTOVRDNTAXABILITY>Taxable</GSTOVRDNTAXABILITY>
+              <GSTHSNNAME>6109</GSTHSNNAME>
+              <AMOUNT>1000.00</AMOUNT>
+              <RATEDETAILS.LIST>
+                <GSTRATEDUTYHEAD>CGST</GSTRATEDUTYHEAD>
+                <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+                <GSTRATE>9</GSTRATE>
+              </RATEDETAILS.LIST>
+              <RATEDETAILS.LIST>
+                <GSTRATEDUTYHEAD>SGST/UTGST</GSTRATEDUTYHEAD>
+                <GSTRATEVALUATIONTYPE>Based on Value</GSTRATEVALUATIONTYPE>
+                <GSTRATE>9</GSTRATE>
+              </RATEDETAILS.LIST>
+            </ALLLEDGERENTRIES.LIST>
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Output CGST @ 9%</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+              <ISPARTYLEDGER>No</ISPARTYLEDGER>
+              <AMOUNT>90.00</AMOUNT>
+            </ALLLEDGERENTRIES.LIST>
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Output SGST @ 9%</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+              <ISPARTYLEDGER>No</ISPARTYLEDGER>
+              <AMOUNT>90.00</AMOUNT>
+            </ALLLEDGERENTRIES.LIST>
+          </VOUCHER>
+        </TALLYMESSAGE>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <VOUCHER REMOTEID="5d1e8a07-2f0e-4f62-8e8e-3c3a1e7d2b44" VCHTYPE="Receipt" ACTION="Create" OBJVIEW="Accounting Voucher View">
+            <DATE>20261012</DATE>
+            <GUID>5d1e8a07-2f0e-4f62-8e8e-3c3a1e7d2b44</GUID>
+            <VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME>
+            <VOUCHERNUMBER>PAY-000123</VOUCHERNUMBER>
+            <PARTYNAME>Acme Traders</PARTYNAME>
+            <PARTYLEDGERNAME>Acme Traders</PARTYLEDGERNAME>
+            <NARRATION>Receipt PAY-000123 for INV2627/000012</NARRATION>
+            <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>
+            <ISINVOICE>No</ISINVOICE>
+            <ISCANCELLED>No</ISCANCELLED>
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>UPI settlements (clearing)</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>
+              <ISPARTYLEDGER>No</ISPARTYLEDGER>
+              <AMOUNT>-1180.00</AMOUNT>
+            </ALLLEDGERENTRIES.LIST>
+            <ALLLEDGERENTRIES.LIST>
+              <LEDGERNAME>Acme Traders</LEDGERNAME>
+              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>
+              <ISPARTYLEDGER>Yes</ISPARTYLEDGER>
+              <AMOUNT>1180.00</AMOUNT>
+              <BILLALLOCATIONS.LIST>
+                <NAME>INV2627/000012</NAME>
+                <BILLTYPE>Agst Ref</BILLTYPE>
+                <AMOUNT>1180.00</AMOUNT>
+              </BILLALLOCATIONS.LIST>
+            </ALLLEDGERENTRIES.LIST>
+          </VOUCHER>
+        </TALLYMESSAGE>
+        <TALLYMESSAGE xmlns:UDF="TallyUDF">
+          <VOUCHER REMOTEID="9a4c55d2-1b3e-4a77-b0f1-77e2c9d1f3a8" VCHTYPE="Journal" ACTION="Create" OBJVIEW="Accounting Voucher View">
+            <DATE>20261013</DATE>
+            <GUID>9a4c55d2-1b3e-4a77-b0f1-77e2c9d1f3a8</GUID>
+            <VOUCHERTYPENAME>Journal</VOUCHERTYPENAME>
+            <VOUCHERNUMBER>EXP-9A4C55D2</VOUCHERNUMBER>
+            <NARRATION>Expense: Courier</NARRATION>
+            <PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW>
+            <ISINVOICE>No</ISINVOICE>
+            <ISCANCELLED>Yes</ISCANCELLED>
+          </VOUCHER>
+        </TALLYMESSAGE>
+      </REQUESTDATA>
+    </IMPORTDATA>
+  </BODY>
+</ENVELOPE>

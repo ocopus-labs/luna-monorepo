@@ -146,7 +146,8 @@ const file = (store: Row) =>
   Buffer.from(store.export.fileUrl.split(',')[1], 'base64').toString('utf-8');
 
 describe('BE-FIN-07: the right pricing keys, the right rows', () => {
-  it.each(['generic', 'tally', 'zoho', 'xero', 'quickbooks'])(
+  // Tally reads the journal since RX-32 (tally/tally-export.spec.ts).
+  it.each(['generic', 'zoho', 'xero', 'quickbooks'])(
     '%s: tax 49.50 (and the generic file: discount 100, taxable 990)',
     async (provider) => {
       const { service, store } = setup();
@@ -308,7 +309,7 @@ describe('BE-FIN-05/-18: ranges', () => {
     const { service, store } = setup();
     const row = await service.createExport(
       'r-1',
-      'tally',
+      'zoho',
       '2026-10-05',
       '2026-10-05',
       {
@@ -446,6 +447,106 @@ describe('BE-FIN-19/-30: downloads and audit', () => {
     });
     expect(prisma.user.findMany.mock.calls[0][0].where).toMatchObject({
       businessUsers: { some: { businessId: 'r-1' } },
+    });
+  });
+});
+
+describe('RX-32: Tally from the journal', () => {
+  const withJournal = () => {
+    const ctx = setup();
+    Object.assign(ctx.prisma, {
+      accountingOutbox: { count: jest.fn().mockResolvedValue(0) },
+      journalEntry: { findMany: jest.fn().mockResolvedValue([]) },
+      journalLine: { count: jest.fn().mockResolvedValue(0) },
+      ledgerAccount: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    ctx.prisma.business.findUnique.mockResolvedValue({
+      name: 'Masala Junction',
+      timezone: 'Asia/Kolkata',
+      currency: 'INR',
+      settings: {},
+      type: 'retail',
+    });
+    return ctx;
+  };
+
+  it('builds the XML from the journal, never the document queries; counts vouchers', async () => {
+    const { service, store, prisma, audit } = withJournal();
+    const row = await service.createExport(
+      'r-1',
+      'tally',
+      '2026-10-01',
+      '2026-10-31',
+      {
+        userId: 'u-1',
+      },
+    );
+    expect(row).toMatchObject({
+      provider: 'tally',
+      format: 'xml',
+      status: 'ready',
+      recordCount: 0,
+    });
+    expect(file(store)).toContain('<TALLYREQUEST>Import Data</TALLYREQUEST>');
+    expect(prisma.order.findMany).not.toHaveBeenCalled();
+    expect(prisma.payment.findMany).not.toHaveBeenCalled();
+    expect(audit[0]).toMatchObject({ businessId: 'r-1' });
+  });
+
+  it('planChecked (Books route behind accounting-ledgers) skips the provider plan read', async () => {
+    const { service } = withJournal();
+    jest.mocked(loadGuestFeatureState).mockClear();
+    await service.createExport(
+      'r-1',
+      'tally',
+      '2026-10-01',
+      '2026-10-31',
+      { userId: 'u-1' },
+      {
+        planChecked: true,
+      },
+    );
+    expect(loadGuestFeatureState).not.toHaveBeenCalled();
+  });
+
+  it('a non-INR business: 400 TALLY_CURRENCY_UNSUPPORTED, the row marked failed', async () => {
+    const { service, store, prisma } = withJournal();
+    prisma.business.findUnique.mockResolvedValue({
+      name: 'X',
+      timezone: 'Asia/Dubai',
+      currency: 'AED',
+      settings: {},
+      type: 'retail',
+    });
+    await expect(
+      service.createExport('r-1', 'tally', '2026-10-01', '2026-10-31', {
+        userId: 'u-1',
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      response: { code: 'TALLY_CURRENCY_UNSUPPORTED' },
+    });
+    expect(store.export.status).toBe('failed');
+  });
+
+  it('history and download can be narrowed to Tally files', async () => {
+    const { service, prisma } = withJournal();
+    await service.getExports('r-1', 10, 0, 'tally');
+    expect(prisma.accountingExport.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { businessId: 'r-1', provider: 'tally' },
+      }),
+    );
+    expect(prisma.accountingExport.count).toHaveBeenCalledWith({
+      where: { businessId: 'r-1', provider: 'tally' },
+    });
+    await expect(
+      service.downloadExport('r-1', 'x-9', undefined, { provider: 'tally' }),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(prisma.accountingExport.findFirst).toHaveBeenCalledWith({
+      where: { id: 'x-9', businessId: 'r-1', provider: 'tally' },
     });
   });
 });
