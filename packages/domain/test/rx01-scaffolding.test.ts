@@ -279,7 +279,14 @@ describe('RX-01 registry slugs', () => {
     alterations: 'GROWTH',
   } as const;
   /** Slugs whose screen has shipped (RX-24: `einvoice`; RX-04: `purchasing`; RX-21: `promotions`). */
-  const BACKED: ReadonlySet<string> = new Set(['einvoice', 'purchasing', 'stock-transfers', 'promotions']);
+  const BACKED: ReadonlySet<string> = new Set([
+    'einvoice',
+    'purchasing',
+    'stock-transfers',
+    'promotions',
+    // RX-30: Finance › Books.
+    'accounting-ledgers',
+  ]);
 
   it('are registered at the §8 Q8 tiers, offered to retail, unbacked until built', () => {
     for (const [slug, tier] of Object.entries(RX01)) {

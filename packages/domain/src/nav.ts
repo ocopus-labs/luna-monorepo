@@ -273,6 +273,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
     route: biz('tax/gst-summary'),
   },
   {
+    // RX-30: Finance › Books (day book, ledgers, trial balance, P&L, period
+    // lock). MANAGER+ and the accountant; STAFF never (money).
+    id: 'books',
+    group: 'finance',
+    label: 'Books',
+    path: '/books',
+    icon: 'BookOpen',
+    feature: 'accounting-ledgers',
+    route: biz('ledger/overview'),
+  },
+  {
     id: 'exports',
     group: 'finance',
     label: 'Exports',

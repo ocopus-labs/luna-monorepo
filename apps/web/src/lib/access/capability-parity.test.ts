@@ -15,6 +15,7 @@ import { couponsAccess } from './coupons-access';
 import { customersAccess } from './customers-access';
 import { deliveryAccess } from './delivery-access';
 import {
+  booksAccess,
   drawerAccess,
   expensesAccess,
   exportsAccess,
@@ -176,6 +177,7 @@ async function surfaces(context: BusinessContext) {
     expenses: expensesAccess(set),
     gst: gstAccess(context, set),
     exports: exportsAccess(context, set),
+    books: booksAccess(set),
     catalog: catalogAccess(set),
     inventory: inventoryAccess(context, set),
     customers: customersAccess(set),

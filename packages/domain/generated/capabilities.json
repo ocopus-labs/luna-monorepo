@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1000,
+  "routeCount": 1006,
   "routes": [
     {
       "method": "GET",
@@ -10060,10 +10060,97 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/accounts/:accountId/statement/export",
+      "routePath": "/business/:businessId/ledger/accounts/:accountId/statement/export",
+      "controller": "LedgerController",
+      "handler": "statementExport",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/ledger/day-book",
       "routePath": "/business/:businessId/ledger/day-book",
       "controller": "LedgerController",
       "handler": "dayBook",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/day-book/export",
+      "routePath": "/business/:businessId/ledger/day-book/export",
+      "controller": "LedgerController",
+      "handler": "dayBookExport",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/overview",
+      "routePath": "/business/:businessId/ledger/overview",
+      "controller": "LedgerController",
+      "handler": "overview",
       "file": "src/modules/ledger/ledger.controller.ts",
       "mounted": true,
       "public": false,
@@ -10146,6 +10233,35 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/period-lock/history",
+      "routePath": "/business/:businessId/ledger/period-lock/history",
+      "controller": "LedgerController",
+      "handler": "periodLockHistory",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/ledger/profit-and-loss",
       "routePath": "/business/:businessId/ledger/profit-and-loss",
       "controller": "LedgerController",
@@ -10175,10 +10291,68 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/profit-and-loss/export",
+      "routePath": "/business/:businessId/ledger/profit-and-loss/export",
+      "controller": "LedgerController",
+      "handler": "profitAndLossExport",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/ledger/trial-balance",
       "routePath": "/business/:businessId/ledger/trial-balance",
       "controller": "LedgerController",
       "handler": "trialBalance",
+      "file": "src/modules/ledger/ledger.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "accounting-ledgers"
+      ],
+      "plan": "accounting-ledgers",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/ledger/trial-balance/export",
+      "routePath": "/business/:businessId/ledger/trial-balance/export",
+      "controller": "LedgerController",
+      "handler": "trialBalanceExport",
       "file": "src/modules/ledger/ledger.controller.ts",
       "mounted": true,
       "public": false,

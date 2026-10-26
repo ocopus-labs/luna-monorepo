@@ -13,6 +13,7 @@ const ICONS: Record<string, IconName> = {
   'floor-plan': 'floor-plan',
   home: 'home',
   Banknote: 'cash',
+  BookOpen: 'books',
   Bike: 'delivery',
   CalendarCheck: 'reservations',
   CalendarClock: 'scheduling',

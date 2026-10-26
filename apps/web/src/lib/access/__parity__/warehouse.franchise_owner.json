@@ -100,6 +100,20 @@
             "href": "/retail/spice-route/gst"
           },
           {
+            "id": "books",
+            "group": "finance",
+            "label": "Books",
+            "path": "/books",
+            "icon": "BookOpen",
+            "feature": "accounting-ledgers",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/ledger/overview"
+            },
+            "visibility": "shown",
+            "href": "/retail/spice-route/books"
+          },
+          {
             "id": "exports",
             "group": "finance",
             "label": "Exports",
@@ -461,6 +475,15 @@
     "accounting": true,
     "generate": true,
     "taxSettings": true
+  },
+  "books": {
+    "read": true,
+    "reason": null,
+    "exportCsv": true,
+    "lockHistory": true,
+    "setLock": true,
+    "canEnableFeature": true,
+    "customers": false
   },
   "catalog": {
     "read": true,

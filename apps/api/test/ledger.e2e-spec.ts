@@ -551,4 +551,51 @@ d('ledger (RX-28) on pos_test', () => {
     expect(await projector.pending(500, businessId)).toEqual([]);
     expect((await tb()).balanced).toBe(true);
   });
+  it('7. RX-30 reads: overview, day book by document type with links, CSV lines, period-lock history', async () => {
+    const overview = await ledger.overview(businessId);
+    expect(overview.currency).toBe('INR');
+    expect(overview.today).toBe(today);
+    expect(overview.currencies.map((c) => c.currency)).toEqual(['INR']);
+    expect(overview.currencies[0].entries).toBe(
+      await prisma.journalEntry.count({ where: { businessId } }),
+    );
+    expect((await ledger.overview(otherId)).currencies).toEqual([]);
+
+    const range = { from: today, to: shiftDateKey(today, 5) };
+    const expensesOnly = await ledger.dayBook(businessId, {
+      ...range,
+      sourceType: 'expense',
+      limit: 200,
+    });
+    expect(expensesOnly.entries.length).toBeGreaterThan(0);
+    for (const e of expensesOnly.entries) {
+      expect(e.sourceType).toBe('expense');
+      expect(e.document).toEqual({ kind: 'expense', id: expenseId });
+    }
+    const all = await ledger.dayBook(businessId, { ...range, limit: 200 });
+    const sale = all.entries.find((e) => e.sourceType === 'sales_invoice');
+    expect(sale.document).toEqual({ kind: 'order', id: sale.sourceId });
+
+    const exp = await ledger.dayBookExport(businessId, range);
+    expect(exp.currency).toBe('INR');
+    expect(exp.lines.length).toBe(
+      all.entries.reduce((n, e) => n + e.lines.length, 0),
+    );
+    expect(n2(exp.lines.reduce((sum, l) => sum + l.debit - l.credit, 0))).toBe(
+      0,
+    );
+    // Another business's export is empty, not this one's.
+    expect((await ledger.dayBookExport(otherId, range)).lines).toEqual([]);
+
+    const yesterday = shiftDateKey(today, -1);
+    await ledger.setPeriodLock(businessId, yesterday, { userId: ownerId });
+    const history = await ledger.periodLockHistory(businessId);
+    expect(history.changes[0]).toMatchObject({
+      lockedThrough: yesterday,
+      previous: null,
+      byName: 'Owner',
+    });
+    expect((await ledger.periodLockHistory(otherId)).changes).toEqual([]);
+    expect((await ledger.overview(businessId)).lockedThrough).toBe(yesterday);
+  });
 });

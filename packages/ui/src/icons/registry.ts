@@ -236,6 +236,8 @@ export const ICON_REGISTRY = {
   // Daily summary (restroiq-gaps-brief §1.8)
   notifications: 'bell',
   messages: 'chat-round-dots',
+  // Books (RX-30): the nav entry and its states.
+  books: 'notebook-minimalistic',
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;

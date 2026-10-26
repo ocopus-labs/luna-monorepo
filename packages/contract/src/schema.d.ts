@@ -5592,6 +5592,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/ledger/accounts/{accountId}/statement/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A ledger statement as CSV with opening and closing balance (RX-30; audited). */
+        get: operations["LedgerController_statementExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/ledger/day-book": {
         parameters: {
             query?: never;
@@ -5600,6 +5617,40 @@ export interface paths {
             cookie?: never;
         };
         get: operations["LedgerController_dayBook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/day-book/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The day book as CSV, one line per journal line (RX-30; audited). */
+        get: operations["LedgerController_dayBookExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the books hold: currencies with entries, today, the period lock (RX-30). */
+        get: operations["LedgerController_overview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5624,6 +5675,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/ledger/period-lock/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every change of the period lock, newest first (from the audit log). */
+        get: operations["LedgerController_periodLockHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/ledger/profit-and-loss": {
         parameters: {
             query?: never;
@@ -5640,6 +5708,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/ledger/profit-and-loss/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_profitAndLossExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/ledger/trial-balance": {
         parameters: {
             query?: never;
@@ -5648,6 +5732,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["LedgerController_trialBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/trial-balance/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_trialBalanceExport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -22382,6 +22482,7 @@ export interface components {
         };
         JournalEntryDto: {
             currency: string;
+            document: components["schemas"]["LedgerDocumentRefDto"] | null;
             /** @description The document's own date (differs only when its month was closed). */
             documentDate: string;
             /** @description Books date, `YYYY-MM-DD`. */
@@ -22391,7 +22492,7 @@ export interface components {
             kind: "posting" | "reversal";
             lines: components["schemas"]["JournalLineDto"][];
             narration: string;
-            reversesEntryId?: Record<string, never> | null;
+            reversesEntryId: string | null;
             sourceId: string;
             sourceType: string;
         };
@@ -22401,9 +22502,9 @@ export interface components {
             accountName: string;
             credit: number;
             debit: number;
-            partyId?: Record<string, never> | null;
+            partyId: string | null;
             /** @enum {string|null} */
-            partyType?: "customer" | "supplier" | null;
+            partyType: "customer" | "supplier" | null;
         };
         KioskExitApprovalDto: {
             /** @description The approving manager's membership id (from `GET …/manager-pin/approvers`). */
@@ -22527,21 +22628,42 @@ export interface components {
         LedgerAccountListResponseDto: {
             accounts: components["schemas"]["LedgerAccountDto"][];
         };
+        LedgerCurrencySpanDto: {
+            currency: string;
+            entries: number;
+            /** @description First and last books dates with an entry, `YYYY-MM-DD`. */
+            firstEntryDate: string;
+            lastEntryDate: string;
+        };
         LedgerDayBookResponseDto: {
             currency: string;
             entries: components["schemas"]["JournalEntryDto"][];
-            nextCursor?: Record<string, never> | null;
+            nextCursor: string | null;
+        };
+        LedgerDocumentRefDto: {
+            id: string;
+            kind: string;
+        };
+        LedgerOverviewResponseDto: {
+            /** @description One row per currency with entries, the business currency first; never summed together. */
+            currencies: components["schemas"]["LedgerCurrencySpanDto"][];
+            /** @description The business currency (the default for every report). */
+            currency: string;
+            lockedThrough: string | null;
+            /** @description Today on the business calendar, `YYYY-MM-DD`. */
+            today: string;
         };
         LedgerStatementLineDto: {
             /** @description Running balance after this line, debit positive. */
             balance: number;
             credit: number;
             debit: number;
+            document: components["schemas"]["LedgerDocumentRefDto"] | null;
             entryDate: string;
             entryId: string;
             narration: string;
-            partyId?: Record<string, never> | null;
-            partyType?: Record<string, never> | null;
+            partyId: string | null;
+            partyType: string | null;
             sourceId: string;
             sourceType: string;
         };
@@ -24986,9 +25108,21 @@ export interface components {
             expiresAt: string;
             id: string;
         };
+        PeriodLockChangeDto: {
+            /** @description When it changed (ISO instant). */
+            at: string;
+            /** @description Who changed it (a team member's name); null once erased. */
+            byName: string | null;
+            id: string;
+            lockedThrough: string | null;
+            previous: string | null;
+        };
+        PeriodLockHistoryResponseDto: {
+            changes: components["schemas"]["PeriodLockChangeDto"][];
+        };
         PeriodLockResponseDto: {
-            lockedThrough?: Record<string, never> | null;
-            updatedAt?: Record<string, never> | null;
+            lockedThrough: string | null;
+            updatedAt: string | null;
         };
         PersonalDeviceListResponseDto: {
             devices: components["schemas"]["DeviceDto"][];
@@ -40828,9 +40962,44 @@ export interface operations {
             };
         };
     };
+    LedgerController_statementExport: {
+        parameters: {
+            query: {
+                /** @description Only this party's lines (a customer's statement on Debtors). */
+                partyType?: "customer" | "supplier";
+                partyId?: string;
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, `YYYY-MM-DD`. */
+                to: string;
+                /** @description ISO 4217; default the business currency. */
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report as CSV (one currency). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     LedgerController_dayBook: {
         parameters: {
             query: {
+                /** @description Only entries from this document type (RX-30). */
+                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment";
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
@@ -40855,6 +41024,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerDayBookResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_dayBookExport: {
+        parameters: {
+            query: {
+                /** @description Only entries from this document type (RX-30). */
+                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment";
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, `YYYY-MM-DD`. */
+                to: string;
+                /** @description ISO 4217; default the business currency. */
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report as CSV (one currency). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    LedgerController_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerOverviewResponseDto"];
                 };
             };
         };
@@ -40905,6 +41126,27 @@ export interface operations {
             };
         };
     };
+    LedgerController_periodLockHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodLockHistoryResponseDto"];
+                };
+            };
+        };
+    };
     LedgerController_profitAndLoss: {
         parameters: {
             query: {
@@ -40933,6 +41175,35 @@ export interface operations {
             };
         };
     };
+    LedgerController_profitAndLossExport: {
+        parameters: {
+            query: {
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, `YYYY-MM-DD`. */
+                to: string;
+                /** @description ISO 4217; default the business currency. */
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report as CSV (one currency). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     LedgerController_trialBalance: {
         parameters: {
             query?: {
@@ -40954,6 +41225,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrialBalanceResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_trialBalanceExport: {
+        parameters: {
+            query?: {
+                /** @description The last day included, `YYYY-MM-DD`; default today (business calendar). */
+                asOf?: string;
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report as CSV (one currency). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
         };

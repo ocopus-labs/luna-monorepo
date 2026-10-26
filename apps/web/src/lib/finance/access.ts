@@ -100,6 +100,23 @@ export interface ExportsAccess {
   readonly taxSettings: boolean;
 }
 
+/**
+ * Books (RX-30, `accounting-ledgers`, Pro): MANAGER+ and the accountant read
+ * and export; owners and the accountant set the period lock. STAFF never.
+ */
+export interface BooksAccess {
+  readonly read: boolean;
+  /** Why `read` is false (`feature_disabled`, `plan`, `role`, …). */
+  readonly reason: CapabilityReason | null;
+  readonly exportCsv: boolean;
+  readonly lockHistory: boolean;
+  readonly setLock: boolean;
+  /** Owners: may turn the feature on or change the plan. */
+  readonly canEnableFeature: boolean;
+  /** May search customers for a customer's statement on Debtors. */
+  readonly customers: boolean;
+}
+
 export interface FinancePage {
   readonly businessId: string;
   readonly businessName: string;

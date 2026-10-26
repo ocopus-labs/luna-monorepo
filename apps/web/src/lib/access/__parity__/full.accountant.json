@@ -557,6 +557,15 @@
     "generate": true,
     "taxSettings": false
   },
+  "books": {
+    "read": false,
+    "reason": "feature_unavailable_for_type",
+    "exportCsv": false,
+    "lockHistory": false,
+    "setLock": false,
+    "canEnableFeature": false,
+    "customers": false
+  },
   "catalog": {
     "read": true,
     "reason": null,

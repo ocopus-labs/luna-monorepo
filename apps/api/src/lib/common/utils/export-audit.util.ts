@@ -17,7 +17,12 @@ export type FinanceExportKind =
   /** A report-builder result as CSV. */
   | 'report_builder'
   /** RX-26: the GSTR-1 offline-tool JSON for one GSTIN and month. */
-  | 'gstr1';
+  | 'gstr1'
+  /** RX-30: the books reports as CSV (day book, a ledger statement, TB, P&L). */
+  | 'ledger_day_book'
+  | 'ledger_statement'
+  | 'ledger_trial_balance'
+  | 'ledger_profit_and_loss';
 
 export interface FinanceExportAudit {
   businessId: string;
@@ -30,6 +35,8 @@ export interface FinanceExportAudit {
   format: string;
   rows: number;
   provider?: string;
+  /** Which slice was exported (currency, document type, account code); never rows. */
+  filters?: Record<string, string>;
   exportId?: string;
   ipAddress?: string;
   userAgent?: string;
@@ -53,6 +60,7 @@ export async function recordExportAudit(
         format: e.format,
         rows: e.rows,
         ...(e.provider ? { provider: e.provider } : {}),
+        ...(e.filters ? { filters: e.filters } : {}),
       },
       ...(e.ipAddress ? { ipAddress: e.ipAddress } : {}),
       ...(e.userAgent ? { userAgent: e.userAgent } : {}),

@@ -291,6 +291,15 @@
     "generate": false,
     "taxSettings": false
   },
+  "books": {
+    "read": false,
+    "reason": "business_blocked",
+    "exportCsv": false,
+    "lockHistory": false,
+    "setLock": false,
+    "canEnableFeature": false,
+    "customers": false
+  },
   "catalog": {
     "read": false,
     "reason": "business_blocked",
