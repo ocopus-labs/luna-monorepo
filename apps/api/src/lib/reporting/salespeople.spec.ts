@@ -570,6 +570,18 @@ describe('RX-33: the rebuild (scripts/rebuild-sales-daily.ts)', () => {
         live: { quantity: '3', value: '2400', lineDiscount: '0' },
       },
     ]);
+    // A pending marker on the day: readers read it live, so parity skips it.
+    await db.query(
+      `INSERT INTO sales_daily_events (business_id, business_day) VALUES ($1, '2026-10-22')`,
+      [B],
+    );
+    expect(await rollupParity(client, B, TZ, FROM, TO)).toEqual({
+      days: 2,
+      mismatches: [],
+    });
+    await db.query(`DELETE FROM sales_daily_events WHERE business_id = $1`, [
+      B,
+    ]);
     await rebuildSalesDay(runTx, B, '2026-10-22', TZ, { apply: true });
     expect((await rollupParity(client, B, TZ, FROM, TO)).mismatches).toEqual(
       [],

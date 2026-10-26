@@ -4,11 +4,13 @@ import { AnalyticsRangeDto, AnalyticsRangeQueryDto } from './home.dto';
 /**
  * RX-33: sales and commission by salesperson, and sales by variant
  * (retail rollup dimensions). Money in each row's own currency; rows are
- * grouped per currency and never added across.
+ * grouped per currency and never added across. Sales are by invoice time
+ * and gross of returns; commission is on the payroll clock (earned when the
+ * order was placed, reversed when goods came back), net of returns.
  */
 
 export class SalespersonCommissionDto {
-  /** Commission earned in the range (`staff_commissions`, by `earned_at`). */
+  /** Commission earned in the range (`staff_commissions`, by `earned_at`: when the order was placed). */
   earned: number;
   /** Reversed by returns made in the range (a positive figure). */
   reversed: number;

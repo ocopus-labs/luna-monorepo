@@ -238,11 +238,14 @@ interface RawCommission {
 }
 
 /**
- * Commission over the same window, per (currency, salesperson): earnings
- * (`staff_commissions` rows earned in `[start, end)`) and the reversals
- * returns wrote in it (RX-20, negative rows dated at the return), so a pay
- * period nets what came back in it. Keyed by the member's user id (the id
- * sales lines carry); tenant-scoped on both tables.
+ * Commission for the same date range, per (currency, salesperson), on the
+ * payroll clock (RX-20): earnings by `earned_at` (when the order was
+ * placed) and the reversals returns wrote in the range (negative rows
+ * dated at the return), so a pay period nets what came back in it. Sales
+ * are bucketed by invoice time and are not net of returns, so an order
+ * placed before midnight and invoiced after can show its sales and its
+ * commission on adjacent days. Keyed by the member's user id (the id sales
+ * lines carry); tenant-scoped on both tables.
  */
 export async function commissionBySalesperson(
   prisma: ReportingClient,

@@ -227,7 +227,11 @@ export const LINE_VARIANT_SQL = Prisma.sql`COALESCE(NULLIF(li->>'variantId', '')
 
 /**
  * The line's salesperson (RX-20): its own `soldBy`, else the order's
- * `sales_staff_id` (exactly how commission picks the seller), '' for none.
+ * `sales_staff_id`, '' for none: who rang the line, as stored. Commission
+ * picks the seller the same way at sale time; a later re-price can pay a
+ * deactivated line seller's commission to the order's salesperson instead
+ * (`syncSalesCommissionsTx`), so the report shows who sold, commission
+ * shows who is paid.
  */
 export const LINE_SELLER_SQL = Prisma.sql`COALESCE(NULLIF(li->>'soldBy', ''), NULLIF(o.sales_staff_id, ''), '')`;
 

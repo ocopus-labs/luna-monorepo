@@ -135,12 +135,20 @@ export async function rollupParity(
 ): Promise<{ days: number; mismatches: ParityMismatch[] }> {
   const days = (
     await db.$queryRaw<Array<{ day: string }>>(Prisma.sql`
-      SELECT to_char(business_day, 'YYYY-MM-DD') AS day
-      FROM sales_daily_days
-      WHERE business_id = ${businessId}
-        AND business_day BETWEEN ${from}::date AND ${to}::date
-        AND time_zone = ${timeZone}
-        AND dimensions_version >= ${ROLLUP_DIMENSIONS_VERSION}
+      SELECT to_char(d.business_day, 'YYYY-MM-DD') AS day
+      FROM sales_daily_days d
+      WHERE d.business_id = ${businessId}
+        AND d.business_day BETWEEN ${from}::date AND ${to}::date
+        AND d.time_zone = ${timeZone}
+        AND d.dimensions_version >= ${ROLLUP_DIMENSIONS_VERSION}
+        -- A day with a pending marker moved after it was computed: readers
+        -- read it live until the processor recomputes it, so it isn't a
+        -- rollup error (same rule as rollupPlan).
+        AND NOT EXISTS (
+          SELECT 1 FROM sales_daily_events e
+          WHERE e.business_id = d.business_id
+            AND e.business_day = d.business_day
+        )
       ORDER BY 1`)
   ).map((d) => d.day);
   if (!days.length) return { days: 0, mismatches: [] };

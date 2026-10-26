@@ -1884,9 +1884,13 @@ ${describeStatements(m.statements)}`,
 
     it('18. RX-33: the day’s rollup carries variant + salesperson and equals the orders; the salesperson report shows the sale and its commission netted by the return', async () => {
       const day = today();
-      await prisma.$transaction((tx) =>
-        recomputeSalesDay(tx as never, businessId, day, TZ),
-      );
+      // As the processor does: recompute the day, then clear the markers it saw.
+      await prisma.$transaction(async (tx) => {
+        await recomputeSalesDay(tx as never, businessId, day, TZ);
+        await tx.salesDailyEvent.deleteMany({
+          where: { businessId, businessDay: new Date(`${day}T00:00:00Z`) },
+        });
+      });
       // Rollup parity vs orders, per (day, currency, salesperson, variant).
       const parity = await rollupParity(prisma, businessId, TZ, day, day);
       expect(parity).toEqual({ days: 1, mismatches: [] });
