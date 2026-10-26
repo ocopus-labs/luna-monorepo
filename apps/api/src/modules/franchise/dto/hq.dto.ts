@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -42,6 +43,9 @@ const BOOL = ({ value }: { value: unknown }) =>
 export class HqCompareQueryDto extends FranchiseCompareQueryDto {}
 
 export class HqSalesQueryDto extends FranchiseAnalyticsQueryDto {}
+
+/** RX-22: the offers report's range (`period`, or `from`/`to`). */
+export class HqOffersQueryDto extends FranchiseAnalyticsQueryDto {}
 
 export class HqTrendQueryDto extends FranchiseAnalyticsQueryDto {
   /** `day` (default up to 92 days) or `week` (seven-day runs from `from`). */
@@ -296,4 +300,53 @@ export class HqStockDto {
 
 export class HqStockResponseDto {
   stock: HqStockDto;
+}
+
+// ── RX-22: offers (scheme performance) ─────────────────────────────────
+
+export class HqOfferOutletDto {
+  businessId: string;
+  name: string;
+  bills: number;
+  units: number;
+  /** What the scheme took off there; null without revenue visibility. */
+  discount: number | null;
+  /** What the lines it applied to sold for, after schemes; null without revenue visibility. */
+  sales: number | null;
+}
+
+export class HqOfferRowDto {
+  promotionId: string;
+  name: string;
+  /** `brand`: one of the brand's schemes; `outlet`: an outlet's own. */
+  @ApiProperty({ enum: ['outlet', 'brand'] })
+  scope: 'outlet' | 'brand';
+  bills: number;
+  units: number;
+  discount: number | null;
+  sales: number | null;
+  /** Per outlet, most discount first. */
+  outlets: HqOfferOutletDto[];
+}
+
+export class HqOffersCurrencyDto {
+  currency: string;
+  rows: HqOfferRowDto[];
+  /** Σ every scheme's discount (bills and sales don't add up across rows). */
+  discount: number | null;
+}
+
+export class HqOffersDto {
+  asOf: string;
+  money: boolean;
+  /** The local dates asked for (each outlet reads them on its own clock). */
+  from: string;
+  to: string;
+  currencies: HqOffersCurrencyDto[];
+  coverage: FranchiseCoverageSummaryDto;
+  notCovered: FranchiseUncoveredOutletDto[];
+}
+
+export class HqOffersResponseDto {
+  offers: HqOffersDto;
 }

@@ -29,9 +29,16 @@ import {
   type DaySales,
   type TrendGrain,
 } from 'src/lib/reporting';
+import {
+  groupOfferRows,
+  offerReportSql,
+  type OfferRow,
+} from 'src/lib/promotions';
 import { HqSalesReader, outletFanout, type OutletRange } from './hq-sales';
 import type {
   HqCompareQueryDto,
+  HqOffersDto,
+  HqOffersQueryDto,
   HqSalesQueryDto,
   HqStockCellDto,
   HqStockDto,
@@ -448,6 +455,66 @@ export class HqReportingService {
          AND o.currency = ${o.currency}
          AND ${LIVE_LINE_SQL}
          AND ${match}`;
+  }
+
+  // ── Offers (RX-22) ──────────────────────────────────────────────────
+
+  /**
+   * Scheme performance across the caller's reportable outlets, per currency:
+   * each scheme's bills, units, discount and sales (`offerReportSql`, the
+   * invoices of each outlet's own days in its own currency, clipped at its
+   * join), split per outlet. One statement whatever the outlet count.
+   * Brand schemes are marked; outlets' own schemes are listed too (what was
+   * given at the outlets HQ can see).
+   */
+  async offers(
+    franchiseId: string,
+    userId: string,
+    query: HqOffersQueryDto = {},
+    now: Date = new Date(),
+  ): Promise<HqOffersDto> {
+    const { money, outlets, coverage, notCovered } =
+      await this.reader.scopedRanges(franchiseId, userId, query, now);
+    const head = resolveAnalyticsRange(query, 'UTC', now);
+    const base = {
+      asOf: now.toISOString(),
+      money,
+      from: head.from,
+      to: head.to,
+      coverage,
+      notCovered,
+    };
+    if (!outlets.length) return { ...base, currencies: [] };
+    const rows = await TenantContext.runCrossTenant(() =>
+      this.prisma.$queryRaw<OfferRow[]>(
+        offerReportSql(
+          outlets.map((o) => ({
+            businessId: o.id,
+            currency: o.currency,
+            window: o.current,
+          })),
+        ),
+      ),
+    );
+    const pids = [...new Set(rows.map((r) => r.pid))];
+    const brand = pids.length
+      ? await this.prisma.promotion.findMany({
+          where: { franchiseId, id: { in: pids } },
+          select: { id: true },
+        })
+      : [];
+    const currencies = groupOfferRows(rows, {
+      money,
+      brandIds: new Set(brand.map((b) => b.id)),
+      outletNames: new Map(outlets.map((o) => [o.id, o.name])),
+    });
+    return {
+      ...base,
+      currencies: currencies.map((c) => ({
+        ...c,
+        rows: c.rows.map((r) => ({ ...r, outlets: r.outlets ?? [] })),
+      })),
+    };
   }
 
   // ── Stock ───────────────────────────────────────────────────────────

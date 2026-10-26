@@ -8360,6 +8360,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/promotions/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-22: the offers report (each scheme's bills, units, discount and
+         *     sales over a period of the business's days, per currency). Same
+         *     readers as the list: managers up and the accountant.
+         */
+        get: operations["PromotionController_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/promotions/{id}": {
         parameters: {
             query?: never;
@@ -12434,6 +12455,23 @@ export interface paths {
         };
         /** HQ outlets compared with the previous period */
         get: operations["HqController_compare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ offers: each scheme’s bills, discount and sales per outlet */
+        get: operations["HqController_offers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -22232,6 +22270,50 @@ export interface components {
             businessId: string;
             name: string;
         };
+        HqOfferOutletDto: {
+            bills: number;
+            businessId: string;
+            /** @description What the scheme took off there; null without revenue visibility. */
+            discount: number | null;
+            name: string;
+            /** @description What the lines it applied to sold for, after schemes; null without revenue visibility. */
+            sales: number | null;
+            units: number;
+        };
+        HqOfferRowDto: {
+            bills: number;
+            discount: number | null;
+            name: string;
+            /** @description Per outlet, most discount first. */
+            outlets: components["schemas"]["HqOfferOutletDto"][];
+            promotionId: string;
+            sales: number | null;
+            /**
+             * @description `brand`: one of the brand's schemes; `outlet`: an outlet's own.
+             * @enum {string}
+             */
+            scope: "outlet" | "brand";
+            units: number;
+        };
+        HqOffersCurrencyDto: {
+            currency: string;
+            /** @description Σ every scheme's discount (bills and sales don't add up across rows). */
+            discount: number | null;
+            rows: components["schemas"]["HqOfferRowDto"][];
+        };
+        HqOffersDto: {
+            asOf: string;
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
+            currencies: components["schemas"]["HqOffersCurrencyDto"][];
+            /** @description The local dates asked for (each outlet reads them on its own clock). */
+            from: string;
+            money: boolean;
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            to: string;
+        };
+        HqOffersResponseDto: {
+            offers: components["schemas"]["HqOffersDto"];
+        };
         HqReplenishmentDto: {
             asOf: string;
             /** @description Outlets not on Enterprise (or in grace): listed, never read. */
@@ -23916,6 +23998,58 @@ export interface components {
             /** @description Active plus waiting, against `cap`. */
             used: number;
         };
+        OfferReportCurrencyDto: {
+            currency: string;
+            /** @description Σ every scheme's discount (bills and sales don't add up: a bill can use two). */
+            discount: number | null;
+            rows: components["schemas"]["OfferReportRowDto"][];
+        };
+        OfferReportDto: {
+            asOf: string;
+            currencies: components["schemas"]["OfferReportCurrencyDto"][];
+            /** @description The local dates read (the business's; at HQ the range asked for). */
+            from: string;
+            /** @description False: money fields are null (the caller may not see revenue). */
+            money: boolean;
+            /** @description HQ: outlets left out because they aren't on Enterprise (names only). */
+            notCovered?: components["schemas"]["OfferReportOutletNameDto"][];
+            to: string;
+        };
+        OfferReportOutletDto: {
+            bills: number;
+            businessId: string;
+            /** @description What the scheme took off. Null without revenue visibility. */
+            discount: number | null;
+            name: string;
+            /** @description What the lines it applied to sold for, after schemes. Null without revenue visibility. */
+            sales: number | null;
+            units: number;
+        };
+        OfferReportOutletNameDto: {
+            businessId: string;
+            name: string;
+        };
+        OfferReportResponseDto: {
+            report: components["schemas"]["OfferReportDto"];
+        };
+        OfferReportRowDto: {
+            /** @description Invoices it applied to. */
+            bills: number;
+            discount: number | null;
+            /** @description Its name on the latest bill that used it. */
+            name: string;
+            /** @description HQ only: per outlet, most discount first. */
+            outlets?: components["schemas"]["OfferReportOutletDto"][];
+            promotionId: string;
+            sales: number | null;
+            /**
+             * @description `brand` when the brand's HQ set it, else `outlet`.
+             * @enum {string}
+             */
+            scope: "outlet" | "brand";
+            /** @description Units on the lines it applied to. */
+            units: number;
+        };
         OfflineGrantKeysResponseDto: {
             keys: components["schemas"]["OfflineGrantPublicKeyDto"][];
         };
@@ -24577,6 +24711,8 @@ export interface components {
             loyalty?: components["schemas"]["OrderQuoteLoyaltyDto"];
             /** @description Server-side price of the cart; the client never supplies amounts. */
             pricing: components["schemas"]["OrderPricingDto"];
+            /** @description RX-22: what the cart is one step short of (absent = nothing). */
+            promotionHints?: components["schemas"]["PromotionHintDto"][];
             /** @description AG-03: "Tax paid by Swiggy (9(5))" on a 9(5) quote; null otherwise. */
             taxNote?: string | null;
             /**
@@ -25914,6 +26050,30 @@ export interface components {
         PromotionConditionsDto: {
             /** @description Only orders whose earn base is at least this amount. */
             minOrderAmount?: number;
+        };
+        PromotionHintDto: {
+            /** @description Bill tiers: value still to add (of the lines the tier covers). */
+            addAmount?: number;
+            /** @description Set schemes: matching units still to add. */
+            addQty?: number;
+            bundlePrice?: number;
+            /** @description `n_for_price`: the set is `bundleQty` for `bundlePrice`. */
+            bundleQty?: number;
+            getPercent?: number;
+            /** @description `buy_x_get_y`: units of the set at `getPercent` % off (100 = free). */
+            getQty?: number;
+            /** @enum {string} */
+            kind: "buy_x_get_y" | "n_for_price" | "bill_tier";
+            name: string;
+            promotionId: string;
+            /** @description `bill_tier`: the tier the bill reaches with `addAmount` more. */
+            tier?: components["schemas"]["PromotionHintTierDto"];
+        };
+        PromotionHintTierDto: {
+            minSubtotal: number;
+            /** @enum {string} */
+            type: "percentage" | "fixed";
+            value: number;
         };
         PromotionRuleDto: {
             bundlePrice?: number;
@@ -28206,6 +28366,11 @@ export interface components {
             /** @description `YYYY-MM-DD`, inclusive. */
             startsOn?: string | null;
             target?: components["schemas"]["PromotionTargetDto"];
+            /**
+             * @description RX-22 (lists): the names of the target's ids still in the catalog, in
+             *     the target's order; an id missing here is no longer in the catalog.
+             */
+            targetLabels?: components["schemas"]["SchemeTargetLabelDto"][];
             tiers?: components["schemas"]["PromotionTierDto"][];
             /** @description `HH:MM`, exclusive. */
             toTime?: string | null;
@@ -28225,6 +28390,15 @@ export interface components {
             /** @description Items (a clothing style is an item with variants). */
             menuItemIds?: string[];
             variantIds?: string[];
+        };
+        SchemeTargetLabelDto: {
+            /** @description Items: the style code; variants: the SKU. */
+            hint?: string;
+            id: string;
+            /** @enum {string} */
+            kind: "category" | "item" | "variant";
+            /** @description Category or item name; a variant is "Item · M / Blue". */
+            name: string;
         };
         SchemeTierInputDto: {
             minSubtotal: number;
@@ -46245,6 +46419,32 @@ export interface operations {
             };
         };
     };
+    PromotionController_report: {
+        parameters: {
+            query?: {
+                period?: "today" | "yesterday" | "week" | "month" | "quarter";
+                /** @description Local `YYYY-MM-DD` (with `to`); overrides `period`. */
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferReportResponseDto"];
+                };
+            };
+        };
+    };
     PromotionController_archive: {
         parameters: {
             query?: never;
@@ -53001,6 +53201,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HqCompareResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_offers: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqOffersResponseDto"];
                 };
             };
         };

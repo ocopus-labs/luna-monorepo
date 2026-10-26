@@ -1,0 +1,87 @@
+<script lang="ts">
+  import {
+    OFFER_PERIODS,
+    fetchSchemeReport,
+    offerPeriodFrom,
+    schemeKeys,
+    toSectionState,
+  } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import { Button, EmptyState, Icon, SegmentedControl } from '@ocopus/ui';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { publicEnv } from '$lib/env';
+  import HqCompareSkeleton from '$lib/hq/HqCompareSkeleton.svelte';
+  import { periodLabel } from '$lib/hq/format';
+  import SectionView from '$lib/section/SectionView.svelte';
+  import { settingsWorkspace } from '$lib/settings/context.svelte';
+  import OfferReportView from '$lib/settings/promotions/OfferReportView.svelte';
+
+  /**
+   * Settings › Promotions › Offers report (RX-22): how each scheme did over
+   * a period of the business's own days (invoices by their tax point):
+   * bills, units, discount given and what its lines sold for after schemes.
+   * Outlet and brand schemes alike. The period is in the URL.
+   */
+  const ws = settingsWorkspace();
+  const env = publicEnv();
+  const period = $derived(offerPeriodFrom(page.url.searchParams.get('period')));
+  const options = OFFER_PERIODS.map((p) => ({ value: p, label: periodLabel(p) }));
+
+  const report = createQuery(() => ({
+    queryKey: schemeKeys.report(ws.businessId, period),
+    queryFn: () => fetchSchemeReport(ws.client, ws.businessId, period),
+    gcTime: 60_000,
+  }));
+  const section = $derived(toSectionState(report, { isEmpty: (d) => d.currencies.length === 0 }));
+
+  function choose(value: string) {
+    const next = new URL(page.url);
+    next.searchParams.set('period', value);
+    void goto(next, { replaceState: true, keepFocus: true, noScroll: true });
+  }
+</script>
+
+<svelte:head
+  ><title>{m.settings_head({ section: m.settings_offers_title(), app: env.PUBLIC_APP_NAME })}</title
+  ></svelte:head
+>
+
+<PageHeader title={m.settings_offers_title()} lead={m.settings_offers_lead()}>
+  {#snippet actions()}
+    <Button variant="ghost" href="{ws.base}/promotions"
+      ><Icon name="arrow-left" /> {m.settings_rail_promotions()}</Button
+    >
+  {/snippet}
+</PageHeader>
+
+<div class="flex flex-col gap-6">
+  <SegmentedControl
+    value={period}
+    {options}
+    onValueChange={choose}
+    aria-label={m.hq_period_label()}
+  />
+
+  <SectionView
+    state={section}
+    noun={m.settings_offers_noun()}
+    onRetry={() => report.refetch()}
+    retrying={report.isFetching}
+  >
+    {#snippet loading()}<HqCompareSkeleton columns={4} />{/snippet}
+    {#snippet empty()}
+      <EmptyState
+        align="start"
+        icon="tag"
+        title={m.settings_offers_empty_title()}
+        description={m.settings_offers_empty_desc()}
+      />
+    {/snippet}
+    {#snippet data(d)}
+      <OfferReportView money={d.money} currencies={d.currencies} mark="brand" />
+    {/snippet}
+  </SectionView>
+</div>

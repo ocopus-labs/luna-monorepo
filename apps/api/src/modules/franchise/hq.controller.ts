@@ -13,6 +13,8 @@ import { HqReportingService } from './hq-reporting.service';
 import {
   HqCompareQueryDto,
   HqCompareResponseDto,
+  HqOffersQueryDto,
+  HqOffersResponseDto,
   HqSalesQueryDto,
   HqSalesResponseDto,
   HqStockQueryDto,
@@ -47,6 +49,19 @@ export class HqController {
     @Session() session: UserSession,
   ): Promise<HqTodayResponseDto> {
     return { today: await this.hq.today(id, session.user.id) };
+  }
+
+  @Get(':id/hq/offers')
+  @ApiOperation({
+    summary: 'HQ offers: each scheme’s bills, discount and sales per outlet',
+  })
+  @ApiOkResponse({ type: HqOffersResponseDto })
+  async offers(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Query() query: HqOffersQueryDto,
+  ): Promise<HqOffersResponseDto> {
+    return { offers: await this.hq.offers(id, session.user.id, query) };
   }
 
   @Get(':id/hq/sales')

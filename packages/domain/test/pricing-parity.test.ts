@@ -51,7 +51,9 @@ import {
   hubOrderDto,
   isOrderItemInvalidError,
   lineTaxInfo,
+  orderPromotionHints,
   priceOrder,
+  pricingPromotionRules,
   priceSubmittedLines,
   reducerContextFrom,
   toPricingLines,
@@ -786,6 +788,21 @@ const SCHEME_VARIANTS: Omit<Case, 'menu'>[] = [
   { id: 'scheme:variant-amount-off', kit: 'gstIntraSchemes', orderType: 'counter', lines: [V('v-jacket', 'jkt-xxl', 2, 2800), V('v-jacket', 'jkt-m', 1, 2400)] },
 ];
 
+/**
+ * RX-22: the till's "add N more to get …" hints. Hints aren't money (the
+ * price is the scheme's once the line is added), but the online till reads
+ * them from the server's quote and the offline till works them out over its
+ * own order, so both must say the same; frozen for these cases only (the
+ * existing cases' goldens stay byte-identical).
+ */
+const SCHEME_HINTS: Omit<Case, 'menu'>[] = [
+  // One tee under buy 1 get 1: add one more, free.
+  { id: 'scheme:hint-bxgy-one-short', kit: 'gstIntraSchemes', orderType: 'counter', lines: [L('m-tee', 1, 999)] },
+  // ₹2,600 of plain lines: ₹2,400 more to the 5 % tier.
+  { id: 'scheme:hint-tier', kit: 'gstIntraSchemes', orderType: 'counter', lines: [L('m-shoe', 1, 2600)] },
+];
+const HINT_CASES = new Set(SCHEME_HINTS.map((c) => c.id));
+
 function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   const menus: Record<string, Menu> = {
     contract: CONTRACT,
@@ -827,6 +844,7 @@ function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   for (const c of SCHEME_APPAREL) cases.push({ ...c, menu: 'apparel' });
   for (const c of SCHEME_RETAIL) cases.push({ ...c, menu: 'retail' });
   for (const c of SCHEME_VARIANTS) cases.push({ ...c, menu: 'variants' });
+  for (const c of SCHEME_HINTS) cases.push({ ...c, menu: 'apparel' });
   return { menus, cases };
 }
 
@@ -946,6 +964,26 @@ function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, l
   });
 }
 
+/** RX-22: the hints the server's quote would send for this cart (same lines and running rules as above). */
+function serverHints(lines: PricedLine[], ctx: ReducerContext, lineIds: string[], capturedAt: string) {
+  const items = lines.map((p, i) => ({
+    id: lineIds[i]!,
+    name: p.name,
+    menuItemId: p.menuItem.id,
+    ...(p.menuItem.categoryId && { categoryId: p.menuItem.categoryId }),
+    ...(p.variant && { variantId: p.variant.id }),
+    quantity: p.quantity,
+    totalPrice: p.totalPrice,
+    taxRate: 0,
+    ...(p.lineDiscount && { lineDiscount: p.lineDiscount }),
+  }));
+  return orderPromotionHints(items, activePromotions(ctx.promotions, capturedAt, ctx.promotionUtcOffsetMinutes ?? 0));
+}
+
+/** RX-22: the hints a till works out over an order it holds (its items and the rules it was rung up with). */
+const orderHints = (o: { items: unknown; pricing?: unknown } | null | undefined) =>
+  o ? orderPromotionHints(o.items as Parameters<typeof orderPromotionHints>[0], pricingPromotionRules(o.pricing as never)) : [];
+
 /** A pricing without its echoed context (the stamp is the only difference allowed). */
 const moneyOf = (p: Record<string, unknown> | null | undefined) => {
   if (!p) return p;
@@ -1003,6 +1041,15 @@ function runCase(c: Case, n: number, menus: Record<string, Menu>) {
     reduced: reduced ? json(reduced) : null,
     hubModule,
     hubBundle,
+    hints:
+      'lines' in api
+        ? {
+            server: json(serverHints(apiPriceSubmittedLines(menu as unknown as PricingMenu, c.lines), ctx, (cmd.payload.offline as { lineIds: string[] }).lineIds, cmd.capturedAt)),
+            reducer: json(orderHints(reduced)),
+            hub: json(orderHints(hubModule as { items: unknown; pricing?: unknown } | undefined)),
+            bundle: json(orderHints(hubBundle as { items: unknown; pricing?: unknown } | undefined)),
+          }
+        : null,
   };
 }
 
@@ -1184,6 +1231,39 @@ describe('pricing parity (FND-0a): API = domain = offline reducer = hub bundle',
     expect(p.taxAmount).toBe(160);
   });
 
+  // RX-22: the quote's hints = the offline till's = the hub's, for every
+  // scheme case (and the two hint cases ask for exactly what they should).
+  for (const c of buildCorpus().cases.filter((x) => x.id.startsWith('scheme:'))) {
+    it(`${c.id}: the "add N more" hints agree (server quote = reducer = hub module = hub bundle)`, () => {
+      const h = results.get(c.id)!.hints!;
+      expect(h.reducer).toEqual(h.server);
+      expect(h.hub).toEqual(h.server);
+      expect(h.bundle).toEqual(h.server);
+    });
+  }
+  it('scheme:hint-*: one tee asks for one more free (then the tier); ₹2,600 asks for ₹2,400 more to the tier', () => {
+    // The set hint first; the tee alone is also ₹4,001 short of the tier.
+    expect(results.get('scheme:hint-bxgy-one-short')!.hints!.server).toEqual([
+      { promotionId: 'p-bxgy', name: 'Buy 1 get 1', kind: 'buy_x_get_y', addQty: 1, getQty: 1, getPercent: 100 },
+      {
+        promotionId: 'p-tier',
+        name: 'Spend ₹5,000',
+        kind: 'bill_tier',
+        addAmount: 4001,
+        tier: { minSubtotal: 5000, type: 'percentage', value: 5 },
+      },
+    ]);
+    expect(results.get('scheme:hint-tier')!.hints!.server).toEqual([
+      {
+        promotionId: 'p-tier',
+        name: 'Spend ₹5,000',
+        kind: 'bill_tier',
+        addAmount: 2400,
+        tier: { minSubtotal: 5000, type: 'percentage', value: 5 },
+      },
+    ]);
+  });
+
   it('matches the frozen goldens (UPDATE_PRICING_PARITY=1 rewrites them)', () => {
     const golden = {
       $comment:
@@ -1200,6 +1280,8 @@ describe('pricing parity (FND-0a): API = domain = offline reducer = hub bundle',
           // Equal to the reducer's order (asserted above), else the hub's
           // payload-priced fallback (what the kitchen sees), or nothing.
           hub: r.reduced ? 'same-as-reducer' : hub ? { fallback: orderGolden(hub) } : null,
+          // RX-22: frozen for the hint cases only (additions, never a change).
+          ...(HINT_CASES.has(c.id) && { hints: r.hints?.server ?? null }),
         };
       }),
     };

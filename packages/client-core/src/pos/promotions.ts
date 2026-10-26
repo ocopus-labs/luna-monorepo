@@ -1,5 +1,10 @@
 import { m } from '@ocopus/i18n/messages';
 import { ApiError } from '@ocopus/contract';
+import {
+  orderPromotionHints,
+  pricingPromotionRules,
+  type PromotionHint,
+} from '@ocopus/domain/browser';
 import { toPresentedError } from '../errors/handlers';
 import { currencyMinorDigits, formatMoney, fromMinorUnits } from '../format/money';
 import type { PosQuoteLoyalty } from './documents';
@@ -84,4 +89,52 @@ export function promotionErrorMessage(error: unknown, ctx: PromotionErrorContext
       break;
   }
   return toPresentedError(error).message;
+}
+
+// ── Scheme hints (RX-22) ─────────────────────────────────────────────────
+
+/**
+ * The hints for an order this till holds (the offline estimate, a local
+ * order): the shared domain rule over its live lines and the schemes it was
+ * rung up with, exactly what the server's quote answers online.
+ */
+export function localOrderHints(
+  order: { readonly items: readonly unknown[]; readonly pricing?: unknown } | null | undefined,
+): PromotionHint[] {
+  if (!order) return [];
+  return orderPromotionHints(
+    order.items as Parameters<typeof orderPromotionHints>[0],
+    pricingPromotionRules(order.pricing as Parameters<typeof pricingPromotionRules>[0]),
+  );
+}
+
+/** A hint in words ("Add 1 more to get 1 free"). `currency` formats a bill tier's amounts. */
+export function promotionHintText(hint: PromotionHint, currency: string): string {
+  const count = String(hint.addQty ?? 0);
+  const amount = (v: number | undefined) => formatMoney(String(v ?? 0), currency);
+  switch (hint.kind) {
+    case 'buy_x_get_y':
+      return (hint.getPercent ?? 100) >= 100
+        ? m.pos_hint_bxgy_free({ count, get: String(hint.getQty ?? 1) })
+        : m.pos_hint_bxgy_off({
+            count,
+            get: String(hint.getQty ?? 1),
+            percent: String(hint.getPercent ?? 0),
+          });
+    case 'n_for_price':
+      return m.pos_hint_bundle({
+        count,
+        bundle: String(hint.bundleQty ?? 0),
+        amount: amount(hint.bundlePrice),
+      });
+    case 'bill_tier':
+      return hint.tier?.type === 'fixed'
+        ? m.pos_hint_tier_amount({ amount: amount(hint.addAmount), off: amount(hint.tier.value) })
+        : m.pos_hint_tier_percent({
+            amount: amount(hint.addAmount),
+            percent: String(hint.tier?.value ?? 0),
+          });
+    default:
+      return '';
+  }
 }

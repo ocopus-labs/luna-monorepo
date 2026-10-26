@@ -75,6 +75,12 @@
           promotionMinor?: bigint;
         }[]
       | null;
+    /** RX-22: "add 1 more to get 1 free" nudges, already in words (first two shown). */
+    promotionHints?: readonly {
+      readonly id: string;
+      readonly name: string;
+      readonly text: string;
+    }[];
     selected: string | null;
     justAdded: string | null;
     /** Waiting for a keyed create to resolve (POS-FR-32), or the cart's order already exists. */
@@ -160,6 +166,7 @@
     showCustomer,
     quote,
     serverLines,
+    promotionHints = [],
     selected,
     justAdded,
     locked,
@@ -783,7 +790,9 @@
                         >{serverLine.promotion.name}</span
                       ><span aria-hidden="true">·</span>{/if}
                     <span class="shrink-0"
-                      >{m.pos_line_discount_amount({ amount: fmt(serverLine.promotionMinor) })}</span
+                      >{m.pos_line_discount_amount({
+                        amount: fmt(serverLine.promotionMinor),
+                      })}</span
                     >
                   </span>
                 {/if}
@@ -1241,6 +1250,30 @@
               {/each}
             {/if}
           </dl>
+        {/if}
+        {#if promotionHints.length > 0 && quote.status !== 'error' && quote.status !== 'blocked'}
+          <!-- RX-22: what the cart is one step short of (the quote's, or
+               offline the shared rule over this till's estimate). -->
+          <ul
+            class="mt-1 flex flex-col gap-1"
+            aria-label={m.pos_hints_label()}
+            data-promotion-hints
+          >
+            {#each promotionHints.slice(0, 2) as hint (hint.id)}
+              <li
+                class="flex min-w-0 items-start gap-1.5 text-[0.8125rem] leading-[1.125rem] text-info-soft-foreground"
+                data-promotion-hint
+              >
+                <Icon name="tag" size={16} class="mt-px shrink-0" />
+                <span class="flex min-w-0 flex-wrap items-baseline gap-x-1">
+                  <span class="font-medium">{hint.name}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="sr-only">:</span>
+                  <span>{hint.text}</span>
+                </span>
+              </li>
+            {/each}
+          </ul>
         {/if}
         <div
           class="mt-1.5 flex items-baseline justify-between gap-3 border-t-2 border-dashed border-border pt-3"

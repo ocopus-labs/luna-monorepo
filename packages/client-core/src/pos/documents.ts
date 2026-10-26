@@ -1,5 +1,5 @@
 import { m } from '@ocopus/i18n/messages';
-import { aggregatorOrderLabel, type Vertical } from '@ocopus/domain/browser';
+import { aggregatorOrderLabel, type PromotionHint, type Vertical } from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
 import {
   minorFromApi,
@@ -69,6 +69,11 @@ export interface PosQuote {
   readonly taxRegime: 'regular' | 'ecom_9_5';
   /** "Tax paid by Swiggy (9(5))"; null on a regular quote. */
   readonly taxNote: string | null;
+  /**
+   * RX-22: what the cart is one step short of ("add 1 more to get 1 free"),
+   * the server's answer for exactly these lines (empty = nothing).
+   */
+  readonly promotionHints: readonly PromotionHint[];
 }
 
 export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
@@ -79,6 +84,10 @@ export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
     pricing: parsePricing(raw.pricing, currency),
     taxRegime: raw.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular',
     taxNote: raw.taxNote ?? null,
+    promotionHints: (raw.promotionHints ?? []).map((h) => ({
+      ...h,
+      ...(h.tier && { tier: { ...h.tier } }),
+    })),
     loyalty: l
       ? {
           enabled: l.enabled === true,

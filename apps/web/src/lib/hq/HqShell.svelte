@@ -14,7 +14,7 @@
   /**
    * The Brand HQ shell (franchise-plan §5, RX-38): the same planes as the
    * account and tenant shells, with the brand in the rail's switcher, the HQ
-   * nav (Today · Outlets · Compare · Catalog (RX-40) · Stock · Team ·
+   * nav (Today · Outlets · Compare · Catalog (RX-40) · Promotions (RX-22) · Stock · Team ·
    * Activity · Settings). Each report and admin page shows the coverage
    * line under its title (Settings doesn't: deleting is never gated).
    * Below `md` the bottom bar holds Today · Outlets · Compare and More opens
@@ -41,6 +41,8 @@
     { id: 'outlets', href: `${base}/outlets`, label: m.hq_nav_outlets(), icon: 'store' },
     { id: 'compare', href: `${base}/compare`, label: m.hq_nav_compare(), icon: 'analytics' },
     { id: 'catalog', href: `${base}/catalog`, label: m.hq_nav_catalog(), icon: 'menu' },
+    // RX-22: the brand's schemes and the offers report.
+    { id: 'promotions', href: `${base}/promotions`, label: m.hq_nav_promotions(), icon: 'tag' },
     { id: 'stock', href: `${base}/stock`, label: m.hq_nav_stock(), icon: 'inventory' },
     {
       id: 'replenish',

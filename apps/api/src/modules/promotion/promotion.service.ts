@@ -17,10 +17,28 @@ import { FRANCHISE_ROLES, recordFranchiseAudit } from 'src/lib/franchise';
 import { FranchiseService } from 'src/modules/franchise';
 import {
   PROMOTION_RULE_SELECT,
+  groupOfferRows,
+  offerReportSql,
   promotionRuleOf,
   targetOf,
+  type OfferRow,
 } from 'src/lib/promotions';
-import type { CreateSchemeDto, SchemeDto, UpdateSchemeDto } from './dto';
+import { resolveAnalyticsRange } from 'src/lib/reporting';
+import type {
+  CreateSchemeDto,
+  OfferReportDto,
+  OfferReportQueryDto,
+  SchemeDto,
+  UpdateSchemeDto,
+} from './dto';
+import {
+  brandTargetLabelsSql,
+  labelsFor,
+  outletTargetLabelsSql,
+  readTargetLabels,
+  targetIds,
+  type TargetLabelMap,
+} from './promotion-labels';
 
 const ROW_SELECT = {
   ...PROMOTION_RULE_SELECT,
@@ -97,7 +115,68 @@ export class PromotionService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 500,
     });
-    return rows.map((r) => PromotionService.view(r, !!r.businessId));
+    // RX-22: the picks' names, inside the catalogs this outlet may read.
+    const ids = targetIds(rows.map((r) => promotionRuleOf(r).target));
+    const labels = await readTargetLabels(this.prisma, ids, () =>
+      outletTargetLabelsSql(businessId, ids),
+    );
+    return rows.map((r) => PromotionService.view(r, !!r.businessId, labels));
+  }
+
+  /**
+   * RX-22: the offers report for one outlet: each scheme's bills, units,
+   * discount and sales over a period of the business's own days (invoice
+   * tax point), per currency. Outlet and brand schemes alike.
+   */
+  async reportForBusiness(
+    businessId: string,
+    query: OfferReportQueryDto,
+    now: Date = new Date(),
+  ): Promise<OfferReportDto> {
+    const biz = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { timezone: true, franchiseId: true },
+    });
+    const range = resolveAnalyticsRange(
+      query,
+      biz?.timezone || 'Asia/Kolkata',
+      now,
+    );
+    const rows = await this.prisma.$queryRaw<OfferRow[]>(
+      offerReportSql([
+        { businessId, window: { start: range.start, end: range.end } },
+      ]),
+    );
+    return {
+      from: range.from,
+      to: range.to,
+      asOf: now.toISOString(),
+      money: true,
+      currencies: groupOfferRows(rows, {
+        money: true,
+        brandIds: await this.brandIdsOf(
+          rows.map((r) => r.pid),
+          biz?.franchiseId ?? null,
+        ),
+      }),
+    };
+  }
+
+  /**
+   * Which of these scheme ids the outlet's own brand set (the report's scope
+   * column). Scoped to its franchise: none without one.
+   */
+  async brandIdsOf(
+    ids: readonly string[],
+    franchiseId: string | null,
+  ): Promise<Set<string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0 || !franchiseId) return new Set();
+    const rows = await this.prisma.promotion.findMany({
+      where: { id: { in: unique }, franchiseId },
+      select: { id: true },
+    });
+    return new Set(rows.map((r) => r.id));
   }
 
   async createForBusiness(
@@ -196,7 +275,12 @@ export class PromotionService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 500,
     });
-    return rows.map((r) => PromotionService.view(r, true));
+    // RX-22: names from the brand catalog only (HQ access checked above).
+    const ids = targetIds(rows.map((r) => promotionRuleOf(r).target));
+    const labels = await readTargetLabels(this.prisma, ids, () =>
+      brandTargetLabelsSql(franchiseId, ids),
+    );
+    return rows.map((r) => PromotionService.view(r, true, labels));
   }
 
   async createForFranchise(
@@ -415,7 +499,7 @@ export class PromotionService {
     };
   }
 
-  static view(row: Row, editable: boolean): SchemeDto {
+  static view(row: Row, editable: boolean, labels?: TargetLabelMap): SchemeDto {
     const rule = promotionRuleOf(row);
     return {
       ...rule,
@@ -424,6 +508,8 @@ export class PromotionService {
       active: row.active,
       version: row.version,
       updatedAt: row.updatedAt.toISOString(),
+      ...(labels &&
+        rule.target && { targetLabels: labelsFor(rule.target, labels) }),
     };
   }
 }

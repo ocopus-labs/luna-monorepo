@@ -183,6 +183,17 @@ export class CreateSchemeDto {
 export class UpdateSchemeDto extends PartialType(CreateSchemeDto) {}
 
 /** A scheme as the list and the editor show it. */
+/** RX-22: the name of one thing a scheme targets (lists only). */
+export class SchemeTargetLabelDto {
+  @ApiProperty({ enum: ['category', 'item', 'variant'] })
+  kind: 'category' | 'item' | 'variant';
+  id: string;
+  /** Category or item name; a variant is "Item · M / Blue". */
+  name: string;
+  /** Items: the style code; variants: the SKU. */
+  hint?: string;
+}
+
 export class SchemeDto extends ScheduledPromotionRuleDto {
   /** `outlet`: this business's own; `brand`: set by franchise HQ. */
   @ApiProperty({ enum: PROMOTION_SCOPES })
@@ -192,6 +203,11 @@ export class SchemeDto extends ScheduledPromotionRuleDto {
   active: boolean;
   version: number;
   updatedAt: string;
+  /**
+   * RX-22 (lists): the names of the target's ids still in the catalog, in
+   * the target's order; an id missing here is no longer in the catalog.
+   */
+  targetLabels?: SchemeTargetLabelDto[];
 }
 
 export class SchemeListResponseDto {
@@ -200,4 +216,87 @@ export class SchemeListResponseDto {
 
 export class SchemeResponseDto {
   promotion: SchemeDto;
+}
+
+// ── RX-22: the offers report ───────────────────────────────────────────
+
+/** `period` presets, read on the business's (each outlet's) own clock. */
+export const OFFER_REPORT_PERIODS = [
+  'today',
+  'yesterday',
+  'week',
+  'month',
+  'quarter',
+] as const;
+
+export class OfferReportQueryDto {
+  @ApiProperty({ enum: OFFER_REPORT_PERIODS, required: false })
+  @IsOptional()
+  @IsIn(OFFER_REPORT_PERIODS)
+  period?: (typeof OFFER_REPORT_PERIODS)[number];
+  /** Local `YYYY-MM-DD` (with `to`); overrides `period`. */
+  @IsOptional()
+  @Matches(DATE)
+  from?: string;
+  @IsOptional()
+  @Matches(DATE)
+  to?: string;
+}
+
+/** One outlet's figures for a scheme (HQ). */
+export class OfferReportOutletDto {
+  businessId: string;
+  name: string;
+  bills: number;
+  units: number;
+  /** What the scheme took off. Null without revenue visibility. */
+  discount: number | null;
+  /** What the lines it applied to sold for, after schemes. Null without revenue visibility. */
+  sales: number | null;
+}
+
+/** One scheme's performance in one currency. */
+export class OfferReportRowDto {
+  promotionId: string;
+  /** Its name on the latest bill that used it. */
+  name: string;
+  /** `brand` when the brand's HQ set it, else `outlet`. */
+  @ApiProperty({ enum: PROMOTION_SCOPES })
+  scope: PromotionScope;
+  /** Invoices it applied to. */
+  bills: number;
+  /** Units on the lines it applied to. */
+  units: number;
+  discount: number | null;
+  sales: number | null;
+  /** HQ only: per outlet, most discount first. */
+  outlets?: OfferReportOutletDto[];
+}
+
+export class OfferReportCurrencyDto {
+  currency: string;
+  rows: OfferReportRowDto[];
+  /** Σ every scheme's discount (bills and sales don't add up: a bill can use two). */
+  discount: number | null;
+}
+
+export class OfferReportOutletNameDto {
+  businessId: string;
+  name: string;
+}
+
+export class OfferReportDto {
+  /** The local dates read (the business's; at HQ the range asked for). */
+  from: string;
+  to: string;
+  asOf: string;
+  /** False: money fields are null (the caller may not see revenue). */
+  money: boolean;
+  currencies: OfferReportCurrencyDto[];
+  /** HQ: outlets left out because they aren't on Enterprise (names only). */
+  notCovered?: OfferReportOutletNameDto[];
+}
+
+export class OfferReportResponseDto {
+  report: OfferReportDto;
 }

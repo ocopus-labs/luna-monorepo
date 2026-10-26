@@ -14,12 +14,14 @@ import {
   type LineDiscount,
 } from './pricing-line-discount';
 import {
+  promotionHints,
   promotionSnapshot,
   resolvePromotions,
   withLinePromotions,
   type AppliedPromotion,
   type PromotedLine,
   type LinePromotion,
+  type PromotionHint,
   type PromotionRule,
 } from './pricing-promotions';
 import {
@@ -807,6 +809,30 @@ export function itemsWithPromotions<
   );
   const byLine = Object.fromEntries(lines.flatMap((l, i) => (r.lines[i] ? [[l.id, r.lines[i]!]] : [])));
   return withLinePromotions(items, byLine);
+}
+
+/**
+ * RX-22: the till's "add N more to get …" hints for order lines under
+ * `rules` (`promotionHints`), on exactly the lines `itemsWithPromotions`
+ * prices (live lines only). The server's quote and the offline till both
+ * call this, so they show the same nudge. Empty without rules.
+ */
+export function orderPromotionHints<
+  T extends Parameters<typeof toPricingLines>[0][number] & { status?: string },
+>(items: readonly T[], rules: readonly PromotionRule[] | null | undefined): PromotionHint[] {
+  if (!rules?.length) return [];
+  const lines = toPricingLines(items.filter((i) => i.status !== 'cancelled'));
+  return promotionHints(
+    lines.map((l) => ({
+      id: l.id,
+      amount: l.amount,
+      ...(typeof l.quantity === 'number' && { quantity: l.quantity }),
+      ...(l.menuItemId && { menuItemId: l.menuItemId }),
+      ...(l.categoryId && { categoryId: l.categoryId }),
+      ...(l.variantId && { variantId: l.variantId }),
+    })),
+    rules,
+  );
 }
 
 /** Order item JSON → pricing lines (cancelled lines must be filtered first). */

@@ -415,6 +415,126 @@ export function resolvePromotions(
   return { lines: out, applied, total: sum(applied.map((a) => a.amount)) };
 }
 
+// ── "Add N more to get …" (RX-22) ──────────────────────────────────────
+
+/**
+ * A nudge the till shows under the bill: one more step a scheme is waiting
+ * for. Advisory only (never money): the price is still whatever
+ * `resolvePromotions` gives once the line is added.
+ *   - `buy_x_get_y`: add `addQty` more matching units and `getQty` of the
+ *     set come at `getPercent` % off (100 = free);
+ *   - `n_for_price`: add `addQty` more and the set is `bundleQty` for
+ *     `bundlePrice`;
+ *   - `bill_tier`: add `addAmount` more (of the lines the tier covers) and
+ *     `tier` applies.
+ */
+export interface PromotionHint {
+  promotionId: string;
+  name: string;
+  kind: 'buy_x_get_y' | 'n_for_price' | 'bill_tier';
+  addQty?: number;
+  addAmount?: number;
+  getQty?: number;
+  getPercent?: number;
+  bundleQty?: number;
+  bundlePrice?: number;
+  tier?: PromotionTier;
+}
+
+/**
+ * The hints for a bill (RX-22), worked out from the same lines and rules
+ * `resolvePromotions` prices, after its precedence:
+ *   - a set scheme (BxGy, N for ₹X) counts the whole matching units no other
+ *     exclusive scheme has taken (a stackable one counts every matching
+ *     unit). When some units are left over from its last full set, it asks
+ *     for the rest of the set (an N for ₹X only when the set would cost less
+ *     than those units at their price);
+ *   - a bill tier asks for the next tier above what its lines come to after
+ *     the item schemes, when that tier would save more than the tier the
+ *     bill already gets.
+ * Set hints first (fewest units to add), then tiers (least to add), then by
+ * id. Pure and deterministic: the server's quote, the offline till and the
+ * hub's order give the same hints for the same bill.
+ */
+export function promotionHints(
+  lines: readonly PromotionLine[],
+  rules: readonly PromotionRule[] | null | undefined,
+): PromotionHint[] {
+  const usable = (rules ?? []).filter(
+    (r) => r && typeof r.id === 'string' && (PROMOTION_KINDS as readonly string[]).includes(r.kind),
+  );
+  if (lines.length === 0 || usable.length === 0) return [];
+  const resolved = resolvePromotions(lines, usable);
+  const gross = lines.map((l) => round2(Math.max(0, Number(l.amount) || 0)));
+  const exclusive = new Set(usable.filter((r) => r.kind !== 'bill_tier' && r.stackable !== true).map((r) => r.id));
+  const tierIds = new Set(usable.filter((r) => r.kind === 'bill_tier').map((r) => r.id));
+  const sharesOf = (i: number) => resolved.lines[i]?.shares ?? [];
+  const sets: PromotionHint[] = [];
+  const tiers: PromotionHint[] = [];
+
+  for (const rule of usable) {
+    if (rule.kind === 'buy_x_get_y' || rule.kind === 'n_for_price') {
+      const bxgy = rule.kind === 'buy_x_get_y';
+      const buy = Math.floor(finite(rule.buyQty) ?? 0);
+      const get = Math.floor(finite(rule.getQty) ?? 0);
+      const pct = Math.min(100, Math.max(0, finite(rule.getPercent) ?? 100));
+      const n = Math.floor(finite(rule.bundleQty) ?? 0);
+      const price = Math.max(0, finite(rule.bundlePrice) ?? 0);
+      const size = bxgy ? buy + get : n;
+      if (bxgy ? buy < 1 || get < 1 || pct <= 0 : n < 2) continue;
+      const open = lines.map(
+        (l, i) =>
+          gross[i]! > 0 &&
+          promotionMatches(rule.target, l) &&
+          (rule.stackable === true || !sharesOf(i).some((s) => s.id !== rule.id && exclusive.has(s.id))),
+      );
+      const units = unitsOf(gross, lines, open);
+      const left = units.length % size;
+      if (units.length === 0 || left === 0) continue;
+      const addQty = size - left;
+      if (!bxgy) {
+        // The units left over are the cheapest (sets go dearest first).
+        const rest = units.slice(units.length - left);
+        const avg = rest.reduce((s, u) => s + u.price, 0) / rest.length;
+        if (!(avg * size > price + 0.001)) continue;
+        sets.push({ promotionId: rule.id, name: rule.name, kind: rule.kind, addQty, bundleQty: n, bundlePrice: price });
+      } else {
+        sets.push({ promotionId: rule.id, name: rule.name, kind: rule.kind, addQty, getQty: get, getPercent: pct });
+      }
+    } else if (rule.kind === 'bill_tier') {
+      const covered = round2(
+        lines.reduce((s, l, i) => {
+          if (!(gross[i]! > 0) || !promotionMatches(rule.target, l)) return s;
+          const items = sharesOf(i).filter((x) => !tierIds.has(x.id));
+          if (rule.stackable !== true && items.length > 0) return s;
+          return s + gross[i]! - items.reduce((a, x) => a + x.amount, 0);
+        }, 0),
+      );
+      if (!(covered > 0)) continue;
+      const next = [...(rule.tiers ?? [])]
+        .filter((t) => (finite(t.minSubtotal) ?? 0) > covered + 1e-9 && (finite(t.value) ?? 0) > 0)
+        .sort((a, b) => Number(a.minSubtotal) - Number(b.minSubtotal))[0];
+      if (!next) continue;
+      const min = finite(next.minSubtotal)!;
+      const v = finite(next.value)!;
+      const saving = next.type === 'fixed' ? Math.min(min, v) : (min * Math.min(100, v)) / 100;
+      const now = resolved.applied.filter((a) => a.kind === 'bill_tier').reduce((s, a) => s + a.amount, 0);
+      if (!(saving > now + 0.001)) continue;
+      tiers.push({
+        promotionId: rule.id,
+        name: rule.name,
+        kind: 'bill_tier',
+        addAmount: round2(min - covered),
+        tier: { minSubtotal: min, type: next.type === 'fixed' ? 'fixed' : 'percentage', value: v },
+      });
+    }
+  }
+  const byId = (a: PromotionHint, b: PromotionHint) => (a.promotionId < b.promotionId ? -1 : a.promotionId > b.promotionId ? 1 : 0);
+  sets.sort((a, b) => a.addQty! - b.addQty! || byId(a, b));
+  tiers.sort((a, b) => a.addAmount! - b.addAmount! || byId(a, b));
+  return [...sets, ...tiers];
+}
+
 // ── Validity windows ────────────────────────────────────────────────────
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
