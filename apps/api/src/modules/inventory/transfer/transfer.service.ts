@@ -1071,8 +1071,11 @@ export class TransferService {
    * RX-11: what a transfer invoice needs before the dispatch transaction:
    * the source's valuation setting and default GST rate, and per sent line
    * its HSN (the product's, else the dispatch line's; 422 when neither) and
-   * what its rate is decided from (the product's own rate and category,
-   * else an explicit dispatch rate). The ₹ come later, from the ledger.
+   * what its rate is decided from: the product's own rate (through the rate
+   * rules) when it has one, else an explicit dispatch rate, else the
+   * business default through the rules. A dispatch rate never overrides a
+   * product's own rate; one that is used is recorded in the audit row. The
+   * ₹ come later, from the ledger.
    */
   private async invoicePlan(
     businessId: string,
@@ -1152,7 +1155,11 @@ export class TransferService {
       }
       out.set(l.id, {
         hsn,
-        explicitRate: asked?.gstRate ?? null,
+        // A product's own rate wins: the dispatcher can only fill a gap.
+        explicitRate:
+          typeof item?.customTaxRate === 'number'
+            ? null
+            : (asked?.gstRate ?? null),
         customTaxRate:
           typeof item?.customTaxRate === 'number' ? item.customTaxRate : null,
         taxCategory: item?.taxCategory ?? null,
@@ -1401,10 +1408,22 @@ export class TransferService {
         );
         if (!document) throw new NotFoundException('Business not found');
         let invoiceData: Prisma.StockTransferUpdateManyMutationInput = {};
+        const chosenRates: Array<{ lineId: string; rate: number }> = [];
         if (plan) {
           // The tax invoice (Schedule I para 2): each line valued from the
           // value its ledger row moved, rated on the invoice date.
           const supply = transferSupplyType(acting.gstin, other.gstin);
+          // An uncosted item would leave on the van but not on the invoice:
+          // cost it first (the number and every movement roll back).
+          for (const [i, l] of head.lines.entries()) {
+            if (!sendQty.get(l.id).isZero() && values[i].lte(0)) {
+              throw new UnprocessableEntityException({
+                code: 'TRANSFER_INVOICE_LINE_INCOMPLETE',
+                message: `${l.name} has no cost here, so it can't be valued on a tax invoice. Record its cost first.`,
+                details: { lineId: l.id, item: l.name, reason: 'no_cost' },
+              });
+            }
+          }
           const taxLines: TransferTaxLine[] = [];
           for (const [i, l] of head.lines.entries()) {
             const qty = sendQty.get(l.id);
@@ -1423,6 +1442,9 @@ export class TransferService {
             });
             const heads = transferLineHeads(taxable, rate, supply);
             taxLines.push({ taxable, ...heads });
+            if (p.explicitRate != null) {
+              chosenRates.push({ lineId: l.id, rate: p.explicitRate });
+            }
             await tx.stockTransferLine.updateMany({
               where: { id: l.id, transferId: id, businessId },
               data: {
@@ -1487,7 +1509,10 @@ export class TransferService {
           {
             transferId: id,
             ...(plan
-              ? { invoiceNumber: document.number }
+              ? {
+                  invoiceNumber: document.number,
+                  ...(chosenRates.length && { chosenRates }),
+                }
               : { challanNumber: document.number }),
             toBusinessId: head.toBusinessId,
             lines: movements.length,

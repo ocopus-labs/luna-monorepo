@@ -172,6 +172,15 @@ function setup(
         avgCostBase: '400',
       },
       {
+        // RX-11: never costed (opening stock with no cost).
+        id: 'w-belt',
+        businessId: 'wh',
+        baseUnit: 'pc',
+        displayUnit: 'piece',
+        stockBase: '5',
+        avgCostBase: '0',
+      },
+      {
         id: 'w-socks',
         businessId: 'wh',
         baseUnit: 'pc',
@@ -2051,5 +2060,119 @@ describe('TransferService (RX-11) values stay with cost roles', () => {
     await expect(
       env.service.taxDocPdf('gj', id, 'invoice', 'accountant'),
     ).resolves.toMatchObject({ filename: expect.stringContaining('B000001') });
+  });
+});
+
+describe('TransferService (RX-11) money-path review', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    catalog.readPricingMenu.mockResolvedValue({ items: [] });
+  });
+
+  it('refuses to invoice an uncosted line (422) and rolls the number and stock back', async () => {
+    const env = setup();
+    const { transfer } = await env.service.create(
+      'wh',
+      {
+        fromBusinessId: 'wh',
+        toBusinessId: 'gj',
+        lines: [{ inventoryItemId: 'w-belt', qty: 2 }],
+        idempotencyKey: 'k-belt',
+      },
+      manager(),
+    );
+    await expect(
+      env.service.dispatch(
+        'wh',
+        transfer.id,
+        {
+          idempotencyKey: 'k-d',
+          lines: [{ lineId: env.lines[0].id, qty: 2, hsnCode: '4203' }],
+        },
+        manager(),
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'TRANSFER_INVOICE_LINE_INCOMPLETE',
+        details: { reason: 'no_cost' },
+      },
+    });
+    expect(env.transfers[0]).toMatchObject({
+      status: 'approved',
+      invoiceNumber: null,
+    });
+    expect(env.outbox).toHaveLength(0);
+  });
+
+  it('a dispatch rate never overrides the product’s own rate; one that is used is audited', async () => {
+    const env = setup();
+    const { transfer } = await env.service.create(
+      'wh',
+      {
+        fromBusinessId: 'wh',
+        toBusinessId: 'gj',
+        lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+        idempotencyKey: 'k-r',
+      },
+      manager(),
+    );
+    env.lines[0].catalogItemId = 'kurta';
+    env.lines[0].variantId = 'v-m';
+    catalog.readPricingMenu.mockResolvedValue({
+      items: [{ ...kurtaItem('33049990'), customTaxRate: 18 }],
+    });
+    await env.service.dispatch(
+      'wh',
+      transfer.id,
+      {
+        idempotencyKey: 'k-d',
+        lines: [{ lineId: env.lines[0].id, qty: 1, gstRate: 5 }],
+      },
+      manager(),
+    );
+    expect(env.lines[0]).toMatchObject({
+      gstRate: '18.00',
+      taxableValue: '400.00',
+      igstAmount: '72.00',
+    });
+    const dispatchedAudit = env.audits.find(
+      (a) => a.action === 'inventory.transfer_dispatched',
+    );
+    expect(dispatchedAudit.details.chosenRates).toBeUndefined();
+  });
+
+  it('records a dispatch rate that filled a gap in the audit row', async () => {
+    const env2 = setup();
+    const { transfer } = await env2.service.create(
+      'wh',
+      {
+        fromBusinessId: 'wh',
+        toBusinessId: 'gj',
+        lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+        idempotencyKey: 'k-r2',
+      },
+      manager(),
+    );
+    await env2.service.dispatch(
+      'wh',
+      transfer.id,
+      {
+        idempotencyKey: 'k-d2',
+        lines: [
+          { lineId: env2.lines[0].id, qty: 1, hsnCode: '4203', gstRate: 12 },
+        ],
+      },
+      manager(),
+    );
+    expect(env2.lines[0]).toMatchObject({
+      gstRate: '12.00',
+      igstAmount: '48.00',
+    });
+    const a = env2.audits.find(
+      (x) => x.action === 'inventory.transfer_dispatched',
+    );
+    expect(a.details.chosenRates).toEqual([
+      { lineId: env2.lines[0].id, rate: 12 },
+    ]);
   });
 });

@@ -124,9 +124,10 @@ export class DispatchTransferLineDto {
 
   /**
    * RX-11, an inter-GSTIN transfer only: the GST rate for the line, one of
-   * the notified rates (0, 0.25, 1.5, 3, 5, 12, 18, 28, 40). Default: the
-   * product's rate through the rate rules (apparel slab), else the
-   * business default.
+   * the notified rates (0, 0.25, 1.5, 3, 5, 12, 18, 28, 40), for a line
+   * whose product has no rate of its own (ignored when it has one: the
+   * product's rate goes through the rate rules, e.g. the apparel slab).
+   * Default: the business default through the rate rules. Audited.
    */
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
