@@ -86,6 +86,7 @@
       itc_blocked_other: m.finance_gstr3b_problem_blocked_other(),
       itc_lapsed: m.finance_gstr3b_problem_lapsed(),
       rcm_not_tracked: m.finance_gstr3b_problem_rcm(),
+      debit_note_reversal: m.finance_gstr3b_problem_debit_note(),
     })[x.code];
 
   type HeadRow = { label: string; taxable?: number; tax: Gstr3bTax; strong?: boolean };

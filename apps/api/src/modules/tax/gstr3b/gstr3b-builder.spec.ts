@@ -618,3 +618,172 @@ describe('RX-27 outputs', () => {
     expect(lines[2]).toContain('SUP/1');
   });
 });
+
+describe('RX-27 review edges', () => {
+  const G1_NET = (over: object) => ({
+    taxableValue: 0,
+    igst: 0,
+    cgst: 0,
+    sgst: 0,
+    cess: 0,
+    totalTax: 0,
+    ...over,
+  });
+  const fileOf = (over: object) => ({
+    gstin: SELLER,
+    fp: '102026',
+    version: 'GST3.2.4',
+    hash: 'hash',
+    ...over,
+  });
+
+  it('an inter-state B2CS row with a real other-state place of supply is in 3.2 with no flag', () => {
+    const r = buildGstr3b({
+      gstin: SELLER,
+      gstr1: {
+        file: fileOf({
+          b2cs: [
+            {
+              sply_ty: 'INTER',
+              pos: '29',
+              rt: 5,
+              typ: 'OE',
+              txval: 100,
+              iamt: 5,
+              csamt: 0,
+            },
+          ],
+        }),
+        net: G1_NET({ taxableValue: 100, igst: 5, totalTax: 5 }),
+        ecoNetValue: 0,
+        blocking: [],
+      },
+      itcDocs: [],
+    });
+    expect(r.table32.unregistered).toEqual([
+      { pos: '29', taxableValue: 100, igst: 5 },
+    ]);
+    expect(r.problems.map((p) => p.code)).not.toContain(
+      'place_of_supply_unknown',
+    );
+    expect(r.reconciliation.matches).toBe(true);
+  });
+
+  it('credit notes above the month sales on a head: blocking, nothing payable on it', () => {
+    const r = buildGstr3b({
+      gstin: SELLER,
+      gstr1: {
+        file: fileOf({
+          b2b: [
+            {
+              ctin: BUYER_KA,
+              inv: [
+                {
+                  itms: [
+                    { num: 1, itm_det: { rt: 5, txval: 4000, iamt: 200 } },
+                  ],
+                },
+              ],
+            },
+          ],
+          cdnr: [
+            {
+              ctin: BUYER_KA,
+              nt: [
+                {
+                  itms: [
+                    { num: 1, itm_det: { rt: 5, txval: 10000, iamt: 500 } },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+        net: G1_NET({ taxableValue: -6000, igst: -300, totalTax: -300 }),
+        ecoNetValue: 0,
+        blocking: [],
+      },
+      itcDocs: [],
+    });
+    expect(r.table31.a.igst).toBe(-300);
+    expect(r.reconciliation.matches).toBe(true);
+    const ig = r.table61.rows.find((x) => x.head === 'igst');
+    expect(ig).toMatchObject({ payable: 0, paidInCash: 0 });
+    expect(r.problems).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'outward_negative', blocking: true }),
+      ]),
+    );
+  });
+
+  it('a blocked line with no reason is "other" (4A(5) + 4B(2))', () => {
+    const { parts } = billParts([
+      {
+        gstRate: D(18),
+        taxableValue: D(100),
+        cgstAmount: D(9),
+        sgstAmount: D(9),
+        igstAmount: D(0),
+        itcEligible: false,
+        itcBlockReason: null,
+      },
+    ]);
+    expect(parts).toEqual([
+      expect.objectContaining({ treatment: 'blocked_other', reason: 'other' }),
+    ]);
+  });
+
+  it('flags a debit-note reversal (double-count risk with GSTR-2B); no block/lapse flag for zero tax', () => {
+    const r = buildGstr3b({
+      gstin: SELLER,
+      gstr1: {
+        file: fileOf({}),
+        net: G1_NET({}),
+        ecoNetValue: 0,
+        blocking: [],
+      },
+      itcDocs: [
+        doc({
+          parts: [
+            { treatment: 'blocked_other', reason: 'other', tax: zeroTax() },
+            { treatment: 'lapsed_16_4', reason: 'time_barred', tax: zeroTax() },
+          ],
+        }),
+        doc({ kind: 'debit_note', reference: 'D1', reversal: tax(0, 1, 1) }),
+      ],
+    });
+    const codes = r.problems.map((p) => p.code);
+    expect(codes).toContain('debit_note_reversal');
+    expect(codes).not.toContain('itc_blocked_other');
+    expect(codes).not.toContain('itc_lapsed');
+  });
+
+  it('register: eligible + blocked + lapsed + not-ITC columns add up to the bill tax', () => {
+    const parts = [
+      { treatment: 'eligible' as const, reason: null, tax: tax(0, 10, 10) },
+      {
+        treatment: 'blocked_17_5' as const,
+        reason: 's17_5_csr',
+        tax: tax(0, 3, 3),
+      },
+      {
+        treatment: 'lapsed_16_4' as const,
+        reason: 'time_barred',
+        tax: tax(0, 2, 2),
+      },
+    ];
+    const csv = itcRegisterCsv([doc({ tax: tax(0, 15, 15), parts })]);
+    const [head, row] = csv.split('\n').map((l) => l.split(','));
+    const col = (name: string) => Number(row[head.indexOf(name)]);
+    const total = col('CGST') + col('SGST/UTGST') + col('IGST');
+    expect(
+      col('ITC IGST') +
+        col('ITC CGST') +
+        col('ITC SGST/UTGST') +
+        col('Blocked s.17(5)') +
+        col('Blocked other') +
+        col('Lapsed s.16(4)') +
+        col('Not ITC (unregistered)'),
+    ).toBe(total);
+  });
+});

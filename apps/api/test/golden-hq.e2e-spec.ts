@@ -1494,8 +1494,10 @@ d(
       expect(mh.table31.a.taxableValue).toBe(
         g1.net.taxableValue - mh.table31.c.taxableValue,
       );
-      // Invoice IGST 3,000 − credit note 100 is in the outward IGST.
-      expect(mh.table31.a.igst).toBeGreaterThanOrEqual(2900);
+      // Invoice IGST 3,000 - credit note 100: the GSTIN's only IGST.
+      expect(mh.table31.a.igst).toBe(2900);
+      const mhIgst = mh.table61.rows.find((r) => r.head === 'igst');
+      expect(mhIgst).toMatchObject({ payable: 2900 });
       // B2B to a registered GSTIN: never in 3.2.
       expect(
         mh.table32.unregistered.find((r) => r.pos === '24'),
@@ -1506,7 +1508,11 @@ d(
       const gjOut = await gstr3b.summary(gj, ownerId, month);
       expect(gjOut.gstin).toBe(GSTIN_GJ);
       expect(gjOut.outlets.find((o) => o.id === gj)?.transfersIn).toBe(1);
-      expect(gjOut.table4.available.allOther.igst).toBeGreaterThanOrEqual(2900);
+      // Exactly the booked ITC (invoice 3,000 - short credit 100), never both.
+      expect(gjOut.table4.available.allOther.igst).toBe(2900);
+      expect(gjOut.table4.net.igst).toBe(2900);
+      const gjIgst = gjOut.table61.rows.find((r) => r.head === 'igst');
+      expect(gjIgst?.paidByItc.igst).toBe(Math.min(2900, gjIgst?.payable ?? 0));
       const reg = await gstr3b.registerCsv(gj, ownerId, month);
       const row = reg.csv
         .split(/\n/)

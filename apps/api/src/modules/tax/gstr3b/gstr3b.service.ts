@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { itcClaimDeadline } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
 import { TenantContext } from 'src/lib/tenant';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
@@ -96,6 +97,34 @@ export function billParts(lines: readonly BillLineRow[]): {
     byKey.set(key, part);
   }
   return { parts: [...byKey.values()], nilInward: nil };
+}
+
+/**
+ * s.16(4): input tax on an invoice can't be taken after 30 November
+ * following the end of its financial year. A month's GSTR-3B is filed by the
+ * 20th of the next month, so a bill that counts in November of that year or
+ * later is filed after the deadline: its credit (eligible or blocked) has
+ * lapsed and goes to 4D(2). RX-05 judges the bill on the day it is entered;
+ * this judges the return it lands in.
+ */
+export function lapseAfterDeadline(
+  bill: { parts: ItcDocPart[]; nilInward: ReturnType<typeof ZERO> },
+  invoiceDay: string,
+  claimDate: string,
+): { parts: ItcDocPart[]; nilInward: ReturnType<typeof ZERO> } {
+  if (claimDate.slice(0, 7) < itcClaimDeadline(invoiceDay).slice(0, 7)) {
+    return bill;
+  }
+  return {
+    nilInward: bill.nilInward,
+    parts: bill.parts.map((p) =>
+      p.treatment === 'eligible' ||
+      p.treatment === 'blocked_17_5' ||
+      p.treatment === 'blocked_other'
+        ? { ...p, treatment: 'lapsed_16_4', reason: 'time_barred' }
+        : p,
+    ),
+  };
 }
 
 const heads = (r: {
@@ -210,7 +239,9 @@ export class Gstr3bService {
     const docs: ItcDoc[] = [];
     const outlets: Gstr3bSummary['outlets'] = [];
     for (const o of g1.scope.outlets) {
-      const mine = await crossOutlet(() => this.loadOutlet(o, from, to));
+      const mine = await crossOutlet(() =>
+        this.loadOutlet(o, g1.scope.gstin, from, to),
+      );
       docs.push(...mine);
       outlets.push({
         id: o.id,
@@ -256,6 +287,7 @@ export class Gstr3bService {
   /** One outlet's input-tax documents in the month (every query on `o.id`). */
   private async loadOutlet(
     o: Gstr1Scope['outlets'][number],
+    gstin: string,
     from: string,
     to: string,
   ): Promise<ItcDoc[]> {
@@ -329,6 +361,8 @@ export class Gstr3bService {
       this.prisma.stockTransfer.findMany({
         where: {
           toBusinessId: businessId,
+          // Addressed to this registration (not an outlet's earlier GSTIN).
+          toGstin: gstin,
           documentKind: 'invoice',
           invoiceNumber: { not: null },
           itcBookedAt: { gte: range.start, lt: range.end },
@@ -371,7 +405,11 @@ export class Gstr3bService {
       );
       const claimDate = invoiceDay > postedDay ? invoiceDay : postedDay;
       if (claimDate < from || claimDate > to) continue;
-      const { parts, nilInward } = billParts(b.lines);
+      const { parts, nilInward } = lapseAfterDeadline(
+        billParts(b.lines),
+        invoiceDay,
+        claimDate,
+      );
       docs.push({
         kind: 'bill',
         outletId: businessId,

@@ -281,6 +281,8 @@ export function setOffTax(liability: TaxD, credit: TaxD): SetOffResult {
   return { paid, cash: L, creditLeft: C };
 }
 
+const taxZero = (t: TaxD): boolean => TAX_HEADS.every((h) => t[h].isZero());
+
 const Dec_min = (a: Dec, b: Dec): Dec => (a.lt(b) ? a : b);
 const Dec_max = (a: Dec, b: Dec): Dec => (a.gt(b) ? a : b);
 
@@ -295,13 +297,16 @@ export type Gstr3bProblemCode =
   | 'net_itc_negative'
   | 'itc_blocked_other'
   | 'itc_lapsed'
-  | 'rcm_not_tracked';
+  | 'rcm_not_tracked'
+  | 'debit_note_reversal';
 
 /** Problems to fix before the CA files. */
 export const GSTR3B_BLOCKING_PROBLEMS: readonly Gstr3bProblemCode[] = [
   'gstr1_blocking',
   'reconciliation_mismatch',
   'place_of_supply_unknown',
+  // A negative outward head can't go on the portal and nothing carries it.
+  'outward_negative',
 ];
 
 export interface Gstr3bProblem {
@@ -461,17 +466,18 @@ export function buildGstr3b(input: Gstr3bInput): Gstr3bResult {
         case 'blocked_other':
           addTax(allOther, p.tax);
           addTax(revOthers, p.tax);
-          flag('itc_blocked_other', d.reference);
+          if (!taxZero(p.tax)) flag('itc_blocked_other', d.reference);
           break;
         case 'lapsed_16_4':
           addTax(lapsed, p.tax);
-          flag('itc_lapsed', d.reference);
+          if (!taxZero(p.tax)) flag('itc_lapsed', d.reference);
           break;
         case 'not_itc':
           break;
       }
     }
     addTax(revOthers, d.reversal);
+    if (!taxZero(d.reversal)) flag('debit_note_reversal', d.reference);
     if (!d.nilInward.isZero()) {
       const inter =
         d.supplyType === 'inter' ||

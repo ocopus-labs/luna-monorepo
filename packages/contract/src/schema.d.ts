@@ -18501,7 +18501,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
@@ -21598,7 +21598,7 @@ export interface components {
         Gstr3bProblemDto: {
             blocking: boolean;
             /** @enum {string} */
-            code: "gstr1_blocking" | "reconciliation_mismatch" | "place_of_supply_unknown" | "nil_rated_outward" | "outward_negative" | "net_itc_negative" | "itc_blocked_other" | "itc_lapsed" | "rcm_not_tracked";
+            code: "gstr1_blocking" | "reconciliation_mismatch" | "place_of_supply_unknown" | "nil_rated_outward" | "outward_negative" | "net_itc_negative" | "itc_blocked_other" | "itc_lapsed" | "rcm_not_tracked" | "debit_note_reversal";
             count: number;
             /** @description Up to five Luna references, GSTR-1 problem codes or heads. */
             examples: string[];
@@ -22461,7 +22461,7 @@ export interface components {
             /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
              *     return's id). Online only; at most the credit's balance.
@@ -25227,7 +25227,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -25806,7 +25806,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -26071,7 +26071,7 @@ export interface components {
             igstAmount: string;
             inventoryItemId: string | null;
             /** @enum {string|null} */
-            itcBlockReason: "other" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | "no_supplier_gstin" | "time_barred" | "not_on_gst" | null;
+            itcBlockReason: "other" | "time_barred" | "no_supplier_gstin" | "not_on_gst" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | null;
             itcEligible: boolean;
             /** @enum {string} */
             kind: "goods" | "charges";
@@ -28560,7 +28560,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -45490,7 +45490,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -45551,7 +45551,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "cash" | "return_credit" | "aggregator" | "stripe" | "wallet" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;

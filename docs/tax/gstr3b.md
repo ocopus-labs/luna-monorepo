@@ -45,12 +45,16 @@ Per CBIC Circular 170/02/2022-GST (the Table 4 format after Notification 14/2022
 | Debit note (purchase return, RX-06) | its `itc_reversal_*` in 4B(2) |
 | Transfer invoice received (RX-11) | its `itc_*` (invoice tax − short credit note) in 4A(5) |
 
+**s.16(4) at return time.** RX-05 marks a bill `time_barred` when it is entered after 30 November following its invoice's FY. The 3B also checks the return the bill lands in: a month's GSTR-3B is filed by the 20th of the next month, so a bill counting in November of the deadline year or later is filed after the deadline, and its eligible and blocked parts move to 4D(2) (`lapseAfterDeadline`).
+
+**Debit notes in 4B(2)** raise a non-blocking `debit_note_reversal` problem on screen: if the supplier's credit note already lowers 4A(5) in GSTR-2B, the CA must not reverse it twice.
+
 4C = 4A − 4B per head. A head where more was reversed than available (`net_itc_negative`) adds the excess to that head's liability.
 
 **Which month a document counts in:**
 - a posted bill: the later of its supplier invoice date and the day it was posted (business time zone). ITC can't come before the invoice or before Luna holds it (s.16(2)), and a bill entered late never lands in a month already filed;
 - a debit note: its issue date;
-- a transfer invoice: the day its ITC was booked (on receipt, s.16(2)(b)).
+- a transfer invoice: the day its ITC was booked (on receipt, s.16(2)(b)), and only one addressed to this GSTIN (`to_gstin`), so an invoice to an outlet's earlier registration isn't claimed under the new one. Purchase bills have no recipient-GSTIN snapshot: a bill entered before an outlet changed GSTIN counts under the GSTIN it has now.
 
 ITC is computed from the documents, not from the journal (RX-29 projects purchases into the books separately).
 
@@ -60,7 +64,7 @@ Bill lines at rate 0 (incl. unregistered suppliers' lines, which carry no tax), 
 
 ## Table 6.1: set-off order
 
-Liability = 3.1(a) heads (+ any negative 4C). Credit = 4C. `setOffTax`:
+Liability = 3.1(a) heads (+ any negative 4C). A negative outward head (credit notes above the month's sales) is set to 0 for payment and raises `outward_negative`, **blocking**: the portal takes no negative 3.1 figure and Luna carries nothing forward. Credit = 4C. `setOffTax`:
 
 1. IGST credit against IGST (CGST Act s.49(5)(a)).
 2. IGST credit left against CGST and SGST in any order and proportion, used up before any CGST/SGST credit (s.49A; Rule 88A, Notification 16/2019-CT; Circular 98/17/2019-GST). Luna covers the CGST/SGST shortfalls (liability beyond the head's own credit) first, so the cash outgo is the least; then CGST, then SGST.

@@ -1,6 +1,8 @@
+import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { gstinCheckCharacter } from '@ocopus/domain';
-import { Gstr3bService } from './gstr3b.service';
+import { Gstr3bService, lapseAfterDeadline } from './gstr3b.service';
+import { zeroTax } from './gstr3b-builder';
 
 /**
  * RX-27 service rules: which documents count in the month (a bill: the later
@@ -143,6 +145,8 @@ describe('Gstr3bService (RX-27)', () => {
       'b2',
     ]);
     expect(calls.bills[0].where).toMatchObject({ status: 'posted' });
+    // Only transfer invoices addressed to this registration.
+    expect(calls.transfers[0].where).toMatchObject({ toGstin: G });
     expect(s.outletsNotIncluded).toBe(1);
     expect(s.outlets.map((o) => o.id)).toEqual(['b1', 'b2']);
   });
@@ -261,6 +265,89 @@ describe('Gstr3bService (RX-27)', () => {
       kind: 'itc_register',
       rows: 1,
       format: 'csv',
+    });
+  });
+
+  it('logs counts only when the outward side does not reconcile', async () => {
+    const { svc, gstr1 } = setup({ bills: [bill()] });
+    const built = (await gstr1.build()) as { summary: { net: object } };
+    gstr1.build.mockResolvedValueOnce({
+      ...built,
+      summary: { ...built.summary, net: { ...NET, cgst: 1, totalTax: 1 } },
+    });
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const s = await svc.summary('b1', 'u1', '2026-10');
+    expect(s.reconciliation.matches).toBe(false);
+    expect(warn).toHaveBeenCalled();
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain(SUPPLIER);
+    expect(logged).not.toContain('Pune Textiles');
+    warn.mockRestore();
+  });
+
+  it('s.16(4): a bill counting in November after its FY (filed after 30 Nov) has lapsed', () => {
+    const lapsed = lapseAfterDeadline(
+      {
+        parts: [
+          { treatment: 'eligible', reason: null, tax: zeroTax() },
+          { treatment: 'blocked_17_5', reason: 's17_5_csr', tax: zeroTax() },
+          { treatment: 'not_itc', reason: 'no_supplier_gstin', tax: zeroTax() },
+        ],
+        nilInward: D(0),
+      },
+      '2026-03-15',
+      '2026-11-10',
+    );
+    expect(lapsed.parts.map((p) => p.treatment)).toEqual([
+      'lapsed_16_4',
+      'lapsed_16_4',
+      'not_itc',
+    ]);
+    // October (filed by 20 Nov) is still in time.
+    expect(
+      lapseAfterDeadline(
+        {
+          parts: [{ treatment: 'eligible', reason: null, tax: zeroTax() }],
+          nilInward: D(0),
+        },
+        '2026-03-15',
+        '2026-10-31',
+      ).parts[0].treatment,
+    ).toBe('eligible');
+  });
+
+  it('a November return reports the lapsed bill in 4D(2), not 4A(5)', async () => {
+    const { svc, gstr1 } = setup({
+      bills: [
+        bill({
+          supplierInvoiceDate: new Date('2026-03-15T00:00:00Z'),
+          postedAt: new Date('2026-11-10T05:00:00Z'),
+          createdAt: new Date('2026-11-10T05:00:00Z'),
+        }),
+      ],
+    });
+    const built = (await gstr1.build()) as {
+      summary: Record<string, unknown>;
+    };
+    gstr1.build.mockResolvedValueOnce({
+      ...built,
+      summary: { ...built.summary, period: '2026-11', fp: '112026' },
+    });
+    const s = await svc.summary('b1', 'u1', '2026-11');
+    expect(s.outlets[0].bills).toBe(1);
+    expect(s.table4.available.allOther).toEqual({
+      igst: 0,
+      cgst: 0,
+      sgst: 0,
+      cess: 0,
+    });
+    expect(s.table4.ineligible.section16_4).toEqual({
+      igst: 0,
+      cgst: 25,
+      sgst: 25,
+      cess: 0,
     });
   });
 });

@@ -129,6 +129,7 @@ export class Gstr3bProblemDto {
       'itc_blocked_other',
       'itc_lapsed',
       'rcm_not_tracked',
+      'debit_note_reversal',
     ],
   })
   code:
@@ -140,7 +141,8 @@ export class Gstr3bProblemDto {
     | 'net_itc_negative'
     | 'itc_blocked_other'
     | 'itc_lapsed'
-    | 'rcm_not_tracked';
+    | 'rcm_not_tracked'
+    | 'debit_note_reversal';
   blocking: boolean;
   count: number;
   /** Up to five Luna references, GSTR-1 problem codes or heads. */
