@@ -9,9 +9,12 @@ export * from './variance.service';
 export * from './refund-restock.service';
 export * from './inventory-flags';
 export {
+  lockItemsForRevaluation,
   postMovements,
+  postRevaluations,
   type MovementInput,
   type PostedMovement,
+  type RevaluationInput,
 } from './stock-ledger';
 export * from './dto';
 export * from './interfaces';

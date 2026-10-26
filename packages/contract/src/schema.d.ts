@@ -8014,6 +8014,118 @@ export interface paths {
         patch: operations["BusinessPrivacyRequestController_update"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/purchase-bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseBillController_list"];
+        put?: never;
+        post: operations["PurchaseBillController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-bills/billable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseBillController_billable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-bills/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseBillController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-bills/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseBillController_register"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-bills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseBillController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-bills/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseBillController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-bills/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseBillController_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/purchase-orders": {
         parameters: {
             query?: never;
@@ -15529,6 +15641,32 @@ export interface components {
             /** @description CGST, SGST, IGST, VAT, … or `Tax` for a flat rate. */
             name: string;
         };
+        BillableReceiptDto: {
+            /** @description freight + other charges spread at GRN. */
+            charges: string;
+            chargesBilled: boolean;
+            grnNumber: string;
+            lines: components["schemas"]["BillableReceiptLineDto"][];
+            orderNumber: string | null;
+            receiptId: string;
+            receivedAt: string;
+            supplierInvoiceDate: string | null;
+            supplierInvoiceNo: string | null;
+        };
+        BillableReceiptLineDto: {
+            billedQty: string;
+            description: string | null;
+            grnUnitCost: string;
+            gstRate: string | null;
+            hsnCode: string | null;
+            inventoryItemId: string;
+            name: string;
+            qty: string;
+            receiptLineId: string;
+            refUnitPrice: string;
+            unbilledQty: string;
+            unit: string;
+        };
         BillingActionResultDto: {
             cancelAtPeriodEnd: boolean;
         };
@@ -16425,6 +16563,9 @@ export interface components {
             note?: string;
             /** @enum {string} */
             reason: "other" | "out_of_stock" | "customer_changed_mind" | "wrong_item" | "kitchen_error";
+        };
+        CancelPurchaseBillDto: {
+            reason?: string;
         };
         CancelReservationDto: {
             reason?: string;
@@ -17819,6 +17960,15 @@ export interface components {
              * @enum {string}
              */
             type: "multiplier" | "bonus_points";
+        };
+        CreatePurchaseBillDto: {
+            /** @description A retry with the same key returns the first bill. */
+            idempotencyKey?: string;
+            lines: components["schemas"]["PurchaseBillLineInputDto"][];
+            note?: string;
+            supplierId: string;
+            supplierInvoiceDate: string;
+            supplierInvoiceNo: string;
         };
         CreatePurchaseOrderDto: {
             /** @description On or after `orderDate`. */
@@ -21493,6 +21643,10 @@ export interface components {
         };
         InventorySettingsResponseDto: {
             availability: components["schemas"]["InventoryAvailabilitySettingsDto"];
+            /** @description RX-05 3-way match: % a bill price may differ from the PO (or GRN) price. */
+            billPriceTolerancePct: number;
+            /** @description RX-05 3-way match: % a bill may bill above the receipt's unbilled quantity. */
+            billQtyTolerancePct: number;
             blindCountsForStaff: boolean;
             deductFromSales: boolean;
             foodCostTargetPct: number;
@@ -24747,6 +24901,143 @@ export interface components {
         PublishBrandCatalogDto: {
             businessIds?: string[];
         };
+        PurchaseBillBillableResponseDto: {
+            receipts: components["schemas"]["BillableReceiptDto"][];
+        };
+        PurchaseBillDto: {
+            /** @description `PB-0001`. */
+            billNumber: string;
+            cancelReason: string | null;
+            cancelledAt: string | null;
+            cgstAmount: string;
+            createdAt: string;
+            createdBy: string;
+            creditDays: number;
+            dueDate: string;
+            financialYear: string;
+            /** @description The receipts it bills, `GRN-0001`. */
+            grnNumbers: string[];
+            grnValue: string;
+            id: string;
+            igstAmount: string;
+            itcBlocked: string;
+            itcCgst: string;
+            itcIgst: string;
+            itcSgst: string;
+            lines: components["schemas"]["PurchaseBillLineDto"][];
+            /** @enum {string} */
+            matchStatus: "mismatch" | "matched";
+            note: string | null;
+            number: number;
+            placeOfSupply: string | null;
+            postedAt: string | null;
+            release: {
+                by: string;
+                note: string | null;
+            };
+            revaluedAmount: string;
+            roundOff: string;
+            sgstAmount: string;
+            /** @enum {string} */
+            status: "cancelled" | "posted" | "held";
+            supplier: {
+                id: string;
+                name: string;
+            };
+            supplierGstin: string | null;
+            supplierInvoiceDate: string;
+            supplierInvoiceNo: string;
+            supplierStateCode: string | null;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+            taxableAmount: string;
+            totalAmount: string;
+            varianceAccountAmount: string;
+            varianceAmount: string;
+        };
+        PurchaseBillLineDto: {
+            cgstAmount: string;
+            description: string;
+            /** @description `GRN-0001`. */
+            grnNumber: string | null;
+            grnUnitCost: string | null;
+            grnValue: string;
+            gstRate: string;
+            hsnCode: string | null;
+            id: string | null;
+            igstAmount: string;
+            inventoryItemId: string | null;
+            /** @enum {string|null} */
+            itcBlockReason: "other" | "s17_5_motor_vehicle" | "s17_5_food_beverage" | "s17_5_health_beauty" | "s17_5_club_travel" | "s17_5_works_contract" | "s17_5_construction" | "s17_5_composition" | "s17_5_csr" | "s17_5_personal_use" | "s17_5_lost_gift_sample" | "s17_5_tax_on_demand" | "no_supplier_gstin" | "time_barred" | "not_on_gst" | null;
+            itcEligible: boolean;
+            /** @enum {string} */
+            kind: "goods" | "charges";
+            /** @enum {string} */
+            matchStatus: "matched" | "qty_over" | "price_over" | "price_under" | "qty_and_price";
+            matchedQty: string;
+            qty: string;
+            receiptId: string;
+            receiptLineId: string | null;
+            /** @description The price matched against (PO price, or GRN price; charges: GRN charges). */
+            refUnitPrice: string;
+            revaluedAmount: string;
+            sgstAmount: string;
+            taxableValue: string;
+            unit: string | null;
+            unitPrice: string;
+            varianceAccountAmount: string;
+            varianceAmount: string;
+        };
+        PurchaseBillLineInputDto: {
+            /** @description Default: the PO line's rate (charges: the bill's highest goods rate). */
+            gstRate?: number;
+            hsnCode?: string;
+            itcBlockReason?: string;
+            /** @description Default true. False needs `itcBlockReason`. */
+            itcEligible?: boolean;
+            /** @enum {string} */
+            kind: "goods" | "charges";
+            /** @description Goods: billed quantity (3 dp). Ignored for charges. */
+            quantity?: number;
+            receiptId?: string;
+            receiptLineId?: string;
+            /** @description Goods: price per unit before GST (4 dp). Charges: the charges billed. */
+            unitPrice: number;
+        };
+        PurchaseBillListResponseDto: {
+            bills: components["schemas"]["PurchaseBillDto"][];
+            total: number;
+        };
+        PurchaseBillPreviewDto: {
+            cgstAmount: string;
+            dueDate: string;
+            duplicateOf: {
+                billNumber: string;
+                id: string;
+            };
+            financialYear: string;
+            grnValue: string;
+            igstAmount: string;
+            itcBlocked: string;
+            itcCgst: string;
+            itcIgst: string;
+            itcSgst: string;
+            lines: components["schemas"]["PurchaseBillLineDto"][];
+            /** @enum {string} */
+            matchStatus: "mismatch" | "matched";
+            roundOff: string;
+            sgstAmount: string;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+            taxableAmount: string;
+            totalAmount: string;
+            varianceAmount: string;
+        };
+        PurchaseBillResponseDto: {
+            bill: components["schemas"]["PurchaseBillDto"];
+            /** @description A retry with the same idempotency key returned the first result. */
+            idempotentReplay?: boolean;
+        };
         PurchaseOrderApprovalDto: {
             approvedAt: string | null;
             approvedBy: string | null;
@@ -25472,6 +25763,9 @@ export interface components {
             paymentId: string;
             /** @description Already recorded by an earlier reject of the same order. */
             replay: boolean;
+        };
+        ReleasePurchaseBillDto: {
+            note: string;
         };
         RemoteApprovalCancelledDto: {
             id: string;
@@ -27091,7 +27385,7 @@ export interface components {
         StockMovementRowDto: {
             id: string;
             /** @enum {string} */
-            kind: "remove" | "add" | "sale" | "sale_reversal" | "waste" | "return_restock" | "count_variance" | "adjust" | "receive" | "production_in" | "production_out" | "transfer_out" | "transfer_in" | "purchase_return";
+            kind: "remove" | "add" | "sale" | "sale_reversal" | "waste" | "return_restock" | "count_variance" | "adjust" | "receive" | "production_in" | "production_out" | "transfer_out" | "transfer_in" | "purchase_return" | "revalue";
             /** @description Sale rows of one order collapse into one ("Order 1042 · 2 lines"). */
             lineCount: number;
             note: string | null;
@@ -28868,6 +29162,10 @@ export interface components {
         };
         UpdateInventorySettingsDto: {
             availability?: components["schemas"]["InventoryAvailabilityDto"];
+            /** @description RX-05 3-way match: % a bill price (or billed charges) may differ either way. */
+            billPriceTolerancePct?: number;
+            /** @description RX-05 3-way match: % (of the receipt line) a bill may bill above what is unbilled. */
+            billQtyTolerancePct?: number;
             blindCountsForStaff?: boolean;
             deductFromSales?: boolean;
             /** @description The version loaded; a stale one is 409 SETTINGS_CONFLICT. */
@@ -43585,6 +43883,211 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrivacyRequestResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseBillController_list: {
+        parameters: {
+            query?: {
+                status?: string;
+                supplierId?: string;
+                /** @description Bill number, supplier invoice number or supplier name (contains). */
+                q?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseBillListResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseBillController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePurchaseBillDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseBillResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseBillController_billable: {
+        parameters: {
+            query: {
+                supplierId: string;
+                /** @description Only this receipt (Bill this GRN). */
+                receiptId?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseBillBillableResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseBillController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePurchaseBillDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseBillPreviewDto"];
+                };
+            };
+        };
+    };
+    PurchaseBillController_register: {
+        parameters: {
+            query: {
+                /** @description Supplier invoice date from, `YYYY-MM-DD`. */
+                from: string;
+                to: string;
+                /** @description posted (default), held, or all (held + posted). */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    PurchaseBillController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseBillResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseBillController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelPurchaseBillDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseBillResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseBillController_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleasePurchaseBillDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseBillResponseDto"];
                 };
             };
         };

@@ -387,6 +387,11 @@ export class AnonymizationService {
         where: { receivedBy: userId, receivedByName: { not: null } },
         data: { receivedByName: DELETED_USER_NAME },
       });
+      // RX-05: the name on purchase bills they entered.
+      await tx.$executeRaw`
+        UPDATE "purchase_bills" SET "created_by_name" = ${DELETED_USER_NAME}
+        WHERE "created_by" = ${userId} AND "created_by_name" IS NOT NULL
+      `;
       await tx.$executeRaw`
         UPDATE "tables"
         SET "current_session" = jsonb_set(

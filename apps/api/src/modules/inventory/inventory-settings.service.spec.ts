@@ -197,6 +197,9 @@ describe('InventorySettingsService.update: owner-only purchasing controls (RX-04
     for (const change of [
       { receiptCostTolerancePct: 100 },
       { poApprovalThreshold: 0 },
+      // RX-05: the bill match tolerances too.
+      { billPriceTolerancePct: 50 },
+      { billQtyTolerancePct: 10 },
     ]) {
       const m = makeMocks(STORED_PO);
       await expect(
@@ -227,5 +230,12 @@ describe('InventorySettingsService.update: owner-only purchasing controls (RX-04
       { role: 'restaurant_owner' },
     );
     expect(out.receiptCostTolerancePct).toBe(5);
+    const bills = await makeMocks(STORED_PO).service.update(
+      'r-1',
+      { billPriceTolerancePct: 3, billQtyTolerancePct: 1 } as any,
+      'u-o',
+      { role: 'restaurant_owner' },
+    );
+    expect(bills).toMatchObject({ billPriceTolerancePct: 3, billQtyTolerancePct: 1 });
   });
 });

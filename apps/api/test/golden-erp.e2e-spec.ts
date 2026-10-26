@@ -17,10 +17,21 @@
 // 7. Stock value = Σ landed value of the receipts, to the paisa; GRNs are
 //    not accounting documents (no accounting_outbox row: the purchase bill,
 //    RX-05, is); the SQL CHECKs hold.
-// 8. Books (RX-28): a counter sale of one kurta and the carrier's freight
-//    bill (an expense) project into the journal; every lane E outbox row is
-//    projected (lane A/S rows wait for RX-29); the trial balance balances
-//    and re-projection is a no-op.
+// 8. RX-05: the supplier's invoice for GRN-0001 + GRN-0002 (and GRN-0001's
+//    charges) is billed: the 3-way match is within tolerance, so it posts
+//    PB-0001 at once: CGST + SGST per line, ITC claimable, due after the
+//    supplier's 30 credit days, the ₹10/piece price rise on kurta M (all
+//    still on hand) revalues stock (WAC 922 → 930), one accounting_outbox
+//    `purchase_bill` row.
+// 9. The same supplier invoice number again (any case/spacing) is refused.
+// 10. The direct GRN-0003 is billed above its price: held (no revaluation,
+//     no outbox row) until the owner releases it, which posts it (WAC 944).
+// 11. Stock value = Σ ledger value (receipts + revaluations); every received
+//     piece is billed; only GRN-0003's freight is left to bill; bill CHECKs.
+// 12. Books (RX-28): a counter sale of one kurta and the carrier's freight
+//     bill (an expense) project into the journal; every lane E outbox row is
+//     projected (lane A/S rows wait for RX-29); the trial balance balances
+//     and re-projection is a no-op.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -41,6 +52,7 @@ import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
 import { StockAvailabilityService } from 'src/modules/inventory';
 import {
   GoodsReceiptService,
+  PurchaseBillService,
   PurchaseOrderService,
   SupplierService,
 } from 'src/modules/purchase-order';
@@ -90,11 +102,13 @@ const MENU = {
 };
 
 d(
-  'golden-erp on pos_test (RX-04: PO → approve → GRN by scan with landed cost)',
+  'golden-erp on pos_test (RX-04/05: PO → approve → GRN by scan with landed cost → bill)',
   () => {
     let prisma: PrismaService;
     let pos: PurchaseOrderService;
     let grn: GoodsReceiptService;
+    let bills: PurchaseBillService;
+    const billIds: string[] = [];
     const run = randomUUID().slice(0, 8);
     const ownerId = randomUUID();
     const businessId = randomUUID();
@@ -227,7 +241,11 @@ d(
       supplierId = (
         await suppliers.create(
           businessId,
-          { name: `Pune Textiles ${run}`, stateCode: '27' } as never,
+          {
+            name: `Pune Textiles ${run}`,
+            taxId: '27AAPFU0939F1ZV',
+            creditDays: 30,
+          } as never,
           MGR,
         )
       ).id;
@@ -235,6 +253,7 @@ d(
       const events = { emit: () => true } as never;
       pos = new PurchaseOrderService(prisma, availability, events, suppliers);
       grn = new GoodsReceiptService(prisma, availability, events, suppliers);
+      bills = new PurchaseBillService(prisma);
     });
 
     afterAll(async () => {
@@ -471,7 +490,251 @@ d(
       ).rejects.toThrow(/purchase_receipt_lines_landed_check/);
     });
 
-    it('8. books: a sale and the freight bill project; the trial balance balances (RX-28)', async () => {
+    it('8. PB-0001 bills GRN-0001 + GRN-0002 and the charges: matched, posted, M revalued, one outbox row', async () => {
+      const billable = await bills.billable(businessId, supplierId);
+      const g1 = billable.receipts.find((r) => r.grnNumber === 'GRN-0001')!;
+      const g2 = billable.receipts.find((r) => r.grnNumber === 'GRN-0002')!;
+      expect(g1.charges).toBe('780.00');
+      expect(g1.chargesBilled).toBe(false);
+      const line = (r: typeof g1, itemId: string) =>
+        r.lines.find((l) => l.inventoryItemId === itemId)!;
+      expect(line(g1, stock.L)).toMatchObject({
+        qty: '6.000',
+        unbilledQty: '6.000',
+        refUnitPrice: '900.0000',
+      });
+      const res = await bills.create(
+        businessId,
+        {
+          supplierId,
+          supplierInvoiceNo: `PT/${run}/118`,
+          supplierInvoiceDate: '2026-10-20',
+          lines: [
+            {
+              kind: 'goods',
+              receiptLineId: line(g1, stock.M).receiptLineId,
+              quantity: 20,
+              unitPrice: 910,
+            },
+            {
+              kind: 'goods',
+              receiptLineId: line(g1, stock.L).receiptLineId,
+              quantity: 6,
+              unitPrice: 900,
+            },
+            {
+              kind: 'goods',
+              receiptLineId: line(g2, stock.L).receiptLineId,
+              quantity: 4,
+              unitPrice: 900,
+            },
+            { kind: 'charges', receiptId: g1.receiptId, unitPrice: 780 },
+          ],
+          idempotencyKey: `golden-erp-${run}-bill-1`,
+        },
+        MGR,
+      );
+      const b = res.bill;
+      billIds.push(b.id);
+      expect(b).toMatchObject({
+        billNumber: 'PB-0001',
+        status: 'posted',
+        matchStatus: 'matched',
+        supplyType: 'intra',
+        financialYear: '2026-27',
+        dueDate: '2026-11-19',
+        taxableAmount: '27980.00',
+        cgstAmount: '699.50',
+        sgstAmount: '699.50',
+        igstAmount: '0.00',
+        totalAmount: '29379.00',
+        itcCgst: '699.50',
+        itcSgst: '699.50',
+        itcBlocked: '0.00',
+        grnValue: '27780.00',
+        varianceAmount: '200.00',
+        revaluedAmount: '200.00',
+        varianceAccountAmount: '0.00',
+        grnNumbers: ['GRN-0001', 'GRN-0002'],
+      });
+      // (25 × 922 + 200) / 25.
+      expect((await item('M')).avgCostBase.toFixed(6)).toBe('930.000000');
+      const outbox = await prisma.accountingOutbox.findMany({
+        where: { businessId },
+      });
+      expect(outbox.map((o) => [o.docType, o.docId, o.version])).toEqual([
+        ['purchase_bill', b.id, 1],
+      ]);
+      // A retry posts nothing twice.
+      const again = await bills.create(
+        businessId,
+        {
+          supplierId,
+          supplierInvoiceNo: `PT/${run}/118`,
+          supplierInvoiceDate: '2026-10-20',
+          lines: [
+            {
+              kind: 'goods',
+              receiptLineId: line(g1, stock.M).receiptLineId,
+              quantity: 20,
+              unitPrice: 910,
+            },
+            {
+              kind: 'goods',
+              receiptLineId: line(g1, stock.L).receiptLineId,
+              quantity: 6,
+              unitPrice: 900,
+            },
+            {
+              kind: 'goods',
+              receiptLineId: line(g2, stock.L).receiptLineId,
+              quantity: 4,
+              unitPrice: 900,
+            },
+            { kind: 'charges', receiptId: g1.receiptId, unitPrice: 780 },
+          ],
+          idempotencyKey: `golden-erp-${run}-bill-1`,
+        },
+        MGR,
+      );
+      expect(again.idempotentReplay).toBe(true);
+      expect(
+        await prisma.stockTransaction.count({
+          where: { businessId, kind: 'revalue' },
+        }),
+      ).toBe(1);
+    });
+
+    it('9. the same supplier invoice number in the same year is refused', async () => {
+      const g3 = (await bills.billable(businessId, supplierId)).receipts.find(
+        (r) => r.grnNumber === 'GRN-0003',
+      )!;
+      await expect(
+        bills.create(
+          businessId,
+          {
+            supplierId,
+            supplierInvoiceNo: ` pt/${run}/118 `,
+            supplierInvoiceDate: '2026-10-21',
+            lines: [
+              {
+                kind: 'goods',
+                receiptLineId: g3.lines[0].receiptLineId,
+                quantity: 5,
+                unitPrice: 880,
+              },
+            ],
+          },
+          MGR,
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'PURCHASE_BILL_DUPLICATE_INVOICE',
+          details: { billNumber: 'PB-0001' },
+        },
+      });
+    });
+
+    it('10. a bill above the direct GRN’s price is held; the owner’s release posts it', async () => {
+      const g3 = (await bills.billable(businessId, supplierId)).receipts.find(
+        (r) => r.grnNumber === 'GRN-0003',
+      )!;
+      const { bill: held } = await bills.create(
+        businessId,
+        {
+          supplierId,
+          supplierInvoiceNo: `PT/${run}/131`,
+          supplierInvoiceDate: '2026-10-21',
+          lines: [
+            {
+              kind: 'goods',
+              receiptLineId: g3.lines[0].receiptLineId,
+              quantity: 5,
+              unitPrice: 950,
+            },
+          ],
+        },
+        MGR,
+      );
+      billIds.push(held.id);
+      expect(held).toMatchObject({
+        billNumber: 'PB-0002',
+        status: 'held',
+        matchStatus: 'mismatch',
+        revaluedAmount: '0.00',
+      });
+      expect(held.lines[0]).toMatchObject({
+        matchStatus: 'price_over',
+        refUnitPrice: '880.0000',
+      });
+      expect((await item('M')).avgCostBase.toFixed(6)).toBe('930.000000');
+      expect(
+        await prisma.accountingOutbox.count({ where: { businessId } }),
+      ).toBe(1);
+      await expect(
+        bills.release(businessId, held.id, 'agreed', MGR),
+      ).rejects.toMatchObject({
+        response: { code: 'ROLE_REQUIRED' },
+      });
+      const { bill: posted } = await bills.release(
+        businessId,
+        held.id,
+        'Supplier’s new price list, agreed',
+        OWNER,
+      );
+      expect(posted).toMatchObject({
+        status: 'posted',
+        totalAmount: '4987.50',
+        varianceAmount: '350.00',
+        revaluedAmount: '350.00',
+        release: { by: ownerId, note: 'Supplier’s new price list, agreed' },
+      });
+      // (25 × 930 + 350) / 25.
+      expect((await item('M')).avgCostBase.toFixed(6)).toBe('944.000000');
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, docType: 'purchase_bill' },
+        }),
+      ).toBe(2);
+    });
+
+    it('11. stock value = Σ ledger value; everything received is billed; the bill CHECKs hold', async () => {
+      const [{ ledger }] = await prisma.$queryRaw<{ ledger: string }[]>`
+      SELECT coalesce(sum("value"), 0)::text AS ledger FROM "stock_transactions"
+       WHERE "business_id" = ${businessId} AND "kind" IN ('receive', 'revalue')`;
+      const [{ held }] = await prisma.$queryRaw<{ held: string }[]>`
+      SELECT round(sum("stock_base" * "avg_cost_base"), 2)::text AS held FROM "inventory_items"
+       WHERE "business_id" = ${businessId}`;
+      // 32,230 received + 200 + 350 revalued = M 25 × 944 + L 10 × 918.
+      expect(ledger).toBe('32780.00');
+      expect(held).toBe(ledger);
+      const [{ open }] = await prisma.$queryRaw<{ open: number }[]>`
+      SELECT count(*)::int AS open FROM "purchase_receipt_lines"
+       WHERE "business_id" = ${businessId} AND "billed_qty" <> "qty"`;
+      expect(open).toBe(0);
+      const left = await bills.billable(businessId, supplierId);
+      expect(
+        left.receipts.map((r) => [r.grnNumber, r.charges, r.lines.length]),
+      ).toEqual([['GRN-0003', '50.00', 0]]);
+      const [{ owed }] = await prisma.$queryRaw<{ owed: string }[]>`
+      SELECT sum("total_amount")::text AS owed FROM "purchase_bills"
+       WHERE "business_id" = ${businessId} AND "status" = 'posted'`;
+      expect(owed).toBe('34366.50');
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_bills" SET "total_amount" = "total_amount" + 1 WHERE "id" = ${billIds[0]}`,
+      ).rejects.toThrow(/purchase_bills_total_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_bills" SET "itc_cgst" = 0 WHERE "id" = ${billIds[0]}`,
+      ).rejects.toThrow(/purchase_bills_itc_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_bills" SET "revalued_amount" = 0 WHERE "id" = ${billIds[0]}`,
+      ).rejects.toThrow(/purchase_bills_variance_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_bill_lines" SET "itc_eligible" = false WHERE "bill_id" = ${billIds[0]}`,
+      ).rejects.toThrow(/purchase_bill_lines_itc_check/);
+    });
+
+    it('12. books: a sale and the freight bill project; the trial balance balances (RX-28)', async () => {
       await prisma.businessUser.upsert({
         where: { businessId_userId: { businessId, userId: ownerId } },
         create: { businessId, userId: ownerId, role: 'restaurant_owner' },

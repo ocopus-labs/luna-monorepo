@@ -60,7 +60,9 @@ export interface MovementInput {
     | 'production'
     | 'manual'
     // RX-09: `transfer_out` / `transfer_in` rows (source id = the line).
-    | 'transfer_line';
+    | 'transfer_line'
+    // RX-05: a purchase bill line's `revalue` row (postRevaluations).
+    | 'purchase_bill_line';
   sourceId?: string | null;
   orderId?: string | null;
   orderLineId?: string | null;
@@ -108,6 +110,7 @@ const LEGACY_TYPE: Record<StockMovementKind, string> = {
   transfer_out: 'remove',
   transfer_in: 'add',
   purchase_return: 'remove',
+  revalue: 'adjust',
 };
 
 /** `display_unit` → base-per-display factor, as a SQL CASE (standard units only). */
@@ -259,4 +262,157 @@ export async function postMovements(
     });
   }
   return posted;
+}
+
+/** One stock revaluation (RX-05): move an item's stock value by `amount`. */
+export interface RevaluationInput {
+  inventoryItemId: string;
+  /** Signed ₹ (2 dp) added to the stock value; the quantity is unchanged. */
+  amount: Decimal;
+  sourceType: 'purchase_bill_line';
+  sourceId: string;
+  reason: string;
+  reference?: string | null;
+  performedById?: string | null;
+  performedBy: string;
+}
+
+interface RevaluedRow {
+  stock_base: Prisma.Decimal;
+  avg_cost_base: Prisma.Decimal;
+}
+
+/**
+ * Move stock value without moving stock (RX-05: a purchase bill priced
+ * differently from the receipt while the goods are still on hand). For each
+ * item, under the row lock the caller already holds (`lockItemsForRevaluation`):
+ * `avg = round((on hand × avg + amount) ÷ on hand, 6)`, and one
+ * `stock_transactions` row of kind `revalue` with quantity 0 and `value` =
+ * the amount exactly. The average is the exact weighted average of the new
+ * value, to its 6 dp scale; the stock value it implies can differ from the
+ * old value + amount by at most on hand × ₹0.0000005 (sub-paisa for any
+ * realistic quantity). The caller decides the amount (never more negative
+ * than the value on hand, and only while on hand > 0); an item with nothing
+ * on hand is refused here as a caller bug.
+ */
+export async function postRevaluations(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  revaluations: readonly RevaluationInput[],
+): Promise<PostedMovement[]> {
+  const ordered = revaluations
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => !r.amount.isZero())
+    .sort((a, b) =>
+      a.r.inventoryItemId < b.r.inventoryItemId
+        ? -1
+        : a.r.inventoryItemId > b.r.inventoryItemId
+          ? 1
+          : a.i - b.i,
+    );
+  const posted: PostedMovement[] = [];
+  for (const { r } of ordered) {
+    const amount = r.amount.toFixed(2);
+    const rows = await tx.$queryRaw<RevaluedRow[]>(Prisma.sql`
+      WITH p AS (
+        SELECT ${r.inventoryItemId}::text AS id, ${businessId}::text AS rid,
+               ${amount}::numeric AS amount
+      )
+      UPDATE "inventory_items" i SET
+        "avg_cost_base" = round((i."stock_base" * i."avg_cost_base" + p.amount)
+                                / i."stock_base", 6),
+        "total_value" = round(i."stock_base" * round((i."stock_base" * i."avg_cost_base"
+                                + p.amount) / i."stock_base", 6), 2),
+        "cost_per_unit" = round(round((i."stock_base" * i."avg_cost_base" + p.amount)
+                                / i."stock_base", 6) * ${DISPLAY_FACTOR_SQL}, 2),
+        "updated_at" = now()
+      FROM p
+      WHERE i."id" = p.id AND i."business_id" = p.rid AND i."stock_base" > 0
+        AND i."stock_base" * i."avg_cost_base" + p.amount >= 0
+      RETURNING i."stock_base", i."avg_cost_base"`);
+    if (rows.length !== 1) {
+      // The caller splits on locked numbers, so this is a guard, not a path.
+      throw new UnprocessableEntityException({
+        code: 'STOCK_WOULD_GO_NEGATIVE',
+        message:
+          'This would take the stock value below zero. Count the item, then try again.',
+        details: { inventoryItemId: r.inventoryItemId, field: 'value' },
+      });
+    }
+    const stock = dec(rows[0].stock_base);
+    const avg = dec(rows[0].avg_cost_base);
+    const row = await tx.stockTransaction.create({
+      data: {
+        businessId,
+        inventoryItemId: r.inventoryItemId,
+        type: LEGACY_TYPE.revalue,
+        quantity: '0',
+        previousStock: stock.toFixed(3),
+        newStock: stock.toFixed(3),
+        reason: r.reason,
+        reference: r.reference ?? null,
+        performedBy: r.performedBy,
+        kind: 'revalue',
+        qtyBase: '0',
+        stockAfterBase: stock.toFixed(3),
+        unitCostBase: avg.toFixed(6),
+        value: amount,
+        sourceType: r.sourceType,
+        sourceId: r.sourceId,
+        performedById: r.performedById ?? null,
+      },
+      select: { id: true },
+    });
+    posted.push({
+      id: row.id,
+      inventoryItemId: r.inventoryItemId,
+      kind: 'revalue',
+      qtyBase: dec(0),
+      stockAfterBase: stock,
+      unitCostBase: avg,
+      value: dec(amount),
+    });
+  }
+  return posted;
+}
+
+/**
+ * Lock the items a revaluation will touch (`FOR UPDATE`, in id order, the
+ * order every stock writer takes) and read their on hand and average, so the
+ * caller splits a bill's variance on numbers no one else can move first.
+ */
+export async function lockItemsForRevaluation(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  inventoryItemIds: readonly string[],
+): Promise<
+  Map<string, { stockBase: Decimal; avgCostBase: Decimal; trackStock: boolean }>
+> {
+  const ids = [...new Set(inventoryItemIds)].sort();
+  const out = new Map<
+    string,
+    { stockBase: Decimal; avgCostBase: Decimal; trackStock: boolean }
+  >();
+  if (ids.length === 0) return out;
+  const rows = await tx.$queryRaw<
+    Array<{
+      id: string;
+      stock_base: Prisma.Decimal;
+      avg_cost_base: Prisma.Decimal;
+      track_stock: boolean;
+    }>
+  >(Prisma.sql`
+    SELECT "id", "stock_base", "avg_cost_base", "track_stock"
+      FROM "inventory_items"
+     WHERE "business_id" = ${businessId} AND "id" IN (${Prisma.join(ids)})
+     ORDER BY "id"
+       FOR UPDATE`);
+  for (const r of rows) {
+    out.set(r.id, {
+      stockBase: dec(r.stock_base),
+      avgCostBase: dec(r.avg_cost_base),
+      trackStock: r.track_stock,
+    });
+  }
+  return out;
 }

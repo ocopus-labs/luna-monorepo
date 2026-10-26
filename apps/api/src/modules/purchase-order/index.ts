@@ -3,6 +3,14 @@ export { PurchaseOrderService } from './purchase-order.service';
 export { PurchaseOrderShareService } from './purchase-order-share.service';
 export { GoodsReceiptService } from './goods-receipt.service';
 export { GoodsReceiptController } from './goods-receipt.controller';
+export { PurchaseBillService } from './purchase-bill.service';
+export { PurchaseBillController } from './purchase-bill.controller';
+export {
+  computeBill,
+  splitVariance,
+  refUnitPriceOf,
+  priceVerdict,
+} from './purchase-bill-core';
 export {
   lineGstHeads,
   purchaseSupplyType,

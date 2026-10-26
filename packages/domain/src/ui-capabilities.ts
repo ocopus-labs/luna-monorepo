@@ -351,6 +351,15 @@ export const UI_CAPABILITIES = {
   'inventory.transfers.receive': op('inventory/transfers/:id/receive', 'POST'),
   'inventory.transfers.challan': op('inventory/transfers/:id/challan.pdf'),
   'inventory.transfers.elsewhere': op('inventory/transfers/stock-elsewhere'),
+  /**
+   * RX-05: purchase bills (gated on `purchasing`): list/read (cost roles),
+   * enter and cancel (MGR+), release a held bill (owners), the purchase
+   * register CSV (MGR+ and ACCOUNTANT).
+   */
+  'inventory.purchaseBills.list': op('purchase-bills'),
+  'inventory.purchaseBills.create': op('purchase-bills', 'POST'),
+  'inventory.purchaseBills.release': op('purchase-bills/:id/release', 'POST'),
+  'inventory.purchaseBills.register': op('purchase-bills/register'),
   'inventory.suppliers.list': op('suppliers'),
   'inventory.suppliers.create': op('suppliers', 'POST'),
   'inventory.suppliers.export': op('suppliers/export'),

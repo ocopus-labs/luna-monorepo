@@ -183,6 +183,10 @@ export class InventorySettingsResponseDto {
   poApprovalThreshold: number;
   /** RX-04: % a receipt may bill above an owner-approved PO price without an owner's override. */
   receiptCostTolerancePct: number;
+  /** RX-05 3-way match: % a bill may bill above the receipt's unbilled quantity. */
+  billQtyTolerancePct: number;
+  /** RX-05 3-way match: % a bill price may differ from the PO (or GRN) price. */
+  billPriceTolerancePct: number;
   /** Business overrides only; a group left out uses the §9.2 default. */
   tolerances: ToleranceSettingsResponseDto;
   version: number;
