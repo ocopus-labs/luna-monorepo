@@ -1,7 +1,10 @@
 <script lang="ts">
   import { browser } from '$app/environment';
   import {
+    brandOverrideKeys,
     catalogKeys,
+    fetchOutletBrandCatalog,
+    fetchOutletBrandItem,
     fetchCatalogCategories,
     fetchCatalogItem,
     fetchCatalogItems,
@@ -16,6 +19,7 @@
   import { Button, Icon } from '@ocopus/ui';
   import { page } from '$app/state';
   import { catalogPage } from '$lib/catalog/access';
+  import BrandItemPanel from '$lib/catalog/BrandItemPanel.svelte';
   import EditorHeader from '$lib/catalog/EditorHeader.svelte';
   import EditorSkeleton from '$lib/catalog/EditorSkeleton.svelte';
   import { DraftForm } from '$lib/catalog/form.svelte';
@@ -63,6 +67,22 @@
     enabled: browser && item.data?.isCombo === true,
   }));
 
+  // RX-40: a brand item opens the outlet's override panel, not the editor
+  // (its rows are the brand's; the outlet sets price, availability, hidden).
+  const brand = createQuery(() => ({
+    queryKey: brandOverrideKeys.brand(businessId),
+    queryFn: () => fetchOutletBrandCatalog(client, businessId),
+  }));
+  const isBrandItem = $derived(!!brand.data?.itemIds.includes(itemId));
+  const brandItem = createQuery(() => ({
+    queryKey: brandOverrideKeys.item(businessId, itemId),
+    queryFn: () => fetchOutletBrandItem(client, businessId, itemId),
+    enabled: browser && isBrandItem,
+    refetchOnWindowFocus: false,
+  }));
+  // Until the brand view answers, the editor waits (it would offer edits the API refuses).
+  const brandPending = $derived(brand.isPending || (isBrandItem && brandItem.isPending));
+
   const section = $derived(toSectionState(item, { isEmpty: () => false }));
   const notFound = $derived(item.isError && (item.error as { status?: number })?.status === 404);
   const form = $derived(
@@ -90,7 +110,7 @@
   backLabel={m.catalog_tab_items()}
 >
   {#snippet actions()}
-    {#if item.data && catalog.access.editItems}
+    {#if item.data && catalog.access.editItems && !isBrandItem && !brandPending && !brand.isError}
       <Button variant="outline" href="{catalog.base}/items/new?from={item.data.id}">
         <Icon name="copy" />
         {m.catalog_duplicate()}
@@ -117,7 +137,28 @@
     {#snippet loading()}<EditorSkeleton />{/snippet}
     {#snippet empty()}{/snippet}
     {#snippet data(loaded: CatalogItem)}
-      {#if form && categories.isSuccess}
+      {#if brandPending}
+        <EditorSkeleton />
+      {:else if brand.isError}
+        <StateNotice
+          icon="error"
+          title={m.catalog_brand_load_failed()}
+          body={m.catalog_editor_needs()}
+        >
+          {#snippet actions()}
+            <Button variant="outline" onclick={() => brand.refetch()}>{m.common_retry()}</Button>
+          {/snippet}
+        </StateNotice>
+      {:else if isBrandItem && brandItem.data && brand.data}
+        {#key brandItem.dataUpdatedAt}
+          <BrandItemPanel
+            {catalog}
+            item={brandItem.data}
+            brandName={brand.data.brandName}
+            canEdit={catalog.access.editItems}
+          />
+        {/key}
+      {:else if form && categories.isSuccess}
         <ItemEditor
           {catalog}
           {form}

@@ -41,6 +41,7 @@ import {
   UpdateVariantDto,
 } from 'src/modules/menu';
 import { BrandCatalogService } from './brand-catalog.service';
+import { BrandPublishService } from './brand-publish.service';
 import {
   AdoptIntoBrandDto,
   AdoptPreviewResponseDto,
@@ -48,7 +49,9 @@ import {
   BrandCatalogCreatedResponseDto,
   BrandCatalogResponseDto,
   BrandPolicyResponseDto,
+  BrandPublishResponseDto,
   CreateBrandCatalogDto,
+  PublishBrandCatalogDto,
   UpdateBrandPolicyDto,
 } from './dto';
 
@@ -74,7 +77,10 @@ import {
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Sanitize()
 export class BrandCatalogController {
-  constructor(private readonly brand: BrandCatalogService) {}
+  constructor(
+    private readonly brand: BrandCatalogService,
+    private readonly publisher: BrandPublishService,
+  ) {}
 
   private static ctx(req: Request) {
     return { ipAddress: req.ip, userAgent: req.headers['user-agent'] };
@@ -112,6 +118,44 @@ export class BrandCatalogController {
     @Session() session: UserSession,
   ) {
     return this.brand.setPolicy(franchiseId, dto, session.user.id);
+  }
+
+  // ── RX-40: publish to outlets ──
+
+  /**
+   * Which outlets in the caller's HQ scope a publish reaches, and why each
+   * other one is skipped (not on Enterprise, another currency, not active).
+   * Any HQ member.
+   */
+  @Get('publish')
+  @ApiOkResponse({ type: BrandPublishResponseDto })
+  async publishPreview(
+    @Param('franchiseId') franchiseId: string,
+    @Session() session: UserSession,
+  ) {
+    return this.publisher.preview(franchiseId, session.user.id);
+  }
+
+  /**
+   * Publish to outlets (all in scope, or `businessIds`; the web sends one at
+   * a time for its progress list): each outlet's revision moves and, at a
+   * retail outlet with Inventory, brand sizes get their stock item. One
+   * transaction per outlet, audited; idempotent. Franchise owner, RX-36
+   * write gate.
+   */
+  @Post('publish')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: BrandPublishResponseDto })
+  async publish(
+    @Param('franchiseId') franchiseId: string,
+    @Body() dto: PublishBrandCatalogDto,
+    @Session() session: UserSession,
+  ) {
+    return this.publisher.publish(
+      franchiseId,
+      session.user.id,
+      dto.businessIds,
+    );
   }
 
   // ── CAT-8b: adopt an outlet's own item into a brand item ──

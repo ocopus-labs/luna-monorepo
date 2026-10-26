@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { BrandCatalogService } from './brand-catalog.service';
+import { BrandPublishService } from './brand-publish.service';
 import { BrandCatalogController } from './brand-catalog.controller';
 import { FRANCHISE_ROLES } from './franchise.service';
 
@@ -147,6 +148,8 @@ describe('BrandCatalogService (CAT-8a)', () => {
       'design:paramtypes',
       BrandCatalogController,
     );
-    expect(ctor).toEqual([BrandCatalogService]);
+    // RX-40: publish goes through its own service, which checks HQ access
+    // and coverage first as well; still no repository in the controller.
+    expect(ctor).toEqual([BrandCatalogService, BrandPublishService]);
   });
 });

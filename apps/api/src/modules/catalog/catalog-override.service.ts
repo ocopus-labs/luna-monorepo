@@ -1,4 +1,8 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { catalogScopesForSections } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
@@ -6,6 +10,12 @@ import { AuditLogService } from 'src/lib/common/services/audit-log.service';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { PrismaService } from 'src/modules/prisma';
 import { BrandCatalogRepository } from './catalog-brand.repository';
+import {
+  readOutletBrandItem,
+  readOutletBrandView,
+  type OutletBrandItemView,
+  type OutletBrandView,
+} from './catalog-brand-view';
 import { overridePriceOf, type OverrideFields } from './catalog-policy';
 import type { SetCatalogOverrideDto } from './dto';
 
@@ -62,6 +72,23 @@ export class CatalogOverrideService {
       revision,
       catalogScopesForSections(['items', 'modifierGroups']),
     );
+  }
+
+  /**
+   * RX-40: the outlet's brand catalog (policy, brand item ids, hidden brand
+   * items) for its menu screens; null when it reads none. Any member who
+   * reads the menu may see it (brand prices are on the menu already).
+   */
+  async view(businessId: string): Promise<OutletBrandView | null> {
+    return readOutletBrandView(this.prisma, businessId);
+  }
+
+  /** RX-40: one brand item's brand prices, band and this outlet's overrides; 404 otherwise. */
+  async item(businessId: string, itemId: string): Promise<OutletBrandItemView> {
+    const found = await readOutletBrandItem(this.prisma, businessId, itemId);
+    if (!found)
+      throw new NotFoundException('No such brand item at this outlet');
+    return found;
   }
 
   async set(

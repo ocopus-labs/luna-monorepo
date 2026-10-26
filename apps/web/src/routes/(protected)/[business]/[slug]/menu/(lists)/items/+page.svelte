@@ -1,5 +1,9 @@
 <script lang="ts">
   import {
+    brandOverrideKeys,
+    fetchOutletBrandCatalog,
+    invalidateCatalog,
+    setBrandOverride,
     fetchCatalogCategories,
     fetchCatalogItems,
     catalogKeys,
@@ -132,6 +136,30 @@
   );
   const photos = $derived((items.data?.items ?? []).some((i) => i.image));
 
+  // RX-40: the brand's items here carry a "Brand item" chip; their
+  // availability is this outlet's override, and the brand items it hid are
+  // listed under the table so they can come back.
+  const brand = createQuery(() => ({
+    queryKey: brandOverrideKeys.brand(businessId),
+    queryFn: () => fetchOutletBrandCatalog(client, businessId),
+  }));
+  const brandIds = $derived(new Set(brand.data?.itemIds ?? []));
+  let unhiding = $state<string | null>(null);
+  async function unhide(id: string, name: string) {
+    unhiding = id;
+    try {
+      await setBrandOverride(client, businessId, 'item', id, { hidden: false });
+      await invalidateCatalog(queryClient, businessId);
+      toast.success(m.catalog_brand_unhidden({ name }));
+    } catch (failure) {
+      toast.error(m.catalog_brand_unhide_failed({ name }), {
+        description: toPresentedError(failure).message,
+      });
+    } finally {
+      unhiding = null;
+    }
+  }
+
   // ── Columns: cells are snippets, filters come from the column meta ─────
   const selectable = $derived(access.bulkAvailability || access.bulkPrice);
   // Options are a getter, so the category filter exists before categories load.
@@ -258,6 +286,14 @@
     toggling.add(item.id);
     applyItems(queryClient, businessId, [{ ...item, isAvailable: !item.isAvailable }]);
     try {
+      if (brandIds.has(item.id)) {
+        // A brand item's availability is this outlet's override (RX-40).
+        await setBrandOverride(client, businessId, 'item', item.id, {
+          isAvailable: item.isAvailable ? false : null,
+        });
+        await invalidateCatalog(queryClient, businessId);
+        return;
+      }
       const saved = await toggleItemAvailability(client, businessId, item.id);
       applyItems(queryClient, businessId, [saved]);
       void queryClient.invalidateQueries({ queryKey: catalogKeys.menu(businessId) });
@@ -290,13 +326,24 @@
         <VegMark veg={item.isVegetarian} />
         <span class="truncate font-medium">{item.name}</span>
         {#if item.isCombo}<Badge tone="outline" class="h-5 px-1.5">{m.catalog_combo()}</Badge>{/if}
+        {#if brandIds.has(item.id)}<Badge
+            tone="info"
+            class="h-5 px-1.5 max-sm:hidden"
+            data-brand-chip>{m.catalog_brand_item()}</Badge
+          >{/if}
         {#if stock && summary.data && !coverage.get(item.id)?.hasRecipe}<Badge
             tone="neutral"
             class="h-5 px-1.5">{m.catalog_no_recipe()}</Badge
           >{/if}
       </span>
       <span class="truncate text-xs text-muted-foreground">
-        <span class="lg:hidden">{categoryName.get(item.categoryId) ?? ''}</span>
+        <span class="lg:hidden"
+          >{categoryName.get(item.categoryId) ?? ''}{#if brandIds.has(item.id)}<span
+              class="sm:hidden"
+            >
+              · {m.catalog_brand_item()}</span
+            >{/if}</span
+        >
         <span class="hidden lg:inline">{item.description ?? ''}</span>
       </span>
     </span>
@@ -319,7 +366,7 @@
 {#snippet availabilityCell(item: CatalogItem)}
   {@const out = item.isAvailable && coverage.get(item.id)?.stockState === 'out'}
   {#if out}<Badge tone="warning" class="mr-2 align-middle">{m.catalog_out_stock()}</Badge>{/if}
-  {#if access.toggleAvailability}
+  {#if access.toggleAvailability && brand.isSuccess && (!brandIds.has(item.id) || access.editItems)}
     <span class="inline-flex items-center gap-2">
       {#if !item.isAvailable}
         <span class="hidden text-xs whitespace-nowrap text-muted-foreground xl:inline"
@@ -415,7 +462,8 @@
       {/if}
     {/snippet}
     {#snippet selectionBar({ rows })}
-      <BulkActions {catalog} selected={rows} />
+      <!-- RX-40: bulk writes are the outlet's own items; a brand item is overridden on its page. -->
+      <BulkActions {catalog} selected={rows.filter((r) => !brandIds.has(r.id))} />
     {/snippet}
     {#snippet empty()}
       {#if noCategories}
@@ -451,4 +499,34 @@
       {/if}
     {/snippet}
   </DataTable>
+  {#if brand.data && brand.data.hidden.length > 0}
+    <section class="mt-8 flex flex-col gap-3" aria-labelledby="brand-hidden-title">
+      <div class="flex flex-col gap-0.5">
+        <h2 id="brand-hidden-title" class="text-sm font-semibold text-foreground">
+          {m.catalog_brand_hidden_title({ count: String(brand.data.hidden.length) })}
+        </h2>
+        <p class="text-sm text-muted-foreground">
+          {m.catalog_brand_hidden_desc({ brand: brand.data.brandName })}
+        </p>
+      </div>
+      <ul class="flex flex-col divide-y border-y">
+        {#each brand.data.hidden as h (h.id)}
+          <li class="flex min-h-12 items-center gap-3 py-2">
+            <span class="min-w-0 flex-1 truncate text-sm text-foreground">{h.name}</span>
+            {#if access.editItems}
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={unhiding === h.id}
+                disabled={unhiding !== null}
+                onclick={() => unhide(h.id, h.name)}
+                aria-label={m.catalog_brand_unhide_named({ name: h.name })}
+                >{m.catalog_brand_unhide()}</Button
+              >
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 {/if}

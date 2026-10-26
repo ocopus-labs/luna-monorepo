@@ -34,6 +34,9 @@ export {
   AdoptPreviewResponseDto,
   AdoptResponseDto,
   BrandLinkResponseDto,
+  BrandPublishOutletDto,
+  BrandPublishResponseDto,
+  PublishBrandCatalogDto,
 } from './brand-catalog.dto';
 export * from './outlet-lifecycle.dto';
 export * from './hq.dto';

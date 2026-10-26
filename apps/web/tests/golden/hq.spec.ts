@@ -320,3 +320,135 @@ test('hq: a join code brings a franchisee in; an area manager sees only its outl
 
   expect(problems).toEqual([]);
 });
+
+// RX-40 golden-hq (web): the brand catalog. HQ starts it, adds a category
+// and a brand item, generates its first size, edits the item and adds a
+// second size, sets a ±10 % price band and publishes: the company outlet
+// (Enterprise, retail, Inventory) is published and its new sizes get stock
+// items; the franchisee (not on Enterprise) is skipped with the reason. The
+// outlet then sees the item with its "Brand item" chip, overrides the price
+// inside the band and is refused outside it. Screenshots go to RX40_SHOTS.
+const SHOTS40 = process.env.RX40_SHOTS ?? '';
+
+test('hq: brand catalog edit → publish → the outlet sees it and overrides within the band', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  expect(hqBase).not.toBe('');
+  const problems = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInAs(page, host.email);
+  const itemName = `Brand kurta ${Date.now().toString(36)}`;
+
+  // 1. Start the brand catalog (INR).
+  await page.goto(`${hqBase}/catalog`);
+  await page.getByTestId('hq-cat-start').click();
+  await expect(page.getByRole('link', { name: 'Price policy' })).toBeVisible({ timeout: 15_000 });
+
+  // 2. A category, in the shared category sheet.
+  await page.getByRole('link', { name: 'Categories' }).click();
+  await page.getByTestId('hq-cat-new-category').click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel(/^Name(?!s? in)/).fill('Brand kurtas');
+  await sheet.getByRole('button', { name: 'Add category' }).click();
+  await expect(page.getByRole('list', { name: 'Categories' })).toContainText('Brand kurtas', {
+    timeout: 15_000,
+  });
+  await shots(page, 'hq-categories', SHOTS40);
+
+  // 3. A brand item in the shared item editor.
+  await page.goto(`${hqBase}/catalog/items/new`);
+  await page.getByLabel(/^Name(?!s? in)/).fill(itemName);
+  await page.getByLabel(/^Category/).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('option', { name: 'Brand kurtas' }).click();
+  await page.getByLabel(/^Price/).fill('1000');
+  await page.getByLabel('Style code').first().fill('BK-1');
+  await page.getByRole('button', { name: 'Add item' }).click();
+  await expect(page).toHaveURL(/\/catalog\/items\/(?!new$)[^/]+$/, { timeout: 15_000 });
+  const itemId = new URL(page.url()).pathname.split('/').pop()!;
+
+  // 4. Its first size, from the generator (no stock option at HQ).
+  const gen = page.locator('[data-variant-generator]');
+  await expect(gen).toBeVisible();
+  await expect(gen.getByText('Track stock for each variant')).toHaveCount(0);
+  await gen.getByLabel('Values of Size').fill('M');
+  await gen.getByLabel('MRP of new variants').fill('1200');
+  await gen.getByRole('button', { name: 'Make variants (1)' }).click();
+  await expect(page.locator('[data-variant-grid] [data-variant-cell]')).toHaveCount(1, {
+    timeout: 15_000,
+  });
+
+  // 5. HQ edits the item (description) and adds a size.
+  await page.getByLabel(/^Description/).first().fill('Brand cotton kurta');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText(/saved/i).first()).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Add sizes or colours' }).click();
+  await gen.getByLabel('Values of Size').fill('M, L');
+  await gen.getByRole('button', { name: 'Make variants (1)' }).click();
+  await expect(page.locator('[data-variant-grid] [data-variant-cell]')).toHaveCount(2, {
+    timeout: 15_000,
+  });
+  await shots(page, 'hq-item-editor', SHOTS40);
+
+  // 6. A ±10 % band.
+  await page.goto(`${hqBase}/catalog/policy`);
+  await page.getByRole('radio', { name: /Within a range/ }).click();
+  await page.getByTestId('hq-policy-band').fill('10');
+  await page.getByTestId('hq-policy-save').click();
+  await expect(page.getByText('Price policy saved')).toBeVisible({ timeout: 15_000 });
+  await shots(page, 'hq-policy', SHOTS40);
+
+  // 7. The item list, then publish with per-outlet progress.
+  await page.goto(`${hqBase}/catalog`);
+  await expect(page.getByText(itemName)).toBeVisible({ timeout: 15_000 });
+  await shots(page, 'hq-items', SHOTS40);
+  await page.goto(`${hqBase}/catalog/publish`);
+  const outlets = page.getByTestId('hq-publish-outlets');
+  await expect(outlets).toContainText(host.business.name, { timeout: 15_000 });
+  await expect(outlets.locator('li', { hasText: 'QA Golden Kurta Nashik' })).toContainText(
+    'Skipped: not on Enterprise',
+  );
+  await page.getByTestId('hq-publish').click();
+  const pune = outlets.locator('li', { hasText: host.business.name });
+  await expect(pune).toContainText('Published', { timeout: 30_000 });
+  await expect(pune).toContainText('New sizes given stock items: 2');
+  await shots(page, 'hq-publish', SHOTS40);
+
+  // 8. The outlet: the item with its chip, the brand fields read-only.
+  await page.goto(`${host.business.base}/menu/items?q=${encodeURIComponent(itemName)}`);
+  const row = page.locator('tr', { hasText: itemName });
+  await expect(row.locator('[data-brand-chip]')).toHaveText('Brand item', { timeout: 15_000 });
+  await shots(page, 'outlet-items', SHOTS40);
+  await page.goto(`${host.business.base}/menu/items/${itemId}`);
+  const panel = page.locator('[data-brand-item]');
+  await expect(panel).toBeVisible({ timeout: 15_000 });
+  await expect(panel).toContainText('Your brand allows ₹900.00 to ₹1,100.00.');
+  await expect(panel.locator('[data-brand-size]')).toHaveCount(2);
+
+  // 9. Inside the band: saved. Outside: refused with the range.
+  await page.getByTestId('brand-price').fill('1050');
+  await page.getByTestId('brand-save').click();
+  await expect(page.getByText('Saved for this outlet')).toBeVisible({ timeout: 15_000 });
+  await shots(page, 'outlet-override', SHOTS40);
+  await page.getByTestId('brand-price').fill('1500');
+  await page.getByTestId('brand-save').click();
+  await expect(panel.getByRole('alert')).toContainText('your brand allows ₹900.00 to ₹1,100.00', {
+    timeout: 15_000,
+  });
+  await shots(page, 'outlet-refused', SHOTS40);
+
+  // The server agrees: the outlet sells it at 1050, and the menu carries it.
+  const view = await host.call<{ price: string | null; band: { min: string; max: string } }>(
+    'GET',
+    `/api/v1/business/${host.business.id}/catalog/overrides/items/${itemId}`,
+  );
+  expect(Number(view.price)).toBe(1050);
+  const menu = await host.call<{ items: { id: string; price: number }[] }>(
+    'GET',
+    `/api/v1/business/${host.business.id}/menu`,
+  );
+  expect(menu.items.find((i) => i.id === itemId)?.price).toBe(1050);
+
+  expect(problems).toEqual([]);
+});

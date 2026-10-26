@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    generateVariants,
     toPresentedError,
     type CatalogItem,
     type GenerateVariantsRequest,
@@ -8,8 +7,10 @@
   } from '@ocopus/client-core';
   import { Button, Checkbox, Field, IconButton, Input, MoneyInput, RadioGroup } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
+  import { useQueryClient } from '@ocopus/client-core/svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
+  import { businessCatalogHost, type CatalogHost } from './host';
   import { axisKey, comboCount, previewSku, splitValues } from './variant-matrix';
 
   /**
@@ -25,10 +26,15 @@
     item: CatalogItem;
     ongenerated: (result: GenerateVariantsResult) => void;
     oncancel?: () => void;
+    /** RX-40: absent = this business. A brand host never links stock (each outlet does on publish). */
+    host?: CatalogHost;
   }
 
-  let { catalog, item, ongenerated, oncancel }: Props = $props();
+  let { catalog, item, ongenerated, oncancel, host }: Props = $props();
   const client = browserStaffClient();
+  const queryClient = useQueryClient();
+  const h = $derived(host ?? businessCatalogHost(client, queryClient, catalog));
+  const canLink = $derived(h.kind === 'business' && !!catalog.stock);
 
   interface AxisDraft {
     /** Row identity for the list (not sent). */
@@ -81,7 +87,11 @@
   let price = $state('');
   let mrp = $state('');
   // svelte-ignore state_referenced_locally
-  let stockLink = $state(!!catalog.stock && catalog.businessType === 'retail');
+  let stockLink = $state(
+    (host?.kind ?? 'business') === 'business' &&
+      !!catalog.stock &&
+      catalog.businessType === 'retail',
+  );
   let busy = $state(false);
   let failure = $state<string | null>(null);
 
@@ -142,10 +152,10 @@
       ...(style !== (item.styleCode ?? '') && { styleCode: style }),
       ...(p !== undefined && { price: p }),
       ...(r !== undefined && { mrp: r }),
-      ...(stockLink && catalog.stock && { stockLink: true }),
+      ...(stockLink && canLink && { stockLink: true }),
     };
     try {
-      ongenerated(await generateVariants(client, catalog.businessId, item.id, body));
+      ongenerated(await h.generateVariants(item.id, body));
     } catch (error) {
       failure = toPresentedError(error).message;
     } finally {
@@ -249,7 +259,7 @@
     </Field.Root>
   </div>
 
-  {#if catalog.stock}
+  {#if canLink}
     <Field.Root orientation="horizontal">
       <Checkbox bind:checked={stockLink} />
       <Field.Label>{m.catalog_gen_stock()}</Field.Label>

@@ -3460,6 +3460,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/catalog/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-40: the outlet's brand catalog: policy, the brand item ids its menu
+         *     screens mark "Brand item", and the brand items it hid. `brand` null
+         *     when it reads no brand catalog. Any member who reads the menu.
+         */
+        get: operations["CatalogOverrideController_view"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/catalog/overrides/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-40: one brand item here: brand price and MRP (each variant's too),
+         *     this outlet's overrides and the band they must sit in. 404 for an own
+         *     item, another brand's or an archived one.
+         */
+        get: operations["CatalogOverrideController_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/catalog/overrides/{kind}/{targetId}": {
         parameters: {
             query?: never;
@@ -11323,6 +11365,29 @@ export interface paths {
         patch: operations["BrandCatalogController_setPolicy"];
         trace?: never;
     };
+    "/api/v1/franchise/{franchiseId}/catalog/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BrandCatalogController_publishPreview"];
+        put?: never;
+        /**
+         * Publish to outlets (all in scope, or `businessIds`; the web sends one at
+         *     a time for its progress list): each outlet's revision moves and, at a
+         *     retail outlet with Inventory, brand sizes get their stock item. One
+         *     transaction per outlet, audited; idempotent. Franchise owner, RX-36
+         *     write gate.
+         */
+        post: operations["BrandCatalogController_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{id}": {
         parameters: {
             query?: never;
@@ -15597,6 +15662,32 @@ export interface components {
             catalog: components["schemas"]["BrandCatalogInfoDto"];
             /** @description Outlets whose overrides the new policy cleared (their revision moved). */
             outletsUpdated: number;
+        };
+        BrandPublishOutletDto: {
+            businessId: string;
+            name: string;
+            /**
+             * @description Why it is skipped; null otherwise.
+             * @enum {string|null}
+             */
+            reason: "not_covered" | "other_currency" | "inactive" | "not_in_brand" | null;
+            /** @description The outlet's catalog revision after publishing; null otherwise. */
+            revision: number | null;
+            /**
+             * @description `ready` (preview), `published` or `skipped`.
+             * @enum {string}
+             */
+            status: "ready" | "published" | "skipped";
+            /** @description Brand sizes given their own stock item here by this publish. */
+            stockLinked: number;
+            /**
+             * @description Why no stock was set up for brand sizes; null when it was (or none needed).
+             * @enum {string|null}
+             */
+            stockNote: "not_retail" | "inventory_off" | "console_access" | null;
+        };
+        BrandPublishResponseDto: {
+            outlets: components["schemas"]["BrandPublishOutletDto"][];
         };
         BrandSummaryDto: {
             logo: string | null;
@@ -23406,6 +23497,66 @@ export interface components {
              */
             version: number;
         };
+        OutletBrandCatalogBandDto: {
+            max: string;
+            /** @description Decimal strings, inclusive. */
+            min: string;
+        };
+        OutletBrandCatalogDto: {
+            brandName: string;
+            currency: string;
+            franchiseId: string;
+            /** @description Brand items this outlet hid (absent from its menu). */
+            hidden: components["schemas"]["OutletBrandCatalogHiddenItemDto"][];
+            /** @description Live brand items this outlet reads (its "Brand item" chips). */
+            itemIds: string[];
+            policy: components["schemas"]["OutletBrandCatalogPolicyDto"];
+        };
+        OutletBrandCatalogHiddenItemDto: {
+            id: string;
+            name: string;
+        };
+        OutletBrandCatalogItemDto: {
+            band: components["schemas"]["OutletBrandCatalogBandDto"] | null;
+            barcode: string | null;
+            brandPrice: string;
+            hidden: boolean;
+            id: string;
+            isAvailable: boolean | null;
+            mrp: string | null;
+            name: string;
+            policy: components["schemas"]["OutletBrandCatalogPolicyDto"];
+            price: string | null;
+            sku: string | null;
+            variants: components["schemas"]["OutletBrandCatalogVariantDto"][];
+        };
+        OutletBrandCatalogPolicyDto: {
+            lockedFields: ("name" | "description" | "image" | "taxCategory" | "modifiers" | "sku" | "barcode" | "price" | "hidden" | "sortOrder")[];
+            /** @description Decimal string (e.g. "10.00"); null unless `band`. */
+            priceBandPct: string | null;
+            /** @enum {string} */
+            pricePolicy: "free" | "band" | "locked";
+        };
+        OutletBrandCatalogResponseDto: {
+            /** @description null: this business reads no brand catalog. */
+            brand: components["schemas"]["OutletBrandCatalogDto"] | null;
+        };
+        OutletBrandCatalogVariantDto: {
+            band: components["schemas"]["OutletBrandCatalogBandDto"] | null;
+            barcode: string | null;
+            /** @description Decimal string: the brand price (the variant's own, else its item's). */
+            brandPrice: string;
+            hidden: boolean;
+            id: string;
+            isAvailable: boolean | null;
+            mrp: string | null;
+            /** @description The outlet's price; null = the brand price. */
+            price: string | null;
+            sku: string | null;
+            values: {
+                [key: string]: string;
+            };
+        };
         OutletBrandDto: {
             /**
              * @description RX-36: this outlet's own Enterprise coverage while in a brand (null
@@ -24410,6 +24561,9 @@ export interface components {
         PublicStorefrontThemeOnlyDto: {
             languages: components["schemas"]["StorefrontLanguagesDto"];
             theme: components["schemas"]["PublicStorefrontThemeDto"];
+        };
+        PublishBrandCatalogDto: {
+            businessIds?: string[];
         };
         PurchaseOrderApprovalDto: {
             approvedAt: string | null;
@@ -35170,6 +35324,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogLookupResponseDto"];
+                };
+            };
+        };
+    };
+    CatalogOverrideController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletBrandCatalogResponseDto"];
+                };
+            };
+        };
+    };
+    CatalogOverrideController_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletBrandCatalogItemDto"];
                 };
             };
         };
@@ -48569,6 +48766,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrandPolicyResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_publishPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPublishResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishBrandCatalogDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandPublishResponseDto"];
                 };
             };
         };

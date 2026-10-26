@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsIn,
   IsNumber,
@@ -217,4 +219,51 @@ export class BrandLinkResponseDto {
   deprecated!: boolean;
   message!: string;
   outlets!: BrandLinkOutletDto[];
+}
+
+/**
+ * RX-40: publish the brand catalog to outlets
+ * (`POST /franchise/:id/catalog/publish`). Absent `businessIds` = every
+ * outlet in the caller's HQ scope; ids outside it are ignored.
+ */
+export class PublishBrandCatalogDto {
+  @IsOptional()
+  @IsArray()
+  // [] is refused (never read as "every outlet"); omit the field for all.
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @Length(1, 64, { each: true })
+  businessIds?: string[];
+}
+
+export class BrandPublishOutletDto {
+  businessId!: string;
+  name!: string;
+  /** `ready` (preview), `published` or `skipped`. */
+  @ApiProperty({ enum: ['ready', 'published', 'skipped'] })
+  status!: 'ready' | 'published' | 'skipped';
+  /** Why it is skipped; null otherwise. */
+  @ApiProperty({
+    enum: ['not_covered', 'other_currency', 'inactive', 'not_in_brand'],
+    nullable: true,
+  })
+  reason!:
+    'not_covered' | 'other_currency' | 'inactive' | 'not_in_brand' | null;
+  /** The outlet's catalog revision after publishing; null otherwise. */
+  @ApiProperty({ type: Number, nullable: true })
+  revision!: number | null;
+  /** Brand sizes given their own stock item here by this publish. */
+  stockLinked!: number;
+  /** Why no stock was set up for brand sizes; null when it was (or none needed). */
+  @ApiProperty({
+    enum: ['not_retail', 'inventory_off', 'console_access'],
+    nullable: true,
+  })
+  stockNote!: 'not_retail' | 'inventory_off' | 'console_access' | null;
+}
+
+export class BrandPublishResponseDto {
+  outlets!: BrandPublishOutletDto[];
 }

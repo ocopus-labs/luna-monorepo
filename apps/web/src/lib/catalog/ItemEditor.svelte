@@ -3,17 +3,13 @@
   import {
     catalogKeys,
     conflictVersion,
-    createCatalogItem,
     createItemBody,
-    deleteCatalogItem,
     droppedFields,
     fetchCatalogItems,
     formatMoney,
-    invalidateCatalog,
     isCatalogVersionConflict,
     lookupBarcode,
     toPresentedError,
-    updateCatalogItem,
     updateItemPatch,
     withExpectedVersion,
     type CatalogCategory,
@@ -45,7 +41,7 @@
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
-  import { settleItems } from './cache';
+  import { businessCatalogHost, type CatalogHost } from './host';
   import type { DraftForm } from './form.svelte';
   import ConflictAlert from './ConflictAlert.svelte';
   import ImageField from './ImageField.svelte';
@@ -82,6 +78,11 @@
     recipeUnsaved?: string | null;
     /** Ids that still exist, to flag combo parts deleted elsewhere; null = unknown. */
     knownItemIds?: ReadonlySet<string> | null;
+    /**
+     * RX-40: where writes go; absent = this business's own catalog. A brand
+     * host (HQ) hides recipes, combos and the barcode lookup.
+     */
+    host?: CatalogHost;
   }
 
   let {
@@ -94,15 +95,19 @@
     dropped = [],
     recipeUnsaved = null,
     knownItemIds = null,
+    host,
   }: Props = $props();
   const vertical = $derived(businessVertical());
 
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const access = $derived(catalog.access);
+  const h = $derived(host ?? businessCatalogHost(client, queryClient, catalog));
+  /** RX-40: the brand catalog HQ edits (no stock, till or combos there). */
+  const brand = $derived(h.kind === 'brand');
   /** RX-13: SKU and style code fields: shops, or an item that already has them. */
   const showRetailCodes = $derived(
-    catalog.businessType === 'retail' || !!item?.sku || !!item?.styleCode,
+    brand || catalog.businessType === 'retail' || !!item?.sku || !!item?.styleCode,
   );
   const readOnly = $derived(!access.editItems);
   const d = $derived(form.draft);
@@ -162,7 +167,7 @@
   // ── Barcode (CAT-FR-19): warn on a duplicate before saving ─────────────
   async function checkBarcode(): Promise<boolean> {
     const code = d.barcode.trim();
-    if (!code || code === (item?.barcode ?? '')) return true;
+    if (brand || !code || code === (item?.barcode ?? '')) return true;
     try {
       const owner = await lookupBarcode(client, catalog.businessId, code);
       if (owner && owner.id !== item?.id) {
@@ -189,7 +194,7 @@
         offset: 0,
         ...(comboQuery ? { q: comboQuery } : {}),
       }),
-    enabled: browser && d.isCombo && !readOnly,
+    enabled: browser && d.isCombo && !readOnly && !brand,
   }));
   const comboOptions = $derived(
     (comboCandidates.data?.items ?? [])
@@ -243,7 +248,7 @@
   async function reloadLatest() {
     if (!item) return;
     conflict = null;
-    await queryClient.refetchQueries({ queryKey: catalogKeys.item(catalog.businessId, item.id) });
+    await queryClient.refetchQueries({ queryKey: h.itemKey(item.id) });
   }
 
   /** Save this edit over theirs, on purpose (at the version the server reported). */
@@ -285,8 +290,8 @@
         let name = item.name;
         let lost: string[] = [];
         if (Object.keys(patch).length > 0) {
-          const saved = await updateCatalogItem(client, catalog.businessId, item.id, patch);
-          await settleItems(queryClient, catalog.businessId, [saved]);
+          const saved = await h.updateItem(item.id, patch);
+          await h.settle([saved]);
           lost = droppedFields(patch, saved);
           name = saved.name;
         }
@@ -301,9 +306,9 @@
         }
       } else {
         const body = createItemBody(draft, flags);
-        const saved = await createCatalogItem(client, catalog.businessId, body);
-        track('menu_item_created');
-        await settleItems(queryClient, catalog.businessId, [saved]);
+        const saved = await h.createItem(body);
+        if (!brand) track('menu_item_created');
+        await h.settle([saved]);
         const lost = droppedFields(body, saved);
         form.rebase(draft);
         const recipeError = await recipeSection?.save(saved.id);
@@ -317,7 +322,7 @@
           .replace(/^(?=.)/, '?');
         if (!lost.length && !recipeError)
           toast.success(m.catalog_item_added_toast({ name: saved.name }));
-        await goto(`${catalog.base}/items/${saved.id}${query}`, { replaceState: true });
+        await goto(`${h.itemsBase}/${saved.id}${query}`, { replaceState: true });
       }
     } catch (failure) {
       if (isCatalogVersionConflict(failure)) {
@@ -339,11 +344,11 @@
 
   async function remove() {
     if (!item) return;
-    await deleteCatalogItem(client, catalog.businessId, item.id);
+    await h.deleteItem(item.id);
     form.rebase(form.snapshot());
-    await invalidateCatalog(queryClient, catalog.businessId);
+    await h.settle([]);
     toast.success(m.catalog_item_deleted_toast({ name: item.name }));
-    await goto(`${catalog.base}/items`);
+    await goto(h.listHref);
   }
 
   // Leaving with unsaved changes asks first (account-area brief §4).
@@ -594,10 +599,10 @@
 
     {#if item}
       <!-- CAT-9: sizes, colours: a SKU each, saved on their own. -->
-      <VariantsSection {catalog} {item} {readOnly} />
+      <VariantsSection {catalog} {item} {readOnly} host={h} />
     {/if}
 
-    {#if catalog.stock}
+    {#if catalog.stock && !brand}
       <RecipeSection bind:this={recipeSection} {catalog} {item} />
     {/if}
 
@@ -667,68 +672,75 @@
       </SettingsSection>
     {/if}
 
-    <SettingsSection id="item-combo" title={m.catalog_combo()} description={m.catalog_combo_desc()}>
-      <Field.Root orientation="horizontal">
-        <Switch bind:checked={d.isCombo} />
-        <Field.Label>{m.catalog_combo_toggle()}</Field.Label>
-      </Field.Root>
-      {#if d.isCombo}
-        <div class="flex flex-col gap-3" data-field="comboComponents">
-          {#if d.comboComponents.length > 0}
-            <ul class="divide-y border-y" aria-label={m.catalog_combo_items()}>
-              {#each d.comboComponents as component, i (component.menuItemId)}
-                {@const qtyError = errors[`comboComponents.${i}.quantity`]}
-                {@const idError = errors[`comboComponents.${i}.menuItemId`]}
-                <li class="flex flex-wrap items-center gap-3 py-2">
-                  <div class="flex min-w-0 flex-1 flex-col">
-                    <span class="truncate text-sm font-medium">{component.name}</span>
-                    {#if component.deleted || isDeleted(component.menuItemId)}<span
-                        class="text-xs text-destructive">{m.catalog_deleted_item()}</span
-                      >{/if}
-                    {#if idError}<span class="text-xs text-destructive" role="alert">{idError}</span
-                      >{/if}
-                  </div>
-                  <Field.Root invalid={!!qtyError} class="w-24 gap-1">
-                    <Field.Label class="sr-only"
-                      >{m.catalog_quantity_of({ name: component.name })}</Field.Label
-                    >
-                    <Input
-                      inputmode="numeric"
-                      bind:value={component.quantity}
-                      class="text-right tabular-nums"
-                    />
-                    {#if qtyError}<Field.Error>{qtyError}</Field.Error>{/if}
-                  </Field.Root>
-                  {#if !readOnly}
-                    <IconButton
-                      icon="trash"
-                      label={m.catalog_remove_named({ name: component.name })}
-                      onclick={() => d.comboComponents.splice(i, 1)}
-                    />
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          {#if errors.comboComponents}<p class="text-sm text-destructive" role="alert">
-              {errors.comboComponents}
-            </p>{/if}
-          {#if !readOnly}
-            <Field.Root class="max-w-sm">
-              <Field.Label>{m.catalog_add_an_item()}</Field.Label>
-              <Combobox
-                options={comboOptions}
-                bind:value={comboPick}
-                placeholder={m.catalog_search_menu({ vertical })}
-                emptyText={comboCandidates.isPending ? m.catalog_loading() : m.catalog_no_items()}
-                onSearch={access.search ? (q) => (comboQuery = q.trim()) : undefined}
-                onValueChange={(v) => v && addComponent(v)}
-              />
-            </Field.Root>
-          {/if}
-        </div>
-      {/if}
-    </SettingsSection>
+    {#if !brand}
+      <SettingsSection
+        id="item-combo"
+        title={m.catalog_combo()}
+        description={m.catalog_combo_desc()}
+      >
+        <Field.Root orientation="horizontal">
+          <Switch bind:checked={d.isCombo} />
+          <Field.Label>{m.catalog_combo_toggle()}</Field.Label>
+        </Field.Root>
+        {#if d.isCombo}
+          <div class="flex flex-col gap-3" data-field="comboComponents">
+            {#if d.comboComponents.length > 0}
+              <ul class="divide-y border-y" aria-label={m.catalog_combo_items()}>
+                {#each d.comboComponents as component, i (component.menuItemId)}
+                  {@const qtyError = errors[`comboComponents.${i}.quantity`]}
+                  {@const idError = errors[`comboComponents.${i}.menuItemId`]}
+                  <li class="flex flex-wrap items-center gap-3 py-2">
+                    <div class="flex min-w-0 flex-1 flex-col">
+                      <span class="truncate text-sm font-medium">{component.name}</span>
+                      {#if component.deleted || isDeleted(component.menuItemId)}<span
+                          class="text-xs text-destructive">{m.catalog_deleted_item()}</span
+                        >{/if}
+                      {#if idError}<span class="text-xs text-destructive" role="alert"
+                          >{idError}</span
+                        >{/if}
+                    </div>
+                    <Field.Root invalid={!!qtyError} class="w-24 gap-1">
+                      <Field.Label class="sr-only"
+                        >{m.catalog_quantity_of({ name: component.name })}</Field.Label
+                      >
+                      <Input
+                        inputmode="numeric"
+                        bind:value={component.quantity}
+                        class="text-right tabular-nums"
+                      />
+                      {#if qtyError}<Field.Error>{qtyError}</Field.Error>{/if}
+                    </Field.Root>
+                    {#if !readOnly}
+                      <IconButton
+                        icon="trash"
+                        label={m.catalog_remove_named({ name: component.name })}
+                        onclick={() => d.comboComponents.splice(i, 1)}
+                      />
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if errors.comboComponents}<p class="text-sm text-destructive" role="alert">
+                {errors.comboComponents}
+              </p>{/if}
+            {#if !readOnly}
+              <Field.Root class="max-w-sm">
+                <Field.Label>{m.catalog_add_an_item()}</Field.Label>
+                <Combobox
+                  options={comboOptions}
+                  bind:value={comboPick}
+                  placeholder={m.catalog_search_menu({ vertical })}
+                  emptyText={comboCandidates.isPending ? m.catalog_loading() : m.catalog_no_items()}
+                  onSearch={access.search ? (q) => (comboQuery = q.trim()) : undefined}
+                  onValueChange={(v) => v && addComponent(v)}
+                />
+              </Field.Root>
+            {/if}
+          </div>
+        {/if}
+      </SettingsSection>
+    {/if}
 
     <SettingsSection id="item-tax" title={m.catalog_tax()} description={m.catalog_tax_desc()}>
       <div class="grid gap-5 sm:grid-cols-2">
@@ -866,7 +878,7 @@
       <p class="mr-auto text-sm text-muted-foreground" aria-live="polite">
         {#if uploading}{m.catalog_uploading_photo()}{:else if form.dirty || recipeSection?.isDirty()}{m.catalog_unsaved_changes()}{:else if item}{m.catalog_all_saved()}{/if}
       </p>
-      <Button variant="ghost" href="{catalog.base}/items">{m.common_cancel()}</Button>
+      <Button variant="ghost" href={h.listHref}>{m.common_cancel()}</Button>
       <Button type="submit" loading={form.busy} disabled={uploading}>
         {form.busy ? m.common_saving() : item ? m.catalog_save_changes() : m.catalog_add_item()}
       </Button>

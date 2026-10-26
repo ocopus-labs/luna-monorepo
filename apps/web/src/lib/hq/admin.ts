@@ -96,6 +96,8 @@ export function activityLabel(action: string, kind?: string): string {
           : m.hq_act_outlet_transfer();
     case 'franchise.brand_linked':
       return m.hq_act_brand_linked();
+    case 'franchise.brand_published':
+      return m.hq_act_brand_published();
     default:
       return action.startsWith('franchise.brand_') ? m.hq_act_brand_catalog() : m.hq_act_other();
   }

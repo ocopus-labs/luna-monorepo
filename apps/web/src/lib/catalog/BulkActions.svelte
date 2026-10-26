@@ -5,7 +5,6 @@
     invalidateCatalog,
     setItemsAvailability,
     toPresentedError,
-    updateItemPrices,
     type BulkPriceChange,
     type CatalogItem,
   } from '@ocopus/client-core';
@@ -16,6 +15,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
   import { applyItems } from './cache';
+  import { businessCatalogHost, type CatalogHost } from './host';
   import { m } from '@ocopus/i18n/messages';
 
   /**
@@ -29,11 +29,14 @@
     catalog: CatalogPage;
     /** The selected rows (from any page the table has shown). */
     selected: readonly CatalogItem[];
+    /** RX-40: absent = this business (a brand host: bulk price only). */
+    host?: CatalogHost;
   }
 
-  let { catalog, selected }: Props = $props();
+  let { catalog, selected, host }: Props = $props();
   const client = browserStaffClient();
   const queryClient = useQueryClient();
+  const h = $derived(host ?? businessCatalogHost(client, queryClient, catalog));
   const access = $derived(catalog.access);
   const count = $derived(selected.length);
 
@@ -99,15 +102,10 @@
     saving = true;
     priceError = null;
     try {
-      await updateItemPrices(
-        client,
-        catalog.businessId,
-        preview.map((p) => ({ itemId: p.itemId, newPrice: p.newPrice })),
-      );
+      await h.updatePrices(preview.map((p) => ({ itemId: p.itemId, newPrice: p.newPrice })));
       const byId = new Map(preview.map((p) => [p.itemId, p.newPrice]));
       const updated = selected.map((i) => (byId.has(i.id) ? { ...i, price: byId.get(i.id)! } : i));
-      applyItems(queryClient, catalog.businessId, updated);
-      await invalidateCatalog(queryClient, catalog.businessId);
+      await h.settle(updated);
       toast.success(m.catalog_bulk_prices_updated({ count: preview.length }));
       priceOpen = false;
     } catch (failure) {
@@ -118,7 +116,7 @@
   }
 </script>
 
-{#if access.bulkAvailability}
+{#if access.bulkAvailability && h.kind === 'business'}
   <Button
     variant="outline"
     size="sm"
