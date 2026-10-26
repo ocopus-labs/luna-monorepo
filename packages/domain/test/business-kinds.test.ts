@@ -184,6 +184,8 @@ const WAREHOUSE_WRITE_SEGMENTS = [
   // RX-04: the warehouse is where central purchasing receives goods.
   'goods-receipts',
   'inventory',
+  // RX-28: a warehouse keeps books too (stock adjustments, transfers, purchase bills).
+  'ledger',
   'logo',
   'manager-approvals',
   'manager-pin',
