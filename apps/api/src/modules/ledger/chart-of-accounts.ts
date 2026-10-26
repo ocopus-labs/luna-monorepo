@@ -110,6 +110,71 @@ export const CHART_TEMPLATE: readonly AccountRef[] = [
     'expense',
     'indirect_expenses',
   ),
+  // ── RX-29: purchases and stock ──
+  head(
+    'grni',
+    'Goods received, not invoiced',
+    'liability',
+    'current_liabilities',
+  ),
+  head(
+    'purchase_price_variance',
+    'Purchase price variance',
+    'expense',
+    'direct_expenses',
+  ),
+  head('purchases.non_stock', 'Purchases (not stocked)', 'expense', 'purchase'),
+  head(
+    'gst_not_claimable',
+    'GST not claimable (blocked input tax)',
+    'expense',
+    'direct_expenses',
+  ),
+  head(
+    'stock_adj.wastage',
+    'Stock written off (waste, damage, expiry)',
+    'expense',
+    'direct_expenses',
+  ),
+  head(
+    'stock_adj.shrinkage',
+    'Stock shrinkage and surplus (counts, adjustments)',
+    'expense',
+    'direct_expenses',
+  ),
+  head(
+    'stock_adj.correction',
+    'Stock corrections (entry errors)',
+    'expense',
+    'direct_expenses',
+  ),
+  head(
+    'stock_adj.unsourced',
+    'Stock added without a purchase (to review)',
+    'liability',
+    'suspense',
+  ),
+  head(
+    'production_variance',
+    'Production cost variance',
+    'expense',
+    'direct_expenses',
+  ),
+  head('transit_loss', 'Stock transit loss', 'expense', 'direct_expenses'),
+  head('sales.branch_transfer', 'Branch transfer sales', 'income', 'sales'),
+  head(
+    'sales_returns.branch_transfer',
+    'Branch transfer credit notes',
+    'income',
+    'sales',
+  ),
+  head(
+    'branch_transfer_margin',
+    'Branch transfer price difference',
+    'expense',
+    'direct_expenses',
+  ),
+  head('opening_balance', 'Opening balance adjustment', 'equity', 'capital'),
 ];
 
 const TEMPLATE_BY_CODE = new Map(CHART_TEMPLATE.map((a) => [a.code, a]));
@@ -315,6 +380,47 @@ export function expenseMethodAccount(
     case 'card':
     case 'bank_transfer':
     case 'cheque':
+      return templateAccount('bank');
+    default:
+      return templateAccount('other_clearing');
+  }
+}
+
+/**
+ * RX-29: one account per counterpart outlet for stock moved between two
+ * businesses (Tally's Branch / Divisions group): `inter_branch.<businessId>`.
+ * The source's balance is a debit (goods it sent), the destination's a credit
+ * (goods it took in); across the pair they net to zero once the transfer is
+ * closed (an invoice transfer: once its credit note is issued).
+ */
+export function interBranchAccount(
+  otherBusinessId: string,
+  otherName: string | null | undefined,
+): AccountRef {
+  const id = otherBusinessId.toLowerCase();
+  if (!/^[a-z0-9-]{1,64}$/.test(id)) {
+    throw new Error(
+      `Not a business id for a branch account: ${otherBusinessId}`,
+    );
+  }
+  const name = (otherName ?? '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  return head(
+    `inter_branch.${id}`,
+    name ? `Branch: ${name}` : 'Branch account',
+    'liability',
+    'branch_divisions',
+  );
+}
+
+/** Where a supplier is paid from, by `VENDOR_PAYMENT_SOURCES`. */
+export function vendorPaymentSourceAccount(
+  paidFrom: string | null | undefined,
+): AccountRef {
+  switch (paidFrom) {
+    case 'cash_drawer':
+    case 'cash_in_hand':
+      return templateAccount('cash');
+    case 'bank':
       return templateAccount('bank');
     default:
       return templateAccount('other_clearing');

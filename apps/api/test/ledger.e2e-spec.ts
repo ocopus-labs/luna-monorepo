@@ -28,12 +28,14 @@ process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
 process.env.MAIL_DELIVERY = 'off';
 
 import { Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { recordMenuRevision } from 'src/lib/sync/price-book';
 import { orderQuotaHintOf, resolveEntitlement } from 'src/lib/billing';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { buildEncryptedCustomerPii } from 'src/lib/crypto';
 import { touchAccounting } from 'src/lib/accounting';
+import { postMovements } from 'src/modules/inventory';
 import { ReturnsService } from 'src/modules/returns/returns.service';
 import { ExpenseService } from 'src/modules/expense';
 import { orderTaxableValue, orderTax } from 'src/modules/tax';
@@ -597,5 +599,93 @@ d('ledger (RX-28) on pos_test', () => {
     });
     expect((await ledger.periodLockHistory(otherId)).changes).toEqual([]);
     expect((await ledger.overview(businessId)).lockedThrough).toBe(yesterday);
+  });
+
+  it('8. RX-29: a manual stock movement and an unpaid order’s consumption reach the books; stock in hand = the stock ledger', async () => {
+    const itemId = randomUUID();
+    await prisma.inventoryItem.create({
+      data: {
+        id: itemId,
+        businessId,
+        name: 'Hanger',
+        sku: `LE-HANGER-${itemId.slice(0, 8)}`,
+        category: 'retail',
+        kind: 'retail',
+        currentStock: 0,
+        minimumStock: 0,
+        unit: 'piece',
+        costPerUnit: 0,
+        totalValue: 0,
+        baseUnit: 'pc',
+        displayUnit: 'piece',
+      },
+    });
+    const [added] = await prisma.$transaction((tx) =>
+      postMovements(tx, businessId, [
+        {
+          inventoryItemId: itemId,
+          kind: 'add',
+          qtyBase: new Prisma.Decimal(10),
+          unitCostBase: new Prisma.Decimal(12),
+          sourceType: 'manual',
+          performedBy: 'Meera',
+        },
+      ]),
+    );
+    // postMovements enqueued the manual row as a `stock_movement`.
+    expect(
+      await prisma.accountingOutbox.count({
+        where: { businessId, docType: 'stock_movement', docId: added.id },
+      }),
+    ).toBe(1);
+    // A sale row on an order no payment or invoice touches again: only the
+    // drain's recent-stock sweep arms it.
+    const order = await prisma.order.findFirstOrThrow({
+      where: { businessId, id: { not: disputedOrderId } },
+      select: { id: true },
+    });
+    await prisma.$transaction((tx) =>
+      postMovements(tx, businessId, [
+        {
+          inventoryItemId: itemId,
+          kind: 'sale',
+          qtyBase: new Prisma.Decimal(-3),
+          sourceType: 'order_line',
+          orderId: order.id,
+          performedBy: 'Meera',
+        },
+      ]),
+    );
+    for (let i = 0; i < 3; i++) {
+      await projector.drain(500, { businessId, onError: () => undefined });
+    }
+    const cogs = await prisma.journalEntry.findMany({
+      where: {
+        businessId,
+        unitKey: `order:${order.id}`,
+        narration: { startsWith: 'Cost of goods sold' },
+      },
+      select: {
+        lines: { select: { debit: true, account: { select: { code: true } } } },
+      },
+    });
+    expect(cogs).toHaveLength(1);
+    expect(
+      cogs[0].lines.find((l) => l.account.code === 'cogs')!.debit.toFixed(2),
+    ).toBe('36.00');
+    const rows = (await tb()).rows;
+    expect((await tb()).balanced).toBe(true);
+    const [{ v }] = await prisma.$queryRaw<{ v: string }[]>`
+      SELECT coalesce(sum(value), 0)::text AS v FROM stock_transactions WHERE business_id = ${businessId}`;
+    expect(net(rows, (c) => c === 'inventory')).toBe(n2(Number(v)));
+    expect(net(rows, (c) => c === 'stock_adj.unsourced')).toBe(-120);
+    // The sweep leaves an order projected after its last stock row alone
+    // (no insert, no re-arm, no lock on it).
+    expect(await projector.armRecentOrderStock(businessId)).toBe(0);
+    const row = await prisma.accountingOutbox.findFirstOrThrow({
+      where: { businessId, docType: 'sales_invoice', docId: order.id },
+      select: { projectedAt: true },
+    });
+    expect(row.projectedAt).not.toBeNull();
   });
 });

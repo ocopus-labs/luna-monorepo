@@ -1,3 +1,4 @@
+import { touchAccounting } from 'src/lib/accounting';
 import {
   BadRequestException,
   ConflictException,
@@ -513,6 +514,14 @@ export class SupplierService {
             userAgent: actor.context?.userAgent,
           },
         });
+        // RX-29: an opening payable is in the books (supplier sub-ledger).
+        if (opening.openingBalance && !opening.openingBalance.isZero()) {
+          await touchAccounting(tx, {
+            businessId,
+            docType: 'supplier_opening',
+            docIds: [created.id],
+          });
+        }
         return created;
       });
       return SupplierService.view(row, actor.role);
@@ -587,6 +596,17 @@ export class SupplierService {
           ...(dto.status !== undefined && { status: dto.status }),
         };
         await tx.supplier.updateMany({ where: { id, businessId }, data });
+        if (
+          opening.openingBalance !== undefined ||
+          opening.openingBalanceOn !== undefined
+        ) {
+          // RX-29: re-project the opening payable (amount or date moved).
+          await touchAccounting(tx, {
+            businessId,
+            docType: 'supplier_opening',
+            docIds: [id],
+          });
+        }
         const balanceChanged =
           opening.openingBalance !== undefined &&
           !opening.openingBalance.equals(before.openingBalance ?? 0);
@@ -811,6 +831,12 @@ export class SupplierService {
           }
           throw err;
         });
+      // RX-29: a deleted supplier's opening payable leaves the books.
+      await touchAccounting(tx, {
+        businessId,
+        docType: 'supplier_opening',
+        docIds: [id],
+      });
       await tx.auditLog.create({
         data: {
           businessId,

@@ -11,6 +11,7 @@ import {
   roundQty,
   type Decimal,
 } from 'src/lib/inventory';
+import { touchAccounting } from 'src/lib/accounting';
 
 /**
  * The one writer of stock (inventory-brief §6.4, BE-INV-05, BE-INV-12).
@@ -152,6 +153,7 @@ export async function postMovements(
     );
 
   const posted: PostedMovement[] = [];
+  const movementDocs = new Set<string>();
   for (const { m } of ordered) {
     const qty = roundQty(m.qtyBase).toFixed(3);
     const incoming = m.qtyBase.gt(0) && m.unitCostBase != null;
@@ -261,6 +263,21 @@ export async function postMovements(
       stockAfterBase: after,
       unitCostBase: unitCost,
       value,
+    });
+    // RX-29: a movement with no document of its own reaches the books as a
+    // `stock_movement` (a manual row by its id, a production batch by the
+    // batch id its rows share); documents (orders, GRNs, transfers, counts)
+    // enqueue themselves.
+    if (m.sourceType === 'manual') movementDocs.add(row.id);
+    else if (m.sourceType === 'production') {
+      movementDocs.add(m.sourceId || row.id);
+    }
+  }
+  if (movementDocs.size) {
+    await touchAccounting(tx, {
+      businessId,
+      docType: 'stock_movement',
+      docIds: [...movementDocs],
     });
   }
   return posted;
