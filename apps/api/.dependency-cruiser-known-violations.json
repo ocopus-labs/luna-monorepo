@@ -3053,23 +3053,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/payment/razorpay/razorpay.controller.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/payment/stripe/stripe-settlement.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
@@ -3090,23 +3073,6 @@
     "from": "src/modules/payment/stripe/stripe-settlement.service.ts",
     "to": "src/modules/tax/tax.service.ts",
     "unresolvedTo": "src/modules/tax/tax.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/payment/stripe/stripe-webhook.controller.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",

@@ -10,7 +10,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { GuestContactInterceptor } from 'src/lib/common';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipIpThrottle } from 'src/lib/common/decorators/skip-ip-throttle.decorator';
 import type { Request } from 'express';
 import { APP_VERSION_HEADER } from '@ocopus/domain';
 import {
@@ -41,7 +41,7 @@ import { SyncCommandsDto, SyncCommandsResponseDto } from './dto';
  */
 @UseInterceptors(GuestContactInterceptor)
 @Controller('business/:businessId/sync')
-@SkipThrottle()
+@SkipIpThrottle()
 export class SyncController {
   constructor(private readonly sync: SyncService) {}
 

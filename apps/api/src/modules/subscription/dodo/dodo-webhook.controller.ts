@@ -10,7 +10,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipIpThrottle } from 'src/lib/common/decorators/skip-ip-throttle.decorator';
 import { Request, Response } from 'express';
 import { DodoService } from './dodo.service';
 import {
@@ -31,7 +31,7 @@ import {
  */
 @Controller('webhook')
 @AllowAnonymous()
-@SkipThrottle()
+@SkipIpThrottle()
 export class DodoWebhookController {
   private readonly logger = new Logger(DodoWebhookController.name);
 

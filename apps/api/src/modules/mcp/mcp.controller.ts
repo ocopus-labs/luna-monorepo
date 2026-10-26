@@ -7,7 +7,7 @@ import {
   Res,
   Logger,
 } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipIpThrottle } from 'src/lib/common/decorators/skip-ip-throttle.decorator';
 import { AllowAnonymous } from 'src/lib/common';
 import { TenantContext } from 'src/lib/tenant';
 import { McpService } from './mcp.service';
@@ -45,7 +45,7 @@ interface McpAuthResponse {
 
 @Controller('mcp')
 @AllowAnonymous()
-@SkipThrottle()
+@SkipIpThrottle()
 export class McpController {
   private readonly logger = new Logger(McpController.name);
   /** Failed bearer checks per caller address (BE-KEY-07). */
