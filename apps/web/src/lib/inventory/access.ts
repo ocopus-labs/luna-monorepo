@@ -84,6 +84,10 @@ export interface InventoryAccess {
   readonly manageTransfers: boolean;
   /** RX-10: print the delivery challan (MANAGER+ and ACCOUNTANT). */
   readonly transferChallan: boolean;
+  /** RX-11: the tax invoice / credit note PDFs of an inter-GSTIN transfer. */
+  readonly transferInvoice: boolean;
+  /** RX-11: the source issues the credit note for short pieces (MANAGER+). */
+  readonly issueTransferCreditNote: boolean;
   /** RX-10: "Other branches" on-hand (MANAGER+, ACCOUNTANT and STAFF; quantities only). */
   readonly stockElsewhere: boolean;
   /** Suppliers list and sheet (every member). */

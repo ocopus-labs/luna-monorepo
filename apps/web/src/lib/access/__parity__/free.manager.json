@@ -538,6 +538,8 @@
     "transfersReason": "feature_unavailable_for_type",
     "manageTransfers": false,
     "transferChallan": false,
+    "transferInvoice": false,
+    "issueTransferCreditNote": false,
     "stockElsewhere": false,
     "suppliers": false,
     "manageSuppliers": false,

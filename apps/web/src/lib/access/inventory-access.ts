@@ -56,8 +56,7 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
     overrideReceiptCost: receive && canOverrideReceiptCost(context.role),
     purchaseBills: allowed('inventory.purchaseBills.list'),
     enterBill: allowed('inventory.purchaseBills.create'),
-    releaseBill:
-      allowed('inventory.purchaseBills.release') && canReleasePurchaseBill(context.role),
+    releaseBill: allowed('inventory.purchaseBills.release') && canReleasePurchaseBill(context.role),
     purchaseRegister: allowed('inventory.purchaseBills.register'),
     purchaseReturns: allowed('inventory.purchaseReturns.list'),
     enterReturn: allowed('inventory.purchaseReturns.create'),
@@ -66,6 +65,8 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
     transfersReason: transfers.allowed ? null : transfers.reason,
     manageTransfers: allowed('inventory.transfers.create'),
     transferChallan: allowed('inventory.transfers.challan'),
+    transferInvoice: allowed('inventory.transfers.invoice'),
+    issueTransferCreditNote: allowed('inventory.transfers.creditNote'),
     stockElsewhere: allowed('inventory.transfers.elsewhere'),
     suppliers: allowed('inventory.suppliers.list'),
     manageSuppliers: allowed('inventory.suppliers.create'),

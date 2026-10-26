@@ -3825,6 +3825,8 @@ export const zDishSummaryDto = z.object({
 });
 
 export const zDispatchTransferLineDto = z.object({
+    gstRate: z.number().gte(0).lte(40).optional(),
+    hsnCode: z.string().regex(/^(\d{4}|\d{6}|\d{8})$/).optional(),
     lineId: z.string(),
     qty: z.number().gte(0).lte(1000000)
 });
@@ -4164,7 +4166,8 @@ export const zEinvoiceDocumentDto = z.object({
         'order',
         'refund',
         'debit_note',
-        'transfer'
+        'transfer',
+        'transfer_credit_note'
     ]),
     status: z.enum([
         'pending',
@@ -12664,6 +12667,7 @@ export const zStockElsewhereOutletDto = z.object({
         'ml',
         'pc'
     ]),
+    byInvoice: z.boolean(),
     id: z.string(),
     kind: z.enum(['store', 'warehouse']),
     name: z.string(),
@@ -13462,8 +13466,8 @@ export const zFloorLayoutTableDto = z.object({
     seatLayout: zTableSeatLayoutDto.nullish(),
     section: z.string().nullish(),
     shape: z.enum([
-        'square',
         'round',
+        'square',
         'rectangle',
         'oval',
         'booth',
@@ -13548,8 +13552,8 @@ export const zCreateTableDto = z.object({
     seatLayout: zTableSeatLayoutDto.nullish(),
     settings: zTableSettingsDto.optional(),
     shape: z.enum([
-        'square',
         'round',
+        'square',
         'rectangle',
         'oval',
         'booth',
@@ -13902,6 +13906,7 @@ export const zInventorySettingsResponseDto = z.object({
     receivingTolerancePct: z.number(),
     requireApprovalOutsideTolerance: z.boolean(),
     tolerances: zToleranceSettingsResponseDto,
+    transferInvoiceValuation: z.enum(['wac', 'cost_plus_10']),
     varianceTargetPct: z.number(),
     version: z.number()
 });
@@ -14048,6 +14053,66 @@ export const zTransferConsentResponseDto = z.object({
     consent: zTransferConsentDto
 });
 
+export const zTransferCreditNoteDto = z.object({
+    cgst: z.string().nullable(),
+    date: z.string().nullable(),
+    due: z.boolean(),
+    igst: z.string().nullable(),
+    number: z.string().nullable(),
+    sgst: z.string().nullable(),
+    taxableValue: z.string().nullable(),
+    total: z.string().nullable()
+});
+
+export const zTransferInwardRowDto = z.object({
+    cgst: z.string(),
+    creditNoteNumber: z.string().nullable(),
+    creditNoteTotal: z.string().nullable(),
+    igst: z.string(),
+    invoiceDate: z.string(),
+    invoiceNumber: z.string(),
+    itcBookedAt: z.string().nullable(),
+    itcCgst: z.string(),
+    itcIgst: z.string(),
+    itcSgst: z.string(),
+    sgst: z.string(),
+    supplierGstin: z.string(),
+    supplierName: z.string(),
+    supplyType: z.enum(['intra', 'inter']),
+    taxableValue: z.string(),
+    total: z.string(),
+    transferId: z.string()
+});
+
+export const zTransferInwardRegisterResponseDto = z.object({
+    rows: z.array(zTransferInwardRowDto)
+});
+
+export const zTransferItcDto = z.object({
+    bookedAt: z.string().nullable(),
+    cgst: z.string().nullable(),
+    igst: z.string().nullable(),
+    sgst: z.string().nullable(),
+    total: z.string().nullable()
+});
+
+export const zTransferInvoiceDto = z.object({
+    buyerGstin: z.string(),
+    cgst: z.string().nullable(),
+    creditNote: zTransferCreditNoteDto,
+    date: z.string(),
+    igst: z.string().nullable(),
+    itc: zTransferItcDto.nullable(),
+    number: z.string(),
+    placeOfSupply: z.string().nullable(),
+    sellerGstin: z.string(),
+    sgst: z.string().nullable(),
+    supplyType: z.enum(['intra', 'inter']),
+    taxableValue: z.string().nullable(),
+    total: z.string().nullable(),
+    valuation: z.enum(['wac', 'cost_plus_10'])
+});
+
 export const zTransferLineDto = z.object({
     baseUnit: z.enum([
         'g',
@@ -14055,9 +14120,13 @@ export const zTransferLineDto = z.object({
         'pc'
     ]),
     catalogItemId: z.string().nullable(),
+    cgst: z.string().nullable(),
+    creditTaxable: z.string().nullable(),
     fromItemId: z.string().nullable(),
+    gstRate: z.string().nullable(),
     hsnCode: z.string().nullable(),
     id: z.string(),
+    igst: z.string().nullable(),
     lineNo: z.number(),
     name: z.string(),
     qtyDamaged: z.string(),
@@ -14066,7 +14135,9 @@ export const zTransferLineDto = z.object({
     qtyRequested: z.string(),
     qtySent: z.string().nullable(),
     qtyShort: z.string(),
+    sgst: z.string().nullable(),
     sku: z.string(),
+    taxableValue: z.string().nullable(),
     toItemId: z.string().nullable(),
     unitCost: z.string().nullable(),
     valueDamaged: z.string().nullable(),
@@ -14094,6 +14165,7 @@ export const zTransferOwnershipDto = z.object({
 });
 
 export const zTransferPartnerDto = z.object({
+    document: z.enum(['challan', 'invoice']),
     id: z.string(),
     kind: z.enum(['store', 'warehouse']),
     name: z.string()
@@ -14126,9 +14198,11 @@ export const zStockTransferDto = z.object({
     createdAt: z.string(),
     createdBy: z.enum(['source', 'destination']),
     dispatchedAt: z.string().nullable(),
+    documentKind: z.enum(['challan', 'invoice']),
     from: zTransferOutletDto,
     gstin: z.string().nullable(),
     id: z.string(),
+    invoice: zTransferInvoiceDto.nullable(),
     lineCount: z.number(),
     lines: z.array(zTransferLineDto),
     note: z.string().nullable(),
@@ -14718,6 +14792,7 @@ export const zUpdateInventorySettingsDto = z.object({
     receivingTolerancePct: z.number().gte(0).lte(20).optional(),
     requireApprovalOutsideTolerance: z.boolean().optional(),
     tolerances: zToleranceSettingsDto.optional(),
+    transferInvoiceValuation: z.enum(['wac', 'cost_plus_10']).optional(),
     varianceTargetPct: z.number().gte(0.1).lte(100).optional()
 });
 
@@ -15187,8 +15262,8 @@ export const zUpdateTableDto = z.object({
     seatLayout: zTableSeatLayoutDto.nullish(),
     settings: zUpdateTableSettingsDto.optional(),
     shape: z.enum([
-        'square',
         'round',
+        'square',
         'rectangle',
         'oval',
         'booth',
@@ -18752,6 +18827,17 @@ export const zTransferControllerCreatePath = z.object({
 
 export const zTransferControllerCreateResponse = zStockTransferResponseDto;
 
+export const zTransferControllerInwardRegisterPath = z.object({
+    businessId: z.string()
+});
+
+export const zTransferControllerInwardRegisterQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+});
+
+export const zTransferControllerInwardRegisterResponse = zTransferInwardRegisterResponseDto;
+
 export const zTransferControllerPartnersPath = z.object({
     businessId: z.string()
 });
@@ -18802,6 +18888,22 @@ export const zTransferControllerChallanPath = z.object({
 
 export const zTransferControllerChallanResponse = z.string();
 
+export const zTransferControllerCreditNoteBody = zTransferActionDto;
+
+export const zTransferControllerCreditNotePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerCreditNoteResponse = zStockTransferResponseDto;
+
+export const zTransferControllerCreditNotePdfPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerCreditNotePdfResponse = z.string();
+
 export const zTransferControllerDispatchBody = zDispatchTransferDto;
 
 export const zTransferControllerDispatchPath = z.object({
@@ -18810,6 +18912,13 @@ export const zTransferControllerDispatchPath = z.object({
 });
 
 export const zTransferControllerDispatchResponse = zStockTransferResponseDto;
+
+export const zTransferControllerInvoicePdfPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zTransferControllerInvoicePdfResponse = z.string();
 
 export const zTransferControllerReceiveBody = zReceiveTransferDto;
 

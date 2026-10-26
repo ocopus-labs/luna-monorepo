@@ -17,9 +17,12 @@
  * excess and damaged quantities are recorded and valued on close, never
  * written off automatically.
  *
- * Same GSTIN only (or both unregistered): two GSTINs are two persons under
- * GST, so that movement is a supply on a tax invoice (RX-11). Franchisee ↔
- * company is a sale between two businesses, never a transfer.
+ * Same GSTIN (or both unregistered): a delivery challan. Two GSTINs are two
+ * "distinct persons" (CGST s.25(4)), so a movement between them is a supply
+ * even without consideration (Schedule I para 2): RX-11 issues a tax
+ * invoice from the source GSTIN's transfer-invoice series instead, and the
+ * destination books the input tax credit. Franchisee ↔ company is a sale
+ * between two businesses, never a transfer.
  *
  * Shared by the API (rules, validation) and the web screens (labels).
  */
@@ -88,15 +91,17 @@ export type StockTransferSide = 'source' | 'destination';
  *   owner, another brand) — answered as a plain 404;
  * - `same_outlet`: source and destination are the same;
  * - `needs_sale`: franchisee ↔ company (or another legal entity): a sale;
- * - `needs_invoice`: two different GSTINs (or one registered, one not):
- *   a tax invoice (RX-11);
+ * - `needs_gstin`: only one of the two is GST registered. Same entity, but
+ *   neither a challan (two registrations) nor a transfer invoice (an
+ *   unregistered side can't issue or claim one) fits: register the other
+ *   outlet's GSTIN first;
  * - `inactive`: the other outlet is closed, closing or suspended.
  */
 export type TransferPartnerRefusal =
   | 'not_found'
   | 'same_outlet'
   | 'needs_sale'
-  | 'needs_invoice'
+  | 'needs_gstin'
   | 'inactive';
 
 /** The facts the partner rule reads about one outlet. */
@@ -141,6 +146,66 @@ export function transferPartnerRefusal(
       (relA === 'franchisee' && relB === 'franchisee' && a.franchiseId === b.franchiseId));
   if (!companyPair && !ownerPair) return 'needs_sale';
 
-  if ((a.gstin ?? null) !== (b.gstin ?? null)) return 'needs_invoice';
+  if (!a.gstin !== !b.gstin) return 'needs_gstin';
   return null;
+}
+
+/**
+ * RX-11: the paper a transfer between two partner outlets travels on.
+ * - `challan`: one GSTIN (or both unregistered), a Rule 55 delivery challan,
+ *   no tax (not a supply between two persons);
+ * - `invoice`: two GSTINs of one entity, a tax invoice (Schedule I para 2,
+ *   distinct persons), IGST across states, CGST + SGST within one.
+ * Call after `transferPartnerRefusal` returned null.
+ */
+export type TransferDocumentKind = 'challan' | 'invoice';
+export const TRANSFER_DOCUMENT_KINDS = ['challan', 'invoice'] as const;
+
+export function transferDocumentKind(
+  a: Pick<TransferPartyFacts, 'gstin'>,
+  b: Pick<TransferPartyFacts, 'gstin'>,
+): TransferDocumentKind {
+  return a.gstin && b.gstin && a.gstin !== b.gstin ? 'invoice' : 'challan';
+}
+
+/**
+ * RX-11 (retail-erp-plan §8 Q7): the value a transfer invoice is raised at.
+ * - `wac`: the source's weighted average cost (the value its ledger moved).
+ *   CGST Rule 28 second proviso: where the recipient is eligible for full
+ *   input tax credit, the value declared on the invoice is deemed the open
+ *   market value. Default.
+ * - `cost_plus_10`: cost + 10 % (Rule 30), for a recipient that can't take
+ *   full credit or when the CA prefers it.
+ * CA to confirm. An owner setting (Settings › Inventory).
+ */
+export const TRANSFER_INVOICE_VALUATIONS = ['wac', 'cost_plus_10'] as const;
+export type TransferInvoiceValuation = (typeof TRANSFER_INVOICE_VALUATIONS)[number];
+
+/** The markup over cost, in percent, of each valuation. */
+export const TRANSFER_INVOICE_MARKUP_PCT: Readonly<Record<TransferInvoiceValuation, number>> = {
+  wac: 0,
+  cost_plus_10: 10,
+};
+
+export function isTransferInvoiceValuation(value: unknown): value is TransferInvoiceValuation {
+  return (
+    typeof value === 'string' &&
+    (TRANSFER_INVOICE_VALUATIONS as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * RX-11: intra- or inter-state for a transfer invoice, from the two GSTINs'
+ * state codes. Goods moved are supplied where the movement ends (IGST Act
+ * s.10(1)(a)), the destination; a supplier in another state is inter-state
+ * (IGST Act s.7(1)), the same state intra-state (CGST + SGST, s.8(1)), even
+ * between two registrations of one PAN in that state (a separate business
+ * vertical, s.25(2)). SEZ units are out of scope (s.7(5)(b) makes them
+ * inter-state).
+ */
+export function transferSupplyType(
+  sourceGstin: string,
+  destinationGstin: string,
+): 'intra' | 'inter' {
+  return sourceGstin.slice(0, 2) === destinationGstin.slice(0, 2) ? 'intra' : 'inter';
 }

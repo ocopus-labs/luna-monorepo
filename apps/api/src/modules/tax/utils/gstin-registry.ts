@@ -118,6 +118,18 @@ export const SERIES_DOCUMENT_COLUMNS = [
     table: 'purchase_returns',
     column: 'debit_note_number',
   },
+  // RX-11: tax invoices of inter-GSTIN transfers, and the credit notes for
+  // their short pieces (the source's `credit_note` series).
+  {
+    series: 'transfer_invoice',
+    table: 'stock_transfers',
+    column: 'invoice_number',
+  },
+  {
+    series: 'credit_note',
+    table: 'stock_transfers',
+    column: 'credit_note_number',
+  },
 ] as const;
 
 function likeEscape(value: string): string {

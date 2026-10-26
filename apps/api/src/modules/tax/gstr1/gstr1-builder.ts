@@ -143,6 +143,22 @@ export interface Gstr1EcoSupply {
   value: Dec;
 }
 
+/**
+ * RX-11: a transfer invoice (B2B to the entity's other GSTIN) or its credit
+ * note (CDNR), with its own lines and heads (already per line, per head).
+ */
+export interface Gstr1TransferDoc {
+  kind: 'invoice' | 'credit_note';
+  number: string;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  ctin: string;
+  inter: boolean;
+  value: Dec;
+  lines: IrpLine[];
+  einvoice?: { irn: string; ackDate: Date } | null;
+}
+
 export interface Gstr1Outlet {
   outletId: string;
   timeZone: string;
@@ -157,6 +173,8 @@ export interface Gstr1Outlet {
   ecoSupplies: readonly Gstr1EcoSupply[];
   /** Numbered documents issued in the period (Table 13). */
   documents: readonly IssuedDocument[];
+  /** RX-11: transfer invoices and credit notes issued in the period. */
+  transferDocs?: readonly Gstr1TransferDoc[];
 }
 
 export interface Gstr1Input {
@@ -698,6 +716,39 @@ export function buildGstr1(input: Gstr1Input): Gstr1Result {
         counts.b2csCn += 1;
         addHsn(hsnB2c, lines, -1, qty);
       }
+    }
+
+    // RX-11: transfer invoices are B2B supplies to the entity's other
+    // GSTIN (Table 4A), their credit notes CDNR (9B); both in HSN B2B.
+    for (const t of outlet.transferDocs ?? []) {
+      const invoice = t.kind === 'invoice';
+      const number = docNumber(invoice ? 'inv' : 'note', t.number, t.number);
+      const pos = posOrProblem(
+        t.inter ? t.ctin.slice(0, 2) : supplierState,
+        number,
+      );
+      if (t.date.slice(0, 7) !== input.period) {
+        problems.add('invoice_date_outside_period', number);
+      }
+      const entry = {
+        ...(invoice
+          ? { inum: number, idt: gstr1Date(t.date) }
+          : { ntty: 'C', nt_num: number, nt_dt: gstr1Date(t.date) }),
+        val: n2(t.value),
+        pos,
+        rchrg: 'N',
+        inv_typ: 'R',
+        ...irnFields(t.einvoice, tz),
+        itms: itemsByRate(t.lines, t.inter),
+      };
+      const tab = invoice ? b2b : cdnr;
+      const list = tab.get(t.ctin) ?? [];
+      list.push(entry);
+      tab.set(t.ctin, list);
+      for (const l of t.lines) (invoice ? sec.b2b : sec.cdnr).addLine(l);
+      if (invoice) counts.b2b += 1;
+      else counts.cdnr += 1;
+      addHsn(hsnB2b, t.lines, invoice ? 1 : -1, (l) => l.quantity);
     }
 
     for (const e of outlet.ecoSupplies) {

@@ -1,4 +1,5 @@
 import {
+  transferDocumentKind,
   transferPartnerRefusal,
   type TransferPartyFacts,
 } from '@ocopus/domain';
@@ -18,13 +19,14 @@ import {
  * the same entity as the transfer partner rule (company outlets of one
  * brand, warehouses included, or one owner's outlets on the same side of a
  * franchise), active and not closing, and on Enterprise coverage or in its
- * grace (what HQ reads report). A sibling on another GSTIN is listed too
- * (it is the same entity), marked not transferable by challan. Quantities
- * only: no cost, no value.
+ * grace (what HQ reads report). A sibling on another GSTIN moves stock on
+ * a transfer invoice (RX-11, `byInvoice`); one unregistered beside a
+ * registered outlet is listed but not transferable. Quantities only: no
+ * cost, no value.
  */
 
 /** Same entity: every refusal but these leaves the outlet out. */
-const LISTED_REFUSALS: ReadonlySet<string> = new Set(['needs_invoice']);
+const LISTED_REFUSALS: ReadonlySet<string> = new Set(['needs_gstin']);
 
 export interface ElsewhereCandidate extends TransferPartyFacts {
   name: string;
@@ -36,6 +38,7 @@ export interface ElsewhereOutlet {
   name: string;
   kind: string;
   transferable: boolean;
+  byInvoice: boolean;
 }
 
 /** The siblings `acting` may read on-hand of, in the order given. */
@@ -49,7 +52,13 @@ export function elsewhereOutlets(
     if (c.id === acting.id || !reportable(c.id)) continue;
     const refusal = transferPartnerRefusal(acting, c);
     if (refusal && !LISTED_REFUSALS.has(refusal)) continue;
-    out.push({ id: c.id, name: c.name, kind: c.kind, transferable: !refusal });
+    out.push({
+      id: c.id,
+      name: c.name,
+      kind: c.kind,
+      transferable: !refusal,
+      byInvoice: !refusal && transferDocumentKind(acting, c) === 'invoice',
+    });
   }
   return out;
 }

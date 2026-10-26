@@ -32,7 +32,10 @@ const catalog = require('src/modules/catalog');
 
 const D = (v: unknown) => new Prisma.Decimal(v as string);
 const G = '27AAACR5055K1Z7';
-const G2 = '24AAACR5055K1Z5';
+// A valid Gujarat GSTIN of the same PAN (another registration: RX-11).
+const G2 = '24AAACR5055K1ZD';
+// A second Maharashtra registration of the same PAN (s.25(2)).
+const G3 = '27AAACR5055K2Z6';
 const settings = (gstin: string | null) => ({
   tax: gstin ? { regime: 'gst_india', registrationNumber: gstin } : {},
 });
@@ -70,6 +73,14 @@ const OUTLETS = [
     franchiseRelation: 'company',
     gstin: G2,
   },
+  // A second registration in Maharashtra (RX-11 intra-state invoice).
+  {
+    id: 'mh',
+    ownerId: 'o1',
+    franchiseId: 'f1',
+    franchiseRelation: 'company',
+    gstin: G3,
+  },
   // Another owner's brand.
   {
     id: 'xx',
@@ -92,6 +103,15 @@ const OUTLETS = [
 }));
 
 const DEC_LINE = [
+  'gstRate',
+  'taxableValue',
+  'cgstAmount',
+  'sgstAmount',
+  'igstAmount',
+  'cnTaxable',
+  'cnCgst',
+  'cnSgst',
+  'cnIgst',
   'qtyRequestedBase',
   'qtySentBase',
   'unitCostBase',
@@ -107,6 +127,19 @@ const DEC_LINE = [
   'valueRounding',
 ];
 const DEC_HEAD = [
+  'taxableValue',
+  'cgstAmount',
+  'sgstAmount',
+  'igstAmount',
+  'invoiceTotal',
+  'itcCgst',
+  'itcSgst',
+  'itcIgst',
+  'creditNoteTaxable',
+  'creditNoteCgst',
+  'creditNoteSgst',
+  'creditNoteIgst',
+  'creditNoteTotal',
   'valueSent',
   'valueReceived',
   'valueShort',
@@ -139,6 +172,15 @@ function setup(
         avgCostBase: '400',
       },
       {
+        // RX-11: never costed (opening stock with no cost).
+        id: 'w-belt',
+        businessId: 'wh',
+        baseUnit: 'pc',
+        displayUnit: 'piece',
+        stockBase: '5',
+        avgCostBase: '0',
+      },
+      {
         id: 'w-socks',
         businessId: 'wh',
         baseUnit: 'pc',
@@ -162,6 +204,13 @@ function setup(
         displayUnit: 'piece',
         stockBase: '0',
       },
+      {
+        id: 'm-kurta-m',
+        businessId: 'mh',
+        baseUnit: 'pc',
+        displayUnit: 'piece',
+        stockBase: '0',
+      },
     ],
     recipes:
       seed.destRecipe === false
@@ -175,6 +224,24 @@ function setup(
               optionId: 'v-m',
               mode: 'base',
               lines: [{ inventoryItemId: 's-kurta-m', qtyBase: '1' }],
+            },
+            {
+              id: 'r-g-m',
+              businessId: 'gj',
+              ownerType: 'catalog_option',
+              menuItemId: 'kurta',
+              optionId: 'v-m',
+              mode: 'base',
+              lines: [{ inventoryItemId: 'g-other', qtyBase: '1' }],
+            },
+            {
+              id: 'r-m-m',
+              businessId: 'mh',
+              ownerType: 'catalog_option',
+              menuItemId: 'kurta',
+              optionId: 'v-m',
+              mode: 'base',
+              lines: [{ inventoryItemId: 'm-kurta-m', qtyBase: '1' }],
             },
           ],
   });
@@ -275,6 +342,35 @@ function setup(
         cancelledBy: null,
         cancelReason: null,
         createdAt: new Date(),
+        documentKind: 'challan',
+        toGstin: null,
+        invoiceNumber: null,
+        invoiceFinancialYear: null,
+        invoiceDate: null,
+        valuation: null,
+        supplyType: null,
+        placeOfSupply: null,
+        taxableValue: '0',
+        cgstAmount: '0',
+        sgstAmount: '0',
+        igstAmount: '0',
+        invoiceTotal: '0',
+        itcCgst: '0',
+        itcSgst: '0',
+        itcIgst: '0',
+        itcBookedAt: null,
+        creditNoteTaxable: '0',
+        creditNoteCgst: '0',
+        creditNoteSgst: '0',
+        creditNoteIgst: '0',
+        creditNoteTotal: '0',
+        creditNoteNumber: null,
+        creditNoteFinancialYear: null,
+        creditNoteDate: null,
+        creditNoteKey: null,
+        creditNoteHash: null,
+        creditNoteIssuedBy: null,
+        creditNoteIssuedAt: null,
         ...rest,
       };
       transfers.push(t);
@@ -295,6 +391,15 @@ function setup(
           valueExcess: '0',
           valueDamaged: '0',
           valueRounding: '0',
+          gstRate: '0',
+          taxableValue: '0',
+          cgstAmount: '0',
+          sgstAmount: '0',
+          igstAmount: '0',
+          cnTaxable: '0',
+          cnCgst: '0',
+          cnSgst: '0',
+          cnIgst: '0',
           ...l,
         });
       }
@@ -353,11 +458,24 @@ function setup(
     create: jest.fn(async ({ data }: any) => audits.push(data)),
   };
 
-  let challans = 0;
-  tax.issueGstNoteNumberInTx.mockImplementation(async () => ({
-    number: `WH2627/T${String(++challans).padStart(6, '0')}`,
-    financialYear: '2026-27',
-  }));
+  // One counter per outlet and series (the source's own, as on the GSTIN).
+  const counters = new Map<string, number>();
+  const MARK: Record<string, string> = {
+    delivery_challan: 'T',
+    transfer_invoice: 'B',
+    credit_note: 'C',
+  };
+  tax.issueGstNoteNumberInTx.mockImplementation(
+    async (_tx: unknown, biz: string, kind: string) => {
+      const key = `${biz}|${kind}`;
+      const n = (counters.get(key) ?? 0) + 1;
+      counters.set(key, n);
+      return {
+        number: `${biz.toUpperCase()}2627/${MARK[kind]}${String(n).padStart(6, '0')}`,
+        financialYear: '2026-27',
+      };
+    },
+  );
   billing.outletCoverage.mockImplementation(
     async (_p: unknown, ids: string[]) =>
       new Map(
@@ -506,7 +624,7 @@ describe('TransferService (RX-09)', () => {
       ['xx', 404, 'TRANSFER_PARTNER_NOT_FOUND'],
       ['nobody', 404, 'TRANSFER_PARTNER_NOT_FOUND'],
       ['fz', 409, 'TRANSFER_NEEDS_SALE'],
-      ['gj', 409, 'TRANSFER_NEEDS_INVOICE'],
+      ['nr', 404, 'TRANSFER_PARTNER_NOT_FOUND'],
       ['wh', 400, 'TRANSFER_SAME_OUTLET'],
     ])('to %s → %i %s', async (to, status, code) => {
       const env = setup();
@@ -884,7 +1002,7 @@ describe('TransferService (RX-09)', () => {
       expect(env.outbox).toHaveLength(0);
     });
 
-    it('re-checks the GSTIN at dispatch (409 TRANSFER_NEEDS_INVOICE)', async () => {
+    it('re-checks the GSTIN at dispatch (409 TRANSFER_NEEDS_GSTIN when one side lost it)', async () => {
       const env = setup();
       const { transfer } = await env.service.create(
         'wh',
@@ -898,7 +1016,7 @@ describe('TransferService (RX-09)', () => {
       );
       const st = OUTLETS.find((o) => o.id === 'st');
       const before = st.settings;
-      st.settings = settings(G2);
+      st.settings = settings(null);
       try {
         await expect(
           env.service.dispatch(
@@ -908,7 +1026,7 @@ describe('TransferService (RX-09)', () => {
             manager(),
           ),
         ).rejects.toMatchObject({
-          response: { code: 'TRANSFER_NEEDS_INVOICE' },
+          response: { code: 'TRANSFER_NEEDS_GSTIN' },
         });
       } finally {
         st.settings = before;
@@ -1339,7 +1457,12 @@ describe('TransferService (RX-09)', () => {
     it('lists company outlets of the brand on the same GSTIN, never a franchisee or another brand', async () => {
       const env = setup();
       const list = await env.service.partnersOf('wh');
-      expect(list.map((p) => p.id)).toEqual(['st']);
+      // RX-11: the outlets on the entity's other GSTINs move on an invoice.
+      expect(list.map((p) => [p.id, p.document])).toEqual([
+        ['st', 'challan'],
+        ['gj', 'invoice'],
+        ['mh', 'invoice'],
+      ]);
     });
   });
 
@@ -1351,7 +1474,7 @@ describe('TransferService (RX-09)', () => {
       variants: [{ id: 'v-m', values: { size: 'M' } }],
     };
 
-    it('reads a variant at the siblings: same entity only, quantities, the other GSTIN listed but not transferable', async () => {
+    it('reads a variant at the siblings: same entity only, quantities, another GSTIN on an invoice', async () => {
       const env = setup();
       catalog.readPricingMenu.mockResolvedValueOnce({ items: [kurta] });
       const r = await env.service.stockElsewhere('wh', {
@@ -1360,7 +1483,7 @@ describe('TransferService (RX-09)', () => {
       });
       expect(r.name).toBe('Kurta · M');
       // Never the franchisee (a separate business) or another brand.
-      expect(r.outlets.map((o) => o.id)).toEqual(['st', 'gj']);
+      expect(r.outlets.map((o) => o.id)).toEqual(['st', 'gj', 'mh']);
       const st = r.outlets.find((o) => o.id === 'st');
       expect(st).toEqual({
         id: 'st',
@@ -1369,9 +1492,31 @@ describe('TransferService (RX-09)', () => {
         onHand: '2.000',
         baseUnit: 'pc',
         transferable: true,
+        byInvoice: false,
       });
       const gj = r.outlets.find((o) => o.id === 'gj');
-      expect(gj).toMatchObject({ onHand: null, transferable: false });
+      expect(gj).toMatchObject({
+        onHand: '0.000',
+        transferable: true,
+        byInvoice: true,
+      });
+      // One registered, one not: listed (same entity), not transferable.
+      const g = OUTLETS.find((o) => o.id === 'gj');
+      const before = g.settings;
+      g.settings = settings(null);
+      try {
+        catalog.readPricingMenu.mockResolvedValueOnce({ items: [kurta] });
+        const again = await env.service.stockElsewhere('wh', {
+          catalogItemId: 'kurta',
+          variantId: 'v-m',
+        });
+        expect(again.outlets.find((o) => o.id === 'gj')).toMatchObject({
+          transferable: false,
+          byInvoice: false,
+        });
+      } finally {
+        g.settings = before;
+      }
       // Quantities only: nothing that looks like money.
       expect(JSON.stringify(r)).not.toMatch(/cost|value|avg/i);
     });
@@ -1409,7 +1554,7 @@ describe('TransferService (RX-09)', () => {
         catalogItemId: 'kurta',
         variantId: 'v-m',
       });
-      expect(r.outlets.map((o) => o.id)).toEqual(['st']);
+      expect(r.outlets.map((o) => o.id)).toEqual(['st', 'mh']);
     });
 
     it('a franchisee sees no company outlet, and a closing outlet reads no one', async () => {
@@ -1461,5 +1606,573 @@ describe('TransferService (RX-09)', () => {
       expect(roles).toEqual(expect.arrayContaining(['staff', 'accountant']));
       expect(roles).toEqual(expect.arrayContaining([...TRANSFER_MANAGERS]));
     });
+  });
+});
+
+// ── RX-11: inter-GSTIN transfer invoice ──────────────────────────────
+
+const kurtaItem = (taxCode: string | null = '62044200') => ({
+  id: 'kurta',
+  name: 'Kurta',
+  taxCode,
+  variantAxes: [{ key: 'size', label: 'Size' }],
+  variants: [{ id: 'v-m', values: { size: 'M' } }],
+});
+
+/** A warehouse → `to` transfer of `qty` kurtas (catalog line), dispatched. */
+async function invoiced(
+  env: ReturnType<typeof setup>,
+  to: string,
+  qty = 6,
+  opts: { taxCode?: string | null; dispatch?: Record<string, unknown> } = {},
+) {
+  const { transfer } = await env.service.create(
+    'wh',
+    {
+      fromBusinessId: 'wh',
+      toBusinessId: to,
+      lines: [{ inventoryItemId: 'w-kurta-m', qty }],
+      idempotencyKey: `k-create-${to}-${qty}`,
+    },
+    manager(),
+  );
+  env.lines[env.lines.length - 1].catalogItemId = 'kurta';
+  env.lines[env.lines.length - 1].variantId = 'v-m';
+  catalog.readPricingMenu.mockResolvedValue({
+    items: [kurtaItem(opts.taxCode === undefined ? '62044200' : opts.taxCode)],
+  });
+  await env.service.dispatch(
+    'wh',
+    transfer.id,
+    { idempotencyKey: `k-dispatch-${to}`, ...(opts.dispatch ?? {}) },
+    manager(),
+  );
+  return transfer.id;
+}
+
+describe('TransferService (RX-11 inter-GSTIN invoice)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    catalog.readPricingMenu.mockResolvedValue({ items: [] });
+  });
+
+  it('MH → GJ: a tax invoice from the transfer-invoice series, IGST at WAC, no challan', async () => {
+    const env = setup();
+    const id = await invoiced(env, 'gj', 6);
+    const t = env.transfers[0];
+    expect(t).toMatchObject({
+      status: 'in_transit',
+      documentKind: 'invoice',
+      invoiceNumber: 'WH2627/B000001',
+      challanNumber: null,
+      gstin: G,
+      toGstin: G2,
+      supplyType: 'inter',
+      placeOfSupply: '24',
+      valuation: 'wac',
+      valueSent: '2400.00',
+      taxableValue: '2400.00',
+      cgstAmount: '0.00',
+      sgstAmount: '0.00',
+      igstAmount: '120.00',
+      invoiceTotal: '2520.00',
+    });
+    // The source's own series (counters per outlet = per GSTIN prefix).
+    expect(tax.issueGstNoteNumberInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      'wh',
+      'transfer_invoice',
+      expect.any(Date),
+    );
+    expect(env.lines[0]).toMatchObject({
+      hsnCode: '62044200',
+      gstRate: '5.00',
+      taxableValue: '2400.00',
+      igstAmount: '120.00',
+    });
+    expect(env.outbox).toEqual([
+      { businessId: 'wh', docType: 'transfer_invoice', docId: id, version: 1 },
+    ]);
+    // Stock left the source at its WAC, as for a challan.
+    const w = await env.item('w-kurta-m', 'wh');
+    expect(w.stockBase.toFixed(3)).toBe('4.000');
+
+    const view = (await env.service.get('wh', id, 'manager')) as any;
+    expect(view.documentKind).toBe('invoice');
+    expect(view.invoice).toMatchObject({
+      number: 'WH2627/B000001',
+      supplyType: 'inter',
+      sellerGstin: G,
+      buyerGstin: G2,
+      igst: '120.00',
+      total: '2520.00',
+      itc: null,
+      creditNote: { due: false, number: null },
+    });
+    // No cost role: the number, never the amounts.
+    const staffView = (await env.service.get('wh', id, 'staff')) as any;
+    expect(staffView.invoice).toMatchObject({
+      number: 'WH2627/B000001',
+      total: null,
+      igst: null,
+    });
+    expect(staffView.lines[0].taxableValue).toBeNull();
+  });
+
+  it('cost + 10 % when the owner set it (Rule 30)', async () => {
+    const env = setup();
+    const wh = OUTLETS.find((o) => o.id === 'wh');
+    const before = wh.settings;
+    wh.settings = {
+      ...before,
+      inventory: { transferInvoiceValuation: 'cost_plus_10' },
+    } as never;
+    try {
+      await invoiced(env, 'gj', 6);
+    } finally {
+      wh.settings = before;
+    }
+    expect(env.transfers[0]).toMatchObject({
+      valuation: 'cost_plus_10',
+      valueSent: '2400.00',
+      taxableValue: '2640.00',
+      igstAmount: '132.00',
+      invoiceTotal: '2772.00',
+    });
+  });
+
+  it('two registrations in one state: CGST + SGST, halves rounded per head', async () => {
+    const env = setup();
+    await invoiced(env, 'mh', 3, { dispatch: { lines: [] } });
+    expect(env.transfers[0]).toMatchObject({
+      supplyType: 'intra',
+      placeOfSupply: '27',
+      taxableValue: '1200.00',
+      cgstAmount: '30.00',
+      sgstAmount: '30.00',
+      igstAmount: '0.00',
+      invoiceTotal: '1260.00',
+    });
+  });
+
+  it('refuses a line with no HSN (422) and posts nothing; the dispatch line may carry it, and a rate', async () => {
+    const env = setup();
+    await expect(
+      invoiced(env, 'gj', 2, { taxCode: null }),
+    ).rejects.toMatchObject({
+      response: { code: 'TRANSFER_INVOICE_LINE_INCOMPLETE' },
+    });
+    expect(env.outbox).toHaveLength(0);
+    expect((await env.item('w-kurta-m', 'wh')).stockBase.toFixed(3)).toBe(
+      '10.000',
+    );
+    expect(env.transfers[0].status).toBe('approved');
+
+    await env.service.dispatch(
+      'wh',
+      env.transfers[0].id,
+      {
+        idempotencyKey: 'k-d2',
+        lines: [
+          { lineId: env.lines[0].id, qty: 2, hsnCode: '6204', gstRate: 12 },
+        ],
+      },
+      manager(),
+    );
+    expect(env.lines[0]).toMatchObject({
+      hsnCode: '6204',
+      gstRate: '12.00',
+      taxableValue: '800.00',
+      igstAmount: '96.00',
+    });
+  });
+
+  it('one outlet registered, one not → 409 TRANSFER_NEEDS_GSTIN', async () => {
+    const env = setup();
+    const gj = OUTLETS.find((o) => o.id === 'gj');
+    const before = gj.settings;
+    gj.settings = settings(null);
+    try {
+      await expect(
+        env.service.create(
+          'wh',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: 'gj',
+            lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+            idempotencyKey: 'k',
+          },
+          manager(),
+        ),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'TRANSFER_NEEDS_GSTIN' },
+      });
+    } finally {
+      gj.settings = before;
+    }
+  });
+
+  it('received short: the credit note is valued on close and the destination books ITC net of it', async () => {
+    const env = setup();
+    const id = await invoiced(env, 'gj', 6);
+    const lineId = env.lines[0].id;
+    const r = await env.service.receive(
+      'gj',
+      id,
+      {
+        idempotencyKey: 'r1',
+        lines: [{ lineId, qtyReceived: 4 }],
+        close: true,
+      },
+      manager('u-gj'),
+    );
+    expect(r.transfer.status).toBe('received');
+    expect(env.transfers[0]).toMatchObject({
+      creditNoteTaxable: '800.00',
+      creditNoteIgst: '40.00',
+      creditNoteTotal: '840.00',
+      itcIgst: '80.00',
+      itcCgst: '0.00',
+      itcSgst: '0.00',
+    });
+    expect(env.transfers[0].itcBookedAt).toBeInstanceOf(Date);
+    expect(env.lines[0]).toMatchObject({
+      cnTaxable: '800.00',
+      cnIgst: '40.00',
+    });
+    // Stock in at the dispatched cost at the destination.
+    const g = await env.item('g-other', 'gj');
+    expect(g.stockBase.toFixed(3)).toBe('4.000');
+    expect(g.avgCostBase.toFixed(6)).toBe('400.000000');
+    expect(env.outbox).toContainEqual({
+      businessId: 'gj',
+      docType: 'transfer_invoice',
+      docId: id,
+      version: 1,
+    });
+    const dest = (await env.service.get('gj', id, 'manager')) as any;
+    expect(dest.invoice.itc).toMatchObject({
+      igst: '80.00',
+      total: '80.00',
+    });
+    expect(dest.invoice.creditNote).toMatchObject({
+      due: true,
+      number: null,
+      total: '840.00',
+    });
+  });
+
+  it('received in full: ITC = the invoice tax, no credit note due', async () => {
+    const env = setup();
+    const id = await invoiced(env, 'gj', 6);
+    await env.service.receive(
+      'gj',
+      id,
+      {
+        idempotencyKey: 'r1',
+        lines: [{ lineId: env.lines[0].id, qtyReceived: 6 }],
+      },
+      manager('u-gj'),
+    );
+    expect(env.transfers[0]).toMatchObject({
+      status: 'received',
+      creditNoteTotal: '0.00',
+      itcIgst: '120.00',
+    });
+    await expect(
+      env.service.issueCreditNote(
+        'wh',
+        id,
+        { idempotencyKey: 'cn' },
+        manager(),
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { details: { status: 'no_credit_due' } },
+    });
+  });
+
+  it('the source issues the credit note from its credit-note series; replay-safe; never the destination', async () => {
+    const env = setup();
+    const id = await invoiced(env, 'gj', 6);
+    await env.service.receive(
+      'gj',
+      id,
+      {
+        idempotencyKey: 'r1',
+        lines: [{ lineId: env.lines[0].id, qtyReceived: 5 }],
+        close: true,
+      },
+      manager('u-gj'),
+    );
+    await expect(
+      env.service.issueCreditNote(
+        'gj',
+        id,
+        { idempotencyKey: 'cn' },
+        manager(),
+      ),
+    ).rejects.toMatchObject({ response: { code: 'TRANSFER_WRONG_SIDE' } });
+
+    const first = await env.service.issueCreditNote(
+      'wh',
+      id,
+      { idempotencyKey: 'cn' },
+      manager(),
+    );
+    expect(first.transfer.invoice.creditNote).toMatchObject({
+      due: true,
+      number: 'WH2627/C000001',
+      taxableValue: '400.00',
+      igst: '20.00',
+      total: '420.00',
+    });
+    expect(tax.issueGstNoteNumberInTx).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'wh',
+      'credit_note',
+      expect.any(Date),
+    );
+    expect(env.outbox).toContainEqual({
+      businessId: 'wh',
+      docType: 'transfer_invoice',
+      docId: id,
+      version: 2,
+    });
+    const again = await env.service.issueCreditNote(
+      'wh',
+      id,
+      { idempotencyKey: 'cn' },
+      manager(),
+    );
+    expect(again.idempotentReplay).toBe(true);
+    await expect(
+      env.service.issueCreditNote(
+        'wh',
+        id,
+        { idempotencyKey: 'cn2' },
+        manager(),
+      ),
+    ).rejects.toMatchObject({
+      response: { details: { status: 'credit_note_issued' } },
+    });
+    expect(
+      env.audits.filter(
+        (a) => a.action === 'inventory.transfer_credit_note_issued',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('documents: the Rule 46 invoice PDF, no challan, the inward register and the e-way bill source', async () => {
+    const env = setup();
+    const id = await invoiced(env, 'gj', 6);
+    await expect(env.service.challanPdf('wh', id)).rejects.toMatchObject({
+      response: { code: 'TRANSFER_WRONG_STATUS' },
+    });
+    await env.service.taxDocPdf('gj', id, 'invoice');
+    const doc = JSON.stringify(
+      (env.service as any).pdf.render.mock.calls.at(-1)[0],
+    );
+    for (const want of [
+      'TAX INVOICE',
+      'WH2627/B000001',
+      G,
+      G2,
+      'IGST',
+      '62044200',
+      '2520.00',
+    ]) {
+      expect(doc).toContain(want);
+    }
+    await expect(
+      env.service.taxDocPdf('wh', id, 'credit_note'),
+    ).rejects.toMatchObject({ response: { code: 'TRANSFER_WRONG_STATUS' } });
+
+    await env.service.receive(
+      'gj',
+      id,
+      {
+        idempotencyKey: 'r1',
+        lines: [{ lineId: env.lines[0].id, qtyReceived: 6 }],
+      },
+      manager('u-gj'),
+    );
+    const day = env.transfers[0].invoiceDate.toISOString().slice(0, 10);
+    const rows = await env.service.inwardRegister('gj', { from: day, to: day });
+    expect(rows).toEqual([
+      expect.objectContaining({
+        invoiceNumber: 'WH2627/B000001',
+        supplierGstin: G,
+        igst: '120.00',
+        itcIgst: '120.00',
+      }),
+    ]);
+    // The source's register of what it received is empty.
+    expect(
+      await env.service.inwardRegister('wh', { from: day, to: day }),
+    ).toEqual([]);
+
+    const src = await env.service.ewbSourceOf('wh', id);
+    expect(src).toMatchObject({
+      sourceKind: 'transfer',
+      docType: 'INV',
+      subSupplyType: 1,
+      docNumber: 'WH2627/B000001',
+      value: '2520.00',
+      interState: true,
+    });
+    expect(src.lines[0]).toMatchObject({ hsn: '62044200', igst: '120.00' });
+  });
+
+  it('credit note routes are managers only; documents for the readers', () => {
+    const write = Reflect.getMetadata(
+      BUSINESS_ROLES_KEY,
+      TransferController.prototype.creditNote,
+    ) as string[];
+    expect(write).not.toContain('staff');
+    expect(write).not.toContain('accountant');
+    const read = Reflect.getMetadata(
+      BUSINESS_ROLES_KEY,
+      TransferController.prototype.invoicePdf,
+    ) as string[];
+    expect(read).toContain('accountant');
+    expect(read).not.toContain('staff');
+  });
+});
+
+describe('TransferService (RX-11) values stay with cost roles', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('refuses the invoice PDF and the inward register to a role that does not see cost', async () => {
+    const env = setup();
+    const id = await invoiced(env, 'gj', 2);
+    await expect(
+      env.service.taxDocPdf('gj', id, 'invoice', 'staff'),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      env.service.inwardRegister(
+        'gj',
+        { from: '2026-01-01', to: '2026-12-31' },
+        'staff',
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      env.service.taxDocPdf('gj', id, 'invoice', 'accountant'),
+    ).resolves.toMatchObject({ filename: expect.stringContaining('B000001') });
+  });
+});
+
+describe('TransferService (RX-11) money-path review', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    catalog.readPricingMenu.mockResolvedValue({ items: [] });
+  });
+
+  it('refuses to invoice an uncosted line (422) and rolls the number and stock back', async () => {
+    const env = setup();
+    const { transfer } = await env.service.create(
+      'wh',
+      {
+        fromBusinessId: 'wh',
+        toBusinessId: 'gj',
+        lines: [{ inventoryItemId: 'w-belt', qty: 2 }],
+        idempotencyKey: 'k-belt',
+      },
+      manager(),
+    );
+    await expect(
+      env.service.dispatch(
+        'wh',
+        transfer.id,
+        {
+          idempotencyKey: 'k-d',
+          lines: [{ lineId: env.lines[0].id, qty: 2, hsnCode: '4203' }],
+        },
+        manager(),
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'TRANSFER_INVOICE_LINE_INCOMPLETE',
+        details: { reason: 'no_cost' },
+      },
+    });
+    expect(env.transfers[0]).toMatchObject({
+      status: 'approved',
+      invoiceNumber: null,
+    });
+    expect(env.outbox).toHaveLength(0);
+  });
+
+  it('a dispatch rate never overrides the product’s own rate; one that is used is audited', async () => {
+    const env = setup();
+    const { transfer } = await env.service.create(
+      'wh',
+      {
+        fromBusinessId: 'wh',
+        toBusinessId: 'gj',
+        lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+        idempotencyKey: 'k-r',
+      },
+      manager(),
+    );
+    env.lines[0].catalogItemId = 'kurta';
+    env.lines[0].variantId = 'v-m';
+    catalog.readPricingMenu.mockResolvedValue({
+      items: [{ ...kurtaItem('33049990'), customTaxRate: 18 }],
+    });
+    await env.service.dispatch(
+      'wh',
+      transfer.id,
+      {
+        idempotencyKey: 'k-d',
+        lines: [{ lineId: env.lines[0].id, qty: 1, gstRate: 5 }],
+      },
+      manager(),
+    );
+    expect(env.lines[0]).toMatchObject({
+      gstRate: '18.00',
+      taxableValue: '400.00',
+      igstAmount: '72.00',
+    });
+    const dispatchedAudit = env.audits.find(
+      (a) => a.action === 'inventory.transfer_dispatched',
+    );
+    expect(dispatchedAudit.details.chosenRates).toBeUndefined();
+  });
+
+  it('records a dispatch rate that filled a gap in the audit row', async () => {
+    const env2 = setup();
+    const { transfer } = await env2.service.create(
+      'wh',
+      {
+        fromBusinessId: 'wh',
+        toBusinessId: 'gj',
+        lines: [{ inventoryItemId: 'w-kurta-m', qty: 1 }],
+        idempotencyKey: 'k-r2',
+      },
+      manager(),
+    );
+    await env2.service.dispatch(
+      'wh',
+      transfer.id,
+      {
+        idempotencyKey: 'k-d2',
+        lines: [
+          { lineId: env2.lines[0].id, qty: 1, hsnCode: '4203', gstRate: 12 },
+        ],
+      },
+      manager(),
+    );
+    expect(env2.lines[0]).toMatchObject({
+      gstRate: '12.00',
+      igstAmount: '48.00',
+    });
+    const a = env2.audits.find(
+      (x) => x.action === 'inventory.transfer_dispatched',
+    );
+    expect(a.details.chosenRates).toEqual([
+      { lineId: env2.lines[0].id, rate: 12 },
+    ]);
   });
 });

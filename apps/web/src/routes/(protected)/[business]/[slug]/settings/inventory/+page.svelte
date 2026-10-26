@@ -69,6 +69,7 @@
     billQtyTolerancePct: string;
     billPriceTolerancePct: string;
     countApprovalThreshold: string;
+    transferInvoiceValuation: 'wac' | 'cost_plus_10';
     tolerances: Record<ToleranceGroup, { pct: string; absBase: string }>;
   }
   const toDraft = (s: InventorySettingsView): Draft => ({
@@ -91,6 +92,7 @@
     billQtyTolerancePct: String(s.billQtyTolerancePct ?? 0),
     billPriceTolerancePct: String(s.billPriceTolerancePct ?? 2),
     countApprovalThreshold: String(s.countApprovalThreshold ?? 0),
+    transferInvoiceValuation: s.transferInvoiceValuation ?? 'wac',
     tolerances: Object.fromEntries(
       TOLERANCE_GROUPS.map((g) => {
         const own = s.tolerances[g];
@@ -186,6 +188,8 @@
           billPriceTolerancePct: Number(d.billPriceTolerancePct),
           // RX-12: whole rupees; 0 = off. Owner-only (sent unchanged otherwise).
           countApprovalThreshold: Number(d.countApprovalThreshold),
+          // RX-11: owner-only (sent unchanged otherwise).
+          transferInvoiceValuation: d.transferInvoiceValuation,
           tolerances: Object.fromEntries(
             TOLERANCE_GROUPS.map((g) => {
               const t = d.tolerances[g];
@@ -219,6 +223,11 @@
   ]);
   const label = (opts: { value: string; label: string }[], v: string) =>
     opts.find((o) => o.value === v)?.label ?? v;
+  // RX-11: the value transfer invoices to another GSTIN are raised at.
+  const valuationOptions = $derived([
+    { value: 'wac', label: m.inv_settings_transfer_valuation_wac() },
+    { value: 'cost_plus_10', label: m.inv_settings_transfer_valuation_cost_plus_10() },
+  ]);
   const channels = $derived([
     {
       key: 'pos' as const,
@@ -625,6 +634,24 @@
                 : ` ${m.inv_settings_owner_only()}`}</Field.Description
             >
             <Field.Error message={errors.billQtyTolerancePct} />
+          </Field.Root>
+          <Field.Root>
+            <Field.Label>{m.inv_settings_transfer_valuation()}</Field.Label>
+            <Select
+              value={form.draft.transferInvoiceValuation}
+              options={valuationOptions}
+              disabled={!ownerControls}
+              onValueChange={(v) =>
+                (form.draft = {
+                  ...form.draft!,
+                  transferInvoiceValuation: v === 'cost_plus_10' ? 'cost_plus_10' : 'wac',
+                })}
+            />
+            <Field.Description
+              >{m.inv_settings_transfer_valuation_help()}{ownerControls
+                ? ''
+                : ` ${m.inv_settings_owner_only()}`}</Field.Description
+            >
           </Field.Root>
         </div>
       </div>

@@ -99,7 +99,8 @@
               <span class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 {#if o.kind === 'warehouse'}<Badge tone="neutral">{outletKindLabel(o.kind)}</Badge
                   >{/if}
-                {#if !o.transferable}<span>{m.inv_tr_elsewhere_other_gstin()}</span>{/if}
+                {#if !o.transferable}<span>{m.inv_tr_elsewhere_needs_gstin()}</span
+                  >{:else if o.byInvoice}<span>{m.inv_tr_elsewhere_by_invoice()}</span>{/if}
               </span>
             </span>
             <span

@@ -5132,6 +5132,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/inventory/transfers/inward-register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-11: transfer invoices received here in a range, with the input tax
+         *     credit booked (managers and accountant: it carries values).
+         */
+        get: operations["TransferController_inwardRegister"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory/transfers/partners": {
         parameters: {
             query?: never;
@@ -5235,6 +5255,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/credit-note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * RX-11: the source issues the credit note for pieces an invoice transfer
+         *     closed short of (its own `credit_note` series).
+         */
+        post: operations["TransferController_creditNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/credit-note.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RX-11: the credit note for short pieces (Rule 53). */
+        get: operations["TransferController_creditNotePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory/transfers/{id}/dispatch": {
         parameters: {
             query?: never;
@@ -5245,6 +5302,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["TransferController_dispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/invoice.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RX-11: the tax invoice of a transfer to another GSTIN (Rule 46). */
+        get: operations["TransferController_invoicePdf"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18556,7 +18630,7 @@ export interface components {
             seatLayout?: components["schemas"]["TableSeatLayoutDto"] | null;
             settings?: components["schemas"]["TableSettingsDto"];
             /** @enum {string} */
-            shape?: "square" | "round" | "rectangle" | "oval" | "booth" | "high_top";
+            shape?: "round" | "square" | "rectangle" | "oval" | "booth" | "high_top";
             tableNumber: string;
         };
         CreateTransferDto: {
@@ -19350,6 +19424,19 @@ export interface components {
             lines?: components["schemas"]["DispatchTransferLineDto"][];
         };
         DispatchTransferLineDto: {
+            /**
+             * @description RX-11, an inter-GSTIN transfer only: the GST rate for the line, one of
+             *     the notified rates (0, 0.25, 1.5, 3, 5, 12, 18, 28, 40), for a line
+             *     whose product has no rate of its own (ignored when it has one: the
+             *     product's rate goes through the rate rules, e.g. the apparel slab).
+             *     Default: the business default through the rate rules. Audited.
+             */
+            gstRate?: number;
+            /**
+             * @description RX-11, an inter-GSTIN transfer only: the HSN code for a line whose
+             *     product carries none (4, 6 or 8 digits). Ignored on a challan.
+             */
+            hsnCode?: string;
             lineId: string;
             /** @description Base units; 0 = not sent this time (the line stays on the challan at 0). */
             qty: number;
@@ -19700,7 +19787,7 @@ export interface components {
             problems: ("seller_address" | "seller_pin" | "seller_state" | "buyer_name" | "buyer_address" | "buyer_pin" | "doc_number_format" | "hsn_missing" | "no_lines" | "totals_mismatch" | "credit_note_lines")[];
             sourceId: string;
             /** @enum {string} */
-            sourceKind: "order" | "refund" | "debit_note" | "transfer";
+            sourceKind: "order" | "refund" | "debit_note" | "transfer" | "transfer_credit_note";
             /** @enum {string} */
             status: "pending" | "exported" | "generated" | "failed" | "cancel_requested" | "cancelled";
             /** @description The document's value (invoice total or credit note value). */
@@ -20446,7 +20533,7 @@ export interface components {
             /** @description Grouping within the area; omitted keeps the stored one, null clears it. */
             section?: string | null;
             /** @enum {string} */
-            shape: "square" | "round" | "rectangle" | "oval" | "booth" | "high_top";
+            shape: "round" | "square" | "rectangle" | "oval" | "booth" | "high_top";
             width: number;
             x: number;
             y: number;
@@ -21923,6 +22010,11 @@ export interface components {
             requireApprovalOutsideTolerance: boolean;
             /** @description Business overrides only; a group left out uses the §9.2 default. */
             tolerances: components["schemas"]["ToleranceSettingsResponseDto"];
+            /**
+             * @description RX-11: transfer invoices at `wac` or `cost_plus_10` (owner-only).
+             * @enum {string}
+             */
+            transferInvoiceValuation: "wac" | "cost_plus_10";
             varianceTargetPct: number;
             version: number;
         };
@@ -27951,6 +28043,8 @@ export interface components {
         StockElsewhereOutletDto: {
             /** @enum {string|null} */
             baseUnit: "g" | "ml" | "pc" | null;
+            /** @description RX-11: on another GSTIN, so a transfer goes on a tax invoice. */
+            byInvoice: boolean;
             id: string;
             /** @enum {string} */
             kind: "store" | "warehouse";
@@ -27960,7 +28054,7 @@ export interface components {
              *     item for it (not linked, no item with the same SKU) or doesn't track it.
              */
             onHand: string | null;
-            /** @description Stock can move between the two by delivery challan (same GSTIN). */
+            /** @description Stock can move between the two (a challan, or RX-11 a transfer invoice). */
             transferable: boolean;
         };
         StockElsewhereResponseDto: {
@@ -28038,9 +28132,15 @@ export interface components {
             /** @enum {string} */
             createdBy: "source" | "destination";
             dispatchedAt: string | null;
+            /**
+             * @description RX-11: `challan` (one GSTIN) or `invoice` (two GSTINs).
+             * @enum {string}
+             */
+            documentKind: "challan" | "invoice";
             from: components["schemas"]["TransferOutletDto"];
             gstin: string | null;
             id: string;
+            invoice: components["schemas"]["TransferInvoiceDto"] | null;
             lineCount: number;
             lines: components["schemas"]["TransferLineDto"][];
             note: string | null;
@@ -29202,14 +29302,81 @@ export interface components {
         TransferConsentResponseDto: {
             consent: components["schemas"]["TransferConsentDto"];
         };
+        TransferCreditNoteDto: {
+            cgst: string | null;
+            date: string | null;
+            /** @description The destination closed short: a credit note is due (or issued). */
+            due: boolean;
+            igst: string | null;
+            number: string | null;
+            sgst: string | null;
+            taxableValue: string | null;
+            total: string | null;
+        };
+        TransferInvoiceDto: {
+            buyerGstin: string;
+            cgst: string | null;
+            creditNote: components["schemas"]["TransferCreditNoteDto"];
+            date: string;
+            igst: string | null;
+            /** @description Destination only (the source sees null). */
+            itc: components["schemas"]["TransferItcDto"] | null;
+            number: string;
+            placeOfSupply: string | null;
+            sellerGstin: string;
+            sgst: string | null;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+            taxableValue: string | null;
+            total: string | null;
+            /** @enum {string} */
+            valuation: "wac" | "cost_plus_10";
+        };
+        TransferInwardRegisterResponseDto: {
+            rows: components["schemas"]["TransferInwardRowDto"][];
+        };
+        TransferInwardRowDto: {
+            cgst: string;
+            creditNoteNumber: string | null;
+            creditNoteTotal: string | null;
+            igst: string;
+            invoiceDate: string;
+            invoiceNumber: string;
+            itcBookedAt: string | null;
+            itcCgst: string;
+            itcIgst: string;
+            itcSgst: string;
+            sgst: string;
+            supplierGstin: string;
+            supplierName: string;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+            taxableValue: string;
+            total: string;
+            transferId: string;
+        };
+        TransferItcDto: {
+            /** @description When it was booked (the transfer closed); null = not yet. */
+            bookedAt: string | null;
+            cgst: string | null;
+            igst: string | null;
+            sgst: string | null;
+            total: string | null;
+        };
         TransferLineDto: {
             /** @enum {string} */
             baseUnit: "g" | "ml" | "pc";
             catalogItemId: string | null;
+            cgst: string | null;
+            /** @description RX-11: the taxable value the credit note gives back for short pieces. */
+            creditTaxable: string | null;
             /** @description The source's stock item (shown to the source only). */
             fromItemId: string | null;
+            /** @description RX-11 (invoice transfer): the line's GST rate, `5.00` (cost roles). */
+            gstRate: string | null;
             hsnCode: string | null;
             id: string;
+            igst: string | null;
             lineNo: number;
             name: string;
             qtyDamaged: string;
@@ -29219,7 +29386,10 @@ export interface components {
             qtyRequested: string;
             qtySent: string | null;
             qtyShort: string;
+            sgst: string | null;
             sku: string;
+            /** @description RX-11: taxable value on the invoice and its heads (cost roles). */
+            taxableValue: string | null;
             /** @description The destination's stock item (shown to the destination only). */
             toItemId: string | null;
             /** @description ₹ per base unit at dispatch; null for roles that don't see cost. */
@@ -29249,6 +29419,11 @@ export interface components {
             reason: string;
         };
         TransferPartnerDto: {
+            /**
+             * @description RX-11: a challan (same GSTIN) or a tax invoice (another GSTIN).
+             * @enum {string}
+             */
+            document: "challan" | "invoice";
             id: string;
             /** @enum {string} */
             kind: "store" | "warehouse";
@@ -29813,6 +29988,12 @@ export interface components {
             receivingTolerancePct?: number;
             requireApprovalOutsideTolerance?: boolean;
             tolerances?: components["schemas"]["ToleranceSettingsDto"];
+            /**
+             * @description RX-11: the value an inter-GSTIN transfer invoice is raised at: `wac`
+             *     (weighted average cost, default) or `cost_plus_10`. Owner-only setting.
+             * @enum {string}
+             */
+            transferInvoiceValuation?: "wac" | "cost_plus_10";
             /** @description Variance above this % of net sales reads "Above target". */
             varianceTargetPct?: number;
         };
@@ -30432,7 +30613,7 @@ export interface components {
             seatLayout?: components["schemas"]["TableSeatLayoutDto"] | null;
             settings?: components["schemas"]["UpdateTableSettingsDto"];
             /** @enum {string} */
-            shape?: "square" | "round" | "rectangle" | "oval" | "booth" | "high_top";
+            shape?: "round" | "square" | "rectangle" | "oval" | "booth" | "high_top";
             tableNumber?: string;
         };
         UpdateTablePositionDto: {
@@ -39498,6 +39679,30 @@ export interface operations {
             };
         };
     };
+    TransferController_inwardRegister: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferInwardRegisterResponseDto"];
+                };
+            };
+        };
+    };
     TransferController_partners: {
         parameters: {
             query?: never;
@@ -39640,6 +39845,54 @@ export interface operations {
             };
         };
     };
+    TransferController_creditNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_creditNotePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
     TransferController_dispatch: {
         parameters: {
             query?: never;
@@ -39662,6 +39915,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockTransferResponseDto"];
+                };
+            };
+        };
+    };
+    TransferController_invoicePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };

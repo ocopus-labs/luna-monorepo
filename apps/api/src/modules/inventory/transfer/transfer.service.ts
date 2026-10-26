@@ -15,10 +15,14 @@ import {
   registeredGstinOf,
   STOCK_TRANSFER_CANCELLABLE,
   STOCK_TRANSFER_RECEIVABLE,
+  inventorySettingsOf,
+  transferDocumentKind,
   transferPartnerRefusal,
+  transferSupplyType,
   variantLabel,
   type StockTransferSide,
   type StockTransferStatus,
+  type TransferInvoiceValuation,
   type TransferPartyFacts,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
@@ -55,6 +59,8 @@ import type {
   StockTransferDto,
   TransferActionDto,
   TransferLineDto,
+  TransferInvoiceDto,
+  TransferInwardRowDto,
   TransferPartnerDto,
 } from '../dto/transfer.dto';
 import {
@@ -65,6 +71,7 @@ import {
 } from './transfer-math';
 import {
   findStockRecipe,
+  hsnOf,
   placeAtDestination,
   resolveCatalogLines,
   stockLinkOf,
@@ -77,10 +84,21 @@ import {
   type ElsewhereProduct,
 } from './stock-elsewhere';
 import {
+  isGstRate,
+  transferCreditLine,
+  transferLineHeads,
+  transferLineRate,
+  transferTaxableValue,
+  transferTaxTotals,
+  type TransferTaxLine,
+} from './transfer-tax';
+import {
   addressPartsOf,
   transferChallanPdfDoc,
   transferEwbSource,
+  transferTaxDocPdf,
   type TransferDocInput,
+  type TransferTaxDocInput,
   type TransferDocParty,
   type TransferEwbSource,
 } from './transfer-documents';
@@ -88,6 +106,7 @@ import {
 /** What the service reads about each outlet of a transfer. */
 interface Outlet extends TransferPartyFacts {
   name: string;
+  settings: unknown;
   kind: string;
   timeZone: string;
   currency: string;
@@ -187,6 +206,7 @@ export class TransferService {
           status: r.status,
           closingRequestedAt: r.closingRequestedAt,
           gstin: registeredGstinOf(r.settings),
+          settings: r.settings,
           kind: businessKindOf(r.businessKind),
           timeZone:
             r.timezone && isValidTimeZone(r.timezone) ? r.timezone : 'UTC',
@@ -231,11 +251,11 @@ export class TransferService {
           message:
             'That outlet is a separate business. Sell the stock to it on a tax invoice instead.',
         });
-      case 'needs_invoice':
+      case 'needs_gstin':
         throw new ConflictException({
-          code: 'TRANSFER_NEEDS_INVOICE',
+          code: 'TRANSFER_NEEDS_GSTIN',
           message:
-            'That outlet is on a different GSTIN, so this needs a tax invoice, not a delivery challan. Transfers across GSTINs are coming soon.',
+            'Only one of these outlets has a GSTIN. Add the other one’s GSTIN in Settings › Tax, then the transfer can go on a tax invoice.',
         });
       case 'inactive':
         throw new ConflictException({
@@ -326,6 +346,7 @@ export class TransferService {
       const o = outlets.get(id);
       return { id, name: o?.name ?? '', kind: o?.kind ?? 'store' };
     };
+    const invoice = row.documentKind === 'invoice' && !!row.invoiceNumber;
     const lines: TransferLineDto[] = (row.lines ?? []).map((l) => ({
       id: l.id,
       lineNo: l.lineNo,
@@ -350,6 +371,7 @@ export class TransferService {
       valueExcess: money(l.valueExcess),
       valueDamaged: money(l.valueDamaged),
       valueRounding: money(l.valueRounding),
+      ...TransferService.lineTax(l, invoice, money),
     }));
     return {
       id: row.id,
@@ -377,6 +399,8 @@ export class TransferService {
       valueExcess: money(row.valueExcess),
       valueDamaged: money(row.valueDamaged),
       valueRounding: money(row.valueRounding),
+      documentKind: row.documentKind,
+      invoice: invoice ? TransferService.invoiceView(row, side, money) : null,
       lineCount: row.lines ? row.lines.length : (row._count?.lines ?? 0),
       lines,
       receipts: (row.receipts ?? []).map((r) => ({
@@ -387,6 +411,80 @@ export class TransferService {
         value: money(r.value),
         note: r.note,
       })),
+    };
+  }
+
+  private static lineTax(
+    l: TransferRow['lines'][number],
+    invoice: boolean,
+    money: (v: Prisma.Decimal | null) => string | null,
+  ): Pick<
+    TransferLineDto,
+    'gstRate' | 'taxableValue' | 'cgst' | 'sgst' | 'igst' | 'creditTaxable'
+  > {
+    if (!invoice) {
+      return {
+        gstRate: null,
+        taxableValue: null,
+        cgst: null,
+        sgst: null,
+        igst: null,
+        creditTaxable: null,
+      };
+    }
+    return {
+      gstRate: money(l.gstRate),
+      taxableValue: money(l.taxableValue),
+      cgst: money(l.cgstAmount),
+      sgst: money(l.sgstAmount),
+      igst: money(l.igstAmount),
+      creditTaxable: money(l.cnTaxable),
+    };
+  }
+
+  /** RX-11: the invoice block (amounts through `money`, i.e. cost roles). */
+  private static invoiceView(
+    row: ViewRow,
+    side: StockTransferSide,
+    money: (v: Prisma.Decimal | null) => string | null,
+  ): TransferInvoiceDto {
+    const due = row.creditNoteTotal.gt(0);
+    const itcTotal = row.itcCgst.plus(row.itcSgst).plus(row.itcIgst);
+    return {
+      number: row.invoiceNumber ?? '',
+      date: row.invoiceDate ? row.invoiceDate.toISOString().slice(0, 10) : '',
+      valuation: row.valuation ?? 'wac',
+      supplyType: row.supplyType ?? 'inter',
+      placeOfSupply: row.placeOfSupply,
+      sellerGstin: row.gstin ?? '',
+      buyerGstin: row.toGstin ?? '',
+      taxableValue: money(row.taxableValue),
+      cgst: money(row.cgstAmount),
+      sgst: money(row.sgstAmount),
+      igst: money(row.igstAmount),
+      total: money(row.invoiceTotal),
+      creditNote: {
+        due,
+        number: row.creditNoteNumber,
+        date: row.creditNoteDate
+          ? row.creditNoteDate.toISOString().slice(0, 10)
+          : null,
+        taxableValue: due ? money(row.creditNoteTaxable) : null,
+        cgst: due ? money(row.creditNoteCgst) : null,
+        sgst: due ? money(row.creditNoteSgst) : null,
+        igst: due ? money(row.creditNoteIgst) : null,
+        total: due ? money(row.creditNoteTotal) : null,
+      },
+      itc:
+        side === 'destination'
+          ? {
+              cgst: money(row.itcCgst),
+              sgst: money(row.itcSgst),
+              igst: money(row.itcIgst),
+              total: money(itcTotal),
+              bookedAt: row.itcBookedAt?.toISOString() ?? null,
+            }
+          : null,
     };
   }
 
@@ -463,7 +561,12 @@ export class TransferService {
     const siblings = await this.siblings(acting);
     return siblings
       .filter((o) => !transferPartnerRefusal(acting, o))
-      .map((o) => ({ id: o.id, name: o.name, kind: o.kind }));
+      .map((o) => ({
+        id: o.id,
+        name: o.name,
+        kind: o.kind,
+        document: transferDocumentKind(acting, o),
+      }));
   }
 
   /**
@@ -613,6 +716,7 @@ export class TransferService {
           onHand: held?.onHand ?? null,
           baseUnit: held?.baseUnit ?? null,
           transferable: o.transferable,
+          byInvoice: o.byInvoice,
         };
       }),
     };
@@ -752,6 +856,8 @@ export class TransferService {
             businessId: sourceId,
             toBusinessId: destId,
             status: asSource ? 'approved' : 'requested',
+            // RX-11: the paper it will travel on (decided again at dispatch).
+            documentKind: transferDocumentKind(acting, other),
             createdInBusinessId: businessId,
             createKey: dto.idempotencyKey,
             createHash: hash,
@@ -961,6 +1067,111 @@ export class TransferService {
     });
   }
 
+  /**
+   * RX-11: what a transfer invoice needs before the dispatch transaction:
+   * the source's valuation setting and default GST rate, and per sent line
+   * its HSN (the product's, else the dispatch line's; 422 when neither) and
+   * what its rate is decided from: the product's own rate (through the rate
+   * rules) when it has one, else an explicit dispatch rate, else the
+   * business default through the rules. A dispatch rate never overrides a
+   * product's own rate; one that is used is recorded in the audit row. The
+   * ₹ come later, from the ledger.
+   */
+  private async invoicePlan(
+    businessId: string,
+    lines: TransferRow['lines'],
+    sendQty: ReadonlyMap<string, Decimal>,
+    dto: DispatchTransferDto,
+  ): Promise<{
+    valuation: TransferInvoiceValuation;
+    defaultTaxRate: number;
+    lines: Map<
+      string,
+      {
+        hsn: string;
+        explicitRate: number | null;
+        customTaxRate: number | null;
+        taxCategory: string | null;
+      }
+    >;
+  }> {
+    const biz = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { settings: true },
+    });
+    if (!biz) throw new NotFoundException('Business not found');
+    const tax = ((biz.settings as Record<string, unknown> | null)?.tax ??
+      {}) as { defaultTaxRate?: unknown };
+    const rate = Number(tax.defaultTaxRate);
+    const defaultTaxRate =
+      Number.isFinite(rate) && rate >= 0 && rate <= 100 ? rate : 0;
+    const sent = lines.filter((l) => !sendQty.get(l.id).isZero());
+    const catalogIds = [
+      ...new Set(
+        sent.flatMap((l) => (l.catalogItemId ? [l.catalogItemId] : [])),
+      ),
+    ];
+    const menu = catalogIds.length
+      ? await readPricingMenu(this.prisma, businessId, catalogIds, 0)
+      : { items: [] as unknown[] };
+    const catalog = new Map(
+      (
+        menu.items as Array<{
+          id: string;
+          taxCode?: string | null;
+          taxCategory?: string | null;
+          customTaxRate?: number | null;
+        }>
+      ).map((i) => [i.id, i]),
+    );
+    const byLine = new Map((dto.lines ?? []).map((l) => [l.lineId, l]));
+    const out = new Map<
+      string,
+      {
+        hsn: string;
+        explicitRate: number | null;
+        customTaxRate: number | null;
+        taxCategory: string | null;
+      }
+    >();
+    for (const l of sent) {
+      const asked = byLine.get(l.id);
+      const item = l.catalogItemId ? catalog.get(l.catalogItemId) : undefined;
+      const hsn =
+        hsnOf(l.hsnCode) ?? hsnOf(item?.taxCode) ?? hsnOf(asked?.hsnCode);
+      if (!hsn) {
+        throw new UnprocessableEntityException({
+          code: 'TRANSFER_INVOICE_LINE_INCOMPLETE',
+          message: `${l.name} has no HSN code, which a tax invoice needs. Add it to the product, or enter it on the line.`,
+          details: { lineId: l.id, item: l.name },
+        });
+      }
+      if (asked?.gstRate != null && !isGstRate(asked.gstRate)) {
+        throw new UnprocessableEntityException({
+          code: 'TRANSFER_LINE_INVALID',
+          message: `${l.name}: pick a notified GST rate.`,
+          details: { lineId: l.id, reason: 'gst_rate' },
+        });
+      }
+      out.set(l.id, {
+        hsn,
+        // A product's own rate wins: the dispatcher can only fill a gap.
+        explicitRate:
+          typeof item?.customTaxRate === 'number'
+            ? null
+            : (asked?.gstRate ?? null),
+        customTaxRate:
+          typeof item?.customTaxRate === 'number' ? item.customTaxRate : null,
+        taxCategory: item?.taxCategory ?? null,
+      });
+    }
+    return {
+      valuation: inventorySettingsOf(biz.settings).transferInvoiceValuation,
+      defaultTaxRate,
+      lines: out,
+    };
+  }
+
   // ── Approve / cancel ───────────────────────────────────────────────
 
   async approve(
@@ -1070,6 +1281,7 @@ export class TransferService {
       head.toBusinessId,
     );
     await this.assertCovered([acting, other]);
+    const documentKind = transferDocumentKind(acting, other);
 
     const asked = new Map<string, Decimal>();
     for (const l of dto.lines ?? []) {
@@ -1110,6 +1322,13 @@ export class TransferService {
         details: { reason: 'nothing_to_send' },
       });
     }
+
+    // RX-11: two GSTINs → a tax invoice. Everything but the ledger's value
+    // is read and checked before the transaction (HSN, rates, valuation).
+    const plan =
+      documentKind === 'invoice'
+        ? await this.invoicePlan(businessId, head.lines, sendQty, dto)
+        : null;
 
     const flags = await loadInventoryFlags(this.prisma, businessId);
     const result = await this.prisma
@@ -1179,13 +1398,82 @@ export class TransferService {
           });
         }
         const now = new Date();
-        const challan = await issueGstNoteNumberInTx(
+        const day = formatDateOnlyInTz(now, acting.timeZone);
+        const dayDate = new Date(`${day}T00:00:00.000Z`);
+        const document = await issueGstNoteNumberInTx(
           tx,
           businessId,
-          'delivery_challan',
+          plan ? 'transfer_invoice' : 'delivery_challan',
           now,
         );
-        if (!challan) throw new NotFoundException('Business not found');
+        if (!document) throw new NotFoundException('Business not found');
+        let invoiceData: Prisma.StockTransferUpdateManyMutationInput = {};
+        const chosenRates: Array<{ lineId: string; rate: number }> = [];
+        if (plan) {
+          // The tax invoice (Schedule I para 2): each line valued from the
+          // value its ledger row moved, rated on the invoice date.
+          const supply = transferSupplyType(acting.gstin, other.gstin);
+          // An uncosted item would leave on the van but not on the invoice:
+          // cost it first (the number and every movement roll back).
+          for (const [i, l] of head.lines.entries()) {
+            if (!sendQty.get(l.id).isZero() && values[i].lte(0)) {
+              throw new UnprocessableEntityException({
+                code: 'TRANSFER_INVOICE_LINE_INCOMPLETE',
+                message: `${l.name} has no cost here, so it can't be valued on a tax invoice. Record its cost first.`,
+                details: { lineId: l.id, item: l.name, reason: 'no_cost' },
+              });
+            }
+          }
+          const taxLines: TransferTaxLine[] = [];
+          for (const [i, l] of head.lines.entries()) {
+            const qty = sendQty.get(l.id);
+            const p = plan.lines.get(l.id);
+            if (qty.isZero() || !p) continue;
+            const taxable = transferTaxableValue(values[i], plan.valuation);
+            const rate = transferLineRate({
+              explicitRate: p.explicitRate,
+              customTaxRate: p.customTaxRate,
+              defaultTaxRate: plan.defaultTaxRate,
+              hsn: p.hsn,
+              taxCategory: p.taxCategory,
+              quantity: qty,
+              taxable,
+              invoiceDate: day,
+            });
+            const heads = transferLineHeads(taxable, rate, supply);
+            taxLines.push({ taxable, ...heads });
+            if (p.explicitRate != null) {
+              chosenRates.push({ lineId: l.id, rate: p.explicitRate });
+            }
+            await tx.stockTransferLine.updateMany({
+              where: { id: l.id, transferId: id, businessId },
+              data: {
+                hsnCode: p.hsn,
+                gstRate: rate.toFixed(2),
+                taxableValue: taxable.toFixed(2),
+                cgstAmount: heads.cgst.toFixed(2),
+                sgstAmount: heads.sgst.toFixed(2),
+                igstAmount: heads.igst.toFixed(2),
+              },
+            });
+          }
+          const t = transferTaxTotals(taxLines);
+          invoiceData = {
+            documentKind: 'invoice',
+            invoiceNumber: document.number,
+            invoiceFinancialYear: document.financialYear,
+            invoiceDate: dayDate,
+            toGstin: other.gstin,
+            valuation: plan.valuation,
+            supplyType: supply,
+            placeOfSupply: other.gstin.slice(0, 2),
+            taxableValue: t.taxable.toFixed(2),
+            cgstAmount: t.cgst.toFixed(2),
+            sgstAmount: t.sgst.toFixed(2),
+            igstAmount: t.igst.toFixed(2),
+            invoiceTotal: t.total.toFixed(2),
+          };
+        }
         const moved = await tx.stockTransfer.updateMany({
           where: { id, businessId, status: 'approved', dispatchKey: null },
           data: {
@@ -1195,11 +1483,14 @@ export class TransferService {
             dispatchedBy: actor.userId,
             dispatchedByName: actor.name,
             dispatchedAt: now,
-            challanNumber: challan.number,
-            challanFinancialYear: challan.financialYear,
-            challanDate: new Date(
-              `${formatDateOnlyInTz(now, acting.timeZone)}T00:00:00.000Z`,
-            ),
+            ...(plan
+              ? invoiceData
+              : {
+                  documentKind: 'challan',
+                  challanNumber: document.number,
+                  challanFinancialYear: document.financialYear,
+                  challanDate: dayDate,
+                }),
             gstin: acting.gstin,
             valueSent: sumMoney(values).toFixed(2),
           },
@@ -1207,7 +1498,7 @@ export class TransferService {
         if (moved.count !== 1) throw statusChanged();
         await enqueueAccounting(tx, {
           businessId,
-          docType: 'transfer_challan',
+          docType: plan ? 'transfer_invoice' : 'transfer_challan',
           docId: id,
         });
         await this.audit(
@@ -1217,7 +1508,12 @@ export class TransferService {
           'inventory.transfer_dispatched',
           {
             transferId: id,
-            challanNumber: challan.number,
+            ...(plan
+              ? {
+                  invoiceNumber: document.number,
+                  ...(chosenRates.length && { chosenRates }),
+                }
+              : { challanNumber: document.number }),
             toBusinessId: head.toBusinessId,
             lines: movements.length,
           },
@@ -1387,7 +1683,8 @@ export class TransferService {
             sourceType: 'transfer_line',
             sourceId: l.id,
             reference: id,
-            reason: `Transfer ${fresh.challanNumber ?? ''}`.trim(),
+            reason:
+              `Transfer ${fresh.challanNumber ?? fresh.invoiceNumber ?? ''}`.trim(),
             performedById: actor.userId,
             performedBy: actor.name,
           });
@@ -1405,6 +1702,8 @@ export class TransferService {
           unitCostBase: Decimal;
           valueReceived: Decimal;
           valueSent: Decimal;
+          taxable: Decimal;
+          gstRate: Decimal;
         }> = [];
         const snapshot: Array<Record<string, string | null>> = [];
         let receiptValue = ZERO;
@@ -1444,6 +1743,8 @@ export class TransferService {
             unitCostBase: dec(l.unitCostBase ?? 0),
             valueReceived: dec(l.valueReceived).plus(value),
             valueSent: dec(l.valueSent),
+            taxable: dec(l.taxableValue),
+            gstRate: dec(l.gstRate),
           });
         }
 
@@ -1454,17 +1755,36 @@ export class TransferService {
           damaged: ZERO,
           rounding: ZERO,
         };
+        // RX-11: an invoice transfer closes with its credit note valued (the
+        // short pieces at each line's invoice value) and the destination's
+        // input tax credit booked: the invoice's tax less the credit's.
+        const invoiced =
+          fresh.documentKind === 'invoice' &&
+          !!fresh.invoiceNumber &&
+          !!fresh.supplyType;
+        let invoiceClose: Prisma.StockTransferUpdateManyMutationInput = {};
         if (closes) {
           const shorts: Decimal[] = [];
           const excesses: Decimal[] = [];
           const damages: Decimal[] = [];
           const roundings: Decimal[] = [];
+          const credits: TransferTaxLine[] = [];
           for (const l of after) {
             const d = settleLine(l);
             shorts.push(d.shortValue);
             excesses.push(d.excessValue);
             damages.push(d.damagedValue);
             roundings.push(d.roundingValue);
+            const credit = invoiced
+              ? transferCreditLine({
+                  taxable: l.taxable,
+                  ratePct: l.gstRate,
+                  sentBase: l.sentBase,
+                  shortBase: d.shortBase,
+                  supply: fresh.supplyType as 'intra' | 'inter',
+                })
+              : null;
+            if (credit) credits.push(credit);
             await tx.stockTransferLine.updateMany({
               where: {
                 id: l.id,
@@ -1478,6 +1798,12 @@ export class TransferService {
                 valueExcess: d.excessValue.toFixed(2),
                 valueDamaged: d.damagedValue.toFixed(2),
                 valueRounding: d.roundingValue.toFixed(2),
+                ...(credit && {
+                  cnTaxable: credit.taxable.toFixed(2),
+                  cnCgst: credit.cgst.toFixed(2),
+                  cnSgst: credit.sgst.toFixed(2),
+                  cnIgst: credit.igst.toFixed(2),
+                }),
               },
             });
           }
@@ -1487,6 +1813,20 @@ export class TransferService {
             damaged: sumMoney(damages),
             rounding: sumMoney(roundings),
           };
+          if (invoiced) {
+            const c = transferTaxTotals(credits);
+            invoiceClose = {
+              creditNoteTaxable: c.taxable.toFixed(2),
+              creditNoteCgst: c.cgst.toFixed(2),
+              creditNoteSgst: c.sgst.toFixed(2),
+              creditNoteIgst: c.igst.toFixed(2),
+              creditNoteTotal: c.total.toFixed(2),
+              itcCgst: dec(fresh.cgstAmount).minus(c.cgst).toFixed(2),
+              itcSgst: dec(fresh.sgstAmount).minus(c.sgst).toFixed(2),
+              itcIgst: dec(fresh.igstAmount).minus(c.igst).toFixed(2),
+              itcBookedAt: new Date(),
+            };
+          }
         }
         const receiptCount = fresh.receiptCount + 1;
         await tx.stockTransferReceipt.create({
@@ -1523,19 +1863,21 @@ export class TransferService {
               valueExcess: totals.excess.toFixed(2),
               valueDamaged: totals.damaged.toFixed(2),
               valueRounding: totals.rounding.toFixed(2),
+              ...invoiceClose,
             }),
           },
         });
         if (moved.count !== 1) throw statusChanged();
         await enqueueAccounting(tx, {
           businessId,
-          docType: 'transfer_challan',
+          docType: invoiced ? 'transfer_invoice' : 'transfer_challan',
           docId: id,
           version: receiptCount,
         });
         await this.audit(tx, businessId, actor, 'inventory.transfer_received', {
           transferId: id,
           challanNumber: fresh.challanNumber,
+          invoiceNumber: fresh.invoiceNumber,
           fromBusinessId: fresh.businessId,
           receipt: receiptCount,
           closes,
@@ -1719,33 +2061,20 @@ export class TransferService {
       throw new ConflictException({
         code: 'TRANSFER_WRONG_STATUS',
         message:
-          'The delivery challan is made when the transfer is dispatched.',
+          row.documentKind === 'invoice'
+            ? 'This transfer travels on a tax invoice, not a delivery challan.'
+            : 'The delivery challan is made when the transfer is dispatched.',
         details: { status: row.status },
       });
     }
-    const outlets = await this.outlets(this.prisma, [
-      row.businessId,
-      row.toBusinessId,
-    ]);
-    const party = (oid: string): TransferDocParty => {
-      const o = outlets.get(oid);
-      const a = addressPartsOf(o?.address);
-      return {
-        name: o?.name ?? '',
-        addressLines: a.lines,
-        gstin: o?.gstin ?? null,
-        stateCode: o?.gstin ? o.gstin.slice(0, 2) : null,
-        pin: a.pin,
-        place: a.place,
-      };
-    };
+    const party = await this.partiesOf(row);
     return {
       row,
       input: {
         challanNumber: row.challanNumber,
         challanDate: row.challanDate.toISOString().slice(0, 10),
-        consigner: party(row.businessId),
-        consignee: party(row.toBusinessId),
+        consigner: party(row.businessId, row.gstin),
+        consignee: party(row.toBusinessId, row.gstin),
         lines: row.lines.map((l) => ({
           lineNo: l.lineNo,
           name: l.name,
@@ -1757,11 +2086,317 @@ export class TransferService {
           value: l.valueSent.toFixed(2),
         })),
         value: row.valueSent.toFixed(2),
-        currency: outlets.get(row.businessId)?.currency ?? 'INR',
+        currency: party.currency,
         note: row.note,
         renderedAt: row.dispatchedAt,
       },
     };
+  }
+
+  /**
+   * The two outlets as printed parties (one cross-tenant read of
+   * `businesses`, after `load` proved this outlet is a party). The GSTIN is
+   * the one the document was issued with, not today's setting.
+   */
+  private async partiesOf(
+    row: Pick<TransferRow, 'businessId' | 'toBusinessId'>,
+  ) {
+    const outlets = await this.outlets(this.prisma, [
+      row.businessId,
+      row.toBusinessId,
+    ]);
+    const party = (
+      oid: string,
+      gstin: string | null,
+      legalName = false,
+    ): TransferDocParty => {
+      const o = outlets.get(oid);
+      const a = addressPartsOf(o?.address);
+      const raw = (o?.settings as { tax?: { legalName?: unknown } } | null)?.tax
+        ?.legalName;
+      const legal = typeof raw === 'string' ? raw.trim() : '';
+      return {
+        name: (legalName && legal) || o?.name || '',
+        addressLines: a.lines,
+        gstin,
+        stateCode: gstin ? gstin.slice(0, 2) : null,
+        pin: a.pin,
+        place: a.place,
+      };
+    };
+    return Object.assign(party, {
+      currency: outlets.get(row.businessId)?.currency ?? 'INR',
+    });
+  }
+
+  /** RX-11: the tax invoice or credit note of an invoice transfer. */
+  private async taxDocInput(
+    businessId: string,
+    id: string,
+    kind: 'invoice' | 'credit_note',
+  ): Promise<{ row: TransferRow; input: TransferTaxDocInput }> {
+    const row = await this.load(this.prisma, businessId, id);
+    const number =
+      kind === 'invoice' ? row.invoiceNumber : row.creditNoteNumber;
+    const date = kind === 'invoice' ? row.invoiceDate : row.creditNoteDate;
+    if (
+      row.documentKind !== 'invoice' ||
+      !number ||
+      !date ||
+      !row.invoiceDate
+    ) {
+      throw new ConflictException({
+        code: 'TRANSFER_WRONG_STATUS',
+        message:
+          kind === 'invoice'
+            ? 'A tax invoice is made when a transfer to another GSTIN is dispatched.'
+            : 'No credit note has been issued for this transfer.',
+        details: { status: row.status },
+      });
+    }
+    const party = await this.partiesOf(row);
+    const credit = kind === 'credit_note';
+    const lines = row.lines
+      .filter((l) => (credit ? l.cnTaxable.gt(0) : l.taxableValue.gt(0)))
+      .map((l) => ({
+        lineNo: l.lineNo,
+        name: l.name,
+        sku: l.sku,
+        hsnCode: l.hsnCode,
+        baseUnit: l.baseUnit,
+        qty: (credit ? l.qtyShortBase : (l.qtySentBase ?? ZERO)).toFixed(3),
+        taxable: (credit ? l.cnTaxable : l.taxableValue).toFixed(2),
+        rate: l.gstRate.toFixed(2),
+        cgst: (credit ? l.cnCgst : l.cgstAmount).toFixed(2),
+        sgst: (credit ? l.cnSgst : l.sgstAmount).toFixed(2),
+        igst: (credit ? l.cnIgst : l.igstAmount).toFixed(2),
+      }));
+    const ymd = (d: Date) => d.toISOString().slice(0, 10);
+    return {
+      row,
+      input: {
+        kind,
+        number,
+        date: ymd(date),
+        against: credit
+          ? { number: row.invoiceNumber, date: ymd(row.invoiceDate) }
+          : null,
+        supplier: party(row.businessId, row.gstin, true),
+        recipient: party(row.toBusinessId, row.toGstin, true),
+        supplyType: row.supplyType === 'intra' ? 'intra' : 'inter',
+        placeOfSupply: row.placeOfSupply,
+        valuation: row.valuation === 'cost_plus_10' ? 'cost_plus_10' : 'wac',
+        lines,
+        taxable: (credit ? row.creditNoteTaxable : row.taxableValue).toFixed(2),
+        cgst: (credit ? row.creditNoteCgst : row.cgstAmount).toFixed(2),
+        sgst: (credit ? row.creditNoteSgst : row.sgstAmount).toFixed(2),
+        igst: (credit ? row.creditNoteIgst : row.igstAmount).toFixed(2),
+        total: (credit ? row.creditNoteTotal : row.invoiceTotal).toFixed(2),
+        currency: party.currency,
+        renderedAt:
+          (credit ? row.creditNoteIssuedAt : row.dispatchedAt) ?? date,
+      },
+    };
+  }
+
+  /** RX-11: the tax invoice / credit note PDF (either side). */
+  async taxDocPdf(
+    businessId: string,
+    id: string,
+    kind: 'invoice' | 'credit_note',
+    role?: string | null,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    // It prints values: cost roles only (defence in depth beside the route).
+    if (role !== undefined) assertCostRole(role);
+    const { input } = await this.taxDocInput(businessId, id, kind);
+    const buffer = await this.pdf.render(transferTaxDocPdf(input));
+    return {
+      buffer,
+      filename: `${input.number.replace(/[^A-Za-z0-9-]/g, '-')}.pdf`,
+    };
+  }
+
+  /**
+   * RX-11: the source issues the credit note the destination's close valued
+   * (the short pieces at their invoice value), numbered from its own
+   * `credit_note` series (CGST s.34, Rule 53). Idempotent on its key: the
+   * same key replays, another key finds it issued (409).
+   */
+  async issueCreditNote(
+    businessId: string,
+    id: string,
+    dto: TransferActionDto,
+    actor: InventoryActor,
+  ): Promise<{ transfer: StockTransferDto; idempotentReplay?: boolean }> {
+    const hash = requestFingerprint({ id, creditNote: true });
+    const head = await this.load(this.prisma, businessId, id);
+    this.assertSide(head, businessId, 'source');
+    const replay = (h: {
+      creditNoteKey: string | null;
+      creditNoteHash: string | null;
+    }) => {
+      if (h.creditNoteKey !== dto.idempotencyKey) {
+        throw new ConflictException({
+          code: 'TRANSFER_WRONG_STATUS',
+          message: 'The credit note for this transfer is already issued.',
+          details: { status: 'credit_note_issued' },
+        });
+      }
+      if (h.creditNoteHash !== hash) throw keyReused();
+    };
+    if (head.creditNoteNumber) {
+      replay(head);
+      return {
+        transfer: await this.get(businessId, id, actor.role),
+        idempotentReplay: true,
+      };
+    }
+    const due =
+      head.documentKind === 'invoice' &&
+      head.status === 'received' &&
+      head.creditNoteTotal.gt(0);
+    if (!due) {
+      throw new ConflictException({
+        code: 'TRANSFER_WRONG_STATUS',
+        message:
+          'No credit note is due: the receiving outlet hasn’t closed this transfer short.',
+        details: { status: 'no_credit_due' },
+      });
+    }
+    const replayed = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "stock_transfers" WHERE "id" = ${id} AND "business_id" = ${businessId} FOR UPDATE`;
+      const fresh = await tx.stockTransfer.findFirst({
+        where: { id, businessId },
+        select: {
+          creditNoteNumber: true,
+          creditNoteKey: true,
+          creditNoteHash: true,
+        },
+      });
+      if (!fresh) throw statusChanged();
+      if (fresh.creditNoteNumber) {
+        replay(fresh);
+        return true;
+      }
+      const now = new Date();
+      const note = await issueGstNoteNumberInTx(
+        tx,
+        businessId,
+        'credit_note',
+        now,
+      );
+      if (!note) throw new NotFoundException('Business not found');
+      const biz = await tx.business.findUnique({
+        where: { id: businessId },
+        select: { timezone: true },
+      });
+      const tz =
+        biz?.timezone && isValidTimeZone(biz.timezone) ? biz.timezone : 'UTC';
+      const moved = await tx.stockTransfer.updateMany({
+        where: {
+          id,
+          businessId,
+          documentKind: 'invoice',
+          status: 'received',
+          creditNoteNumber: null,
+        },
+        data: {
+          creditNoteNumber: note.number,
+          creditNoteFinancialYear: note.financialYear,
+          creditNoteDate: new Date(
+            `${formatDateOnlyInTz(now, tz)}T00:00:00.000Z`,
+          ),
+          creditNoteKey: dto.idempotencyKey,
+          creditNoteHash: hash,
+          creditNoteIssuedBy: actor.userId,
+          creditNoteIssuedAt: now,
+        },
+      });
+      if (moved.count !== 1) throw statusChanged();
+      await enqueueAccounting(tx, {
+        businessId,
+        docType: 'transfer_invoice',
+        docId: id,
+        version: 2,
+      });
+      await this.audit(
+        tx,
+        businessId,
+        actor,
+        'inventory.transfer_credit_note_issued',
+        {
+          transferId: id,
+          creditNoteNumber: note.number,
+          invoiceNumber: head.invoiceNumber,
+        },
+      );
+      return false;
+    });
+    return {
+      transfer: await this.get(businessId, id, actor.role),
+      ...(replayed && { idempotentReplay: true }),
+    };
+  }
+
+  /**
+   * RX-11: the transfer invoices this outlet received in a date range (by
+   * invoice date), with the input tax credit it booked: the CA's inward
+   * list beside the purchase register. GSTINs and outlet names only.
+   */
+  async inwardRegister(
+    businessId: string,
+    range: { from: string; to: string },
+    role?: string | null,
+  ): Promise<TransferInwardRowDto[]> {
+    if (role !== undefined) assertCostRole(role);
+    const from = new Date(`${range.from}T00:00:00.000Z`);
+    const to = new Date(`${range.to}T00:00:00.000Z`);
+    if (
+      Number.isNaN(from.getTime()) ||
+      Number.isNaN(to.getTime()) ||
+      from > to ||
+      to.getTime() - from.getTime() > 400 * 86_400_000
+    ) {
+      throw new BadRequestException({
+        code: 'TRANSFER_LINE_INVALID',
+        message: 'Pick a range of up to 400 days.',
+        details: { reason: 'range' },
+      });
+    }
+    const rows = await this.prisma.stockTransfer.findMany({
+      where: {
+        toBusinessId: businessId,
+        documentKind: 'invoice',
+        invoiceNumber: { not: null },
+        invoiceDate: { gte: from, lte: to },
+      },
+      orderBy: [{ invoiceDate: 'asc' }, { invoiceNumber: 'asc' }],
+      take: 2000,
+    });
+    const outlets = await this.outlets(
+      this.prisma,
+      rows.map((r) => r.businessId),
+    );
+    const f = (v: Prisma.Decimal) => v.toFixed(2);
+    return rows.map((r) => ({
+      transferId: r.id,
+      invoiceNumber: r.invoiceNumber ?? '',
+      invoiceDate: r.invoiceDate?.toISOString().slice(0, 10) ?? '',
+      supplierName: outlets.get(r.businessId)?.name ?? '',
+      supplierGstin: r.gstin ?? '',
+      supplyType: r.supplyType ?? '',
+      taxableValue: f(r.taxableValue),
+      cgst: f(r.cgstAmount),
+      sgst: f(r.sgstAmount),
+      igst: f(r.igstAmount),
+      total: f(r.invoiceTotal),
+      creditNoteNumber: r.creditNoteNumber,
+      creditNoteTotal: r.creditNoteTotal.gt(0) ? f(r.creditNoteTotal) : null,
+      itcCgst: f(r.itcCgst),
+      itcSgst: f(r.itcSgst),
+      itcIgst: f(r.itcIgst),
+      itcBookedAt: r.itcBookedAt?.toISOString() ?? null,
+    }));
   }
 
   /** The delivery challan PDF (Rule 55). */
@@ -1785,14 +2420,30 @@ export class TransferService {
     businessId: string,
     id: string,
   ): Promise<TransferEwbSource> {
-    const { row, input } = await this.documentInput(businessId, id);
-    if (row.businessId !== businessId) {
+    const head = await this.load(this.prisma, businessId, id);
+    if (head.businessId !== businessId) {
       throw new ForbiddenException({
         code: 'TRANSFER_WRONG_SIDE',
         message: 'The sending outlet makes the e-way bill.',
         details: { side: 'destination' },
       });
     }
+    if (head.documentKind === 'invoice') {
+      const { input } = await this.taxDocInput(businessId, id, 'invoice');
+      return transferEwbSource(
+        id,
+        {
+          challanNumber: input.number,
+          challanDate: input.date,
+          consigner: input.supplier,
+          consignee: input.recipient,
+          lines: [],
+          value: input.total,
+        },
+        input,
+      );
+    }
+    const { input } = await this.documentInput(businessId, id);
     return transferEwbSource(id, input);
   }
 
@@ -1849,6 +2500,15 @@ function assertStatus(
       code: 'TRANSFER_WRONG_STATUS',
       message: `This transfer is ${status.replace('_', ' ')}. That can’t be done now.`,
       details: { status },
+    });
+  }
+}
+
+function assertCostRole(role: string | null): void {
+  if (!canSeeStockCost(role)) {
+    throw new ForbiddenException({
+      code: 'FORBIDDEN',
+      message: 'This shows values at cost, which your role doesn’t see.',
     });
   }
 }

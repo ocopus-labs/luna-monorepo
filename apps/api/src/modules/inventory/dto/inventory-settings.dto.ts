@@ -12,7 +12,9 @@ import { Type } from 'class-transformer';
 import {
   CUSTOMER_AVAILABILITY_MODES,
   POS_AVAILABILITY_MODES,
+  TRANSFER_INVOICE_VALUATIONS,
   type CustomerAvailabilityMode,
+  type TransferInvoiceValuation,
   type PosAvailabilityMode,
 } from '@ocopus/domain';
 
@@ -259,6 +261,14 @@ export class UpdateInventorySettingsDto {
   @Min(0)
   @Max(1_000_000_000)
   countApprovalThreshold?: number;
+
+  /**
+   * RX-11: the value an inter-GSTIN transfer invoice is raised at: `wac`
+   * (weighted average cost, default) or `cost_plus_10`. Owner-only setting.
+   */
+  @IsOptional()
+  @IsIn(TRANSFER_INVOICE_VALUATIONS)
+  transferInvoiceValuation?: TransferInvoiceValuation;
 
   @IsOptional()
   @ValidateNested()

@@ -3500,11 +3500,17 @@ export const ERROR_CODES = {
     description:
       "RX-09: the two outlets are different businesses (franchisee and company, or two owners' franchisee outlets). Moving stock between them is a sale on a tax invoice, not a transfer.",
   },
-  TRANSFER_NEEDS_INVOICE: {
+  TRANSFER_NEEDS_GSTIN: {
     httpStatus: 409,
     area: "inventory",
     description:
-      "RX-09: the two outlets are on different GSTINs (or only one is registered). Under GST that movement is a supply on a tax invoice (RX-11, not built yet), not a delivery challan.",
+      "RX-11: only one of the two outlets is GST registered. Two registrations move stock on a transfer invoice and one registration on a delivery challan, but an unregistered outlet can neither issue nor claim a transfer invoice: add its GSTIN in Settings › Tax first.",
+  },
+  TRANSFER_INVOICE_LINE_INCOMPLETE: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-11: a line of an inter-GSTIN transfer has no valid HSN code (4, 6 or 8 digits), which a tax invoice to a registered person must carry (Rule 46). Add it to the product, or send it on the dispatch line. `details` = {lineId, item}.",
   },
   TRANSFER_PARTNER_INACTIVE: {
     httpStatus: 409,

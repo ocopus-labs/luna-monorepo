@@ -25,6 +25,9 @@ export type ReceiveTransferLineInput = Schema<'ReceiveTransferLineDto'>;
 export type CancelTransferInput = Schema<'CancelTransferDto'>;
 export type StockElsewhere = Schema<'StockElsewhereResponseDto'>;
 export type StockElsewhereOutlet = Schema<'StockElsewhereOutletDto'>;
+/** RX-11: the tax invoice of a transfer to another GSTIN of the entity. */
+export type StockTransferInvoice = Schema<'TransferInvoiceDto'>;
+export type TransferInwardRow = Schema<'TransferInwardRowDto'>;
 
 export interface TransferFilters {
   readonly status?: StockTransfer['status'];
@@ -54,7 +57,9 @@ export const transferKeys = {
       'inventory',
       'transfers',
       'elsewhere',
-      'inventoryItemId' in ref ? ref.inventoryItemId : `${ref.catalogItemId}:${ref.variantId ?? ''}`,
+      'inventoryItemId' in ref
+        ? ref.inventoryItemId
+        : `${ref.catalogItemId}:${ref.variantId ?? ''}`,
     ] as const,
 } as const;
 
@@ -185,6 +190,44 @@ export async function fetchTransferChallan(
     { params: { path: { businessId, id } }, parseAs: 'blob' },
   );
   return (await unwrap(result as never)) as Blob;
+}
+
+/**
+ * RX-11: the tax invoice (Rule 46) or the credit note for short pieces
+ * (Rule 53) of a transfer to another GSTIN, as a blob to print or save.
+ */
+export async function fetchTransferTaxDoc(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  kind: 'invoice' | 'credit_note',
+): Promise<Blob> {
+  const result =
+    kind === 'invoice'
+      ? await client.api.GET('/api/v1/business/{businessId}/inventory/transfers/{id}/invoice.pdf', {
+          params: { path: { businessId, id } },
+          parseAs: 'blob',
+        })
+      : await client.api.GET(
+          '/api/v1/business/{businessId}/inventory/transfers/{id}/credit-note.pdf',
+          { params: { path: { businessId, id } }, parseAs: 'blob' },
+        );
+  return (await unwrap(result as never)) as Blob;
+}
+
+/** RX-11: the source issues the credit note the destination's close valued. */
+export async function issueTransferCreditNote(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  idempotencyKey: string,
+): Promise<StockTransferResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/inventory/transfers/{id}/credit-note', {
+      params: { path: { businessId, id } },
+      body: { idempotencyKey },
+    }),
+  );
 }
 
 /** "Other branches": one product's on-hand at the outlets the server allows (quantities only). */

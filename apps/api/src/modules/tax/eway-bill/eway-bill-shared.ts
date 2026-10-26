@@ -85,13 +85,15 @@ export async function irpEwbDetailsFor(
   prisma: Reader,
   outletId: string,
   orderIds: readonly string[],
+  /** RX-11: `transfer` for transfer invoices (ids are transfer ids). */
+  sourceKind: 'order' | 'transfer' = 'order',
 ): Promise<Map<string, Record<string, string | number>>> {
   const out = new Map<string, Record<string, string | number>>();
   if (orderIds.length === 0) return out;
   const docs = await prisma.ewayBillDocument.findMany({
     where: {
       businessId: outletId,
-      sourceKind: 'order',
+      sourceKind,
       sourceId: { in: [...orderIds] },
       channel: 'irp',
       status: { in: ['draft', 'exported', 'failed'] },
@@ -114,12 +116,13 @@ export async function markIrpEwbExported(
   outletId: string,
   orderIds: readonly string[],
   at: Date,
+  sourceKind: 'order' | 'transfer' = 'order',
 ): Promise<void> {
   if (orderIds.length === 0) return;
   await tx.ewayBillDocument.updateMany({
     where: {
       businessId: outletId,
-      sourceKind: 'order',
+      sourceKind,
       sourceId: { in: [...orderIds] },
       channel: 'irp',
       status: { in: ['draft', 'exported', 'failed'] },
@@ -143,6 +146,8 @@ export interface IrpEwayBill {
   userId: string;
   /** Every outlet on the GSTIN the caller may act for: one number, one document. */
   gstinOutletIds: readonly string[];
+  /** RX-11: a transfer invoice (`orderId` is then the transfer id). */
+  sourceKind?: 'order' | 'transfer';
 }
 
 /**
@@ -157,11 +162,12 @@ export async function recordIrpEwayBill(
   e: IrpEwayBill,
 ): Promise<boolean> {
   if (!isEwayBillNumber(e.ewbNo)) return false;
+  const sourceKind = e.sourceKind ?? 'order';
   const existing = await tx.ewayBillDocument.findUnique({
     where: {
       businessId_sourceKind_sourceId: {
         businessId: e.outletId,
-        sourceKind: 'order',
+        sourceKind,
         sourceId: e.orderId,
       },
     },
@@ -177,12 +183,14 @@ export async function recordIrpEwayBill(
     select: { id: true },
   });
   if (taken) return false;
-  const n = await tx.$executeRaw(Prisma.sql`
-    UPDATE orders SET eway_bill_number = ${e.ewbNo}
-    WHERE id = ${e.orderId} AND business_id = ${e.outletId}
-      AND (eway_bill_number IS NULL OR eway_bill_number = ${e.ewbNo}
-           OR eway_bill_number LIKE 'SIMULATED-%')`);
-  if (n === 0) return false;
+  if (sourceKind === 'order') {
+    const n = await tx.$executeRaw(Prisma.sql`
+      UPDATE orders SET eway_bill_number = ${e.ewbNo}
+      WHERE id = ${e.orderId} AND business_id = ${e.outletId}
+        AND (eway_bill_number IS NULL OR eway_bill_number = ${e.ewbNo}
+             OR eway_bill_number LIKE 'SIMULATED-%')`);
+    if (n === 0) return false;
+  }
   const fields = {
     status: 'generated',
     origin: 'irp_import',
@@ -203,9 +211,9 @@ export async function recordIrpEwayBill(
     await tx.ewayBillDocument.create({
       data: {
         businessId: e.outletId,
-        sourceKind: 'order',
+        sourceKind,
         sourceId: e.orderId,
-        orderId: e.orderId,
+        orderId: sourceKind === 'order' ? e.orderId : null,
         sellerGstin: e.sellerGstin,
         docType: 'INV',
         docNumber: e.docNumber,
@@ -221,9 +229,11 @@ export async function recordIrpEwayBill(
       businessId: e.outletId,
       userId: e.userId,
       action: 'tax.eway_bill_recorded',
-      resource: 'order',
+      resource: sourceKind === 'order' ? 'order' : 'stock_transfer',
       resourceId: e.orderId,
-      details: { orderId: e.orderId, origin: 'irp_import' } as object,
+      details: (sourceKind === 'order'
+        ? { orderId: e.orderId, origin: 'irp_import' }
+        : { transferId: e.orderId, origin: 'irp_import' }) as object,
     },
   });
   return true;

@@ -14738,8 +14738,8 @@
           },
           "shape": {
             "enum": [
-              "square",
               "round",
+              "square",
               "rectangle",
               "oval",
               "booth",
@@ -17607,6 +17607,17 @@
       },
       "DispatchTransferLineDto": {
         "properties": {
+          "gstRate": {
+            "description": "RX-11, an inter-GSTIN transfer only: the GST rate for the line, one of\nthe notified rates (0, 0.25, 1.5, 3, 5, 12, 18, 28, 40), for a line\nwhose product has no rate of its own (ignored when it has one: the\nproduct's rate goes through the rate rules, e.g. the apparel slab).\nDefault: the business default through the rate rules. Audited.",
+            "maximum": 40,
+            "minimum": 0,
+            "type": "number"
+          },
+          "hsnCode": {
+            "description": "RX-11, an inter-GSTIN transfer only: the HSN code for a line whose\nproduct carries none (4, 6 or 8 digits). Ignored on a challan.",
+            "pattern": "^(\\d{4}|\\d{6}|\\d{8})$",
+            "type": "string"
+          },
           "lineId": {
             "type": "string"
           },
@@ -18781,7 +18792,8 @@
               "order",
               "refund",
               "debit_note",
-              "transfer"
+              "transfer",
+              "transfer_credit_note"
             ],
             "type": "string"
           },
@@ -21477,8 +21489,8 @@
           },
           "shape": {
             "enum": [
-              "square",
               "round",
+              "square",
               "rectangle",
               "oval",
               "booth",
@@ -26624,6 +26636,14 @@
             ],
             "description": "Business overrides only; a group left out uses the §9.2 default."
           },
+          "transferInvoiceValuation": {
+            "description": "RX-11: transfer invoices at `wac` or `cost_plus_10` (owner-only).",
+            "enum": [
+              "wac",
+              "cost_plus_10"
+            ],
+            "type": "string"
+          },
           "varianceTargetPct": {
             "type": "number"
           },
@@ -26649,6 +26669,7 @@
           "billQtyTolerancePct",
           "billPriceTolerancePct",
           "countApprovalThreshold",
+          "transferInvoiceValuation",
           "tolerances",
           "version"
         ],
@@ -47018,6 +47039,10 @@
             "nullable": true,
             "type": "string"
           },
+          "byInvoice": {
+            "description": "RX-11: on another GSTIN, so a transfer goes on a tax invoice.",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -47037,7 +47062,7 @@
             "type": "string"
           },
           "transferable": {
-            "description": "Stock can move between the two by delivery challan (same GSTIN).",
+            "description": "Stock can move between the two (a challan, or RX-11 a transfer invoice).",
             "type": "boolean"
           }
         },
@@ -47047,7 +47072,8 @@
           "kind",
           "onHand",
           "baseUnit",
-          "transferable"
+          "transferable",
+          "byInvoice"
         ],
         "type": "object"
       },
@@ -47336,6 +47362,14 @@
             "nullable": true,
             "type": "string"
           },
+          "documentKind": {
+            "description": "RX-11: `challan` (one GSTIN) or `invoice` (two GSTINs).",
+            "enum": [
+              "challan",
+              "invoice"
+            ],
+            "type": "string"
+          },
           "from": {
             "$ref": "#/components/schemas/TransferOutletDto"
           },
@@ -47345,6 +47379,15 @@
           },
           "id": {
             "type": "string"
+          },
+          "invoice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransferInvoiceDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
           },
           "lineCount": {
             "type": "number"
@@ -47435,6 +47478,8 @@
           "valueExcess",
           "valueDamaged",
           "valueRounding",
+          "documentKind",
+          "invoice",
           "lineCount",
           "lines",
           "receipts"
@@ -51290,6 +51335,266 @@
         ],
         "type": "object"
       },
+      "TransferCreditNoteDto": {
+        "properties": {
+          "cgst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "date": {
+            "nullable": true,
+            "type": "string"
+          },
+          "due": {
+            "description": "The destination closed short: a credit note is due (or issued).",
+            "type": "boolean"
+          },
+          "igst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sgst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taxableValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "total": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "due",
+          "number",
+          "date",
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "total"
+        ],
+        "type": "object"
+      },
+      "TransferInvoiceDto": {
+        "properties": {
+          "buyerGstin": {
+            "type": "string"
+          },
+          "cgst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "creditNote": {
+            "$ref": "#/components/schemas/TransferCreditNoteDto"
+          },
+          "date": {
+            "type": "string"
+          },
+          "igst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "itc": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TransferItcDto"
+              }
+            ],
+            "description": "Destination only (the source sees null).",
+            "nullable": true,
+            "type": "object"
+          },
+          "number": {
+            "type": "string"
+          },
+          "placeOfSupply": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sellerGstin": {
+            "type": "string"
+          },
+          "sgst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxableValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "total": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valuation": {
+            "enum": [
+              "wac",
+              "cost_plus_10"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "date",
+          "valuation",
+          "supplyType",
+          "placeOfSupply",
+          "sellerGstin",
+          "buyerGstin",
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "total",
+          "creditNote",
+          "itc"
+        ],
+        "type": "object"
+      },
+      "TransferInwardRegisterResponseDto": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TransferInwardRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "type": "object"
+      },
+      "TransferInwardRowDto": {
+        "properties": {
+          "cgst": {
+            "type": "string"
+          },
+          "creditNoteNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "creditNoteTotal": {
+            "nullable": true,
+            "type": "string"
+          },
+          "igst": {
+            "type": "string"
+          },
+          "invoiceDate": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "itcBookedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "itcCgst": {
+            "type": "string"
+          },
+          "itcIgst": {
+            "type": "string"
+          },
+          "itcSgst": {
+            "type": "string"
+          },
+          "sgst": {
+            "type": "string"
+          },
+          "supplierGstin": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxableValue": {
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          },
+          "transferId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "transferId",
+          "invoiceNumber",
+          "invoiceDate",
+          "supplierName",
+          "supplierGstin",
+          "supplyType",
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "total",
+          "creditNoteNumber",
+          "creditNoteTotal",
+          "itcCgst",
+          "itcSgst",
+          "itcIgst",
+          "itcBookedAt"
+        ],
+        "type": "object"
+      },
+      "TransferItcDto": {
+        "properties": {
+          "bookedAt": {
+            "description": "When it was booked (the transfer closed); null = not yet.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cgst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "igst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sgst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "total": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "cgst",
+          "sgst",
+          "igst",
+          "total",
+          "bookedAt"
+        ],
+        "type": "object"
+      },
       "TransferLineDto": {
         "properties": {
           "baseUnit": {
@@ -51304,8 +51609,22 @@
             "nullable": true,
             "type": "string"
           },
+          "cgst": {
+            "nullable": true,
+            "type": "string"
+          },
+          "creditTaxable": {
+            "description": "RX-11: the taxable value the credit note gives back for short pieces.",
+            "nullable": true,
+            "type": "string"
+          },
           "fromItemId": {
             "description": "The source's stock item (shown to the source only).",
+            "nullable": true,
+            "type": "string"
+          },
+          "gstRate": {
+            "description": "RX-11 (invoice transfer): the line's GST rate, `5.00` (cost roles).",
             "nullable": true,
             "type": "string"
           },
@@ -51314,6 +51633,10 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "igst": {
+            "nullable": true,
             "type": "string"
           },
           "lineNo": {
@@ -51342,7 +51665,16 @@
           "qtyShort": {
             "type": "string"
           },
+          "sgst": {
+            "nullable": true,
+            "type": "string"
+          },
           "sku": {
+            "type": "string"
+          },
+          "taxableValue": {
+            "description": "RX-11: taxable value on the invoice and its heads (cost roles).",
+            "nullable": true,
             "type": "string"
           },
           "toItemId": {
@@ -51408,7 +51740,13 @@
           "valueShort",
           "valueExcess",
           "valueDamaged",
-          "valueRounding"
+          "valueRounding",
+          "gstRate",
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "creditTaxable"
         ],
         "type": "object"
       },
@@ -51469,6 +51807,14 @@
       },
       "TransferPartnerDto": {
         "properties": {
+          "document": {
+            "description": "RX-11: a challan (same GSTIN) or a tax invoice (another GSTIN).",
+            "enum": [
+              "challan",
+              "invoice"
+            ],
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -51486,7 +51832,8 @@
         "required": [
           "id",
           "name",
-          "kind"
+          "kind",
+          "document"
         ],
         "type": "object"
       },
@@ -53198,6 +53545,14 @@
           "tolerances": {
             "$ref": "#/components/schemas/ToleranceSettingsDto"
           },
+          "transferInvoiceValuation": {
+            "description": "RX-11: the value an inter-GSTIN transfer invoice is raised at: `wac`\n(weighted average cost, default) or `cost_plus_10`. Owner-only setting.",
+            "enum": [
+              "wac",
+              "cost_plus_10"
+            ],
+            "type": "string"
+          },
           "varianceTargetPct": {
             "description": "Variance above this % of net sales reads \"Above target\".",
             "maximum": 100,
@@ -54845,8 +55200,8 @@
           },
           "shape": {
             "enum": [
-              "square",
               "round",
+              "square",
               "rectangle",
               "oval",
               "booth",
@@ -72055,6 +72410,55 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/inventory/transfers/inward-register": {
+      "get": {
+        "operationId": "TransferController_inwardRegister",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferInwardRegisterResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-11: transfer invoices received here in a range, with the input tax\ncredit booked (managers and accountant: it carries values).",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/inventory/transfers/partners": {
       "get": {
         "operationId": "TransferController_partners",
@@ -72318,6 +72722,95 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/credit-note": {
+      "post": {
+        "operationId": "TransferController_creditNote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferActionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-11: the source issues the credit note for pieces an invoice transfer\nclosed short of (its own `credit_note` series).",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/credit-note.pdf": {
+      "get": {
+        "operationId": "TransferController_creditNotePdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-11: the credit note for short pieces (Rule 53).",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/inventory/transfers/{id}/dispatch": {
       "post": {
         "operationId": "TransferController_dispatch",
@@ -72361,6 +72854,46 @@
             "description": ""
           }
         },
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/inventory/transfers/{id}/invoice.pdf": {
+      "get": {
+        "operationId": "TransferController_invoicePdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-11: the tax invoice of a transfer to another GSTIN (Rule 46).",
         "tags": [
           "Transfer"
         ]

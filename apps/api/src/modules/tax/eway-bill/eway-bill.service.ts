@@ -50,6 +50,7 @@ import { TaxService } from '../tax.service';
 import { sameGstinBusinesses } from '../utils/gstin-registry';
 import { invoiceWindowWhere } from '../utils/return-data';
 import { dec, type Dec } from '../utils/tax-value';
+import { transferBuyers } from '../utils/transfer-tax-docs';
 import { invoiceLines, invoiceOtherCharges } from '../einvoice/irp/irp-payload';
 import {
   addressOf,
@@ -615,6 +616,176 @@ export class EwayBillService {
     return out;
   }
 
+  /**
+   * RX-09/RX-11 `transfer` source: one outlet's dispatched transfers in the
+   * range (or the given ones). A same-GSTIN delivery challan moves goods for
+   * own use (`CHL`, sub-supply 5, value at cost, no tax); an inter-GSTIN
+   * transfer invoice is a supply (`INV`, sub-supply 1, its rates and heads)
+   * and, on e-invoicing, goes with its IRN (the `irp` channel) like any B2B
+   * invoice. The buyer is the receiving outlet of the same entity.
+   */
+  private async transferCandidates(
+    ctx: Ctx,
+    outlet: Outlet,
+    scope: { range: EwayBillRange } | { transferIds: string[] },
+  ): Promise<EwayBillCandidate[]> {
+    const days =
+      'range' in scope
+        ? {
+            gte: new Date(`${scope.range.from}T00:00:00.000Z`),
+            lte: new Date(`${scope.range.to}T00:00:00.000Z`),
+          }
+        : null;
+    const rows = await this.prisma.stockTransfer.findMany({
+      where: {
+        businessId: outlet.id,
+        ...(days
+          ? {}
+          : { id: { in: (scope as { transferIds: string[] }).transferIds } }),
+        OR: [
+          {
+            documentKind: 'challan',
+            challanNumber: { not: null },
+            ...(days ? { challanDate: days } : {}),
+          },
+          {
+            documentKind: 'invoice',
+            invoiceNumber: { not: null },
+            ...(days ? { invoiceDate: days } : {}),
+          },
+        ],
+      },
+      select: {
+        id: true,
+        toBusinessId: true,
+        documentKind: true,
+        gstin: true,
+        toGstin: true,
+        challanNumber: true,
+        challanDate: true,
+        invoiceNumber: true,
+        invoiceDate: true,
+        valueSent: true,
+        invoiceTotal: true,
+        lines: {
+          select: {
+            id: true,
+            name: true,
+            hsnCode: true,
+            qtySentBase: true,
+            valueSent: true,
+            gstRate: true,
+            taxableValue: true,
+            cgstAmount: true,
+            sgstAmount: true,
+            igstAmount: true,
+          },
+          orderBy: { lineNo: 'asc' },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: LIST_LIMIT,
+    });
+    if (rows.length === 0) return [];
+    const buyers = await transferBuyers(
+      this.prisma,
+      rows.map((r) => r.toBusinessId),
+    );
+    const docs = await this.prisma.ewayBillDocument.findMany({
+      where: {
+        businessId: outlet.id,
+        sourceKind: 'transfer',
+        sourceId: { in: rows.map((r) => r.id) },
+      },
+      select: STORED_SELECT,
+    });
+    const seller = this.sellerOf(ctx, outlet);
+    const out: EwayBillCandidate[] = [];
+    const zero = new Prisma.Decimal(0);
+    for (const r of rows) {
+      const invoice = r.documentKind === 'invoice';
+      const number = invoice ? r.invoiceNumber : r.challanNumber;
+      const date = invoice ? r.invoiceDate : r.challanDate;
+      const buyerGstin = invoice ? r.toGstin : (r.gstin ?? ctx.gstin);
+      if (!number || !date || !buyerGstin) continue;
+      const b = buyers.get(r.toBusinessId);
+      const a = addressOf(b?.address);
+      const party: EwbParty = {
+        gstin: buyerGstin,
+        legalName: b?.name ?? '',
+        address1: a.street,
+        place: a.city,
+        pin: a.postalCode,
+        stateCode: buyerGstin.slice(0, 2),
+      };
+      const lines = r.lines
+        .filter((l) => (invoice ? l.taxableValue.gt(0) : l.valueSent.gt(0)))
+        .map((l) => ({
+          itemId: l.id,
+          name: l.name,
+          hsn: l.hsnCode,
+          quantity: (l.qtySentBase ?? zero).toNumber(),
+          taxableValue: invoice ? l.taxableValue : l.valueSent,
+          rate: invoice ? l.gstRate.toNumber() : 0,
+          cgst: invoice ? l.cgstAmount : zero,
+          sgst: invoice ? l.sgstAmount : zero,
+          igst: invoice ? l.igstAmount : zero,
+          cess: zero,
+        }));
+      const value = invoice ? r.invoiceTotal : r.valueSent;
+      const need = ewayBillRequirement(
+        ewbValueLines(lines),
+        seller.stateCode,
+        party.stateCode,
+        ewbExtraValue(lines, value),
+      );
+      const docDate = date.toISOString().slice(0, 10);
+      const doc = docs.find((d) => d.sourceId === r.id) ?? null;
+      const transport = openTransport(doc?.transport);
+      const channel: EwayBillChannel =
+        invoice && ctx.einvoicing ? 'irp' : 'ewb_portal';
+      const docType: EwayBillDocType = invoice ? 'INV' : 'CHL';
+      const build = buildEwbBill({
+        docType,
+        subSupplyType: invoice
+          ? EWAY_BILL_SUB_SUPPLY.supply
+          : EWAY_BILL_SUB_SUPPLY.ownUse,
+        docNumber: number,
+        docDate,
+        seller,
+        buyer: party,
+        lines,
+        otherCharges: zero,
+        value,
+        distanceKm: doc?.distanceKm ?? null,
+        transport,
+      });
+      out.push(
+        this.candidate(ctx, outlet, {
+          sourceKind: 'transfer',
+          sourceId: r.id,
+          orderId: null,
+          docType,
+          docNumber: number,
+          docDate,
+          value,
+          need,
+          channel,
+          byIrn: false,
+          orderCancelled: false,
+          doc,
+          transport,
+          problems:
+            channel === 'irp'
+              ? ewayBillTransportProblems(doc?.distanceKm ?? null, transport)
+              : build.problems,
+          build,
+        }),
+      );
+    }
+    return out;
+  }
+
   private candidate(
     _ctx: Ctx,
     outlet: Outlet,
@@ -685,7 +856,10 @@ export class EwayBillService {
   ): Promise<EwayBillCandidate[]> {
     const out: EwayBillCandidate[] = [];
     for (const outlet of ctx.outlets) {
-      const rows = await this.orderCandidates(ctx, outlet, { range });
+      const rows = [
+        ...(await this.orderCandidates(ctx, outlet, { range })),
+        ...(await this.transferCandidates(ctx, outlet, { range })),
+      ];
       // Below the threshold an invoice is listed only when asked for, or
       // once the owner has opted it in (a row exists).
       out.push(...rows.filter((c) => all || c.required || c.documentId));
@@ -770,6 +944,24 @@ export class EwayBillService {
       if (order && outlet) {
         const [found] = await this.orderCandidates(ctx, outlet, {
           orderIds: [order.id],
+        });
+        if (found) return found;
+      }
+    }
+    if (sourceKind === 'transfer') {
+      const t = await this.prisma.stockTransfer.findFirst({
+        where: {
+          id: sourceId,
+          businessId: { in: ctx.outlets.map((o) => o.id) },
+        },
+        select: { id: true, businessId: true },
+      });
+      const outlet = t
+        ? ctx.outlets.find((o) => o.id === t.businessId)
+        : undefined;
+      if (t && outlet) {
+        const [found] = await this.transferCandidates(ctx, outlet, {
+          transferIds: [t.id],
         });
         if (found) return found;
       }

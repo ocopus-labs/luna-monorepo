@@ -435,6 +435,8 @@
     "transfersReason": "role",
     "manageTransfers": false,
     "transferChallan": false,
+    "transferInvoice": false,
+    "issueTransferCreditNote": false,
     "stockElsewhere": true,
     "suppliers": true,
     "manageSuppliers": false,

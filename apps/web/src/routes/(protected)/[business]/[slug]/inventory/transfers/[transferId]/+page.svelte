@@ -5,6 +5,8 @@
     dispatchTransfer,
     fetchTransfer,
     fetchTransferChallan,
+    fetchTransferTaxDoc,
+    issueTransferCreditNote,
     formatDateKey,
     formatDateTime,
     formatMoney,
@@ -91,12 +93,16 @@
   const when = (iso: string | null) => (iso ? formatDateTime(iso, { timeZone: p?.timezone }) : '—');
   const money = (v: string | null) => (v && p ? formatMoney(v, p.currency) : '—');
 
-  let busy = $state<TransferAction | 'challan' | null>(null);
+  let busy = $state<TransferAction | 'challan' | 'invoice' | 'credit_pdf' | null>(null);
   let actionError = $state<string | null>(null);
   let cancelOpen = $state(false);
   let cancelReason = $state('');
   let dispatchOpen = $state(false);
   let dispatchQty = $state<Record<string, string>>({});
+  // RX-11: an HSN code typed for a line whose product has none (invoice transfers).
+  let dispatchHsn = $state<Record<string, string>>({});
+  const HSN = /^(\d{4}|\d{6}|\d{8})$/;
+  const needsHsn = (l: { hsnCode: string | null }) => t?.documentKind === 'invoice' && !l.hsnCode;
 
   // A stale unresolved attempt for a step this transfer has already passed is dropped.
   $effect(() => {
@@ -174,21 +180,35 @@
     if (Number(v) > Number(max)) return m.inv_tr_err_over_requested();
     return null;
   };
+  const hsnProblem = (l: { id: string; hsnCode: string | null }): string | null => {
+    if (!needsHsn(l) || Number(dispatchQty[l.id] ?? 0) === 0) return null;
+    return HSN.test((dispatchHsn[l.id] ?? '').trim()) ? null : m.inv_tr_err_hsn();
+  };
   const dispatchInvalid = $derived(
     !!t &&
-      (t.lines.some((l) => dispatchProblem(l.id, l.qtyRequested)) ||
+      (t.lines.some((l) => dispatchProblem(l.id, l.qtyRequested) || hsnProblem(l)) ||
         t.lines.every((l) => Number(dispatchQty[l.id] ?? 0) === 0)),
   );
 
   async function dispatch() {
     if (!t || dispatchInvalid) return;
-    const changed = t.lines.some((l) => Number(dispatchQty[l.id]) !== Number(l.qtyRequested));
+    const changed =
+      t.lines.some((l) => Number(dispatchQty[l.id]) !== Number(l.qtyRequested)) ||
+      t.lines.some((l) => needsHsn(l));
     const ok = await act(
       'dispatch',
       (key): DispatchTransferInput => ({
         idempotencyKey: key,
         ...(changed
-          ? { lines: t!.lines.map((l) => ({ lineId: l.id, qty: qtyForWire(dispatchQty[l.id]!) })) }
+          ? {
+              lines: t!.lines.map((l) => ({
+                lineId: l.id,
+                qty: qtyForWire(dispatchQty[l.id]!),
+                ...(needsHsn(l) && dispatchHsn[l.id]?.trim()
+                  ? { hsnCode: dispatchHsn[l.id]!.trim() }
+                  : {}),
+              })),
+            }
           : {}),
       }),
       (body) => dispatchTransfer(client, p!.businessId, t!.id, body),
@@ -211,6 +231,30 @@
     }
   }
 
+  /** RX-11: the tax invoice or its credit note, saved as a PDF. */
+  async function taxDoc(kind: 'invoice' | 'credit_note') {
+    if (!p || !t?.invoice) return;
+    busy = kind === 'invoice' ? 'invoice' : 'credit_pdf';
+    actionError = null;
+    try {
+      const blob = await fetchTransferTaxDoc(client, p.businessId, t.id, kind);
+      const number = kind === 'invoice' ? t.invoice.number : t.invoice.creditNote.number;
+      await saveFile(blob, `${(number ?? kind).replace(/[^\w.-]+/g, '-')}.pdf`);
+    } catch (e) {
+      actionError = toPresentedError(e).message;
+    } finally {
+      busy = null;
+    }
+  }
+
+  const issueCreditNote = () =>
+    act(
+      'credit_note',
+      (key) => key,
+      (key) => issueTransferCreditNote(client, p!.businessId, t!.id, key),
+      m.inv_tr_toast_credit_note(),
+    );
+
   const timeline = $derived(
     t
       ? transferTimeline(t).map((s) => ({
@@ -228,7 +272,7 @@
 
 <svelte:head
   ><title
-    >{t?.challanNumber ?? m.inv_tr_detail_title()} · {m.inv_tab_transfers()}{p
+    >{t?.invoice?.number ?? t?.challanNumber ?? m.inv_tr_detail_title()} · {m.inv_tab_transfers()}{p
       ? ` · ${p.businessName}`
       : ''}</title
   ></svelte:head
@@ -322,6 +366,34 @@
                   ><Icon name="printer" size={16} />{m.inv_tr_challan_pdf()}</Button
                 >
               {/if}
+              {#if tr.invoice && access.transferInvoice}
+                <Button
+                  variant="outline"
+                  size="touch"
+                  loading={busy === 'invoice'}
+                  onclick={() => void taxDoc('invoice')}
+                  data-transfer-invoice
+                  ><Icon name="printer" size={16} />{m.inv_tr_invoice_pdf()}</Button
+                >
+                {#if tr.invoice.creditNote.number}
+                  <Button
+                    variant="outline"
+                    size="touch"
+                    loading={busy === 'credit_pdf'}
+                    onclick={() => void taxDoc('credit_note')}
+                    data-transfer-credit-note-pdf
+                    ><Icon name="printer" size={16} />{m.inv_tr_credit_note_pdf()}</Button
+                  >
+                {/if}
+              {/if}
+              {#if tr.side === 'source' && tr.invoice?.creditNote.due && !tr.invoice.creditNote.number && access.issueTransferCreditNote}
+                <Button
+                  size="touch"
+                  loading={busy === 'credit_note'}
+                  onclick={() => void issueCreditNote()}
+                  data-transfer-issue-credit-note>{m.inv_tr_issue_credit_note()}</Button
+                >
+              {/if}
               {#if tr.side === 'destination' && receivedLabelLines(tr).length}
                 <!-- RX-14: tags for what arrived undamaged (damaged is kept apart). -->
                 <ReceivedTagsButton
@@ -347,22 +419,41 @@
           {#if actionError}<Alert tone="destructive" class="max-w-2xl">{actionError}</Alert>{/if}
 
           <dl class="grid max-w-3xl grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4">
-            <div class="flex flex-col gap-0.5">
-              <dt class="text-muted-foreground">{m.inv_tr_col_challan()}</dt>
-              <dd class="font-medium text-foreground tabular-nums" data-transfer-challan-number>
-                {tr.challanNumber ?? '—'}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-0.5">
-              <dt class="text-muted-foreground">{m.inv_tr_challan_date()}</dt>
-              <dd class="text-foreground tabular-nums">
-                {tr.challanDate ? formatDateKey(tr.challanDate) : '—'}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-0.5">
-              <dt class="text-muted-foreground">{m.inv_tr_gstin()}</dt>
-              <dd class="text-foreground tabular-nums">{tr.gstin ?? '—'}</dd>
-            </div>
+            {#if tr.invoice}
+              <div class="flex flex-col gap-0.5">
+                <dt class="text-muted-foreground">{m.inv_tr_col_invoice()}</dt>
+                <dd class="font-medium text-foreground tabular-nums" data-transfer-invoice-number>
+                  {tr.invoice.number}
+                </dd>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <dt class="text-muted-foreground">{m.inv_tr_invoice_date()}</dt>
+                <dd class="text-foreground tabular-nums">{formatDateKey(tr.invoice.date)}</dd>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <dt class="text-muted-foreground">{m.inv_tr_gstins()}</dt>
+                <dd class="text-foreground tabular-nums">
+                  {tr.invoice.sellerGstin} → {tr.invoice.buyerGstin}
+                </dd>
+              </div>
+            {:else}
+              <div class="flex flex-col gap-0.5">
+                <dt class="text-muted-foreground">{m.inv_tr_col_challan()}</dt>
+                <dd class="font-medium text-foreground tabular-nums" data-transfer-challan-number>
+                  {tr.challanNumber ?? '—'}
+                </dd>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <dt class="text-muted-foreground">{m.inv_tr_challan_date()}</dt>
+                <dd class="text-foreground tabular-nums">
+                  {tr.challanDate ? formatDateKey(tr.challanDate) : '—'}
+                </dd>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <dt class="text-muted-foreground">{m.inv_tr_gstin()}</dt>
+                <dd class="text-foreground tabular-nums">{tr.gstin ?? '—'}</dd>
+              </div>
+            {/if}
             {#if showValues}
               <div class="flex flex-col gap-0.5">
                 <dt class="text-muted-foreground">{m.inv_tr_value_sent()}</dt>
@@ -370,6 +461,85 @@
               </div>
             {/if}
           </dl>
+
+          {#if tr.invoice}
+            {@const inv = tr.invoice}
+            <section
+              class="flex max-w-3xl flex-col gap-4"
+              aria-labelledby="tr-invoice-h"
+              data-transfer-invoice-section
+            >
+              <div class="flex flex-col gap-1">
+                <h2 id="tr-invoice-h" class="text-base font-semibold text-foreground">
+                  {m.inv_tr_invoice_title()}
+                </h2>
+                <p class="text-sm text-muted-foreground">
+                  {inv.supplyType === 'inter'
+                    ? m.inv_tr_invoice_lead_inter()
+                    : m.inv_tr_invoice_lead_intra()}
+                  {inv.valuation === 'cost_plus_10'
+                    ? m.inv_tr_valuation_cost_plus_10()
+                    : m.inv_tr_valuation_wac()}
+                </p>
+              </div>
+              {#if access.seeCost && inv.total !== null}
+                <dl class="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4">
+                  <div class="flex flex-col gap-0.5">
+                    <dt class="text-muted-foreground">{m.inv_tr_taxable()}</dt>
+                    <dd class="text-foreground tabular-nums">{money(inv.taxableValue)}</dd>
+                  </div>
+                  {#if inv.supplyType === 'inter'}
+                    <div class="flex flex-col gap-0.5">
+                      <dt class="text-muted-foreground">{m.inv_tr_igst()}</dt>
+                      <dd class="text-foreground tabular-nums" data-transfer-igst>
+                        {money(inv.igst)}
+                      </dd>
+                    </div>
+                  {:else}
+                    <div class="flex flex-col gap-0.5">
+                      <dt class="text-muted-foreground">{m.inv_tr_cgst()}</dt>
+                      <dd class="text-foreground tabular-nums">{money(inv.cgst)}</dd>
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <dt class="text-muted-foreground">{m.inv_tr_sgst()}</dt>
+                      <dd class="text-foreground tabular-nums">{money(inv.sgst)}</dd>
+                    </div>
+                  {/if}
+                  <div class="flex flex-col gap-0.5">
+                    <dt class="text-muted-foreground">{m.inv_tr_invoice_total()}</dt>
+                    <dd class="font-medium text-foreground tabular-nums">{money(inv.total)}</dd>
+                  </div>
+                  {#if inv.creditNote.due}
+                    <div class="flex flex-col gap-0.5">
+                      <dt class="text-muted-foreground">{m.inv_tr_credit_note_value()}</dt>
+                      <dd class="text-foreground tabular-nums">{money(inv.creditNote.total)}</dd>
+                    </div>
+                  {/if}
+                </dl>
+              {/if}
+              {#if inv.creditNote.due}
+                <p class="text-sm text-foreground" data-transfer-credit-note>
+                  {inv.creditNote.number
+                    ? m.inv_tr_credit_issued({ number: inv.creditNote.number })
+                    : m.inv_tr_credit_due()}
+                </p>
+              {/if}
+              {#if inv.itc}
+                <div class="flex flex-col gap-0.5 border-t pt-4" data-transfer-itc>
+                  <span class="text-sm font-medium text-foreground">{m.inv_tr_itc_title()}</span>
+                  <span class="text-sm text-muted-foreground">
+                    {inv.itc.bookedAt ? m.inv_tr_itc_booked() : m.inv_tr_itc_waiting()}
+                  </span>
+                  {#if inv.itc.bookedAt && access.seeCost && inv.itc.total !== null}
+                    <span
+                      class="text-sm font-medium text-foreground tabular-nums"
+                      data-transfer-itc-total>{money(inv.itc.total)}</span
+                    >
+                  {/if}
+                </div>
+              {/if}
+            </section>
+          {/if}
 
           <section class="flex flex-col gap-3" aria-labelledby="tr-lines-h">
             <h2 id="tr-lines-h" class="text-base font-semibold text-foreground">
@@ -507,7 +677,11 @@
       <Dialog.Content class="max-w-2xl">
         <Dialog.Header>
           <Dialog.Title>{m.inv_tr_dispatch_title()}</Dialog.Title>
-          <Dialog.Description>{m.inv_tr_dispatch_desc()}</Dialog.Description>
+          <Dialog.Description
+            >{m.inv_tr_dispatch_desc()}{t.documentKind === 'invoice'
+              ? ` ${m.inv_tr_dispatch_invoice_note()}`
+              : ''}</Dialog.Description
+          >
         </Dialog.Header>
         <ul class="flex flex-col divide-y border-y">
           {#each t.lines as l (l.id)}
@@ -537,6 +711,22 @@
                   class="h-12 w-28 tabular-nums"
                 />
               </Field.Root>
+              {#if needsHsn(l)}
+                {@const hp = hsnProblem(l)}
+                <Field.Root invalid={!!hp} class="mt-3 max-w-xs">
+                  <Field.Label>{m.inv_tr_dispatch_hsn()}</Field.Label>
+                  <Input
+                    bind:value={
+                      () => dispatchHsn[l.id] ?? '',
+                      (v) => (dispatchHsn = { ...dispatchHsn, [l.id]: v })
+                    }
+                    inputmode="numeric"
+                    autocomplete="off"
+                    class="tabular-nums"
+                  />
+                  <Field.Error message={hp ?? undefined} />
+                </Field.Root>
+              {/if}
             </li>
           {/each}
         </ul>
