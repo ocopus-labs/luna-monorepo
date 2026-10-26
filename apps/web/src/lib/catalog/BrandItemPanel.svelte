@@ -185,6 +185,13 @@
         return;
       }
       await refresh();
+      // The reset row shows the brand's values again, even if it had an
+      // unsaved edit (which the refetch keeps on other rows).
+      if (kind === 'item') head = rowOf(item);
+      else {
+        const v = item.variants.find((x) => x.id === id);
+        if (v) sizes = { ...sizes, [id]: rowOf(v) };
+      }
       toast.success(m.catalog_brand_reset_done({ name: label }));
     } finally {
       busy = false;
