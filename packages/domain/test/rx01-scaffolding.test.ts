@@ -234,6 +234,7 @@ describe('RX-01 error-code lane blocks', () => {
         "E:ACCOUNTING_PROVIDER_UNSUPPORTED",
         "E:LEDGER_ACCOUNT_NOT_FOUND",
         "E:LEDGER_POSTING_FAILED",
+        "E:LEDGER_POSTING_PENDING",
         "E:LEDGER_RANGE_INVALID",
         "E:PERIOD_LOCK_INVALID",
         "E:TALLY_CURRENCY_UNSUPPORTED",

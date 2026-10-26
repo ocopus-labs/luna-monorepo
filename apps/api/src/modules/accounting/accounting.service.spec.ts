@@ -458,6 +458,7 @@ describe('RX-32: Tally from the journal', () => {
       accountingOutbox: { count: jest.fn().mockResolvedValue(0) },
       journalEntry: { findMany: jest.fn().mockResolvedValue([]) },
       journalLine: { count: jest.fn().mockResolvedValue(0) },
+      ledgerAccount: { findMany: jest.fn().mockResolvedValue([]) },
     });
     ctx.prisma.business.findUnique.mockResolvedValue({
       name: 'Masala Junction',

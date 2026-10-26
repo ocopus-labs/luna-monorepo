@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   checkGstin,
   defaultHsnFor,
@@ -6,9 +10,9 @@ import {
   formatVendorPaymentNumber,
   registeredGstinOf,
 } from '@ocopus/domain';
-import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { PrismaService } from 'src/modules/prisma';
 import { assertWithinExportLimit, loadBuyers } from 'src/modules/tax';
-import { PROJECTED_DOC_TYPES, dec } from 'src/modules/ledger';
+import { LedgerProjector, PROJECTED_DOC_TYPES, dec } from 'src/modules/ledger';
 import {
   buildTallyBook,
   docKey,
@@ -21,6 +25,9 @@ import { renderTallyXml } from './tally-xml';
 
 /** Tally books are kept in rupees; any other currency is refused. */
 export const TALLY_CURRENCY = 'INR';
+
+/** Units posted inline before an export (the rest wait for the cron). */
+const DRAIN_LIMIT = 500;
 
 const dateOf = (key: string) => new Date(`${key}T00:00:00.000Z`);
 const keyOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -50,7 +57,8 @@ export class TallyJournalExport {
       where: { id: businessId },
       select: { currency: true, settings: true, type: true },
     });
-    const currency = business?.currency || TALLY_CURRENCY;
+    if (!business) throw new NotFoundException('Business not found');
+    const currency = business.currency || TALLY_CURRENCY;
     if (currency !== TALLY_CURRENCY) {
       throw new BadRequestException({
         code: 'TALLY_CURRENCY_UNSUPPORTED',
@@ -59,21 +67,45 @@ export class TallyJournalExport {
       });
     }
 
-    // A document the projector keeps failing on is missing from the books:
-    // a file without it would be wrong statutory books, so refuse.
-    const failing = await this.prisma.accountingOutbox.count({
-      where: {
-        businessId,
-        projectedAt: null,
-        attempts: { gt: 0 },
-        docType: { in: [...PROJECTED_DOC_TYPES] },
-      },
-    });
+    // Bring the books up to date first: post what is waiting for this
+    // business now (the same projection the 15 s cron runs; per-unit locks
+    // make a race with it a no-op), so a sale made a moment ago is in.
+    await new LedgerProjector(this.prisma)
+      .drain(DRAIN_LIMIT, { businessId })
+      .catch(() => undefined);
+    // Anything still unposted would be missing from the file: refuse rather
+    // than hand the CA incomplete statutory books. Any period: an old failing
+    // document can move a balance in this one too.
+    const [failing, pending] = await Promise.all([
+      this.prisma.accountingOutbox.count({
+        where: {
+          businessId,
+          projectedAt: null,
+          attempts: { gt: 0 },
+          docType: { in: [...PROJECTED_DOC_TYPES] },
+        },
+      }),
+      this.prisma.accountingOutbox.count({
+        where: {
+          businessId,
+          projectedAt: null,
+          attempts: 0,
+          docType: { in: [...PROJECTED_DOC_TYPES] },
+        },
+      }),
+    ]);
     if (failing > 0) {
       throw new ConflictException({
         code: 'LEDGER_POSTING_FAILED',
         message: `${failing} document(s) could not be posted to the books yet, so the Tally file would be incomplete. Try again later or contact support.`,
         details: { failing },
+      });
+    }
+    if (pending > 0) {
+      throw new ConflictException({
+        code: 'LEDGER_POSTING_PENDING',
+        message: `${pending} document(s) are still being posted to the books. Try again in a minute.`,
+        details: { pending },
       });
     }
 
@@ -115,6 +147,7 @@ export class TallyJournalExport {
         narration: true,
         reversesEntryId: true,
         lines: {
+          where: { businessId },
           orderBy: { lineNo: 'asc' },
           select: {
             debit: true,
@@ -165,6 +198,11 @@ export class TallyJournalExport {
 
     const parties = await this.parties(businessId, entries);
     const docs = await this.docs(businessId, entries);
+    // Every head's name is reserved, moved in the period or not.
+    const chart = await this.prisma.ledgerAccount.findMany({
+      where: { businessId },
+      select: { code: true, name: true },
+    });
     const gstin = registeredGstinOf(business?.settings);
     const book = buildTallyBook({
       company: {
@@ -176,6 +214,7 @@ export class TallyJournalExport {
       reversalDates,
       parties,
       docs,
+      chart,
     });
     return { xml: renderTallyXml(book), book, vouchers: book.vouchers.length };
   }
@@ -280,7 +319,7 @@ export class TallyJournalExport {
             p.order?.businessId === businessId ? p.order.invoiceNumber : null,
         });
     }
-    const refundIds = idsOf('refund', 'return_credit');
+    const refundIds = idsOf('refund', 'return_credit', 'credit_note');
     if (refundIds.length) {
       const refunds = await this.prisma.refund.findMany({
         where: { businessId, id: { in: refundIds } },
@@ -290,17 +329,18 @@ export class TallyJournalExport {
           payment: {
             select: {
               businessId: true,
-              order: { select: { invoiceNumber: true } },
+              order: { select: { invoiceNumber: true, businessId: true } },
             },
           },
         },
       });
       for (const r of refunds)
-        put(['refund', 'return_credit'], r.id, {
+        put(['refund', 'return_credit', 'credit_note'], r.id, {
           number: r.creditNoteNumber ?? `RFD-${shortId(r.id)}`,
           againstRef:
-            r.payment?.businessId === businessId
-              ? (r.payment.order?.invoiceNumber ?? null)
+            r.payment?.businessId === businessId &&
+            r.payment.order?.businessId === businessId
+              ? r.payment.order.invoiceNumber
               : null,
         });
     }

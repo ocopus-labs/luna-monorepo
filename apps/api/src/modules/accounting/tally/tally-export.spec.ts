@@ -117,6 +117,7 @@ const reversal = (
 });
 
 const ACME = { type: 'customer' as const, id: 'cust-acme' };
+const ACME_LEDGER = 'Acme Traders (27AAPFU0939F1ZV)';
 const RAVI = { type: 'customer' as const, id: 'cust-ravi' };
 const WALK = { type: 'customer' as const, id: null };
 const SUP = { type: 'supplier' as const, id: 'sup-1' };
@@ -400,7 +401,7 @@ describe('RX-32 Tally export from the journal', () => {
     expect(fileTotals.get('Cash in hand')?.toFixed(2)).toBe(
       journal.get('cash').toFixed(2),
     );
-    expect(fileTotals.get('Acme Traders')?.toFixed(2)).toBe('0.00');
+    expect(fileTotals.get(ACME_LEDGER)?.toFixed(2)).toBe('0.00');
     expect(fileTotals.get('Loom & Co')?.toFixed(2)).toBe('0.00');
   });
 
@@ -412,9 +413,9 @@ describe('RX-32 Tally export from the journal', () => {
     expect(childText(sale, 'STATENAME')).toBe('Maharashtra');
     expect(childText(sale, 'PLACEOFSUPPLY')).toBe('Maharashtra');
     expect(childText(sale, 'CMPGSTIN')).toBe('27AAACT2727Q1ZW');
-    expect(childText(sale, 'PARTYLEDGERNAME')).toBe('Acme Traders');
+    expect(childText(sale, 'PARTYLEDGERNAME')).toBe(ACME_LEDGER);
     const rows = amountsOf(sale);
-    expect(rows[0]).toMatchObject({ ledger: 'Acme Traders' });
+    expect(rows[0]).toMatchObject({ ledger: ACME_LEDGER });
     expect(childText(rows[0].bill, 'BILLTYPE')).toBe('New Ref');
     expect(childText(rows[0].bill, 'NAME')).toBe('INV2627/000012');
     const salesLine = sale.children.find(
@@ -432,7 +433,7 @@ describe('RX-32 Tally export from the journal', () => {
     ]);
     // The receipt settles the invoice bill-wise.
     const [receipt] = byNumber('PAY-000123');
-    const party = amountsOf(receipt).find((r) => r.ledger === 'Acme Traders');
+    const party = amountsOf(receipt).find((r) => r.ledger === ACME_LEDGER);
     expect(childText(party.bill, 'BILLTYPE')).toBe('Agst Ref');
     expect(childText(party.bill, 'NAME')).toBe('INV2627/000012');
   });
@@ -447,6 +448,26 @@ describe('RX-32 Tally export from the journal', () => {
     expect(xml).not.toMatch(/@[a-z0-9-]+\.[a-z]/i);
     expect(xml).not.toMatch(/\+?91[\s-]?\d{10}|\b\d{10}\b/);
     expect(xml).not.toMatch(/PHONE|MOBILE|EMAIL|ADDRESS/);
+  });
+
+  it('expense narrations lose anything that looks like a phone or an email', () => {
+    const f = fixture();
+    (f.entries as JournalEntryIn[]).push(
+      entry(
+        'expense',
+        'exp-pii',
+        '2026-10-21',
+        [line('expense.cat.c1', 10), line('cash', -10)],
+        {
+          narration:
+            'Expense: Advance to Ramesh 98765 43210 ramesh@example.com',
+        },
+      ),
+    );
+    const v = buildTallyBook(f).vouchers.find((x) =>
+      x.narration.includes('Ramesh'),
+    );
+    expect(v.narration).toBe('Expense: Advance to Ramesh [number] [email]');
   });
 
   it('round off posts to its own ledger and the sale still balances', () => {
@@ -503,7 +524,7 @@ describe('RX-32 Tally export from the journal', () => {
       all(root, 'LEDGER').map((l) => [l.attrs.NAME, l] as const),
     );
     const parent = (n: string) => childText(ledgers.get(n), 'PARENT');
-    expect(parent('Acme Traders')).toBe('Sundry Debtors');
+    expect(parent(ACME_LEDGER)).toBe('Sundry Debtors');
     expect(parent('Loom & Co')).toBe('Sundry Creditors');
     expect(parent(WALK_IN_LEDGER)).toBe('Sundry Debtors');
     expect(parent('Cash in hand')).toBe('Cash-in-Hand');
@@ -522,7 +543,7 @@ describe('RX-32 Tally export from the journal', () => {
     expect(childText(ledgers.get('Input IGST @ 18%'), 'GSTDUTYHEAD')).toBe(
       'Integrated Tax',
     );
-    const acme = ledgers.get('Acme Traders');
+    const acme = ledgers.get(ACME_LEDGER);
     expect(childText(acme, 'PARTYGSTIN')).toBe('27AAPFU0939F1ZV');
     expect(childText(acme, 'LEDSTATENAME')).toBe('Maharashtra');
     expect(childText(acme, 'ISBILLWISEON')).toBe('Yes');
@@ -601,6 +622,125 @@ describe('RX-32 Tally export from the journal', () => {
     );
   });
 
+  it('ledger names never depend on the period: same names when the party set differs', () => {
+    const chart = Object.entries(ACCOUNTS).map(([code, [name]]) => ({
+      code,
+      name,
+    }));
+    // A supplier named like a head the period never touches.
+    const parties = new Map<string, PartyIn>([
+      [
+        'supplier:sup-r',
+        {
+          kind: 'supplier',
+          id: 'sup-r',
+          name: 'Courier',
+          gstin: null,
+          stateCode: '27',
+        },
+      ],
+      [
+        'customer:cust-acme',
+        {
+          kind: 'customer',
+          id: 'cust-acme',
+          name: 'Acme Traders',
+          gstin: '27AAPFU0939F1ZV',
+          stateCode: '27',
+        },
+      ],
+      [
+        'customer:cust-acme2',
+        {
+          kind: 'customer',
+          id: 'cust-acme2',
+          name: 'Acme Traders',
+          gstin: '29AAPFU0939F1ZT',
+          stateCode: '29',
+        },
+      ],
+    ]);
+    const SUP_R = { type: 'supplier' as const, id: 'sup-r' };
+    const ACME2 = { type: 'customer' as const, id: 'cust-acme2' };
+    const names = (entries: JournalEntryIn[]) =>
+      buildTallyBook({
+        company: {
+          gstin: '27AAACT2727Q1ZW',
+          stateCode: '27',
+          defaultHsn: null,
+        },
+        entries,
+        reversalDates: new Map(),
+        parties,
+        docs: new Map(),
+        chart,
+      }).ledgers.map((l) => l.name);
+    const october = names([
+      entry('vendor_payment', 'v1', '2026-10-02', [
+        line('creditors', 50, SUP_R),
+        line('cash', -50),
+      ]),
+      entry('sales_payment', 'p1', '2026-10-02', [
+        line('cash', 10),
+        line('debtors', -10, ACME2),
+      ]),
+    ]);
+    const november = names([
+      entry('vendor_payment', 'v2', '2026-11-02', [
+        line('creditors', 50, SUP_R),
+        line('cash', -50),
+      ]),
+      entry('expense', 'e2', '2026-11-02', [
+        line('expense.cat.c1', 5),
+        line('cash', -5),
+      ]),
+      entry('sales_payment', 'p2', '2026-11-02', [
+        line('cash', 10),
+        line('debtors', -10, ACME),
+      ]),
+      entry('sales_payment', 'p3', '2026-11-02', [
+        line('cash', 10),
+        line('debtors', -10, ACME2),
+      ]),
+    ]);
+    expect(october).toContain('Courier (SUPR)');
+    expect(november).toContain('Courier (SUPR)');
+    expect(november).toContain('Courier');
+    expect(october).toContain('Acme Traders (29AAPFU0939F1ZT)');
+    expect(november).toEqual(
+      expect.arrayContaining([
+        'Acme Traders (29AAPFU0939F1ZT)',
+        'Acme Traders (27AAPFU0939F1ZV)',
+      ]),
+    );
+  });
+
+  it('a reversal on a later day settles against the bill its posting opened', () => {
+    seq = 100;
+    const sale = entry('sales_invoice', 'ord-9', '2026-09-30', [
+      line('debtors', 1180, ACME),
+      line('sales.gst.18', -1000),
+      line('tax.output.cgst.9', -90),
+      line('tax.output.sgst.9', -90),
+    ]);
+    const book = buildTallyBook({
+      ...fixture(),
+      entries: [
+        reversal(sale, '2026-10-01', '00000000-0000-4000-8000-0000000000f1'),
+      ],
+      reversalDates: new Map(),
+      docs: new Map([
+        [docKey('sales_invoice', 'ord-9'), { number: 'INV2627/000099' }],
+      ]),
+    });
+    const v = book.vouchers[0];
+    expect(v.type).toBe('Journal');
+    expect(v.entries.find((x) => x.ledger === ACME_LEDGER)?.bill).toEqual({
+      type: 'Agst Ref',
+      name: 'INV2627/000099',
+    });
+  });
+
   it('an unregistered business sends no GST tags', () => {
     const f = fixture();
     f.company = { gstin: null, stateCode: null, defaultHsn: null };
@@ -652,8 +792,8 @@ describe('RX-32 property: random journals round-trip and balance', () => {
   const codes = Object.keys(ACCOUNTS);
   const parties = [ACME, RAVI, WALK, SUP];
 
-  it('200 random periods: Σ vouchers per account = journal, each voucher sums to 0', () => {
-    for (let run = 0; run < 200; run++) {
+  it('300 random periods (window slices, reversals inside and outside): Σ vouchers per account = journal, each voucher sums to 0', () => {
+    for (let run = 0; run < 300; run++) {
       const r = rng(run + 1);
       const entries: JournalEntryIn[] = [];
       const n = 1 + Math.floor(r() * 25);
@@ -678,7 +818,8 @@ describe('RX-32 property: random journals round-trip and balance', () => {
         lines.push(
           line(codes[Math.floor(r() * codes.length)], net.negated().toFixed(2)),
         );
-        const day = `2026-10-${String(1 + Math.floor(r() * 28)).padStart(2, '0')}`;
+        const dayNo = 1 + Math.floor(r() * 28);
+        const day = `2026-10-${String(dayNo).padStart(2, '0')}`;
         const types = [
           'sales_invoice',
           'sales_payment',
@@ -701,30 +842,38 @@ describe('RX-32 property: random journals round-trip and balance', () => {
           entries.push(
             reversal(
               e,
-              sameDay ? day : '2026-10-29',
+              sameDay
+                ? day
+                : `2026-10-${String(Math.min(31, dayNo + 1 + Math.floor(r() * 10))).padStart(2, '0')}`,
               `11111111-0000-4000-8000-${String(run * 100 + i).padStart(12, '0')}`,
             ),
           );
         }
       }
+      // A window inside the month: postings and reversals on either side.
+      const lo = `2026-10-${String(1 + Math.floor(r() * 10)).padStart(2, '0')}`;
+      const hi = `2026-10-${String(15 + Math.floor(r() * 14)).padStart(2, '0')}`;
+      const inWindow = (e: JournalEntryIn) =>
+        e.entryDate >= lo && e.entryDate <= hi;
       const reversalDates = new Map<string, string>();
       for (const e of entries)
         if (e.reversesEntryId)
           reversalDates.set(e.reversesEntryId, e.entryDate);
+      const windowEntries = entries.filter(inWindow);
       const input: MappingInput = {
         company: {
           gstin: '27AAACT2727Q1ZW',
           stateCode: '27',
           defaultHsn: null,
         },
-        entries,
+        entries: windowEntries,
         reversalDates,
         parties: fixture().parties,
         docs: new Map(),
       };
       const book = buildTallyBook(input);
       const journal = new Map<string, Prisma.Decimal>();
-      for (const e of entries)
+      for (const e of windowEntries)
         for (const l of e.lines)
           journal.set(
             l.accountCode,
@@ -757,6 +906,7 @@ describe('RX-32 loader refusals', () => {
       accountingOutbox: { count: jest.fn().mockResolvedValue(0) },
       journalEntry: { findMany: jest.fn().mockResolvedValue([]) },
       journalLine: { count: jest.fn().mockResolvedValue(0) },
+      ledgerAccount: { findMany: jest.fn().mockResolvedValue([]) },
       ...over,
     }) as never;
 
@@ -822,6 +972,36 @@ describe('RX-32 loader refusals', () => {
       businessId: 'b-1',
       projectedAt: null,
     });
+  });
+
+  it('refuses while documents are still waiting to be posted (after posting what it could)', async () => {
+    const count = jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(3);
+    await expect(
+      new TallyJournalExport(prismaWith({ accountingOutbox: { count } })).build(
+        'b-1',
+        { from: '2026-10-01', to: '2026-10-31' },
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'LEDGER_POSTING_PENDING', details: { pending: 3 } },
+    });
+  });
+
+  it('refuses more than the export line cap before reading any entry', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    await expect(
+      new TallyJournalExport(
+        prismaWith({
+          journalLine: { count: jest.fn().mockResolvedValue(50_001) },
+          journalEntry: { findMany },
+        }),
+      ).build('b-1', { from: '2026-10-01', to: '2026-10-31' }),
+    ).rejects.toMatchObject({
+      status: 413,
+      response: { code: 'EXPORT_TOO_LARGE' },
+    });
+    // Only the currency probe ran; the entries were never read.
+    expect(findMany).toHaveBeenCalledTimes(1);
   });
 
   it('an empty period is a valid file with no vouchers; every query is scoped to the business', async () => {

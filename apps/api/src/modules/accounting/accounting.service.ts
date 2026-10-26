@@ -16,7 +16,7 @@ import {
   type AccountingExportStatus,
   type AccountingProviderId,
 } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   assertStaffPlanFeature,
   loadGuestFeatureState,

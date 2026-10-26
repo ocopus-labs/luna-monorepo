@@ -331,6 +331,12 @@ export interface MappingInput {
   parties: ReadonlyMap<string, PartyIn>;
   /** `sourceType:sourceId` → document fields. */
   docs: ReadonlyMap<string, DocRef>;
+  /**
+   * The business's whole chart of accounts (code, name). Every head keeps
+   * its name whether or not it moved in the period, so a party can never
+   * take a head's name in one file and lose it in the next.
+   */
+  chart?: readonly { code: string; name: string }[];
 }
 
 export const docKey = (sourceType: string, sourceId: string) =>
@@ -348,14 +354,15 @@ export function buildTallyBook(input: MappingInput): TallyBook {
   const ledgerOwner = new Map<string, string>();
 
   /** Register a ledger name for an owner; a clash with another owner gets a suffix. */
+  // Tally compares ledger names without case.
   const claim = (name: string, owner: string, suffix: string): string => {
-    const prev = ledgerOwner.get(name);
+    const prev = ledgerOwner.get(name.toLowerCase());
     if (prev === undefined || prev === owner) {
-      ledgerOwner.set(name, owner);
+      ledgerOwner.set(name.toLowerCase(), owner);
       return name;
     }
     const alt = `${name} (${suffix})`;
-    ledgerOwner.set(alt, owner);
+    ledgerOwner.set(alt.toLowerCase(), owner);
     return alt;
   };
 
@@ -363,13 +370,23 @@ export function buildTallyBook(input: MappingInput): TallyBook {
   // that clash with a head or each other carry their GSTIN.
   const accountNames = new Map<string, string>();
   const allLines = input.entries.flatMap((e) => e.lines);
-  const sortedCodes = [...new Set(allLines.map((l) => l.accountCode))].sort();
   const lineOfCode = new Map(allLines.map((l) => [l.accountCode, l]));
-  for (const code of sortedCodes) {
+  const headNames = new Map<string, string>(
+    (input.chart ?? []).map((a) => [a.code, a.name]),
+  );
+  for (const l of allLines)
+    if (!headNames.has(l.accountCode))
+      headNames.set(l.accountCode, l.accountName);
+  for (const code of [...headNames.keys()].sort()) {
     if (code === 'debtors' || code === 'creditors') continue;
-    const l = lineOfCode.get(code);
-    const name = claim(cleanName(l.accountName) || code, `acct:${code}`, code);
+    const name = claim(
+      cleanName(headNames.get(code)) || code,
+      `acct:${code}`,
+      code,
+    );
     accountNames.set(code, name);
+    const l = lineOfCode.get(code);
+    if (!l) continue; // reserved: no movement in this period
     ledgers.set(name, {
       name,
       parent: tallyGroup(l),
@@ -417,7 +434,13 @@ export function buildTallyBook(input: MappingInput): TallyBook {
     if (known) return known;
     const base =
       cleanName(p.name) || (p.kind === 'customer' ? 'Customer' : 'Supplier');
-    const name = claim(base, k, p.gstin ?? shortId(p.id));
+    // A registered buyer is always "Name (GSTIN)": buyer names repeat across
+    // branches and businesses, the GSTIN doesn't, so the name never depends
+    // on who else is in the period. Suppliers' names are unique per business.
+    const name =
+      p.kind === 'customer' && p.gstin
+        ? claim(`${base} (${p.gstin})`, k, shortId(p.id))
+        : claim(base, k, p.gstin ?? shortId(p.id));
     partyNames.set(k, name);
     ledgers.set(name, {
       name,
@@ -509,13 +532,29 @@ export function buildTallyBook(input: MappingInput): TallyBook {
       (interState ? (b2b ? partyState : null) : stateName(company.stateCode));
 
     const billable = (ledger: string) => ledgers.get(ledger)?.billWise === true;
-    const bill = (ledger: string): TallyBillAllocation | undefined => {
-      if (!billable(ledger)) return undefined;
-      if ((type === 'Sales' || type === 'Purchase') && doc.number)
+    const postingBill = (t: TallyVoucherType): TallyBillAllocation => {
+      if ((t === 'Sales' || t === 'Purchase') && doc.number)
         return { type: 'New Ref', name: doc.number };
-      if (doc.againstRef && type !== 'Journal')
+      if (doc.againstRef && t !== 'Journal')
         return { type: 'Agst Ref', name: doc.againstRef };
       return { type: 'On Account', name: null };
+    };
+    // A reversal settles against what its posting opened (the invoice or
+    // bill it cancels), so bill-wise outstanding stays right in Tally.
+    const reversedBill = (): TallyBillAllocation => {
+      const original = postingBill(
+        voucherTypeOf(
+          e.sourceType,
+          e.lines.map((l) => ({ ...l, debit: l.credit, credit: l.debit })),
+        ),
+      );
+      return original.type === 'New Ref'
+        ? { type: 'Agst Ref', name: original.name }
+        : original;
+    };
+    const bill = (ledger: string): TallyBillAllocation | undefined => {
+      if (!billable(ledger)) return undefined;
+      return isReversal ? reversedBill() : postingBill(type);
     };
 
     const entries: TallyEntry[] = cancelled
@@ -545,7 +584,11 @@ export function buildTallyBook(input: MappingInput): TallyBook {
       type,
       date: e.entryDate,
       number: number.slice(0, 60),
-      narration: cleanText(e.narration).slice(0, 300),
+      // Expense titles are free text: phones and emails never leave Luna.
+      narration: (e.sourceType === 'expense'
+        ? scrubContacts(cleanText(e.narration))
+        : cleanText(e.narration)
+      ).slice(0, 300),
       cancelled,
       partyLedger: party,
       gst:
@@ -579,6 +622,13 @@ export function buildTallyBook(input: MappingInput): TallyBook {
 /** A ledger name Tally accepts: one line, no control characters, ≤ 100 chars. */
 export function cleanName(v: string | null | undefined): string {
   return cleanText(v).slice(0, 100).trim();
+}
+
+/** Anything that looks like an email or a phone number, taken out. */
+export function scrubContacts(text: string): string {
+  return text
+    .replace(/\S+@\S+/g, '[email]')
+    .replace(/\+?\d[\d\s().-]{5,}\d/g, '[number]');
 }
 
 function cleanText(v: string | null | undefined): string {

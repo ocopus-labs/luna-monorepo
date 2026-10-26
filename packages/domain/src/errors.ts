@@ -3910,6 +3910,12 @@ export const ERROR_CODES = {
     description:
       "RX-32: a document keeps failing to post to the books (the projector backs off on it), so a Tally file would be incomplete and is refused. `details` = {failing}.",
   },
+  LEDGER_POSTING_PENDING: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-32: documents are still waiting to be posted to the books after the export posted what it could, so a Tally file would miss them; try again in a minute. `details` = {pending}.",
+  },
   TALLY_CURRENCY_UNSUPPORTED: {
     httpStatus: 400,
     area: "finance",

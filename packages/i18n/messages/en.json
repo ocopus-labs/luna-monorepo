@@ -18182,5 +18182,6 @@
   "finance_books_tally_none_body": "Pick a period and create a file. Each one stays here to download again.",
   "finance_books_tally_download_aria": "Download Tally file for {period}",
   "err_ledger_posting_failed": "Some documents couldn't be posted to the books yet, so the Tally file would be incomplete. Try again later or contact support.",
-  "err_tally_currency_unsupported": "Tally files are in rupees only. These books hold another currency for this period."
+  "err_tally_currency_unsupported": "Tally files are in rupees only. These books hold another currency for this period.",
+  "err_ledger_posting_pending": "Some documents are still being posted to the books. Try again in a minute."
 }

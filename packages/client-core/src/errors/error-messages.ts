@@ -430,6 +430,7 @@ export const ERROR_MESSAGES = {
   LEDGER_ACCOUNT_NOT_FOUND: m.err_ledger_account_not_found,
   PERIOD_LOCK_INVALID: m.err_period_lock_invalid,
   LEDGER_POSTING_FAILED: m.err_ledger_posting_failed,
+  LEDGER_POSTING_PENDING: m.err_ledger_posting_pending,
   TALLY_CURRENCY_UNSUPPORTED: m.err_tally_currency_unsupported,
   EINVOICE_RANGE_INVALID: m.err_einvoice_range_invalid,
   EINVOICE_NOTHING_TO_EXPORT: m.err_einvoice_nothing_to_export,
