@@ -52,7 +52,9 @@
 //     saving shared by its set, the tier on what is left, GST back-calculated
 //     per line on the value after the schemes; the "free" jacket returned
 //     refunds its own share (not 0, not the tag); the plain sale's statement
-//     count is unchanged.
+//     count is unchanged. RX-22: one jacket's quote hints "1 more"; a second
+//     pair with a line discount; the Offers report (real SQL) equals what the
+//     invoices hold, line discount included.
 // 17. RX-12 scan stock audit: a cycle count of the jacket style; the cashier
 //     (STAFF, blind) and the owner scan variant barcodes and SKUs in two
 //     zones and the counts add up on each line (a retried scan counts once);
@@ -1570,6 +1572,132 @@ ${describeStatements(m.statements)}`,
       cash -= expected;
       money -= expected;
       expect(Number(back.salesReturn.totalValue)).toBe(expected);
+
+      // RX-22: a second pair under the buy 1 get 1, one line with its own
+      // 10% discount on what the scheme left (₹1,312.50 → ₹131.25 off);
+      // below the tier. Then the Offers report, read by the real SQL, must
+      // say exactly what the invoices hold: bills, units, each scheme's
+      // amount, and sales = gross − every scheme share − the line discount.
+      const pair = [
+        lineOf('IND-M'),
+        { ...lineOf('IND-L'), discount: { type: 'percentage', value: 10 } },
+      ];
+      const pairQuote = await s.orders.quoteOrder(
+        businessId,
+        { orderType: 'counter', items: pair } as never,
+        { role: 'restaurant_owner', userId: ownerId },
+      );
+      expect(pairQuote.pricing).toMatchObject({
+        promotionAmount: 2625,
+        lineDiscountAmount: 131.25,
+        total: 2493.75,
+      });
+      // The set is complete; ₹2,625 is left after it, so the stackable 5%
+      // tier (on what the set left) is ₹2,375 away.
+      expect(
+        pairQuote.promotionHints?.map((h) => [
+          h.promotionId,
+          h.addQty ?? h.addAmount,
+        ]),
+      ).toEqual([[tier.id, 2375]]);
+      // One jacket alone is one short of the set (the till's hint).
+      const single = await s.orders.quoteOrder(
+        businessId,
+        { orderType: 'counter', items: [lineOf('IND-M')] } as never,
+        { role: 'restaurant_owner', userId: ownerId },
+      );
+      expect(
+        single.promotionHints?.map((h) => [
+          h.promotionId,
+          h.addQty ?? h.addAmount,
+        ]),
+      ).toEqual([
+        [b1g1.id, 1],
+        [tier.id, 2375],
+      ]);
+      const pairSale = (await s.orders.createOrder(
+        businessId,
+        ownerId,
+        'Owner',
+        {
+          orderType: 'counter',
+          idempotencyKey: `golden-r-${run}-rx22-${randomUUID().slice(0, 8)}`,
+          items: pair,
+          settle: {
+            payments: [
+              { method: 'cash', amount: 2493.75, cashReceived: 2493.75 },
+            ],
+          },
+        } as never,
+        { actorRole: 'restaurant_owner', quota },
+      )) as any;
+      cash += 2493.75;
+      money += 2493.75;
+      const saved = await Promise.all(
+        [sale.id, pairSale.order.id].map((id) =>
+          prisma.order.findFirstOrThrow({ where: { id, businessId } }),
+        ),
+      );
+      // The expected figures, worked out here from the invoices' own JSON.
+      const want = new Map<
+        string,
+        { bills: number; units: number; discount: number; sales: number }
+      >();
+      for (const o of saved) {
+        for (const p of (o.pricing as any).promotions ?? []) {
+          const w = want.get(p.id) ?? {
+            bills: 0,
+            units: 0,
+            discount: 0,
+            sales: 0,
+          };
+          w.bills += 1;
+          w.discount += Math.round(p.amount * 100);
+          want.set(p.id, w);
+        }
+        for (const li of o.items as any[]) {
+          if (li.status === 'cancelled' || !li.promotions?.length) continue;
+          const off = li.promotions.reduce(
+            (t: number, x: any) => t + x.amount,
+            0,
+          );
+          const net = Math.round(
+            (li.totalPrice - off - (li.lineDiscount?.amount ?? 0)) * 100,
+          );
+          for (const sh of li.promotions) {
+            const w = want.get(sh.id)!;
+            w.units += li.quantity;
+            w.sales += net;
+          }
+        }
+      }
+      const report = await schemes.reportForBusiness(businessId, {
+        period: 'today',
+      });
+      expect(report.currencies.map((c) => c.currency)).toEqual(['INR']);
+      const rows = report.currencies[0].rows;
+      expect(rows.map((r) => r.promotionId).sort()).toEqual(
+        [b1g1.id, tier.id].sort(),
+      );
+      for (const r of rows) {
+        const w = want.get(r.promotionId)!;
+        expect([r.bills, r.units, r.discount, r.sales]).toEqual([
+          w.bills,
+          w.units,
+          w.discount / 100,
+          w.sales / 100,
+        ]);
+      }
+      const b1 = rows.find((r) => r.promotionId === b1g1.id)!;
+      // Two sets (₹2,625 off each), four jackets; the second pair's sales
+      // carry its ₹131.25 line discount: 2,625 − 131.25 = 2,493.75.
+      expect([b1.bills, b1.units, b1.discount, b1.scope]).toEqual([
+        2,
+        4,
+        5250,
+        'outlet',
+      ]);
+      expect(report.currencies[0].discount).toBe(5250 + 308.25);
     });
 
     it('17. RX-12: scan stock audit: zones merge, variance at WAC, owner approval above the threshold, one stock_adjustment', async () => {

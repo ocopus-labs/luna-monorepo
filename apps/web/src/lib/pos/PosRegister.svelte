@@ -95,8 +95,10 @@
     type TileDensitySetting,
     formatMoney,
     isKitchenItem,
+    localOrderHints,
     localOrderLabel,
     offlineTakingsTotal,
+    promotionHintText,
     parsePricing,
     type PosSalesperson,
     uiDateLocale,
@@ -188,6 +190,7 @@
     orderUsesKitchen,
     type LocalOrder,
     type OfflineApproval,
+    type PromotionHint,
     type TableSeatChoice,
   } from '@ocopus/domain/browser';
   import { OfflineBlockedError, captureLines, offlineOutbox } from '$lib/offline/outbox.svelte';
@@ -584,9 +587,7 @@
    * cap judges discounts on the bill after schemes, as the server does.
    */
   let lastPromotionMinor = $state.raw<bigint[] | null>(null);
-  const approvalDiscount = $derived(
-    approvalDiscountOf(register.cart, menu, lastPromotionMinor),
-  );
+  const approvalDiscount = $derived(approvalDiscountOf(register.cart, menu, lastPromotionMinor));
 
   // ── Line discounts and the salesperson (RX-20, shop till) ─────────────
   /** The line whose discount dialog is open. */
@@ -773,6 +774,27 @@
       }));
     }
     return quoteQuery.data ? quoteQuery.data.lines : null;
+  });
+  /**
+   * RX-22: "add 1 more to get 1 free": the quote's hints for exactly this
+   * cart online; offline the shared domain rule over this till's estimate
+   * (the same answer the server would give).
+   */
+  const promotionHints = $derived.by(() => {
+    if (quote.status !== 'ready' && quote.status !== 'updating') return [];
+    let hints: readonly PromotionHint[] = [];
+    if (sellOffline) {
+      const est = offlineEstimate;
+      const key = `${hash}|${register.cart.discount ? discountKey(register.cart.discount) : ''}`;
+      if (est?.order && est.key === key) hints = localOrderHints(est.order);
+    } else if (current && quoteQuery.data) {
+      hints = quoteQuery.data.promotionHints;
+    }
+    return hints.map((h) => ({
+      id: `${h.promotionId}:${h.kind}`,
+      name: h.name,
+      text: promotionHintText(h, currency),
+    }));
   });
 
   // ── Coupon and points (customers-brief §5.3; POS only for points, D5) ──
@@ -2847,6 +2869,7 @@
       showCustomer={access.customers}
       {quote}
       {serverLines}
+      {promotionHints}
       selected={register.selected}
       justAdded={register.justAdded}
       locked={register.locked || readOnly}

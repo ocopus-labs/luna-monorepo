@@ -6208,6 +6208,46 @@ export const zHqMemberListResponseDto = z.object({
     staff: z.array(zHqMemberDto)
 });
 
+export const zHqOfferOutletDto = z.object({
+    bills: z.number(),
+    businessId: z.string(),
+    discount: z.number().nullable(),
+    name: z.string(),
+    sales: z.number().nullable(),
+    units: z.number()
+});
+
+export const zHqOfferRowDto = z.object({
+    bills: z.number(),
+    discount: z.number().nullable(),
+    name: z.string(),
+    outlets: z.array(zHqOfferOutletDto),
+    promotionId: z.string(),
+    sales: z.number().nullable(),
+    scope: z.enum(['outlet', 'brand']),
+    units: z.number()
+});
+
+export const zHqOffersCurrencyDto = z.object({
+    currency: z.string(),
+    discount: z.number().nullable(),
+    rows: z.array(zHqOfferRowDto)
+});
+
+export const zHqOffersDto = z.object({
+    asOf: z.string(),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zHqOffersCurrencyDto),
+    from: z.string(),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    to: z.string()
+});
+
+export const zHqOffersResponseDto = z.object({
+    offers: zHqOffersDto
+});
+
 export const zHqReplenishmentNotCoveredDto = z.object({
     businessId: z.string(),
     name: z.string()
@@ -7801,6 +7841,50 @@ export const zNoSaleDto = z.object({
 export const zNoSaleResponseDto = z.object({
     recordedAt: z.string(),
     sessionId: z.string().nullable()
+});
+
+export const zOfferReportOutletDto = z.object({
+    bills: z.number(),
+    businessId: z.string(),
+    discount: z.number().nullable(),
+    name: z.string(),
+    sales: z.number().nullable(),
+    units: z.number()
+});
+
+export const zOfferReportOutletNameDto = z.object({
+    businessId: z.string(),
+    name: z.string()
+});
+
+export const zOfferReportRowDto = z.object({
+    bills: z.number(),
+    discount: z.number().nullable(),
+    name: z.string(),
+    outlets: z.array(zOfferReportOutletDto).optional(),
+    promotionId: z.string(),
+    sales: z.number().nullable(),
+    scope: z.enum(['outlet', 'brand']),
+    units: z.number()
+});
+
+export const zOfferReportCurrencyDto = z.object({
+    currency: z.string(),
+    discount: z.number().nullable(),
+    rows: z.array(zOfferReportRowDto)
+});
+
+export const zOfferReportDto = z.object({
+    asOf: z.string(),
+    currencies: z.array(zOfferReportCurrencyDto),
+    from: z.string(),
+    money: z.boolean(),
+    notCovered: z.array(zOfferReportOutletNameDto).optional(),
+    to: z.string()
+});
+
+export const zOfferReportResponseDto = z.object({
+    report: zOfferReportDto
 });
 
 export const zOfflineGrantPublicKeyDto = z.object({
@@ -9530,6 +9614,29 @@ export const zCreatePromotionDto = z.object({
     type: z.enum(['multiplier', 'bonus_points'])
 });
 
+export const zPromotionHintTierDto = z.object({
+    minSubtotal: z.number(),
+    type: z.enum(['percentage', 'fixed']),
+    value: z.number()
+});
+
+export const zPromotionHintDto = z.object({
+    addAmount: z.number().optional(),
+    addQty: z.number().optional(),
+    bundlePrice: z.number().optional(),
+    bundleQty: z.number().optional(),
+    getPercent: z.number().optional(),
+    getQty: z.number().optional(),
+    kind: z.enum([
+        'buy_x_get_y',
+        'n_for_price',
+        'bill_tier'
+    ]),
+    name: z.string(),
+    promotionId: z.string(),
+    tier: zPromotionHintTierDto.optional()
+});
+
 export const zPromotionTargetDto = z.object({
     categoryIds: z.array(z.string()).optional(),
     menuItemIds: z.array(z.string()).optional(),
@@ -9787,6 +9894,7 @@ export const zOrderQuoteResponseDto = z.object({
     lines: z.array(zOrderQuoteLineDto),
     loyalty: zOrderQuoteLoyaltyDto.optional(),
     pricing: zOrderPricingDto,
+    promotionHints: z.array(zPromotionHintDto).optional(),
     taxNote: z.string().nullish(),
     taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
@@ -12237,6 +12345,23 @@ export const zOfflinePricingKitDto = z.object({
     utcOffsetMinutes: z.number().optional()
 });
 
+export const zSchemeTargetInputDto = z.object({
+    categoryIds: z.array(z.string().min(1)).max(200).optional(),
+    menuItemIds: z.array(z.string().min(1)).max(200).optional(),
+    variantIds: z.array(z.string().min(1)).max(200).optional()
+});
+
+export const zSchemeTargetLabelDto = z.object({
+    hint: z.string().optional(),
+    id: z.string(),
+    kind: z.enum([
+        'category',
+        'item',
+        'variant'
+    ]),
+    name: z.string()
+});
+
 export const zSchemeDto = z.object({
     active: z.boolean(),
     bundlePrice: z.number().optional(),
@@ -12262,6 +12387,7 @@ export const zSchemeDto = z.object({
     stackable: z.boolean().optional(),
     startsOn: z.string().nullish(),
     target: zPromotionTargetDto.optional(),
+    targetLabels: z.array(zSchemeTargetLabelDto).optional(),
     tiers: z.array(zPromotionTierDto).optional(),
     toTime: z.string().nullish(),
     updatedAt: z.string(),
@@ -12275,12 +12401,6 @@ export const zSchemeListResponseDto = z.object({
 
 export const zSchemeResponseDto = z.object({
     promotion: zSchemeDto
-});
-
-export const zSchemeTargetInputDto = z.object({
-    categoryIds: z.array(z.string().min(1)).max(200).optional(),
-    menuItemIds: z.array(z.string().min(1)).max(200).optional(),
-    variantIds: z.array(z.string().min(1)).max(200).optional()
 });
 
 export const zSchemeTierInputDto = z.object({
@@ -21494,6 +21614,24 @@ export const zPromotionControllerCreatePath = z.object({
 
 export const zPromotionControllerCreateResponse = zSchemeResponseDto;
 
+export const zPromotionControllerReportPath = z.object({
+    businessId: z.string()
+});
+
+export const zPromotionControllerReportQuery = z.object({
+    period: z.enum([
+        'today',
+        'yesterday',
+        'week',
+        'month',
+        'quarter'
+    ]).optional(),
+    from: z.string().optional(),
+    to: z.string().optional()
+});
+
+export const zPromotionControllerReportResponse = zOfferReportResponseDto;
+
 export const zPromotionControllerArchivePath = z.object({
     businessId: z.string(),
     id: z.string()
@@ -23668,6 +23806,20 @@ export const zHqControllerCompareQuery = z.object({
 });
 
 export const zHqControllerCompareResponse = zHqCompareResponseDto;
+
+export const zHqControllerOffersPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerOffersQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional()
+});
+
+export const zHqControllerOffersResponse = zHqOffersResponseDto;
 
 export const zHqReplenishmentControllerHqPath = z.object({
     id: z.string()

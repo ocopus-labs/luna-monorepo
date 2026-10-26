@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1019,
+  "routeCount": 1021,
   "routes": [
     {
       "method": "GET",
@@ -15617,6 +15617,35 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/promotions/report",
+      "routePath": "/business/:businessId/promotions/report",
+      "controller": "PromotionController",
+      "handler": "report",
+      "file": "src/modules/promotion/promotion.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "promotions"
+      ],
+      "plan": "promotions",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/purchase-bills",
       "routePath": "/business/:businessId/purchase-bills",
       "controller": "PurchaseBillController",
@@ -23088,6 +23117,27 @@
       "routePath": "/franchise/:id/hq/compare",
       "controller": "HqController",
       "handler": "compare",
+      "file": "src/modules/franchise/hq.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/franchise/:id/hq/offers",
+      "routePath": "/franchise/:id/hq/offers",
+      "controller": "HqController",
+      "handler": "offers",
       "file": "src/modules/franchise/hq.controller.ts",
       "mounted": true,
       "public": false,

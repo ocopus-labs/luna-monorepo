@@ -27347,6 +27347,366 @@
           "paymentStatus": "pending"
         },
         "hub": "same-as-reducer"
+      },
+      {
+        "id": "scheme:hint-bxgy-one-short",
+        "kit": "gstIntraSchemes",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "m-tee",
+            "quantity": 1,
+            "basePrice": 999
+          }
+        ],
+        "menu": "apparel",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-tee",
+              "name": "Cotton tee",
+              "quantity": 1,
+              "basePrice": 999,
+              "modifierUnitPrice": 0,
+              "totalPrice": 999
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-tee",
+              "name": "Cotton tee",
+              "quantity": 1,
+              "basePrice": 999,
+              "totalPrice": 999,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "61091000"
+            }
+          ],
+          "pricing": {
+            "subtotal": 999,
+            "promotionRules": [
+              {
+                "id": "p-bxgy",
+                "name": "Buy 1 get 1",
+                "kind": "buy_x_get_y",
+                "target": {
+                  "menuItemIds": [
+                    "m-tee",
+                    "m-kurta"
+                  ]
+                },
+                "buyQty": 1,
+                "getQty": 1
+              },
+              {
+                "id": "p-outer15",
+                "name": "Outerwear 15%",
+                "kind": "percent_off",
+                "target": {
+                  "menuItemIds": [
+                    "m-jacket",
+                    "m-blazer"
+                  ]
+                },
+                "value": 15
+              },
+              {
+                "id": "p-xxl",
+                "name": "XXL ₹300 off",
+                "kind": "amount_off",
+                "target": {
+                  "variantIds": [
+                    "jkt-xxl"
+                  ]
+                },
+                "value": 300
+              },
+              {
+                "id": "p-tier",
+                "name": "Spend ₹5,000",
+                "kind": "bill_tier",
+                "tiers": [
+                  {
+                    "minSubtotal": 5000,
+                    "type": "percentage",
+                    "value": 5
+                  },
+                  {
+                    "minSubtotal": 10000,
+                    "type": "fixed",
+                    "value": 1000
+                  }
+                ]
+              }
+            ],
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 49.96,
+            "total": 1048.96,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008200",
+                  "itemName": "Cotton tee",
+                  "taxCode": "61091000",
+                  "taxableValue": 999,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 24.98
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 24.98
+                    }
+                  ],
+                  "totalTax": 49.96,
+                  "taxRule": "in-apparel-61-lte"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 24.98,
+                "SGST": 24.98
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 999,
+                  "components": {
+                    "CGST": 24.98,
+                    "SGST": 24.98
+                  },
+                  "total": 49.96
+                }
+              ],
+              "totalTax": 49.96,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 1048.96,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer",
+        "hints": [
+          {
+            "promotionId": "p-bxgy",
+            "name": "Buy 1 get 1",
+            "kind": "buy_x_get_y",
+            "addQty": 1,
+            "getQty": 1,
+            "getPercent": 100
+          },
+          {
+            "promotionId": "p-tier",
+            "name": "Spend ₹5,000",
+            "kind": "bill_tier",
+            "addAmount": 4001,
+            "tier": {
+              "minSubtotal": 5000,
+              "type": "percentage",
+              "value": 5
+            }
+          }
+        ]
+      },
+      {
+        "id": "scheme:hint-tier",
+        "kit": "gstIntraSchemes",
+        "orderType": "counter",
+        "lines": [
+          {
+            "menuItemId": "m-shoe",
+            "quantity": 1,
+            "basePrice": 2600
+          }
+        ],
+        "menu": "apparel",
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-shoe",
+              "name": "Leather shoes (pair)",
+              "quantity": 1,
+              "basePrice": 2600,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2600
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-shoe",
+              "name": "Leather shoes (pair)",
+              "quantity": 1,
+              "basePrice": 2600,
+              "totalPrice": 2600,
+              "status": "ready",
+              "taxRate": 5,
+              "taxCode": "6403 99 90"
+            }
+          ],
+          "pricing": {
+            "subtotal": 2600,
+            "promotionRules": [
+              {
+                "id": "p-bxgy",
+                "name": "Buy 1 get 1",
+                "kind": "buy_x_get_y",
+                "target": {
+                  "menuItemIds": [
+                    "m-tee",
+                    "m-kurta"
+                  ]
+                },
+                "buyQty": 1,
+                "getQty": 1
+              },
+              {
+                "id": "p-outer15",
+                "name": "Outerwear 15%",
+                "kind": "percent_off",
+                "target": {
+                  "menuItemIds": [
+                    "m-jacket",
+                    "m-blazer"
+                  ]
+                },
+                "value": 15
+              },
+              {
+                "id": "p-xxl",
+                "name": "XXL ₹300 off",
+                "kind": "amount_off",
+                "target": {
+                  "variantIds": [
+                    "jkt-xxl"
+                  ]
+                },
+                "value": 300
+              },
+              {
+                "id": "p-tier",
+                "name": "Spend ₹5,000",
+                "kind": "bill_tier",
+                "tiers": [
+                  {
+                    "minSubtotal": 5000,
+                    "type": "percentage",
+                    "value": 5
+                  },
+                  {
+                    "minSubtotal": 10000,
+                    "type": "fixed",
+                    "value": 1000
+                  }
+                ]
+              }
+            ],
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 18,
+            "taxAmount": 468,
+            "total": 3068,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008300",
+                  "itemName": "Leather shoes (pair)",
+                  "taxCode": "6403 99 90",
+                  "taxableValue": 2600,
+                  "taxRate": 18,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 9,
+                      "amount": 234
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 9,
+                      "amount": 234
+                    }
+                  ],
+                  "totalTax": 468,
+                  "taxRule": "in-footwear-6403-gt"
+                }
+              ],
+              "componentTotals": {
+                "CGST": 234,
+                "SGST": 234
+              },
+              "rateSummary": [
+                {
+                  "rate": 18,
+                  "taxableValue": 2600,
+                  "components": {
+                    "CGST": 234,
+                    "SGST": 234
+                  },
+                  "total": 468
+                }
+              ],
+              "totalTax": 468,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            },
+            "taxRules": {
+              "set": "in-gst",
+              "version": 1,
+              "supplyDate": "2026-10-24"
+            }
+          },
+          "balanceDue": 3068,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer",
+        "hints": [
+          {
+            "promotionId": "p-tier",
+            "name": "Spend ₹5,000",
+            "kind": "bill_tier",
+            "addAmount": 2400,
+            "tier": {
+              "minSubtotal": 5000,
+              "type": "percentage",
+              "value": 5
+            }
+          }
+        ]
       }
     ]
   }

@@ -1,17 +1,21 @@
 <script lang="ts">
   import {
     archiveScheme,
+    catalogKeys,
+    createScheme,
+    fetchCatalogItems,
     fetchMenuCategories,
     fetchSchemes,
     schemeKeys,
     settingsKeys,
     toPresentedError,
     updateScheme,
+    type SchemeInput,
     type SchemeView,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Button, ConfirmDialog, EmptyState, Skeleton, toast } from '@ocopus/ui';
+  import { Badge, Button, ConfirmDialog, EmptyState, Icon, Skeleton, toast } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
@@ -19,6 +23,7 @@
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
   import PromotionSheet from '$lib/settings/promotions/PromotionSheet.svelte';
+  import { appliesToText, categoryOptions, itemOptions } from '$lib/settings/promotions/targets';
   import {
     businessToday,
     promotionOffer,
@@ -31,7 +36,10 @@
    * Settings › Promotions (RX-21): the automatic schemes the till applies
    * (buy X get Y, N for ₹X, % or ₹ off, bill-value tiers). Outlet schemes
    * are edited here; the brand's are listed read-only (head office sets
-   * them). List actions apply at once, so the page has no save bar.
+   * them). List actions apply at once, so the page has no save bar. RX-22:
+   * a scheme applies to everything, categories, or chosen items, styles and
+   * variants (picked from the catalog, searched on the server); the Offers
+   * report shows how each one did.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -48,20 +56,39 @@
     staleTime: 0,
   }));
 
+  // RX-22: items, styles and variants to pick from: one page, searched on the server.
+  let itemQuery = $state('');
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Debounced: one request per pause in typing, not per key. */
+  function searchItems(q: string) {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => (itemQuery = q.trim()), 250);
+  }
+  const items = createQuery(() => ({
+    queryKey: [...catalogKeys.all(ws.businessId), 'promotion-picker', itemQuery] as const,
+    queryFn: () =>
+      fetchCatalogItems(ws.client, ws.businessId, {
+        limit: 50,
+        offset: 0,
+        q: itemQuery || undefined,
+      }),
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
+  }));
+  const itemPicks = $derived(itemOptions(items.data?.items ?? []));
+
+  async function submit(body: SchemeInput, existing: SchemeView | null) {
+    if (existing) await updateScheme(ws.client, ws.businessId, existing.id, body);
+    else await createScheme(ws.client, ws.businessId, body);
+  }
+
   const today = $derived(businessToday(ws.timezone));
   const own = $derived((promotions.data ?? []).filter((p) => p.scope === 'outlet'));
   const brand = $derived((promotions.data ?? []).filter((p) => p.scope === 'brand'));
-  const names = $derived(new Map((categories.data ?? []).map((c) => [c.id, c.name])));
-
-  function appliesTo(p: SchemeView): string {
-    const ids = p.target?.categoryIds ?? [];
-    if (ids.length) {
-      const cats = ids.map((id) => names.get(id)).filter((n): n is string => !!n);
-      return cats.length ? cats.join(', ') : m.settings_promo_scope_categories();
-    }
-    if (p.target?.menuItemIds?.length || p.target?.variantIds?.length) return m.settings_promo_scope_items();
-    return m.settings_promo_scope_all();
-  }
+  const names = $derived(
+    new Map([...categoryOptions(categories.data ?? []), ...itemPicks].map((o) => [o.key, o.label])),
+  );
+  const appliesTo = (p: SchemeView) => appliesToText(p, names);
 
   const STATE_TONE: Record<PromotionState, 'success' | 'info' | 'neutral' | 'warning'> = {
     running: 'success',
@@ -81,6 +108,7 @@
   let editing = $state<SchemeView | null>(null);
   function openSheet(p: SchemeView | null) {
     editing = p;
+    itemQuery = '';
     sheetOpen = true;
   }
   async function saved() {
@@ -96,7 +124,11 @@
     try {
       await updateScheme(ws.client, ws.businessId, p.id, { active });
       await promotions.refetch();
-      toast.success(active ? m.settings_promo_resumed({ name: p.name }) : m.settings_promo_paused({ name: p.name }));
+      toast.success(
+        active
+          ? m.settings_promo_resumed({ name: p.name })
+          : m.settings_promo_paused({ name: p.name }),
+      );
     } catch (error) {
       rowError = { id: p.id, text: toPresentedError(error).message };
     } finally {
@@ -131,12 +163,16 @@
 </script>
 
 <svelte:head
-  ><title>{m.settings_head({ section: m.settings_rail_promotions(), app: env.PUBLIC_APP_NAME })}</title
+  ><title
+    >{m.settings_head({ section: m.settings_rail_promotions(), app: env.PUBLIC_APP_NAME })}</title
   ></svelte:head
 >
 
 <PageHeader title={m.settings_rail_promotions()} lead={m.settings_promo_lead()}>
   {#snippet actions()}
+    <Button variant="outline" href="{ws.base}/promotions/report" data-offers-report-link
+      ><Icon name="analytics" /> {m.settings_promo_report_link()}</Button
+    >
     {#if writable && promotions.data && own.length > 0}
       <Button onclick={() => openSheet(null)}>{m.settings_promo_add()}</Button>
     {/if}
@@ -154,7 +190,12 @@
           <Badge tone={STATE_TONE[state]}>{stateLabel(state)}</Badge>
         </span>
         <span class="text-sm text-pretty text-muted-foreground">
-          {[promotionOffer(p, ws.currency), appliesTo(p), when, p.stackable ? m.settings_promo_stacks() : '']
+          {[
+            promotionOffer(p, ws.currency),
+            appliesTo(p),
+            when,
+            p.stackable ? m.settings_promo_stacks() : '',
+          ]
             .filter(Boolean)
             .join(' · ')}
         </span>
@@ -167,11 +208,21 @@
             aria-label={m.settings_promo_edit_title({ name: p.name })}
             onclick={() => openSheet(p)}>{m.common_edit()}</Button
           >
-          <Button variant="ghost" size="sm" disabled={busy === p.id} onclick={() => setActive(p, !p.active)}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy === p.id}
+            aria-label={p.active
+              ? m.settings_promo_pause_named({ name: p.name })
+              : m.settings_promo_resume_named({ name: p.name })}
+            onclick={() => setActive(p, !p.active)}
             >{p.active ? m.settings_promo_pause() : m.settings_promo_resume()}</Button
           >
-          <Button variant="destructive-ghost" size="sm" onclick={() => askArchive(p)}
-            >{m.settings_promo_archive()}</Button
+          <Button
+            variant="destructive-ghost"
+            size="sm"
+            aria-label={m.settings_promo_archive_named({ name: p.name })}
+            onclick={() => askArchive(p)}>{m.settings_promo_archive()}</Button
           >
         </div>
       {/if}
@@ -246,8 +297,17 @@
 <PromotionSheet
   bind:open={sheetOpen}
   promotion={editing}
+  currency={ws.currency}
   categories={categories.data ?? []}
   categoriesState={categories.isError ? 'error' : categories.data ? 'ready' : 'loading'}
+  items={itemPicks}
+  itemsState={items.isError ? 'error' : items.data ? 'ready' : 'loading'}
+  onItemSearch={searchItems}
+  onRetryCatalog={() => {
+    void categories.refetch();
+    void items.refetch();
+  }}
+  onSubmit={submit}
   onSaved={saved}
 />
 

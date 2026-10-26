@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -23,6 +24,8 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { PromotionService } from './promotion.service';
 import {
   CreateSchemeDto,
+  OfferReportQueryDto,
+  OfferReportResponseDto,
   SchemeListResponseDto,
   SchemeResponseDto,
   UpdateSchemeDto,
@@ -63,6 +66,20 @@ export class PromotionController {
   @ApiOkResponse({ type: SchemeListResponseDto })
   async list(@Param('businessId') businessId: string) {
     return { promotions: await this.service.listForBusiness(businessId) };
+  }
+
+  /**
+   * RX-22: the offers report (each scheme's bills, units, discount and
+   * sales over a period of the business's days, per currency). Same
+   * readers as the list: managers up and the accountant.
+   */
+  @Get('report')
+  @ApiOkResponse({ type: OfferReportResponseDto })
+  async report(
+    @Param('businessId') businessId: string,
+    @Query() query: OfferReportQueryDto,
+  ) {
+    return { report: await this.service.reportForBusiness(businessId, query) };
   }
 
   @Post()

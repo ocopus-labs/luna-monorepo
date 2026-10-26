@@ -668,3 +668,113 @@ describe('currencyTotals', () => {
     ]);
   });
 });
+
+describe('RX-22 hq/offers', () => {
+  const offerRows = (q: Raw) =>
+    q.text.includes('WITH inv AS')
+      ? [
+          {
+            rid: 'b-and',
+            currency: 'INR',
+            pid: 'p-b1g1',
+            name: 'B1G1',
+            bills: 3,
+            units: '6',
+            discount: '1797.00',
+            sales: '1797.00',
+          },
+          {
+            rid: 'b-wh',
+            currency: 'INR',
+            pid: 'p-b1g1',
+            name: 'B1G1',
+            bills: 1,
+            units: '2',
+            discount: '599.00',
+            sales: '599.00',
+          },
+          {
+            rid: 'b-and',
+            currency: 'INR',
+            pid: 'p-own',
+            name: 'Own 10%',
+            bills: 1,
+            units: '1',
+            discount: '100.00',
+            sales: '900.00',
+          },
+          {
+            rid: 'b-dxb',
+            currency: 'AED',
+            pid: 'p-b1g1',
+            name: 'B1G1',
+            bills: 1,
+            units: '2',
+            discount: '50.00',
+            sales: '50.00',
+          },
+        ]
+      : [];
+
+  it('per currency, per scheme, split per outlet; brand schemes marked; the uncovered outlet never read', async () => {
+    const { service, prisma, calls } = makeService({ raw: offerRows });
+    prisma.promotion = {
+      findMany: jest.fn(async ({ where }: any) =>
+        where.franchiseId === F ? [{ id: 'p-b1g1' }] : [],
+      ),
+    };
+    const out = await service.offers(F, OWNER, { period: 'week' }, NOW);
+    expect(out.money).toBe(true);
+    expect(out.notCovered).toEqual([
+      { businessId: 'b-unc', name: 'Uncovered' },
+    ]);
+    expect(bound(calls)).not.toContain('b-unc');
+    // Each outlet is read in its own currency.
+    const offer = calls.find((c) => c.text.includes('WITH inv AS'));
+    expect(offer.values).toEqual(
+      expect.arrayContaining(['b-and', 'INR', 'b-dxb', 'AED']),
+    );
+    expect(out.currencies.map((c) => [c.currency, c.discount])).toEqual([
+      ['AED', 50],
+      ['INR', 2496],
+    ]);
+    const inr = out.currencies[1];
+    expect(
+      inr.rows.map((r) => [
+        r.promotionId,
+        r.scope,
+        r.bills,
+        r.units,
+        r.discount,
+        r.sales,
+      ]),
+    ).toEqual([
+      ['p-b1g1', 'brand', 4, 8, 2396, 2396],
+      ['p-own', 'outlet', 1, 1, 100, 900],
+    ]);
+    expect(inr.rows[0].outlets.map((o) => [o.name, o.discount])).toEqual([
+      ['Andheri', 1797],
+      ['DC', 599],
+    ]);
+  });
+
+  it('an area manager reads only its outlets', async () => {
+    const { service, prisma, calls } = makeService({
+      raw: offerRows,
+      areaOutlets: ['b-and'],
+    });
+    prisma.promotion = { findMany: jest.fn(async () => []) };
+    await service.offers(F, AREA, {}, NOW);
+    const offer = calls.find((c) => c.text.includes('WITH inv AS'));
+    expect(offer.values).toContain('b-and');
+    expect(bound(calls)).not.toContain('b-dxb');
+    expect(bound(calls)).not.toContain('b-wh');
+  });
+
+  it('a non-member is refused before anything is read', async () => {
+    const { service, calls } = makeService({ raw: offerRows });
+    const e = await refusal(service.offers(F, 'u-stranger', {}, NOW));
+    expect(e.code).toBe('FRANCHISE_ACCESS_DENIED');
+    expect(calls).toEqual([]);
+  });
+});

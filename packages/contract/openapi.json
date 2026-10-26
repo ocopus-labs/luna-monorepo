@@ -26022,6 +26022,168 @@
         ],
         "type": "object"
       },
+      "HqOfferOutletDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "discount": {
+            "description": "What the scheme took off there; null without revenue visibility.",
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sales": {
+            "description": "What the lines it applied to sold for, after schemes; null without revenue visibility.",
+            "nullable": true,
+            "type": "number"
+          },
+          "units": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "bills",
+          "units",
+          "discount",
+          "sales"
+        ],
+        "type": "object"
+      },
+      "HqOfferRowDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "discount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outlets": {
+            "description": "Per outlet, most discount first.",
+            "items": {
+              "$ref": "#/components/schemas/HqOfferOutletDto"
+            },
+            "type": "array"
+          },
+          "promotionId": {
+            "type": "string"
+          },
+          "sales": {
+            "nullable": true,
+            "type": "number"
+          },
+          "scope": {
+            "description": "`brand`: one of the brand's schemes; `outlet`: an outlet's own.",
+            "enum": [
+              "outlet",
+              "brand"
+            ],
+            "type": "string"
+          },
+          "units": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "scope",
+          "promotionId",
+          "name",
+          "bills",
+          "units",
+          "discount",
+          "sales",
+          "outlets"
+        ],
+        "type": "object"
+      },
+      "HqOffersCurrencyDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "discount": {
+            "description": "Σ every scheme's discount (bills and sales don't add up across rows).",
+            "nullable": true,
+            "type": "number"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/HqOfferRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "rows",
+          "discount"
+        ],
+        "type": "object"
+      },
+      "HqOffersDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/HqOffersCurrencyDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The local dates asked for (each outlet reads them on its own clock).",
+            "type": "string"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "notCovered": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asOf",
+          "money",
+          "from",
+          "to",
+          "currencies",
+          "coverage",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqOffersResponseDto": {
+        "properties": {
+          "offers": {
+            "$ref": "#/components/schemas/HqOffersDto"
+          }
+        },
+        "required": [
+          "offers"
+        ],
+        "type": "object"
+      },
       "HqReplenishmentDto": {
         "properties": {
           "asOf": {
@@ -31847,6 +32009,182 @@
         ],
         "type": "object"
       },
+      "OfferReportCurrencyDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "discount": {
+            "description": "Σ every scheme's discount (bills and sales don't add up: a bill can use two).",
+            "nullable": true,
+            "type": "number"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/OfferReportRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "rows",
+          "discount"
+        ],
+        "type": "object"
+      },
+      "OfferReportDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/OfferReportCurrencyDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The local dates read (the business's; at HQ the range asked for).",
+            "type": "string"
+          },
+          "money": {
+            "description": "False: money fields are null (the caller may not see revenue).",
+            "type": "boolean"
+          },
+          "notCovered": {
+            "description": "HQ: outlets left out because they aren't on Enterprise (names only).",
+            "items": {
+              "$ref": "#/components/schemas/OfferReportOutletNameDto"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "asOf",
+          "money",
+          "currencies"
+        ],
+        "type": "object"
+      },
+      "OfferReportOutletDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "discount": {
+            "description": "What the scheme took off. Null without revenue visibility.",
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sales": {
+            "description": "What the lines it applied to sold for, after schemes. Null without revenue visibility.",
+            "nullable": true,
+            "type": "number"
+          },
+          "units": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "bills",
+          "units",
+          "discount",
+          "sales"
+        ],
+        "type": "object"
+      },
+      "OfferReportOutletNameDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "OfferReportResponseDto": {
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/OfferReportDto"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      },
+      "OfferReportRowDto": {
+        "properties": {
+          "bills": {
+            "description": "Invoices it applied to.",
+            "type": "number"
+          },
+          "discount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "description": "Its name on the latest bill that used it.",
+            "type": "string"
+          },
+          "outlets": {
+            "description": "HQ only: per outlet, most discount first.",
+            "items": {
+              "$ref": "#/components/schemas/OfferReportOutletDto"
+            },
+            "type": "array"
+          },
+          "promotionId": {
+            "type": "string"
+          },
+          "sales": {
+            "nullable": true,
+            "type": "number"
+          },
+          "scope": {
+            "description": "`brand` when the brand's HQ set it, else `outlet`.",
+            "enum": [
+              "outlet",
+              "brand"
+            ],
+            "type": "string"
+          },
+          "units": {
+            "description": "Units on the lines it applied to.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "scope",
+          "promotionId",
+          "name",
+          "bills",
+          "units",
+          "discount",
+          "sales"
+        ],
+        "type": "object"
+      },
       "OfflineGrantKeysResponseDto": {
         "properties": {
           "keys": {
@@ -33797,6 +34135,13 @@
               }
             ],
             "description": "Server-side price of the cart; the client never supplies amounts."
+          },
+          "promotionHints": {
+            "description": "RX-22: what the cart is one step short of (absent = nothing).",
+            "items": {
+              "$ref": "#/components/schemas/PromotionHintDto"
+            },
+            "type": "array"
           },
           "taxNote": {
             "description": "AG-03: \"Tax paid by Swiggy (9(5))\" on a 9(5) quote; null otherwise.",
@@ -38238,6 +38583,83 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "PromotionHintDto": {
+        "properties": {
+          "addAmount": {
+            "description": "Bill tiers: value still to add (of the lines the tier covers).",
+            "type": "number"
+          },
+          "addQty": {
+            "description": "Set schemes: matching units still to add.",
+            "type": "number"
+          },
+          "bundlePrice": {
+            "type": "number"
+          },
+          "bundleQty": {
+            "description": "`n_for_price`: the set is `bundleQty` for `bundlePrice`.",
+            "type": "number"
+          },
+          "getPercent": {
+            "type": "number"
+          },
+          "getQty": {
+            "description": "`buy_x_get_y`: units of the set at `getPercent` % off (100 = free).",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "buy_x_get_y",
+              "n_for_price",
+              "bill_tier"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "promotionId": {
+            "type": "string"
+          },
+          "tier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PromotionHintTierDto"
+              }
+            ],
+            "description": "`bill_tier`: the tier the bill reaches with `addAmount` more."
+          }
+        },
+        "required": [
+          "kind",
+          "promotionId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "PromotionHintTierDto": {
+        "properties": {
+          "minSubtotal": {
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "percentage",
+              "fixed"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "minSubtotal",
+          "value"
+        ],
         "type": "object"
       },
       "PromotionRuleDto": {
@@ -46375,6 +46797,13 @@
           "target": {
             "$ref": "#/components/schemas/PromotionTargetDto"
           },
+          "targetLabels": {
+            "description": "RX-22 (lists): the names of the target's ids still in the catalog, in\nthe target's order; an id missing here is no longer in the catalog.",
+            "items": {
+              "$ref": "#/components/schemas/SchemeTargetLabelDto"
+            },
+            "type": "array"
+          },
           "tiers": {
             "items": {
               "$ref": "#/components/schemas/PromotionTierDto"
@@ -46462,6 +46891,35 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "SchemeTargetLabelDto": {
+        "properties": {
+          "hint": {
+            "description": "Items: the style code; variants: the SKU.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "category",
+              "item",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Category or item name; a variant is \"Item · M / Blue\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name"
+        ],
         "type": "object"
       },
       "SchemeTierInputDto": {
@@ -84687,6 +85145,69 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/promotions/report": {
+      "get": {
+        "operationId": "PromotionController_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "enum": [
+                "today",
+                "yesterday",
+                "week",
+                "month",
+                "quarter"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Local `YYYY-MM-DD` (with `to`); overrides `period`.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfferReportResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-22: the offers report (each scheme's bills, units, discount and\nsales over a period of the business's days, per currency). Same\nreaders as the list: managers up and the accountant.",
+        "tags": [
+          "Promotion"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/promotions/{id}": {
       "delete": {
         "operationId": "PromotionController_archive",
@@ -96119,6 +96640,82 @@
           }
         },
         "summary": "HQ outlets compared with the previous period",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/offers": {
+      "get": {
+        "operationId": "HqController_offers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqOffersResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ offers: each scheme’s bills, discount and sales per outlet",
         "tags": [
           "Hq"
         ]

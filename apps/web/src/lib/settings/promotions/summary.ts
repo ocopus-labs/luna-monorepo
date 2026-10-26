@@ -19,7 +19,10 @@ export function promotionOffer(p: SchemeView, currency: string): string {
       return m.settings_promo_offer_amount({ amount: money(p.value, currency) });
     case 'buy_x_get_y':
       return (p.getPercent ?? 100) >= 100
-        ? m.settings_promo_offer_bxgy_free({ buy: String(p.buyQty ?? 0), get: String(p.getQty ?? 0) })
+        ? m.settings_promo_offer_bxgy_free({
+            buy: String(p.buyQty ?? 0),
+            get: String(p.getQty ?? 0),
+          })
         : m.settings_promo_offer_bxgy_off({
             buy: String(p.buyQty ?? 0),
             get: String(p.getQty ?? 0),
@@ -62,9 +65,11 @@ const WEEKDAYS = () => [
 export const weekdayLabels = WEEKDAYS;
 
 const shortDate = (iso: string) =>
-  new Intl.DateTimeFormat(uiDateLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
-    new Date(`${iso}T00:00:00Z`),
-  );
+  new Intl.DateTimeFormat(uiDateLocale(), {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${iso}T00:00:00Z`));
 
 /** When it runs, in words; empty when always. */
 export function promotionWhen(p: SchemeView): string {

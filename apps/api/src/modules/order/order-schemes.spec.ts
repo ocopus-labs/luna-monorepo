@@ -341,6 +341,43 @@ describe('RX-21: schemes on a till order', () => {
     });
   });
 
+  it('RX-22: the quote says what the cart is one step short of (a complete set: nothing)', async () => {
+    const { service } = setup([B1G1]);
+    const actor = { role: 'business_owner', userId: 'u-1' } as never;
+    const one = await service.quoteOrder(
+      'r-1',
+      { orderType: 'takeaway', items: [line('m-tee', 1)] } as never,
+      actor,
+    );
+    expect(one.promotionHints).toEqual([
+      {
+        promotionId: 'p-b1g1',
+        name: 'Buy 1 get 1',
+        kind: 'buy_x_get_y',
+        addQty: 1,
+        getQty: 1,
+        getPercent: 100,
+      },
+    ]);
+    const two = await service.quoteOrder(
+      'r-1',
+      { orderType: 'takeaway', items: [line('m-tee', 2)] } as never,
+      actor,
+    );
+    expect(two.promotionHints).toBeUndefined();
+  });
+
+  it('RX-22: with Promotions off the quote has no hints and reads no schemes', async () => {
+    const { service, findMany } = setup([B1G1], []);
+    const quote = await service.quoteOrder(
+      'r-1',
+      { orderType: 'takeaway', items: [line('m-tee', 1)] } as never,
+      { role: 'business_owner', userId: 'u-1' } as never,
+    );
+    expect(quote.promotionHints).toBeUndefined();
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
   it('a re-price re-applies the rules: removing one of the pair loses the free unit', async () => {
     const { service } = setup([B1G1]);
     const { order } = await create(service, {

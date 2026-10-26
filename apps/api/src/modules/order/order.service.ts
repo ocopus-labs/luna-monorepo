@@ -196,11 +196,13 @@ import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
 import {
   businessPricingSettings,
   itemsWithPromotions,
+  orderPromotionHints,
   linePromotionAmount,
   lineTaxInfo,
   priceOrder,
   pricingPromotionRules,
   toPricingLines,
+  type PromotionHint,
   type PromotionRule,
   type ScheduledPromotionRule,
   withTaxRules,
@@ -2701,6 +2703,7 @@ export class OrderService {
     lines: QuoteLine[];
     taxRegime: OrderTaxRegime;
     taxNote: string | null;
+    promotionHints?: PromotionHint[];
     deliveryZone?: {
       zoneId: string;
       zoneName: string;
@@ -2905,6 +2908,7 @@ export class OrderService {
       pricing.loyaltyRedemption = { ...lr, value: pricing.pointsDiscount ?? 0 };
     }
     if (promos.coupon) pricing.coupon = promos.coupon.terms;
+    const hints = schemes.length > 0 ? orderPromotionHints(lines, schemes) : [];
     // TAX-1: a line a rate rule re-rated (the apparel slab) shows the rate
     // it is charged at, not the item's configured one.
     const chargedRate = new Map(
@@ -2931,6 +2935,9 @@ export class OrderService {
       taxRegime: app?.taxRegime ?? 'regular',
       taxNote:
         app?.taxRegime === 'ecom_9_5' ? section95ShortLine(app.channel) : null,
+      // RX-22: what the cart is one step short of, on the same lines and
+      // running schemes (the offline till runs the same domain rule).
+      ...(hints.length > 0 && { promotionHints: hints }),
       ...(loyalty && { loyalty }),
       ...(delivery && {
         deliveryZone: delivery.zoneId

@@ -153,6 +153,37 @@ export class OrderQuoteLineDto {
   promotionAmount?: number;
 }
 
+/** RX-22: one tier of a bill-value scheme, as a hint names it. */
+export class PromotionHintTierDto {
+  minSubtotal: number;
+  @ApiProperty({ enum: ['percentage', 'fixed'] })
+  type: 'percentage' | 'fixed';
+  value: number;
+}
+
+/**
+ * RX-22: "add N more to get …" for the till (`promotionHints`, the same
+ * domain rule the offline till runs). Advisory only, never money.
+ */
+export class PromotionHintDto {
+  promotionId: string;
+  name: string;
+  @ApiProperty({ enum: ['buy_x_get_y', 'n_for_price', 'bill_tier'] })
+  kind: 'buy_x_get_y' | 'n_for_price' | 'bill_tier';
+  /** Set schemes: matching units still to add. */
+  addQty?: number;
+  /** Bill tiers: value still to add (of the lines the tier covers). */
+  addAmount?: number;
+  /** `buy_x_get_y`: units of the set at `getPercent` % off (100 = free). */
+  getQty?: number;
+  getPercent?: number;
+  /** `n_for_price`: the set is `bundleQty` for `bundlePrice`. */
+  bundleQty?: number;
+  bundlePrice?: number;
+  /** `bill_tier`: the tier the bill reaches with `addAmount` more. */
+  tier?: PromotionHintTierDto;
+}
+
 /** RX-20: one team member the till can name as the salesperson. */
 export class SalespersonDto {
   /** The member's user id (what `salesStaffId` / `items[].soldBy` take). */
@@ -189,6 +220,8 @@ export class OrderQuoteResponseDto {
   taxRegime?: OrderTaxRegime;
   /** AG-03: "Tax paid by Swiggy (9(5))" on a 9(5) quote; null otherwise. */
   taxNote?: string | null;
+  /** RX-22: what the cart is one step short of (absent = nothing). */
+  promotionHints?: PromotionHintDto[];
 }
 
 export class OrderDto {
