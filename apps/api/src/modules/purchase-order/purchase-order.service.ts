@@ -229,7 +229,7 @@ interface LinePricing {
   orderDate: Date;
 }
 
-type CatalogDb = Pick<Prisma.TransactionClient, 'recipe' | '$queryRaw'>;
+type CatalogDb = Prisma.TransactionClient;
 
 /**
  * Purchase orders and receiving (inventory-brief §5.7, PRD 09 §5.3,

@@ -19,6 +19,7 @@ import { PRICING_COMBO_DEPTH, readPricingMenu } from 'src/modules/catalog';
 import { loadInventoryFlags, type InventoryFlags } from './inventory-flags';
 import { loadStockRecipes, recipeBookOf } from './recipe-book';
 import { postMovements } from './stock-ledger';
+import { ensureBrandVariantStockInTx } from './variant-stock-link';
 import {
   StockAvailabilityService,
   type KnownRecipes,
@@ -211,14 +212,38 @@ export class OrderConsumptionService {
           for (const o of optionIdsOf(l.modifiers, l.variantId))
             optionIds.add(o);
         }
+        const scope = { menuItemIds: [...ids], optionIds: [...optionIds] };
         pinned = {
-          menuItemIds: [...ids],
-          optionIds: [...optionIds],
-          recipes: await loadStockRecipes(tx, businessId, {
-            menuItemIds: [...ids],
-            optionIds: [...optionIds],
-          }),
+          ...scope,
+          recipes: await loadStockRecipes(tx, businessId, scope),
         };
+        // RX-39: a brand variant sold here before it has a stock link gets
+        // its stock item + recipe now, in this transaction, so the sale
+        // deducts. Only variant lines without a recipe are looked at (one
+        // statement; none when every sold variant is linked).
+        const loaded = pinned.recipes;
+        const unlinked = toPin.flatMap((l) =>
+          l.variantId &&
+          !loaded.some(
+            (r) =>
+              r.ownerType === 'catalog_option' &&
+              r.menuItemId === l.menuItemId &&
+              r.optionId === l.variantId,
+          )
+            ? [{ itemId: l.menuItemId, variantId: l.variantId }]
+            : [],
+        );
+        if (unlinked.length) {
+          const made = await ensureBrandVariantStockInTx(
+            tx,
+            businessId,
+            unlinked,
+            actor.userId,
+          );
+          if (made.linked) {
+            pinned.recipes = await loadStockRecipes(tx, businessId, scope);
+          }
+        }
         const book = recipeBookOf(pinned.recipes);
         const now = new Date();
         for (const l of toPin) {

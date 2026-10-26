@@ -30,7 +30,9 @@ import {
   assembleMenu,
   explodeMenu,
   liveCodes,
+  variantCodes,
   type CatalogHeadInfo,
+  type RowSet,
 } from './catalog-shape';
 import { planRowWrite } from './catalog-writer';
 import {
@@ -327,8 +329,11 @@ export class BrandCatalogRepository {
     await tx.$executeRaw`
       UPDATE catalogs SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = ${brand.id}`;
 
-    const oldCodes = liveCodes(before.items);
-    const newCodes = [...liveCodes(plan.rows.items)].filter(
+    // RX-39: a brand variant's codes are brand codes too (one namespace
+    // with items, CAT-9): a member outlet's own item or variant carrying
+    // one refuses the brand write.
+    const oldCodes = liveBrandCodes(before);
+    const newCodes = [...liveBrandCodes(plan.rows)].filter(
       (c) => !oldCodes.has(c),
     );
     const members = await this.catalog.bumpFranchiseMembersInTx(
@@ -422,7 +427,8 @@ export class BrandCatalogRepository {
                    b.price IS NULL
                    OR o.price < b.price * (1 - pol.price_band_pct / 100)
                    OR o.price > b.price * (1 + pol.price_band_pct / 100)))
-               ) AS bad_price,
+               ) OR COALESCE(o.price IS NOT NULL AND o.target_kind = 'variant'
+                             AND b.mrp > 0 AND o.price > b.mrp, false) AS bad_price,
                o.hidden AND 'hidden' = ANY(pol.locked_fields) AS bad_hidden,
                o.sort_order IS NOT NULL AND 'sortOrder' = ANY(pol.locked_fields) AS bad_sort
           FROM catalog_outlet_overrides o
@@ -434,7 +440,24 @@ export class BrandCatalogRepository {
                                           AND i.archived_at IS NULL)
                      WHEN 'option' THEN (SELECT p.price FROM catalog_options p
                                           WHERE p.catalog_id = o.catalog_id AND p.id = o.target_id)
-                   END AS price
+                     -- RX-39: a variant's brand price is its own, else its
+                     -- (live) item's, as resolveTarget checks it.
+                     WHEN 'variant' THEN (SELECT COALESCE(v.price, i.price)
+                                            FROM catalog_variants v
+                                            JOIN catalog_items i ON i.catalog_id = v.catalog_id
+                                                                AND i.id = v.item_id
+                                                                AND i.archived_at IS NULL
+                                           WHERE v.catalog_id = o.catalog_id AND v.id = o.target_id)
+                   END AS price,
+                   -- RX-39: a variant override above its MRP (its own, else
+                   -- its item's) can't be sold at (TAX-2): cleared too.
+                   CASE o.target_kind
+                     WHEN 'variant' THEN (SELECT COALESCE(NULLIF(v.mrp, 0), i.mrp)
+                                            FROM catalog_variants v
+                                            JOIN catalog_items i ON i.catalog_id = v.catalog_id
+                                                                AND i.id = v.item_id
+                                           WHERE v.catalog_id = o.catalog_id AND v.id = o.target_id)
+                   END AS mrp
           ) b
       )
       UPDATE catalog_outlet_overrides o
@@ -468,7 +491,13 @@ export class BrandCatalogRepository {
     targetId: string,
     /** false: an archived brand item still resolves (removing its override). */
     requireLive = true,
-  ): Promise<{ catalogId: string; policy: BrandPolicy; brandPrice: string }> {
+  ): Promise<{
+    catalogId: string;
+    policy: BrandPolicy;
+    brandPrice: string;
+    /** RX-39: a variant's effective MRP (its own, else its item's); null = none. */
+    mrp: string | null;
+  }> {
     const table = Prisma.raw(
       targetKind === 'item'
         ? 'catalog_items'
@@ -484,6 +513,15 @@ export class BrandCatalogRepository {
                                  AND (i.archived_at IS NULL OR ${!requireLive})
             WHERE t.catalog_id = c.id AND t.id = ${targetId})`
         : null;
+    // RX-39: a variant's MRP is its own (0 = none of its own), else its
+    // item's; only a positive one is a ceiling.
+    const mrpSql =
+      targetKind === 'variant'
+        ? Prisma.sql`(SELECT NULLIF(COALESCE(NULLIF(t.mrp, 0), i.mrp), 0)::text
+             FROM catalog_variants t
+             JOIN catalog_items i ON i.catalog_id = t.catalog_id AND i.id = t.item_id
+            WHERE t.catalog_id = c.id AND t.id = ${targetId})`
+        : Prisma.sql`NULL::text`;
     const live =
       targetKind === 'item' && requireLive
         ? Prisma.sql` AND t.archived_at IS NULL`
@@ -509,6 +547,7 @@ export class BrandCatalogRepository {
         priceBandPct: string | null;
         lockedFields: string[] | null;
         brandPrice: string | null;
+        mrp: string | null;
         ownTwin: boolean;
       }>
     >(
@@ -521,6 +560,7 @@ export class BrandCatalogRepository {
                  Prisma.sql`(SELECT t.price::text FROM ${table} t
                  WHERE t.catalog_id = c.id AND t.id = ${targetId}${live})`
                } AS "brandPrice",
+               ${mrpSql} AS mrp,
                EXISTS (SELECT 1 FROM ${table} t JOIN catalog_scope s2 ON s2.id = t.catalog_id
                         WHERE t.catalog_id <> c.id AND t.id = ${targetId}) AS "ownTwin"
           FROM catalogs c JOIN catalog_scope s ON s.id = c.id
@@ -542,6 +582,7 @@ export class BrandCatalogRepository {
       policy: policyOf(row),
       // numeric(14,4) text ("200.0000") as its canonical decimal ("200").
       brandPrice: new Prisma.Decimal(row.brandPrice).toString(),
+      mrp: row.mrp == null ? null : new Prisma.Decimal(row.mrp).toString(),
     };
   }
 
@@ -562,6 +603,7 @@ export class BrandCatalogRepository {
     return this.prisma.$transaction(async (tx) => {
       const t = await this.resolveTarget(tx, businessId, targetKind, targetId);
       assertOverrideAllowed(t.policy, t.brandPrice, fields);
+      assertWithinMrp(t.mrp, fields);
       const revision = await this.catalog.writeOverrideInTx(tx, businessId, {
         catalogId: t.catalogId,
         targetKind,
@@ -597,6 +639,41 @@ export class BrandCatalogRepository {
       });
       return { revision };
     }, OVERRIDE_TX);
+  }
+}
+
+/**
+ * The barcode / SKU keys (`codesOf`) live on brand rows: live items' and
+ * (RX-39) the variants of live items.
+ */
+export function liveBrandCodes(
+  rows: Pick<RowSet, 'items' | 'variants'>,
+): Set<string> {
+  const live = new Set(
+    rows.items.filter((i) => i.archivedAt === undefined).map((i) => i.id),
+  );
+  return new Set([
+    ...liveCodes(rows.items),
+    ...variantCodes(rows.variants.filter((v) => live.has(v.itemId))),
+  ]);
+}
+
+/**
+ * RX-39: a variant override price above the variant's MRP (its own, else
+ * its item's) is refused: an MRP is a ceiling (TAX-2) and the till would
+ * refuse every tax-inclusive sale at that price. Clearing is always allowed.
+ */
+function assertWithinMrp(mrp: string | null, fields: OverrideFields): void {
+  if (mrp === null || fields.price === undefined || fields.price === null) {
+    return;
+  }
+  const cap = new Prisma.Decimal(mrp);
+  if (cap.gt(0) && new Prisma.Decimal(fields.price).gt(cap)) {
+    throw new BadRequestException({
+      code: 'CATALOG_PRICE_ABOVE_MRP',
+      message: `This price is above the MRP of ${cap.toString()}. Enter the MRP or less.`,
+      details: { mrp: cap.toString() },
+    });
   }
 }
 

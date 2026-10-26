@@ -228,9 +228,14 @@ export class GoodsReceiptService {
     let description: string | null = null;
     const hit = await readByCode(this.prisma, businessId, c);
     if (hit) {
-      const resolved = await loadCatalogLines(this.prisma, businessId, [
-        { index: 0, catalogItemId: hit.item.id, variantId: hit.variantId },
-      ]);
+      // RX-39: read only; a brand variant gets its stock link from the PO
+      // or the receipt write, never from a scan.
+      const resolved = await loadCatalogLines(
+        this.prisma,
+        businessId,
+        [{ index: 0, catalogItemId: hit.item.id, variantId: hit.variantId }],
+        { link: false },
+      );
       const line = resolved.get(0)!;
       inventoryItemId = line.inventoryItemId;
       catalogItemId = line.catalogItemId;

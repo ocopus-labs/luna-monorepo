@@ -21346,6 +21346,42 @@ export const zBrandCatalogControllerUpdateItemPath = z.object({
 
 export const zBrandCatalogControllerUpdateItemResponse = zMenuItemMutationResponseDto;
 
+export const zBrandCatalogControllerSetItemVariantsBody = zSetItemVariantsDto;
+
+export const zBrandCatalogControllerSetItemVariantsPath = z.object({
+    franchiseId: z.string(),
+    itemId: z.string()
+});
+
+export const zBrandCatalogControllerSetItemVariantsResponse = zMenuItemMutationResponseDto;
+
+export const zBrandCatalogControllerGenerateVariantsBody = zGenerateVariantsDto;
+
+export const zBrandCatalogControllerGenerateVariantsPath = z.object({
+    franchiseId: z.string(),
+    itemId: z.string()
+});
+
+export const zBrandCatalogControllerGenerateVariantsResponse = zGenerateVariantsResponseDto;
+
+export const zBrandCatalogControllerDeleteVariantPath = z.object({
+    franchiseId: z.string(),
+    itemId: z.string(),
+    variantId: z.string()
+});
+
+export const zBrandCatalogControllerDeleteVariantResponse = zMenuItemMutationResponseDto;
+
+export const zBrandCatalogControllerUpdateVariantBody = zUpdateVariantDto;
+
+export const zBrandCatalogControllerUpdateVariantPath = z.object({
+    franchiseId: z.string(),
+    itemId: z.string(),
+    variantId: z.string()
+});
+
+export const zBrandCatalogControllerUpdateVariantResponse = zMenuItemMutationResponseDto;
+
 export const zBrandCatalogControllerCreateModifierGroupBody = zCreateModifierGroupDto;
 
 export const zBrandCatalogControllerCreateModifierGroupPath = z.object({

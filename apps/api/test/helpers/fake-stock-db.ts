@@ -318,6 +318,14 @@ export function createFakeStockDb(seed: {
       : first.strings;
     const values: unknown[] = Array.isArray(first) ? rest : first.values;
     const sql = strings.join('?');
+    // RX-39: the brand-variant stock-link probe. The fake models no brand
+    // catalogs, so nothing needs a lazy link.
+    if (
+      sql.includes('FROM catalog_variants v') &&
+      sql.includes('c.franchise_id IS NOT NULL')
+    ) {
+      return [];
+    }
     if (sql.includes('UPDATE "inventory_items"')) {
       const [id, rid, qty, cost, floor, keepLast] = values as [
         string,

@@ -11221,6 +11221,60 @@ export interface paths {
         patch: operations["BrandCatalogController_updateItem"];
         trace?: never;
     };
+    "/api/v1/franchise/{franchiseId}/catalog/items/{itemId}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["BrandCatalogController_setItemVariants"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/items/{itemId}/variants/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * RX-13's generator on a brand item: every missing combination, SKUs from
+         *     a pattern, internal EAN-13s. `stockLink` is refused (400): each outlet
+         *     gets a variant's stock item on its first stock touch.
+         */
+        post: operations["BrandCatalogController_generateVariants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/catalog/items/{itemId}/variants/{variantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Leaves every outlet's menu; order history and stock keep its id. */
+        delete: operations["BrandCatalogController_deleteVariant"];
+        options?: never;
+        head?: never;
+        patch: operations["BrandCatalogController_updateVariant"];
+        trace?: never;
+    };
     "/api/v1/franchise/{franchiseId}/catalog/modifier-groups": {
         parameters: {
             query?: never;
@@ -48306,6 +48360,108 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateMenuItemDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_setItemVariants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetItemVariantsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_generateVariants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateVariantsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerateVariantsResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_deleteVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                itemId: string;
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItemMutationResponseDto"];
+                };
+            };
+        };
+    };
+    BrandCatalogController_updateVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                itemId: string;
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVariantDto"];
             };
         };
         responses: {

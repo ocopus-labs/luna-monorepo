@@ -4605,6 +4605,7 @@
   "err_catalog_id_collision": "This id is already used by your brand menu. Use another one.",
   "err_catalog_override_locked": "Your brand locks this setting, so this outlet can't change it.",
   "err_catalog_price_out_of_band": "This price is outside the range your brand allows.",
+  "err_catalog_price_above_mrp": "This price is above the MRP. Enter the MRP or less.",
   "err_catalog_version_conflict": "Someone else saved this first. Reload to see their changes.",
   "err_changes_cursor_expired": "This device was away too long. It will reload all its data.",
   "err_changes_cursor_invalid": "This device needs a fresh copy of the data. It will reload it.",

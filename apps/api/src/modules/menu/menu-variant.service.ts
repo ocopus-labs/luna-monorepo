@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { v4 as uuidv4 } from 'uuid';
@@ -9,12 +10,17 @@ import { catalogScopesForSections } from '@ocopus/domain';
 import { AuditLogService } from 'src/lib/common';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 import {
+  BrandCatalogRepository,
   CatalogReader,
   CatalogRepository,
+  isBrandOwner,
   type CatalogMutation,
+  type CatalogWriteOwner,
   type CodeLookup,
   type ExpectedVersion,
 } from 'src/modules/catalog';
+import { PrismaService } from 'src/modules/prisma';
+import { auditBrandMembers } from './menu-brand-audit';
 import type { SetItemVariantsDto, UpdateVariantDto } from './dto';
 import type { MenuItem } from './interfaces';
 import {
@@ -31,8 +37,18 @@ type AuditContext = { ipAddress?: string; userAgent?: string };
  * row versions, codes in `catalog_codes`, the revision bump, the change feed
  * and the price book of the new revision, which carries the variants), then
  * `catalog:changed` after commit, like every `MenuService` write. The rules
- * of a variant set are `menu-variants.ts`. Brand (HQ) variants are not
- * wired yet: these routes write the business's own catalog only.
+ * of a variant set are `menu-variants.ts`.
+ *
+ * RX-39: the same writes on a **brand** item, with the unforgeable brand
+ * owner (`brandOwner(franchiseId)`, built only by the franchise HQ service
+ * after its access + coverage checks): one `BrandCatalogRepository.
+ * writeBrand` (the brand row locked, `f:` codes, the policy re-applied to
+ * the outlets' overrides, every member outlet bumped with the price book of
+ * its effective menu; a code a member's own item or variant carries
+ * refuses it), `catalog:changed` per member and a tenant audit row on each
+ * member after commit. The business routes only ever pass a business id,
+ * so an outlet can't write a brand variant (its own draft has no brand
+ * item: 404); it overrides it instead.
  */
 @Injectable()
 export class MenuVariantService {
@@ -41,13 +57,36 @@ export class MenuVariantService {
     private readonly reader: CatalogReader,
     private readonly auditLogService: AuditLogService,
     private readonly eventEmitter: EventEmitter2,
+    // RX-39: brand writes and their member audit rows. Optional only so
+    // hand-built specs can omit them.
+    @Optional() private readonly brand?: BrandCatalogRepository,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   private async write(
-    businessId: string,
+    target: CatalogWriteOwner,
     mutate: CatalogMutation<void>,
     expect: ExpectedVersion[] = [],
   ) {
+    if (isBrandOwner(target)) {
+      if (!this.brand) throw new Error('brand variant writes are not wired');
+      const out = await this.brand.writeBrand(target.franchiseId, mutate, {
+        expect,
+      });
+      if (out.written) {
+        const scopes = catalogScopesForSections(['items']);
+        for (const m of out.members) {
+          emitCatalogChanged(
+            this.eventEmitter,
+            m.businessId,
+            m.revision,
+            scopes,
+          );
+        }
+      }
+      return out;
+    }
+    const businessId = target;
     const out = await this.catalog.write(businessId, mutate, { expect });
     if (out.written) {
       emitCatalogChanged(
@@ -58,6 +97,39 @@ export class MenuVariantService {
       );
     }
     return out;
+  }
+
+  private async audit(
+    target: CatalogWriteOwner,
+    userId: string,
+    action: string,
+    itemId: string,
+    details: Record<string, unknown>,
+    context?: AuditContext,
+  ): Promise<void> {
+    if (!isBrandOwner(target)) {
+      await this.auditLogService.create(
+        target,
+        userId,
+        action,
+        'menu_item',
+        itemId,
+        details,
+        context,
+      );
+      return;
+    }
+    if (!this.prisma) throw new Error('brand variant audit is not wired');
+    await auditBrandMembers(
+      this.prisma,
+      target.franchiseId,
+      userId,
+      action,
+      'menu_item',
+      itemId,
+      details,
+      context,
+    );
   }
 
   /** Edit one item of the draft; 404 when it isn't there. */
@@ -91,7 +163,7 @@ export class MenuVariantService {
    * 409.
    */
   async setItemVariants(
-    businessId: string,
+    target: CatalogWriteOwner,
     itemId: string,
     dto: SetItemVariantsDto,
     userId: string,
@@ -108,18 +180,17 @@ export class MenuVariantService {
         })),
     ];
     const { menu } = await this.write(
-      businessId,
+      target,
       MenuVariantService.edit(itemId, (item, items) =>
         withVariantSet(item, dto, () => uuidv4(), items),
       ),
       expect,
     );
     const item = MenuVariantService.find(menu.items, itemId);
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'UPDATE',
-      'menu_item',
       itemId,
       {
         itemId,
@@ -133,7 +204,7 @@ export class MenuVariantService {
 
   /** Patch one variant (price, MRP, codes, availability, order). */
   async updateVariant(
-    businessId: string,
+    target: CatalogWriteOwner,
     itemId: string,
     variantId: string,
     dto: UpdateVariantDto,
@@ -141,17 +212,16 @@ export class MenuVariantService {
     context?: AuditContext,
   ): Promise<MenuItem> {
     const { menu } = await this.write(
-      businessId,
+      target,
       MenuVariantService.edit(itemId, (item) =>
         withVariantPatched(item, variantId, dto),
       ),
       [{ kind: 'variant', id: variantId, version: dto.expectedVersion }],
     );
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'UPDATE',
-      'menu_item',
       itemId,
       {
         itemId,
@@ -168,23 +238,22 @@ export class MenuVariantService {
    * stays like an option's. The last one going makes the item plain again.
    */
   async deleteVariant(
-    businessId: string,
+    target: CatalogWriteOwner,
     itemId: string,
     variantId: string,
     userId: string,
     context?: AuditContext,
   ): Promise<MenuItem> {
     const { menu } = await this.write(
-      businessId,
+      target,
       MenuVariantService.edit(itemId, (item) =>
         withoutVariant(item, variantId),
       ),
     );
-    await this.auditLogService.create(
-      businessId,
+    await this.audit(
+      target,
       userId,
       'DELETE',
-      'menu_item',
       itemId,
       { itemId, variantId },
       context,

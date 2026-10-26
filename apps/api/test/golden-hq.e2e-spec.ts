@@ -30,6 +30,9 @@
 //    inventory stock value, and HQ today / top items equal the outlet's own
 //    sales figures and item sales, with the kurta split by size (5c), and
 //    by style through the outlets' stock links (5d).
+//    RX-39 (5f): HQ adds a brand size; the store sells it at once (its stock
+//    item + recipe made in the order transaction, 1 pc deducted) and HQ
+//    stock by style shows it at the store.
 // 6. Refusals: a company outlet on another GSTIN (409 TRANSFER_NEEDS_INVOICE,
 //    until RX-11), a franchisee (409 TRANSFER_NEEDS_SALE), another brand
 //    (404), an uncovered outlet (403 FEATURE_NOT_IN_PLAN).
@@ -47,7 +50,12 @@ import { Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AuditLogService } from 'src/lib/common';
 import { PdfService } from 'src/lib/common/services/pdf.service';
-import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
+import {
+  BrandCatalogRepository,
+  CatalogReader,
+  CatalogRepository,
+  brandOwner,
+} from 'src/modules/catalog';
 import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
 import {
   InventoryService,
@@ -63,6 +71,8 @@ import { financialYearFor } from 'src/modules/tax';
 import { Gstr1Service, TaxService } from 'src/modules/tax';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { coverOutlets } from './helpers/franchise-coverage';
+import { goldenServices } from './helpers/golden-services';
+import { loadCatalogLines } from 'src/modules/purchase-order/goods-receipt-core';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
 
 const url = process.env.DATABASE_URL ?? '';
@@ -1049,6 +1059,97 @@ d(
       expect(
         bySku.rows[0].cells.find((c) => c.businessId === st),
       ).toMatchObject({ onHand: '7.000', inTransit: '1.000' });
+    });
+
+    it('5f. RX-39 a brand size HQ publishes sells at the store at once: 1 pc deducted, HQ stock by style shows it', async () => {
+      const repo = new CatalogRepository(prisma);
+      const brandVariants = new MenuVariantService(
+        repo,
+        new CatalogReader(prisma),
+        new AuditLogService(prisma),
+        { emit: () => true } as never,
+        new BrandCatalogRepository(prisma, repo),
+        prisma,
+      );
+      const xlSku = `KUR-XL-${run}`;
+      const kurta = await brandVariants.setItemVariants(
+        brandOwner(franchiseId),
+        'm-kurta',
+        {
+          axes: [{ key: 'size', label: 'Size' }],
+          variants: [
+            { id: variant.M, values: { size: 'M' }, sku: sku.M },
+            { id: variant.L, values: { size: 'L' }, sku: sku.L },
+            { values: { size: 'XL' }, sku: xlSku },
+          ],
+        },
+        ownerId,
+      );
+      const xl = kurta.variants.find((v) => v.values.size === 'XL').id;
+      // Published: the store's menu carries the new size, unlinked.
+      const stMenu = await new CatalogReader(prisma).menu(st);
+      expect(
+        stMenu.items
+          .find((i) => i.id === 'm-kurta')
+          ?.variants?.map((v) => v.id),
+      ).toContain(xl);
+      const sale = await goldenServices(prisma).orders.createOrder(
+        st,
+        ownerId,
+        'Owner',
+        {
+          orderType: 'counter',
+          idempotencyKey: `ghq-rx39-${run}`,
+          items: [
+            {
+              menuItemId: 'm-kurta',
+              variantId: xl,
+              name: 'Linen kurta',
+              quantity: 1,
+              basePrice: 1499,
+            },
+          ],
+        } as never,
+        { actorRole: 'restaurant_owner', quota: null },
+      );
+      expect(sale.order.id).toBeDefined();
+      const made = await prisma.inventoryItem.findFirstOrThrow({
+        where: { businessId: st, sku: xlSku },
+        select: { id: true, stockBase: true, kind: true, baseUnit: true },
+      });
+      expect([made.kind, made.baseUnit, Number(made.stockBase)]).toEqual([
+        'retail',
+        'pc',
+        -1,
+      ]);
+      const moves = await prisma.stockTransaction.findMany({
+        where: { businessId: st, inventoryItemId: made.id, kind: 'sale' },
+        select: { qtyBase: true },
+      });
+      expect(moves.map((m) => Number(m.qtyBase))).toEqual([-1]);
+      const stock = await hq.stock(franchiseId, ownerId, {
+        by: 'style',
+        variants: true,
+        q: `LK-${run}`,
+      });
+      const row = stock.rows.find((r) => r.key === 'm-kurta');
+      expect(
+        row?.variants
+          ?.find((v) => v.variantId === xl)
+          ?.cells.map((c) => c.businessId),
+      ).toEqual([st]);
+      // A goods receipt line for the brand L at the store is its first stock
+      // touch there: linked (in its own transaction) to the store's stock
+      // item that already carries the SKU, never a duplicate.
+      const lines = await loadCatalogLines(prisma, st, [
+        { index: 0, catalogItemId: 'm-kurta', variantId: variant.L },
+      ]);
+      expect(lines.get(0)?.inventoryItemId).toBe(stItem.L);
+      expect(
+        await prisma.inventoryItem.count({
+          where: { businessId: st, sku: sku.L },
+        }),
+      ).toBe(1);
     });
 
     it.each([

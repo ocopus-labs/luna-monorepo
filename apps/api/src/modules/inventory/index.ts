@@ -21,3 +21,12 @@ export {
   transferEwbSource,
   type TransferEwbSource,
 } from './transfer/transfer-documents';
+export {
+  ensureBrandVariantStock,
+  ensureBrandVariantStockInTx,
+  refsWithoutLink,
+  linkVariantStockInTx,
+  type VariantRef,
+  type VariantStockLinkResult,
+  type VariantStockTarget,
+} from './variant-stock-link';

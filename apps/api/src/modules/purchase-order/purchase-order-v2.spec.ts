@@ -21,6 +21,9 @@ jest.mock('src/lib/billing/guest-feature', () => {
   };
 });
 jest.mock('src/modules/catalog', () => ({
+  withCatalogScope: jest.requireActual<{ withCatalogScope: unknown }>(
+    'src/modules/catalog',
+  ).withCatalogScope,
   readPricingMenu: jest.fn(),
   readItemsPage: jest.fn(),
 }));

@@ -41,6 +41,10 @@ import { PdfService } from 'src/lib/common/services/pdf.service';
 import { postMovements, type MovementInput } from '../stock-ledger';
 import { StockAvailabilityService } from '../stock-availability.service';
 import { loadInventoryFlags } from '../inventory-flags';
+import {
+  ensureBrandVariantStock,
+  refsWithoutLink,
+} from '../variant-stock-link';
 import type { InventoryActor } from '../inventory.service';
 import type {
   CancelTransferDto,
@@ -732,7 +736,12 @@ export class TransferService {
     );
     await this.assertCovered([acting, other]);
     const lines = await this.asSource(businessId, sourceId, () =>
-      this.resolveSourceLines(sourceId, dto),
+      // RX-39: only the source links its own brand variants (a destination
+      // asking never writes rows into the partner outlet).
+      this.resolveSourceLines(sourceId, dto, {
+        link: sourceId === businessId,
+        userId: actor.userId,
+      }),
     );
 
     const asSource = sourceId === businessId;
@@ -811,6 +820,7 @@ export class TransferService {
   private async resolveSourceLines(
     sourceId: string,
     dto: CreateTransferDto,
+    opts: { link: boolean; userId: string | null },
   ): Promise<
     Array<{
       fromItemId: string;
@@ -853,22 +863,38 @@ export class TransferService {
         ),
       ];
       const menu = await readPricingMenu(this.prisma, sourceId, itemIds, 0);
-      const recipes = await this.prisma.recipe.findMany({
-        where: {
-          businessId: sourceId,
-          menuItemId: { in: itemIds },
-          OR: [
-            { ownerType: 'catalog_option', optionId: { in: variantIds } },
-            { ownerType: 'catalog_item', optionId: null },
-          ],
-        },
-        select: {
-          ownerType: true,
-          menuItemId: true,
-          optionId: true,
-          lines: { select: { inventoryItemId: true } },
-        },
-      });
+      const readRecipes = () =>
+        this.prisma.recipe.findMany({
+          where: {
+            businessId: sourceId,
+            menuItemId: { in: itemIds },
+            OR: [
+              { ownerType: 'catalog_option', optionId: { in: variantIds } },
+              { ownerType: 'catalog_item', optionId: null },
+            ],
+          },
+          select: {
+            ownerType: true,
+            menuItemId: true,
+            optionId: true,
+            lines: { select: { inventoryItemId: true } },
+          },
+        });
+      let recipes = await readRecipes();
+      // RX-39: a brand variant without a stock link at the source gets one
+      // first (this transfer is its first stock touch there), when the
+      // source itself creates the transfer. Its own short transaction: the
+      // link is idempotent and stays if the transfer then fails.
+      const unlinked = opts.link ? refsWithoutLink(catalogRefs, recipes) : [];
+      if (unlinked.length) {
+        const made = await ensureBrandVariantStock(
+          this.prisma,
+          sourceId,
+          unlinked,
+          opts.userId,
+        );
+        if (made.linked) recipes = await readRecipes();
+      }
       resolved = resolveCatalogLines(
         catalogRefs,
         new Map(
@@ -1294,7 +1320,7 @@ export class TransferService {
     const needing = head.lines.filter(
       (l) => !(now.get(l.id)?.received ?? ZERO).isZero(),
     );
-    const placed = await this.placeLines(businessId, needing);
+    const placed = await this.placeLines(businessId, needing, actor.userId);
 
     const flags = await loadInventoryFlags(this.prisma, businessId);
     const result = await this.prisma
@@ -1555,6 +1581,7 @@ export class TransferService {
   private async placeLines(
     businessId: string,
     lines: TransferRow['lines'],
+    userId: string | null,
   ): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     if (!lines.length) return out;
@@ -1563,29 +1590,53 @@ export class TransferService {
         lines.flatMap((l) => (l.catalogItemId ? [l.catalogItemId] : [])),
       ),
     ];
-    const recipes = itemIds.length
-      ? await this.prisma.recipe.findMany({
-          where: {
-            businessId,
-            menuItemId: { in: itemIds },
-            OR: [
-              {
-                ownerType: 'catalog_option',
-                optionId: {
-                  in: lines.flatMap((l) => (l.variantId ? [l.variantId] : [])),
+    const readRecipes = async () =>
+      itemIds.length
+        ? await this.prisma.recipe.findMany({
+            where: {
+              businessId,
+              menuItemId: { in: itemIds },
+              OR: [
+                {
+                  ownerType: 'catalog_option',
+                  optionId: {
+                    in: lines.flatMap((l) =>
+                      l.variantId ? [l.variantId] : [],
+                    ),
+                  },
                 },
-              },
-              { ownerType: 'catalog_item', optionId: null },
-            ],
-          },
-          select: {
-            ownerType: true,
-            menuItemId: true,
-            optionId: true,
-            lines: { select: { inventoryItemId: true } },
-          },
-        })
-      : [];
+                { ownerType: 'catalog_item', optionId: null },
+              ],
+            },
+            select: {
+              ownerType: true,
+              menuItemId: true,
+              optionId: true,
+              lines: { select: { inventoryItemId: true } },
+            },
+          })
+        : [];
+    let recipes = await readRecipes();
+    // RX-39: a brand variant without a stock link at the destination gets
+    // its stock item + recipe first (this receive is its first stock touch
+    // here); a line an earlier receive placed is left alone.
+    const unlinked = refsWithoutLink(
+      lines.flatMap((l) =>
+        l.catalogItemId && !l.toItemId
+          ? [{ catalogItemId: l.catalogItemId, variantId: l.variantId }]
+          : [],
+      ),
+      recipes,
+    );
+    if (unlinked.length) {
+      const made = await ensureBrandVariantStock(
+        this.prisma,
+        businessId,
+        unlinked,
+        userId,
+      );
+      if (made.linked) recipes = await readRecipes();
+    }
     const linked = recipes.flatMap((r) =>
       r.lines.map((l) => l.inventoryItemId),
     );
