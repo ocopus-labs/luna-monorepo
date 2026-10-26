@@ -1,5 +1,9 @@
 import { CATALOG_DELTA_MAX_ITEMS } from '@ocopus/domain';
-import { priceBookOf, recordMenuRevision } from './price-book';
+import {
+  priceBookOf,
+  recordMenuRevision,
+  recordMenuRevisionPatch,
+} from './price-book';
 
 describe('priceBookOf (OFF-02a price book)', () => {
   const menu = {
@@ -179,5 +183,51 @@ describe('priceBookOf (OFF-02a price book)', () => {
     );
     await recordMenuRevision(tx as never, 'biz-1', 10, menu, many);
     expect((tx.$executeRaw.mock.calls[2] as unknown[]).slice(1)[3]).toBeNull();
+  });
+
+  it('catalog-write scale: patches the previous book in one statement, only the named entries', async () => {
+    const tx = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    const entries = priceBookOf(menu).items;
+    const ok = await recordMenuRevisionPatch(
+      tx as never,
+      'biz-1',
+      12,
+      11,
+      ['i-1', 'gone'],
+      [...entries, { id: 'other', name: 'Not named', price: 1 }],
+      ['gone', 'i-1'],
+    );
+    expect(ok).toBe(true);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = tx.$executeRaw.mock.calls[0] as [
+      string[],
+      ...unknown[],
+    ];
+    const sql = strings.join('?');
+    expect(sql).toMatch(/WITH prev AS[\s\S]*INSERT INTO "menu_revisions"/);
+    expect(sql).toContain('ON CONFLICT ("business_id", "revision") DO NOTHING');
+    expect(sql).toContain(`(now() AT TIME ZONE 'UTC')`);
+    // Tenant: both the previous row and the new one are this business's.
+    expect(values.filter((v) => v === 'biz-1').length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(values).toContain(11);
+    expect(values).toContain(12);
+    // Only entries of named ids go in; the change set is sorted.
+    const json = values.find(
+      (v) => typeof v === 'string' && v.startsWith('[{'),
+    ) as string;
+    expect((JSON.parse(json) as { id: string }[]).map((e) => e.id)).toEqual([
+      'i-1',
+    ]);
+    expect(values).toContainEqual(['i-1', 'gone']);
+    expect(values).toContain(JSON.stringify({ items: ['gone', 'i-1'] }));
+  });
+
+  it('catalog-write scale: no previous row = nothing written (the caller writes the full book)', async () => {
+    const tx = { $executeRaw: jest.fn().mockResolvedValue(0) };
+    expect(
+      await recordMenuRevisionPatch(tx as never, 'biz-1', 3, 2, ['a'], []),
+    ).toBe(false);
   });
 });

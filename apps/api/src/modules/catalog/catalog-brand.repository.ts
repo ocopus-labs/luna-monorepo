@@ -7,10 +7,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { priceBookOf } from 'src/lib/sync/price-book';
 import { PrismaService } from 'src/modules/prisma';
 import type { MenuData, MenuResponse } from 'src/modules/menu';
-import { canonicalMenu, diffValues } from './catalog-normalise';
+import { stableStringify } from './catalog-normalise';
+import { changedItemIds } from './catalog-delta';
 import {
   assertOverrideAllowed,
   DEFAULT_LOCKED_FIELDS,
@@ -43,6 +43,7 @@ import {
   type CatalogMutation,
   menuDataOf,
   NO_CATALOG_CHANGE,
+  priceDrift,
   type CatalogWriteResult,
   type ExpectedVersion,
 } from './catalog.repository';
@@ -312,10 +313,7 @@ export class BrandCatalogRepository {
     const menu = assembleMenu(plan.rows);
     // Backstop (money path): what the rows will charge is what the edit
     // said. Never expected to fire; a mismatch rolls the write back.
-    const drift = diffValues(
-      canonicalMenu(priceBookOf(draft)),
-      canonicalMenu(priceBookOf(menuDataOf(menu))),
-    );
+    const drift = priceDrift(draft, menuDataOf(menu));
     if (drift.length) {
       this.logger.error(
         `brand catalog write for ${franchiseId} would change prices: ${drift
@@ -325,7 +323,7 @@ export class BrandCatalogRepository {
       );
       throw new Error('brand catalog write would change prices');
     }
-    await this.enforcePolicyInTx(tx, brand.id);
+    const policyHit = await this.enforcePolicyInTx(tx, brand.id);
     await tx.$executeRaw`
       UPDATE catalogs SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = ${brand.id}`;
 
@@ -349,6 +347,10 @@ export class BrandCatalogRepository {
           groups: plan.diff.groups.insert.map((r) => r.id),
         },
         newCodes,
+        // Catalog-write scale: when only items moved on the brand menu, each
+        // member records them and patches its price book with them.
+        itemIds: brandItemsOnlyChange(current, menu),
+        fullFor: new Set(policyHit),
       },
     );
     return {
@@ -685,4 +687,20 @@ function stripOutletFields(draft: MenuData): void {
     delete r.eligibleStaffIds;
     delete r.eligibleResourceIds;
   }
+}
+
+/**
+ * Catalog-write scale: the brand items whose wire a brand write changed
+ * (`changedItemIds` of the brand menu before and after), or `undefined`
+ * when something beyond items moved (a category, a library or quick group)
+ * or too many items changed: the members then take the full bump.
+ */
+export function brandItemsOnlyChange(
+  before: MenuResponse,
+  after: MenuResponse,
+): string[] | undefined {
+  const small = (m: MenuResponse) =>
+    stableStringify([m.categories, m.modifierGroups, m.groups ?? []]);
+  if (small(before) !== small(after)) return undefined;
+  return changedItemIds(before, after) ?? undefined;
 }

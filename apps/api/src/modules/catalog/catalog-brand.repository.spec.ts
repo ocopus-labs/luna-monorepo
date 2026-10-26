@@ -232,6 +232,9 @@ describe('BrandCatalogRepository.writeBrand (CAT-8a)', () => {
           groups: [],
         },
         newCodes: ['b:890100'],
+        // Only items moved on the brand menu: members patch with them.
+        itemIds: ['i1', 'i2'],
+        fullFor: new Set(),
       },
     );
     expect(out).toMatchObject({

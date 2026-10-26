@@ -66,6 +66,7 @@ import {
   type CatalogChanges,
   type CatalogWriteOwner,
   type CatalogWriteResult,
+  type CatalogWriteScope,
   type CatalogMutation,
   type ExpectedVersion,
 } from 'src/modules/catalog';
@@ -272,6 +273,12 @@ export class MenuService {
     sections: readonly MenuSection[],
     mutate: CatalogMutation<T>,
     expect: ExpectedVersion[] = [],
+    /**
+     * Catalog-write scale: the items the edit touches, when it touches
+     * nothing else (outlet writes are then planned from those items only;
+     * `CatalogRepository.write`). Ignored for brand writes.
+     */
+    scope?: CatalogWriteScope,
   ): Promise<CatalogWriteResult<T>> {
     if (isBrandOwner(target)) {
       // CAT-8 (§3.5): the brand rows, then every member outlet bumped in the
@@ -294,7 +301,10 @@ export class MenuService {
       return out;
     }
     const businessId = target;
-    const out = await this.catalog.write(businessId, mutate, { expect });
+    const out = await this.catalog.write(businessId, mutate, {
+      expect,
+      ...(scope && { scope }),
+    });
     if (out.written) {
       emitCatalogChanged(
         this.eventEmitter,
@@ -1030,6 +1040,11 @@ export class MenuService {
         draft.items[index] = updated;
       },
       expect,
+      // Option lists and combos are checked against every item: those
+      // edits plan from the whole catalog.
+      dto.modifiers === undefined && dto.comboComponents === undefined
+        ? { items: [itemId] }
+        : undefined,
     );
 
     await this.audit(
@@ -1105,18 +1120,24 @@ export class MenuService {
     userId: string,
   ): Promise<MenuItem> {
     let isAvailable = false;
-    const { menu } = await this.writeCatalog(target, ['items'], (draft) => {
-      const index = draft.items.findIndex((i) => i.id === itemId);
-      if (index === -1) {
-        throw new NotFoundException(`Menu item with ID ${itemId} not found`);
-      }
-      isAvailable = !draft.items[index].isAvailable;
-      draft.items[index] = {
-        ...draft.items[index],
-        isAvailable,
-        updatedAt: new Date().toISOString(),
-      };
-    });
+    const { menu } = await this.writeCatalog(
+      target,
+      ['items'],
+      (draft) => {
+        const index = draft.items.findIndex((i) => i.id === itemId);
+        if (index === -1) {
+          throw new NotFoundException(`Menu item with ID ${itemId} not found`);
+        }
+        isAvailable = !draft.items[index].isAvailable;
+        draft.items[index] = {
+          ...draft.items[index],
+          isAvailable,
+          updatedAt: new Date().toISOString(),
+        };
+      },
+      [],
+      { items: [itemId] },
+    );
     await this.audit(target, userId, 'UPDATE', 'menu_item', null, {
       itemId,
       updatedFields: ['isAvailable'],
@@ -1135,21 +1156,27 @@ export class MenuService {
     userId: string,
   ): Promise<MenuItem[]> {
     const wanted = new Set(itemIds);
-    const { menu } = await this.writeCatalog(target, ['items'], (draft) => {
-      const known = new Set(draft.items.map((i) => i.id));
-      const missingIds = itemIds.filter((id) => !known.has(id));
-      if (missingIds.length > 0) {
-        throw new NotFoundException(
-          `Menu items not found: ${missingIds.join(', ')}`,
-        );
-      }
-      const now = new Date().toISOString();
-      for (const item of draft.items) {
-        if (!wanted.has(item.id)) continue;
-        item.isAvailable = isAvailable;
-        item.updatedAt = now;
-      }
-    });
+    const { menu } = await this.writeCatalog(
+      target,
+      ['items'],
+      (draft) => {
+        const known = new Set(draft.items.map((i) => i.id));
+        const missingIds = itemIds.filter((id) => !known.has(id));
+        if (missingIds.length > 0) {
+          throw new NotFoundException(
+            `Menu items not found: ${missingIds.join(', ')}`,
+          );
+        }
+        const now = new Date().toISOString();
+        for (const item of draft.items) {
+          if (!wanted.has(item.id)) continue;
+          item.isAvailable = isAvailable;
+          item.updatedAt = now;
+        }
+      },
+      [],
+      { items: itemIds },
+    );
     await this.audit(target, userId, 'BULK_UPDATE', 'menu_items', null, {
       itemIds,
       isAvailable,
@@ -1200,6 +1227,8 @@ export class MenuService {
         }
         return changes;
       },
+      [],
+      { items: [...updateMap.keys()] },
     );
     const updatedItems = menu.items.filter((i) => updateMap.has(i.id));
 

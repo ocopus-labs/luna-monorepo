@@ -34,34 +34,68 @@ import {
 
 type Row = Record<string, unknown>;
 
-/** The primary key of a row of `key` (its database key columns, in order). */
-function keyOf(key: RowKey, row: Row): string {
-  const spec = TABLES[key] as unknown as TableSpec<Row>;
-  return spec.key
-    .map((k) => {
-      const c = spec.cols.find((x) => x.name === k);
+/** Per table: the getters of its key columns, in key order (built once). */
+const KEY_GETTERS = new Map<RowKey, Array<(row: Row) => unknown>>();
+
+function keyGetters(key: RowKey): Array<(row: Row) => unknown> {
+  let getters = KEY_GETTERS.get(key);
+  if (!getters) {
+    const spec = TABLES[key] as unknown as TableSpec<Row>;
+    getters = spec.key.map((k) => {
       // `scope_key` is derived from the catalog's owner when written; the
       // row's own value is the local key, which is what the read-back has.
-      const v = k === 'scope_key' ? row.scopeKey : c.get(row);
+      if (k === 'scope_key') return (row: Row) => row.scopeKey;
+      const c = spec.cols.find((x) => x.name === k);
+      return (row: Row) => c.get(row);
+    });
+    KEY_GETTERS.set(key, getters);
+  }
+  return getters;
+}
+
+/** The primary key of a row of `key` (its database key columns, in order). */
+function keyOf(key: RowKey, row: Row): string {
+  return keyGetters(key)
+    .map((get) => {
+      const v = get(row);
       return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
     })
     .join('\u0000');
 }
 
 /**
- * Row content for comparison: no version, no absent keys, keys sorted. An
- * item's inline option list (`owner_item_id` set) takes its timestamps from
- * the item when exploded, but they are never on the wire: an item edit must
- * not rewrite its option lists just because `updatedAt` moved.
+ * The keys compared of a row: no version, no absent keys. An item's inline
+ * option list (`owner_item_id` set) takes its timestamps from the item when
+ * exploded, but they are never on the wire: an item edit must not rewrite
+ * its option lists just because `updatedAt` moved.
  */
-function content(key: RowKey, row: Row): string {
-  const rest = { ...row };
-  delete rest.version;
-  if (key === 'optionGroups' && rest.ownerItemId !== undefined) {
-    delete rest.createdAt;
-    delete rest.updatedAt;
+function contentKeys(key: RowKey, row: Row): string[] {
+  const inline = key === 'optionGroups' && row.ownerItemId !== undefined;
+  return Object.keys(row).filter(
+    (k) =>
+      row[k] !== undefined &&
+      k !== 'version' &&
+      !(inline && (k === 'createdAt' || k === 'updatedAt')),
+  );
+}
+
+/**
+ * Same row content, exactly as comparing `stableStringify` of both rows
+ * (without the keys `contentKeys` drops) would decide, without building
+ * the strings for the common case (flat rows of strings and numbers).
+ */
+export function sameContent(key: RowKey, a: Row, b: Row): boolean {
+  const ka = contentKeys(key, a);
+  const kb = new Set(contentKeys(key, b));
+  if (ka.length !== kb.size) return false;
+  for (const k of ka) {
+    if (!kb.has(k)) return false;
+    const x = a[k];
+    const y = b[k];
+    if (x === y) continue;
+    if (stableStringify(x) !== stableStringify(y)) return false;
   }
-  return stableStringify(rest);
+  return true;
 }
 
 /**
@@ -152,7 +186,7 @@ export function planRowWrite(
         changes++;
         continue;
       }
-      if (content(key, a) === content(key, b)) {
+      if (sameContent(key, a, b)) {
         // Unchanged: the stored row stays as it is (incl. its timestamps).
         out.push(spec.versioned ? { ...b } : b);
         continue;
