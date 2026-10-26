@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { CATALOG_DELTA_MAX_ITEMS } from '@ocopus/domain';
 
 /**
  * The menu price book (OFF-02a, BE-OFF-07, offline-write-brief §4.1).
@@ -236,13 +237,24 @@ export async function recordMenuRevision(
   businessId: string,
   revision: number,
   menuData: unknown,
+  /**
+   * RX-17 (delta catalog): the item wire ids this revision changed. Absent
+   * or null = not recorded: a device asking for changes across this
+   * revision refetches the full menu. Over `CATALOG_DELTA_MAX_ITEMS` ids is
+   * stored as not recorded too (the delta would be as big as the menu).
+   */
+  changedItemIds?: readonly string[] | null,
 ): Promise<void> {
   const pricing = JSON.stringify(priceBookOf(menuData));
+  const changes =
+    changedItemIds && changedItemIds.length <= CATALOG_DELTA_MAX_ITEMS
+      ? JSON.stringify({ items: [...new Set(changedItemIds)].sort() })
+      : null;
   // UTC explicitly (OFF-04): the column has no time zone and Prisma reads it
   // as UTC, while its DEFAULT CURRENT_TIMESTAMP is the session's local time.
   await tx.$executeRaw`
-    INSERT INTO "menu_revisions" ("business_id", "revision", "published_at", "pricing")
-    VALUES (${businessId}, ${revision}, (now() AT TIME ZONE 'UTC'), ${pricing}::jsonb)
+    INSERT INTO "menu_revisions" ("business_id", "revision", "published_at", "pricing", "changes")
+    VALUES (${businessId}, ${revision}, (now() AT TIME ZONE 'UTC'), ${pricing}::jsonb, ${changes}::jsonb)
     ON CONFLICT ("business_id", "revision") DO NOTHING
   `;
 }

@@ -1058,6 +1058,8 @@ model MenuRevision {
   publishedAt DateTime @default(now()) @map("published_at")
   /// `PriceBook` (lib/sync/price-book.ts).
   pricing     Json
+  /// RX-17: `{ items: [<wire id>…] }` this revision changed; NULL = not recorded (delta refused, full refetch).
+  changes     Json?
   business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@id([businessId, revision])

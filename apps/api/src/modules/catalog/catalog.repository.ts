@@ -12,6 +12,7 @@ import { priceBookOf } from 'src/lib/sync/price-book';
 import { PrismaService } from 'src/modules/prisma';
 import type { MenuData, MenuResponse } from 'src/modules/menu';
 import { canonicalMenu, diffValues } from './catalog-normalise';
+import { changedItemIds } from './catalog-delta';
 import { readMenu } from './catalog-reader';
 import {
   applyRowDiff,
@@ -384,16 +385,27 @@ export class CatalogRepository {
       op: 'upsert',
       version: revision,
     });
+    const effectiveAfter = effectiveMenuData(
+      plan.rows,
+      { ...loaded, brand: { ...loaded.brand, posTabs: brandTabs } },
+      catalogId,
+      own,
+    );
+    // RX-17: the items this revision changed on the effective menu (own
+    // edits, and brand items a new own id or code now hides, LOC-1), for
+    // the delta catalog sync.
+    const effectiveBefore = effectiveMenuData(
+      before,
+      loaded,
+      catalogId,
+      menuDataOf(current),
+    );
     await recordMenuRevision(
       tx,
       businessId,
       revision,
-      effectiveMenuData(
-        plan.rows,
-        { ...loaded, brand: { ...loaded.brand, posTabs: brandTabs } },
-        catalogId,
-        own,
-      ),
+      effectiveAfter,
+      changedItemIds(effectiveBefore, effectiveAfter),
     );
     return { result, written: true, revision, menu, changes };
   }
@@ -420,6 +432,12 @@ export class CatalogRepository {
   async bumpRevisionInTx(
     tx: Prisma.TransactionClient,
     businessId: string,
+    /**
+     * RX-17: the item wire ids the change reaches (override writes know
+     * them). Absent = not recorded: devices asking for a delta across this
+     * revision refetch the menu (franchise joins and leaves, brand writes).
+     */
+    changedItemIds?: readonly string[],
   ): Promise<number> {
     const head = await this.lockHead(tx, businessId);
     const catalogId =
@@ -441,7 +459,13 @@ export class CatalogRepository {
     });
     // What the reads serve now: one statement.
     const menu = await readMenu(tx, businessId);
-    await recordMenuRevision(tx, businessId, revision, menuDataOf(menu));
+    await recordMenuRevision(
+      tx,
+      businessId,
+      revision,
+      menuDataOf(menu),
+      changedItemIds,
+    );
     return revision;
   }
 
@@ -633,7 +657,40 @@ export class CatalogRepository {
         'No such item, option or variant in this catalog',
       );
     }
-    return this.bumpRevisionInTx(tx, businessId);
+    return this.bumpRevisionInTx(
+      tx,
+      businessId,
+      await this.overrideItemIdsInTx(tx, businessId, o),
+    );
+  }
+
+  /**
+   * RX-17: the item wire ids an override of this target shows on: the item
+   * itself, a variant's item, an inline option's owner item. A library
+   * option's override shows in `modifierGroups`, which every delta carries
+   * whole, so it names no item.
+   */
+  private async overrideItemIdsInTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    o: { catalogId: string; targetKind: string; targetId: string },
+  ): Promise<string[]> {
+    if (o.targetKind === 'item') return [o.targetId];
+    const rows = await tx.$queryRaw<{ id: string | null }[]>(
+      withCatalogScope(
+        businessId,
+        o.targetKind === 'variant'
+          ? Prisma.sql`SELECT v.item_id AS id FROM catalog_variants v
+               JOIN catalog_scope s ON s.id = v.catalog_id
+              WHERE v.catalog_id = ${o.catalogId} AND v.id = ${o.targetId}`
+          : Prisma.sql`SELECT g.owner_item_id AS id FROM catalog_options x
+               JOIN catalog_scope s ON s.id = x.catalog_id
+               JOIN catalog_option_groups g
+                 ON g.catalog_id = x.catalog_id AND g.id = x.group_id
+              WHERE x.catalog_id = ${o.catalogId} AND x.id = ${o.targetId}`,
+      ),
+    );
+    return rows.flatMap((r) => (r.id ? [r.id] : []));
   }
 
   /**
@@ -658,7 +715,11 @@ export class CatalogRepository {
        WHERE business_id = ${businessId} AND catalog_id = ${o.catalogId}
          AND target_kind = ${o.targetKind} AND target_id = ${o.targetId}`;
     if (n === 0) return undefined;
-    return this.bumpRevisionInTx(tx, businessId);
+    return this.bumpRevisionInTx(
+      tx,
+      businessId,
+      await this.overrideItemIdsInTx(tx, businessId, o),
+    );
   }
 
   /**

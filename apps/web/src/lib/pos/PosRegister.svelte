@@ -40,7 +40,8 @@
     fetchSalespeople,
     fetchOpenOrdersRaw,
     fetchPosCustomer,
-    fetchPosMenuRaw,
+    fetchPosMenuRawSince,
+    type PosMenuRaw,
     fetchPosOrder,
     fetchPosTablesRaw,
     openOrdersSelect,
@@ -326,7 +327,13 @@
     persisted(
       {
         queryKey: posKeys.menu(businessId),
-        queryFn: () => fetchPosMenuRaw(client, businessId),
+        // RX-17: only what changed since the held copy (full on a gap).
+        queryFn: () =>
+          fetchPosMenuRawSince(
+            client,
+            businessId,
+            queryClient.getQueryData<PosMenuRaw>(posKeys.menu(businessId)),
+          ),
         select: posMenuSelect(currency),
         staleTime: 30_000,
       },

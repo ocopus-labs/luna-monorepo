@@ -11,6 +11,7 @@ import {
   readItemsPage,
   readMenu,
   readPricingMenu,
+  readCatalogChanges,
 } from './catalog-reader';
 import { isCatalogScoped } from './catalog-scope';
 import { explodeMenu } from './catalog-shape';
@@ -109,7 +110,16 @@ describe('CatalogReader (CAT-4)', () => {
       expect(t).toMatch(
         /catalog_sel AS \( SELECT catalog_id, id FROM catalog_(selx|code|page) UNION/,
       );
-      expect(t).toMatch(/t\.barcode = i\.barcode/);
+      // …a live code (item or variant, RX-17) or a combo component's id.
+      expect(t).toMatch(
+        /t\.barcode IN \(SELECT code FROM catalog_twin_codes WHERE kind = 'b'\)/,
+      );
+      expect(t).toMatch(
+        /SELECT v\.catalog_id, v\.item_id FROM catalog_variants v WHERE v\.catalog_id = /,
+      );
+      expect(t).toMatch(
+        /SELECT c\.component_item_id FROM catalog_combo_components c/,
+      );
       // Own library groups sharing an id with a selected brand group.
       expect(t).toMatch(
         /catalog_gsel AS \( SELECT catalog_id, id FROM catalog_gsel0 UNION/,
@@ -362,5 +372,63 @@ describe('CAT-6 reporting fragments and the admin count', () => {
     expect(text(q)).toMatch(/t\.archived_at IS NULL/);
     db.$queryRaw.mockResolvedValue([]);
     expect(await countCatalogItems(db as never, BIZ)).toBe(0);
+  });
+});
+
+describe('readCatalogChanges (RX-17, CAT-10a)', () => {
+  it('ONE scoped statement: head, change records of this business only, own twins (LOC-1); `since` bound', async () => {
+    const d = db(fresh({ delta: { ok: true, changed: ['i-1', 'gone'] } }));
+    const out = await readCatalogChanges(d as never, BIZ, 2);
+    expect(d.$queryRaw).toHaveBeenCalledTimes(1);
+    const [sql] = d.statements;
+    expect(isCatalogScoped(sql, BIZ)).toBe(true);
+    const t = sql.sql.replace(/\s+/g, ' ');
+    expect(t).toMatch(/FROM menu_revisions m WHERE m\.business_id = \?/);
+    expect(t).toMatch(
+      /catalog_sel AS \( SELECT catalog_id, id FROM catalog_sel0 UNION/,
+    );
+    expect(sql.values).toContain(2);
+    expect(sql.values).not.toContain('biz-2');
+    // The changed items as the menu assembles them; ids not on it removed.
+    expect(out).toMatchObject({
+      full: false,
+      since: 2,
+      revision: 3,
+      removedItemIds: ['gone'],
+    });
+    const changes = out as Extract<typeof out, { full: false }>;
+    expect(changes.items.map((i) => i.id)).toEqual(['i-1', 'i-2']);
+    expect(changes.categories.map((c) => c.id)).toEqual(['c-1']);
+  });
+
+  it('not covered (a revision without records, pruned, ahead): full with the head revision', async () => {
+    const d = db({
+      head: { ...HEAD },
+      rows: null,
+      overrides: null,
+      delta: { ok: false, changed: null },
+    });
+    expect(await readCatalogChanges(d as never, BIZ, 1)).toEqual({
+      full: true,
+      since: 1,
+      revision: 3,
+    });
+  });
+
+  it('no head: an empty delta from 0, else full at revision 0', async () => {
+    expect(
+      await readCatalogChanges(db(undefined) as never, BIZ, 0),
+    ).toMatchObject({
+      full: false,
+      since: 0,
+      revision: 0,
+      items: [],
+      removedItemIds: [],
+    });
+    expect(await readCatalogChanges(db(undefined) as never, BIZ, 4)).toEqual({
+      full: true,
+      since: 4,
+      revision: 0,
+    });
   });
 });

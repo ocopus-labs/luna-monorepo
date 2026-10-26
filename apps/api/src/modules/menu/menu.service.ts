@@ -63,6 +63,7 @@ import {
   CatalogRepository,
   isBrandOwner,
   NO_CATALOG_CHANGE,
+  type CatalogChanges,
   type CatalogWriteOwner,
   type CatalogWriteResult,
   type CatalogMutation,
@@ -188,6 +189,19 @@ export class MenuService {
    */
   async getMenu(businessId: string): Promise<MenuResponse> {
     return this.reader.menu(businessId);
+  }
+
+  /**
+   * RX-17 (CAT-10a): what changed in the menu since `since` (one
+   * statement, `CatalogReader.changes`): the changed items as `getMenu`
+   * serves them, the ids that left, the small collections in full; or
+   * `full: true` when the change records don't cover the range.
+   */
+  async getCatalogChanges(
+    businessId: string,
+    since: number,
+  ): Promise<CatalogChanges> {
+    return this.reader.changes(businessId, since);
   }
 
   /**

@@ -1,4 +1,5 @@
 import { ApiError, unwrap, type Schema } from '@ocopus/contract';
+import { applyCatalogDelta, isApplicableDelta } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import {
   minorFromApi,
@@ -120,6 +121,56 @@ export async function fetchPosMenuRaw(
   businessId: string,
 ): Promise<PosMenuRaw> {
   return unwrap(client.api.GET('/api/v1/business/{businessId}/menu', biz(businessId)));
+}
+
+/** RX-17: `GET …/menu/changes?since=` as the wire sent it. */
+export type PosMenuChangesRaw = Schema<'MenuChangesResponseDto'>;
+
+export async function fetchPosMenuChangesRaw(
+  client: PolicyClient,
+  businessId: string,
+  since: number,
+): Promise<PosMenuChangesRaw> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/menu/changes', {
+      params: { path: { businessId }, query: { since } },
+    }),
+  );
+}
+
+/**
+ * RX-17 (CAT-10a): the raw menu, fetched incrementally. With a held copy
+ * (the query cache, restored from the device store) it asks only for what
+ * changed since that copy's revision and folds it in (`applyCatalogDelta`,
+ * the same fold the hub uses), so a 20k-SKU catalog isn't refetched for one
+ * price edit. It falls back to the full `GET …/menu` when there is no held
+ * copy, the server says `full` (a gap it can't cover), the delta doesn't
+ * start at the held revision, or the changes call fails (an older API
+ * without the route included). The result is the same raw DTO a full
+ * fetch returns, so `select`, persistence and the pricing kit
+ * (`offlineReducerContext`) are unchanged.
+ */
+export async function fetchPosMenuRawSince(
+  client: PolicyClient,
+  businessId: string,
+  held: PosMenuRaw | null | undefined,
+): Promise<PosMenuRaw> {
+  const since = held?.revision;
+  if (
+    held &&
+    typeof since === 'number' &&
+    Number.isInteger(since) &&
+    since >= 0 &&
+    Array.isArray(held.items)
+  ) {
+    try {
+      const delta = await fetchPosMenuChangesRaw(client, businessId, since);
+      if (isApplicableDelta(delta, since)) return applyCatalogDelta(held, delta);
+    } catch {
+      // Fall back to the full menu below (its own error is the one shown).
+    }
+  }
+  return fetchPosMenuRaw(client, businessId);
 }
 
 const menuSelects = new Map<string, (raw: PosMenuRaw) => PosMenu>();

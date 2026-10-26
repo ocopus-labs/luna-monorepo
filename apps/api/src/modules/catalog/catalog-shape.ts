@@ -1612,9 +1612,16 @@ export function effectiveRowSet(
         codesOf,
       ),
     ].some((c) => localCodes.has(c));
-  if (!hasCatalogIdCollisions(hit) && !brand.items.some(codeHit)) return rows;
-
   const localItems = new Set(local.items.map((i) => i.id));
+  // A brand combo with a component a local id names. In a full read the
+  // component's brand row collides too (`hit`); a narrowed read (RX-17
+  // delta) may hold the combo and the local twin without that brand row.
+  const comboHit = brand.comboComponents.some((c) =>
+    localItems.has(c.componentItemId),
+  );
+  if (!hasCatalogIdCollisions(hit) && !brand.items.some(codeHit) && !comboHit)
+    return rows;
+
   const droppedCategories = new Set(hit.categories);
   const droppedGroups = new Set(hit.modifierGroups);
   const droppedQuick = new Set(hit.groups);

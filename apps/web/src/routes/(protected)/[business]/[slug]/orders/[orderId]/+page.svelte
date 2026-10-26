@@ -20,7 +20,8 @@
     setOrderStatus,
     toPresentedError,
     voidPayment,
-    fetchPosMenuRaw,
+    fetchPosMenuRawSince,
+    type PosMenuRaw,
     posKeys,
     posMenuSelect,
     type Approval,
@@ -140,7 +141,12 @@
     persisted(
       {
         queryKey: posKeys.menu(o.businessId),
-        queryFn: () => fetchPosMenuRaw(client, o.businessId),
+        queryFn: () =>
+          fetchPosMenuRawSince(
+            client,
+            o.businessId,
+            queryClient.getQueryData<PosMenuRaw>(posKeys.menu(o.businessId)),
+          ),
         select: posMenuSelect(o.currency),
         staleTime: 5 * 60_000,
         retry: false,

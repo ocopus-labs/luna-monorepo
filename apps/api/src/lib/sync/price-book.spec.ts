@@ -1,3 +1,4 @@
+import { CATALOG_DELTA_MAX_ITEMS } from '@ocopus/domain';
 import { priceBookOf, recordMenuRevision } from './price-book';
 
 describe('priceBookOf (OFF-02a price book)', () => {
@@ -159,5 +160,24 @@ describe('priceBookOf (OFF-02a price book)', () => {
     // OFF-04: stamped in UTC, never the session's local time (the column has
     // no time zone and Prisma reads it as UTC).
     expect(strings.join('?')).toContain(`(now() AT TIME ZONE 'UTC')`);
+    // RX-17: no item list given = not recorded (NULL).
+    expect(values[3]).toBeNull();
+  });
+
+  it('RX-17: records the changed item ids, sorted and unique; too many = not recorded', async () => {
+    const tx = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    await recordMenuRevision(tx as never, 'biz-1', 8, menu, ['b', 'a', 'b']);
+    const values = (tx.$executeRaw.mock.calls[0] as unknown[]).slice(1);
+    expect(values[3]).toBe(JSON.stringify({ items: ['a', 'b'] }));
+    // An empty list is a recorded "no item changed".
+    await recordMenuRevision(tx as never, 'biz-1', 9, menu, []);
+    expect((tx.$executeRaw.mock.calls[1] as unknown[]).slice(1)[3]).toBe(
+      JSON.stringify({ items: [] }),
+    );
+    const many = Array.from({ length: CATALOG_DELTA_MAX_ITEMS + 1 }, (_, i) =>
+      String(i),
+    );
+    await recordMenuRevision(tx as never, 'biz-1', 10, menu, many);
+    expect((tx.$executeRaw.mock.calls[2] as unknown[]).slice(1)[3]).toBeNull();
   });
 });

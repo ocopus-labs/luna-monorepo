@@ -6118,6 +6118,29 @@ export interface paths {
         patch: operations["MenuController_updateCategory"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/menu/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-17 (CAT-10a): the delta catalog sync. What changed since the
+         *     revision a device holds (`since`), with exactly the projection of
+         *     `GET …/menu` above (role, R10 masking for old wire levels), so the
+         *     applied result equals a fresh `GET …/menu` (`applyCatalogDelta`).
+         *     `full: true` = refetch the menu. Same access as `GET …/menu`.
+         */
+        get: operations["MenuController_getMenuChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/menu/favorites": {
         parameters: {
             query?: never;
@@ -22548,6 +22571,19 @@ export interface components {
             role: string;
             /** @description `pending` | `accepted` | `revoked` | `expired`. */
             status: string;
+        };
+        MenuChangesResponseDto: {
+            categories?: components["schemas"]["CatalogCategory"][];
+            full: boolean;
+            groups?: components["schemas"]["CatalogQuickGroup"][];
+            items?: components["schemas"]["CatalogItem"][];
+            lastPublished?: string;
+            menuVersion?: number;
+            modifierGroups?: components["schemas"]["CatalogModifierGroup"][];
+            posLayout?: components["schemas"]["CatalogPosLayout"];
+            removedItemIds?: string[];
+            revision: number;
+            since: number;
         };
         MenuImportDto: {
             items: components["schemas"]["MenuImportItemDto"][];
@@ -40852,6 +40888,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryMutationResponseDto"];
+                };
+            };
+        };
+    };
+    MenuController_getMenuChanges: {
+        parameters: {
+            query: {
+                /** @description The revision the device holds the menu at. */
+                since: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuChangesResponseDto"];
                 };
             };
         };

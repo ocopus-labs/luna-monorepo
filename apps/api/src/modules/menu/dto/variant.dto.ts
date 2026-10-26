@@ -165,6 +165,16 @@ export class CatalogLookupQueryDto {
   code: string;
 }
 
+/** RX-17: `GET …/menu/changes?since=<revision>`. */
+export class MenuChangesQueryDto {
+  /** The revision the device holds the menu at. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(2_147_483_647)
+  since: number;
+}
+
 /** RX-13: one axis of the generator, with its values (`['S','M','L']`). */
 export class GenerateAxisDto extends VariantAxisDto {
   @IsArray()

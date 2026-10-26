@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 979,
+  "routeCount": 980,
   "routes": [
     {
       "method": "GET",
@@ -11137,6 +11137,27 @@
         "menu",
         "services"
       ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/changes",
+      "routePath": "/business/:businessId/menu/changes",
+      "controller": "MenuController",
+      "handler": "getMenuChanges",
+      "file": "src/modules/menu/menu.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,

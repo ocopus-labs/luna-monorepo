@@ -1,7 +1,13 @@
 <script lang="ts">
   import { i18n } from '$lib/i18n/locale.svelte';
   import { roleName } from '$lib/i18n/labels';
-  import { detectRuntime, disposeAgentStores, releaseBusiness } from '@ocopus/client-core';
+  import {
+    detectRuntime,
+    disposeAgentStores,
+    posKeys,
+    releaseBusiness,
+    type PosMenuRaw,
+  } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import ApprovalAlerts from '$lib/orders/ApprovalAlerts.svelte';
   import ServiceCallAlerts from '$lib/service-calls/ServiceCallAlerts.svelte';
@@ -179,6 +185,7 @@
         role,
         timeZone,
         personal: !deviceProfile.shared,
+        heldMenu: () => queryClient.getQueryData<PosMenuRaw>(posKeys.menu(businessId)),
       });
       const needsPricing = offlineOutbox.supported(businessId, role);
       if (online) {
@@ -221,6 +228,7 @@
         role: data.context.role,
         timeZone: data.context.business.timezone,
         personal: !deviceProfile.shared,
+        heldMenu: () => queryClient.getQueryData<PosMenuRaw>(posKeys.menu(businessId)),
       });
       const needsPricing = offlineOutbox.supported(businessId, data.context.role);
       void offlineOutbox.refreshPricing(businessId, { force: true }).finally(() =>

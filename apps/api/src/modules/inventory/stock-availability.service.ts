@@ -361,13 +361,20 @@ export class StockAvailabilityService {
     }));
   }
 
-  /** Every stored state of a business, keyed by {@link stockStateKey}. */
+  /**
+   * Every stored state of a business, keyed by {@link stockStateKey}; with
+   * `keys`, only the states those keys can name (RX-17: an order's lines
+   * read their own states, not the whole catalog's, so the gate costs the
+   * same at 20k variants as at 10). An index range on the primary key
+   * `(business_id, menu_item_id, option_id)`.
+   */
   async statesFor(
     businessId: string,
     db: Pick<Prisma.TransactionClient, 'catalogStockState'> = this.prisma,
+    keys?: StateKeys,
   ): Promise<Map<string, StockStateEntry>> {
     const rows = await db.catalogStockState.findMany({
-      where: { businessId },
+      where: keys ? stateKeysWhere(businessId, keys) : { businessId },
     });
     return new Map(
       rows.map((r) => [
@@ -402,7 +409,12 @@ export class StockAvailabilityService {
     if (!flags.enabled || mode === 'off' || lines.length === 0)
       return { overridden: [] };
 
-    const states = await this.statesFor(businessId);
+    // Only the states `outHit` can consult for these lines (RX-17).
+    const states = await this.statesFor(
+      businessId,
+      this.prisma,
+      lineStateKeys(lines, menuItems),
+    );
     if (![...states.values()].some((s) => s.state === 'out'))
       return { overridden: [] };
 
@@ -444,6 +456,65 @@ export class StockAvailabilityService {
     }
     return { overridden };
   }
+}
+
+/** The menu items and options whose stock states a read needs. */
+export interface StateKeys {
+  menuItemIds: readonly string[];
+  optionIds: readonly string[];
+}
+
+/**
+ * The keys {@link outHit} consults for `lines`: each line's item, its combo
+ * components (to `MAX_RECIPE_DEPTH`, as the walk), and its options both on
+ * the item and as library options (`''` item). Pure.
+ */
+export function lineStateKeys(
+  lines: readonly SellableLine[],
+  menuItems: ReadonlyMap<string, SellableMenuItem>,
+): StateKeys {
+  const items = new Set<string>();
+  const options = new Set<string>();
+  // Shallowest depth each id was expanded at: a shared component is walked
+  // once (deeper visits can't add keys a shallower one didn't).
+  const expanded = new Map<string, number>();
+  const visit = (id: string, depth: number) => {
+    items.add(id);
+    const seen = expanded.get(id);
+    if (seen !== undefined && seen <= depth) return;
+    expanded.set(id, depth);
+    const mi = menuItems.get(id);
+    if (!mi?.isCombo || depth >= MAX_RECIPE_DEPTH) return;
+    for (const c of mi.comboComponents ?? []) visit(c.menuItemId, depth + 1);
+  };
+  for (const line of lines) {
+    visit(line.menuItemId, 0);
+    for (const o of line.optionIds) options.add(o);
+  }
+  return { menuItemIds: [...items], optionIds: [...options] };
+}
+
+/**
+ * `where` for the states of `keys`: an item's own state (`option_id = ''`)
+ * and its options', plus library options (`menu_item_id = ''`).
+ */
+export function stateKeysWhere(
+  businessId: string,
+  keys: StateKeys,
+): Prisma.CatalogStockStateWhereInput {
+  const optionIds = [...keys.optionIds, ''];
+  return {
+    businessId,
+    OR: [
+      {
+        menuItemId: { in: [...keys.menuItemIds] },
+        optionId: { in: optionIds },
+      },
+      ...(keys.optionIds.length
+        ? [{ menuItemId: '', optionId: { in: [...keys.optionIds] } }]
+        : []),
+    ],
+  };
 }
 
 function outHit(

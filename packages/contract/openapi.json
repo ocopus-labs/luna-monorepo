@@ -29181,6 +29181,64 @@
         ],
         "type": "object"
       },
+      "MenuChangesResponseDto": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogCategory"
+            },
+            "type": "array"
+          },
+          "full": {
+            "type": "boolean"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogQuickGroup"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogItem"
+            },
+            "type": "array"
+          },
+          "lastPublished": {
+            "type": "string"
+          },
+          "menuVersion": {
+            "type": "number"
+          },
+          "modifierGroups": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogModifierGroup"
+            },
+            "type": "array"
+          },
+          "posLayout": {
+            "$ref": "#/components/schemas/CatalogPosLayout"
+          },
+          "removedItemIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "since": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "full",
+          "since",
+          "revision"
+        ],
+        "type": "object"
+      },
       "MenuImportDto": {
         "properties": {
           "items": {
@@ -74250,6 +74308,48 @@
             "description": ""
           }
         },
+        "tags": [
+          "Menu"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/changes": {
+      "get": {
+        "operationId": "MenuController_getMenuChanges",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The revision the device holds the menu at.",
+            "in": "query",
+            "name": "since",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuChangesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-17 (CAT-10a): the delta catalog sync. What changed since the\nrevision a device holds (`since`), with exactly the projection of\n`GET …/menu` above (role, R10 masking for old wire levels), so the\napplied result equals a fresh `GET …/menu` (`applyCatalogDelta`).\n`full: true` = refetch the menu. Same access as `GET …/menu`.",
         "tags": [
           "Menu"
         ]
