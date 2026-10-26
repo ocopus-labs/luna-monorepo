@@ -6055,6 +6055,11 @@ export const zHqMemberListResponseDto = z.object({
     staff: z.array(zHqMemberDto)
 });
 
+export const zHqReplenishmentNotCoveredDto = z.object({
+    businessId: z.string(),
+    name: z.string()
+});
+
 export const zHqSalesResponseDto = z.object({
     sales: zFranchiseAnalyticsDto
 });
@@ -10944,6 +10949,160 @@ export const zReplaceDeliveryBandsDto = z.object({
     bands: z.array(zDeliveryBandInputDto).max(6)
 });
 
+export const zReplenishmentDraftFailedDto = z.object({
+    code: z.string(),
+    lineCount: z.number(),
+    message: z.string(),
+    source: z.enum(['supplier', 'warehouse']),
+    sourceId: z.string().nullable()
+});
+
+export const zReplenishmentDraftLineDto = z.object({
+    inventoryItemId: z.string().max(100),
+    qty: z.number().gte(0.001).lte(1000000)
+});
+
+export const zCreateReplenishmentDraftsDto = z.object({
+    idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    lines: z.array(zReplenishmentDraftLineDto).min(1)
+});
+
+export const zReplenishmentDraftSkippedDto = z.object({
+    inventoryItemId: z.string(),
+    reason: z.enum([
+        'no_supplier',
+        'warehouse_unavailable',
+        'warehouse_not_stocked',
+        'unknown_unit'
+    ])
+});
+
+export const zReplenishmentPartyDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zReplenishmentDraftPoDto = z.object({
+    id: z.string(),
+    lineCount: z.number(),
+    orderNumber: z.string(),
+    replay: z.boolean(),
+    supplier: zReplenishmentPartyDto.nullable()
+});
+
+export const zReplenishmentDraftTransferDto = z.object({
+    from: zReplenishmentPartyDto,
+    id: z.string(),
+    lineCount: z.number(),
+    replay: z.boolean()
+});
+
+export const zReplenishmentDraftsResponseDto = z.object({
+    failed: z.array(zReplenishmentDraftFailedDto),
+    purchaseOrders: z.array(zReplenishmentDraftPoDto),
+    skipped: z.array(zReplenishmentDraftSkippedDto),
+    transfers: z.array(zReplenishmentDraftTransferDto)
+});
+
+export const zReplenishmentRuleDto = z.object({
+    coverDays: z.number().nullable(),
+    displayUnit: z.string(),
+    enabled: z.boolean(),
+    id: z.string(),
+    inventoryItemId: z.string(),
+    itemActive: z.boolean(),
+    itemName: z.string(),
+    leadTimeDays: z.number().nullable(),
+    maxLevel: z.string().nullable(),
+    mode: z.enum(['fixed', 'velocity']),
+    reorderPoint: z.string(),
+    reorderQuantity: z.string(),
+    sku: z.string(),
+    source: z.enum(['supplier', 'warehouse']),
+    supplier: zReplenishmentPartyDto.nullable(),
+    velocityDays: z.number().nullable(),
+    warehouse: zReplenishmentPartyDto.nullable()
+});
+
+export const zReplenishmentRulesResponseDto = z.object({
+    rules: z.array(zReplenishmentRuleDto)
+});
+
+export const zReplenishmentSourcesResponseDto = z.object({
+    transfersEnabled: z.boolean(),
+    warehouses: z.array(zReplenishmentPartyDto)
+});
+
+export const zReplenishmentWarehouseDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    onHand: z.string().nullable()
+});
+
+export const zReplenishmentSuggestionDto = z.object({
+    committed: z.string(),
+    dailyDemand: z.string(),
+    displayUnit: z.string(),
+    inbound: z.string(),
+    inventoryItemId: z.string(),
+    max: z.string().nullable(),
+    min: z.string(),
+    mode: z.enum(['fixed', 'velocity']),
+    name: z.string(),
+    onHand: z.string(),
+    onOrder: z.string(),
+    position: z.string(),
+    problem: z.enum([
+        'no_supplier',
+        'warehouse_unavailable',
+        'warehouse_not_stocked',
+        'unknown_unit'
+    ]),
+    sku: z.string(),
+    source: z.enum(['supplier', 'warehouse']),
+    suggestedQty: z.string(),
+    supplier: zReplenishmentPartyDto.nullable(),
+    velocityDays: z.number(),
+    warehouse: zReplenishmentWarehouseDto.nullable()
+});
+
+export const zHqReplenishmentOutletDto = z.object({
+    businessId: z.string(),
+    fromSupplier: z.number(),
+    fromWarehouse: z.number(),
+    kind: z.enum(['store', 'warehouse']),
+    lines: z.array(zReplenishmentSuggestionDto),
+    name: z.string(),
+    needCount: z.number(),
+    problemCount: z.number(),
+    state: z.enum(['ok', 'off']),
+    truncated: z.boolean()
+});
+
+export const zHqReplenishmentDto = z.object({
+    asOf: z.string(),
+    notCovered: z.array(zHqReplenishmentNotCoveredDto),
+    outlets: z.array(zHqReplenishmentOutletDto)
+});
+
+export const zHqReplenishmentResponseDto = z.object({
+    replenishment: zHqReplenishmentDto
+});
+
+export const zReplenishmentSuggestionsDto = z.object({
+    asOf: z.string(),
+    demandThrough: z.string(),
+    lines: z.array(zReplenishmentSuggestionDto),
+    ruleCount: z.number(),
+    timeZone: z.string(),
+    transfersEnabled: z.boolean(),
+    truncated: z.boolean()
+});
+
+export const zReplenishmentSuggestionsResponseDto = z.object({
+    suggestions: zReplenishmentSuggestionsDto
+});
+
 export const zReportCategoryRowDto = z.object({
     categoryId: z.string().nullable(),
     name: z.string(),
@@ -15578,6 +15737,21 @@ export const zUpsertPushSubscriptionDto = z.object({
     previousEndpoint: z.string().max(1024).optional(),
     standalone: z.boolean().optional(),
     token: z.string().min(32).max(4096).optional()
+});
+
+export const zUpsertReplenishmentRulesDto = z.object({
+    coverDays: z.number().optional(),
+    enabled: z.boolean().optional(),
+    inventoryItemIds: z.array(z.string().max(100)).min(1),
+    leadTimeDays: z.number().gte(0).optional(),
+    maxLevel: z.number().gte(0).lte(1000000).nullish(),
+    mode: z.enum(['fixed', 'velocity']),
+    reorderPoint: z.number().gte(0).lte(1000000),
+    reorderQuantity: z.number().gte(0).lte(1000000),
+    source: z.enum(['supplier', 'warehouse']),
+    sourceBusinessId: z.string().max(100).nullish(),
+    supplierId: z.string().max(100).nullish(),
+    velocityDays: z.number().optional()
 });
 
 export const zUsedInRowDto = z.object({
@@ -21500,6 +21674,51 @@ export const zRazorpayControllerVerifyPaymentPath = z.object({
     businessId: z.string()
 });
 
+export const zReplenishmentControllerDraftsBody = zCreateReplenishmentDraftsDto;
+
+export const zReplenishmentControllerDraftsPath = z.object({
+    businessId: z.string()
+});
+
+export const zReplenishmentControllerDraftsResponse = zReplenishmentDraftsResponseDto;
+
+export const zReplenishmentControllerRulesPath = z.object({
+    businessId: z.string()
+});
+
+export const zReplenishmentControllerRulesResponse = zReplenishmentRulesResponseDto;
+
+export const zReplenishmentControllerUpsertRulesBody = zUpsertReplenishmentRulesDto;
+
+export const zReplenishmentControllerUpsertRulesPath = z.object({
+    businessId: z.string()
+});
+
+export const zReplenishmentControllerUpsertRulesResponse = zReplenishmentRulesResponseDto;
+
+export const zReplenishmentControllerDeleteRulePath = z.object({
+    businessId: z.string(),
+    inventoryItemId: z.string()
+});
+
+export const zReplenishmentControllerDeleteRuleResponse = z.void();
+
+export const zReplenishmentControllerSourcesPath = z.object({
+    businessId: z.string()
+});
+
+export const zReplenishmentControllerSourcesResponse = zReplenishmentSourcesResponseDto;
+
+export const zReplenishmentControllerSuggestionsPath = z.object({
+    businessId: z.string()
+});
+
+export const zReplenishmentControllerSuggestionsQuery = z.object({
+    all: z.boolean().optional()
+});
+
+export const zReplenishmentControllerSuggestionsResponse = zReplenishmentSuggestionsResponseDto;
+
 export const zReservationControllerFindAllPath = z.object({
     businessId: z.string()
 });
@@ -23225,6 +23444,16 @@ export const zHqControllerCompareQuery = z.object({
 });
 
 export const zHqControllerCompareResponse = zHqCompareResponseDto;
+
+export const zHqReplenishmentControllerHqPath = z.object({
+    id: z.string()
+});
+
+export const zHqReplenishmentControllerHqQuery = z.object({
+    businessId: z.string().max(100).optional()
+});
+
+export const zHqReplenishmentControllerHqResponse = zHqReplenishmentResponseDto;
 
 export const zHqControllerSalesPath = z.object({
     id: z.string()

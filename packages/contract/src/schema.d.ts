@@ -8930,6 +8930,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/replenishment/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReplenishmentController_drafts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/replenishment/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReplenishmentController_rules"];
+        put: operations["ReplenishmentController_upsertRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/replenishment/rules/{inventoryItemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["ReplenishmentController_deleteRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/replenishment/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Warehouses a rule may name (server-picked; empty without transfers). */
+        get: operations["ReplenishmentController_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/replenishment/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReplenishmentController_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/reservations": {
         parameters: {
             query?: never;
@@ -12270,6 +12351,23 @@ export interface paths {
         };
         /** HQ outlets compared with the previous period */
         get: operations["HqController_compare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/replenishment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ replenishment: what each covered outlet needs, and from where */
+        get: operations["HqReplenishmentController_hq"];
         put?: never;
         post?: never;
         delete?: never;
@@ -18567,6 +18665,14 @@ export interface components {
              */
             subtotal?: number;
         };
+        CreateReplenishmentDraftsDto: {
+            /**
+             * @description One key per confirmation: each draft it makes is keyed from it, so a
+             *     retry of the same body returns the same drafts and makes no second one.
+             */
+            idempotencyKey: string;
+            lines: components["schemas"]["ReplenishmentDraftLineDto"][];
+        };
         CreateReservationDto: {
             /** Format: email */
             customerEmail?: string;
@@ -21900,6 +22006,37 @@ export interface components {
         HqMemberOutletDto: {
             businessId: string;
             name: string;
+        };
+        HqReplenishmentDto: {
+            asOf: string;
+            /** @description Outlets not on Enterprise (or in grace): listed, never read. */
+            notCovered: components["schemas"]["HqReplenishmentNotCoveredDto"][];
+            outlets: components["schemas"]["HqReplenishmentOutletDto"][];
+        };
+        HqReplenishmentNotCoveredDto: {
+            businessId: string;
+            name: string;
+        };
+        HqReplenishmentOutletDto: {
+            businessId: string;
+            fromSupplier: number;
+            fromWarehouse: number;
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            /** @description The first `REPLENISH_HQ_LINES_MAX` lines that need stock (quantities only). */
+            lines: components["schemas"]["ReplenishmentSuggestionDto"][];
+            name: string;
+            needCount: number;
+            problemCount: number;
+            /**
+             * @description `off`: the outlet doesn't have inventory automation, so it has no suggestions.
+             * @enum {string}
+             */
+            state: "ok" | "off";
+            truncated: boolean;
+        };
+        HqReplenishmentResponseDto: {
+            replenishment: components["schemas"]["HqReplenishmentDto"];
         };
         HqSalesResponseDto: {
             sales: components["schemas"]["FranchiseAnalyticsDto"];
@@ -26768,6 +26905,129 @@ export interface components {
         ReplaceDeliveryBandsDto: {
             bands: components["schemas"]["DeliveryBandInputDto"][];
         };
+        ReplenishmentDraftFailedDto: {
+            code: string;
+            lineCount: number;
+            message: string;
+            /** @enum {string} */
+            source: "supplier" | "warehouse";
+            /** @description The warehouse or supplier id; null for a PO without a supplier. */
+            sourceId: string | null;
+        };
+        ReplenishmentDraftLineDto: {
+            inventoryItemId: string;
+            /** @description In the item's display unit, as the manager confirmed it. */
+            qty: number;
+        };
+        ReplenishmentDraftPoDto: {
+            id: string;
+            lineCount: number;
+            orderNumber: string;
+            replay: boolean;
+            supplier: components["schemas"]["ReplenishmentPartyDto"] | null;
+        };
+        ReplenishmentDraftSkippedDto: {
+            inventoryItemId: string;
+            /** @enum {string} */
+            reason: "no_supplier" | "warehouse_unavailable" | "warehouse_not_stocked" | "unknown_unit";
+        };
+        ReplenishmentDraftTransferDto: {
+            from: components["schemas"]["ReplenishmentPartyDto"];
+            id: string;
+            lineCount: number;
+            replay: boolean;
+        };
+        ReplenishmentDraftsResponseDto: {
+            failed: components["schemas"]["ReplenishmentDraftFailedDto"][];
+            purchaseOrders: components["schemas"]["ReplenishmentDraftPoDto"][];
+            skipped: components["schemas"]["ReplenishmentDraftSkippedDto"][];
+            transfers: components["schemas"]["ReplenishmentDraftTransferDto"][];
+        };
+        ReplenishmentPartyDto: {
+            id: string;
+            name: string;
+        };
+        ReplenishmentRuleDto: {
+            coverDays: number | null;
+            displayUnit: string;
+            enabled: boolean;
+            id: string;
+            inventoryItemId: string;
+            itemActive: boolean;
+            itemName: string;
+            leadTimeDays: number | null;
+            maxLevel: string | null;
+            /** @enum {string} */
+            mode: "fixed" | "velocity";
+            /** @description Display unit, 3 dp */
+            reorderPoint: string;
+            reorderQuantity: string;
+            sku: string;
+            /** @enum {string} */
+            source: "supplier" | "warehouse";
+            supplier: components["schemas"]["ReplenishmentPartyDto"] | null;
+            velocityDays: number | null;
+            warehouse: components["schemas"]["ReplenishmentPartyDto"] | null;
+        };
+        ReplenishmentRulesResponseDto: {
+            rules: components["schemas"]["ReplenishmentRuleDto"][];
+        };
+        ReplenishmentSourcesResponseDto: {
+            transfersEnabled: boolean;
+            /** @description Warehouses this outlet takes stock from by challan (empty without transfers). */
+            warehouses: components["schemas"]["ReplenishmentPartyDto"][];
+        };
+        ReplenishmentSuggestionDto: {
+            /** @description Promised to other branches (requested / approved transfers out). */
+            committed: string;
+            /** @description Demand a day over `velocityDays` complete days. */
+            dailyDemand: string;
+            displayUnit: string;
+            /** @description Transfers coming in (requested, approved, in transit). */
+            inbound: string;
+            inventoryItemId: string;
+            max: string | null;
+            min: string;
+            /** @enum {string} */
+            mode: "fixed" | "velocity";
+            name: string;
+            /** @description Display unit, 3 dp. */
+            onHand: string;
+            /** @description Open purchase order lines. */
+            onOrder: string;
+            position: string;
+            /** @enum {string|null} */
+            problem: "no_supplier" | "warehouse_unavailable" | "warehouse_not_stocked" | "unknown_unit" | null;
+            sku: string;
+            /** @enum {string} */
+            source: "supplier" | "warehouse";
+            /** @description What to order, rounded up; "0" when nothing is needed. */
+            suggestedQty: string;
+            supplier: components["schemas"]["ReplenishmentPartyDto"] | null;
+            velocityDays: number;
+            warehouse: components["schemas"]["ReplenishmentWarehouseDto"] | null;
+        };
+        ReplenishmentSuggestionsDto: {
+            asOf: string;
+            /** @description Local date of the last complete day the demand counts. */
+            demandThrough: string;
+            lines: components["schemas"]["ReplenishmentSuggestionDto"][];
+            ruleCount: number;
+            timeZone: string;
+            /** @description Whether warehouse sources can be used here (`stock-transfers` on). */
+            transfersEnabled: boolean;
+            /** @description More rules than one read takes (`REPLENISH_RULES_READ_MAX`). */
+            truncated: boolean;
+        };
+        ReplenishmentSuggestionsResponseDto: {
+            suggestions: components["schemas"]["ReplenishmentSuggestionsDto"];
+        };
+        ReplenishmentWarehouseDto: {
+            id: string;
+            name: string;
+            /** @description The warehouse's on hand in this item's display unit; null when unknown. */
+            onHand: string | null;
+        };
         ReportCategoryRowDto: {
             categoryId: string | null;
             name: string;
@@ -31247,6 +31507,26 @@ export interface components {
             standalone?: boolean;
             /** @description fcm: the FCM registration token; apns: the APNs device token (hex). */
             token?: string;
+        };
+        UpsertReplenishmentRulesDto: {
+            coverDays?: number;
+            enabled?: boolean;
+            inventoryItemIds: string[];
+            leadTimeDays?: number;
+            /** @description Fixed mode: order up to this level (≥ the reorder point). */
+            maxLevel?: number | null;
+            /** @enum {string} */
+            mode: "fixed" | "velocity";
+            reorderPoint: number;
+            /** @description Fixed without a max: what to order. Otherwise the minimum order. */
+            reorderQuantity: number;
+            /** @enum {string} */
+            source: "supplier" | "warehouse";
+            /** @description `warehouse` source: a warehouse this outlet takes stock from by challan. */
+            sourceBusinessId?: string | null;
+            /** @description `supplier` source: an active supplier of this outlet, or none. */
+            supplierId?: string | null;
+            velocityDays?: number;
         };
         UsedInResponseDto: {
             items: components["schemas"]["UsedInRowDto"][];
@@ -46738,6 +47018,142 @@ export interface operations {
             };
         };
     };
+    ReplenishmentController_drafts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReplenishmentDraftsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplenishmentDraftsResponseDto"];
+                };
+            };
+        };
+    };
+    ReplenishmentController_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplenishmentRulesResponseDto"];
+                };
+            };
+        };
+    };
+    ReplenishmentController_upsertRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertReplenishmentRulesDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplenishmentRulesResponseDto"];
+                };
+            };
+        };
+    };
+    ReplenishmentController_deleteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                inventoryItemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReplenishmentController_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplenishmentSourcesResponseDto"];
+                };
+            };
+        };
+    };
+    ReplenishmentController_suggestions: {
+        parameters: {
+            query?: {
+                /** @description `true` = every rule, including items that need nothing now. */
+                all?: boolean;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplenishmentSuggestionsResponseDto"];
+                };
+            };
+        };
+    };
     ReservationController_findAll: {
         parameters: {
             query?: {
@@ -52214,6 +52630,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HqCompareResponseDto"];
+                };
+            };
+        };
+    };
+    HqReplenishmentController_hq: {
+        parameters: {
+            query?: {
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqReplenishmentResponseDto"];
                 };
             };
         };

@@ -2188,6 +2188,31 @@ export class PurchaseOrderService {
         dto.supplierId,
       );
     }
+    // RX-47: this older route knows only point / quantity / supplier. On a
+    // rule set in Inventory › Reorder it must not break the max level or
+    // give a warehouse rule a supplier it would never use.
+    const existing = await this.prisma.autoReorderRule.findFirst({
+      where: { businessId, inventoryItemId: dto.inventoryItemId },
+      select: { maxLevel: true, source: true },
+    });
+    if (
+      existing?.maxLevel != null &&
+      roundQty(dec(dto.reorderPoint)).gt(dec(existing.maxLevel))
+    ) {
+      throw new UnprocessableEntityException({
+        code: 'REPLENISH_RULE_INVALID',
+        message: 'The reorder point can’t be above the rule’s max level.',
+        details: { field: 'reorderPoint' },
+      });
+    }
+    if (existing?.source === 'warehouse' && dto.supplierId) {
+      throw new UnprocessableEntityException({
+        code: 'REPLENISH_RULE_INVALID',
+        message:
+          'This item is restocked from a warehouse. Change it in Inventory › Reorder.',
+        details: { field: 'supplierId' },
+      });
+    }
     const data = {
       reorderPoint: roundQty(dec(dto.reorderPoint)).toFixed(3),
       reorderQuantity: roundQty(dec(dto.reorderQuantity)).toFixed(3),
@@ -2250,6 +2275,10 @@ export class PurchaseOrderService {
     const rules = await this.prisma.autoReorderRule.findMany({
       where: {
         enabled: true,
+        // RX-47: warehouse-sourced and velocity rules only ever produce
+        // suggestions a manager confirms (Inventory › Reorder).
+        source: 'supplier',
+        mode: 'fixed',
         inventoryItem: { isActive: true, trackStock: true },
         business: { status: 'active', enabledFeatures: { has: 'inventory' } },
       },
@@ -2336,9 +2365,18 @@ export class PurchaseOrderService {
             ? rule.supplier.id
             : '';
         const list = groups.get(supplierKey) ?? [];
+        // RX-47: with a max level, order up to it (at least the reorder
+        // quantity); without one, the reorder quantity as before.
+        const quantity = PurchaseOrderService.autoReorderQty(
+          dec(rule.inventoryItem.stockBase),
+          factor,
+          rule.reorderQuantity,
+          rule.maxLevel,
+          rule.inventoryItem.baseUnit === 'pc',
+        );
         list.push({
           inventoryItemId: rule.inventoryItemId,
-          quantity: dec(rule.reorderQuantity),
+          quantity,
           unit: rule.inventoryItem.displayUnit,
         });
         groups.set(supplierKey, list);
@@ -2363,6 +2401,29 @@ export class PurchaseOrderService {
       `Auto-reorder check complete: ${created} POs created, ${skipped} items skipped (already on an open PO)`,
     );
     return { created, skipped };
+  }
+
+  /**
+   * RX-47: the auto-reorder quantity in the display unit: up to `maxLevel`
+   * from today's stock (at least `reorderQuantity`), rounded up (whole
+   * display units for pieces, else 3 dp), or `reorderQuantity` when the rule
+   * has no max. The cron counts stock on hand only (an item already on an
+   * open PO is skipped); Inventory › Reorder also counts inbound transfers
+   * and stock promised to other branches.
+   */
+  static autoReorderQty(
+    stockBase: Decimal,
+    factor: Decimal,
+    reorderQuantity: Prisma.Decimal | string | number,
+    maxLevel: Prisma.Decimal | string | number | null,
+    wholeUnits = false,
+  ): Decimal {
+    const minimum = dec(reorderQuantity);
+    if (maxLevel == null) return minimum;
+    const upTo = dec(maxLevel)
+      .sub(stockBase.div(factor))
+      .toDecimalPlaces(wholeUnits ? 0 : 3, Prisma.Decimal.ROUND_CEIL);
+    return upTo.gt(minimum) ? upTo : minimum;
   }
 
   private async createAutoReorderDraft(

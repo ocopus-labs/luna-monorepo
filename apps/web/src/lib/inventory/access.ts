@@ -96,6 +96,14 @@ export interface InventoryAccess {
   readonly issueTransferCreditNote: boolean;
   /** RX-10: "Other branches" on-hand (MANAGER+, ACCOUNTANT and STAFF; quantities only). */
   readonly stockElsewhere: boolean;
+  /** RX-47: Inventory › Reorder, suggestions and rules (MANAGER+; `inventory-automation`, PRO). */
+  readonly reorder: boolean;
+  /** Why `reorder` is off (`plan` below Pro, `role`…). */
+  readonly reorderReason: CapabilityReason | null;
+  /** RX-47: save or remove reorder rules (MANAGER+). */
+  readonly reorderRules: boolean;
+  /** RX-47: confirm suggestions into transfer requests and draft POs (MANAGER+). */
+  readonly reorderDrafts: boolean;
   /** Suppliers list and sheet (every member). */
   readonly suppliers: boolean;
   /** Create, edit, archive, delete suppliers (MANAGER+). */

@@ -8,7 +8,7 @@
    * The Inventory workspace frame (inventory-brief §4): title and one lead
    * line, the primary action on the right, route tabs under it (Stock ·
    * Counts · Wastage · Variance · Purchase orders · Goods received ·
-   * Transfers · Bills · Returns · Payables · Suppliers · Prep, as the
+   * Transfers · Bills · Returns · Payables · Reorder · Suppliers · Prep, as the
    * role allows). Tabs scroll sideways on a phone.
    */
   type Section =
@@ -22,6 +22,7 @@
     | 'bills'
     | 'returns'
     | 'payables'
+    | 'reorder'
     | 'suppliers'
     | 'prep';
   interface Props {
@@ -95,6 +96,12 @@
         href: `${page.tenant}/inventory/payables`,
         label: m.inv_tab_payables(),
         show: access.payables,
+      },
+      {
+        id: 'reorder' as const,
+        href: `${page.tenant}/inventory/reorder`,
+        label: m.inv_tab_reorder(),
+        show: access.reorder,
       },
       {
         id: 'suppliers' as const,

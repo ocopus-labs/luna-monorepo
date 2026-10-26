@@ -33,6 +33,11 @@
 //    RX-39 (5f): HQ adds a brand size; the store sells it at once (its stock
 //    item + recipe made in the order transaction, 1 pc deducted) and HQ
 //    stock by style shows it at the store.
+//    RX-47 (5g, lane S): a tee low at the store with a warehouse rule →
+//    suggestion up to max with the warehouse's on hand → a transfer request
+//    from the warehouse (requested, nothing moved; a retry replays); a belt
+//    low at the warehouse with a supplier rule → a draft PO there; HQ sees
+//    both from the right sources.
 // 7. RX-11, Maharashtra → Gujarat (two GSTINs of one PAN, distinct persons):
 //    a) dispatch issues a tax invoice from the warehouse's `transfer_invoice`
 //       series (WH…/B000001) at WAC with IGST (Schedule I para 2, IGST Act
@@ -92,6 +97,11 @@ import { coverOutlets } from './helpers/franchise-coverage';
 import { goldenServices } from './helpers/golden-services';
 import { loadCatalogLines } from 'src/modules/purchase-order/goods-receipt-core';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
+import {
+  PurchaseOrderService,
+  SupplierService,
+} from 'src/modules/purchase-order';
+import { ReplenishmentService } from 'src/modules/replenishment';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -1646,6 +1656,157 @@ d(
         where: { businessId: wh, sourceKind: 'transfer', sourceId: transferId },
       });
       expect(doc).toMatchObject({ status: 'generated', ewbNo: '271008680777' });
+    });
+
+    it('5g. RX-47: low at the store → suggestion → transfer request from the warehouse; low at the warehouse → draft PO', async () => {
+      const suppliers = new SupplierService(prisma);
+      const pos = new PurchaseOrderService(
+        prisma,
+        new StockAvailabilityService(prisma),
+        { emit: () => true } as never,
+        suppliers,
+      );
+      const replenish = new ReplenishmentService(prisma, transfers, pos);
+      const actor = manager(ownerId);
+      // The chain is on Enterprise (plan §8 Q8): inventory automation (Pro)
+      // and stock transfers come with the tier, not with the coverage grant.
+      await prisma.businessFeatureGrant.createMany({
+        data: [wh, st].map((businessId) => ({
+          businessId,
+          slug: 'tier:ENTERPRISE',
+          source: 'comp',
+          expiresAt: new Date(Date.now() + 365 * 86_400_000),
+          createdBy: 'test:golden-hq-rx47',
+        })),
+      });
+      // A tee the warehouse holds (30) and the store is nearly out of (1).
+      const tee = `TEE-${run}`;
+      const stTee = (await stockItem(st, tee, 1, 200)).id;
+      await stockItem(wh, tee, 30, 180);
+      await replenish.upsertRules(
+        st,
+        {
+          inventoryItemIds: [stTee],
+          mode: 'fixed',
+          reorderPoint: 5,
+          reorderQuantity: 0,
+          maxLevel: 12,
+          source: 'warehouse',
+          sourceBusinessId: wh,
+        },
+        actor,
+      );
+      // A belt the warehouse buys from a supplier, low there (2 < 10).
+      const supplierId = (
+        await suppliers.create(
+          wh,
+          { name: `Belt Works ${run}`, stateCode: '27' },
+          actor,
+        )
+      ).id;
+      const whBelt = (await stockItem(wh, `BELT-${run}`, 2, 90)).id;
+      await replenish.upsertRules(
+        wh,
+        {
+          inventoryItemIds: [whBelt],
+          mode: 'fixed',
+          reorderPoint: 10,
+          reorderQuantity: 50,
+          source: 'supplier',
+          supplierId,
+        },
+        actor,
+      );
+
+      // HQ sees both, from the right sources, quantities only.
+      const hqView = await replenish.hqSuggestions(franchiseId, ownerId);
+      const at = (id: string) =>
+        hqView.outlets.find((o) => o.businessId === id);
+      expect(at(st)).toMatchObject({
+        state: 'ok',
+        needCount: 1,
+        fromWarehouse: 1,
+      });
+      expect(at(wh)).toMatchObject({
+        state: 'ok',
+        needCount: 1,
+        fromSupplier: 1,
+      });
+
+      // The store: up to 12 from the warehouse, which holds 30.
+      const s1 = await replenish.suggestions(st);
+      expect(s1.lines).toHaveLength(1);
+      expect(s1.lines[0]).toMatchObject({
+        inventoryItemId: stTee,
+        source: 'warehouse',
+        warehouse: { id: wh, onHand: '30.000' },
+        suggestedQty: '11.000',
+        problem: null,
+      });
+      const body = {
+        idempotencyKey: `ghqrx47st${run}`,
+        lines: [{ inventoryItemId: stTee, qty: 11 }],
+      };
+      const d1 = await replenish.createDrafts(st, body, actor);
+      expect(d1.failed).toEqual([]);
+      expect(d1.purchaseOrders).toEqual([]);
+      expect(d1.transfers).toHaveLength(1);
+      const request = await prisma.stockTransfer.findUniqueOrThrow({
+        where: { id: d1.transfers[0].id },
+        include: { lines: true },
+      });
+      // A request the warehouse still has to approve: nothing moved.
+      expect([
+        request.status,
+        request.businessId,
+        request.toBusinessId,
+      ]).toEqual(['requested', wh, st]);
+      expect(
+        request.lines.map((l) => [l.sku, l.qtyRequestedBase.toFixed(3)]),
+      ).toEqual([[tee, '11.000']]);
+      expect(Number((await item(stTee)).stockBase)).toBe(1);
+      // A retry of the same confirmation makes no second request.
+      const again = await replenish.createDrafts(st, body, actor);
+      expect(again.transfers).toEqual([
+        expect.objectContaining({ id: d1.transfers[0].id, replay: true }),
+      ]);
+      // The request counts as inbound: nothing more to suggest.
+      expect((await replenish.suggestions(st)).lines).toEqual([]);
+
+      // The warehouse: 50 from the supplier, as a draft PO (not sent).
+      const s2 = await replenish.suggestions(wh);
+      expect(
+        s2.lines.map((l) => [l.inventoryItemId, l.source, l.suggestedQty]),
+      ).toEqual([[whBelt, 'supplier', '50.000']]);
+      const d2 = await replenish.createDrafts(
+        wh,
+        {
+          idempotencyKey: `ghqrx47wh${run}`,
+          lines: [{ inventoryItemId: whBelt, qty: 50 }],
+        },
+        actor,
+      );
+      expect(d2.purchaseOrders).toHaveLength(1);
+      const po = await prisma.purchaseOrder.findUniqueOrThrow({
+        where: { id: d2.purchaseOrders[0].id },
+        include: { items: true },
+      });
+      expect([po.businessId, po.status, po.supplierId]).toEqual([
+        wh,
+        'draft',
+        supplierId,
+      ]);
+      expect(
+        po.items.map((i) => [i.inventoryItemId, i.qtyBase.toFixed(3)]),
+      ).toEqual([[whBelt, '50.000']]);
+      expect((await replenish.suggestions(wh)).lines).toEqual([]);
+      // Clean the store request so the refusals below start from a quiet store.
+      await transfers.cancel(
+        st,
+        d1.transfers[0].id,
+        { idempotencyKey: `ghqrx47cx${run}` },
+        actor,
+      );
     });
 
     it.each([

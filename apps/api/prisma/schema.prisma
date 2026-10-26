@@ -5881,14 +5881,26 @@ model ProductionBatch {
 }
 
 model AutoReorderRule {
-  id              String  @id @default(uuid())
-  businessId      String  @map("business_id")
-  inventoryItemId String  @map("inventory_item_id")
-  reorderPoint    Decimal @map("reorder_point") @db.Decimal(10, 3)
-  reorderQuantity Decimal @map("reorder_quantity") @db.Decimal(10, 3)
-  enabled         Boolean @default(true)
+  id               String   @id @default(uuid())
+  businessId       String   @map("business_id")
+  inventoryItemId  String   @map("inventory_item_id")
+  reorderPoint     Decimal  @map("reorder_point") @db.Decimal(10, 3)
+  reorderQuantity  Decimal  @map("reorder_quantity") @db.Decimal(10, 3)
+  enabled          Boolean  @default(true)
   /// The supplier the auto-created draft goes to (INV-FR-31).
-  supplierId      String? @map("supplier_id")
+  supplierId       String?  @map("supplier_id")
+  /// RX-47: order-up-to level in the display unit (null = order `reorderQuantity`).
+  maxLevel         Decimal? @map("max_level") @db.Decimal(10, 3)
+  /// RX-47: `fixed` | `velocity` (levels from demand; @ocopus/domain replenishment).
+  mode             String   @default("fixed")
+  /// RX-47: `supplier` (draft PO) | `warehouse` (transfer request to `sourceBusinessId`).
+  source           String   @default("supplier")
+  /// RX-47: the warehouse outlet (another tenant; no FK, re-checked by the partner rule).
+  sourceBusinessId String?  @map("source_business_id")
+  /// RX-47 velocity mode: demand window (7/14/28/56/90 complete days), lead time, cover.
+  velocityDays     Int?     @map("velocity_days")
+  leadTimeDays     Int?     @map("lead_time_days")
+  coverDays        Int?     @map("cover_days")
 
   business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
   inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id])

@@ -60,6 +60,7 @@ export * from './einvoice-irp';
 export * from './eway-bill';
 export * from './accounting';
 export * from './stock-transfers';
+export * from './replenishment';
 export * from './devices';
 export * from './native-auth';
 export * from './push';

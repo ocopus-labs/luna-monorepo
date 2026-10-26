@@ -13897,6 +13897,27 @@
         ],
         "type": "object"
       },
+      "CreateReplenishmentDraftsDto": {
+        "properties": {
+          "idempotencyKey": {
+            "description": "One key per confirmation: each draft it makes is keyed from it, so a\nretry of the same body returns the same drafts and makes no second one.",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentDraftLineDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
       "CreateReservationDto": {
         "properties": {
           "customerEmail": {
@@ -25440,6 +25461,118 @@
         "required": [
           "businessId",
           "name"
+        ],
+        "type": "object"
+      },
+      "HqReplenishmentDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "notCovered": {
+            "description": "Outlets not on Enterprise (or in grace): listed, never read.",
+            "items": {
+              "$ref": "#/components/schemas/HqReplenishmentNotCoveredDto"
+            },
+            "type": "array"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/HqReplenishmentOutletDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "outlets",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqReplenishmentNotCoveredDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "HqReplenishmentOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "fromSupplier": {
+            "type": "number"
+          },
+          "fromWarehouse": {
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "description": "The first `REPLENISH_HQ_LINES_MAX` lines that need stock (quantities only).",
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentSuggestionDto"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "needCount": {
+            "type": "number"
+          },
+          "problemCount": {
+            "type": "number"
+          },
+          "state": {
+            "description": "`off`: the outlet doesn't have inventory automation, so it has no suggestions.",
+            "enum": [
+              "ok",
+              "off"
+            ],
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "kind",
+          "state",
+          "needCount",
+          "fromWarehouse",
+          "fromSupplier",
+          "problemCount",
+          "truncated",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "HqReplenishmentResponseDto": {
+        "properties": {
+          "replenishment": {
+            "$ref": "#/components/schemas/HqReplenishmentDto"
+          }
+        },
+        "required": [
+          "replenishment"
         ],
         "type": "object"
       },
@@ -41685,6 +41818,508 @@
         ],
         "type": "object"
       },
+      "ReplenishmentDraftFailedDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "supplier",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "description": "The warehouse or supplier id; null for a PO without a supplier.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "sourceId",
+          "code",
+          "message",
+          "lineCount"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentDraftLineDto": {
+        "properties": {
+          "inventoryItemId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "qty": {
+            "description": "In the item's display unit, as the manager confirmed it.",
+            "maximum": 1000000,
+            "minimum": 0.001,
+            "type": "number"
+          }
+        },
+        "required": [
+          "inventoryItemId",
+          "qty"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentDraftPoDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "replay": {
+            "type": "boolean"
+          },
+          "supplier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplenishmentPartyDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "supplier",
+          "lineCount",
+          "replay"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentDraftSkippedDto": {
+        "properties": {
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "no_supplier",
+              "warehouse_unavailable",
+              "warehouse_not_stocked",
+              "unknown_unit"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventoryItemId",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentDraftTransferDto": {
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/ReplenishmentPartyDto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "replay": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "from",
+          "lineCount",
+          "replay"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentDraftsResponseDto": {
+        "properties": {
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentDraftFailedDto"
+            },
+            "type": "array"
+          },
+          "purchaseOrders": {
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentDraftPoDto"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentDraftSkippedDto"
+            },
+            "type": "array"
+          },
+          "transfers": {
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentDraftTransferDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "transfers",
+          "purchaseOrders",
+          "skipped",
+          "failed"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentPartyDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentRuleDto": {
+        "properties": {
+          "coverDays": {
+            "nullable": true,
+            "type": "number"
+          },
+          "displayUnit": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "itemActive": {
+            "type": "boolean"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "leadTimeDays": {
+            "nullable": true,
+            "type": "number"
+          },
+          "maxLevel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "fixed",
+              "velocity"
+            ],
+            "type": "string"
+          },
+          "reorderPoint": {
+            "description": "Display unit, 3 dp",
+            "type": "string"
+          },
+          "reorderQuantity": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "supplier",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "supplier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplenishmentPartyDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "velocityDays": {
+            "nullable": true,
+            "type": "number"
+          },
+          "warehouse": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplenishmentPartyDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "inventoryItemId",
+          "itemName",
+          "sku",
+          "itemActive",
+          "displayUnit",
+          "mode",
+          "reorderPoint",
+          "reorderQuantity",
+          "maxLevel",
+          "source",
+          "supplier",
+          "warehouse",
+          "velocityDays",
+          "leadTimeDays",
+          "coverDays",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentRulesResponseDto": {
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentRuleDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentSourcesResponseDto": {
+        "properties": {
+          "transfersEnabled": {
+            "type": "boolean"
+          },
+          "warehouses": {
+            "description": "Warehouses this outlet takes stock from by challan (empty without transfers).",
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentPartyDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "warehouses",
+          "transfersEnabled"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentSuggestionDto": {
+        "properties": {
+          "committed": {
+            "description": "Promised to other branches (requested / approved transfers out).",
+            "type": "string"
+          },
+          "dailyDemand": {
+            "description": "Demand a day over `velocityDays` complete days.",
+            "type": "string"
+          },
+          "displayUnit": {
+            "type": "string"
+          },
+          "inbound": {
+            "description": "Transfers coming in (requested, approved, in transit).",
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "max": {
+            "nullable": true,
+            "type": "string"
+          },
+          "min": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "fixed",
+              "velocity"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onHand": {
+            "description": "Display unit, 3 dp.",
+            "type": "string"
+          },
+          "onOrder": {
+            "description": "Open purchase order lines.",
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "problem": {
+            "enum": [
+              "no_supplier",
+              "warehouse_unavailable",
+              "warehouse_not_stocked",
+              "unknown_unit"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "supplier",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "suggestedQty": {
+            "description": "What to order, rounded up; \"0\" when nothing is needed.",
+            "type": "string"
+          },
+          "supplier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplenishmentPartyDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "velocityDays": {
+            "type": "number"
+          },
+          "warehouse": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplenishmentWarehouseDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "inventoryItemId",
+          "name",
+          "sku",
+          "displayUnit",
+          "mode",
+          "onHand",
+          "onOrder",
+          "inbound",
+          "committed",
+          "position",
+          "dailyDemand",
+          "velocityDays",
+          "min",
+          "max",
+          "suggestedQty",
+          "source",
+          "supplier",
+          "warehouse",
+          "problem"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentSuggestionsDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "demandThrough": {
+            "description": "Local date of the last complete day the demand counts.",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentSuggestionDto"
+            },
+            "type": "array"
+          },
+          "ruleCount": {
+            "type": "number"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "transfersEnabled": {
+            "description": "Whether warehouse sources can be used here (`stock-transfers` on).",
+            "type": "boolean"
+          },
+          "truncated": {
+            "description": "More rules than one read takes (`REPLENISH_RULES_READ_MAX`).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "asOf",
+          "timeZone",
+          "demandThrough",
+          "ruleCount",
+          "truncated",
+          "transfersEnabled",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentSuggestionsResponseDto": {
+        "properties": {
+          "suggestions": {
+            "$ref": "#/components/schemas/ReplenishmentSuggestionsDto"
+          }
+        },
+        "required": [
+          "suggestions"
+        ],
+        "type": "object"
+      },
+      "ReplenishmentWarehouseDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onHand": {
+            "description": "The warehouse's on hand in this item's display unit; null when unknown.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "onHand"
+        ],
+        "type": "object"
+      },
       "ReportCategoryRowDto": {
         "properties": {
           "categoryId": {
@@ -56428,6 +57063,83 @@
           "channel",
           "platform",
           "deviceLabel"
+        ],
+        "type": "object"
+      },
+      "UpsertReplenishmentRulesDto": {
+        "properties": {
+          "coverDays": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "inventoryItemIds": {
+            "items": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "leadTimeDays": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "maxLevel": {
+            "description": "Fixed mode: order up to this level (≥ the reorder point).",
+            "maximum": 1000000,
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "fixed",
+              "velocity"
+            ],
+            "type": "string"
+          },
+          "reorderPoint": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "reorderQuantity": {
+            "description": "Fixed without a max: what to order. Otherwise the minimum order.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "supplier",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "sourceBusinessId": {
+            "description": "`warehouse` source: a warehouse this outlet takes stock from by challan.",
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierId": {
+            "description": "`supplier` source: an active supplier of this outlet, or none.",
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "velocityDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "inventoryItemIds",
+          "mode",
+          "reorderPoint",
+          "reorderQuantity",
+          "source"
         ],
         "type": "object"
       },
@@ -85187,6 +85899,215 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/replenishment/drafts": {
+      "post": {
+        "operationId": "ReplenishmentController_drafts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReplenishmentDraftsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentDraftsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Replenishment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/replenishment/rules": {
+      "get": {
+        "operationId": "ReplenishmentController_rules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentRulesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Replenishment"
+        ]
+      },
+      "put": {
+        "operationId": "ReplenishmentController_upsertRules",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertReplenishmentRulesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentRulesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Replenishment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/replenishment/rules/{inventoryItemId}": {
+      "delete": {
+        "operationId": "ReplenishmentController_deleteRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "inventoryItemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Replenishment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/replenishment/sources": {
+      "get": {
+        "operationId": "ReplenishmentController_sources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentSourcesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Warehouses a rule may name (server-picked; empty without transfers).",
+        "tags": [
+          "Replenishment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/replenishment/suggestions": {
+      "get": {
+        "operationId": "ReplenishmentController_suggestions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true` = every rule, including items that need nothing now.",
+            "in": "query",
+            "name": "all",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentSuggestionsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Replenishment"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/reservations": {
       "get": {
         "operationId": "ReservationController_findAll",
@@ -94390,6 +95311,46 @@
         "summary": "HQ outlets compared with the previous period",
         "tags": [
           "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/replenishment": {
+      "get": {
+        "operationId": "HqReplenishmentController_hq",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqReplenishmentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ replenishment: what each covered outlet needs, and from where",
+        "tags": [
+          "HqReplenishment"
         ]
       }
     },

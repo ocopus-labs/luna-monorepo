@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1006,
+  "routeCount": 1013,
   "routes": [
     {
       "method": "GET",
@@ -16717,6 +16717,174 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/replenishment/drafts",
+      "routePath": "/business/:businessId/replenishment/drafts",
+      "controller": "ReplenishmentController",
+      "handler": "drafts",
+      "file": "src/modules/replenishment/replenishment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/replenishment/rules",
+      "routePath": "/business/:businessId/replenishment/rules",
+      "controller": "ReplenishmentController",
+      "handler": "rules",
+      "file": "src/modules/replenishment/replenishment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/replenishment/rules",
+      "routePath": "/business/:businessId/replenishment/rules",
+      "controller": "ReplenishmentController",
+      "handler": "upsertRules",
+      "file": "src/modules/replenishment/replenishment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/replenishment/rules/:inventoryItemId",
+      "routePath": "/business/:businessId/replenishment/rules/:inventoryItemId",
+      "controller": "ReplenishmentController",
+      "handler": "deleteRule",
+      "file": "src/modules/replenishment/replenishment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/replenishment/sources",
+      "routePath": "/business/:businessId/replenishment/sources",
+      "controller": "ReplenishmentController",
+      "handler": "sources",
+      "file": "src/modules/replenishment/replenishment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/replenishment/suggestions",
+      "routePath": "/business/:businessId/replenishment/suggestions",
+      "controller": "ReplenishmentController",
+      "handler": "suggestions",
+      "file": "src/modules/replenishment/replenishment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "inventory-automation"
+      ],
+      "plan": "inventory-automation",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/business/:businessId/reservations",
       "routePath": "/business/:businessId/reservations",
@@ -22753,6 +22921,27 @@
       "controller": "HqController",
       "handler": "compare",
       "file": "src/modules/franchise/hq.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/franchise/:id/hq/replenishment",
+      "routePath": "/franchise/:id/hq/replenishment",
+      "controller": "HqReplenishmentController",
+      "handler": "hq",
+      "file": "src/modules/replenishment/replenishment.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,

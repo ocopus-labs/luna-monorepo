@@ -91,6 +91,7 @@ const LAYERS = {
     'payment-credentials',
     'purchase-order',
     'receipt',
+    'replenishment', // RX-47 reorder levels + drafts (restaurants reorder too)
     'returns', // ORD-4 line returns
     'review',
     'storefront',

@@ -202,6 +202,8 @@ const WAREHOUSE_WRITE_SEGMENTS = [
   // RX-06: central purchasing sends back to the supplier what it received.
   'purchase-returns',
   'push',
+  // RX-47: a warehouse reorders from suppliers (draft POs) on its own levels.
+  'replenishment',
   'restore',
   'schedule',
   'settings',
