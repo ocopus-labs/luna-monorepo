@@ -104,7 +104,7 @@ for (const f of files) {
     const className = (body.match(/class\s+(\w+)/) || [])[1];
     const mounted = new RegExp("\\b" + className + "\\b").test(moduleText);
     const re =
-      /@(Get|Post|Put|Patch|Delete|All)\(\s*(?:'([^']*)'|"([^"]*)"|`([^`]*)`)?[^)]*\)/g;
+      /@(Get|Post|Put|Patch|Delete|All)\(\s*(?:'([^']*)'|"([^"]*)"|`([^`]*)`|\[([^\]]*)\])?[^)]*\)/g;
     const hits = [];
     let m;
     while ((m = re.exec(body))) hits.push(m);
@@ -116,8 +116,11 @@ for (const f of files) {
         Math.max(start, 0),
         hit.index + (hm ? hm.index : 0),
       );
-      const sub = hit[2] ?? hit[3] ?? hit[4] ?? "";
-      out.push({
+      // `@Get(['me', 'profile'])`: one route per path in the array.
+      const subs = hit[5] !== undefined
+        ? [...hit[5].matchAll(/'([^']*)'|"([^"]*)"|`([^`]*)`/g)].map((s) => s[1] ?? s[2] ?? s[3])
+        : [hit[2] ?? hit[3] ?? hit[4] ?? ""];
+      for (const sub of subs) out.push({
         module: modName,
         file: f.replace("src/modules/", ""),
         controller: className,
