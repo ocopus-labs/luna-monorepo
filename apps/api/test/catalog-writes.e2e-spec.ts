@@ -36,7 +36,7 @@ import {
   loadWritableCatalogRows,
 } from 'src/modules/catalog/catalog-rows.store';
 import { parityOne } from 'src/modules/catalog/catalog-backfill';
-import { priceBookOf } from 'src/lib/sync/price-book';
+import { priceBookOf, readPriceBook } from 'src/lib/sync/price-book';
 import { countQueries } from './helpers/query-count';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 
@@ -95,9 +95,10 @@ d('catalog writes go to rows (CAT-3) on pos_test', () => {
     // The price book of this revision is the old builder's over what
     // `GET …/menu` serves: the JSON for a single outlet, the effective menu
     // (own ∪ brand, LOC-1) for a franchise member.
-    const [book] = await prisma.$queryRaw<{ pricing: unknown }[]>`
-      SELECT pricing FROM menu_revisions
-       WHERE business_id = ${businessId} AND revision = ${head.revision}`;
+    // RX-17b: materialised (a v3 row is a delta).
+    const book = {
+      pricing: await readPriceBook(prisma, businessId, head.revision),
+    };
     const served = menuDataOf(await readMenu(prisma, businessId));
     expect(book?.pricing).toEqual(
       JSON.parse(JSON.stringify(priceBookOf(served))),

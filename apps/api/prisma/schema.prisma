@@ -1060,6 +1060,8 @@ model MenuRevision {
   pricing     Json
   /// RX-17: `{ items: [<wire id>…] }` this revision changed; NULL = not recorded (delta refused, full refetch).
   changes     Json?
+  /// RX-17b: NULL = `pricing` is a full book (v1/v2); else `pricing` is a v3 delta against this revision's full book (read with `readPriceBook`).
+  baseRevision Int?    @map("base_revision")
   business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@id([businessId, revision])

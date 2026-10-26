@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { CATALOG_DELTA_MAX_ITEMS } from '@ocopus/domain';
 import {
   priceBookOf,
@@ -199,11 +200,14 @@ describe('priceBookOf (OFF-02a price book)', () => {
     );
     expect(ok).toBe(true);
     expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
-    const [strings, ...values] = tx.$executeRaw.mock.calls[0] as [
+    const [strings, ...parts] = tx.$executeRaw.mock.calls[0] as [
       string[],
       ...unknown[],
     ];
-    const sql = strings.join('?');
+    // RX-17b: the statement nests a Prisma.sql fragment; flatten it.
+    const flat = Prisma.sql(strings, ...(parts as never[]));
+    const sql = flat.sql;
+    const values = flat.values;
     expect(sql).toMatch(/WITH prev AS[\s\S]*INSERT INTO "menu_revisions"/);
     expect(sql).toContain('ON CONFLICT ("business_id", "revision") DO NOTHING');
     expect(sql).toContain(`(now() AT TIME ZONE 'UTC')`);
@@ -229,5 +233,7 @@ describe('priceBookOf (OFF-02a price book)', () => {
     expect(
       await recordMenuRevisionPatch(tx as never, 'biz-1', 3, 2, ['a'], []),
     ).toBe(false);
+    // RX-17b: the delta, then the in-database full book; neither wrote.
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(2);
   });
 });

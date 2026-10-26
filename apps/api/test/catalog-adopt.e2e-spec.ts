@@ -41,6 +41,7 @@ import { FranchiseService } from 'src/modules/franchise/franchise.service';
 import { BrandCatalogService } from 'src/modules/franchise/brand-catalog.service';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import type { PriceBook } from 'src/lib/sync/price-book';
+import { readPriceBook } from 'src/lib/sync/price-book';
 import { categorySales, itemSales, recomputeSalesDay } from 'src/lib/reporting';
 import {
   totalsSql,
@@ -151,10 +152,8 @@ d(
     const revisionOf = async (businessId: string) =>
       (await loadHeads(prisma, businessId))[0]?.revision ?? 0;
     const priceBook = async (businessId: string, revision: number) => {
-      const [row] = await prisma.$queryRaw<{ pricing: PriceBook }[]>`
-      SELECT pricing FROM menu_revisions
-       WHERE business_id = ${businessId} AND revision = ${revision}`;
-      return row?.pricing;
+      // RX-17b: materialised (a v3 row is a delta).
+      return (await readPriceBook(prisma, businessId, revision)) as PriceBook;
     };
     /** Everything an adopt may touch at A, for "nothing written" checks. */
     const snapshot = async (businessId: string) => ({

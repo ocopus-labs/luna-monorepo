@@ -52,6 +52,7 @@ import { HqReportingService } from 'src/modules/franchise/hq-reporting.service';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import { AuditLogService } from 'src/lib/common';
 import type { PriceBook } from 'src/lib/sync/price-book';
+import { readPriceBook } from 'src/lib/sync/price-book';
 import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 import { countQueries } from './helpers/query-count';
@@ -430,9 +431,7 @@ d('RX-39 brand variants on pos_test', () => {
       expect(now).toBeGreaterThan(rev);
       const item = await wireItem(id, polo);
       expect(item?.variants).toHaveLength(4);
-      const [book] = await prisma.$queryRaw<{ pricing: PriceBook }[]>`
-        SELECT pricing FROM menu_revisions
-         WHERE business_id = ${id} AND revision = ${now}`;
+      const book = { pricing: await readPriceBook(prisma, id, now) };
       expect(JSON.stringify(book.pricing)).toContain(
         variantOf(poloItem, 'Navy', 'M').id,
       );

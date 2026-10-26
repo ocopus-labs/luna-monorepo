@@ -474,13 +474,16 @@ export class CatalogRepository {
       catalogId,
       menuDataOf(current),
     );
-    await recordMenuRevision(
-      tx,
-      businessId,
+    await recordFullWriteRevision(tx, businessId, {
+      previous: head.revision,
       revision,
-      effectiveAfter,
-      changedItemIds(effectiveBefore, effectiveAfter),
-    );
+      before: effectiveBefore,
+      after: effectiveAfter,
+      changed: changedItemIds(effectiveBefore, effectiveAfter),
+      // The rows were behind the head (or another catalog): the previous
+      // book may not be what they give, so nothing is carried over from it.
+      full: repoint,
+    });
     return { result, written: true, revision, menu, changes };
   }
 
@@ -1683,6 +1686,67 @@ function revisionPayload(
 }
 
 /**
+ * RX-17b: the price book of a full catalog write. The write has both whole
+ * effective menus in hand, so when only items changed in the book (its
+ * library groups and category kitchen flags are the same), the change set
+ * is recorded and the head was current (its book is the rows' own), the
+ * book is a v3 delta with the changed items' entries
+ * (`recordMenuRevisionPatch`: no full book built or stored); else, on a
+ * periodic rebuild revision, or when the patch can't be written, the full
+ * book of `after`. Like a narrowed write's patch, an entry an older book
+ * got wrong is carried over until the next periodic rebuild
+ * (`PRICE_BOOK_REBUILD_EVERY`).
+ */
+async function recordFullWriteRevision(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  r: {
+    previous: number;
+    revision: number;
+    before: MenuData;
+    after: MenuData;
+    changed: string[] | null;
+    /** Write the full book (the head wasn't current). */
+    full?: boolean;
+  },
+): Promise<void> {
+  if (
+    !r.full &&
+    r.changed !== null &&
+    r.revision % PRICE_BOOK_REBUILD_EVERY !== 0 &&
+    sameBookShared(r.before, r.after)
+  ) {
+    const keep = new Set(r.changed);
+    const entries = priceBookOf({
+      items: (r.after.items ?? []).filter((i) => keep.has(i.id)),
+    }).items;
+    const patched = await recordMenuRevisionPatch(
+      tx,
+      businessId,
+      r.revision,
+      r.previous,
+      r.changed,
+      entries,
+      r.changed,
+    );
+    if (patched) return;
+  }
+  await recordMenuRevision(tx, businessId, r.revision, r.after, r.changed);
+}
+
+/** The book's library groups and category flags are the same in both menus. */
+function sameBookShared(before: MenuData, after: MenuData): boolean {
+  const shared = (m: MenuData) => {
+    const b = priceBookOf({
+      modifierGroups: m.modifierGroups,
+      categories: m.categories,
+    });
+    return JSON.stringify([b.modifierGroups, b.categories]);
+  };
+  return shared(before) === shared(after);
+}
+
+/**
  * Narrowed writes written, fallen back to the full write and planned again
  * under the head lock (the head moved after the unlocked snapshot), since
  * the process started (tests and benchmarks read it).
@@ -1692,7 +1756,8 @@ export const catalogWriteStats = { narrowed: 0, fallbacks: 0, relocks: 0 };
 /**
  * A patched price book copies every untouched entry from the previous one;
  * one revision in this many is rebuilt from the whole effective menu
- * instead (a narrowed write, an override or a brand fan-out), so an entry
+ * instead (a narrowed write, an override, a brand fan-out, or, RX-17b, a
+ * full write whose book only changed items), so an entry
  * an older book got wrong (written before LOC-1, a pre-existing row kept
  * by `ON CONFLICT DO NOTHING`) never outlives it for long.
  */

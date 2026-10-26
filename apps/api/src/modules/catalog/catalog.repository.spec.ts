@@ -97,6 +97,11 @@ function setup(
     members?: string[];
     /** Rows the override INSERT reports (0 = target not in scope). */
     overrideInserted?: number;
+    /**
+     * RX-17b: rows the v3 delta INSERT reports (default 1; 0 = no previous
+     * book row, so the full book is written).
+     */
+    pricePatch?: number;
   } = {},
 ) {
   const statements: Prisma.Sql[] = [];
@@ -155,6 +160,9 @@ function setup(
       }
       if (q.sql.includes('INSERT INTO catalog_outlet_overrides')) {
         return Promise.resolve(opts.overrideInserted ?? 1);
+      }
+      if (q.sql.includes('WITH prev AS')) {
+        return Promise.resolve(opts.pricePatch ?? 1);
       }
       return Promise.resolve(1);
     }),
@@ -271,8 +279,14 @@ describe('CatalogRepository.write (CAT-3)', () => {
   it('CAT-7a: rows behind the head are still the truth (never rebuilt from JSON)', async () => {
     const { repo, text, statements } = setup({ rowsRevision: 6 });
     const out = await repo.write(BIZ, rename('i1', 'Z'));
-    // The price book of the new revision is exactly the menu the rows give.
-    const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
+    // The price book of the new revision is exactly the menu the rows give
+    // (RX-17b: the head wasn't current, so the full book, never a delta on
+    // a previous book the rows may not match).
+    expect(statements.some((s) => s.sql.includes('WITH prev AS'))).toBe(false);
+    const book = statements.find(
+      (s) =>
+        s.sql.includes('"menu_revisions"') && !s.sql.includes('WITH prev AS'),
+    );
     expect(book.values.slice(0, 2)).toEqual([BIZ, 8]);
     expect(JSON.parse(book.values[2] as string)).toEqual(
       JSON.parse(JSON.stringify(priceBookOf(menuDataOf(out.menu)))),
@@ -307,6 +321,9 @@ describe('CatalogRepository.write (CAT-3)', () => {
     expect(out.menu.items).toEqual([]);
     expect(out.menu.categories.map((c) => c.id)).toEqual(['c-new']);
     expect(text().some((q) => /h\.categories/.test(q))).toBe(false);
+    // RX-17b: a head not on its own catalog gets the full book, no delta.
+    expect(text().some((q) => q.includes('WITH prev AS'))).toBe(false);
+    expect(text().some((q) => q.includes('"menu_revisions"'))).toBe(true);
   });
 
   it('CAT-7a: a no-op on a head not pointing at its rows only re-points it', async () => {
@@ -321,11 +338,14 @@ describe('CatalogRepository.write (CAT-3)', () => {
   });
 
   it('writes the price book of the new revision from the assembled menu', async () => {
-    const { repo, statements } = setup();
+    const { repo, statements } = setup({ pricePatch: 0 });
     await repo.write(BIZ, (m) => {
       m.items[0].price = 111;
     });
-    const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
+    const book = statements.find(
+      (s) =>
+        s.sql.includes('"menu_revisions"') && !s.sql.includes('WITH prev AS'),
+    );
     expect(book.values.slice(0, 2)).toEqual([BIZ, 8]);
     const pricing = JSON.parse(book.values[2] as string) as {
       items: { id: string; price: number }[];
@@ -340,6 +360,66 @@ describe('CatalogRepository.write (CAT-3)', () => {
   });
 });
 
+describe('CatalogRepository.write: v3 delta price book (RX-17b)', () => {
+  const deltaOf = (statements: Prisma.Sql[]) => {
+    const all = statements.filter((s) => s.sql.includes('"menu_revisions"'));
+    const patch = all.find((s) => s.sql.includes('WITH prev AS'));
+    const entries = patch.values.find(
+      (v) => typeof v === 'string' && v.startsWith('['),
+    ) as string;
+    return {
+      all,
+      patch,
+      entries: JSON.parse(entries) as { id: string; price: number }[],
+    };
+  };
+
+  it('a full write that changed one item writes a delta with only that item, no full book', async () => {
+    const { repo, statements } = setup();
+    const out = await repo.write(BIZ, (m) => {
+      m.items[0].price = 111;
+    });
+    const d = deltaOf(statements);
+    // One book statement: the delta (the previous book patched), no full book.
+    expect(d.all).toHaveLength(1);
+    expect(d.patch.values).toContain(BIZ);
+    expect(d.patch.values).toContain(7); // previous revision
+    expect(d.patch.values).toContain(8); // this revision
+    expect(d.entries).toEqual(
+      priceBookOf({
+        items: menuDataOf(out.menu).items.filter((i) => i.id === 'i1'),
+      }).items,
+    );
+    expect(d.entries[0].price).toBe(111);
+    expect(d.patch.values).toContain(JSON.stringify({ items: ['i1'] }));
+  });
+
+  it('no previous book row to patch: the full book is written after the delta attempt', async () => {
+    const { repo, statements } = setup({ pricePatch: 0 });
+    await repo.write(BIZ, (m) => {
+      m.items[0].price = 112;
+    });
+    const all = statements.filter((s) => s.sql.includes('"menu_revisions"'));
+    // The delta, the in-database full book (both find no row), the full book.
+    expect(all).toHaveLength(3);
+    expect(all[0].sql).toContain('WITH prev AS');
+    expect(all[1].sql).toContain('basebook AS');
+    expect(all[2].sql).not.toContain('WITH prev AS');
+  });
+
+  it('a category kitchen flag change writes the full book (a delta carries the base categories)', async () => {
+    const { repo, statements } = setup();
+    await repo.write(BIZ, (m) => {
+      (m.categories[0] as { requiresKitchen?: boolean }).requiresKitchen = !(
+        m.categories[0] as { requiresKitchen?: boolean }
+      ).requiresKitchen;
+    });
+    const all = statements.filter((s) => s.sql.includes('"menu_revisions"'));
+    expect(all).toHaveLength(1);
+    expect(all[0].sql).not.toContain('WITH prev AS');
+  });
+});
+
 describe('CatalogRepository.write: money is stored exactly or refused (CAT-3)', () => {
   const setPrice =
     (price: number) => (m: { items: { id: string; price: number }[] }) => {
@@ -350,10 +430,13 @@ describe('CatalogRepository.write: money is stored exactly or refused (CAT-3)', 
     [0.1 + 0.2, 0.3],
     [1.15 * 3, 3.45],
   ])('float noise %p is stored as %p, never as 0', async (noisy, exact) => {
-    const { repo, statements } = setup();
+    const { repo, statements } = setup({ pricePatch: 0 });
     const out = await repo.write(BIZ, setPrice(noisy));
     expect(out.menu.items[0].price).toBe(exact);
-    const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
+    const book = statements.find(
+      (s) =>
+        s.sql.includes('"menu_revisions"') && !s.sql.includes('WITH prev AS'),
+    );
     const pricing = JSON.parse(book.values[2] as string) as {
       items: { id: string; price: number }[];
     };
@@ -431,7 +514,10 @@ describe('CatalogRepository: the effective catalog (LOC-1)', () => {
       },
     ).rows;
   const bookOf = (statements: Prisma.Sql[]) => {
-    const book = statements.find((s) => s.sql.includes('"menu_revisions"'));
+    const book = statements.find(
+      (s) =>
+        s.sql.includes('"menu_revisions"') && !s.sql.includes('WITH prev AS'),
+    );
     return JSON.parse(book.values[2] as string) as {
       items: { id: string; price: number }[];
     };
@@ -439,6 +525,7 @@ describe('CatalogRepository: the effective catalog (LOC-1)', () => {
 
   it('the price book of a write is the effective menu (own ∪ brand, overrides); the compat copy stays own', async () => {
     const { repo, statements } = setup({
+      pricePatch: 0,
       brand: brandRows(),
       overrides: [
         {

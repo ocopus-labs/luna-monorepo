@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { CATALOG_DELTA_MAX_ITEMS } from '@ocopus/domain';
 
 /**
@@ -236,21 +236,202 @@ function changesJson(
 }
 
 /**
- * Catalog-write scale (after RX-17): write the price book row of `revision`
- * as the book of `previous` with only the entries of `itemIds` replaced, in
- * ONE statement that patches the stored book in the database (no full menu
- * read, no full book through the API process). `items` are the book entries
- * those items have now (an id of `itemIds` without one left the menu). An
- * entry keeps its position; a new item goes last. `modifierGroups` and
- * `categories` are carried over: the caller only uses this when they did
- * not change. `v` is 2 when any item of the result has variants, as
- * `priceBookOf` decides it.
+ * RX-17b (v3): a price-book row stored as a delta against the full book of
+ * an earlier revision of the same business (`base`, also in the row's
+ * `base_revision` column). `items` are the book entries of every item that
+ * changed since `base` (as they are at this revision; an entry keeps its
+ * base position, an item new since `base` goes last), `removed` the ids of
+ * items gone since `base`. `modifierGroups` and `categories` are the
+ * base's: a delta is only written when they did not change. A reader never
+ * sees one: `materialisePriceBook` / `readPriceBook` turn it into the
+ * `PriceBook` (v1/v2) a full assembly at the same revision gives.
+ */
+export interface PriceBookDelta {
+  v: 3;
+  /**
+   * Informational copy of the row's `base_revision`: readers and writers
+   * resolve the base from the column (same business), never from this.
+   */
+  base: number;
+  items: PriceBookItem[];
+  removed: string[];
+}
+
+/** What a `menu_revisions.pricing` holds: a full book (v1/v2) or a v3 delta. */
+export type StoredPriceBook = PriceBook | PriceBookDelta;
+
+/**
+ * A delta grows with every distinct item changed since its base. Its JSON
+ * text may not pass the base book's stored (compressed, so a few times
+ * smaller than its text: deltas roll over early, by design) size, nor this
+ * absolute cap; past either, the write stores a full book instead (a new
+ * base, built in the database from the base and the delta). So a delta
+ * stays small to rewrite, it is never bigger than storing the book itself,
+ * and replay reads at most one full book plus that.
+ */
+export const PRICE_BOOK_DELTA_MAX_BYTES = 512 * 1024;
+/** A base this small never limits its delta below this (tiny menus). */
+export const PRICE_BOOK_DELTA_MIN_BYTES = 16 * 1024;
+
+export function isPriceBookDelta(v: unknown): v is PriceBookDelta {
+  return (
+    isObj(v) &&
+    v.v === 3 &&
+    typeof v.base === 'number' &&
+    Array.isArray(v.items) &&
+    Array.isArray(v.removed)
+  );
+}
+
+function isFullBook(v: unknown): v is PriceBook {
+  return (
+    isObj(v) &&
+    (v.v === 1 || v.v === 2) &&
+    Array.isArray(v.items) &&
+    Array.isArray(v.modifierGroups) &&
+    Array.isArray(v.categories)
+  );
+}
+
+/**
+ * The `PriceBook` of a stored row: a full book (v1/v2) as stored, a v3 delta
+ * applied to its base's full book. `null` when it can't be materialised (a
+ * delta without its base, or a base that isn't a full book): the caller
+ * treats the revision as not kept. Pure.
  *
- * Readers find items by id (`PricingMenu`), so the book is the same pricing
- * as `priceBookOf` of the full effective menu; only the array order of new
- * items may differ. Returns false (nothing written) when `previous` has no
- * row (pruned, or a business whose head never had one): the caller then
- * writes the full book.
+ * Applying a delta: every base entry whose id the delta carries is replaced
+ * in place, one whose id it removes is dropped, the rest stay; then the
+ * delta's entries for items the base doesn't have are appended in delta
+ * order. `v` is 2 when an item has variants, as `priceBookOf` decides.
+ */
+export function materialisePriceBook(
+  stored: unknown,
+  base?: unknown,
+): PriceBook | null {
+  if (!isPriceBookDelta(stored)) return isFullBook(stored) ? stored : null;
+  if (!isFullBook(base)) return null;
+  const upd = new Map<string, PriceBookItem>();
+  for (const e of stored.items) if (isObj(e)) upd.set(String(e.id), e);
+  const removed = new Set(stored.removed.map(String));
+  const inBase = new Set<string>();
+  const items: PriceBookItem[] = [];
+  for (const e of base.items) {
+    const id = String(e.id);
+    inBase.add(id);
+    const n = upd.get(id);
+    if (n) items.push(n);
+    else if (!removed.has(id)) items.push(e);
+  }
+  for (const e of stored.items) {
+    if (isObj(e) && !inBase.has(String(e.id))) items.push(e);
+  }
+  return {
+    v: items.some((i) => i.variants !== undefined) ? 2 : 1,
+    items,
+    modifierGroups: base.modifierGroups,
+    categories: base.categories,
+  };
+}
+
+/** A price-book row as readers use it: the materialised book of `revision`. */
+export interface PriceBookRow {
+  revision: number;
+  publishedAt: Date;
+  pricing: PriceBook;
+}
+
+type MenuRevisionReader = {
+  menuRevision: {
+    findUnique(args: {
+      where: { businessId_revision: { businessId: string; revision: number } };
+      select: {
+        revision: true;
+        publishedAt: true;
+        pricing: true;
+        baseRevision: true;
+      };
+    }): Promise<{
+      revision: number;
+      publishedAt: Date;
+      pricing: unknown;
+      baseRevision: number | null;
+    } | null>;
+  };
+};
+
+/**
+ * The price book of `revision` (v1, v2 or v3 stored), materialised; `null`
+ * when the revision isn't kept (or a delta's base is gone). Two primary-key
+ * reads at most, both of this business: the row, and for a delta its base.
+ * Every reader of a stored book goes through this (or
+ * `materialisePriceBook`), never `pricing` directly.
+ */
+export async function readPriceBookRow(
+  db: MenuRevisionReader,
+  businessId: string,
+  revision: number,
+): Promise<PriceBookRow | null> {
+  const select = {
+    revision: true,
+    publishedAt: true,
+    pricing: true,
+    baseRevision: true,
+  } as const;
+  const row = await db.menuRevision.findUnique({
+    where: { businessId_revision: { businessId, revision } },
+    select,
+  });
+  if (!row) return null;
+  let base: unknown;
+  if (row.baseRevision !== null && row.baseRevision !== undefined) {
+    const b = await db.menuRevision.findUnique({
+      where: {
+        businessId_revision: { businessId, revision: row.baseRevision },
+      },
+      select,
+    });
+    // A base is always a full book; anything else is not materialised.
+    base = b && (b.baseRevision ?? null) === null ? b.pricing : undefined;
+  }
+  const pricing = materialisePriceBook(row.pricing, base);
+  return pricing
+    ? { revision: row.revision, publishedAt: row.publishedAt, pricing }
+    : null;
+}
+
+/** `readPriceBookRow`'s book only. */
+export async function readPriceBook(
+  db: MenuRevisionReader,
+  businessId: string,
+  revision: number,
+): Promise<PriceBook | null> {
+  return (await readPriceBookRow(db, businessId, revision))?.pricing ?? null;
+}
+
+/**
+ * Catalog-write scale (RX-17b, after #345): write the price book row of
+ * `revision` from the row of `previous` with only the entries of `itemIds`
+ * replaced by `items` (the book entries those items have now; an id of
+ * `itemIds` without one left the menu). The book's `modifierGroups` and
+ * `categories` are carried over, so the caller only uses this when they did
+ * not change.
+ *
+ * Normally ONE statement writes a v3 delta, touching only the previous
+ * row's delta (never a full book): that delta (empty when `previous` is
+ * itself a full book, which then becomes the base) with those entries
+ * replaced, appended, or recorded as removed. When the delta would pass its
+ * size limit (`PRICE_BOOK_DELTA_MAX_BYTES`, and the base's stored size), a
+ * second statement writes the full book instead, built in the database from
+ * the base and the delta (the new base; no full menu read).
+ *
+ * Returns false (nothing written; the caller then writes the full book)
+ * when `previous` has no row (pruned, or a head that never had one), its
+ * base row is gone or isn't a full book, or the previous delta isn't a v3
+ * one.
+ *
+ * Materialised, the row is the same pricing as `priceBookOf` of the full
+ * effective menu (readers find items by id; only the array order of new
+ * items may differ).
  */
 export async function recordMenuRevisionPatch(
   tx: Pick<Prisma.TransactionClient, '$executeRaw'>,
@@ -263,14 +444,94 @@ export async function recordMenuRevisionPatch(
 ): Promise<boolean> {
   const ids = [...new Set(itemIds)];
   const wanted = new Set(ids);
-  const entries = JSON.stringify(items.filter((i) => wanted.has(i.id)));
+  // One entry per id (the first, as pricing's lookup takes the first).
+  const seen = new Set<string>();
+  const entries = JSON.stringify(
+    items.filter((i) => wanted.has(i.id) && !seen.has(i.id) && seen.add(i.id)),
+  );
   const changes = changesJson(changedItemIds);
+  const ctes = deltaCtes(businessId, previous, ids, entries);
   const n = await tx.$executeRaw`
-    WITH prev AS (
-      SELECT pricing FROM "menu_revisions"
-       WHERE "business_id" = ${businessId} AND "revision" = ${previous}
+    WITH ${ctes}
+    INSERT INTO "menu_revisions" ("business_id", "revision", "published_at", "pricing", "changes", "base_revision")
+    SELECT ${businessId}, ${revision}, (now() AT TIME ZONE 'UTC'), book.pricing, ${changes}::jsonb, book.base
+      FROM book
+     WHERE octet_length(book.pricing::text)
+           <= LEAST(${PRICE_BOOK_DELTA_MAX_BYTES}::int,
+                    GREATEST(book.base_bytes, ${PRICE_BOOK_DELTA_MIN_BYTES}::int))
+    ON CONFLICT ("business_id", "revision") DO NOTHING
+  `;
+  if (n === 1) return true;
+  // Over the limit (or nothing to patch: then this writes nothing either).
+  const m = await tx.$executeRaw`
+    WITH ${ctes}, basebook AS (
+      SELECT b."pricing" FROM "menu_revisions" b, src
+       WHERE b."business_id" = ${businessId} AND b."revision" = src.base
+         AND b."base_revision" IS NULL
+    ), baseitems AS (
+      SELECT be.e, be.e->>'id' AS id, be.o
+        FROM basebook, jsonb_array_elements(basebook."pricing"->'items') WITH ORDINALITY AS be(e, o)
+    ), upd AS (
+      SELECT merged.e, merged.e->>'id' AS id, merged.o FROM merged
+    ), items AS (
+      SELECT COALESCE(upd.e, baseitems.e) AS e, baseitems.o AS o
+        FROM baseitems LEFT JOIN upd ON upd.id = baseitems.id
+       WHERE upd.e IS NOT NULL
+          OR NOT EXISTS (SELECT 1 FROM removed WHERE removed.id = baseitems.id)
+      UNION ALL
+      SELECT upd.e, 2000000000 + upd.o FROM upd
+       WHERE NOT EXISTS (SELECT 1 FROM baseitems WHERE baseitems.id = upd.id)
+    )
+    INSERT INTO "menu_revisions" ("business_id", "revision", "published_at", "pricing", "changes", "base_revision")
+    SELECT ${businessId}, ${revision}, (now() AT TIME ZONE 'UTC'),
+           jsonb_build_object(
+             'v', CASE WHEN EXISTS (SELECT 1 FROM items WHERE items.e ? 'variants') THEN 2 ELSE 1 END,
+             'items', COALESCE((SELECT jsonb_agg(items.e ORDER BY items.o) FROM items), '[]'::jsonb),
+             'modifierGroups', basebook."pricing"->'modifierGroups',
+             'categories', basebook."pricing"->'categories'),
+           ${changes}::jsonb, NULL
+      FROM basebook
+     -- A base of another shape is never carried over: the caller writes the
+     -- full book.
+     WHERE basebook."pricing" ? 'items' AND basebook."pricing" ? 'modifierGroups'
+       AND basebook."pricing" ? 'categories'
+    ON CONFLICT ("business_id", "revision") DO NOTHING
+  `;
+  return m === 1;
+}
+
+/**
+ * The common part of `recordMenuRevisionPatch`'s statements: `src` (the
+ * base revision, its stored size, the previous delta), `merged` (the new
+ * delta's entries in order), `removed` (its removed ids) and `book` (the
+ * new delta). `prev.delta` reads `pricing` only for a delta row, and
+ * `pg_column_size` reads a toasted value's stored size without fetching
+ * it, so a full previous book (the base) is never detoasted here.
+ */
+function deltaCtes(
+  businessId: string,
+  previous: number,
+  ids: string[],
+  entries: string,
+): Prisma.Sql {
+  return Prisma.sql`prev AS (
+      SELECT p."revision", p."base_revision",
+             CASE WHEN p."base_revision" IS NULL THEN NULL ELSE p."pricing" END AS delta
+        FROM "menu_revisions" p
+       WHERE p."business_id" = ${businessId} AND p."revision" = ${previous}
+    ), src AS (
+      SELECT b."revision" AS base, prev.delta, pg_column_size(b."pricing") AS base_bytes
+        FROM prev
+        JOIN "menu_revisions" b
+          ON b."business_id" = ${businessId}
+         AND b."revision" = COALESCE(prev."base_revision", prev."revision")
+         AND b."base_revision" IS NULL
+       WHERE prev.delta IS NULL
+          OR (prev.delta->>'v' = '3'
+              AND jsonb_typeof(prev.delta->'items') = 'array'
+              AND jsonb_typeof(prev.delta->'removed') = 'array')
     ), old AS (
-      SELECT e, o FROM prev, jsonb_array_elements(prev.pricing->'items') WITH ORDINALITY AS t(e, o)
+      SELECT e, o FROM src, jsonb_array_elements(COALESCE(src.delta->'items', '[]'::jsonb)) WITH ORDINALITY AS t(e, o)
     ), nw AS (
       SELECT n, n->>'id' AS id, o FROM jsonb_array_elements(${entries}::jsonb) WITH ORDINALITY AS u(n, o)
     ), merged AS (
@@ -280,23 +541,23 @@ export async function recordMenuRevisionPatch(
       UNION ALL
       SELECT nw.n, 1000000000 + nw.o FROM nw
        WHERE NOT EXISTS (SELECT 1 FROM old WHERE old.e->>'id' = nw.id)
-    )
-    INSERT INTO "menu_revisions" ("business_id", "revision", "published_at", "pricing", "changes")
-    SELECT ${businessId}, ${revision}, (now() AT TIME ZONE 'UTC'),
-           jsonb_build_object(
-             'v', CASE WHEN EXISTS (SELECT 1 FROM merged WHERE merged.e ? 'variants') THEN 2 ELSE 1 END,
-             'items', COALESCE((SELECT jsonb_agg(merged.e ORDER BY merged.o) FROM merged), '[]'::jsonb),
-             'modifierGroups', prev.pricing->'modifierGroups',
-             'categories', prev.pricing->'categories'),
-           ${changes}::jsonb
-      FROM prev
-     -- A previous book of another shape is never carried over: the caller
-     -- writes the full one.
-     WHERE prev.pricing ? 'items' AND prev.pricing ? 'modifierGroups'
-       AND prev.pricing ? 'categories'
-    ON CONFLICT ("business_id", "revision") DO NOTHING
-  `;
-  return n === 1;
+    ), removed AS (
+      SELECT x.r AS id
+        FROM src, jsonb_array_elements_text(COALESCE(src.delta->'removed', '[]'::jsonb)) AS x(r)
+       WHERE NOT EXISTS (SELECT 1 FROM nw WHERE nw.id = x.r)
+      UNION
+      SELECT y.i FROM src, unnest(${ids}::text[]) AS y(i)
+       WHERE NOT EXISTS (SELECT 1 FROM nw WHERE nw.id = y.i)
+    ), book AS (
+      SELECT src.base, src.base_bytes,
+             jsonb_build_object(
+               'v', 3,
+               'base', src.base,
+               'items', COALESCE((SELECT jsonb_agg(merged.e ORDER BY merged.o) FROM merged), '[]'::jsonb),
+               'removed', COALESCE((SELECT jsonb_agg(removed.id ORDER BY removed.id) FROM removed), '[]'::jsonb)
+             ) AS pricing
+        FROM src
+    )`;
 }
 
 /**

@@ -34,7 +34,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { recordMenuRevision } from 'src/lib/sync/price-book';
+import { recordMenuRevision, readPriceBook } from 'src/lib/sync/price-book';
 import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
 import { MenuVariantGenerateService } from 'src/modules/menu/menu-variant-generate.service';
 import { validEan13 } from 'src/modules/menu/menu-variants';
@@ -229,14 +229,10 @@ d('RX-13 variant generator on pos_test', () => {
       where: { businessId },
       select: { revision: true },
     });
-    const [book] = await prisma.$queryRaw<
-      {
-        pricing: {
-          v: number;
-          items: Array<{ id: string; variants?: unknown[] }>;
-        };
-      }[]
-    >`SELECT pricing FROM menu_revisions WHERE business_id = ${businessId} AND revision = ${head.revision}`;
+    // RX-17b: materialised (a v3 row is a delta).
+    const book = {
+      pricing: (await readPriceBook(prisma, businessId, head.revision))!,
+    };
     expect(book.pricing.v).toBe(2);
     expect(
       book.pricing.items.find((i) => i.id === 'g-jacket')?.variants,

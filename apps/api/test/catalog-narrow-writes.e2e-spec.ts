@@ -49,7 +49,11 @@ import {
 import { canonicalMenu } from 'src/modules/catalog/catalog-normalise';
 import { StockAvailabilityService } from 'src/modules/inventory/stock-availability.service';
 import { AuditLogService } from 'src/lib/common';
-import { priceBookOf, recordMenuRevision } from 'src/lib/sync/price-book';
+import {
+  priceBookOf,
+  readPriceBook,
+  recordMenuRevision,
+} from 'src/lib/sync/price-book';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 
@@ -196,12 +200,15 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
     const [row] = await prisma.$queryRaw<
       {
         revision: number;
-        pricing: unknown;
         changes: { items: string[] } | null;
       }[]
-    >`SELECT revision, pricing, changes FROM menu_revisions
+    >`SELECT revision, changes FROM menu_revisions
        WHERE business_id = ${id} ORDER BY revision DESC LIMIT 1`;
-    return row;
+    // RX-17b: the book materialised (a v3 row is a delta against a full one).
+    return {
+      ...row,
+      pricing: await readPriceBook(prisma, id, Number(row.revision)),
+    };
   };
 
   /**
@@ -778,77 +785,113 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
   }, 120_000);
 
   it('5. concurrent narrowed writes: each lands once, in order, and the head book is the full one', async () => {
-    const before = await wire(A);
-    const stats = { ...catalogWriteStats };
-    const edits = [
-      () => menu.updateItem(A, 'p0', { price: 301 } as never, ownerId),
-      () => menu.updateItem(A, 'p1', { price: 302 } as never, ownerId),
-      () => menu.updateItem(A, 'p4', { price: 303 } as never, ownerId),
-      () =>
-        variants.updateVariant(
-          A,
-          's1',
-          's1-S-Red',
-          { price: 1001 } as never,
-          ownerId,
-        ),
-      () =>
-        variants.updateVariant(
-          A,
-          's1',
-          's1-M-Blue',
-          { price: 1002 } as never,
-          ownerId,
-        ),
-      () => menu.toggleItemAvailability(A, 'p3', ownerId),
-    ];
-    await Promise.all(edits.map((f) => f()));
-    expect(catalogWriteStats.narrowed - stats.narrowed).toBe(edits.length);
-    expect(catalogWriteStats.fallbacks - stats.fallbacks).toBe(0);
-    // Started together: some saw the head move after their unlocked
-    // snapshot and planned again under the lock.
-    expect(catalogWriteStats.relocks - stats.relocks).toBeGreaterThan(0);
-    const after = await wire(A);
-    expect(after.revision).toBe(before.revision + edits.length);
-    const price = (id: string) => after.items.find((i) => i.id === id)?.price;
-    expect([price('p0'), price('p1'), price('p4')]).toEqual([301, 302, 303]);
-    // One book per revision, none left under a temporary number.
-    const rows = await prisma.$queryRaw<
-      { revision: number; changes: unknown }[]
-    >`
+    // RX-17b: the staged book is a small delta now, so the unlocked phase
+    // is short and a round can finish without any write planning again;
+    // up to 4 rounds (each checked in full) until one has.
+    let relocks = 0;
+    for (let round = 0; round < 4 && relocks === 0; round++) {
+      const before = await wire(A);
+      const stats = { ...catalogWriteStats };
+      const edits = [
+        () =>
+          menu.updateItem(
+            A,
+            'p0',
+            { price: 301 + round * 10 } as never,
+            ownerId,
+          ),
+        () =>
+          menu.updateItem(
+            A,
+            'p1',
+            { price: 302 + round * 10 } as never,
+            ownerId,
+          ),
+        () =>
+          menu.updateItem(
+            A,
+            'p4',
+            { price: 303 + round * 10 } as never,
+            ownerId,
+          ),
+        () =>
+          variants.updateVariant(
+            A,
+            's1',
+            's1-S-Red',
+            { price: 1001 + round } as never,
+            ownerId,
+          ),
+        () =>
+          variants.updateVariant(
+            A,
+            's1',
+            's1-M-Blue',
+            { price: 1002 + round } as never,
+            ownerId,
+          ),
+        () => menu.toggleItemAvailability(A, 'p3', ownerId),
+      ];
+      await Promise.all(edits.map((f) => f()));
+      expect(catalogWriteStats.narrowed - stats.narrowed).toBe(edits.length);
+      expect(catalogWriteStats.fallbacks - stats.fallbacks).toBe(0);
+      // Started together: some saw the head move after their unlocked
+      // snapshot and planned again under the lock.
+      relocks += catalogWriteStats.relocks - stats.relocks;
+      const after = await wire(A);
+      expect(after.revision).toBe(before.revision + edits.length);
+      const price = (id: string) => after.items.find((i) => i.id === id)?.price;
+      expect([price('p0'), price('p1'), price('p4')]).toEqual(
+        [301, 302, 303].map((x) => x + round * 10),
+      );
+      // One book per revision, none left under a temporary number.
+      const rows = await prisma.$queryRaw<
+        { revision: number; changes: unknown }[]
+      >`
       SELECT revision, changes FROM menu_revisions
        WHERE business_id = ${A} AND revision > ${before.revision} ORDER BY revision`;
-    expect(rows.map((r) => Number(r.revision))).toEqual(
-      edits.map((_, k) => before.revision + 1 + k),
-    );
-    const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+      expect(rows.map((r) => Number(r.revision))).toEqual(
+        edits.map((_, k) => before.revision + 1 + k),
+      );
+      const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM menu_revisions
        WHERE business_id = ${A} AND revision < 0`;
-    expect(n).toBe(0);
-    // The head's book is the full menu's; the delta across all of them folds.
-    const row = await revisionRow(A);
-    expect(canonicalMenu(row.pricing)).toEqual(
-      canonicalMenu(priceBookOf(menuDataOf(after))),
-    );
-    const delta = await menu.getCatalogChanges(A, before.revision);
-    expect(delta.full).toBe(false);
-    const applied = applyCatalogDelta(
-      clone(before),
-      clone(delta) as unknown as CatalogDeltaChanges,
-    );
-    expect(comparable(applied as Menu)).toEqual(comparable(after));
-  }, 120_000);
+      expect(n).toBe(0);
+      // The head's book is the full menu's; the delta across all of them folds.
+      const row = await revisionRow(A);
+      expect(canonicalMenu(row.pricing)).toEqual(
+        canonicalMenu(priceBookOf(menuDataOf(after))),
+      );
+      const delta = await menu.getCatalogChanges(A, before.revision);
+      expect(delta.full).toBe(false);
+      const applied = applyCatalogDelta(
+        clone(before),
+        clone(delta) as unknown as CatalogDeltaChanges,
+      );
+      expect(comparable(applied as Menu)).toEqual(comparable(after));
+    }
+    expect(relocks).toBeGreaterThan(0);
+  }, 300_000);
 
   it('6. a wrong entry a patch carries over is gone by the next periodic full rebuild', async () => {
     const start = await wire(A);
-    // Corrupt an untouched item's entry in the head's book.
+    // Corrupt an untouched item's entry in the head's book (RX-17b: in the
+    // head row and in its base, so whichever holds p4's entry has it wrong).
     await prisma.$executeRaw`
       UPDATE menu_revisions
-         SET pricing = jsonb_set(pricing, '{items}', (
+         SET pricing = jsonb_set(pricing, '{items}', COALESCE((
            SELECT jsonb_agg(CASE WHEN e->>'id' = 'p4'
                                  THEN jsonb_set(e, '{price}', '1') ELSE e END)
-             FROM jsonb_array_elements(pricing->'items') e))
-       WHERE business_id = ${A} AND revision = ${start.revision}`;
+             FROM jsonb_array_elements(pricing->'items') e), '[]'::jsonb))
+       WHERE business_id = ${A}
+         AND revision IN (
+           SELECT x.r FROM menu_revisions h,
+                  LATERAL (VALUES (h.revision), (h.base_revision)) AS x(r)
+            WHERE h.business_id = ${A} AND h.revision = ${start.revision}
+              AND x.r IS NOT NULL)`;
+    expect(
+      (await revisionRow(A)).pricing?.items.find((i) => i.id === 'p4')?.price,
+    ).toBe(1);
     let rev = start.revision;
     let k = 0;
     // Narrowed edits of another item until a multiple of the rebuild period.
@@ -861,9 +904,7 @@ d('catalog-write scale: narrowed writes = full writes on pos_test', () => {
       );
       rev += 1;
       const row = await revisionRow(A);
-      const p4 = (row.pricing as ReturnType<typeof priceBookOf>).items.find(
-        (i) => i.id === 'p4',
-      );
+      const p4 = row.pricing!.items.find((i) => i.id === 'p4');
       if (rev % PRICE_BOOK_REBUILD_EVERY !== 0) expect(p4?.price).toBe(1);
       else expect(p4?.price).not.toBe(1);
     } while (rev % PRICE_BOOK_REBUILD_EVERY !== 0);

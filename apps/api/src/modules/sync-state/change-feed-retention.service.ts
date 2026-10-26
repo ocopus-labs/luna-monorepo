@@ -6,7 +6,7 @@ import {
 } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
 import { pruneChangeLog } from 'src/lib/sync';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 
 const DAY_MS = 86_400_000;
 
@@ -25,7 +25,8 @@ const MAX_BATCHES = 200;
  *   batches; each batch moves the watermark that makes older cursors 410.
  * - `menu_revisions` / `tax_settings_history`: a version goes once its
  *   successor has been in force for {@link PRICE_BOOK_RETENTION_DAYS} (so the
- *   current one, and anything superseded inside the window, always stays).
+ *   current one, and anything superseded inside the window, always stays),
+ *   and a full book stays while a kept v3 delta row is based on it (RX-17b).
  *
  * Platform-wide by design: retention is not a tenant request, and each
  * statement touches only expired rows, compared within one business.
@@ -58,6 +59,9 @@ export class ChangeFeedRetentionService {
       if (n < BATCH) break;
     }
 
+    // RX-17b: a full book stays while a kept row is a delta against it
+    // (`base_revision`), whatever its age; it goes on a later sweep, once
+    // every delta on it has gone.
     const menuRevisions = await this.prisma.$executeRaw`
       DELETE FROM "menu_revisions" m
       WHERE EXISTS (
@@ -65,6 +69,17 @@ export class ChangeFeedRetentionService {
         WHERE n."business_id" = m."business_id"
           AND n."revision" > m."revision"
           AND n."published_at" < ${versionsBefore}
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM "menu_revisions" k
+        WHERE k."business_id" = m."business_id"
+          AND k."base_revision" = m."revision"
+          AND NOT EXISTS (
+            SELECT 1 FROM "menu_revisions" n
+            WHERE n."business_id" = k."business_id"
+              AND n."revision" > k."revision"
+              AND n."published_at" < ${versionsBefore}
+          )
       )
     `;
     const taxHistory = await this.prisma.$executeRaw`

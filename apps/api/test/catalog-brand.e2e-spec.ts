@@ -38,6 +38,7 @@ import { priceLinesForSync } from 'src/modules/order/order-sync-pricing';
 import { FranchiseService } from 'src/modules/franchise/franchise.service';
 import { BrandCatalogService } from 'src/modules/franchise/brand-catalog.service';
 import type { PriceBook } from 'src/lib/sync/price-book';
+import { readPriceBook } from 'src/lib/sync/price-book';
 import { countQueries } from './helpers/query-count';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 import { coverFranchises } from './helpers/franchise-coverage';
@@ -147,10 +148,8 @@ d('CAT-8a brand catalog API on pos_test', () => {
   const revisionOf = async (businessId: string) =>
     (await loadHeads(prisma, businessId))[0]?.revision ?? 0;
   const priceBook = async (businessId: string, revision: number) => {
-    const [row] = await prisma.$queryRaw<{ pricing: PriceBook }[]>`
-      SELECT pricing FROM menu_revisions
-       WHERE business_id = ${businessId} AND revision = ${revision}`;
-    return row?.pricing;
+    // RX-17b: materialised (a v3 row is a delta).
+    return (await readPriceBook(prisma, businessId, revision)) as PriceBook;
   };
   const priceAt = async (businessId: string, itemId: string) =>
     (await wire(businessId)).items.find((i) => i.id === itemId)?.price;

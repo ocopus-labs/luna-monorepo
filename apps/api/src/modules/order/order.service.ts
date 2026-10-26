@@ -219,7 +219,7 @@ import {
   offlineCapUsed,
   type OfflineContext,
 } from 'src/lib/sync/offline-context';
-import type { PriceBook } from 'src/lib/sync/price-book';
+import { readPriceBookRow, type PriceBook } from 'src/lib/sync/price-book';
 import {
   loadBusinessPromotions,
   runningPromotions,
@@ -625,14 +625,8 @@ export class OrderService {
     } | null = null;
     if (offline.menuRevision !== current.revision) {
       const [row, next] = await Promise.all([
-        this.prisma.menuRevision.findUnique({
-          where: {
-            businessId_revision: {
-              businessId,
-              revision: offline.menuRevision,
-            },
-          },
-        }),
+        // RX-17b: materialised (a v3 row is a delta against a full book).
+        readPriceBookRow(this.prisma, businessId, offline.menuRevision),
         this.prisma.menuRevision.findFirst({
           where: {
             businessId,
@@ -645,7 +639,7 @@ export class OrderService {
       if (row) {
         book = {
           revision: row.revision,
-          pricing: row.pricing as unknown as PriceBook,
+          pricing: row.pricing,
           verified: isPriceBookRevisionVerified({
             book: row,
             next,
