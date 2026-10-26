@@ -5789,6 +5789,7 @@ export const zGstr2bStatusTotalDto = z.object({
 });
 
 export const zGstr2bSummaryDto = z.object({
+    booksTruncated: z.boolean(),
     gstin: z.string(),
     imported: zGstr2bImportInfoDto.nullable(),
     outlets: z.array(zGstr2bOutletDto),

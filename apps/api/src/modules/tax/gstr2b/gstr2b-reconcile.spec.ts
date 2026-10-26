@@ -363,4 +363,113 @@ describe('RX-50 reconcileGstr2b', () => {
       0, 810, 810,
     ]);
   });
+
+  it('leaves amendments out of the statement ITC (the portal counts only the change)', () => {
+    const rows = run(
+      [
+        st({ docNumber: 'O1' }),
+        st({
+          section: 'b2ba',
+          docNumber: 'A1A',
+          originalDocNumber: 'A1',
+          originalDocKey: 'A1',
+          originalDocDate: '2026-07-01',
+          heads: h(10500, 0, 950, 950),
+        }),
+        st({
+          section: 'cdnra',
+          docType: 'CN',
+          docNumber: 'C9A',
+          heads: h(100, 0, 9, 9),
+        }),
+      ],
+      [],
+    );
+    expect(statementItc(rows).cgst.toNumber()).toBe(900);
+  });
+
+  it('pairs credit notes with the closest debit notes, whatever the order', () => {
+    const cn = (no: string, date: string, cgst: number) =>
+      st({
+        section: 'cdnr',
+        docType: 'CN',
+        docNumber: no,
+        docDate: date,
+        heads: h(1000, 0, cgst, cgst),
+      });
+    const dn = (ref: string, date: string, cgst: number) =>
+      bk({
+        kind: 'debit_note',
+        docNumber: ref,
+        reference: ref,
+        docDate: date,
+        heads: h(1000, 0, cgst, cgst),
+      });
+    const rows = run(
+      [cn('CN1', '2026-08-02', 100), cn('CN2', '2026-08-03', 100.5)],
+      [dn('DN-A', '2026-08-01', 100.5), dn('DN-B', '2026-08-01', 100)],
+    );
+    expect(
+      rows
+        .filter((r) => r.source === 'gstr2b')
+        .map((r) => [r.docNumber, r.document?.reference]),
+    ).toEqual([
+      ['CN1', 'DN-B'],
+      ['CN2', 'DN-A'],
+    ]);
+  });
+
+  it('matches an April credit note to a March debit note (the year before)', () => {
+    const rows = run(
+      [
+        st({
+          section: 'cdnr',
+          docType: 'CN',
+          docNumber: 'CN-APR',
+          docDate: '2026-04-03',
+          heads: h(1000, 0, 90, 90),
+        }),
+      ],
+      [
+        bk({
+          kind: 'debit_note',
+          docNumber: 'D-MAR',
+          docDate: '2026-03-28',
+          claimPeriod: '2026-03',
+          heads: h(1000, 0, 90, 90),
+        }),
+      ],
+    );
+    expect(rows.map((r) => r.status)).toEqual(['matched']);
+  });
+
+  it('never calls cess a difference (Luna records none)', () => {
+    const rows = run(
+      [st({ docNumber: 'CS1', heads: h(10000, 0, 900, 900, 1200) })],
+      [bk({ docNumber: 'CS1' })],
+    );
+    expect(rows[0]).toMatchObject({ status: 'matched', differences: [] });
+    expect(rows[0].difference.cess.toNumber()).toBe(1200);
+  });
+
+  it('totals a Luna-only debit note and an ISD credit note negative', () => {
+    const rows = run(
+      [
+        st({
+          section: 'isd',
+          docType: 'ISDC',
+          docNumber: 'ISDC1',
+          heads: h(0, 0, 50, 50),
+        }),
+      ],
+      [bk({ kind: 'debit_note', docNumber: 'DN9', heads: h(300, 0, 27, 27) })],
+    );
+    const totals = reconTotals(rows);
+    expect(
+      totals.find((t) => t.status === 'missing_in_2b').books.taxable.toNumber(),
+    ).toBe(-300);
+    expect(
+      totals.find((t) => t.status === 'not_tracked').gstr2b.cgst.toNumber(),
+    ).toBe(-50);
+  });
 });

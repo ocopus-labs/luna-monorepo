@@ -168,6 +168,8 @@ export class Gstr2bSummaryDto {
   gstin: string;
   period: string;
   tolerance: number;
+  /** A books query hit its cap: some Luna documents were not compared. */
+  booksTruncated: boolean;
   imported: Gstr2bImportInfoDto | null;
   outlets: Gstr2bOutletDto[];
   outletsNotIncluded: number;

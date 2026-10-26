@@ -214,5 +214,55 @@ describe('RX-50 parseGstr2b', () => {
       const b = parseGstr2b(fixture('gstr2b-v1-072026.json'));
       expect(reason(() => mergeGstr2bParts([a, b]))).toBe('parts_differ');
     });
+
+    it('keeps two numbers that only the loose key would merge', () => {
+      const inv = (inum: string) => ({
+        inum,
+        dt: '05-08-2026',
+        itcavl: 'Y',
+        txval: 100,
+        cgst: 9,
+        sgst: 9,
+      });
+      const p = parseGstr2b(
+        JSON.stringify({
+          gstin: '27AAACL1234A1Z9',
+          rtnprd: '082026',
+          docdata: {
+            b2b: [{ ctin: '27AAPFU0939F1ZV', inv: [inv('1/23'), inv('12/3')] }],
+          },
+        }),
+      );
+      expect(mergeGstr2bParts([p]).rows.map((r) => r.docNumber)).toEqual([
+        '1/23',
+        '12/3',
+      ]);
+    });
+  });
+
+  it('prefers the items when a ≤3.0 document carries only a lone head', () => {
+    const p = parseGstr2b(
+      JSON.stringify({
+        gstin: '27AAACL1234A1Z9',
+        rtnprd: '072026',
+        docdata: {
+          b2b: [
+            {
+              ctin: '27AAPFU0939F1ZV',
+              inv: [
+                {
+                  inum: 'L1',
+                  dt: '05-07-2026',
+                  itcavl: 'Y',
+                  cess: 0,
+                  items: [{ txval: 100, cgst: 9, sgst: 9 }],
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    expect(p.rows[0]).toMatchObject({ taxableValue: '100.00', cgst: '9.00' });
   });
 });

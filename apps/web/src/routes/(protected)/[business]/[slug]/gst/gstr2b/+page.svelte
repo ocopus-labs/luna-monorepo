@@ -402,6 +402,9 @@
           {m.finance_gstr1_outlets_missing({ count: s.outletsNotIncluded })}
         </Alert>
       {/if}
+      {#if s.booksTruncated}
+        <Alert tone="warning">{m.finance_gstr2b_truncated()}</Alert>
+      {/if}
 
       <StatStrip {stats} class="border-b py-5" />
 

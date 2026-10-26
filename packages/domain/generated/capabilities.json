@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1036,
+  "routeCount": 1040,
   "routes": [
     {
       "method": "GET",
@@ -20356,6 +20356,119 @@
       "controller": "Gstr1Controller",
       "handler": "file",
       "file": "src/modules/tax/gstr1/gstr1.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/tax/gstr2b",
+      "routePath": "/business/:businessId/tax/gstr2b",
+      "controller": "Gstr2bController",
+      "handler": "summary",
+      "file": "src/modules/tax/gstr2b/gstr2b.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/tax/gstr2b/export",
+      "routePath": "/business/:businessId/tax/gstr2b/export",
+      "controller": "Gstr2bController",
+      "handler": "export",
+      "file": "src/modules/tax/gstr2b/gstr2b.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/tax/gstr2b/import",
+      "routePath": "/business/:businessId/tax/gstr2b/import",
+      "controller": "Gstr2bController",
+      "handler": "import",
+      "file": "src/modules/tax/gstr2b/gstr2b.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "long": {
+          "ttl": 60000,
+          "limit": 20
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/tax/gstr2b/imports",
+      "routePath": "/business/:businessId/tax/gstr2b/imports",
+      "controller": "Gstr2bController",
+      "handler": "imports",
+      "file": "src/modules/tax/gstr2b/gstr2b.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,

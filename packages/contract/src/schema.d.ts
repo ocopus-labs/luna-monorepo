@@ -22178,6 +22178,8 @@ export interface components {
             status: "matched" | "mismatch" | "missing_in_books" | "missing_in_2b" | "itc_not_available" | "not_tracked";
         };
         Gstr2bSummaryDto: {
+            /** @description A books query hit its cap: some Luna documents were not compared. */
+            booksTruncated: boolean;
             gstin: string;
             imported: components["schemas"]["Gstr2bImportInfoDto"] | null;
             outlets: components["schemas"]["Gstr2bOutletDto"][];

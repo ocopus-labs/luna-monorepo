@@ -56,7 +56,7 @@ Key: supplier GSTIN · document family (invoice / credit note) · April–March 
 
 1. By number: a 2B invoice ↔ a posted bill's supplier invoice number, or a received transfer invoice's number; a 2B credit note ↔ a transfer's short credit note number.
 2. Amendments (`b2ba`, `cdnra`): also on the number they amend.
-3. A supplier's credit note ↔ a Luna debit note (purchase return) by supplier, year and amounts (each within the tolerance), oldest first: Luna doesn't know the supplier's credit note number. Shown as "matched by amount".
+3. A supplier's credit note ↔ a Luna debit note (purchase return) by supplier and amounts (each within the tolerance), the debit note in the credit note's year or the year before (a March return credited in April): Luna doesn't know the supplier's credit note number. Best fit first: all candidate pairs are ranked by the total amount gap, then the date gap, and taken greedily, so the statement's order never decides. Shown as "matched by amount".
 
 A supplier's debit note (`cdnr` D) has no Luna counterpart.
 
@@ -65,13 +65,17 @@ Verdicts:
 | Verdict | When |
 |---|---|
 | `matched` | both sides, every amount within the tolerance, same date |
-| `mismatch` | both sides, an amount (taxable, IGST, CGST, SGST, cess) beyond the tolerance, or another date; IGST reported where Luna has CGST+SGST shows as all three heads |
+| `mismatch` | both sides, an amount (taxable, IGST, CGST, SGST) beyond the tolerance, or another date; IGST reported where Luna has CGST+SGST shows as all three heads. Cess is shown but never compared: Luna's bills, debit notes and transfers record no cess (RX-05) |
 | `missing_in_books` | in the statement, no Luna document |
 | `missing_in_2b` | Luna counts it in this month's GSTR-3B (RX-27's month rule: a bill in the later of its invoice and posting month; a debit note in its month; a transfer when its ITC was booked) and the statement lacks it; `otherPeriod` names another imported month that has it |
 | `itc_not_available` | the statement gives no ITC (`itcavl` N, or rejected on IMS), whether or not Luna has it; the reason is kept |
 | `not_tracked` | ISD documents and bills of entry (Luna records neither) |
 
 Tolerance: per amount, ₹0–100, default ₹1 (screen choices 0/1/5/10/100).
+
+**Statement ITC** (the line under the table) = invoices, debit notes and ISD invoices with ITC available, less credit notes and ISD credit notes, heads only, including reverse-charge invoices (as the portal's Part A). Amendments (b2ba, cdnra, ecoma, isda) are left out: they carry the amended document's full figures while the portal counts only the change from the original, which sits in an earlier month's statement. The portal's own ITC summary is the authority.
+
+**Caps.** Per outlet, up to 20,000 bills, debit notes and transfers each are read (ordered by date); past that `booksTruncated` is set and the screen warns that some bills may show as missing. A document in two parts of one import counts once (same section, supplier, type, number as written, date).
 
 A matched Luna document counted in another month's GSTR-3B shows "Counted in GSTR-3B for <month>" (a timing difference, not an error).
 
@@ -96,6 +100,7 @@ Finance › GST › GSTR-2B (`/[business]/[slug]/gst/gstr2b?month=&status=&toler
 - Tolerance default ₹1 per amount.
 - Whether an `itc_not_available` document Luna has already counted in GSTR-3B should be reversed in 4B(2) automatically (Luna only reports it).
 - Rows from `docRejdata` (rejected on IMS) shown as ITC not available.
+- Leaving amendments out of the statement ITC line (vs the portal's difference-only count).
 
 ## Not done
 

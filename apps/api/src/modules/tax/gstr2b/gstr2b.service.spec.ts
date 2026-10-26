@@ -33,6 +33,7 @@ function setup(
     imp?: object | null;
     rows?: object[];
     bills?: object[];
+    transfers?: object[];
     gstin?: string;
   } = {},
 ) {
@@ -101,7 +102,9 @@ function setup(
     stockTransfer: {
       findMany: jest.fn((a: { where: Record<string, unknown> }) => {
         calls.transfers.push(a);
-        return Promise.resolve([]);
+        return Promise.resolve(
+          a.where.toBusinessId === 'b1' ? (opts.transfers ?? []) : [],
+        );
       }),
     },
     business: { findMany: jest.fn().mockResolvedValue([]) },
@@ -209,6 +212,118 @@ describe('RX-50 Gstr2bService.importFiles', () => {
     );
     expect(res).toMatchObject({ importId: 'imp-old', unchanged: true });
     expect(again.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('a double click that loses the race answers unchanged, not a 500', async () => {
+    const first = setup();
+    await first.service.importFiles('b1', 'u1', [file(V4)], undefined);
+    const hash = (
+      first.tx.gstr2bImport.create.mock.calls as unknown as Array<
+        [{ data: { fileHash: string } }]
+      >
+    )[0][0].data.fileHash;
+    const s = setup();
+    s.tx.gstr2bImport.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('unique', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    s.prisma.gstr2bImport.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'imp-winner', fileHash: hash });
+    const res = await s.service.importFiles('b1', 'u1', [file(V4)], undefined);
+    expect(res).toMatchObject({ importId: 'imp-winner', unchanged: true });
+    expect(s.prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RX-50 Gstr2bService books side', () => {
+  const imp = {
+    id: 'imp-1',
+    businessId: 'b1',
+    gstin: GSTIN,
+    period: '2026-08',
+    version: '4.1',
+    generatedOn: null,
+    createdAt: new Date('2026-09-15T10:00:00Z'),
+    rowCount: 0,
+    skippedCount: 0,
+    fileCount: 1,
+  };
+  const bill = (no: string, invoiceDay: string, postedAt: string) => ({
+    id: `bill-${no}`,
+    number: 1,
+    supplierInvoiceNo: no,
+    supplierInvoiceDate: new Date(`${invoiceDay}T00:00:00Z`),
+    supplierGstin: S1,
+    taxableAmount: D(100),
+    cgstAmount: D(9),
+    sgstAmount: D(9),
+    igstAmount: D(0),
+    postedAt: new Date(postedAt),
+    createdAt: new Date(postedAt),
+    supplier: { name: 'Sunrise Textiles' },
+  });
+
+  it('counts a bill in the later of its invoice and posting month (IST)', async () => {
+    const s = setup({
+      imp,
+      bills: [
+        // Invoiced in July, posted in August: August's.
+        bill('JUL-POSTED-AUG', '2026-07-28', '2026-08-02T05:00:00Z'),
+        // Posted 31 Aug 19:00 UTC = 1 Sept IST: September's.
+        bill('LATE-NIGHT', '2026-08-30', '2026-08-31T19:00:00Z'),
+      ],
+    });
+    const summary = await s.service.summary('b1', 'u1', '2026-08', undefined);
+    expect(
+      summary.rows.map((r) => [r.docNumber, r.status, r.document?.claimPeriod]),
+    ).toEqual([['JUL-POSTED-AUG', 'missing_in_2b', '2026-08']]);
+  });
+
+  it('a transfer with a short credit note is two documents at the gross heads', async () => {
+    const s = setup({
+      imp,
+      transfers: [
+        {
+          id: 't1',
+          businessId: 'b9',
+          gstin: '29AAACL1234A1Z5',
+          invoiceNumber: 'INV2627/B000004',
+          invoiceDate: new Date('2026-08-10T00:00:00Z'),
+          taxableValue: D(5000),
+          cgstAmount: D(0),
+          sgstAmount: D(0),
+          igstAmount: D(900),
+          // Booked 31 Aug 20:00 UTC = 1 Sept IST: September's GSTR-3B.
+          itcBookedAt: new Date('2026-08-31T20:00:00Z'),
+          creditNoteNumber: 'INV2627/BC00001',
+          creditNoteDate: new Date('2026-08-31T00:00:00Z'),
+          creditNoteTaxable: D(500),
+          creditNoteCgst: D(0),
+          creditNoteSgst: D(0),
+          creditNoteIgst: D(90),
+          itcIgst: D(810),
+        },
+      ],
+    });
+    // In September (where it is claimed) both are Luna-only, at gross heads.
+    const sep = await s.service.summary('b1', 'u1', '2026-09', undefined);
+    expect(
+      sep.rows.map((r) => [
+        r.document?.kind,
+        r.docNumber,
+        r.books?.igst.toNumber(),
+        r.books?.taxable.toNumber(),
+      ]),
+    ).toEqual([
+      ['transfer_invoice', 'INV2627/B000004', 900, 5000],
+      ['transfer_credit_note', 'INV2627/BC00001', 90, 500],
+    ]);
+    // Not August's business.
+    const aug = await s.service.summary('b1', 'u1', '2026-08', undefined);
+    expect(aug.rows).toEqual([]);
   });
 });
 

@@ -48,6 +48,12 @@ import { Prisma } from '@prisma/client';
  * Pure: no I/O, no logging (a statement names suppliers).
  */
 
+/**
+ * Bumped whenever parsing changes what a file yields: part of the import's
+ * file hash, so re-importing the same files after a fix re-reads them.
+ */
+export const GSTR2B_PARSER_VERSION = 1;
+
 export interface Gstr2bParsedRow {
   section: Gstr2bSection;
   rejected: boolean;
@@ -145,9 +151,9 @@ interface Heads {
 /** Document totals, or the sum of its items (API ≤ 3.0). */
 function headsOf(doc: Obj): Heads {
   const items = arr(doc.items ?? doc.itms);
-  const hasTotals = ['txval', 'igst', 'cgst', 'sgst', 'cess'].some(
-    (k) => doc[k] !== undefined && doc[k] !== null,
-  );
+  // Document totals (API 4.0+) when the taxable value is there; else the
+  // items (API 1.0-3.0), even if a lone head sits at document level.
+  const hasTotals = doc.txval !== undefined && doc.txval !== null;
   if (hasTotals || !items.length) {
     return {
       taxableValue: amount(doc.txval),
@@ -423,7 +429,8 @@ const rowIdentity = (r: Gstr2bParsedRow) =>
     r.section,
     r.supplierGstin ?? '',
     r.docType,
-    r.docKey,
+    // The number as written: the loose key would merge `1/23` and `12/3`.
+    r.docNumber.toUpperCase().replace(/\s+/g, ''),
     r.docDate,
     r.portCode ?? '',
   ].join('|');

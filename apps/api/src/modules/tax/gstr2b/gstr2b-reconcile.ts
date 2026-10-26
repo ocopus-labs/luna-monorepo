@@ -151,8 +151,6 @@ export const zeroHeads = (): ReconHeads => ({
   cess: D(0),
 });
 
-const HEAD_FIELDS = ['taxable', 'igst', 'cgst', 'sgst', 'cess'] as const;
-
 export function minusHeads(a: ReconHeads, b: ReconHeads): ReconHeads {
   return {
     taxable: a.taxable.minus(b.taxable),
@@ -173,14 +171,21 @@ export function plusHeads(a: ReconHeads, b: ReconHeads): ReconHeads {
   };
 }
 
-/** The amounts more than `tolerance` apart. */
+/**
+ * What is compared. Not cess: Luna's bills, debit notes and transfers record
+ * none (RX-05), so a supplier's cess would be a mismatch no one can fix in
+ * Luna. Cess is still shown and totalled.
+ */
+const COMPARED_FIELDS = ['taxable', 'igst', 'cgst', 'sgst'] as const;
+
+/** The compared amounts more than `tolerance` apart. */
 export function headDiffs(
   a: ReconHeads,
   b: ReconHeads,
   tolerance: number,
 ): Gstr2bDiffField[] {
   const t = D(tolerance);
-  return HEAD_FIELDS.filter((f) => a[f].minus(b[f]).abs().greaterThan(t));
+  return COMPARED_FIELDS.filter((f) => a[f].minus(b[f]).abs().greaterThan(t));
 }
 
 /** The matching key of a document: supplier · type family · FY · number. */
@@ -210,6 +215,13 @@ const refOf = (b: BooksDoc): ReconDocumentRef => ({
   docDate: b.docDate,
   claimPeriod: b.claimPeriod,
 });
+
+const AMENDMENTS: ReadonlySet<Gstr2bSection> = new Set([
+  'b2ba',
+  'cdnra',
+  'ecoma',
+  'isda',
+]);
 
 const NOT_TRACKED: ReadonlySet<Gstr2bSection> = new Set([
   'isd',
@@ -270,20 +282,46 @@ export function reconcileGstr2b(input: ReconInput): ReconRow[] {
     }
   }
   // 2. The supplier's credit notes against Luna's debit notes, by amount.
+  //    Best fit first: every (credit note, debit note) pair of one supplier
+  //    within the tolerance, the closest amounts, then the closest dates,
+  //    taken greedily, so the order of the statement never decides. The
+  //    debit note may be in the credit note's year or the year before (a
+  //    March return credited in April).
+  const pairs: Array<{ s: StatementDoc; d: BooksDoc; gap: Dec; days: number }> =
+    [];
   for (const s of tracked) {
     if (matches.has(s) || s.docType !== 'CN') continue;
     const fy = indianFinancialYearOf(s.docDate);
-    const hit = debitNotes.find(
-      (d) =>
-        !used.has(d) &&
-        d.supplierGstin === s.supplierGstin &&
-        indianFinancialYearOf(d.docDate) === fy &&
-        headDiffs(s.heads, d.heads, tolerance).length === 0,
+    const prevFy = indianFinancialYearOf(
+      `${Number(s.docDate.slice(0, 4)) - 1}${s.docDate.slice(4)}`,
     );
-    if (hit) {
-      used.add(hit);
-      matches.set(s, { doc: hit, by: 'amount' });
+    for (const d of debitNotes) {
+      const dFy = indianFinancialYearOf(d.docDate);
+      if (
+        used.has(d) ||
+        d.supplierGstin !== s.supplierGstin ||
+        (dFy !== fy && dFy !== prevFy) ||
+        headDiffs(s.heads, d.heads, tolerance).length > 0
+      ) {
+        continue;
+      }
+      const diff = minusHeads(s.heads, d.heads);
+      pairs.push({
+        s,
+        d,
+        gap: COMPARED_FIELDS.reduce((g, f) => g.plus(diff[f].abs()), D(0)),
+        days: Math.abs(
+          Date.parse(`${s.docDate}T00:00:00Z`) -
+            Date.parse(`${d.docDate}T00:00:00Z`),
+        ),
+      });
     }
+  }
+  pairs.sort((a, b) => a.gap.comparedTo(b.gap) || a.days - b.days);
+  for (const pr of pairs) {
+    if (matches.has(pr.s) || used.has(pr.d)) continue;
+    used.add(pr.d);
+    matches.set(pr.s, { doc: pr.d, by: 'amount' });
   }
 
   for (const s of input.statement) {
@@ -419,12 +457,22 @@ export function reconTotals(rows: readonly ReconRow[]): ReconStatusTotal[] {
 
 /**
  * ITC the statement makes available this month: invoices and debit notes
- * with `itcavl` Y less credit notes, by head (not the taxable value). The
- * portal's own `itcsumm` is the authority; this is the documents' sum.
+ * with `itcavl` Y less credit notes, by head (not the taxable value).
+ * Amendments (b2ba, cdnra, ecoma, isda) are left out: their figures are the
+ * amended document's full amounts, while the portal counts only the change
+ * from the original (counted in an earlier month), and the original isn't
+ * here to subtract. The portal's own `itcsumm` is the authority; this is the
+ * original documents' sum.
  */
 export function statementItc(rows: readonly ReconRow[]): ReconHeads {
   return rows
-    .filter((r) => r.source === 'gstr2b' && r.itcAvailable && r.gstr2b)
+    .filter(
+      (r) =>
+        r.source === 'gstr2b' &&
+        r.itcAvailable &&
+        r.gstr2b &&
+        !(r.section && AMENDMENTS.has(r.section)),
+    )
     .reduce((s, r) => {
       const h = { ...r.gstr2b, taxable: D(0) };
       return r.docType === 'CN' || r.docType === 'ISDC'

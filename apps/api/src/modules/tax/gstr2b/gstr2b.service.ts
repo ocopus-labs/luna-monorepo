@@ -24,6 +24,7 @@ import { generateCsv } from 'src/lib/common/utils/csv.util';
 import { Gstr1Service, type Gstr1Scope } from '../gstr1';
 import { money } from '../utils/tax-value';
 import {
+  GSTR2B_PARSER_VERSION,
   Gstr2bParseError,
   mergeGstr2bParts,
   parseGstr2b,
@@ -92,6 +93,8 @@ export interface Gstr2bSummary {
   gstin: string;
   period: string;
   tolerance: number;
+  /** A books query hit its cap (BOOKS_CAP): some documents were not compared. */
+  booksTruncated: boolean;
   imported: Gstr2bImportInfo | null;
   outlets: Array<{ id: string; name: string }>;
   outletsNotIncluded: number;
@@ -108,6 +111,8 @@ export interface UploadedGstr2bFile {
 }
 
 const PERIOD = /^(\d{4})-(0[1-9]|1[0-2])$/;
+/** Per outlet and kind: past it the summary says `booksTruncated`. */
+const BOOKS_CAP = 20_000;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const dateOf = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const heads = (r: {
@@ -189,12 +194,14 @@ export class Gstr2bService {
       });
     }
 
+    // With the parser's version: a fixed parser re-reads the same files.
     const fileHash = createHash('sha256')
       .update(
-        files
-          .map((f) => createHash('sha256').update(f.buffer).digest('hex'))
-          .sort()
-          .join(','),
+        `${GSTR2B_PARSER_VERSION}:` +
+          files
+            .map((f) => createHash('sha256').update(f.buffer).digest('hex'))
+            .sort()
+            .join(','),
       )
       .digest('hex');
     const sections = countSections(parsed);
@@ -219,83 +226,114 @@ export class Gstr2bService {
       };
     }
 
-    const importId = await this.prisma.$transaction(
-      async (tx) => {
-        // Cascades to its rows; only this business's import.
-        await tx.gstr2bImport.deleteMany({
-          where: { businessId, gstin: parsed.gstin, period: parsed.period },
-        });
-        const imp = await tx.gstr2bImport.create({
-          data: {
-            businessId,
-            gstin: parsed.gstin,
-            period: parsed.period,
-            version: parsed.version,
-            generatedOn: parsed.generatedOn ? dateOf(parsed.generatedOn) : null,
-            fileCount: files.length,
-            fileHash,
-            rowCount: parsed.rows.length,
-            skippedCount: parsed.skipped,
-            importedBy: userId,
-          },
-          select: { id: true },
-        });
-        for (let i = 0; i < parsed.rows.length; i += 1000) {
-          await tx.gstr2bRow.createMany({
-            data: parsed.rows.slice(i, i + 1000).map((r) => ({
-              businessId,
-              importId: imp.id,
-              section: r.section,
-              rejected: r.rejected,
-              supplierGstin: r.supplierGstin,
-              supplierName: r.supplierName,
-              supplierPeriod: r.supplierPeriod,
-              supplierFiledOn: r.supplierFiledOn
-                ? dateOf(r.supplierFiledOn)
-                : null,
-              docType: r.docType,
-              invoiceType: r.invoiceType,
-              docNumber: r.docNumber,
-              docKey: r.docKey,
-              docDate: dateOf(r.docDate),
-              originalDocNumber: r.originalDocNumber,
-              originalDocKey: r.originalDocKey,
-              originalDocDate: r.originalDocDate
-                ? dateOf(r.originalDocDate)
-                : null,
-              placeOfSupply: r.placeOfSupply,
-              reverseCharge: r.reverseCharge,
-              documentValue: r.documentValue,
-              taxableValue: r.taxableValue,
-              igst: r.igst,
-              cgst: r.cgst,
-              sgst: r.sgst,
-              cess: r.cess,
-              itcAvailable: r.itcAvailable,
-              itcReason: r.itcReason,
-              portCode: r.portCode,
-            })),
+    const write = () =>
+      this.prisma.$transaction(
+        async (tx) => {
+          // Cascades to its rows; only this business's import.
+          await tx.gstr2bImport.deleteMany({
+            where: { businessId, gstin: parsed.gstin, period: parsed.period },
           });
-        }
-        // Counts only: never a supplier or a figure.
-        await recordExportAudit(tx, {
-          businessId,
-          userId,
-          kind: 'gstr2b',
-          action: 'import',
-          from: `${parsed.period}-01`,
-          to: lastDayOf(parsed.period),
-          format: 'json',
-          rows: parsed.rows.length,
-          exportId: imp.id,
-          filters: { files: String(files.length) },
-          ipAddress: actor.ipAddress,
-          userAgent: actor.userAgent,
-        });
-        return imp.id;
-      },
-      { timeout: 60_000, maxWait: 10_000 },
-    );
+          const imp = await tx.gstr2bImport.create({
+            data: {
+              businessId,
+              gstin: parsed.gstin,
+              period: parsed.period,
+              version: parsed.version,
+              generatedOn: parsed.generatedOn
+                ? dateOf(parsed.generatedOn)
+                : null,
+              fileCount: files.length,
+              fileHash,
+              rowCount: parsed.rows.length,
+              skippedCount: parsed.skipped,
+              importedBy: userId,
+            },
+            select: { id: true },
+          });
+          for (let i = 0; i < parsed.rows.length; i += 1000) {
+            await tx.gstr2bRow.createMany({
+              data: parsed.rows.slice(i, i + 1000).map((r) => ({
+                businessId,
+                importId: imp.id,
+                section: r.section,
+                rejected: r.rejected,
+                supplierGstin: r.supplierGstin,
+                supplierName: r.supplierName,
+                supplierPeriod: r.supplierPeriod,
+                supplierFiledOn: r.supplierFiledOn
+                  ? dateOf(r.supplierFiledOn)
+                  : null,
+                docType: r.docType,
+                invoiceType: r.invoiceType,
+                docNumber: r.docNumber,
+                docKey: r.docKey,
+                docDate: dateOf(r.docDate),
+                originalDocNumber: r.originalDocNumber,
+                originalDocKey: r.originalDocKey,
+                originalDocDate: r.originalDocDate
+                  ? dateOf(r.originalDocDate)
+                  : null,
+                placeOfSupply: r.placeOfSupply,
+                reverseCharge: r.reverseCharge,
+                documentValue: r.documentValue,
+                taxableValue: r.taxableValue,
+                igst: r.igst,
+                cgst: r.cgst,
+                sgst: r.sgst,
+                cess: r.cess,
+                itcAvailable: r.itcAvailable,
+                itcReason: r.itcReason,
+                portCode: r.portCode,
+              })),
+            });
+          }
+          // Counts only: never a supplier or a figure.
+          await recordExportAudit(tx, {
+            businessId,
+            userId,
+            kind: 'gstr2b',
+            action: 'import',
+            from: `${parsed.period}-01`,
+            to: lastDayOf(parsed.period),
+            format: 'json',
+            rows: parsed.rows.length,
+            exportId: imp.id,
+            filters: { files: String(files.length) },
+            ipAddress: actor.ipAddress,
+            userAgent: actor.userAgent,
+          });
+          return imp.id;
+        },
+        { timeout: 60_000, maxWait: 10_000 },
+      );
+    let importId: string;
+    try {
+      importId = await write();
+    } catch (err) {
+      if (!isUniqueViolation(err)) throw err;
+      // A concurrent import of the same month by this outlet (a double
+      // click) committed first: the same files are done; others replace it.
+      const now = await this.prisma.gstr2bImport.findFirst({
+        where: { businessId, gstin: parsed.gstin, period: parsed.period },
+        select: { id: true, fileHash: true },
+      });
+      if (now && now.fileHash === fileHash) {
+        return {
+          importId: now.id,
+          gstin: parsed.gstin,
+          period: parsed.period,
+          version: parsed.version,
+          generatedOn: parsed.generatedOn,
+          rowCount: parsed.rows.length,
+          skippedCount: parsed.skipped,
+          fileCount: files.length,
+          unchanged: true,
+          replaced: false,
+          sections,
+        };
+      }
+      importId = await write();
+    }
     this.logger.log(
       `GSTR-2B imported for business ${businessId} (${parsed.period}, ${parsed.rows.length} documents, ${parsed.skipped} skipped)`,
     );
@@ -438,12 +476,21 @@ export class Gstr2bService {
         }))
       : [];
 
+    // Nothing to compare before a statement is imported: Luna's side alone
+    // would read as all missing, so it isn't loaded.
     const books: BooksDoc[] = [];
-    for (const o of scope.outlets) {
-      books.push(
-        ...(await crossOutlet(() =>
-          this.loadBooks(o, scope.gstin, p, statement),
-        )),
+    let booksTruncated = false;
+    for (const o of imp ? scope.outlets : []) {
+      const loaded = await crossOutlet(() =>
+        this.loadBooks(o, scope.gstin, p, statement),
+      );
+      books.push(...loaded.docs);
+      booksTruncated ||= loaded.truncated;
+    }
+    if (booksTruncated) {
+      // Counts and ids only.
+      this.logger.warn(
+        `GSTR-2B reconciliation hit the document cap for business ${businessId} (${p})`,
       );
     }
 
@@ -466,14 +513,11 @@ export class Gstr2bService {
         });
       }
     }
-    if (!imp) {
-      // Nothing to compare yet: Luna's side alone would read as all missing.
-      rows = [];
-    }
     return {
       gstin: scope.gstin,
       period: p,
       tolerance,
+      booksTruncated,
       imported: imp ? infoOf(imp, scope) : null,
       outlets: scope.outlets.map((o) => ({ id: o.id, name: o.name })),
       outletsNotIncluded: Math.max(0, scope.notIncluded),
@@ -494,7 +538,7 @@ export class Gstr2bService {
     gstin: string,
     period: string,
     statement: readonly StatementDoc[],
-  ): Promise<BooksDoc[]> {
+  ): Promise<{ docs: BooksDoc[]; truncated: boolean }> {
     const businessId = o.id;
     const from = `${period}-01`;
     const to = lastDayOf(period);
@@ -560,7 +604,8 @@ export class Gstr2bService {
           createdAt: true,
           supplier: { select: { name: true } },
         },
-        take: 20_000,
+        orderBy: [{ supplierInvoiceDate: 'asc' }, { number: 'asc' }],
+        take: BOOKS_CAP,
       }),
       this.prisma.purchaseReturn.findMany({
         where: {
@@ -589,7 +634,8 @@ export class Gstr2bService {
           igstAmount: true,
           supplier: { select: { name: true } },
         },
-        take: 20_000,
+        orderBy: [{ debitNoteDate: 'asc' }, { debitNoteNumber: 'asc' }],
+        take: BOOKS_CAP,
       }),
       this.prisma.stockTransfer.findMany({
         where: {
@@ -630,7 +676,8 @@ export class Gstr2bService {
           creditNoteSgst: true,
           creditNoteIgst: true,
         },
-        take: 20_000,
+        orderBy: [{ invoiceDate: 'asc' }, { invoiceNumber: 'asc' }],
+        take: BOOKS_CAP,
       }),
     ]);
 
@@ -738,7 +785,10 @@ export class Gstr2bService {
         });
       }
     }
-    return docs;
+    return {
+      docs,
+      truncated: [bills, notes, transfers].some((x) => x.length >= BOOKS_CAP),
+    };
   }
 
   /**
@@ -758,14 +808,27 @@ export class Gstr2bService {
       ...new Set(missing.map((m) => gstr2bInvoiceKey(m.docNumber))),
     ];
     if (!gstins.length || !keys.length) return new Map();
+    // Only the newest import of each other month counts (as the summary).
+    const imports = await crossOutlet(() =>
+      this.prisma.gstr2bImport.findMany({
+        where: { businessId: { in: [...ids] }, gstin, period: { not: period } },
+        orderBy: [{ period: 'asc' }, { createdAt: 'desc' }],
+        select: { id: true, period: true },
+        take: 500,
+      }),
+    );
+    const newest = new Map<string, string>();
+    for (const i of imports)
+      if (!newest.has(i.period)) newest.set(i.period, i.id);
+    if (!newest.size) return new Map();
     const rows = await crossOutlet(() =>
       this.prisma.gstr2bRow.findMany({
         where: {
           businessId: { in: [...ids] },
+          importId: { in: [...newest.values()] },
           supplierGstin: { in: gstins },
           docKey: { in: keys.slice(0, 5000) },
           docType: { in: ['INV', 'CN'] },
-          import: { gstin, period: { not: period } },
         },
         select: {
           supplierGstin: true,
@@ -791,6 +854,13 @@ export class Gstr2bService {
     }
     return map;
   }
+}
+
+/** Prisma's unique-constraint violation (P2002). */
+function isUniqueViolation(err: unknown): boolean {
+  return (
+    err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002'
+  );
 }
 
 function countSections(
@@ -842,9 +912,13 @@ function lastDayOf(period: string): string {
   return `${period}-${String(last).padStart(2, '0')}`;
 }
 
-/** Reads of the caller's own outlets on this GSTIN (authorised by the scope). */
+/**
+ * Reads of the caller's own outlets on this GSTIN (authorised by the scope).
+ * Awaited inside: a Prisma query is lazy and runs on `then`, so returning
+ * the bare promise would run it after the cross-tenant context has ended.
+ */
 function crossOutlet<T>(fn: () => Promise<T>): Promise<T> {
-  return TenantContext.runCrossTenant(fn);
+  return TenantContext.runCrossTenant(async () => await fn());
 }
 
 const STATUS_LABEL: Record<ReconRow['status'], string> = {

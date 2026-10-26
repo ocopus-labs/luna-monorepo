@@ -18486,5 +18486,6 @@
   "err_gstr_2b_import_unreadable": "ही Luna वाचू शकेल अशी GSTR-2B JSON फाइल नाही. ती GST पोर्टलवरून पुन्हा डाउनलोड करा (Returns › GSTR-2B › Download › Generate JSON file).",
   "err_gstr_2b_import_too_large": "प्रत्येकी जास्तीत जास्त 20 MB च्या कमाल 10 GSTR-2B JSON फाइल अपलोड करा.",
   "err_gstr_2b_gstin_mismatch": "हे GSTR-2B दुसऱ्या GSTIN चे आहे. या व्यवसायाच्या GSTIN (Settings › Tax) चे डाउनलोड करा.",
-  "err_gstr_2b_period_mismatch": "हे GSTR-2B दुसऱ्या महिन्याचे आहे. आधी तो महिना निवडा, किंवा या महिन्याचे डाउनलोड करा."
+  "err_gstr_2b_period_mismatch": "हे GSTR-2B दुसऱ्या महिन्याचे आहे. आधी तो महिना निवडा, किंवा या महिन्याचे डाउनलोड करा.",
+  "finance_gstr2b_truncated": "या महिन्यात Luna एका वेळी जुळवते त्यापेक्षा जास्त दस्तऐवज आहेत, त्यामुळे काही बिले गहाळ दिसू शकतात. CSV काढा आणि तुमच्या CA कडून तपासा."
 }

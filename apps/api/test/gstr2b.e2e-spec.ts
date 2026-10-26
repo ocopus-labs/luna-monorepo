@@ -22,6 +22,7 @@ process.env.BLIND_INDEX_KEY ??= randomBytes(32).toString('hex');
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
+import { TenantContext } from 'src/lib/tenant';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { TaxService } from 'src/modules/tax/tax.service';
 import { Gstr1Service } from 'src/modules/tax/gstr1/gstr1.service';
@@ -361,6 +362,47 @@ d('RX-50 GSTR-2B import + reconciliation on pos_test', () => {
     });
     expect(audits.map((x) => x.businessId).sort()).toEqual([a, b].sort());
     expect(JSON.stringify(audits.map((x) => x.details))).not.toContain(SUNRISE);
+  });
+
+  it('runs cleanly with tenant isolation enforced (the cross-outlet reads are deliberate)', async () => {
+    const before = process.env.TENANT_ISOLATION_ENFORCE;
+    process.env.TENANT_ISOLATION_ENFORCE = 'true';
+    const strict = new PrismaService();
+    try {
+      await strict.$connect();
+      const strictSvc = new Gstr2bService(
+        strict,
+        new Gstr1Service(strict, new TaxService(strict)),
+      );
+      const seen = logs.length;
+      // From B: the import lives under A, the bills under A and B.
+      await TenantContext.run({ businessId: b }, async () => {
+        const s = await strictSvc.summary(b, owner, PERIOD, undefined);
+        expect(s.imported?.outletId).toBe(a);
+        expect(
+          s.rows.find((r) => r.docNumber === 'ST/26-27/0118')?.status,
+        ).toBe('matched');
+        await strictSvc.listImports(b, owner);
+        await strictSvc.csv(b, owner, PERIOD, undefined);
+        // A re-import from B writes under B only.
+        const res = await strictSvc.importFiles(
+          b,
+          owner,
+          [{ buffer: fixture }],
+          PERIOD,
+        );
+        const imp = await strict.gstr2bImport.findFirstOrThrow({
+          where: { id: res.importId },
+        });
+        expect(imp.businessId).toBe(b);
+      });
+      const fresh = logs.slice(seen);
+      expect(fresh.filter((l) => /cross-tenant/i.test(l))).toEqual([]);
+    } finally {
+      await strict.$disconnect();
+      if (before === undefined) delete process.env.TENANT_ISOLATION_ENFORCE;
+      else process.env.TENANT_ISOLATION_ENFORCE = before;
+    }
   });
 
   it('no log line names a supplier', () => {
