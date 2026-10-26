@@ -65,7 +65,10 @@ function setup(
     $queryRaw: jest.fn(async () => []),
     purchaseBill: { findFirst: doc(seed.bills) },
     purchaseReturn: { findFirst: doc(seed.returns) },
-    vendorPayment: { findFirst: doc(seed.payments) },
+    vendorPayment: {
+      findFirst: doc(seed.payments),
+      count: jest.fn(async () => seed.payments ?? 0),
+    },
     supplier: {
       findFirst: jest.fn(async ({ where }: any) => {
         const r = rows.find(own(where));
@@ -233,6 +236,18 @@ describe('SupplierService', () => {
       response: {
         code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
         details: { purchaseOrders: 3 },
+      },
+    });
+    expect(t.rows).toHaveLength(1);
+  });
+
+  it('RX-07: delete with only a payment on record is refused (archive instead)', async () => {
+    const t = setup({ payments: 2 });
+    await expect(t.service.remove('r-A', 's-1', actor)).rejects.toMatchObject({
+      response: {
+        code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
+        message: 'Fresh Farms has 2 payments on record. Archive it instead.',
+        details: { vendorPayments: 2 },
       },
     });
     expect(t.rows).toHaveLength(1);

@@ -771,19 +771,25 @@ export class SupplierService {
       });
       if (!row) throw new NotFoundException('Supplier not found');
       // RX-04: a direct goods receipt names the supplier too.
-      const [pos, rules, receipts] = await Promise.all([
+      // RX-07: and a payment (an advance with no bill yet).
+      const [pos, rules, receipts, payments] = await Promise.all([
         tx.purchaseOrder.count({ where: { businessId, supplierId: id } }),
         tx.autoReorderRule.count({ where: { businessId, supplierId: id } }),
         tx.purchaseReceipt.count({ where: { businessId, supplierId: id } }),
+        tx.vendorPayment.count({ where: { businessId, supplierId: id } }),
       ]);
-      if (pos + rules + receipts > 0) {
+      if (pos + rules + receipts + payments > 0) {
         throw new ConflictException({
           code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
-          message: `${row.name} is on ${pos} purchase order${pos === 1 ? '' : 's'}${rules ? ' or a reorder rule' : ''}${receipts ? ` and ${receipts} goods receipt${receipts === 1 ? '' : 's'}` : ''}. Archive it instead.`,
+          message:
+            pos + rules + receipts === 0
+              ? `${row.name} has ${payments} payment${payments === 1 ? '' : 's'} on record. Archive it instead.`
+              : `${row.name} is on ${pos} purchase order${pos === 1 ? '' : 's'}${rules ? ' or a reorder rule' : ''}${receipts ? ` and ${receipts} goods receipt${receipts === 1 ? '' : 's'}` : ''}. Archive it instead.`,
           details: {
             purchaseOrders: pos,
             reorderRules: rules,
             goodsReceipts: receipts,
+            vendorPayments: payments,
             supplier: row.name,
           },
         });

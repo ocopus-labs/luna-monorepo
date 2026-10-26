@@ -95,7 +95,7 @@ export function sumPaise(values: Array<string | null | undefined>): string {
   let paise = 0n;
   for (const v of values) {
     const t = (v ?? '').trim();
-    if (!t) continue;
+    if (!t || !/^-?\d*(\.\d*)?$/.test(t)) continue;
     const neg = t.startsWith('-');
     const [i, f = ''] = (neg ? t.slice(1) : t).split('.');
     const p = BigInt(i || '0') * 100n + BigInt((f + '00').slice(0, 2));

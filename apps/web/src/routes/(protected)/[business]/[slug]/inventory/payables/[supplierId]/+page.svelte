@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ApiError,
     applyVendorPayment,
     emailSupplierStatement,
     fetchSupplierPayable,
@@ -142,7 +143,10 @@
       applyKey = crypto.randomUUID();
     } catch (e) {
       actionError = toPresentedError(e).message;
-      applyKey = crypto.randomUUID();
+      // A refusal is final for this attempt; a lost answer retries the same key.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+        applyKey = crypto.randomUUID();
+      }
     } finally {
       busy = false;
     }
@@ -197,7 +201,8 @@
   let emailing = $state(false);
   let emailTo = $state('');
   let emailNote = $state('');
-  async function sendEmail() {
+  async function sendEmail(event?: SubmitEvent) {
+    event?.preventDefault();
     if (!p || busy) return;
     busy = true;
     actionError = null;
@@ -239,6 +244,8 @@
     body={access.reason === 'feature_disabled'
       ? m.inv_po_off_body()
       : m.inv_pay_forbidden({ business: p.businessName })}
+    href={access.canEnableFeature ? `${p.tenant}/settings/features` : null}
+    action={m.inv_open_features()}
   />
 {:else}
   <div class="flex flex-col gap-10 pb-24 sm:pb-8">
@@ -252,11 +259,13 @@
       >
       <div class="flex flex-wrap items-end justify-between gap-3">
         <div class="flex flex-col gap-1">
-          <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-            {#if detail.data}{detail.data.payable.supplier.name}{:else}<Skeleton
-                class="h-8 w-56"
-              />{/if}
-          </h1>
+          {#if detail.data}
+            <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
+              {detail.data.payable.supplier.name}
+            </h1>
+          {:else}
+            <Skeleton class="h-9 w-56" aria-hidden="true" />
+          {/if}
           {#if detail.data}
             <p class="text-sm text-muted-foreground tabular-nums">
               {[
@@ -274,7 +283,7 @@
           {/if}
         </div>
         {#if access.recordPayment}
-          <Button href={payHref} size="touch" class="max-sm:hidden"
+          <Button href={payHref} class="max-sm:hidden"
             ><Icon name="plus" size={16} />{m.inv_pay_record()}</Button
           >
         {/if}
@@ -493,12 +502,18 @@
           <Input
             type="date"
             value={from}
+            max={to || undefined}
             onchange={(e) => setRange('from', e.currentTarget.value)}
           />
         </Field.Root>
         <Field.Root class="w-[calc(50%-0.375rem)] sm:w-44">
           <Field.Label>{m.inv_pay_to()}</Field.Label>
-          <Input type="date" value={to} onchange={(e) => setRange('to', e.currentTarget.value)} />
+          <Input
+            type="date"
+            value={to}
+            min={from || undefined}
+            onchange={(e) => setRange('to', e.currentTarget.value)}
+          />
         </Field.Root>
       </div>
       {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
@@ -553,6 +568,9 @@
                       >{r.reference}</span
                     >
                     <span class="block text-xs tabular-nums sm:hidden">
+                      <span class="sr-only"
+                        >{isZero(r.debit) ? m.inv_pay_col_credit() : m.inv_pay_col_debit()}</span
+                      >
                       {isZero(r.debit) ? `+ ${money(r.credit)}` : `− ${money(r.debit)}`}
                     </span>
                   </Table.Cell>
@@ -609,22 +627,25 @@
           <Dialog.Title>{m.inv_pay_email_title()}</Dialog.Title>
           <Dialog.Description>{m.inv_pay_email_desc()}</Dialog.Description>
         </Dialog.Header>
-        <Field.Root>
-          <Field.Label>{m.inv_po_email_to()}</Field.Label>
-          <Input type="email" bind:value={emailTo} autocomplete="email" maxlength={200} />
-          <Field.Description>{m.inv_pay_email_to_help()}</Field.Description>
-        </Field.Root>
-        <Field.Root>
-          <Field.Label>{m.inv_po_email_note()}</Field.Label>
-          <Textarea bind:value={emailNote} rows={3} maxlength={500} />
-        </Field.Root>
-        {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
-        <Dialog.Footer>
-          <Button variant="outline" onclick={() => (emailing = false)}>{m.common_cancel()}</Button>
-          <Button loading={busy} onclick={sendEmail}
-            >{#if !busy}<Icon name="mail" size={16} />{/if}{m.inv_po_email_send()}</Button
-          >
-        </Dialog.Footer>
+        <form class="flex flex-col gap-4" onsubmit={sendEmail} novalidate>
+          <Field.Root>
+            <Field.Label>{m.inv_po_email_to()}</Field.Label>
+            <Input type="email" bind:value={emailTo} autocomplete="email" maxlength={200} />
+            <Field.Description>{m.inv_pay_email_to_help()}</Field.Description>
+          </Field.Root>
+          <Field.Root>
+            <Field.Label>{m.inv_po_email_note()}</Field.Label>
+            <Textarea bind:value={emailNote} rows={3} maxlength={500} />
+          </Field.Root>
+          {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+          <Dialog.Footer>
+            <Button variant="outline" onclick={() => (emailing = false)}>{m.common_cancel()}</Button
+            >
+            <Button type="submit" loading={busy}
+              >{#if !busy}<Icon name="mail" size={16} />{/if}{m.inv_po_email_send()}</Button
+            >
+          </Dialog.Footer>
+        </form>
       </Dialog.Content>
     </Dialog.Root>
   {/if}

@@ -17622,5 +17622,8 @@
   "err_vendor_payment_over_allocated": "That’s more than the bill still owes.",
   "err_vendor_payment_drawer_closed": "The cash drawer isn’t open. Open it, or pay from cash in hand.",
   "err_payable_opening_locked": "The opening balance can’t change once this supplier has a bill, a debit note or a payment.",
-  "err_payable_range_invalid": "Pick a start on or before the end, at most about three years apart."
+  "err_payable_range_invalid": "Pick a start on or before the end, at most about three years apart.",
+  "inv_pay_err_already_recorded": "This payment was already recorded. Check Payments before trying again.",
+  "inv_pay_bill_settled": "That bill has nothing left to pay, so the payment goes to the oldest bills first.",
+  "inv_pay_reference_help": "The payment’s reference, never the supplier’s account number."
 }

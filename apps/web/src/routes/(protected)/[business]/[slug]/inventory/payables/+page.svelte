@@ -371,16 +371,23 @@
     </SectionView>
   </div>
 
-  {#if access.recordPayment}
+  {#if access.recordPayment || access.vendorPayments}
     <div
       class="fixed inset-x-0 bottom-16 z-20 flex gap-2 border-t bg-background px-4 py-3 sm:hidden"
     >
       {#if access.vendorPayments}
-        <Button variant="outline" size="touch" href={paymentsHref}>{m.inv_pay_payments()}</Button>
+        <Button
+          variant="outline"
+          size="touch"
+          href={paymentsHref}
+          class={cn(!access.recordPayment && 'flex-1')}>{m.inv_pay_payments()}</Button
+        >
       {/if}
-      <Button class="flex-1" size="touch" href={payHref}
-        ><Icon name="plus" size={16} />{m.inv_pay_record()}</Button
-      >
+      {#if access.recordPayment}
+        <Button class="flex-1" size="touch" href={payHref}
+          ><Icon name="plus" size={16} />{m.inv_pay_record()}</Button
+        >
+      {/if}
     </div>
   {/if}
 {/if}

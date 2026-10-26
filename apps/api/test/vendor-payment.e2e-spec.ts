@@ -288,6 +288,78 @@ d('vendor payments on pos_test (RX-07)', () => {
     expect(await paidOf(next)).toBe('80.00');
   });
 
+  it('2b. applying an advance and an oldest-first payment race: the bill gets exactly its outstanding', async () => {
+    const { payment: adv } = await payments.create(
+      businessId,
+      { supplierId, amount: 70, method: 'upi', allocations: [] },
+      MGR,
+    );
+    const list = await payments.list(businessId, {
+      supplierId,
+      advance: true,
+      limit: 50,
+      offset: 0,
+    });
+    expect(list.payments.map((p) => p.id)).toEqual([adv.id]);
+    const billId = await postedBill('100.00', '2026-10-04');
+    const [applied, paid] = await Promise.all([
+      payments.apply(businessId, adv.id, {}, MGR),
+      payments.create(
+        businessId,
+        { supplierId, amount: 70, method: 'upi' },
+        MGR,
+      ),
+    ]);
+    expect(await paidOf(billId)).toBe('100.00');
+    // 70 + 70 offered for 100 owed: 40 is left as an advance, on one of them.
+    const left = [
+      applied.payment.unallocatedAmount,
+      paid.payment.unallocatedAmount,
+    ].sort();
+    expect(left).toEqual(['0.00', '40.00']);
+    // Use up what is left so later tests start clean.
+    const rest = await postedBill('40.00', '2026-10-04');
+    const holder =
+      applied.payment.unallocatedAmount === '40.00' ? applied : paid;
+    await payments.apply(businessId, holder.payment.id, {}, MGR);
+    expect(await paidOf(rest)).toBe('40.00');
+  });
+
+  it('2c. an opening edit and a payment race: the edit is refused or the payment sees it', async () => {
+    const sup = (
+      await suppliers.create(
+        businessId,
+        {
+          name: `Race Mills ${run}`,
+          openingBalance: 1000,
+          openingBalanceOn: '2026-04-01',
+        } as never,
+        MGR,
+      )
+    ).id;
+    const [edit, pay] = await Promise.allSettled([
+      suppliers.update(businessId, sup, { openingBalance: 1500 }, MGR),
+      payments.create(
+        businessId,
+        { supplierId: sup, amount: 1200, method: 'upi' },
+        MGR,
+      ),
+    ]);
+    expect(pay.status).toBe('fulfilled');
+    const row = await prisma.supplier.findFirstOrThrow({
+      where: { id: sup, businessId },
+      select: { openingBalance: true, openingPaid: true },
+    });
+    if (edit.status === 'rejected') {
+      expect(edit.reason.response.code).toBe('PAYABLE_OPENING_LOCKED');
+      expect(row.openingBalance.toFixed(2)).toBe('1000.00');
+      expect(row.openingPaid.toFixed(2)).toBe('1000.00');
+    } else {
+      expect(row.openingBalance.toFixed(2)).toBe('1500.00');
+      expect(row.openingPaid.toFixed(2)).toBe('1200.00');
+    }
+  });
+
   it('3. a same-key double tap records one payment', async () => {
     const body = {
       supplierId,

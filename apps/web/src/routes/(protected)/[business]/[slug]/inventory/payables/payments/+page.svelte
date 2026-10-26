@@ -353,4 +353,12 @@
       {/snippet}
     </SectionView>
   </div>
+
+  {#if access.recordPayment}
+    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
+      <Button class="w-full" size="touch" href={payHref}
+        ><Icon name="plus" size={16} />{m.inv_pay_record()}</Button
+      >
+    </div>
+  {/if}
 {/if}

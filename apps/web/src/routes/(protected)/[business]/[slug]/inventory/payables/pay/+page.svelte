@@ -8,6 +8,7 @@
     invalidatePurchasing,
     purchasingKeys,
     toPresentedError,
+    toSectionState,
     type CreateVendorPaymentInput,
     type PayableOpenItem,
   } from '@ocopus/client-core';
@@ -40,6 +41,7 @@
     sumPaise,
   } from '$lib/inventory/payables';
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
+  import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -87,8 +89,12 @@
       (it) => !isNegative(it.outstanding) && !isZero(it.outstanding),
     ),
   );
-  // A bill opened from its page starts with what it still owes.
+  const openSection = $derived(toSectionState(detail, { isEmpty: () => payable.length === 0 }));
+  // A bill opened from its page starts with what it still owes; one with
+  // nothing left falls back to oldest first, saying so. (The URL is read once:
+  // every way here is a navigation from another route.)
   let seeded = false;
+  let presetMissing = $state(false);
   $effect(() => {
     if (seeded || !presetBill || !detail.data) return;
     const it = payable.find((x) => x.billId === presetBill);
@@ -96,6 +102,9 @@
     if (it) {
       picks = { [keyOf(it)]: it.outstanding };
       if (!amount) amount = it.outstanding;
+    } else {
+      mode = 'auto';
+      presetMissing = true;
     }
   });
   function onSupplier(v: string) {
@@ -132,7 +141,8 @@
     method,
     paidFrom,
     ...(reference.trim() ? { reference: reference.trim() } : {}),
-    ...(paidOn ? { paidOn } : {}),
+    // Cash from the drawer is always today: a date picked before is not sent.
+    ...(paidOn && paidFrom !== 'cash_drawer' ? { paidOn } : {}),
     ...(note.trim() ? { note: note.trim() } : {}),
     ...(mode === 'advance'
       ? { allocations: [] }
@@ -170,8 +180,19 @@
       await goto(`${p.tenant}/inventory/payables/${supplierId}`);
     } catch (e) {
       error = toPresentedError(e).message;
-      if (e instanceof ApiError && (e.status === 409 || e.status === 422)) {
+      // A refused request can be fixed and sent again as a new payment. The
+      // key already used for another body means the first one was recorded
+      // (its answer was lost): keep the key so nothing is paid twice.
+      if (
+        e instanceof ApiError &&
+        e.status >= 400 &&
+        e.status < 500 &&
+        e.code !== 'IDEMPOTENCY_KEY_REUSED'
+      ) {
         attemptKey = crypto.randomUUID();
+      }
+      if (e instanceof ApiError && e.code === 'IDEMPOTENCY_KEY_REUSED') {
+        error = m.inv_pay_err_already_recorded();
       }
     } finally {
       busy = false;
@@ -217,8 +238,7 @@
       <p class="text-sm text-muted-foreground">{m.inv_pay_record_lead()}</p>
     </div>
 
-    <section class="flex max-w-2xl flex-col gap-5" aria-labelledby="pay-who">
-      <h2 id="pay-who" class="sr-only">{m.inv_supplier()}</h2>
+    <section class="flex max-w-2xl flex-col gap-5">
       <Field.Root invalid={touched && !supplierId} required>
         <Field.Label>{m.inv_supplier()}</Field.Label>
         <SupplierPicker
@@ -232,6 +252,8 @@
       {#if supplierId}
         {#if detail.isPending}
           <Skeleton class="h-5 w-64" />
+        {:else if detail.isError && !detail.data}
+          <Alert tone="destructive">{toPresentedError(detail.error).message}</Alert>
         {:else if detail.data}
           <p class="text-sm text-muted-foreground tabular-nums">
             {isNegative(detail.data.payable.balance)
@@ -258,7 +280,6 @@
           value={method}
           options={paymentMethodOptions()}
           onValueChange={(v) => (method = v as VendorPaymentMethod)}
-          aria-label={m.inv_pay_method()}
           size="touch"
         />
       </Field.Root>
@@ -272,7 +293,6 @@
               { value: 'cash_drawer', label: m.inv_pay_from_cash_drawer() },
             ]}
             onValueChange={(v) => (cashFrom = v as VendorPaymentSource)}
-            aria-label={m.inv_pay_paid_from()}
             size="touch"
           />
           <Field.Description
@@ -293,6 +313,7 @@
             >{method === 'cheque' ? m.inv_pay_cheque_no() : m.inv_pay_reference()}</Field.Label
           >
           <Input bind:value={reference} maxlength={60} autocomplete="off" class="h-12" />
+          <Field.Description>{m.inv_pay_reference_help()}</Field.Description>
           <Field.Error
             message={touched && method === 'cheque' && !reference.trim()
               ? m.inv_pay_err_cheque()
@@ -303,7 +324,8 @@
           <Field.Label>{m.inv_pay_paid_on()}</Field.Label>
           <Input
             type="date"
-            bind:value={paidOn}
+            value={paidFrom === 'cash_drawer' ? '' : paidOn}
+            oninput={(e) => (paidOn = e.currentTarget.value)}
             max={detail.data?.asOf}
             disabled={paidFrom === 'cash_drawer'}
             class="h-12"
@@ -320,8 +342,8 @@
     <section class="flex flex-col gap-5" aria-labelledby="pay-what">
       <h2 id="pay-what" class="text-base font-semibold text-foreground">{m.inv_pay_what()}</h2>
       <Field.Root class="max-w-2xl">
-        <Field.Label class="sr-only">{m.inv_pay_what()}</Field.Label>
         <SegmentedControl
+          aria-labelledby="pay-what"
           value={mode}
           options={[
             { value: 'auto', label: m.inv_pay_mode_auto() },
@@ -329,7 +351,6 @@
             { value: 'advance', label: m.inv_pay_mode_advance() },
           ]}
           onValueChange={(v) => (mode = v as typeof mode)}
-          aria-label={m.inv_pay_what()}
           size="touch"
         />
         <Field.Description
@@ -340,76 +361,89 @@
               : m.inv_pay_mode_advance_help()}</Field.Description
         >
       </Field.Root>
+      {#if presetMissing}
+        <Alert tone="info">{m.inv_pay_bill_settled()}</Alert>
+      {/if}
       {#if supplierId && mode !== 'advance'}
-        {#if detail.isPending}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2] as i (i)}
-              <div class="flex gap-4 py-3">
-                <Skeleton class="h-4 w-40" /><Skeleton class="ml-auto h-10 w-32" />
-              </div>
-            {/each}
-          </div>
-        {:else if payable.length === 0}
-          <p class="border-y py-6 text-sm text-muted-foreground">
-            {m.inv_pay_nothing_open_advance()}
-          </p>
-        {:else}
-          <Table.Root caption={m.inv_pay_open_items()}>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>{m.inv_pay_col_document()}</Table.Head>
-                <Table.Head class="max-sm:hidden">{m.inv_pay_col_due()}</Table.Head>
-                <Table.Head numeric>{m.inv_pay_col_outstanding()}</Table.Head>
-                {#if mode === 'manual'}<Table.Head numeric>{m.inv_pay_col_pay()}</Table.Head>{/if}
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {#each payable as it (keyOf(it))}
-                {@const over = touched && overItem(it)}
-                <Table.Row>
-                  <Table.Cell class="font-medium text-foreground tabular-nums">
-                    {it.billId
-                      ? `${it.billNumber} · ${it.supplierInvoiceNo}`
-                      : m.inv_pay_kind_opening()}
-                  </Table.Cell>
-                  <Table.Cell class="tabular-nums max-sm:hidden"
-                    >{formatDateKey(it.dueDate)}</Table.Cell
-                  >
-                  <Table.Cell numeric>{money(it.outstanding)}</Table.Cell>
-                  {#if mode === 'manual'}
-                    <Table.Cell numeric>
-                      <Field.Root invalid={over} class="ml-auto w-36">
-                        <Field.Label class="sr-only"
-                          >{m.inv_pay_pay_on({
-                            document: it.billNumber ?? m.inv_pay_kind_opening(),
-                          })}</Field.Label
-                        >
-                        <MoneyInput
-                          bind:value={() => picks[keyOf(it)] ?? '', (v) => (picks[keyOf(it)] = v)}
-                          {currency}
-                          class="h-11"
-                        />
-                        <Field.Error message={over ? m.inv_pay_err_over_item() : undefined} />
-                      </Field.Root>
-                    </Table.Cell>
-                  {/if}
-                </Table.Row>
+        <SectionView
+          state={openSection}
+          noun={m.inv_pay_noun_one()}
+          featureLabel={m.inv_title()}
+          onRetry={() => detail.refetch()}
+          retrying={detail.isFetching}
+        >
+          {#snippet loading()}
+            <div class="divide-y border-y">
+              {#each [0, 1, 2] as i (i)}
+                <div class="flex gap-4 py-3">
+                  <Skeleton class="h-4 w-40" /><Skeleton class="ml-auto h-11 w-36" />
+                </div>
               {/each}
-            </Table.Body>
-          </Table.Root>
-          {#if mode === 'manual'}
-            <dl class="grid max-w-md gap-1 text-sm">
-              <div class="flex justify-between gap-4">
-                <dt class="text-muted-foreground">{m.inv_pay_allocated()}</dt>
-                <dd class="tabular-nums">{money(allocatedSum)}</dd>
-              </div>
-              <div class="flex justify-between gap-4">
-                <dt class="text-muted-foreground">{m.inv_pay_left_as_advance()}</dt>
-                <dd class="tabular-nums">{isNegative(advanceLeft) ? '—' : money(advanceLeft)}</dd>
-              </div>
-            </dl>
-          {/if}
-        {/if}
+            </div>
+          {/snippet}
+          {#snippet empty()}
+            <p class="border-y py-6 text-sm text-muted-foreground">
+              {m.inv_pay_nothing_open_advance()}
+            </p>
+          {/snippet}
+          {#snippet data()}
+            <Table.Root caption={m.inv_pay_open_items()}>
+              <Table.Header>
+                <Table.Row>
+                  <Table.Head>{m.inv_pay_col_document()}</Table.Head>
+                  <Table.Head class="max-sm:hidden">{m.inv_pay_col_due()}</Table.Head>
+                  <Table.Head numeric>{m.inv_pay_col_outstanding()}</Table.Head>
+                  {#if mode === 'manual'}<Table.Head numeric>{m.inv_pay_col_pay()}</Table.Head>{/if}
+                </Table.Row>
+              </Table.Header>
+              <Table.Body>
+                {#each payable as it (keyOf(it))}
+                  {@const over = touched && overItem(it)}
+                  <Table.Row>
+                    <Table.Cell class="font-medium text-foreground tabular-nums">
+                      {it.billId
+                        ? `${it.billNumber} · ${it.supplierInvoiceNo}`
+                        : m.inv_pay_kind_opening()}
+                    </Table.Cell>
+                    <Table.Cell class="tabular-nums max-sm:hidden"
+                      >{formatDateKey(it.dueDate)}</Table.Cell
+                    >
+                    <Table.Cell numeric>{money(it.outstanding)}</Table.Cell>
+                    {#if mode === 'manual'}
+                      <Table.Cell numeric>
+                        <Field.Root invalid={over} class="ml-auto w-36">
+                          <Field.Label class="sr-only"
+                            >{m.inv_pay_pay_on({
+                              document: it.billNumber ?? m.inv_pay_kind_opening(),
+                            })}</Field.Label
+                          >
+                          <MoneyInput
+                            bind:value={() => picks[keyOf(it)] ?? '', (v) => (picks[keyOf(it)] = v)}
+                            {currency}
+                            class="h-11"
+                          />
+                          <Field.Error message={over ? m.inv_pay_err_over_item() : undefined} />
+                        </Field.Root>
+                      </Table.Cell>
+                    {/if}
+                  </Table.Row>
+                {/each}
+              </Table.Body>
+            </Table.Root>
+            {#if mode === 'manual'}
+              <dl class="grid max-w-md gap-1 text-sm">
+                <div class="flex justify-between gap-4">
+                  <dt class="text-muted-foreground">{m.inv_pay_allocated()}</dt>
+                  <dd class="tabular-nums">{money(allocatedSum)}</dd>
+                </div>
+                <div class="flex justify-between gap-4">
+                  <dt class="text-muted-foreground">{m.inv_pay_left_as_advance()}</dt>
+                  <dd class="tabular-nums">{isNegative(advanceLeft) ? '—' : money(advanceLeft)}</dd>
+                </div>
+              </dl>
+            {/if}
+          {/snippet}
+        </SectionView>
       {/if}
     </section>
 

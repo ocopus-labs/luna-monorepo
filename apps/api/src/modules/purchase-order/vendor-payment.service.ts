@@ -135,11 +135,16 @@ export class VendorPaymentService {
     },
   ): Promise<{ payments: VendorPaymentDto[]; total: number }> {
     const q = options.q?.trim();
-    const vp = q ? /^vp-?0*(\d+)$/i.exec(q) : null;
+    // `VP-0012`: a payment number (ignored past the INTEGER column's range).
+    const vp = q ? /^vp-?0*(\d{1,9})$/i.exec(q) : null;
     const where: Prisma.VendorPaymentWhereInput = {
       businessId,
       ...(options.supplierId && { supplierId: options.supplierId }),
       ...(options.method && { method: options.method }),
+      // An advance is left on it: allocated < amount (a column comparison).
+      ...(options.advance && {
+        allocatedAmount: { lt: this.prisma.vendorPayment.fields.amount },
+      }),
       ...(q && {
         OR: [
           ...(vp ? [{ number: Number(vp[1]) }] : []),
@@ -153,15 +158,6 @@ export class VendorPaymentService {
         ],
       }),
     };
-    if (options.advance) {
-      // An advance is left on it: allocated < amount (a column comparison).
-      const ids = await this.prisma.$queryRaw<Array<{ id: string }>>`
-        SELECT "id" FROM "vendor_payments"
-         WHERE "business_id" = ${businessId}
-           AND "allocated_amount" < "amount"
-           ${options.supplierId ? Prisma.sql`AND "supplier_id" = ${options.supplierId}` : Prisma.empty}`;
-      where.id = { in: ids.map((r) => r.id) };
-    }
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.vendorPayment.findMany({
         where,
