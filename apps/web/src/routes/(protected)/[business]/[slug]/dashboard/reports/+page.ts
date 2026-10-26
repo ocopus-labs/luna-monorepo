@@ -44,6 +44,8 @@ export const load: PageLoad = async ({ parent }) => {
       deleteSaved: allowed('analytics.saved.remove'),
       assistant: allowed('home.assistant'),
       gst: allowed('gst.summary'),
+      // RX-33: salesperson sales + commission (MANAGER+ and ACCOUNTANT).
+      salespeople: allowed('analytics.salespeople'),
       exportsPage: allowed('exports.accounting'),
       accountingHistory: allowed('exports.accounting'),
       quick: {

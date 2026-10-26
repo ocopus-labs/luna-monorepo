@@ -35,6 +35,7 @@ import { load as homeLoad } from '../../routes/(protected)/[business]/[slug]/das
 import { load as analyticsLoad } from '../../routes/(protected)/[business]/[slug]/dashboard/analytics/+page';
 import { load as reportsLoad } from '../../routes/(protected)/[business]/[slug]/dashboard/reports/+page';
 import { load as builderLoad } from '../../routes/(protected)/[business]/[slug]/dashboard/reports/builder/+page';
+import { load as salespeopleLoad } from '../../routes/(protected)/[business]/[slug]/dashboard/reports/salespeople/+page';
 
 /**
  * Persona parity (TAURI-01, tauri-offline-brief R1): every role, in each
@@ -192,6 +193,8 @@ async function surfaces(context: BusinessContext) {
     analytics: await page(analyticsLoad as Load, context, set),
     reports: await page(reportsLoad as Load, context, set),
     builder: await page(builderLoad as Load, context, set),
+    // RX-33: the salespeople report (MANAGER+ and ACCOUNTANT; never STAFF).
+    salespeople: await page(salespeopleLoad as Load, context, set),
   };
 }
 

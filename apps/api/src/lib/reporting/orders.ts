@@ -8,11 +8,17 @@ import type { ReportingClient } from './sales';
 import { money } from './sales';
 import {
   INVOICE_TIME_SQL,
+  LINE_DISCOUNT_SQL,
+  LINE_QUANTITY_SQL,
+  LINE_SELLER_SQL,
+  LINE_SKU_SQL,
+  LINE_VALUE_SQL,
+  LINE_VARIANT_LABEL_SQL,
+  LINE_VARIANT_SQL,
   LIVE_LINE_SQL,
   ORDER_LINES_SQL,
   ORDER_TOTAL_SQL,
   invoiceWindowSql,
-  jsonNumeric,
   localHourSql,
   type InstantWindow,
 } from './sql';
@@ -123,6 +129,11 @@ export async function placedOrdersByHour(
 export type ItemQuery = {
   businessId: string;
   currency: string;
+  /**
+   * RX-33: every currency (each row carries its `currency`; the caller
+   * buckets per currency, never sums across), not only `currency`.
+   */
+  allCurrencies?: boolean;
 } & (
   | { window: InstantWindow; rolled?: undefined }
   | {
@@ -151,7 +162,9 @@ export function aliasedLinesSql(
            COALESCE(a.item_id, l.menu_item_id) AS menu_item_id,
            l.name,
            COALESCE(a.category_id, l.category_id) AS category_id,
-           l.quantity, l.value, l.ts
+           l.quantity, l.value, l.ts,
+           l.variant_id, l.sales_staff_id, l.line_discount, l.variant_label, l.sku,
+           l.currency
       FROM (${lines}) l
       LEFT JOIN (${catalogItemAliasesSql(businessId)}) a ON a.alias_id = l.menu_item_id`;
 }
@@ -170,10 +183,13 @@ export function itemLinesSql(q: ItemQuery): Prisma.Sql {
  * currency: `key` (`menuItemId`, or `name:<name>`), `menu_item_id`, `name`,
  * `category_id`, `quantity` (a line without a positive quantity counts as
  * 1, as the GST HSN summary counts it), `value` (Σ `totalPrice`, before
- * order discounts and refunds, excl. tax) and `ts` (invoice time).
+ * order discounts and refunds, excl. tax), `ts` (invoice time) and (RX-33)
+ * `variant_id` and `sales_staff_id` ('' for none), `line_discount` (line
+ * discount + scheme shares), `variant_label`, `sku` and `currency`. Live lines and
+ * rolled-up rows read the same `LINE_*_SQL` definitions; a reader of the
+ * RX-33 columns plans its rolled days with `dimensions: true`.
  */
 function rawItemLinesSql(q: ItemQuery): Prisma.Sql {
-  const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   const windows = 'liveWindows' in q ? q.liveWindows : [q.window];
   const live = windows.length
     ? Prisma.sql`
@@ -181,26 +197,34 @@ function rawItemLinesSql(q: ItemQuery): Prisma.Sql {
              NULLIF(li->>'menuItemId', '') AS menu_item_id,
              li->>'name' AS name,
              NULLIF(li->>'categoryId', '') AS category_id,
-             CASE WHEN ${qty} > 0 THEN ${qty} ELSE 1 END AS quantity,
-             ${jsonNumeric(Prisma.sql`li->'totalPrice'`)} AS value,
-             ${INVOICE_TIME_SQL} AS ts
+             ${LINE_QUANTITY_SQL} AS quantity,
+             ${LINE_VALUE_SQL} AS value,
+             ${INVOICE_TIME_SQL} AS ts,
+             ${LINE_VARIANT_SQL} AS variant_id,
+             ${LINE_SELLER_SQL} AS sales_staff_id,
+             ${LINE_DISCOUNT_SQL} AS line_discount,
+             ${LINE_VARIANT_LABEL_SQL} AS variant_label,
+             ${LINE_SKU_SQL} AS sku,
+             o.currency
       FROM orders o
       CROSS JOIN LATERAL ${ORDER_LINES_SQL}
       WHERE (${Prisma.join(
         windows.map((w) => Prisma.sql`(${invoiceWindowSql(q.businessId, w)})`),
         ' OR ',
       )})
-        AND o.currency = ${q.currency}
+        ${q.allCurrencies ? Prisma.empty : Prisma.sql`AND o.currency = ${q.currency}`}
         AND ${LIVE_LINE_SQL}`
     : null;
   const rolled = q.rolled?.length
     ? Prisma.sql`
       SELECT d.item_key AS key, d.menu_item_id, d.last_name AS name,
              NULLIF(d.category_key, '') AS category_id,
-             d.quantity, d.item_value AS value, d.last_at AS ts
+             d.quantity, d.item_value AS value, d.last_at AS ts,
+             d.variant_id, d.sales_staff_id, d.line_discount,
+             d.variant_label, d.sku, d.currency
       FROM sales_daily_items d
       WHERE d.business_id = ${q.businessId}
-        AND d.currency = ${q.currency}
+        ${q.allCurrencies ? Prisma.empty : Prisma.sql`AND d.currency = ${q.currency}`}
         AND d.business_day IN (${Prisma.join(q.rolled.map((day) => Prisma.sql`${day}::date`))})`
     : null;
   if (live && rolled) return Prisma.sql`${live} UNION ALL ${rolled}`;
@@ -211,7 +235,9 @@ function rawItemLinesSql(q: ItemQuery): Prisma.Sql {
     Prisma.sql`
       SELECT NULL::text AS key, NULL::text AS menu_item_id, NULL::text AS name,
              NULL::text AS category_id, 0::numeric AS quantity, 0::numeric AS value,
-             NULL::timestamp AS ts
+             NULL::timestamp AS ts, ''::text AS variant_id, ''::text AS sales_staff_id,
+             0::numeric AS line_discount, NULL::text AS variant_label, NULL::text AS sku,
+             NULL::text AS currency
       WHERE FALSE`
   );
 }

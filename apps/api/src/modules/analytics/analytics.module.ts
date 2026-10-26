@@ -13,15 +13,16 @@ import { ReportBuilderController } from './reports/report-builder.controller';
 import { ReportBuilderService } from './reports/report-builder.service';
 import { ReportsService } from './reports/reports.service';
 import { SalesRollupService } from './sales-rollup.service';
+import { SalespeopleService } from './salespeople.service';
 import { PredictionController } from './predictions/prediction.controller';
 import { PredictionService } from './predictions/prediction.service';
-import { PrismaModule } from '../prisma/prisma.module';
-import { BusinessModule } from '../business/business.module';
-import { PaymentModule } from '../payment/payment.module';
-import { CashDrawerModule } from '../cash-drawer/cash-drawer.module';
-import { ExpenseModule } from '../expense/expense.module';
-import { InventoryModule } from '../inventory/inventory.module';
-import { TeamModule } from '../team/team.module';
+import { PrismaModule } from 'src/modules/prisma';
+import { BusinessModule } from 'src/modules/business';
+import { PaymentModule } from 'src/modules/payment';
+import { CashDrawerModule } from 'src/modules/cash-drawer';
+import { ExpenseModule } from 'src/modules/expense';
+import { InventoryModule } from 'src/modules/inventory';
+import { TeamModule } from 'src/modules/team';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { TeamModule } from '../team/team.module';
     ReportBuilderService,
     ReportsService,
     SalesRollupService,
+    SalespeopleService,
     PredictionService,
     // ORD-2: the table pack's figures (registered by TableModule).
     {

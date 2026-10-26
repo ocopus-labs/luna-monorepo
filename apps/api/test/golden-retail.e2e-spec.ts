@@ -80,9 +80,13 @@ import { buildEncryptedCustomerPii } from 'src/lib/crypto';
 import { AuditLogService } from 'src/lib/common';
 import {
   businessDayWindow,
+  itemSales,
+  rebuildSalesDay,
   recomputeSalesDay,
+  rollupParity,
   salesFigures,
 } from 'src/lib/reporting';
+import { AnalyticsService, SalespeopleService } from 'src/modules/analytics';
 import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
 import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
 import { CountService } from 'src/modules/inventory/count.service';
@@ -1876,6 +1880,92 @@ ${describeStatements(m.statements)}`,
       // The uncounted variants were left out (never zeroed).
       const uncounted = review.lines.filter((l) => l.countedBase == null);
       expect(uncounted).toHaveLength(2);
+    });
+
+    it('18. RX-33: the day’s rollup carries variant + salesperson and equals the orders; the salesperson report shows the sale and its commission netted by the return', async () => {
+      const day = today();
+      await prisma.$transaction((tx) =>
+        recomputeSalesDay(tx as never, businessId, day, TZ),
+      );
+      // Rollup parity vs orders, per (day, currency, salesperson, variant).
+      const parity = await rollupParity(prisma, businessId, TZ, day, day);
+      expect(parity).toEqual({ days: 1, mismatches: [] });
+      const mine = await prisma.salesDailyItem.findMany({
+        where: {
+          businessId,
+          businessDay: new Date(`${day}T00:00:00Z`),
+          salesStaffId: staffId,
+        },
+      });
+      expect(mine).toEqual([
+        expect.objectContaining({
+          variantId: v['IND-M'].id,
+          currency: 'INR',
+        }),
+      ]);
+      expect(Number(mine[0].itemValue)).toBe(2625);
+      expect(Number(mine[0].lineDiscount)).toBe(393.75);
+      // A second recompute writes the same rows (idempotent).
+      const again = await rebuildSalesDay(
+        (fn) => prisma.$transaction((tx) => fn(tx as never)),
+        businessId,
+        day,
+        TZ,
+        { apply: true },
+      );
+      expect(again).toMatchObject({ changed: false, stale: false });
+
+      // The report (accountant = a payroll role): the salesperson's sale at
+      // its net line value, the commission earned and taken back by the
+      // return (net 0), every other line under "No salesperson".
+      const report = new SalespeopleService(
+        prisma,
+        new AnalyticsService(prisma, {} as never, {} as never, {} as never),
+      );
+      const r = await report.getSalespeople(
+        businessId,
+        { from: day, to: day },
+        'accountant',
+      );
+      expect(r.currencies.map((c) => c.currency)).toEqual(['INR']);
+      const inr = r.currencies[0];
+      const seller = inr.rows.find((x) => x.staffId === staffId);
+      expect(seller).toMatchObject({
+        name: 'Cashier',
+        quantity: 1,
+        grossValue: 2625,
+        lineDiscounts: 393.75,
+        netValue: 2231.25,
+        commission: { earned: 42.5, reversed: 42.5, net: 0, lines: 1 },
+      });
+      expect(inr.rows.find((x) => x.staffId === null)?.name).toBe(
+        'No salesperson',
+      );
+      // Σ over salespeople = item sales over the day.
+      const items = await itemSales(prisma, {
+        businessId,
+        currency: 'INR',
+        window: businessDayWindow(day, TZ),
+        limit: 1,
+      });
+      expect(inr.totalGrossValue).toBeCloseTo(items.totalValue, 2);
+      // By variant, for the salesperson.
+      const byVariant = await report.getVariants(
+        businessId,
+        { from: day, to: day, staffId },
+        'manager',
+      );
+      expect(byVariant.currencies[0].rows).toEqual([
+        expect.objectContaining({
+          variantId: v['IND-M'].id,
+          quantity: 1,
+          netValue: 2231.25,
+        }),
+      ]);
+      // STAFF never read it.
+      await expect(
+        report.getSalespeople(businessId, { from: day, to: day }, 'staff'),
+      ).rejects.toThrow();
     });
   },
 );

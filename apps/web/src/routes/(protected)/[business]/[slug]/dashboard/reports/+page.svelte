@@ -445,6 +445,20 @@
           >
         </li>
       {/if}
+      {#if a.salespeople}
+        <li class="flex flex-wrap items-center justify-between gap-4 py-3.5" data-row="salespeople">
+          <div class="flex min-w-0 flex-col">
+            <span class="font-medium text-foreground">{m.dash_rep_salespeople()}</span>
+            <span class="text-[0.8125rem] text-muted-foreground"
+              >{m.dash_rep_salespeople_desc()}</span
+            >
+          </div>
+          <Button
+            href="{base}/dashboard/reports/salespeople?from={period.from}&to={period.to}"
+            variant="outline"><Icon name="team" size={16} />{m.dash_rep_open_salespeople()}</Button
+          >
+        </li>
+      {/if}
       {#if a.exportsPage}
         <li class="flex flex-wrap items-center justify-between gap-4 py-3.5">
           <div class="flex min-w-0 flex-col">

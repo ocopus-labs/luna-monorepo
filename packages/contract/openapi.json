@@ -46113,6 +46113,114 @@
         },
         "type": "object"
       },
+      "SalesVariantRowDto": {
+        "properties": {
+          "grossValue": {
+            "type": "number"
+          },
+          "itemKey": {
+            "description": "The item (style) key: a catalog item id, or `name:<name>`.",
+            "type": "string"
+          },
+          "itemName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lineDiscounts": {
+            "type": "number"
+          },
+          "menuItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "netValue": {
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "sku": {
+            "nullable": true,
+            "type": "string"
+          },
+          "variantId": {
+            "description": "Null: lines sold without a variant.",
+            "nullable": true,
+            "type": "string"
+          },
+          "variantLabel": {
+            "description": "The latest label (`M / Navy`) and SKU the variant was sold under.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemKey",
+          "menuItemId",
+          "itemName",
+          "variantId",
+          "variantLabel",
+          "sku",
+          "quantity",
+          "grossValue",
+          "lineDiscounts",
+          "netValue"
+        ],
+        "type": "object"
+      },
+      "SalesVariantsCurrencyDto": {
+        "properties": {
+          "count": {
+            "description": "Rows with sales before the limit.",
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SalesVariantRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "rows",
+          "count"
+        ],
+        "type": "object"
+      },
+      "SalesVariantsResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/SalesVariantsCurrencyDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "rolledDays": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "currencies",
+          "rolledDays"
+        ],
+        "type": "object"
+      },
       "SalesVoidsDto": {
         "properties": {
           "lines": {
@@ -46148,6 +46256,33 @@
         ],
         "type": "object"
       },
+      "SalespersonCommissionDto": {
+        "properties": {
+          "earned": {
+            "description": "Commission earned in the range (`staff_commissions`, by `earned_at`).",
+            "type": "number"
+          },
+          "lines": {
+            "description": "Earning lines in the range.",
+            "type": "number"
+          },
+          "net": {
+            "description": "earned − reversed.",
+            "type": "number"
+          },
+          "reversed": {
+            "description": "Reversed by returns made in the range (a positive figure).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "earned",
+          "reversed",
+          "net",
+          "lines"
+        ],
+        "type": "object"
+      },
       "SalespersonDto": {
         "properties": {
           "active": {
@@ -46167,6 +46302,123 @@
           "userId",
           "firstName",
           "active"
+        ],
+        "type": "object"
+      },
+      "SalespersonSalesCurrencyDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SalespersonSalesRowDto"
+            },
+            "type": "array"
+          },
+          "totalCommission": {
+            "type": "number"
+          },
+          "totalGrossValue": {
+            "type": "number"
+          },
+          "totalLineDiscounts": {
+            "type": "number"
+          },
+          "totalNetValue": {
+            "type": "number"
+          },
+          "totalQuantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "rows",
+          "totalQuantity",
+          "totalGrossValue",
+          "totalLineDiscounts",
+          "totalNetValue",
+          "totalCommission"
+        ],
+        "type": "object"
+      },
+      "SalespersonSalesResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "currencies": {
+            "description": "One bucket per currency with sales or commission in the range.",
+            "items": {
+              "$ref": "#/components/schemas/SalespersonSalesCurrencyDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "description": "The business currency (listed first in `currencies`).",
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "rolledDays": {
+            "description": "Closed days served from the rollup (the rest were read live).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "currencies",
+          "rolledDays"
+        ],
+        "type": "object"
+      },
+      "SalespersonSalesRowDto": {
+        "properties": {
+          "commission": {
+            "$ref": "#/components/schemas/SalespersonCommissionDto"
+          },
+          "grossValue": {
+            "description": "Σ gross line value (`totalPrice`): before any discount, excl. tax.",
+            "type": "number"
+          },
+          "items": {
+            "description": "Distinct items (styles) sold.",
+            "type": "number"
+          },
+          "lineDiscounts": {
+            "description": "Σ line discounts and scheme shares on those lines.",
+            "type": "number"
+          },
+          "name": {
+            "description": "From the current user record; \"Removed staff\" when they are no longer a\nmember, \"No salesperson\" for the null row.",
+            "type": "string"
+          },
+          "netValue": {
+            "description": "grossValue − lineDiscounts (order discount, tax and refunds not apportioned).",
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "staffId": {
+            "description": "The salesperson's user id; null: lines sold with no salesperson.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "staffId",
+          "name",
+          "quantity",
+          "grossValue",
+          "lineDiscounts",
+          "netValue",
+          "items",
+          "commission"
         ],
         "type": "object"
       },
@@ -67214,6 +67466,187 @@
             "description": ""
           }
         },
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/salespeople": {
+      "get": {
+        "operationId": "AnalyticsController_getSalespeople",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalespersonSalesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-33: sales and commission by salesperson (the line's `soldBy`, else\nthe order's salesperson), one bucket per currency; closed days from the\nretail rollup dimensions, the rest live. The payroll roles (MANAGER+ and\nACCOUNTANT); STAFF never see colleagues' sales or anyone's money.",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/salespeople/variants": {
+      "get": {
+        "operationId": "AnalyticsController_getSalesVariants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One salesperson's user id; `none` = lines with no salesperson.",
+            "in": "query",
+            "name": "staffId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "One item (style) key: a catalog item id or `name:<name>`.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "maxLength": 300,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesVariantsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-33: sales by item variant (size/colour), optionally for one\nsalesperson (`staffId`, `none` for lines with none) or one item.\nSame roles and rules as `salespeople`.",
         "tags": [
           "Analytics"
         ]

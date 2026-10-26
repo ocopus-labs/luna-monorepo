@@ -20,12 +20,18 @@ import {
 } from './sales';
 import {
   INVOICE_TIME_SQL,
+  LINE_DISCOUNT_SQL,
+  LINE_QUANTITY_SQL,
+  LINE_SELLER_SQL,
+  LINE_SKU_SQL,
+  LINE_VALUE_SQL,
+  LINE_VARIANT_LABEL_SQL,
+  LINE_VARIANT_SQL,
   LIVE_LINE_SQL,
   ORDER_LINES_SQL,
   creditNoteRowsSql,
   invoiceRowsSql,
   invoiceWindowSql,
-  jsonNumeric,
   type InstantWindow,
 } from './sql';
 
@@ -67,6 +73,15 @@ export type RollupClient = ReportingClient & {
 
 /** More live islands than this and the whole range is read live. */
 const MAX_LIVE_RUNS = 8;
+
+/**
+ * RX-33: the `sales_daily_items` shape a recompute writes today. 1 = rows
+ * keyed by variant and salesperson, with `line_discount`. A day recomputed
+ * before RX-33 (`sales_daily_days.dimensions_version` 0) still holds the
+ * right item totals but every line under "no variant, no salesperson", so a
+ * reader of those dimensions reads it live (`rollupPlan` `dimensions`).
+ */
+export const ROLLUP_DIMENSIONS_VERSION = 1;
 
 // ── Writes: the in-transaction marker ───────────────────────────────────
 
@@ -252,10 +267,11 @@ export async function recomputeSalesDay(
   const rows = await tx.$executeRaw(dayInsertSql(businessId, day, w));
   const itemRows = await tx.$executeRaw(itemsInsertSql(businessId, day, w));
   await tx.$executeRaw(Prisma.sql`
-    INSERT INTO sales_daily_days (business_id, business_day, time_zone, computed_at)
-    VALUES (${businessId}, ${day}::date, ${timeZone}, now() AT TIME ZONE 'UTC')
+    INSERT INTO sales_daily_days (business_id, business_day, time_zone, computed_at, dimensions_version)
+    VALUES (${businessId}, ${day}::date, ${timeZone}, now() AT TIME ZONE 'UTC', ${ROLLUP_DIMENSIONS_VERSION})
     ON CONFLICT (business_id, business_day)
-    DO UPDATE SET time_zone = EXCLUDED.time_zone, computed_at = EXCLUDED.computed_at`);
+    DO UPDATE SET time_zone = EXCLUDED.time_zone, computed_at = EXCLUDED.computed_at,
+                  dimensions_version = EXCLUDED.dimensions_version`);
   return { day, rows: Number(rows), itemRows: Number(itemRows) };
 }
 
@@ -307,23 +323,34 @@ function dayInsertSql(
     LEFT JOIN placed ON placed.currency = k.currency AND placed.src = k.src`;
 }
 
-function itemsInsertSql(
+/**
+ * The day's item rows: non-cancelled lines of the day's invoices, per
+ * currency, item, stamped category and (RX-33) variant and salesperson,
+ * with Σ units, Σ gross line value and Σ line-level discounts. The line
+ * columns are the shared `LINE_*_SQL` definitions the live readers use.
+ */
+export function itemsInsertSql(
   businessId: string,
   day: string,
   w: InstantWindow,
 ): Prisma.Sql {
-  const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   return Prisma.sql`
     INSERT INTO sales_daily_items (business_id, business_day, currency, item_key,
-      category_key, menu_item_id, last_name, last_at, quantity, item_value)
+      category_key, variant_id, sales_staff_id, menu_item_id, last_name,
+      variant_label, sku, last_at, quantity, item_value, line_discount)
     WITH lines AS (
       SELECT o.currency,
              COALESCE(NULLIF(li->>'menuItemId', ''), 'name:' || COALESCE(li->>'name', '')) AS key,
              COALESCE(NULLIF(li->>'categoryId', ''), '') AS category_key,
+             ${LINE_VARIANT_SQL} AS variant_id,
+             ${LINE_SELLER_SQL} AS sales_staff_id,
              NULLIF(li->>'menuItemId', '') AS menu_item_id,
              li->>'name' AS name,
-             CASE WHEN ${qty} > 0 THEN ${qty} ELSE 1 END AS quantity,
-             ${jsonNumeric(Prisma.sql`li->'totalPrice'`)} AS value,
+             ${LINE_VARIANT_LABEL_SQL} AS variant_label,
+             ${LINE_SKU_SQL} AS sku,
+             ${LINE_QUANTITY_SQL} AS quantity,
+             ${LINE_VALUE_SQL} AS value,
+             ${LINE_DISCOUNT_SQL} AS line_discount,
              ${INVOICE_TIME_SQL} AS ts
       FROM orders o
       CROSS JOIN LATERAL ${ORDER_LINES_SQL}
@@ -331,11 +358,14 @@ function itemsInsertSql(
         AND ${LIVE_LINE_SQL}
     )
     SELECT ${businessId}, ${day}::date, currency, key, category_key,
+           variant_id, sales_staff_id,
            (array_agg(menu_item_id ORDER BY ts DESC))[1],
            (array_agg(name ORDER BY ts DESC))[1],
-           MAX(ts), SUM(quantity), SUM(value)
+           (array_agg(variant_label ORDER BY ts DESC))[1],
+           (array_agg(sku ORDER BY ts DESC))[1],
+           MAX(ts), SUM(quantity), SUM(value), SUM(line_discount)
     FROM lines
-    GROUP BY currency, key, category_key`;
+    GROUP BY currency, key, category_key, variant_id, sales_staff_id`;
 }
 
 // ── Reads: which days come from the rollup ──────────────────────────────
@@ -361,6 +391,12 @@ export interface RollupRange {
   to: string;
   /** Today's key on the business clock: never from the rollup. */
   today: string;
+  /**
+   * RX-33: the reader groups by variant or salesperson, so only days
+   * recomputed with those dimensions (`ROLLUP_DIMENSIONS_VERSION`) are
+   * served from the rollup; older days are read live.
+   */
+  dimensions?: boolean;
 }
 
 /**
@@ -390,6 +426,7 @@ export async function rollupPlan(
         -- live until recomputed) and after the day had closed, so a write
         -- path without a marker can never leave a closed day stale.
         AND d.time_zone = ${r.timeZone}
+        ${r.dimensions ? Prisma.sql`AND d.dimensions_version >= ${ROLLUP_DIMENSIONS_VERSION}` : Prisma.empty}
         AND d.computed_at >= (((d.business_day + 1)::timestamp AT TIME ZONE ${r.timeZone}) AT TIME ZONE 'UTC')
         AND NOT EXISTS (
           SELECT 1 FROM sales_daily_events e

@@ -593,6 +593,8 @@ export const UI_CAPABILITIES = {
   'analytics.team': gate('team', 'GET', TEAM),
   'analytics.report': gate('analytics/report'),
   'analytics.report.export': gate('analytics/report/export'),
+  // RX-33: salesperson sales + commission and sales by variant (payroll roles).
+  'analytics.salespeople': gate('analytics/salespeople'),
   'analytics.query': gate('analytics/reports/query', 'POST'),
   'analytics.query.export': gate('analytics/reports/query/export', 'POST'),
   'analytics.saved': gate('analytics/reports/saved'),

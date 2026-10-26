@@ -57,7 +57,14 @@ const MONEY_ROUTES = [
 
 /** The reports hub: MANAGER+ and ACCOUNTANT (summary only, D9). */
 // AG-04 `getChannels` (sales by channel) reads revenue like the reports.
-const REPORT_ROUTES = ['getReport', 'exportReport', 'getChannels'] as const;
+// RX-33 salesperson sales + commission and sales by variant: payroll roles.
+const REPORT_ROUTES = [
+  'getReport',
+  'exportReport',
+  'getChannels',
+  'getSalespeople',
+  'getSalesVariants',
+] as const;
 
 const RETIRED_ROUTES = [
   'getDashboard',
@@ -174,6 +181,7 @@ describe('AnalyticsController retired endpoints', () => {
     analytics as never,
     trends as never,
     reports as never,
+    {} as never,
     {} as never,
     {} as never,
   );
