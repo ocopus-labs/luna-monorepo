@@ -58,6 +58,9 @@ export const TENANT_MODELS = new Set<string>([
   // RX-05: purchase bills and their lines per outlet.
   'PurchaseBill',
   'PurchaseBillLine',
+  // RX-06: purchase returns (debit notes) and their lines per outlet.
+  'PurchaseReturn',
+  'PurchaseReturnLine',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */

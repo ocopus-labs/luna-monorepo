@@ -981,6 +981,7 @@ Table inventory_items {
   countLines stock_count_lines [not null]
   productionBatches production_batches [not null]
   receiptLines purchase_receipt_lines [not null]
+  purchaseReturnLines purchase_return_lines [not null]
 
   indexes {
     (businessId, sku) [unique]
@@ -4248,10 +4249,12 @@ average learned (= unitCost / factor when there are no charges).']
   varianceValue Decimal [not null, default: 0, note: 'When the receive closes the line: (received - ordered) at the PO price, ₹ (signed).']
   billedQty Decimal [not null, default: 0, note: 'Quantity on held or posted bills, in the line\'s purchase unit. May pass
 `qty` by the bill quantity tolerance or an owner\'s release.']
+  returnedDamagedQty Decimal [not null, default: 0, note: 'Of `damagedQty`, what went back to the supplier on debit notes.']
   receipt purchase_receipts [not null]
   purchaseOrderItem purchase_order_items
   inventoryItem inventory_items [not null]
   billLines purchase_bill_lines [not null]
+  returnLines purchase_return_lines [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -4296,6 +4299,7 @@ paid). Opens the supplier\'s payable ledger (RX-07).']
   receipts purchase_receipts [not null]
   autoReorderRules auto_reorder_rules [not null]
   bills purchase_bills [not null]
+  purchaseReturns purchase_returns [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -4355,6 +4359,7 @@ the part to the purchase price variance account (signed; sum = variance).']
   supplier suppliers [not null]
   lines purchase_bill_lines [not null]
   chargedReceipts purchase_receipts [not null, note: 'Receipts whose freight and other charges this bill billed.']
+  returns purchase_returns [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -4408,14 +4413,118 @@ receipt or an owner\'s cost override); charges: the receipt\'s charges.']
   varianceAmount Decimal [not null, default: 0, note: 'taxableValue − grnValue (signed).']
   revaluedAmount Decimal [not null, default: 0]
   varianceAccountAmount Decimal [not null, default: 0]
+  returnedStockQty Decimal [not null, default: 0, note: 'Good goods sent back from stock (≤ matchedQty), purchase unit.']
+  returnedDamagedQty Decimal [not null, default: 0, note: 'Damaged pieces the bill charged for, sent back (≤ qty − matchedQty).']
+  returnedTaxable Decimal [not null, default: 0, note: 'Σ the debit notes\' taxable value and heads for this line (≤ the line\'s own).']
+  returnedCgst Decimal [not null, default: 0]
+  returnedSgst Decimal [not null, default: 0]
+  returnedIgst Decimal [not null, default: 0]
+  returnedRevalued Decimal [not null, default: 0, note: 'Of `revaluedAmount`, what returns took back out of stock (same sign).']
   bill purchase_bills [not null]
   receipt purchase_receipts [not null]
   receiptLine purchase_receipt_lines
+  returnLines purchase_return_lines [not null]
+
+  indexes {
+    (businessId, id) [unique]
+  }
 
   Note: 'One line of a purchase bill (RX-05): goods billed against a receipt line,
 or a receipt\'s freight and other charges (`kind`). Tax per head per line,
 half-up to the paisa; the match verdict and the variance split are stored
 as decided.'
+}
+
+Table purchase_returns {
+  id String [pk]
+  businessId String [not null]
+  supplierId String [not null]
+  kind String [not null, note: 'bill | stock (PURCHASE_RETURN_KINDS, CHECK).']
+  billId String [note: 'The posted bill returned against (kind `bill`).']
+  debitNoteNumber String [not null, note: '`INV2627/D000001`: the business\'s debit note series for the FY.']
+  debitNoteFinancialYear String [not null]
+  debitNoteDate DateTime [not null, note: 'The business date it was issued on.']
+  reasonCode String [not null, note: 'PURCHASE_RETURN_REASONS.']
+  note String
+  supplierGstin String [note: 'Snapshots: the bill\'s (or, without a bill, the supplier\'s now).']
+  supplierStateCode String
+  placeOfSupply String
+  supplyType String [note: 'intra | inter | null (no GST on the note).']
+  againstInvoiceNo String
+  againstInvoiceDate DateTime
+  taxableAmount Decimal [not null, default: 0]
+  cgstAmount Decimal [not null, default: 0]
+  sgstAmount Decimal [not null, default: 0]
+  igstAmount Decimal [not null, default: 0]
+  totalAmount Decimal [not null, default: 0, note: 'taxable + heads (SQL CHECK): what the supplier\'s payable goes down by.']
+  itcReversalCgst Decimal [not null, default: 0, note: 'Input tax claimed on the bill that this note reverses, by head.']
+  itcReversalSgst Decimal [not null, default: 0]
+  itcReversalIgst Decimal [not null, default: 0]
+  stockValue Decimal [not null, default: 0, note: 'The value that left stock (Σ the `purchase_return` ledger rows).']
+  revaluationReversed Decimal [not null, default: 0, note: 'Of `stockValue`, the bills\' revaluation taken back out of stock.']
+  varianceAccountAmount Decimal [not null, default: 0, note: 'taxable − stockValue (signed): to the purchase price variance account.']
+  idempotencyKey String
+  requestHash String
+  createdBy String [not null]
+  createdByName String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  supplier suppliers [not null]
+  bill purchase_bills
+  lines purchase_return_lines [not null]
+
+  indexes {
+    (businessId, id) [unique]
+    (businessId, debitNoteNumber) [unique]
+    (businessId, idempotencyKey) [unique]
+  }
+
+  Note: 'A return to the supplier and its debit note (RX-06, retail-erp-plan §6
+lane A). `bill`: lines of one posted purchase bill, from stock or from the
+receipt\'s damaged pieces the bill charged for; tax heads (CGST + SGST or
+IGST, as on the bill) and claimed ITC are reversed in proportion. `stock`:
+goods on hand sent back without a bill, at the moving average, no GST,
+reason and note required. Goods leave stock in the same transaction
+(ledger kind `purchase_return`), the debit note number comes from the
+business\'s note series (`gst_note_counters`, kind `debit_note`, per FY),
+and the accounting outbox row (`debit_note`) is enqueued. A debit note
+stands once issued (no edit, no cancel). Amounts are computed by the
+server (`purchase-return-core.ts`); SQL CHECKs hold the totals. No
+personal data beyond the entering staff member\'s name (scrubbed on
+erasure and offboarding).'
+}
+
+Table purchase_return_lines {
+  id String [pk]
+  businessId String [not null]
+  returnId String [not null]
+  sortOrder Int [not null, default: 0]
+  source String [not null, note: 'stock | damaged (CHECK).']
+  billLineId String
+  receiptLineId String
+  inventoryItemId String [not null]
+  description String [not null]
+  hsnCode String
+  unit String
+  qty Decimal [not null, note: 'Purchase unit (the bill line\'s), or the item\'s display unit without a bill.']
+  qtyBase Decimal [not null]
+  unitPrice Decimal [not null, note: 'The bill line\'s price, or the moving average per unit without a bill.']
+  taxableValue Decimal [not null]
+  gstRate Decimal [not null, default: 0]
+  cgstAmount Decimal [not null, default: 0]
+  sgstAmount Decimal [not null, default: 0]
+  igstAmount Decimal [not null, default: 0]
+  itcReversed Boolean [not null, default: false, note: 'The bill line\'s ITC was claimed: its heads here are an ITC reversal.']
+  stockValue Decimal [not null, default: 0]
+  revaluationReversed Decimal [not null, default: 0]
+  varianceAccountAmount Decimal [not null, default: 0]
+  purchaseReturn purchase_returns [not null]
+  billLine purchase_bill_lines
+  receiptLine purchase_receipt_lines
+  inventoryItem inventory_items [not null]
+
+  Note: 'One line of a purchase return (RX-06): a bill line\'s goods from stock or
+its damaged pieces, or (no bill) an item from stock.'
 }
 
 Table production_batches {
@@ -5768,6 +5877,18 @@ Ref: purchase_bill_lines.(businessId, billId) > purchase_bills.(businessId, id) 
 Ref: purchase_bill_lines.(businessId, receiptId) > purchase_receipts.(businessId, id) [delete: Restrict]
 
 Ref: purchase_bill_lines.(businessId, receiptLineId) > purchase_receipt_lines.(businessId, id) [delete: Restrict]
+
+Ref: purchase_returns.(businessId, supplierId) > suppliers.(businessId, id) [delete: Restrict]
+
+Ref: purchase_returns.(businessId, billId) > purchase_bills.(businessId, id) [delete: Restrict]
+
+Ref: purchase_return_lines.(businessId, returnId) > purchase_returns.(businessId, id) [delete: Cascade]
+
+Ref: purchase_return_lines.(businessId, billLineId) > purchase_bill_lines.(businessId, id) [delete: Restrict]
+
+Ref: purchase_return_lines.(businessId, receiptLineId) > purchase_receipt_lines.(businessId, id) [delete: Restrict]
+
+Ref: purchase_return_lines.(businessId, inventoryItemId) > inventory_items.(businessId, id) [delete: No Action]
 
 Ref: production_batches.(businessId, prepItemId) > inventory_items.(businessId, id) [delete: No Action]
 

@@ -1,6 +1,7 @@
 import {
   assignCreditNoteNumberInTx,
   creditNoteDue,
+  issueGstNoteNumberInTx,
 } from './credit-note-number';
 
 /**
@@ -223,5 +224,51 @@ describe('assignCreditNoteNumberInTx', () => {
     expect(
       creditNoteDue({ invoiceNumber: 'INV/2026-27/0001', creditNoteAmount: 0 }),
     ).toBe(false);
+  });
+});
+
+// RX-06: purchase-return debit notes take the same counter rules in their own
+// series: gap-free per business and FY, the FY of the issue date in the
+// business time zone.
+describe('issueGstNoteNumberInTx (debit notes)', () => {
+  it('numbers debit notes apart from credit notes, consecutively', async () => {
+    const { tx, counters } = fakeTx();
+    const at = new Date('2026-10-26T06:00:00Z');
+    const d1 = await issueGstNoteNumberInTx(tx as any, 'r-1', 'debit_note', at);
+    const c1 = await assignCreditNoteNumberInTx(tx as any, 'r-1', invoiced(at));
+    const d2 = await issueGstNoteNumberInTx(tx as any, 'r-1', 'debit_note', at);
+    expect([d1?.number, c1?.number, d2?.number]).toEqual([
+      'INV2627/D000001',
+      'INV2627/C000001',
+      'INV2627/D000002',
+    ]);
+    expect(counters.map((c) => [c.kind, c.lastNumber])).toEqual([
+      ['debit_note', 2],
+      ['credit_note', 1],
+    ]);
+  });
+
+  it('turns over at midnight on 31 March in the business time zone', async () => {
+    const { tx } = fakeTx();
+    const before = await issueGstNoteNumberInTx(
+      tx as any,
+      'r-1',
+      'debit_note',
+      new Date('2027-03-31T18:20:00Z'),
+    );
+    const after = await issueGstNoteNumberInTx(
+      tx as any,
+      'r-1',
+      'debit_note',
+      new Date('2027-03-31T18:40:00Z'),
+    );
+    expect(before).toEqual({
+      number: 'INV2627/D000001',
+      financialYear: '2026-27',
+    });
+    expect(after).toEqual({
+      number: 'INV2728/D000001',
+      financialYear: '2027-28',
+    });
   });
 });

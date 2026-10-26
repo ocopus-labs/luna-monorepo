@@ -9962,6 +9962,129 @@ export const zPurchaseOrderResponseDto = z.object({
     purchaseOrder: zPurchaseOrderDto
 });
 
+export const zPurchaseReturnBillRefDto = z.object({
+    billNumber: z.string(),
+    id: z.string()
+});
+
+export const zPurchaseReturnLineDto = z.object({
+    billLineId: z.string().nullable(),
+    cgstAmount: z.string(),
+    description: z.string(),
+    gstRate: z.string(),
+    hsnCode: z.string().nullable(),
+    id: z.string().nullable(),
+    igstAmount: z.string(),
+    inventoryItemId: z.string(),
+    itcReversed: z.boolean(),
+    qty: z.string(),
+    receiptLineId: z.string().nullable(),
+    revaluationReversed: z.string(),
+    sgstAmount: z.string(),
+    source: z.enum(['damaged', 'stock']),
+    stockValue: z.string(),
+    taxableValue: z.string(),
+    unit: z.string().nullable(),
+    unitPrice: z.string(),
+    varianceAccountAmount: z.string()
+});
+
+export const zPurchaseReturnLineInputDto = z.object({
+    billLineId: z.string().max(64).optional(),
+    inventoryItemId: z.string().max(64).optional(),
+    quantity: z.number().gte(0.001).lte(1000000),
+    source: z.enum(['damaged', 'stock']).optional()
+});
+
+export const zCreatePurchaseReturnDto = z.object({
+    billId: z.string().max(64).optional(),
+    idempotencyKey: z.string().max(100).optional(),
+    lines: z.array(zPurchaseReturnLineInputDto).min(1),
+    note: z.string().max(500).optional(),
+    reasonCode: z.enum([
+        'other',
+        'quality',
+        'expired',
+        'damaged',
+        'excess',
+        'wrong_item',
+        'defective'
+    ]),
+    supplierId: z.string().max(64)
+});
+
+export const zPurchaseReturnPreviewDto = z.object({
+    cgstAmount: z.string(),
+    igstAmount: z.string(),
+    itcReversalCgst: z.string(),
+    itcReversalIgst: z.string(),
+    itcReversalSgst: z.string(),
+    kind: z.enum(['stock', 'bill']),
+    lines: z.array(zPurchaseReturnLineDto),
+    revaluationReversed: z.string(),
+    sgstAmount: z.string(),
+    stockValue: z.string(),
+    supplyType: z.enum(['intra', 'inter']),
+    taxableAmount: z.string(),
+    totalAmount: z.string(),
+    varianceAccountAmount: z.string()
+});
+
+export const zPurchaseReturnSupplierDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zPurchaseReturnDto = z.object({
+    againstInvoiceDate: z.string().nullable(),
+    againstInvoiceNo: z.string().nullable(),
+    bill: zPurchaseReturnBillRefDto.nullable(),
+    cgstAmount: z.string(),
+    createdAt: z.string(),
+    createdBy: z.string(),
+    debitNoteDate: z.string(),
+    debitNoteFinancialYear: z.string(),
+    debitNoteNumber: z.string(),
+    id: z.string(),
+    igstAmount: z.string(),
+    itcReversalCgst: z.string(),
+    itcReversalIgst: z.string(),
+    itcReversalSgst: z.string(),
+    kind: z.enum(['stock', 'bill']),
+    lines: z.array(zPurchaseReturnLineDto),
+    note: z.string().nullable(),
+    placeOfSupply: z.string().nullable(),
+    reasonCode: z.enum([
+        'other',
+        'quality',
+        'expired',
+        'damaged',
+        'excess',
+        'wrong_item',
+        'defective'
+    ]),
+    revaluationReversed: z.string(),
+    sgstAmount: z.string(),
+    stockValue: z.string(),
+    supplier: zPurchaseReturnSupplierDto,
+    supplierGstin: z.string().nullable(),
+    supplierStateCode: z.string().nullable(),
+    supplyType: z.enum(['intra', 'inter']),
+    taxableAmount: z.string(),
+    totalAmount: z.string(),
+    varianceAccountAmount: z.string()
+});
+
+export const zPurchaseReturnListResponseDto = z.object({
+    returns: z.array(zPurchaseReturnDto),
+    total: z.number()
+});
+
+export const zPurchaseReturnResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    purchaseReturn: zPurchaseReturnDto
+});
+
 export const zPushAlertDto = z.object({
     body: z.string(),
     createdAt: z.iso.datetime(),
@@ -11067,6 +11190,37 @@ export const zReturnRefundWarningDto = z.object({
     code: z.enum(['REFUND_CASH_FOR_NON_CASH']),
     message: z.string(),
     paidBy: z.string()
+});
+
+export const zReturnableBillLineDto = z.object({
+    billLineId: z.string(),
+    description: z.string(),
+    grnNumber: z.string(),
+    gstRate: z.string(),
+    inventoryItemId: z.string(),
+    itcEligible: z.boolean(),
+    qty: z.string(),
+    receiptId: z.string(),
+    receiptLineId: z.string(),
+    returnableDamaged: z.string(),
+    returnableStock: z.string(),
+    returnedQty: z.string(),
+    unit: z.string().nullable(),
+    unitPrice: z.string()
+});
+
+export const zReturnableBillDto = z.object({
+    billId: z.string(),
+    billNumber: z.string(),
+    lines: z.array(zReturnableBillLineDto),
+    supplier: zPurchaseReturnSupplierDto,
+    supplierInvoiceDate: z.string(),
+    supplierInvoiceNo: z.string(),
+    supplyType: z.enum(['intra', 'inter'])
+});
+
+export const zPurchaseReturnReturnableResponseDto = z.object({
+    bills: z.array(zReturnableBillDto)
 });
 
 export const zReturnableLineDto = z.object({
@@ -20690,6 +20844,62 @@ export const zPurchaseOrderControllerMarkSentPath = z.object({
 });
 
 export const zPurchaseOrderControllerMarkSentResponse = zPurchaseOrderResponseDto;
+
+export const zPurchaseReturnControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseReturnControllerListQuery = z.object({
+    kind: z.string().optional(),
+    supplierId: z.string().max(64).optional(),
+    billId: z.string().max(64).optional(),
+    q: z.string().max(100).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zPurchaseReturnControllerListResponse = zPurchaseReturnListResponseDto;
+
+export const zPurchaseReturnControllerCreateBody = zCreatePurchaseReturnDto;
+
+export const zPurchaseReturnControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseReturnControllerCreateResponse = zPurchaseReturnResponseDto;
+
+export const zPurchaseReturnControllerPreviewBody = zCreatePurchaseReturnDto;
+
+export const zPurchaseReturnControllerPreviewPath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseReturnControllerPreviewResponse = zPurchaseReturnPreviewDto;
+
+export const zPurchaseReturnControllerReturnablePath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseReturnControllerReturnableQuery = z.object({
+    billId: z.string().max(64).optional(),
+    receiptId: z.string().max(64).optional()
+});
+
+export const zPurchaseReturnControllerReturnableResponse = zPurchaseReturnReturnableResponseDto;
+
+export const zPurchaseReturnControllerFindOnePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPurchaseReturnControllerFindOneResponse = zPurchaseReturnResponseDto;
+
+export const zPurchaseReturnControllerPdfPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPurchaseReturnControllerPdfResponse = z.string();
 
 export const zPushBusinessControllerAlertsPath = z.object({
     businessId: z.string()

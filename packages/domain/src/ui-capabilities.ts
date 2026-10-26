@@ -360,6 +360,12 @@ export const UI_CAPABILITIES = {
   'inventory.purchaseBills.create': op('purchase-bills', 'POST'),
   'inventory.purchaseBills.release': op('purchase-bills/:id/release', 'POST'),
   'inventory.purchaseBills.register': op('purchase-bills/register'),
+  /**
+   * RX-06: purchase returns / debit notes (gated on `purchasing`): list/read
+   * and the PDF (cost roles), enter (MGR+).
+   */
+  'inventory.purchaseReturns.list': op('purchase-returns'),
+  'inventory.purchaseReturns.create': op('purchase-returns', 'POST'),
   'inventory.suppliers.list': op('suppliers'),
   'inventory.suppliers.create': op('suppliers', 'POST'),
   'inventory.suppliers.export': op('suppliers/export'),

@@ -11,9 +11,11 @@ export * from './inventory-flags';
 export {
   lockItemsForRevaluation,
   postMovements,
+  postPurchaseReturns,
   postRevaluations,
   type MovementInput,
   type PostedMovement,
+  type PurchaseReturnMovementInput,
   type RevaluationInput,
 } from './stock-ledger';
 export * from './dto';

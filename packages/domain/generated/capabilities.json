@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 981,
+  "routeCount": 987,
   "routes": [
     {
       "method": "GET",
@@ -15725,6 +15725,177 @@
         "inventory"
       ],
       "plan": "inventory",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/purchase-returns",
+      "routePath": "/business/:businessId/purchase-returns",
+      "controller": "PurchaseReturnController",
+      "handler": "list",
+      "file": "src/modules/purchase-order/purchase-return.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/purchase-returns",
+      "routePath": "/business/:businessId/purchase-returns",
+      "controller": "PurchaseReturnController",
+      "handler": "create",
+      "file": "src/modules/purchase-order/purchase-return.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/purchase-returns/:id",
+      "routePath": "/business/:businessId/purchase-returns/:id",
+      "controller": "PurchaseReturnController",
+      "handler": "findOne",
+      "file": "src/modules/purchase-order/purchase-return.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/purchase-returns/:id/pdf",
+      "routePath": "/business/:businessId/purchase-returns/:id/pdf",
+      "controller": "PurchaseReturnController",
+      "handler": "pdf",
+      "file": "src/modules/purchase-order/purchase-return.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/purchase-returns/preview",
+      "routePath": "/business/:businessId/purchase-returns/preview",
+      "controller": "PurchaseReturnController",
+      "handler": "preview",
+      "file": "src/modules/purchase-order/purchase-return.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/purchase-returns/returnable",
+      "routePath": "/business/:businessId/purchase-returns/returnable",
+      "controller": "PurchaseReturnController",
+      "handler": "returnable",
+      "file": "src/modules/purchase-order/purchase-return.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

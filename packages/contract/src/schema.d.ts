@@ -8400,6 +8400,87 @@ export interface paths {
         patch: operations["PurchaseOrderController_markSent"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/purchase-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseReturnController_list"];
+        put?: never;
+        post: operations["PurchaseReturnController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-returns/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurchaseReturnController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-returns/returnable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseReturnController_returnable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-returns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PurchaseReturnController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-returns/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The debit note as a PDF (cost roles; never bank details). */
+        get: operations["PurchaseReturnController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/push/alerts": {
         parameters: {
             query?: never;
@@ -18152,6 +18233,18 @@ export interface components {
             /** @description RX-03: the variant of `catalogItemId` (required when the item has variants). */
             variantId?: string;
         };
+        CreatePurchaseReturnDto: {
+            /** @description The posted bill returned against; omit to return from stock without a bill. */
+            billId?: string;
+            /** @description A retry with the same key returns the first return. */
+            idempotencyKey?: string;
+            lines: components["schemas"]["PurchaseReturnLineInputDto"][];
+            /** @description Required with `other` and for a return without a bill. */
+            note?: string;
+            /** @enum {string} */
+            reasonCode: "other" | "quality" | "expired" | "damaged" | "excess" | "wrong_item" | "defective";
+            supplierId: string;
+        };
         CreateRemoteApprovalDto: {
             /** @description The exact discount to approve; the token issued later is valid for it only. */
             discount: components["schemas"]["ManagerApprovalDiscountDto"];
@@ -25463,6 +25556,110 @@ export interface components {
             /** @enum {string} */
             verdict: "over" | "within" | "short_open" | "short_closed";
         };
+        PurchaseReturnBillRefDto: {
+            /** @description `PB-0001`. */
+            billNumber: string;
+            id: string;
+        };
+        PurchaseReturnDto: {
+            againstInvoiceDate: string | null;
+            againstInvoiceNo: string | null;
+            bill: components["schemas"]["PurchaseReturnBillRefDto"] | null;
+            cgstAmount: string;
+            createdAt: string;
+            createdBy: string;
+            debitNoteDate: string;
+            debitNoteFinancialYear: string;
+            /** @description `INV2627/D000001`. */
+            debitNoteNumber: string;
+            id: string;
+            igstAmount: string;
+            itcReversalCgst: string;
+            itcReversalIgst: string;
+            itcReversalSgst: string;
+            /** @enum {string} */
+            kind: "stock" | "bill";
+            lines: components["schemas"]["PurchaseReturnLineDto"][];
+            note: string | null;
+            placeOfSupply: string | null;
+            /** @enum {string} */
+            reasonCode: "other" | "quality" | "expired" | "damaged" | "excess" | "wrong_item" | "defective";
+            revaluationReversed: string;
+            sgstAmount: string;
+            stockValue: string;
+            supplier: components["schemas"]["PurchaseReturnSupplierDto"];
+            supplierGstin: string | null;
+            supplierStateCode: string | null;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+            taxableAmount: string;
+            totalAmount: string;
+            varianceAccountAmount: string;
+        };
+        PurchaseReturnLineDto: {
+            billLineId: string | null;
+            cgstAmount: string;
+            description: string;
+            gstRate: string;
+            hsnCode: string | null;
+            id: string | null;
+            igstAmount: string;
+            inventoryItemId: string;
+            /** @description The bill claimed this line's input tax: its heads here are reversed. */
+            itcReversed: boolean;
+            qty: string;
+            receiptLineId: string | null;
+            revaluationReversed: string;
+            sgstAmount: string;
+            /** @enum {string} */
+            source: "damaged" | "stock";
+            stockValue: string;
+            taxableValue: string;
+            unit: string | null;
+            unitPrice: string;
+            varianceAccountAmount: string;
+        };
+        PurchaseReturnLineInputDto: {
+            billLineId?: string;
+            inventoryItemId?: string;
+            quantity: number;
+            /** @enum {string} */
+            source?: "damaged" | "stock";
+        };
+        PurchaseReturnListResponseDto: {
+            returns: components["schemas"]["PurchaseReturnDto"][];
+            total: number;
+        };
+        PurchaseReturnPreviewDto: {
+            cgstAmount: string;
+            igstAmount: string;
+            itcReversalCgst: string;
+            itcReversalIgst: string;
+            itcReversalSgst: string;
+            /** @enum {string} */
+            kind: "stock" | "bill";
+            lines: components["schemas"]["PurchaseReturnLineDto"][];
+            revaluationReversed: string;
+            sgstAmount: string;
+            stockValue: string;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+            taxableAmount: string;
+            totalAmount: string;
+            varianceAccountAmount: string;
+        };
+        PurchaseReturnResponseDto: {
+            /** @description A retry with the same idempotency key returned the first result. */
+            idempotentReplay?: boolean;
+            purchaseReturn: components["schemas"]["PurchaseReturnDto"];
+        };
+        PurchaseReturnReturnableResponseDto: {
+            bills: components["schemas"]["ReturnableBillDto"][];
+        };
+        PurchaseReturnSupplierDto: {
+            id: string;
+            name: string;
+        };
         PushAlertDto: {
             /** @description The lock-screen text: never an amount, a name or an item (D-B7). */
             body: string;
@@ -26443,6 +26640,35 @@ export interface components {
             code: "REFUND_CASH_FOR_NON_CASH";
             message: string;
             paidBy: string;
+        };
+        ReturnableBillDto: {
+            billId: string;
+            billNumber: string;
+            lines: components["schemas"]["ReturnableBillLineDto"][];
+            supplier: components["schemas"]["PurchaseReturnSupplierDto"];
+            supplierInvoiceDate: string;
+            supplierInvoiceNo: string;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+        };
+        ReturnableBillLineDto: {
+            billLineId: string;
+            description: string;
+            /** @description `GRN-0001`. */
+            grnNumber: string;
+            gstRate: string;
+            inventoryItemId: string;
+            itcEligible: boolean;
+            qty: string;
+            receiptId: string;
+            receiptLineId: string;
+            /** @description Damaged pieces the bill charged for that can still go back. */
+            returnableDamaged: string;
+            /** @description Good goods that can still go back from stock. */
+            returnableStock: string;
+            returnedQty: string;
+            unit: string | null;
+            unitPrice: string;
         };
         ReturnableLineDto: {
             menuItemId: string | null;
@@ -45025,6 +45251,155 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseOrderResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseReturnController_list: {
+        parameters: {
+            query?: {
+                kind?: string;
+                supplierId?: string;
+                billId?: string;
+                /** @description Debit note number, supplier name or the bill's invoice number (contains). */
+                q?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReturnListResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseReturnController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePurchaseReturnDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReturnResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseReturnController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePurchaseReturnDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReturnPreviewDto"];
+                };
+            };
+        };
+    };
+    PurchaseReturnController_returnable: {
+        parameters: {
+            query?: {
+                /** @description A posted bill's lines. */
+                billId?: string;
+                /** @description Or every posted bill line of one goods receipt. */
+                receiptId?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReturnReturnableResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseReturnController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseReturnResponseDto"];
+                };
+            };
+        };
+    };
+    PurchaseReturnController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };

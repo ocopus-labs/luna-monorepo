@@ -444,6 +444,8 @@
     "enterBill": false,
     "releaseBill": false,
     "purchaseRegister": false,
+    "purchaseReturns": false,
+    "enterReturn": false,
     "closeShort": false,
     "transfers": false,
     "transfersReason": "feature_unavailable_for_type",

@@ -111,6 +111,15 @@ function build(opts: {
       }),
     },
     refund: { findMany: jest.fn().mockResolvedValue([]) },
+    purchaseReturn: {
+      findMany: jest.fn((args: { where: { businessId: string } }) =>
+        Promise.resolve(
+          args.where.businessId === 'biz'
+            ? [{ debitNoteNumber: 'BIZ2627/D000001' }]
+            : [],
+        ),
+      ),
+    },
     stockTransfer: {
       findMany: jest.fn((args: { where: { businessId: string } }) =>
         Promise.resolve(
@@ -190,10 +199,12 @@ describe('RX-26 Gstr1Service scope', () => {
     expect(s.documents.map((d) => [d.docNum, d.from])).toEqual([
       [1, 'BIZ2627/000001'],
       [1, 'OWN2627/000001'],
+      // RX-06: the outlet's purchase-return debit note (nature 4).
+      [4, 'BIZ2627/D000001'],
       [12, 'BIZ2627/T000001'],
     ]);
     // RX-09: the cancelled challan is counted, not dropped.
-    expect(s.documents[2]).toMatchObject({
+    expect(s.documents[3]).toMatchObject({
       total: 2,
       cancelled: 1,
       netIssued: 1,

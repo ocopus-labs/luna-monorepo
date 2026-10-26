@@ -515,6 +515,8 @@
     "enterBill": true,
     "releaseBill": false,
     "purchaseRegister": true,
+    "purchaseReturns": true,
+    "enterReturn": true,
     "closeShort": true,
     "transfers": true,
     "transfersReason": null,

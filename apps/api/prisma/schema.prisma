@@ -1135,14 +1135,15 @@ model InventoryItem {
   updatedAt         DateTime  @updatedAt @map("updated_at")
   business          Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
-  stockTransactions  StockTransaction[]
-  purchaseOrderItems PurchaseOrderItem[]
-  autoReorderRules   AutoReorderRule[]
-  units              InventoryItemUnit[]
-  recipeLines        RecipeLine[]
-  countLines         StockCountLine[]
-  productionBatches  ProductionBatch[]
-  receiptLines       PurchaseReceiptLine[]
+  stockTransactions   StockTransaction[]
+  purchaseOrderItems  PurchaseOrderItem[]
+  autoReorderRules    AutoReorderRule[]
+  units               InventoryItemUnit[]
+  recipeLines         RecipeLine[]
+  countLines          StockCountLine[]
+  productionBatches   ProductionBatch[]
+  receiptLines        PurchaseReceiptLine[]
+  purchaseReturnLines PurchaseReturnLine[]
 
   @@unique([businessId, sku])
   @@unique([businessId, id])
@@ -1288,34 +1289,34 @@ model StockCount {
 /// One item on a count. Expected is taken at `countedAt` (D20); the review
 /// figures are frozen at post.
 model StockCountLine {
-  id              String        @id @default(uuid())
-  businessId      String        @map("business_id")
-  countId         String        @map("count_id")
-  inventoryItemId String        @map("inventory_item_id")
+  id              String           @id @default(uuid())
+  businessId      String           @map("business_id")
+  countId         String           @map("count_id")
+  inventoryItemId String           @map("inventory_item_id")
   /// Null = not counted (left out of the post, never zero; D20).
-  countedBase     Decimal?      @map("counted_base") @db.Decimal(14, 3)
+  countedBase     Decimal?         @map("counted_base") @db.Decimal(14, 3)
   /// As entered: `[{unit:"case",qty:"2"},{unit:"kg",qty:"3.4"}]`.
-  countedEntry    Json?         @map("counted_entry")
+  countedEntry    Json?            @map("counted_entry")
   /// RX-12: Σ scans (all zones and devices); counted = typed entry + this.
-  scannedBase     Decimal       @default(0) @map("scanned_base") @db.Decimal(14, 3)
-  countedById     String?       @map("counted_by_id")
-  countedBy       String?       @map("counted_by")
-  countedAt       DateTime?     @map("counted_at") @db.Timestamptz(3)
-  expectedBase    Decimal?      @map("expected_base") @db.Decimal(14, 3)
-  usageBase       Decimal?      @map("usage_base") @db.Decimal(14, 3)
-  bandBase        Decimal?      @map("band_base") @db.Decimal(14, 3)
+  scannedBase     Decimal          @default(0) @map("scanned_base") @db.Decimal(14, 3)
+  countedById     String?          @map("counted_by_id")
+  countedBy       String?          @map("counted_by")
+  countedAt       DateTime?        @map("counted_at") @db.Timestamptz(3)
+  expectedBase    Decimal?         @map("expected_base") @db.Decimal(14, 3)
+  usageBase       Decimal?         @map("usage_base") @db.Decimal(14, 3)
+  bandBase        Decimal?         @map("band_base") @db.Decimal(14, 3)
   /// The band's % of usage as applied at post.
-  tolerancePct    Decimal?      @map("tolerance_pct") @db.Decimal(5, 2)
-  varianceBase    Decimal?      @map("variance_base") @db.Decimal(14, 3)
-  unitCostBase    Decimal?      @map("unit_cost_base") @db.Decimal(14, 6)
-  varianceValue   Decimal?      @map("variance_value") @db.Decimal(14, 2)
-  withinTolerance Boolean?      @map("within_tolerance")
-  reasonCode      String?       @map("reason_code")
+  tolerancePct    Decimal?         @map("tolerance_pct") @db.Decimal(5, 2)
+  varianceBase    Decimal?         @map("variance_base") @db.Decimal(14, 3)
+  unitCostBase    Decimal?         @map("unit_cost_base") @db.Decimal(14, 6)
+  varianceValue   Decimal?         @map("variance_value") @db.Decimal(14, 2)
+  withinTolerance Boolean?         @map("within_tolerance")
+  reasonCode      String?          @map("reason_code")
   note            String?
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
-  count           StockCount    @relation(fields: [businessId, countId], references: [businessId, id], onDelete: Cascade)
-  inventoryItem   InventoryItem @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  count           StockCount       @relation(fields: [businessId, countId], references: [businessId, id], onDelete: Cascade)
+  inventoryItem   InventoryItem    @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
   scans           StockCountScan[]
 
   @@unique([countId, inventoryItemId])
@@ -5397,10 +5398,15 @@ model PurchaseReceiptLine {
   /// `qty` by the bill quantity tolerance or an owner's release.
   billedQty Decimal @default(0) @map("billed_qty") @db.Decimal(14, 3)
 
-  receipt           PurchaseReceipt    @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Cascade)
-  purchaseOrderItem PurchaseOrderItem? @relation(fields: [businessId, purchaseOrderItemId], references: [businessId, id], onDelete: Cascade)
-  inventoryItem     InventoryItem      @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
+  // ── Purchase returns (RX-06) ──
+  /// Of `damagedQty`, what went back to the supplier on debit notes.
+  returnedDamagedQty Decimal @default(0) @map("returned_damaged_qty") @db.Decimal(14, 3)
+
+  receipt           PurchaseReceipt      @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Cascade)
+  purchaseOrderItem PurchaseOrderItem?   @relation(fields: [businessId, purchaseOrderItemId], references: [businessId, id], onDelete: Cascade)
+  inventoryItem     InventoryItem        @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
   billLines         PurchaseBillLine[]
+  returnLines       PurchaseReturnLine[]
 
   @@unique([businessId, id])
   @@index([businessId, receiptId])
@@ -5460,6 +5466,7 @@ model Supplier {
   receipts         PurchaseReceipt[]
   autoReorderRules AutoReorderRule[]
   bills            PurchaseBill[]
+  purchaseReturns  PurchaseReturn[]
 
   @@unique([businessId, id])
   @@unique([businessId, nameKey])
@@ -5547,6 +5554,7 @@ model PurchaseBill {
   lines           PurchaseBillLine[]
   /// Receipts whose freight and other charges this bill billed.
   chargedReceipts PurchaseReceipt[]  @relation("ReceiptChargesBill")
+  returns         PurchaseReturn[]
 
   @@unique([businessId, id])
   @@unique([businessId, number])
@@ -5608,14 +5616,146 @@ model PurchaseBillLine {
   revaluedAmount        Decimal  @default(0) @map("revalued_amount") @db.Decimal(14, 2)
   varianceAccountAmount Decimal  @default(0) @map("variance_account_amount") @db.Decimal(14, 2)
 
+  // ── Purchase returns (RX-06): what debit notes took back, under the line's lock ──
+  /// Good goods sent back from stock (≤ matchedQty), purchase unit.
+  returnedStockQty   Decimal @default(0) @map("returned_stock_qty") @db.Decimal(14, 3)
+  /// Damaged pieces the bill charged for, sent back (≤ qty − matchedQty).
+  returnedDamagedQty Decimal @default(0) @map("returned_damaged_qty") @db.Decimal(14, 3)
+  /// Σ the debit notes' taxable value and heads for this line (≤ the line's own).
+  returnedTaxable    Decimal @default(0) @map("returned_taxable") @db.Decimal(14, 2)
+  returnedCgst       Decimal @default(0) @map("returned_cgst") @db.Decimal(14, 2)
+  returnedSgst       Decimal @default(0) @map("returned_sgst") @db.Decimal(14, 2)
+  returnedIgst       Decimal @default(0) @map("returned_igst") @db.Decimal(14, 2)
+  /// Of `revaluedAmount`, what returns took back out of stock (same sign).
+  returnedRevalued   Decimal @default(0) @map("returned_revalued") @db.Decimal(14, 2)
+
   bill        PurchaseBill         @relation(fields: [businessId, billId], references: [businessId, id], onDelete: Cascade)
   receipt     PurchaseReceipt      @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Restrict)
   receiptLine PurchaseReceiptLine? @relation(fields: [businessId, receiptLineId], references: [businessId, id], onDelete: Restrict)
+  returnLines PurchaseReturnLine[]
 
+  @@unique([businessId, id])
   @@index([businessId, billId])
   @@index([businessId, receiptId])
   @@index([businessId, receiptLineId])
   @@map("purchase_bill_lines")
+}
+
+/// A return to the supplier and its debit note (RX-06, retail-erp-plan §6
+/// lane A). `bill`: lines of one posted purchase bill, from stock or from the
+/// receipt's damaged pieces the bill charged for; tax heads (CGST + SGST or
+/// IGST, as on the bill) and claimed ITC are reversed in proportion. `stock`:
+/// goods on hand sent back without a bill, at the moving average, no GST,
+/// reason and note required. Goods leave stock in the same transaction
+/// (ledger kind `purchase_return`), the debit note number comes from the
+/// business's note series (`gst_note_counters`, kind `debit_note`, per FY),
+/// and the accounting outbox row (`debit_note`) is enqueued. A debit note
+/// stands once issued (no edit, no cancel). Amounts are computed by the
+/// server (`purchase-return-core.ts`); SQL CHECKs hold the totals. No
+/// personal data beyond the entering staff member's name (scrubbed on
+/// erasure and offboarding).
+model PurchaseReturn {
+  id                     String    @id @default(uuid())
+  businessId             String    @map("business_id")
+  supplierId             String    @map("supplier_id")
+  /// bill | stock (PURCHASE_RETURN_KINDS, CHECK).
+  kind                   String
+  /// The posted bill returned against (kind `bill`).
+  billId                 String?   @map("bill_id")
+  /// `INV2627/D000001`: the business's debit note series for the FY.
+  debitNoteNumber        String    @map("debit_note_number")
+  debitNoteFinancialYear String    @map("debit_note_financial_year")
+  /// The business date it was issued on.
+  debitNoteDate          DateTime  @map("debit_note_date") @db.Date
+  /// PURCHASE_RETURN_REASONS.
+  reasonCode             String    @map("reason_code")
+  note                   String?
+  /// Snapshots: the bill's (or, without a bill, the supplier's now).
+  supplierGstin          String?   @map("supplier_gstin")
+  supplierStateCode      String?   @map("supplier_state_code")
+  placeOfSupply          String?   @map("place_of_supply")
+  /// intra | inter | null (no GST on the note).
+  supplyType             String?   @map("supply_type")
+  againstInvoiceNo       String?   @map("against_invoice_no")
+  againstInvoiceDate     DateTime? @map("against_invoice_date") @db.Date
+  taxableAmount          Decimal   @default(0) @map("taxable_amount") @db.Decimal(14, 2)
+  cgstAmount             Decimal   @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount             Decimal   @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount             Decimal   @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  /// taxable + heads (SQL CHECK): what the supplier's payable goes down by.
+  totalAmount            Decimal   @default(0) @map("total_amount") @db.Decimal(14, 2)
+  /// Input tax claimed on the bill that this note reverses, by head.
+  itcReversalCgst        Decimal   @default(0) @map("itc_reversal_cgst") @db.Decimal(14, 2)
+  itcReversalSgst        Decimal   @default(0) @map("itc_reversal_sgst") @db.Decimal(14, 2)
+  itcReversalIgst        Decimal   @default(0) @map("itc_reversal_igst") @db.Decimal(14, 2)
+  /// The value that left stock (Σ the `purchase_return` ledger rows).
+  stockValue             Decimal   @default(0) @map("stock_value") @db.Decimal(14, 2)
+  /// Of `stockValue`, the bills' revaluation taken back out of stock.
+  revaluationReversed    Decimal   @default(0) @map("revaluation_reversed") @db.Decimal(14, 2)
+  /// taxable − stockValue (signed): to the purchase price variance account.
+  varianceAccountAmount  Decimal   @default(0) @map("variance_account_amount") @db.Decimal(14, 2)
+  idempotencyKey         String?   @map("idempotency_key")
+  requestHash            String?   @map("request_hash")
+  createdBy              String    @map("created_by")
+  createdByName          String?   @map("created_by_name")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  supplier Supplier             @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
+  bill     PurchaseBill?        @relation(fields: [businessId, billId], references: [businessId, id], onDelete: Restrict)
+  lines    PurchaseReturnLine[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, debitNoteNumber])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([businessId, supplierId])
+  @@index([businessId, billId])
+  @@index([businessId, debitNoteDate])
+  @@map("purchase_returns")
+}
+
+/// One line of a purchase return (RX-06): a bill line's goods from stock or
+/// its damaged pieces, or (no bill) an item from stock.
+model PurchaseReturnLine {
+  id                    String  @id @default(uuid())
+  businessId            String  @map("business_id")
+  returnId              String  @map("return_id")
+  sortOrder             Int     @default(0) @map("sort_order")
+  /// stock | damaged (CHECK).
+  source                String
+  billLineId            String? @map("bill_line_id")
+  receiptLineId         String? @map("receipt_line_id")
+  inventoryItemId       String  @map("inventory_item_id")
+  description           String
+  hsnCode               String? @map("hsn_code")
+  unit                  String?
+  /// Purchase unit (the bill line's), or the item's display unit without a bill.
+  qty                   Decimal @db.Decimal(14, 3)
+  qtyBase               Decimal @map("qty_base") @db.Decimal(14, 3)
+  /// The bill line's price, or the moving average per unit without a bill.
+  unitPrice             Decimal @map("unit_price") @db.Decimal(14, 4)
+  taxableValue          Decimal @map("taxable_value") @db.Decimal(14, 2)
+  gstRate               Decimal @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  cgstAmount            Decimal @default(0) @map("cgst_amount") @db.Decimal(14, 2)
+  sgstAmount            Decimal @default(0) @map("sgst_amount") @db.Decimal(14, 2)
+  igstAmount            Decimal @default(0) @map("igst_amount") @db.Decimal(14, 2)
+  /// The bill line's ITC was claimed: its heads here are an ITC reversal.
+  itcReversed           Boolean @default(false) @map("itc_reversed")
+  stockValue            Decimal @default(0) @map("stock_value") @db.Decimal(14, 2)
+  revaluationReversed   Decimal @default(0) @map("revaluation_reversed") @db.Decimal(14, 2)
+  varianceAccountAmount Decimal @default(0) @map("variance_account_amount") @db.Decimal(14, 2)
+
+  purchaseReturn PurchaseReturn       @relation(fields: [businessId, returnId], references: [businessId, id], onDelete: Cascade)
+  billLine       PurchaseBillLine?    @relation(fields: [businessId, billLineId], references: [businessId, id], onDelete: Restrict)
+  receiptLine    PurchaseReceiptLine? @relation(fields: [businessId, receiptLineId], references: [businessId, id], onDelete: Restrict)
+  inventoryItem  InventoryItem        @relation(fields: [businessId, inventoryItemId], references: [businessId, id], onDelete: NoAction)
+
+  @@index([businessId, returnId])
+  @@index([businessId, billLineId])
+  @@index([businessId, receiptLineId])
+  @@index([businessId, inventoryItemId])
+  @@map("purchase_return_lines")
 }
 
 /// One prep batch (inventory-brief 5.8, 6.8): ingredients out, prep item in.

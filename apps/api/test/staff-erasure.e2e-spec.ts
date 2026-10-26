@@ -54,6 +54,7 @@ d('compliance PR-1 on pos_test', () => {
   const tableId = randomUUID();
   const supplierId = randomUUID();
   const billId = randomUUID();
+  const returnId = randomUUID();
   // RX-34: a brand the business belongs to, the staff member an area
   // manager there, and a pending HQ invite to their address.
   const franchiseId = randomUUID();
@@ -223,6 +224,25 @@ d('compliance PR-1 on pos_test', () => {
         createdByName: 'Asha Staff',
       },
     });
+    // RX-06: so does a purchase return (debit note) they entered.
+    await prisma.purchaseReturn.create({
+      data: {
+        id: returnId,
+        businessId,
+        supplierId,
+        kind: 'stock',
+        debitNoteNumber: `INV2627/D${run}`,
+        debitNoteFinancialYear: '2026-27',
+        debitNoteDate: new Date('2026-10-01T00:00:00Z'),
+        reasonCode: 'defective',
+        note: 'Torn',
+        taxableAmount: 1,
+        totalAmount: 1,
+        stockValue: 1,
+        createdBy: staffId,
+        createdByName: 'Asha Staff',
+      },
+    });
     await prisma.twoFactor.create({
       data: { userId: staffId, secret: 'totp-secret', backupCodes: 'codes' },
     });
@@ -358,6 +378,7 @@ d('compliance PR-1 on pos_test', () => {
     await deleteTestAuditRows(prisma, [businessId]);
     await prisma.order.deleteMany({ where: { businessId } });
     await prisma.table.deleteMany({ where: { businessId } });
+    await prisma.purchaseReturn.deleteMany({ where: { businessId } });
     await prisma.purchaseBill.deleteMany({ where: { businessId } });
     await prisma.supplier.deleteMany({ where: { businessId } });
     await prisma.businessUser.deleteMany({
@@ -470,6 +491,13 @@ d('compliance PR-1 on pos_test', () => {
       where: { id: billId },
     });
     expect([bill.createdBy, bill.createdByName]).toEqual([
+      staffId,
+      'Deleted User',
+    ]);
+    const ret = await prisma.purchaseReturn.findUniqueOrThrow({
+      where: { id: returnId },
+    });
+    expect([ret.createdBy, ret.createdByName]).toEqual([
       staffId,
       'Deleted User',
     ]);

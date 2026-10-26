@@ -112,6 +112,12 @@ export const SERIES_DOCUMENT_COLUMNS = [
     table: 'stock_transfers',
     column: 'challan_number',
   },
+  // RX-06: debit notes of purchase returns (issued by the returning outlet).
+  {
+    series: 'debit_note',
+    table: 'purchase_returns',
+    column: 'debit_note_number',
+  },
 ] as const;
 
 function likeEscape(value: string): string {

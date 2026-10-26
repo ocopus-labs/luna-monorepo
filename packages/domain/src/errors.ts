@@ -2811,6 +2811,36 @@ export const ERROR_CODES = {
     description:
       "RX-05: the purchase register range is not `from` ≤ `to` as `YYYY-MM-DD`, or spans more than `PURCHASE_REGISTER_MAX_DAYS` (details: maxDays).",
   },
+  // ── Lane A: purchase returns / debit notes (RX-06) ──
+  PURCHASE_RETURN_NOT_FOUND: {
+    httpStatus: 404,
+    area: "inventory",
+    description: "RX-06: no purchase return (debit note) with that id in this business.",
+  },
+  PURCHASE_RETURN_BILL_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-06: the bill to return against is not this business's, not this supplier's, or not posted (held and cancelled bills have nothing to return) (details: field, status?).",
+  },
+  PURCHASE_RETURN_LINE_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-06: a return line names a bill line of another bill, the same source twice, an item not on this business, a quantity of zero, or the return is empty or too large (details: index, reason).",
+  },
+  PURCHASE_RETURN_QTY_EXCEEDED: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-06: a line returns more than is left: from stock, the bill line's received (matched) quantity less what was already returned; damaged, the receipt's damaged quantity the bill charged for less what was already returned. Checked under the row locks (details: index, source, returnable).",
+  },
+  PURCHASE_RETURN_REASON_REQUIRED: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-06: a purchase return needs a reason; `other` and a return without a bill also need a note (details: field).",
+  },
   RECEIVE_LINE_CLOSED: {
     httpStatus: 409,
     area: "inventory",

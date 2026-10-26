@@ -46,6 +46,17 @@ export type PurchaseBillLineInput = Schema<'PurchaseBillLineInputDto'>;
 export type BillableReceipts = Schema<'PurchaseBillBillableResponseDto'>;
 export type BillableReceipt = Schema<'BillableReceiptDto'>;
 export type BillableReceiptLine = Schema<'BillableReceiptLineDto'>;
+/** RX-06: purchase returns / debit notes. */
+export type PurchaseReturn = Schema<'PurchaseReturnDto'>;
+export type PurchaseReturnLine = Schema<'PurchaseReturnLineDto'>;
+export type PurchaseReturnList = Schema<'PurchaseReturnListResponseDto'>;
+export type PurchaseReturnResult = Schema<'PurchaseReturnResponseDto'>;
+export type PurchaseReturnPreview = Schema<'PurchaseReturnPreviewDto'>;
+export type CreatePurchaseReturnInput = Schema<'CreatePurchaseReturnDto'>;
+export type PurchaseReturnLineInput = Schema<'PurchaseReturnLineInputDto'>;
+export type ReturnableBills = Schema<'PurchaseReturnReturnableResponseDto'>;
+export type ReturnableBill = Schema<'ReturnableBillDto'>;
+export type ReturnableBillLine = Schema<'ReturnableBillLineDto'>;
 export type PoCatalogGrid = Schema<'PoCatalogGridResponseDto'>;
 export type PoGridVariant = Schema<'PoGridVariantDto'>;
 export type PrepItemSummary = Schema<'PrepItemSummaryDto'>;
@@ -93,6 +104,16 @@ export interface PurchaseBillFilters {
   readonly offset?: number;
 }
 
+export interface PurchaseReturnFilters {
+  readonly kind?: 'bill' | 'stock';
+  readonly supplierId?: string;
+  readonly billId?: string;
+  /** Debit note number, supplier name or the bill's invoice number. */
+  readonly q?: string;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
 /** Keys under `biz:<id>:inventory…`, so a stock movement invalidates them too. */
 export const purchasingKeys = {
   suppliers: (businessId: string, filters: SupplierFilters = {}) =>
@@ -125,6 +146,13 @@ export const purchasingKeys = {
     ['biz', businessId, 'inventory', 'purchase-bill', id] as const,
   billable: (businessId: string, supplierId: string, receiptId = '') =>
     ['biz', businessId, 'inventory', 'purchase-bills', 'billable', supplierId, receiptId] as const,
+  /** RX-06 (class C: costs, debit notes): returns, one return, what a bill can still return. */
+  returns: (businessId: string, filters: PurchaseReturnFilters = {}) =>
+    ['biz', businessId, 'inventory', 'purchase-returns', filters] as const,
+  purchaseReturn: (businessId: string, id: string) =>
+    ['biz', businessId, 'inventory', 'purchase-return', id] as const,
+  returnable: (businessId: string, billId = '', receiptId = '') =>
+    ['biz', businessId, 'inventory', 'purchase-returns', 'returnable', billId, receiptId] as const,
 } as const;
 
 const biz = (businessId: string) => ({ businessId });
@@ -624,6 +652,102 @@ export async function exportPurchaseRegisterCsv(
 ): Promise<Blob> {
   const result = await client.api.GET('/api/v1/business/{businessId}/purchase-bills/register', {
     params: { path: biz(businessId), query: query as never },
+    parseAs: 'blob',
+  });
+  return (await unwrap(result as never)) as Blob;
+}
+
+// ── Purchase returns / debit notes (RX-06) ────────────────────────────
+
+export async function fetchPurchaseReturns(
+  client: PolicyClient,
+  businessId: string,
+  filters: PurchaseReturnFilters = {},
+): Promise<PurchaseReturnList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-returns', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(filters.kind ? { kind: filters.kind } : {}),
+          ...(filters.supplierId ? { supplierId: filters.supplierId } : {}),
+          ...(filters.billId ? { billId: filters.billId } : {}),
+          ...(filters.q ? { q: filters.q } : {}),
+          limit: String(filters.limit ?? 25),
+          offset: String(filters.offset ?? 0),
+        },
+      },
+    }),
+  );
+}
+
+export async function fetchPurchaseReturn(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<PurchaseReturn> {
+  const r = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-returns/{id}', {
+      params: { path: { businessId, id } },
+    }),
+  );
+  return r.purchaseReturn;
+}
+
+/** Posted bills' lines with what each can still send back (one bill, or one GRN's). */
+export async function fetchReturnableBills(
+  client: PolicyClient,
+  businessId: string,
+  query: { billId?: string; receiptId?: string },
+): Promise<ReturnableBills> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/purchase-returns/returnable', {
+      params: {
+        path: biz(businessId),
+        query: {
+          ...(query.billId ? { billId: query.billId } : {}),
+          ...(query.receiptId ? { receiptId: query.receiptId } : {}),
+        },
+      },
+    }),
+  );
+}
+
+/** What the server will make of the return (value, tax, ITC reversal), without saving. */
+export async function previewPurchaseReturn(
+  client: PolicyClient,
+  businessId: string,
+  body: CreatePurchaseReturnInput,
+): Promise<PurchaseReturnPreview> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-returns/preview', {
+      params: { path: biz(businessId) },
+      body,
+    }),
+  );
+}
+
+export async function createPurchaseReturn(
+  client: PolicyClient,
+  businessId: string,
+  body: CreatePurchaseReturnInput,
+): Promise<PurchaseReturnResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/purchase-returns', {
+      params: { path: biz(businessId) },
+      body,
+    }),
+  );
+}
+
+/** The debit note PDF (cost roles), as a blob to save or share. */
+export async function fetchDebitNotePdf(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+): Promise<Blob> {
+  const result = await client.api.GET('/api/v1/business/{businessId}/purchase-returns/{id}/pdf', {
+    params: { path: { businessId, id } },
     parseAs: 'blob',
   });
   return (await unwrap(result as never)) as Blob;

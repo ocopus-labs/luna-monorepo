@@ -13805,6 +13805,54 @@
         ],
         "type": "object"
       },
+      "CreatePurchaseReturnDto": {
+        "properties": {
+          "billId": {
+            "description": "The posted bill returned against; omit to return from stock without a bill.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the first return.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseReturnLineInputDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "note": {
+            "description": "Required with `other` and for a return without a bill.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "reasonCode": {
+            "enum": [
+              "other",
+              "quality",
+              "expired",
+              "damaged",
+              "excess",
+              "wrong_item",
+              "defective"
+            ],
+            "type": "string"
+          },
+          "supplierId": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplierId",
+          "reasonCode",
+          "lines"
+        ],
+        "type": "object"
+      },
       "CreateRemoteApprovalDto": {
         "properties": {
           "discount": {
@@ -38751,6 +38799,435 @@
         ],
         "type": "object"
       },
+      "PurchaseReturnBillRefDto": {
+        "properties": {
+          "billNumber": {
+            "description": "`PB-0001`.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "billNumber"
+        ],
+        "type": "object"
+      },
+      "PurchaseReturnDto": {
+        "properties": {
+          "againstInvoiceDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "againstInvoiceNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "bill": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseReturnBillRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "cgstAmount": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "debitNoteDate": {
+            "type": "string"
+          },
+          "debitNoteFinancialYear": {
+            "type": "string"
+          },
+          "debitNoteNumber": {
+            "description": "`INV2627/D000001`.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "igstAmount": {
+            "type": "string"
+          },
+          "itcReversalCgst": {
+            "type": "string"
+          },
+          "itcReversalIgst": {
+            "type": "string"
+          },
+          "itcReversalSgst": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "stock",
+              "bill"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseReturnLineDto"
+            },
+            "type": "array"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "placeOfSupply": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reasonCode": {
+            "enum": [
+              "other",
+              "quality",
+              "expired",
+              "damaged",
+              "excess",
+              "wrong_item",
+              "defective"
+            ],
+            "type": "string"
+          },
+          "revaluationReversed": {
+            "type": "string"
+          },
+          "sgstAmount": {
+            "type": "string"
+          },
+          "stockValue": {
+            "type": "string"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/PurchaseReturnSupplierDto"
+          },
+          "supplierGstin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierStateCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxableAmount": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "varianceAccountAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "debitNoteNumber",
+          "debitNoteFinancialYear",
+          "debitNoteDate",
+          "reasonCode",
+          "note",
+          "supplier",
+          "bill",
+          "againstInvoiceNo",
+          "againstInvoiceDate",
+          "supplierGstin",
+          "supplierStateCode",
+          "placeOfSupply",
+          "supplyType",
+          "taxableAmount",
+          "cgstAmount",
+          "sgstAmount",
+          "igstAmount",
+          "totalAmount",
+          "itcReversalCgst",
+          "itcReversalSgst",
+          "itcReversalIgst",
+          "stockValue",
+          "revaluationReversed",
+          "varianceAccountAmount",
+          "createdBy",
+          "createdAt",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "PurchaseReturnLineDto": {
+        "properties": {
+          "billLineId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cgstAmount": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "gstRate": {
+            "type": "string"
+          },
+          "hsnCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "igstAmount": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "itcReversed": {
+            "description": "The bill claimed this line's input tax: its heads here are reversed.",
+            "type": "boolean"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "receiptLineId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "revaluationReversed": {
+            "type": "string"
+          },
+          "sgstAmount": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "damaged",
+              "stock"
+            ],
+            "type": "string"
+          },
+          "stockValue": {
+            "type": "string"
+          },
+          "taxableValue": {
+            "type": "string"
+          },
+          "unit": {
+            "nullable": true,
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          },
+          "varianceAccountAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "billLineId",
+          "receiptLineId",
+          "inventoryItemId",
+          "description",
+          "hsnCode",
+          "unit",
+          "qty",
+          "unitPrice",
+          "taxableValue",
+          "gstRate",
+          "cgstAmount",
+          "sgstAmount",
+          "igstAmount",
+          "itcReversed",
+          "stockValue",
+          "revaluationReversed",
+          "varianceAccountAmount"
+        ],
+        "type": "object"
+      },
+      "PurchaseReturnLineInputDto": {
+        "properties": {
+          "billLineId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "quantity": {
+            "maximum": 1000000,
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "damaged",
+              "stock"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "PurchaseReturnListResponseDto": {
+        "properties": {
+          "returns": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseReturnDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "returns",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PurchaseReturnPreviewDto": {
+        "properties": {
+          "cgstAmount": {
+            "type": "string"
+          },
+          "igstAmount": {
+            "type": "string"
+          },
+          "itcReversalCgst": {
+            "type": "string"
+          },
+          "itcReversalIgst": {
+            "type": "string"
+          },
+          "itcReversalSgst": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "stock",
+              "bill"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseReturnLineDto"
+            },
+            "type": "array"
+          },
+          "revaluationReversed": {
+            "type": "string"
+          },
+          "sgstAmount": {
+            "type": "string"
+          },
+          "stockValue": {
+            "type": "string"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxableAmount": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "varianceAccountAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "supplyType",
+          "taxableAmount",
+          "cgstAmount",
+          "sgstAmount",
+          "igstAmount",
+          "totalAmount",
+          "itcReversalCgst",
+          "itcReversalSgst",
+          "itcReversalIgst",
+          "stockValue",
+          "revaluationReversed",
+          "varianceAccountAmount",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "PurchaseReturnResponseDto": {
+        "properties": {
+          "idempotentReplay": {
+            "description": "A retry with the same idempotency key returned the first result.",
+            "type": "boolean"
+          },
+          "purchaseReturn": {
+            "$ref": "#/components/schemas/PurchaseReturnDto"
+          }
+        },
+        "required": [
+          "purchaseReturn"
+        ],
+        "type": "object"
+      },
+      "PurchaseReturnReturnableResponseDto": {
+        "properties": {
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnableBillDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bills"
+        ],
+        "type": "object"
+      },
+      "PurchaseReturnSupplierDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "PushAlertDto": {
         "properties": {
           "body": {
@@ -41954,6 +42431,115 @@
           "code",
           "message",
           "paidBy"
+        ],
+        "type": "object"
+      },
+      "ReturnableBillDto": {
+        "properties": {
+          "billId": {
+            "type": "string"
+          },
+          "billNumber": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnableBillLineDto"
+            },
+            "type": "array"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/PurchaseReturnSupplierDto"
+          },
+          "supplierInvoiceDate": {
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "type": "string"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "billId",
+          "billNumber",
+          "supplier",
+          "supplierInvoiceNo",
+          "supplierInvoiceDate",
+          "supplyType",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "ReturnableBillLineDto": {
+        "properties": {
+          "billLineId": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "grnNumber": {
+            "description": "`GRN-0001`.",
+            "type": "string"
+          },
+          "gstRate": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "itcEligible": {
+            "type": "boolean"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "receiptId": {
+            "type": "string"
+          },
+          "receiptLineId": {
+            "type": "string"
+          },
+          "returnableDamaged": {
+            "description": "Damaged pieces the bill charged for that can still go back.",
+            "type": "string"
+          },
+          "returnableStock": {
+            "description": "Good goods that can still go back from stock.",
+            "type": "string"
+          },
+          "returnedQty": {
+            "type": "string"
+          },
+          "unit": {
+            "nullable": true,
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "billLineId",
+          "receiptId",
+          "receiptLineId",
+          "grnNumber",
+          "inventoryItemId",
+          "description",
+          "unit",
+          "qty",
+          "unitPrice",
+          "gstRate",
+          "itcEligible",
+          "returnedQty",
+          "returnableStock",
+          "returnableDamaged"
         ],
         "type": "object"
       },
@@ -81804,6 +82390,294 @@
         },
         "tags": [
           "PurchaseOrder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-returns": {
+      "get": {
+        "operationId": "PurchaseReturnController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "billId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Debit note number, supplier name or the bill's invoice number (contains).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseReturnListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseReturn"
+        ]
+      },
+      "post": {
+        "operationId": "PurchaseReturnController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseReturnDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseReturnResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseReturn"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-returns/preview": {
+      "post": {
+        "operationId": "PurchaseReturnController_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseReturnDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseReturnPreviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseReturn"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-returns/returnable": {
+      "get": {
+        "operationId": "PurchaseReturnController_returnable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A posted bill's lines.",
+            "in": "query",
+            "name": "billId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Or every posted bill line of one goods receipt.",
+            "in": "query",
+            "name": "receiptId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseReturnReturnableResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseReturn"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-returns/{id}": {
+      "get": {
+        "operationId": "PurchaseReturnController_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseReturnResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseReturn"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-returns/{id}/pdf": {
+      "get": {
+        "operationId": "PurchaseReturnController_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The debit note as a PDF (cost roles; never bank details).",
+        "tags": [
+          "PurchaseReturn"
         ]
       }
     },

@@ -20,3 +20,4 @@ export {
   GoodsReceiptLookupQueryDto,
 } from './goods-receipt.dto';
 export * from './purchase-bill.dto';
+export * from './purchase-return.dto';

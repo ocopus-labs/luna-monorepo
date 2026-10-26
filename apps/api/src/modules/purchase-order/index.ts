@@ -5,6 +5,14 @@ export { GoodsReceiptService } from './goods-receipt.service';
 export { GoodsReceiptController } from './goods-receipt.controller';
 export { PurchaseBillService } from './purchase-bill.service';
 export { PurchaseBillController } from './purchase-bill.controller';
+export { PurchaseReturnService } from './purchase-return.service';
+export { PurchaseReturnController } from './purchase-return.controller';
+export {
+  computeBillReturn,
+  computeStockReturn,
+  returnableOf,
+} from './purchase-return-core';
+export { debitNotePdfDoc } from './purchase-return-pdf';
 export {
   computeBill,
   splitVariance,

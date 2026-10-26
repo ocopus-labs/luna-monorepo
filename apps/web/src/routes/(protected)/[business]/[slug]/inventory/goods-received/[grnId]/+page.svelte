@@ -138,6 +138,15 @@
                 ><Icon name="receipts" size={16} />{m.inv_bill_this_grn()}</Button
               >
             {/if}
+            {#if access.enterReturn && r.supplier}
+              <Button
+                variant="outline"
+                size="touch"
+                class="mt-2 self-start"
+                href={`${p.tenant}/inventory/purchase-returns/new?grn=${r.id}`}
+                ><Icon name="undo" size={16} />{m.inv_ret_this_grn()}</Button
+              >
+            {/if}
           </header>
 
           <dl class="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
