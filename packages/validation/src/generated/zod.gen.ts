@@ -1416,6 +1416,33 @@ export const zBillSplitPreviewResponseDto = z.object({
     state: zBillSplitStateDto
 });
 
+export const zBillableReceiptLineDto = z.object({
+    billedQty: z.string(),
+    description: z.string().nullable(),
+    grnUnitCost: z.string(),
+    gstRate: z.string().nullable(),
+    hsnCode: z.string().nullable(),
+    inventoryItemId: z.string(),
+    name: z.string(),
+    qty: z.string(),
+    receiptLineId: z.string(),
+    refUnitPrice: z.string(),
+    unbilledQty: z.string(),
+    unit: z.string()
+});
+
+export const zBillableReceiptDto = z.object({
+    charges: z.string(),
+    chargesBilled: z.boolean(),
+    grnNumber: z.string(),
+    lines: z.array(zBillableReceiptLineDto),
+    orderNumber: z.string().nullable(),
+    receiptId: z.string(),
+    receivedAt: z.string(),
+    supplierInvoiceDate: z.string().nullable(),
+    supplierInvoiceNo: z.string().nullable()
+});
+
 export const zBillingActionResultDto = z.object({
     cancelAtPeriodEnd: z.boolean()
 });
@@ -2079,6 +2106,10 @@ export const zCancelItemDto = z.object({
         'wrong_item',
         'kitchen_error'
     ])
+});
+
+export const zCancelPurchaseBillDto = z.object({
+    reason: z.string().max(500).optional()
 });
 
 export const zCancelReservationDto = z.object({
@@ -9498,6 +9529,167 @@ export const zPublishBrandCatalogDto = z.object({
     businessIds: z.array(z.string().min(1).max(64)).min(1).max(200).optional()
 });
 
+export const zPurchaseBillBillableResponseDto = z.object({
+    receipts: z.array(zBillableReceiptDto)
+});
+
+export const zPurchaseBillLineDto = z.object({
+    cgstAmount: z.string(),
+    description: z.string(),
+    grnNumber: z.string().nullable(),
+    grnUnitCost: z.string().nullable(),
+    grnValue: z.string(),
+    gstRate: z.string(),
+    hsnCode: z.string().nullable(),
+    id: z.string().nullable(),
+    igstAmount: z.string(),
+    inventoryItemId: z.string().nullable(),
+    itcBlockReason: z.enum([
+        'other',
+        's17_5_motor_vehicle',
+        's17_5_food_beverage',
+        's17_5_health_beauty',
+        's17_5_club_travel',
+        's17_5_works_contract',
+        's17_5_construction',
+        's17_5_composition',
+        's17_5_csr',
+        's17_5_personal_use',
+        's17_5_lost_gift_sample',
+        's17_5_tax_on_demand',
+        'no_supplier_gstin',
+        'time_barred',
+        'not_on_gst'
+    ]),
+    itcEligible: z.boolean(),
+    kind: z.enum(['goods', 'charges']),
+    matchStatus: z.enum([
+        'matched',
+        'qty_over',
+        'price_over',
+        'price_under',
+        'qty_and_price'
+    ]),
+    matchedQty: z.string(),
+    qty: z.string(),
+    receiptId: z.string(),
+    receiptLineId: z.string().nullable(),
+    refUnitPrice: z.string(),
+    revaluedAmount: z.string(),
+    sgstAmount: z.string(),
+    taxableValue: z.string(),
+    unit: z.string().nullable(),
+    unitPrice: z.string(),
+    varianceAccountAmount: z.string(),
+    varianceAmount: z.string()
+});
+
+export const zPurchaseBillDto = z.object({
+    billNumber: z.string(),
+    cancelReason: z.string().nullable(),
+    cancelledAt: z.string().nullable(),
+    cgstAmount: z.string(),
+    createdAt: z.string(),
+    createdBy: z.string(),
+    creditDays: z.number(),
+    dueDate: z.string(),
+    financialYear: z.string(),
+    grnNumbers: z.array(z.string()),
+    grnValue: z.string(),
+    id: z.string(),
+    igstAmount: z.string(),
+    itcBlocked: z.string(),
+    itcCgst: z.string(),
+    itcIgst: z.string(),
+    itcSgst: z.string(),
+    lines: z.array(zPurchaseBillLineDto),
+    matchStatus: z.enum(['mismatch', 'matched']),
+    note: z.string().nullable(),
+    number: z.number(),
+    placeOfSupply: z.string().nullable(),
+    postedAt: z.string().nullable(),
+    release: z.object({
+        by: z.string(),
+        note: z.string().nullable()
+    }),
+    revaluedAmount: z.string(),
+    roundOff: z.string(),
+    sgstAmount: z.string(),
+    status: z.enum([
+        'cancelled',
+        'posted',
+        'held'
+    ]),
+    supplier: z.object({
+        id: z.string(),
+        name: z.string()
+    }),
+    supplierGstin: z.string().nullable(),
+    supplierInvoiceDate: z.string(),
+    supplierInvoiceNo: z.string(),
+    supplierStateCode: z.string().nullable(),
+    supplyType: z.enum(['intra', 'inter']),
+    taxableAmount: z.string(),
+    totalAmount: z.string(),
+    varianceAccountAmount: z.string(),
+    varianceAmount: z.string()
+});
+
+export const zPurchaseBillLineInputDto = z.object({
+    gstRate: z.number().gte(0).lte(100).optional(),
+    hsnCode: z.string().regex(/^(\d{4}|\d{6}|\d{8})$/).optional(),
+    itcBlockReason: z.string().optional(),
+    itcEligible: z.boolean().optional(),
+    kind: z.enum(['goods', 'charges']),
+    quantity: z.number().gte(0.001).lte(1000000).optional(),
+    receiptId: z.string().max(64).optional(),
+    receiptLineId: z.string().max(64).optional(),
+    unitPrice: z.number().gte(0).lte(9999999999)
+});
+
+export const zCreatePurchaseBillDto = z.object({
+    idempotencyKey: z.string().max(100).optional(),
+    lines: z.array(zPurchaseBillLineInputDto).min(1),
+    note: z.string().max(500).optional(),
+    supplierId: z.string().max(64),
+    supplierInvoiceDate: z.string(),
+    supplierInvoiceNo: z.string()
+});
+
+export const zPurchaseBillListResponseDto = z.object({
+    bills: z.array(zPurchaseBillDto),
+    total: z.number()
+});
+
+export const zPurchaseBillPreviewDto = z.object({
+    cgstAmount: z.string(),
+    dueDate: z.string(),
+    duplicateOf: z.object({
+        billNumber: z.string(),
+        id: z.string()
+    }),
+    financialYear: z.string(),
+    grnValue: z.string(),
+    igstAmount: z.string(),
+    itcBlocked: z.string(),
+    itcCgst: z.string(),
+    itcIgst: z.string(),
+    itcSgst: z.string(),
+    lines: z.array(zPurchaseBillLineDto),
+    matchStatus: z.enum(['mismatch', 'matched']),
+    roundOff: z.string(),
+    sgstAmount: z.string(),
+    supplyType: z.enum(['intra', 'inter']),
+    taxableAmount: z.string(),
+    totalAmount: z.string(),
+    varianceAmount: z.string()
+});
+
+export const zPurchaseBillResponseDto = z.object({
+    bill: zPurchaseBillDto,
+    idempotentReplay: z.boolean().optional()
+});
+
 export const zPurchaseOrderApprovalDto = z.object({
     approvedAt: z.string().nullable(),
     approvedBy: z.string().nullable(),
@@ -10339,6 +10531,10 @@ export const zRejectOrderResponseDto = z.object({
     order: zOrderDto,
     refunds: z.array(zRejectionRefundDto).optional(),
     tableQrPaused: z.boolean().optional()
+});
+
+export const zReleasePurchaseBillDto = z.object({
+    note: z.string().max(500)
 });
 
 export const zRemoteApprovalCancelledDto = z.object({
@@ -12126,7 +12322,8 @@ export const zStockMovementRowDto = z.object({
         'production_out',
         'transfer_out',
         'transfer_in',
-        'purchase_return'
+        'purchase_return',
+        'revalue'
     ]),
     lineCount: z.number(),
     note: z.string().nullable(),
@@ -13303,6 +13500,8 @@ export const zToleranceSettingsResponseDto = z.object({
 
 export const zInventorySettingsResponseDto = z.object({
     availability: zInventoryAvailabilitySettingsDto,
+    billPriceTolerancePct: z.number(),
+    billQtyTolerancePct: z.number(),
     blindCountsForStaff: z.boolean(),
     deductFromSales: z.boolean(),
     foodCostTargetPct: z.number(),
@@ -14115,6 +14314,8 @@ export const zUpdateInventoryItemDto = z.object({
 
 export const zUpdateInventorySettingsDto = z.object({
     availability: zInventoryAvailabilityDto.optional(),
+    billPriceTolerancePct: z.number().gte(0).lte(100).optional(),
+    billQtyTolerancePct: z.number().gte(0).lte(20).optional(),
     blindCountsForStaff: z.boolean().optional(),
     deductFromSales: z.boolean().optional(),
     expectedVersion: z.number().gte(0).optional(),
@@ -19970,6 +20171,87 @@ export const zBusinessPrivacyRequestControllerUpdatePath = z.object({
 });
 
 export const zBusinessPrivacyRequestControllerUpdateResponse = zPrivacyRequestResponseDto;
+
+export const zPurchaseBillControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseBillControllerListQuery = z.object({
+    status: z.string().optional(),
+    supplierId: z.string().max(64).optional(),
+    q: z.string().max(100).optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zPurchaseBillControllerListResponse = zPurchaseBillListResponseDto;
+
+export const zPurchaseBillControllerCreateBody = zCreatePurchaseBillDto;
+
+export const zPurchaseBillControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseBillControllerCreateResponse = zPurchaseBillResponseDto;
+
+export const zPurchaseBillControllerBillablePath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseBillControllerBillableQuery = z.object({
+    supplierId: z.string().max(64),
+    receiptId: z.string().max(64).optional()
+});
+
+export const zPurchaseBillControllerBillableResponse = zPurchaseBillBillableResponseDto;
+
+export const zPurchaseBillControllerPreviewBody = zCreatePurchaseBillDto;
+
+export const zPurchaseBillControllerPreviewPath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseBillControllerPreviewResponse = zPurchaseBillPreviewDto;
+
+export const zPurchaseBillControllerRegisterPath = z.object({
+    businessId: z.string()
+});
+
+export const zPurchaseBillControllerRegisterQuery = z.object({
+    from: z.string(),
+    to: z.string(),
+    status: z.string().optional()
+});
+
+/**
+ * CSV
+ */
+export const zPurchaseBillControllerRegisterResponse = z.string();
+
+export const zPurchaseBillControllerFindOnePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPurchaseBillControllerFindOneResponse = zPurchaseBillResponseDto;
+
+export const zPurchaseBillControllerCancelBody = zCancelPurchaseBillDto;
+
+export const zPurchaseBillControllerCancelPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPurchaseBillControllerCancelResponse = zPurchaseBillResponseDto;
+
+export const zPurchaseBillControllerReleaseBody = zReleasePurchaseBillDto;
+
+export const zPurchaseBillControllerReleasePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPurchaseBillControllerReleaseResponse = zPurchaseBillResponseDto;
 
 export const zPurchaseOrderControllerFindAllPath = z.object({
     businessId: z.string()

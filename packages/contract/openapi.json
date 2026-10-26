@@ -6450,6 +6450,114 @@
         ],
         "type": "object"
       },
+      "BillableReceiptDto": {
+        "properties": {
+          "charges": {
+            "description": "freight + other charges spread at GRN.",
+            "type": "string"
+          },
+          "chargesBilled": {
+            "type": "boolean"
+          },
+          "grnNumber": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BillableReceiptLineDto"
+            },
+            "type": "array"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "receiptId": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string"
+          },
+          "supplierInvoiceDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "receiptId",
+          "grnNumber",
+          "receivedAt",
+          "orderNumber",
+          "supplierInvoiceNo",
+          "supplierInvoiceDate",
+          "charges",
+          "chargesBilled",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "BillableReceiptLineDto": {
+        "properties": {
+          "billedQty": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "grnUnitCost": {
+            "type": "string"
+          },
+          "gstRate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hsnCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "receiptLineId": {
+            "type": "string"
+          },
+          "refUnitPrice": {
+            "type": "string"
+          },
+          "unbilledQty": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receiptLineId",
+          "inventoryItemId",
+          "name",
+          "description",
+          "unit",
+          "qty",
+          "billedQty",
+          "unbilledQty",
+          "grnUnitCost",
+          "refUnitPrice",
+          "gstRate",
+          "hsnCode"
+        ],
+        "type": "object"
+      },
       "BillingActionResultDto": {
         "properties": {
           "cancelAtPeriodEnd": {
@@ -9298,6 +9406,15 @@
         "required": [
           "reason"
         ],
+        "type": "object"
+      },
+      "CancelPurchaseBillDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "CancelReservationDto": {
@@ -13481,6 +13598,43 @@
           "type",
           "startDate",
           "endDate"
+        ],
+        "type": "object"
+      },
+      "CreatePurchaseBillDto": {
+        "properties": {
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the first bill.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseBillLineInputDto"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "supplierId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "supplierInvoiceDate": {
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplierId",
+          "supplierInvoiceNo",
+          "supplierInvoiceDate",
+          "lines"
         ],
         "type": "object"
       },
@@ -26180,6 +26334,14 @@
           "availability": {
             "$ref": "#/components/schemas/InventoryAvailabilitySettingsDto"
           },
+          "billPriceTolerancePct": {
+            "description": "RX-05 3-way match: % a bill price may differ from the PO (or GRN) price.",
+            "type": "number"
+          },
+          "billQtyTolerancePct": {
+            "description": "RX-05 3-way match: % a bill may bill above the receipt's unbilled quantity.",
+            "type": "number"
+          },
           "blindCountsForStaff": {
             "type": "boolean"
           },
@@ -26248,6 +26410,8 @@
           "ownerNotifyValue",
           "poApprovalThreshold",
           "receiptCostTolerancePct",
+          "billQtyTolerancePct",
+          "billPriceTolerancePct",
           "tolerances",
           "version"
         ],
@@ -36904,6 +37068,569 @@
         },
         "type": "object"
       },
+      "PurchaseBillBillableResponseDto": {
+        "properties": {
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/BillableReceiptDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "receipts"
+        ],
+        "type": "object"
+      },
+      "PurchaseBillDto": {
+        "properties": {
+          "billNumber": {
+            "description": "`PB-0001`.",
+            "type": "string"
+          },
+          "cancelReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelledAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cgstAmount": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "creditDays": {
+            "type": "number"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "financialYear": {
+            "type": "string"
+          },
+          "grnNumbers": {
+            "description": "The receipts it bills, `GRN-0001`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grnValue": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "igstAmount": {
+            "type": "string"
+          },
+          "itcBlocked": {
+            "type": "string"
+          },
+          "itcCgst": {
+            "type": "string"
+          },
+          "itcIgst": {
+            "type": "string"
+          },
+          "itcSgst": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseBillLineDto"
+            },
+            "type": "array"
+          },
+          "matchStatus": {
+            "enum": [
+              "mismatch",
+              "matched"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "placeOfSupply": {
+            "nullable": true,
+            "type": "string"
+          },
+          "postedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "release": {
+            "properties": {
+              "by": {
+                "type": "string"
+              },
+              "note": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "by",
+              "note"
+            ],
+            "type": "object"
+          },
+          "revaluedAmount": {
+            "type": "string"
+          },
+          "roundOff": {
+            "type": "string"
+          },
+          "sgstAmount": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancelled",
+              "posted",
+              "held"
+            ],
+            "type": "string"
+          },
+          "supplier": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "supplierGstin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierInvoiceDate": {
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "type": "string"
+          },
+          "supplierStateCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxableAmount": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "varianceAccountAmount": {
+            "type": "string"
+          },
+          "varianceAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "billNumber",
+          "status",
+          "matchStatus",
+          "supplier",
+          "supplierInvoiceNo",
+          "supplierInvoiceDate",
+          "financialYear",
+          "dueDate",
+          "creditDays",
+          "supplierGstin",
+          "supplierStateCode",
+          "placeOfSupply",
+          "supplyType",
+          "taxableAmount",
+          "cgstAmount",
+          "sgstAmount",
+          "igstAmount",
+          "roundOff",
+          "totalAmount",
+          "itcCgst",
+          "itcSgst",
+          "itcIgst",
+          "itcBlocked",
+          "grnValue",
+          "varianceAmount",
+          "revaluedAmount",
+          "varianceAccountAmount",
+          "note",
+          "createdBy",
+          "createdAt",
+          "postedAt",
+          "release",
+          "cancelledAt",
+          "cancelReason",
+          "grnNumbers",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "PurchaseBillLineDto": {
+        "properties": {
+          "cgstAmount": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "grnNumber": {
+            "description": "`GRN-0001`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "grnUnitCost": {
+            "nullable": true,
+            "type": "string"
+          },
+          "grnValue": {
+            "type": "string"
+          },
+          "gstRate": {
+            "type": "string"
+          },
+          "hsnCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "igstAmount": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "itcBlockReason": {
+            "enum": [
+              "other",
+              "s17_5_motor_vehicle",
+              "s17_5_food_beverage",
+              "s17_5_health_beauty",
+              "s17_5_club_travel",
+              "s17_5_works_contract",
+              "s17_5_construction",
+              "s17_5_composition",
+              "s17_5_csr",
+              "s17_5_personal_use",
+              "s17_5_lost_gift_sample",
+              "s17_5_tax_on_demand",
+              "no_supplier_gstin",
+              "time_barred",
+              "not_on_gst"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "itcEligible": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "goods",
+              "charges"
+            ],
+            "type": "string"
+          },
+          "matchStatus": {
+            "enum": [
+              "matched",
+              "qty_over",
+              "price_over",
+              "price_under",
+              "qty_and_price"
+            ],
+            "type": "string"
+          },
+          "matchedQty": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "string"
+          },
+          "receiptId": {
+            "type": "string"
+          },
+          "receiptLineId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "refUnitPrice": {
+            "description": "The price matched against (PO price, or GRN price; charges: GRN charges).",
+            "type": "string"
+          },
+          "revaluedAmount": {
+            "type": "string"
+          },
+          "sgstAmount": {
+            "type": "string"
+          },
+          "taxableValue": {
+            "type": "string"
+          },
+          "unit": {
+            "nullable": true,
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "string"
+          },
+          "varianceAccountAmount": {
+            "type": "string"
+          },
+          "varianceAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "receiptId",
+          "receiptLineId",
+          "grnNumber",
+          "inventoryItemId",
+          "description",
+          "hsnCode",
+          "unit",
+          "qty",
+          "unitPrice",
+          "taxableValue",
+          "gstRate",
+          "cgstAmount",
+          "sgstAmount",
+          "igstAmount",
+          "itcEligible",
+          "itcBlockReason",
+          "refUnitPrice",
+          "grnUnitCost",
+          "matchedQty",
+          "grnValue",
+          "matchStatus",
+          "varianceAmount",
+          "revaluedAmount",
+          "varianceAccountAmount"
+        ],
+        "type": "object"
+      },
+      "PurchaseBillLineInputDto": {
+        "properties": {
+          "gstRate": {
+            "description": "Default: the PO line's rate (charges: the bill's highest goods rate).",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "hsnCode": {
+            "pattern": "^(\\d{4}|\\d{6}|\\d{8})$",
+            "type": "string"
+          },
+          "itcBlockReason": {
+            "type": "string"
+          },
+          "itcEligible": {
+            "description": "Default true. False needs `itcBlockReason`.",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "goods",
+              "charges"
+            ],
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Goods: billed quantity (3 dp). Ignored for charges.",
+            "maximum": 1000000,
+            "minimum": 0.001,
+            "type": "number"
+          },
+          "receiptId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "receiptLineId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "unitPrice": {
+            "description": "Goods: price per unit before GST (4 dp). Charges: the charges billed.",
+            "maximum": 9999999999,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "unitPrice"
+        ],
+        "type": "object"
+      },
+      "PurchaseBillListResponseDto": {
+        "properties": {
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseBillDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "bills",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PurchaseBillPreviewDto": {
+        "properties": {
+          "cgstAmount": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "duplicateOf": {
+            "properties": {
+              "billNumber": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "billNumber"
+            ],
+            "type": "object"
+          },
+          "financialYear": {
+            "type": "string"
+          },
+          "grnValue": {
+            "type": "string"
+          },
+          "igstAmount": {
+            "type": "string"
+          },
+          "itcBlocked": {
+            "type": "string"
+          },
+          "itcCgst": {
+            "type": "string"
+          },
+          "itcIgst": {
+            "type": "string"
+          },
+          "itcSgst": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseBillLineDto"
+            },
+            "type": "array"
+          },
+          "matchStatus": {
+            "enum": [
+              "mismatch",
+              "matched"
+            ],
+            "type": "string"
+          },
+          "roundOff": {
+            "type": "string"
+          },
+          "sgstAmount": {
+            "type": "string"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxableAmount": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "string"
+          },
+          "varianceAmount": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "matchStatus",
+          "supplyType",
+          "financialYear",
+          "dueDate",
+          "taxableAmount",
+          "cgstAmount",
+          "sgstAmount",
+          "igstAmount",
+          "roundOff",
+          "totalAmount",
+          "itcCgst",
+          "itcSgst",
+          "itcIgst",
+          "itcBlocked",
+          "grnValue",
+          "varianceAmount",
+          "duplicateOf",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "PurchaseBillResponseDto": {
+        "properties": {
+          "bill": {
+            "$ref": "#/components/schemas/PurchaseBillDto"
+          },
+          "idempotentReplay": {
+            "description": "A retry with the same idempotency key returned the first result.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bill"
+        ],
+        "type": "object"
+      },
       "PurchaseOrderApprovalDto": {
         "properties": {
           "approvedAt": {
@@ -39178,6 +39905,18 @@
           "amount",
           "gateway",
           "replay"
+        ],
+        "type": "object"
+      },
+      "ReleasePurchaseBillDto": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
         ],
         "type": "object"
       },
@@ -45001,7 +45740,8 @@
               "production_out",
               "transfer_out",
               "transfer_in",
-              "purchase_return"
+              "purchase_return",
+              "revalue"
             ],
             "type": "string"
           },
@@ -50925,6 +51665,18 @@
         "properties": {
           "availability": {
             "$ref": "#/components/schemas/InventoryAvailabilityDto"
+          },
+          "billPriceTolerancePct": {
+            "description": "RX-05 3-way match: % a bill price (or billed charges) may differ either way.",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "billQtyTolerancePct": {
+            "description": "RX-05 3-way match: % (of the receipt line) a bill may bill above what is unbilled.",
+            "maximum": 20,
+            "minimum": 0,
+            "type": "number"
           },
           "blindCountsForStaff": {
             "type": "boolean"
@@ -78777,6 +79529,396 @@
         },
         "tags": [
           "BusinessPrivacyRequest"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-bills": {
+      "get": {
+        "operationId": "PurchaseBillController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Bill number, supplier invoice number or supplier name (contains).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseBillListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseBill"
+        ]
+      },
+      "post": {
+        "operationId": "PurchaseBillController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseBillDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseBillResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-bills/billable": {
+      "get": {
+        "operationId": "PurchaseBillController_billable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this receipt (Bill this GRN).",
+            "in": "query",
+            "name": "receiptId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseBillBillableResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-bills/preview": {
+      "post": {
+        "operationId": "PurchaseBillController_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseBillDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseBillPreviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-bills/register": {
+      "get": {
+        "operationId": "PurchaseBillController_register",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Supplier invoice date from, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "posted (default), held, or all (held + posted).",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
+          }
+        },
+        "tags": [
+          "PurchaseBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-bills/{id}": {
+      "get": {
+        "operationId": "PurchaseBillController_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseBillResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-bills/{id}/cancel": {
+      "post": {
+        "operationId": "PurchaseBillController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPurchaseBillDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseBillResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseBill"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-bills/{id}/release": {
+      "post": {
+        "operationId": "PurchaseBillController_release",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleasePurchaseBillDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseBillResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PurchaseBill"
         ]
       }
     },
