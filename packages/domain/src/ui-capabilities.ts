@@ -283,6 +283,15 @@ export const UI_CAPABILITIES = {
     'POST',
     ['einvoice'],
   ),
+  /**
+   * RX-30: Finance › Books (`accounting-ledgers`, Pro): read (MANAGER+,
+   * ACCOUNTANT), CSV exports (same roles, audited), the period lock (owners
+   * and the accountant set it; readers see it and its history).
+   */
+  'books.read': explain(op('ledger/overview')),
+  'books.export': op('ledger/day-book/export'),
+  'books.periodLock.history': op('ledger/period-lock/history'),
+  'books.periodLock.set': op('ledger/period-lock', 'PUT'),
   'exports.accounting': op('accounting/exports'),
   'exports.generate': op('accounting/export', 'POST'),
   'exports.expenses': gate('expenses/export', 'GET', ['expenses']),

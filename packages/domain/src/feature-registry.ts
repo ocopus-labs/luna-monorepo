@@ -565,12 +565,14 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     // balance, P&L, receivables, deep Tally export.
     slug: 'accounting-ledgers',
     labels: { default: 'Books' },
-    description: 'Day book, ledgers, trial balance, profit and loss, receivables',
+    // Receivables join the line when RX-31 ships them.
+    description: 'Day book, ledgers, trial balance, profit and loss, period lock',
     icon: 'BookOpen',
-    routes: [],
+    routes: ['/books'],
     sidebarGroup: 'management',
     minimumTier: 'PRO',
-    backed: false,
+    // RX-28 shipped the journal and API, RX-30 the screens (Finance › Books).
+    backed: true,
   },
   {
     // Lane D (RX-24/25): e-invoice IRN and e-way bill by manual bulk upload

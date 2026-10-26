@@ -568,6 +568,15 @@
     "generate": false,
     "taxSettings": false
   },
+  "books": {
+    "read": false,
+    "reason": "role",
+    "exportCsv": false,
+    "lockHistory": false,
+    "setLock": false,
+    "canEnableFeature": false,
+    "customers": false
+  },
   "catalog": {
     "read": true,
     "reason": null,

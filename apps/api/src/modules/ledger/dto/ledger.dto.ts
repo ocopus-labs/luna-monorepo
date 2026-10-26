@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ACCOUNTING_DOC_TYPES, type AccountingDocType } from '@ocopus/domain';
 import { Type } from 'class-transformer';
 import {
   IsIn,
@@ -32,7 +33,16 @@ export class LedgerRangeQueryDto {
   currency?: string;
 }
 
-export class LedgerDayBookQueryDto extends LedgerRangeQueryDto {
+/** The day book's filters (also its CSV export). */
+export class LedgerDayBookFilterDto extends LedgerRangeQueryDto {
+  /** Only entries from this document type (RX-30). */
+  @IsOptional()
+  @IsIn(ACCOUNTING_DOC_TYPES)
+  @ApiPropertyOptional({ enum: ACCOUNTING_DOC_TYPES })
+  sourceType?: AccountingDocType;
+}
+
+export class LedgerDayBookQueryDto extends LedgerDayBookFilterDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -98,9 +108,19 @@ export class JournalLineDto {
   @ApiProperty() accountName: string;
   @ApiProperty() debit: number;
   @ApiProperty() credit: number;
-  @ApiPropertyOptional({ nullable: true, enum: ['customer', 'supplier'] })
+  @ApiProperty({ nullable: true, enum: ['customer', 'supplier'] })
   partyType: string | null;
-  @ApiPropertyOptional({ nullable: true }) partyId: string | null;
+  @ApiProperty({ type: String, nullable: true }) partyId: string | null;
+}
+
+/**
+ * The document an entry belongs to (its projection unit): `order` for a
+ * sale with its invoice, payments, refunds and credit notes; `expense`; the
+ * purchase and stock kinds once RX-29 posts them. The screens link to it.
+ */
+export class LedgerDocumentRefDto {
+  @ApiProperty() kind: string;
+  @ApiProperty() id: string;
 }
 
 export class JournalEntryDto {
@@ -114,14 +134,16 @@ export class JournalEntryDto {
   @ApiProperty() sourceId: string;
   @ApiProperty() currency: string;
   @ApiProperty() narration: string;
-  @ApiPropertyOptional({ nullable: true }) reversesEntryId: string | null;
+  @ApiProperty({ type: String, nullable: true }) reversesEntryId: string | null;
+  @ApiProperty({ type: LedgerDocumentRefDto, nullable: true })
+  document: LedgerDocumentRefDto | null;
   @ApiProperty({ type: [JournalLineDto] }) lines: JournalLineDto[];
 }
 
 export class LedgerDayBookResponseDto {
   @ApiProperty() currency: string;
   @ApiProperty({ type: [JournalEntryDto] }) entries: JournalEntryDto[];
-  @ApiPropertyOptional({ nullable: true }) nextCursor: string | null;
+  @ApiProperty({ type: String, nullable: true }) nextCursor: string | null;
 }
 
 export class LedgerStatementLineDto {
@@ -130,10 +152,12 @@ export class LedgerStatementLineDto {
   @ApiProperty() narration: string;
   @ApiProperty() sourceType: string;
   @ApiProperty() sourceId: string;
+  @ApiProperty({ type: LedgerDocumentRefDto, nullable: true })
+  document: LedgerDocumentRefDto | null;
   @ApiProperty() debit: number;
   @ApiProperty() credit: number;
-  @ApiPropertyOptional({ nullable: true }) partyType: string | null;
-  @ApiPropertyOptional({ nullable: true }) partyId: string | null;
+  @ApiProperty({ type: String, nullable: true }) partyType: string | null;
+  @ApiProperty({ type: String, nullable: true }) partyId: string | null;
   /** Running balance after this line, debit positive. */
   @ApiProperty() balance: number;
 }
@@ -189,6 +213,40 @@ export class ProfitAndLossResponseDto {
 }
 
 export class PeriodLockResponseDto {
-  @ApiPropertyOptional({ nullable: true }) lockedThrough: string | null;
-  @ApiPropertyOptional({ nullable: true }) updatedAt: string | null;
+  @ApiProperty({ type: String, nullable: true }) lockedThrough: string | null;
+  @ApiProperty({ type: String, nullable: true }) updatedAt: string | null;
+}
+
+/** What the books hold in one currency (RX-30: the currency switch, empty states). */
+export class LedgerCurrencySpanDto {
+  @ApiProperty() currency: string;
+  @ApiProperty() entries: number;
+  /** First and last books dates with an entry, `YYYY-MM-DD`. */
+  @ApiProperty() firstEntryDate: string;
+  @ApiProperty() lastEntryDate: string;
+}
+
+export class LedgerOverviewResponseDto {
+  /** The business currency (the default for every report). */
+  @ApiProperty() currency: string;
+  /** Today on the business calendar, `YYYY-MM-DD`. */
+  @ApiProperty() today: string;
+  /** One row per currency with entries, the business currency first; never summed together. */
+  @ApiProperty({ type: [LedgerCurrencySpanDto] })
+  currencies: LedgerCurrencySpanDto[];
+  @ApiProperty({ type: String, nullable: true }) lockedThrough: string | null;
+}
+
+export class PeriodLockChangeDto {
+  @ApiProperty() id: string;
+  /** When it changed (ISO instant). */
+  @ApiProperty() at: string;
+  @ApiProperty({ type: String, nullable: true }) lockedThrough: string | null;
+  @ApiProperty({ type: String, nullable: true }) previous: string | null;
+  /** Who changed it (a team member's name); null once erased. */
+  @ApiProperty({ type: String, nullable: true }) byName: string | null;
+}
+
+export class PeriodLockHistoryResponseDto {
+  @ApiProperty({ type: [PeriodLockChangeDto] }) changes: PeriodLockChangeDto[];
 }

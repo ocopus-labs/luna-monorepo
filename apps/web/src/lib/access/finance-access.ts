@@ -1,6 +1,7 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import { uiCapabilities, type UiCapabilitySet } from '@ocopus/domain/browser';
 import type {
+  BooksAccess,
   DrawerAccess,
   ExpensesAccess,
   ExportsAccess,
@@ -128,5 +129,25 @@ export function exportsAccess(context: BusinessContext, set: UiCapabilitySet): E
     accounting: accounting.allowed,
     generate: caps.allowed('exports.generate'),
     taxSettings: caps.allowed('gst.settings'),
+  };
+}
+
+/**
+ * Books (RX-30): the `books.*` ids. Read and export are MANAGER+ and the
+ * accountant; the period lock is set by owners and the accountant. A Pro
+ * feature on a lower plan reads as `plan` (explained), off as
+ * `feature_disabled`.
+ */
+export function booksAccess(set: UiCapabilitySet): BooksAccess {
+  const caps = uiCapabilities(set);
+  const read = caps.result('books.read');
+  return {
+    read: read.allowed,
+    reason: read.allowed ? null : read.reason,
+    exportCsv: read.allowed && caps.allowed('books.export'),
+    lockHistory: read.allowed && caps.allowed('books.periodLock.history'),
+    setLock: read.allowed && caps.allowed('books.periodLock.set'),
+    canEnableFeature: caps.allowed('business.features.enable'),
+    customers: read.allowed && caps.allowed('customers.list'),
   };
 }

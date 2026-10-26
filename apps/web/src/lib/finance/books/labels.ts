@@ -1,0 +1,167 @@
+import type { BooksPreset, LedgerAccount } from '@ocopus/client-core';
+import type { AccountingDocType } from '@ocopus/domain/browser';
+import { m } from '@ocopus/i18n/messages';
+
+/**
+ * Words for the books (RX-30), called at render time so they follow the UI
+ * language. The chart's heads have stable codes (RX-28 `chart-of-accounts`):
+ * template heads and the rate heads (`sales.gst.5`, `tax.output.cgst.2.5`)
+ * are named here; an expense head keeps its category's own name, and any
+ * code this map doesn't know shows the server's name.
+ */
+
+export type BooksTab =
+  'day-book' | 'accounts' | 'trial-balance' | 'profit-and-loss' | 'period-lock';
+
+/** Where an entry's document opens (a sale's order, an expense), or null. */
+export function documentHref(
+  tenant: string,
+  doc: { kind: string; id: string } | null | undefined,
+): string | null {
+  if (!doc) return null;
+  if (doc.kind === 'order') return `${tenant}/orders/${encodeURIComponent(doc.id)}`;
+  if (doc.kind === 'expense') return `${tenant}/expenses?expense=${encodeURIComponent(doc.id)}`;
+  return null;
+}
+
+const TEMPLATE: Record<string, () => string> = {
+  cash: m.finance_books_acct_cash,
+  bank: m.finance_books_acct_bank,
+  card_clearing: m.finance_books_acct_card_clearing,
+  upi_clearing: m.finance_books_acct_upi_clearing,
+  wallet_clearing: m.finance_books_acct_wallet_clearing,
+  gateway_clearing: m.finance_books_acct_gateway_clearing,
+  other_clearing: m.finance_books_acct_other_clearing,
+  aggregator_receivable: m.finance_books_acct_aggregator_receivable,
+  debtors: m.finance_books_acct_debtors,
+  creditors: m.finance_books_acct_creditors,
+  inventory: m.finance_books_acct_inventory,
+  stock_in_transit: m.finance_books_acct_stock_in_transit,
+  'tax.input': m.finance_books_acct_tax_input,
+  return_credit_liability: m.finance_books_acct_return_credit,
+  tips_payable: m.finance_books_acct_tips_payable,
+  expenses_payable: m.finance_books_acct_expenses_payable,
+  delivery_charges: m.finance_books_acct_delivery_charges,
+  cogs: m.finance_books_acct_cogs,
+  discount_allowed: m.finance_books_acct_discount_allowed,
+  round_off: m.finance_books_acct_round_off,
+  'expense.uncategorised': m.finance_books_acct_expense_uncategorised,
+  sales: m.finance_books_acct_sales,
+  sales_returns: m.finance_books_acct_sales_returns,
+  'sales.ecom_9_5': m.finance_books_acct_sales_ecom,
+  'sales_returns.ecom_9_5': m.finance_books_acct_sales_returns_ecom,
+};
+
+const RATE = /^\d+(\.\d+)?$/;
+
+/** The account's name in the UI language (`Sales @ 5%`, `Output CGST @ 2.5%`). */
+export function accountLabel(a: Pick<LedgerAccount, 'code' | 'name'>): string {
+  const fixed = TEMPLATE[a.code];
+  if (fixed) return fixed();
+  const parts = a.code.split('.');
+  if (parts[0] === 'sales' && parts[1] === 'gst' && RATE.test(parts.slice(2).join('.'))) {
+    return m.finance_books_acct_sales_at({ rate: parts.slice(2).join('.') });
+  }
+  if (parts[0] === 'sales_returns' && parts[1] === 'gst') {
+    const rate = parts.slice(2).join('.');
+    if (RATE.test(rate)) return m.finance_books_acct_sales_returns_at({ rate });
+  }
+  if (parts[0] === 'tax' && (parts[1] === 'output' || parts[1] === 'input') && parts[2]) {
+    const tax = parts[2].toUpperCase();
+    const rate = parts.slice(3).join('.');
+    if (parts[1] === 'output') {
+      return RATE.test(rate)
+        ? m.finance_books_acct_output_tax_at({ tax, rate })
+        : m.finance_books_acct_output_tax({ tax });
+    }
+    return RATE.test(rate)
+      ? m.finance_books_acct_input_tax_at({ tax, rate })
+      : m.finance_books_acct_input_tax({ tax });
+  }
+  return a.name;
+}
+
+export type AccountType = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+export const ACCOUNT_TYPES: readonly AccountType[] = [
+  'asset',
+  'liability',
+  'equity',
+  'income',
+  'expense',
+];
+
+export function accountTypeLabel(type: string): string {
+  switch (type) {
+    case 'asset':
+      return m.finance_books_type_asset();
+    case 'liability':
+      return m.finance_books_type_liability();
+    case 'equity':
+      return m.finance_books_type_equity();
+    case 'income':
+      return m.finance_books_type_income();
+    case 'expense':
+      return m.finance_books_type_expense();
+    default:
+      return type;
+  }
+}
+
+const GROUPS: Record<string, () => string> = {
+  cash: m.finance_books_group_cash,
+  bank: m.finance_books_group_bank,
+  current_assets: m.finance_books_group_current_assets,
+  sundry_debtors: m.finance_books_group_sundry_debtors,
+  sundry_creditors: m.finance_books_group_sundry_creditors,
+  stock_in_hand: m.finance_books_group_stock_in_hand,
+  duties_taxes: m.finance_books_group_duties_taxes,
+  current_liabilities: m.finance_books_group_current_liabilities,
+  sales: m.finance_books_group_sales,
+  direct_incomes: m.finance_books_group_direct_incomes,
+  direct_expenses: m.finance_books_group_direct_expenses,
+  indirect_expenses: m.finance_books_group_indirect_expenses,
+};
+
+export const groupLabel = (group: string) => GROUPS[group]?.() ?? group;
+
+const DOC_TYPES: Record<AccountingDocType, () => string> = {
+  sales_invoice: m.finance_books_doc_sales_invoice,
+  sales_payment: m.finance_books_doc_sales_payment,
+  credit_note: m.finance_books_doc_credit_note,
+  refund: m.finance_books_doc_refund,
+  return_credit: m.finance_books_doc_return_credit,
+  customer_receipt: m.finance_books_doc_customer_receipt,
+  expense: m.finance_books_doc_expense,
+  purchase_bill: m.finance_books_doc_purchase_bill,
+  debit_note: m.finance_books_doc_debit_note,
+  vendor_payment: m.finance_books_doc_vendor_payment,
+  transfer_challan: m.finance_books_doc_transfer_challan,
+  transfer_invoice: m.finance_books_doc_transfer_invoice,
+  stock_adjustment: m.finance_books_doc_stock_adjustment,
+};
+
+export function docTypeLabel(type: string): string {
+  return (DOC_TYPES as Record<string, () => string>)[type]?.() ?? type;
+}
+
+/** The document types the day book filter offers: the ones the projector posts today. */
+export const DAY_BOOK_DOC_TYPES: readonly AccountingDocType[] = [
+  'sales_invoice',
+  'sales_payment',
+  'refund',
+  'return_credit',
+  'expense',
+];
+
+export function presetLabel(p: BooksPreset): string {
+  switch (p) {
+    case 'this_month':
+      return m.finance_books_preset_this_month();
+    case 'last_month':
+      return m.finance_books_preset_last_month();
+    case 'fy_to_date':
+      return m.finance_books_preset_fy_to_date();
+    case 'last_fy':
+      return m.finance_books_preset_last_fy();
+  }
+}

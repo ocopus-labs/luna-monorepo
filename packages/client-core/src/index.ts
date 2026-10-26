@@ -235,6 +235,7 @@ export * from './finance/tax';
 export * from './finance/einvoice';
 export * from './finance/eway-bill';
 export * from './finance/gstr1';
+export * from './finance/books';
 export * from './analytics/api';
 export * from './analytics/home';
 export * from './analytics/page';

@@ -27467,6 +27467,15 @@
           "currency": {
             "type": "string"
           },
+          "document": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerDocumentRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
           "documentDate": {
             "description": "The document's own date (differs only when its month was closed).",
             "type": "string"
@@ -27496,7 +27505,7 @@
           },
           "reversesEntryId": {
             "nullable": true,
-            "type": "object"
+            "type": "string"
           },
           "sourceId": {
             "type": "string"
@@ -27514,6 +27523,8 @@
           "sourceId",
           "currency",
           "narration",
+          "reversesEntryId",
+          "document",
           "lines"
         ],
         "type": "object"
@@ -27537,7 +27548,7 @@
           },
           "partyId": {
             "nullable": true,
-            "type": "object"
+            "type": "string"
           },
           "partyType": {
             "enum": [
@@ -27553,7 +27564,9 @@
           "accountCode",
           "accountName",
           "debit",
-          "credit"
+          "credit",
+          "partyType",
+          "partyId"
         ],
         "type": "object"
       },
@@ -27930,6 +27943,30 @@
         ],
         "type": "object"
       },
+      "LedgerCurrencySpanDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "number"
+          },
+          "firstEntryDate": {
+            "description": "First and last books dates with an entry, `YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "lastEntryDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "entries",
+          "firstEntryDate",
+          "lastEntryDate"
+        ],
+        "type": "object"
+      },
       "LedgerDayBookResponseDto": {
         "properties": {
           "currency": {
@@ -27943,12 +27980,58 @@
           },
           "nextCursor": {
             "nullable": true,
-            "type": "object"
+            "type": "string"
           }
         },
         "required": [
           "currency",
-          "entries"
+          "entries",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "LedgerDocumentRefDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
+      "LedgerOverviewResponseDto": {
+        "properties": {
+          "currencies": {
+            "description": "One row per currency with entries, the business currency first; never summed together.",
+            "items": {
+              "$ref": "#/components/schemas/LedgerCurrencySpanDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "description": "The business currency (the default for every report).",
+            "type": "string"
+          },
+          "lockedThrough": {
+            "nullable": true,
+            "type": "string"
+          },
+          "today": {
+            "description": "Today on the business calendar, `YYYY-MM-DD`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "today",
+          "currencies",
+          "lockedThrough"
         ],
         "type": "object"
       },
@@ -27964,6 +28047,15 @@
           "debit": {
             "type": "number"
           },
+          "document": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerDocumentRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
           "entryDate": {
             "type": "string"
           },
@@ -27975,11 +28067,11 @@
           },
           "partyId": {
             "nullable": true,
-            "type": "object"
+            "type": "string"
           },
           "partyType": {
             "nullable": true,
-            "type": "object"
+            "type": "string"
           },
           "sourceId": {
             "type": "string"
@@ -27994,8 +28086,11 @@
           "narration",
           "sourceType",
           "sourceId",
+          "document",
           "debit",
           "credit",
+          "partyType",
+          "partyId",
           "balance"
         ],
         "type": "object"
@@ -35945,17 +36040,67 @@
         ],
         "type": "object"
       },
+      "PeriodLockChangeDto": {
+        "properties": {
+          "at": {
+            "description": "When it changed (ISO instant).",
+            "type": "string"
+          },
+          "byName": {
+            "description": "Who changed it (a team member's name); null once erased.",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lockedThrough": {
+            "nullable": true,
+            "type": "string"
+          },
+          "previous": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "lockedThrough",
+          "previous",
+          "byName"
+        ],
+        "type": "object"
+      },
+      "PeriodLockHistoryResponseDto": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodLockChangeDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "type": "object"
+      },
       "PeriodLockResponseDto": {
         "properties": {
           "lockedThrough": {
             "nullable": true,
-            "type": "object"
+            "type": "string"
           },
           "updatedAt": {
             "nullable": true,
-            "type": "object"
+            "type": "string"
           }
         },
+        "required": [
+          "lockedThrough",
+          "updatedAt"
+        ],
         "type": "object"
       },
       "PersonalDeviceListResponseDto": {
@@ -74685,6 +74830,94 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/ledger/accounts/{accountId}/statement/export": {
+      "get": {
+        "operationId": "LedgerController_statementExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this party's lines (a customer's statement on Debtors).",
+            "in": "query",
+            "name": "partyType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "customer",
+                "supplier"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "partyId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 4217; default the business currency.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The report as CSV (one currency)."
+          }
+        },
+        "summary": "A ledger statement as CSV with opening and closing balance (RX-30; audited).",
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/ledger/day-book": {
       "get": {
         "operationId": "LedgerController_dayBook",
@@ -74694,6 +74927,30 @@
             "name": "businessId",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries from this document type (RX-30).",
+            "in": "query",
+            "name": "sourceType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "sales_invoice",
+                "sales_payment",
+                "credit_note",
+                "refund",
+                "return_credit",
+                "customer_receipt",
+                "expense",
+                "purchase_bill",
+                "debit_note",
+                "vendor_payment",
+                "transfer_challan",
+                "transfer_invoice",
+                "stock_adjustment"
+              ],
               "type": "string"
             }
           },
@@ -74757,6 +75014,119 @@
             "description": ""
           }
         },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/day-book/export": {
+      "get": {
+        "operationId": "LedgerController_dayBookExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only entries from this document type (RX-30).",
+            "in": "query",
+            "name": "sourceType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "sales_invoice",
+                "sales_payment",
+                "credit_note",
+                "refund",
+                "return_credit",
+                "customer_receipt",
+                "expense",
+                "purchase_bill",
+                "debit_note",
+                "vendor_payment",
+                "transfer_challan",
+                "transfer_invoice",
+                "stock_adjustment"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 4217; default the business currency.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The report as CSV (one currency)."
+          }
+        },
+        "summary": "The day book as CSV, one line per journal line (RX-30; audited).",
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/overview": {
+      "get": {
+        "operationId": "LedgerController_overview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerOverviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "What the books hold: currencies with entries, today, the period lock (RX-30).",
         "tags": [
           "Ledger"
         ]
@@ -74830,6 +75200,37 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/ledger/period-lock/history": {
+      "get": {
+        "operationId": "LedgerController_periodLockHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodLockHistoryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Every change of the period lock, newest first (from the audit log).",
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/ledger/profit-and-loss": {
       "get": {
         "operationId": "LedgerController_profitAndLoss",
@@ -74887,6 +75288,63 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/ledger/profit-and-loss/export": {
+      "get": {
+        "operationId": "LedgerController_profitAndLossExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day, `YYYY-MM-DD`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 4217; default the business currency.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The report as CSV (one currency)."
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/ledger/trial-balance": {
       "get": {
         "operationId": "LedgerController_trialBalance",
@@ -74927,6 +75385,53 @@
               }
             },
             "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/trial-balance/export": {
+      "get": {
+        "operationId": "LedgerController_trialBalanceExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last day included, `YYYY-MM-DD`; default today (business calendar).",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The report as CSV (one currency)."
           }
         },
         "tags": [

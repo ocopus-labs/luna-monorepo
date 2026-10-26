@@ -68,6 +68,7 @@ const FEATURES: Readonly<Record<string, { default: Message } & Partial<Record<st
     'priority-support': { default: m.settings_feature_priority_support },
     franchise: { default: m.settings_feature_franchise },
     'custom-domain': { default: m.settings_feature_custom_domain },
+    'accounting-ledgers': { default: m.settings_feature_books },
   };
 
 const DESCRIPTIONS: Readonly<Record<string, Message>> = {
@@ -87,6 +88,7 @@ const DESCRIPTIONS: Readonly<Record<string, Message>> = {
   analytics: m.settings_feature_desc_analytics,
   'full-analytics': m.settings_feature_desc_full_analytics,
   'daily-summary': m.settings_feature_desc_daily_summary,
+  'accounting-ledgers': m.settings_feature_desc_books,
   'daily-summary-email': m.settings_feature_desc_daily_summary_email,
   scheduling: m.settings_feature_desc_scheduling,
   kds: m.settings_feature_desc_kds,

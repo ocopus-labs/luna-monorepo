@@ -2,12 +2,21 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  PayloadTooLargeException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import {
+  FINANCE_EXPORT_MAX_ROWS,
+  type AccountingDocType,
+} from '@ocopus/domain';
 import {
   formatDateOnlyInTz,
   isValidTimeZone,
 } from 'src/lib/common/utils/date.util';
+import {
+  recordExportAudit,
+  type FinanceExportAudit,
+} from 'src/lib/common/utils/export-audit.util';
 import { PrismaService } from 'src/modules/prisma';
 import { dec, paisa, ZERO, type Dec } from './journal-math';
 import type {
@@ -15,7 +24,10 @@ import type {
   LedgerAccountDto,
   LedgerAccountListResponseDto,
   LedgerDayBookResponseDto,
+  LedgerDocumentRefDto,
+  LedgerOverviewResponseDto,
   LedgerStatementResponseDto,
+  PeriodLockHistoryResponseDto,
   PeriodLockResponseDto,
   ProfitAndLossResponseDto,
   TrialBalanceResponseDto,
@@ -49,6 +61,40 @@ interface AccountRow {
   name: string;
   type: string;
   group_code: string;
+}
+
+/** The projection unit an entry belongs to (`order:<id>`), as a link target. */
+export function documentRef(unitKey: string): LedgerDocumentRefDto | null {
+  const i = unitKey.indexOf(':');
+  if (i <= 0 || i === unitKey.length - 1) return null;
+  const kind = unitKey.slice(0, i);
+  return kind === 'none' ? null : { kind, id: unitKey.slice(i + 1) };
+}
+
+/** Period-lock changes the history returns at most (newest first). */
+export const PERIOD_LOCK_HISTORY_MAX = 50;
+
+/** One day-book line for the CSV export (entry fields repeated per line). */
+export interface DayBookExportLine {
+  entryId: string;
+  entryDate: string;
+  documentDate: string;
+  kind: string;
+  sourceType: string;
+  narration: string;
+  accountCode: string;
+  accountName: string;
+  partyType: string | null;
+  debit: number;
+  credit: number;
+}
+
+function exportTooLarge(rows: number) {
+  return new PayloadTooLargeException({
+    code: 'EXPORT_TOO_LARGE',
+    message: `This export has more than the ${FINANCE_EXPORT_MAX_ROWS} lines one file can hold. Narrow the range.`,
+    details: { limit: FINANCE_EXPORT_MAX_ROWS, rows },
+  });
 }
 
 const accountDto = (a: AccountRow): LedgerAccountDto => ({
@@ -103,6 +149,7 @@ export class LedgerService {
       from: string;
       to: string;
       currency?: string;
+      sourceType?: AccountingDocType;
       limit?: number;
       cursor?: string;
     },
@@ -131,6 +178,7 @@ export class LedgerService {
         businessId,
         currency: ctx.currency,
         entryDate: { gte: r.from, lte: r.to },
+        ...(q.sourceType && { sourceType: q.sourceType }),
         ...(after && {
           OR: [
             { entryDate: { gt: dateOf(after.date) } },
@@ -158,6 +206,7 @@ export class LedgerService {
         currency: true,
         narration: true,
         reversesEntryId: true,
+        unitKey: true,
         createdAt: true,
         lines: {
           where: { businessId },
@@ -187,6 +236,7 @@ export class LedgerService {
         currency: e.currency,
         narration: e.narration,
         reversesEntryId: e.reversesEntryId,
+        document: documentRef(e.unitKey),
         lines: e.lines.map((l) => ({
           accountId: l.accountId,
           accountCode: l.account.code,
@@ -251,6 +301,7 @@ export class LedgerService {
         narration: string;
         source_type: string;
         source_id: string;
+        unit_key: string;
         debit: unknown;
         credit: unknown;
         party_type: string | null;
@@ -258,7 +309,7 @@ export class LedgerService {
       }>
     >(Prisma.sql`
       SELECT e.id AS entry_id, e.entry_date, e.narration, e.source_type, e.source_id,
-             l.debit, l.credit, l.party_type, l.party_id
+             e.unit_key, l.debit, l.credit, l.party_type, l.party_id
       FROM journal_lines l
       JOIN journal_entries e ON e.id = l.entry_id AND e.business_id = ${businessId}
       WHERE l.business_id = ${businessId} AND l.account_id = ${account.id}
@@ -276,6 +327,7 @@ export class LedgerService {
         narration: x.narration,
         sourceType: x.source_type,
         sourceId: x.source_id,
+        document: documentRef(x.unit_key),
         debit: num(dec(x.debit)),
         credit: num(dec(x.credit)),
         partyType: x.party_type,
@@ -390,6 +442,162 @@ export class LedgerService {
       totalExpenses: num(totalExpenses),
       netProfit: num(totalIncome.minus(totalExpenses)),
     };
+  }
+
+  /**
+   * What the books hold (RX-30): the currencies with entries (business
+   * currency first, each with its own date span; never summed together),
+   * today on the business calendar and the period lock.
+   */
+  async overview(businessId: string): Promise<LedgerOverviewResponseDto> {
+    const ctx = await this.context(businessId);
+    const rows = await this.prisma.$queryRaw<
+      Array<{ currency: string; entries: bigint; first: Date; last: Date }>
+    >(Prisma.sql`
+      SELECT e.currency, COUNT(*) AS entries,
+             MIN(e.entry_date) AS first, MAX(e.entry_date) AS last
+      FROM journal_entries e
+      WHERE e.business_id = ${businessId}
+      GROUP BY e.currency`);
+    const lock = await this.periodLock(businessId);
+    const currencies = rows
+      .map((r) => ({
+        currency: r.currency,
+        entries: Number(r.entries),
+        firstEntryDate: keyOf(r.first),
+        lastEntryDate: keyOf(r.last),
+      }))
+      .sort((a, b) =>
+        a.currency === ctx.currency
+          ? -1
+          : b.currency === ctx.currency
+            ? 1
+            : a.currency.localeCompare(b.currency),
+      );
+    return {
+      currency: ctx.currency,
+      today: formatDateOnlyInTz(new Date(), ctx.timeZone),
+      currencies,
+      lockedThrough: lock.lockedThrough,
+    };
+  }
+
+  /**
+   * Every change of the period lock, newest first, from the audit log
+   * (`ledger.period_locked`, written in the same transaction as the lock).
+   */
+  async periodLockHistory(
+    businessId: string,
+  ): Promise<PeriodLockHistoryResponseDto> {
+    const rows = await this.prisma.auditLog.findMany({
+      where: {
+        businessId,
+        resource: 'ledger',
+        resourceId: businessId,
+        action: 'ledger.period_locked',
+      },
+      orderBy: { createdAt: 'desc' },
+      take: PERIOD_LOCK_HISTORY_MAX,
+      select: {
+        id: true,
+        createdAt: true,
+        details: true,
+        user: { select: { name: true } },
+      },
+    });
+    const key = (v: unknown) =>
+      typeof v === 'string' && validKey(v) ? v : null;
+    return {
+      changes: rows.map((r) => {
+        const d = (
+          r.details && typeof r.details === 'object' ? r.details : {}
+        ) as Record<string, unknown>;
+        return {
+          id: r.id,
+          at: r.createdAt.toISOString(),
+          lockedThrough: key(d.lockedThrough),
+          previous: key(d.previous),
+          byName: r.user?.name ?? null,
+        };
+      }),
+    };
+  }
+
+  /**
+   * Every day-book line in a range for the CSV (RX-30), one currency,
+   * optionally one document type. 413 `EXPORT_TOO_LARGE` past the export
+   * row limit, never a silent cap.
+   */
+  async dayBookExport(
+    businessId: string,
+    q: {
+      from: string;
+      to: string;
+      currency?: string;
+      sourceType?: AccountingDocType;
+    },
+  ): Promise<{ currency: string; lines: DayBookExportLine[] }> {
+    const ctx = await this.context(businessId, q.currency);
+    this.range(q.from, q.to);
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        entry_id: string;
+        entry_date: Date;
+        document_date: Date;
+        kind: string;
+        source_type: string;
+        narration: string;
+        code: string;
+        name: string;
+        party_type: string | null;
+        debit: unknown;
+        credit: unknown;
+      }>
+    >(Prisma.sql`
+      SELECT e.id AS entry_id, e.entry_date, e.document_date, e.kind, e.source_type,
+             e.narration, a.code, a.name, l.party_type, l.debit, l.credit
+      FROM journal_lines l
+      JOIN journal_entries e ON e.id = l.entry_id AND e.business_id = ${businessId}
+      JOIN ledger_accounts a ON a.id = l.account_id AND a.business_id = ${businessId}
+      WHERE l.business_id = ${businessId} AND e.currency = ${ctx.currency}
+        AND e.entry_date BETWEEN ${q.from}::date AND ${q.to}::date
+        ${q.sourceType ? Prisma.sql`AND e.source_type = ${q.sourceType}` : Prisma.empty}
+      ORDER BY e.entry_date, e.created_at, e.id, l.line_no
+      LIMIT ${FINANCE_EXPORT_MAX_ROWS + 1}`);
+    if (rows.length > FINANCE_EXPORT_MAX_ROWS)
+      throw exportTooLarge(rows.length);
+    return {
+      currency: ctx.currency,
+      lines: rows.map((x) => ({
+        entryId: x.entry_id,
+        entryDate: keyOf(x.entry_date),
+        documentDate: keyOf(x.document_date),
+        kind: x.kind,
+        sourceType: x.source_type,
+        narration: x.narration,
+        accountCode: x.code,
+        accountName: x.name,
+        partyType: x.party_type,
+        debit: num(dec(x.debit)),
+        credit: num(dec(x.credit)),
+      })),
+    };
+  }
+
+  /** Who exported which books report for which range (never the rows, BE-FIN-30). */
+  recordExport(e: FinanceExportAudit): Promise<void> {
+    return recordExportAudit(this.prisma, e);
+  }
+
+  /** A whole statement for the CSV: 413 when the line cap would cut it. */
+  async statementExport(
+    businessId: string,
+    accountId: string,
+    q: Parameters<LedgerService['statement']>[2],
+  ): Promise<LedgerStatementResponseDto> {
+    const st = await this.statement(businessId, accountId, q);
+    if (st.truncated) throw exportTooLarge(LEDGER_STATEMENT_MAX_LINES + 1);
+    return st;
   }
 
   async periodLock(businessId: string): Promise<PeriodLockResponseDto> {
