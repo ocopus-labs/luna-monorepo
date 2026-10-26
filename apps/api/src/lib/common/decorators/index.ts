@@ -41,3 +41,9 @@ export {
   NotBusinessScoped,
   NOT_BUSINESS_SCOPED_KEY,
 } from './not-business-scoped.decorator';
+export {
+  SkipIpThrottle,
+  SKIP_IP_THROTTLE,
+  IP_THROTTLE_TIERS,
+  type IpThrottleTierName,
+} from './skip-ip-throttle.decorator';

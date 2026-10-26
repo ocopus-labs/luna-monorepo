@@ -13,11 +13,11 @@ import {
   Optional,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipIpThrottle } from 'src/lib/common/decorators/skip-ip-throttle.decorator';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { StripeGateway } from '../gateways/stripe.gateway';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   gatewayErrorMessage,
   gatewayErrorStatus,
@@ -29,7 +29,7 @@ import { GatewayAttemptService } from '../gateway-attempt.service';
 
 @Controller('webhook')
 @AllowAnonymous()
-@SkipThrottle()
+@SkipIpThrottle()
 export class StripeWebhookController {
   private readonly logger = new Logger(StripeWebhookController.name);
 

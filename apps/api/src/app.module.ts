@@ -10,6 +10,7 @@ import { TenantContextMiddleware } from 'src/lib/tenant';
 import { MaintenanceGuard } from 'src/lib/common/guards/maintenance.guard';
 import { HttpAuthGuard } from 'src/lib/common/guards/http-auth.guard';
 import { GuestStoreGuard } from 'src/lib/common/guards/guest-store.guard';
+import { IP_THROTTLE_TIERS } from 'src/lib/common/decorators/skip-ip-throttle.decorator';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -114,11 +115,9 @@ import { importsForPacks, type PackName } from './app-packs';
       useFactory: (config: ConfigService) => {
         const redisUrl = config.get<string>('REDIS_URL');
         return {
-          throttlers: [
-            { name: 'short', ttl: 1000, limit: 15 },
-            { name: 'medium', ttl: 10000, limit: 100 },
-            { name: 'long', ttl: 60000, limit: 300 },
-          ],
+          // One list, shared with `@SkipIpThrottle()` (a renamed tier
+          // can't silently stop being skipped).
+          throttlers: IP_THROTTLE_TIERS.map((tier) => ({ ...tier })),
           // Shared counters across instances when Redis is available (INF-04);
           // otherwise the default per-process in-memory storage.
           ...(redisUrl ? { storage: new RedisThrottlerStorage(redisUrl) } : {}),

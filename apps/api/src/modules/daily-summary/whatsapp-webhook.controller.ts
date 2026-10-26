@@ -15,7 +15,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipIpThrottle } from 'src/lib/common/decorators/skip-ip-throttle.decorator';
 import type { Request } from 'express';
 import {
   metaChallengeResponse,
@@ -39,7 +39,7 @@ import { WhatsappWebhookService } from './whatsapp-webhook.service';
  */
 @Controller('webhook/whatsapp')
 @AllowAnonymous()
-@SkipThrottle()
+@SkipIpThrottle()
 export class WhatsappWebhookController {
   private readonly logger = new Logger(WhatsappWebhookController.name);
 

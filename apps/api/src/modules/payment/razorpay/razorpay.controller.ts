@@ -18,12 +18,12 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipIpThrottle } from 'src/lib/common/decorators/skip-ip-throttle.decorator';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { RazorpayService } from './razorpay.service';
 import { RazorpaySettlementService } from './razorpay-settlement.service';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -201,7 +201,7 @@ export class RazorpayController {
  */
 @Controller('webhook')
 @AllowAnonymous()
-@SkipThrottle()
+@SkipIpThrottle()
 export class RazorpayWebhookController {
   private readonly logger = new Logger(RazorpayWebhookController.name);
 
