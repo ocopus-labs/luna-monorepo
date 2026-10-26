@@ -19586,7 +19586,10 @@ export const zLedgerControllerDayBookQuery = z.object({
         'vendor_payment',
         'transfer_challan',
         'transfer_invoice',
-        'stock_adjustment'
+        'stock_adjustment',
+        'goods_receipt',
+        'stock_movement',
+        'supplier_opening'
     ]).optional(),
     limit: z.number().gte(1).lte(200).optional(),
     cursor: z.string().max(200).optional(),
@@ -19615,7 +19618,10 @@ export const zLedgerControllerDayBookExportQuery = z.object({
         'vendor_payment',
         'transfer_challan',
         'transfer_invoice',
-        'stock_adjustment'
+        'stock_adjustment',
+        'goods_receipt',
+        'stock_movement',
+        'supplier_opening'
     ]).optional(),
     from: z.string(),
     to: z.string(),

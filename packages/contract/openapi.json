@@ -75661,7 +75661,10 @@
                 "vendor_payment",
                 "transfer_challan",
                 "transfer_invoice",
-                "stock_adjustment"
+                "stock_adjustment",
+                "goods_receipt",
+                "stock_movement",
+                "supplier_opening"
               ],
               "type": "string"
             }
@@ -75762,7 +75765,10 @@
                 "vendor_payment",
                 "transfer_challan",
                 "transfer_invoice",
-                "stock_adjustment"
+                "stock_adjustment",
+                "goods_receipt",
+                "stock_movement",
+                "supplier_opening"
               ],
               "type": "string"
             }

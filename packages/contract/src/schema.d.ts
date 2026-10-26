@@ -41279,7 +41279,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Only entries from this document type (RX-30). */
-                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment";
+                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening";
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
@@ -41312,7 +41312,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Only entries from this document type (RX-30). */
-                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment";
+                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening";
                 /** @description First day, `YYYY-MM-DD`. */
                 from: string;
                 /** @description Last day, `YYYY-MM-DD`. */
