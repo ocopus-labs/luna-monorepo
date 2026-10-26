@@ -66,16 +66,28 @@
   );
   let busy = $state(false);
   let failure = $state<string | null>(null);
-  // The stored values came back (after a save or a reset, or a refetch):
-  // the fields show them again. A refusal on screen stays (the panel is not
-  // re-created, so an answer that lands after the refetch is still shown).
+  // New stored values came back (after a save or a reset, or a refetch):
+  // a row the user hadn't changed shows them; a row still being edited (a
+  // size refused or not sent yet) keeps what was typed. A refusal on screen
+  // stays: the panel is not re-created, so an answer that lands after the
+  // refetch is still shown (the next save or reset clears it). The page
+  // re-creates the panel for another item.
   // svelte-ignore state_referenced_locally
   let shown = item;
   $effect.pre(() => {
     if (item === shown) return;
+    const was = shown;
     shown = item;
-    head = rowOf(item);
-    sizes = Object.fromEntries(item.variants.map((v) => [v.id, rowOf(v)]));
+    const keep = (prev: Parameters<typeof rowOf>[0] | undefined, r: Row | undefined) =>
+      prev !== undefined && r !== undefined && patchOf(prev, r) !== null;
+    head = keep(was, head) ? head : rowOf(item);
+    const before = new Map(was.variants.map((v) => [v.id, v]));
+    sizes = Object.fromEntries(
+      item.variants.map((v) => {
+        const r = sizes[v.id];
+        return [v.id, keep(before.get(v.id), r) ? r! : rowOf(v)];
+      }),
+    );
   });
 
   const labelOf = (v: OutletBrandVariant) =>
@@ -153,10 +165,10 @@
           break;
         }
       }
-    } finally {
       // The stored values are read back before the form is usable again, so
       // the next save starts from them and nothing lands mid-refresh.
       if (saved) await refresh();
+    } finally {
       busy = false;
     }
     if (!refused) toast.success(m.catalog_brand_saved());
@@ -166,11 +178,14 @@
     failure = null;
     busy = true;
     try {
-      await clearBrandOverride(client, catalog.businessId, kind, id);
+      try {
+        await clearBrandOverride(client, catalog.businessId, kind, id);
+      } catch (e) {
+        failure = refusal(e, label);
+        return;
+      }
       await refresh();
       toast.success(m.catalog_brand_reset_done({ name: label }));
-    } catch (e) {
-      failure = refusal(e, label);
     } finally {
       busy = false;
     }

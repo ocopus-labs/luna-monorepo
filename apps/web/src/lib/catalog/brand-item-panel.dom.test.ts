@@ -8,14 +8,11 @@ vi.hoisted(() => {
 });
 const holder = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock('$lib/session/staff', () => ({ browserStaffClient: () => holder.client }));
-import {
-  createQueryClient,
-  createStaffClient,
-  type OutletBrandItem,
-} from '@ocopus/client-core';
+import { createQueryClient, createStaffClient, type OutletBrandItem } from '@ocopus/client-core';
 import QueryHarness from '$lib/returns/test/QueryHarness.svelte';
 import type { CatalogPage } from './access';
 import BrandItemPanel from './BrandItemPanel.svelte';
+import BrandPanelHarness from './test/BrandPanelHarness.svelte';
 
 /**
  * RX-40 outlet side of a brand item: the "Brand item" chip, brand fields
@@ -133,16 +130,18 @@ describe('BrandItemPanel', () => {
   });
 
   it('sends only the changed price and reports a band refusal with the range', async () => {
-    const { target, sent } = render(item(), () =>
-      new Response(
-        JSON.stringify({
-          statusCode: 400,
-          code: 'CATALOG_PRICE_OUT_OF_BAND',
-          message: 'out',
-          details: { brandPrice: '1000', bandPct: '10', min: '900', max: '1100' },
-        }),
-        { status: 400, headers: { 'content-type': 'application/json' } },
-      ),
+    const { target, sent } = render(
+      item(),
+      () =>
+        new Response(
+          JSON.stringify({
+            statusCode: 400,
+            code: 'CATALOG_PRICE_OUT_OF_BAND',
+            message: 'out',
+            details: { brandPrice: '1000', bandPct: '10', min: '900', max: '1100' },
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        ),
     );
     const price = target.querySelector<HTMLInputElement>('[data-testid="brand-price"]')!;
     typeInto(price, '1500');
@@ -156,5 +155,100 @@ describe('BrandItemPanel', () => {
     expect(target.querySelector('[role="alert"]')?.textContent).toContain(
       'Kurta: your brand allows ₹900.00 to ₹1,100.00.',
     );
+  });
+
+  /** The panel with a replaceable `item` (a refetch) and a scripted API. */
+  function live(i: OutletBrandItem, replies: Array<() => Response>) {
+    const sent: Array<{ path: string; body: unknown }> = [];
+    const fetch = vi.fn(async (req: Request) => {
+      const text = await req.text();
+      sent.push({ path: new URL(req.url).pathname, body: text ? JSON.parse(text) : null });
+      return (replies.shift() ?? ok)();
+    }) as unknown as typeof globalThis.fetch;
+    holder.client = createStaffClient({ baseUrl: 'https://api.test', fetch });
+    const target = document.createElement('main');
+    document.body.appendChild(target);
+    let set: (item: OutletBrandItem) => void = () => undefined;
+    app = mount(BrandPanelHarness, {
+      target,
+      props: {
+        client: createQueryClient(),
+        catalog,
+        initial: i,
+        expose: (s: (item: OutletBrandItem) => void) => {
+          set = s;
+        },
+      },
+    });
+    flushSync();
+    const field = (id: string) => target.querySelector<HTMLInputElement>(`[data-testid="${id}"]`)!;
+    return {
+      target,
+      sent,
+      field,
+      replace: (next: OutletBrandItem) => {
+        set(next);
+        flushSync();
+      },
+      save: async () => {
+        field('brand-save').click();
+        await settle();
+      },
+    };
+  }
+
+  const refused = () =>
+    new Response(
+      JSON.stringify({
+        statusCode: 400,
+        code: 'CATALOG_PRICE_OUT_OF_BAND',
+        message: 'out',
+        details: { brandPrice: '1000', bandPct: '10', min: '900', max: '1100' },
+      }),
+      { status: 400, headers: { 'content-type': 'application/json' } },
+    );
+  const alertText = (t: HTMLElement) => t.querySelector('[role="alert"]')?.textContent ?? '';
+
+  it('after a save the stored value comes back; a later refusal stays through another refetch', async () => {
+    const p = live(item(), [ok, refused]);
+    typeInto(p.field('brand-price'), '1050');
+    await p.save();
+    expect(p.sent).toHaveLength(1);
+    // The refetch: the stored override.
+    p.replace(item({ price: '1050' }));
+    expect(p.field('brand-price').value).toContain('1050');
+    typeInto(p.field('brand-price'), '1500');
+    await p.save();
+    expect(p.sent).toHaveLength(2);
+    expect(alertText(p.target)).toContain('Kurta: your brand allows ₹900.00 to ₹1,100.00.');
+    // A refetch landing after the refusal (same values, a new object):
+    // the refusal and the typed value stay.
+    p.replace(item({ price: '1050' }));
+    expect(alertText(p.target)).toContain('your brand allows ₹900.00 to ₹1,100.00');
+    expect(p.field('brand-price').value).toContain('1500');
+  });
+
+  it('a partial save keeps the refused size as typed and the refusal on screen', async () => {
+    const p = live(item(), [ok, refused]);
+    typeInto(p.field('brand-price'), '1050');
+    const size = p.target.querySelector<HTMLInputElement>('[data-brand-size] input')!;
+    typeInto(size, '1500');
+    await p.save();
+    expect(p.sent.map((x) => x.body)).toEqual([{ price: 1050 }, { price: 1500 }]);
+    // The refetch after the item saved.
+    p.replace(item({ price: '1050' }));
+    expect(p.field('brand-price').value).toContain('1050');
+    expect(p.target.querySelector<HTMLInputElement>('[data-brand-size] input')!.value).toContain(
+      '1500',
+    );
+    expect(alertText(p.target)).toContain('M: your brand allows ₹900.00 to ₹1,100.00.');
+  });
+
+  it('the same item again leaves typed values alone', () => {
+    const i = item();
+    const p = live(i, []);
+    typeInto(p.field('brand-price'), '1075');
+    p.replace(i);
+    expect(p.field('brand-price').value).toContain('1075');
   });
 });

@@ -18,6 +18,7 @@ import {
 import { canonicalMenu } from 'src/modules/catalog/catalog-normalise';
 import { priceBookOf } from 'src/lib/sync/price-book';
 import { purgeBusinesses } from './helpers/golden-cleanup';
+import { countQueries } from './helpers/query-count';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -131,10 +132,41 @@ d('outlet overrides within the brand band on pos_test', () => {
         { price: inBand },
         null,
       );
+      // The in-band writes took the price-book patch path (bumpRevisionInTx
+      // itemsOnly), not only the full rebuild.
+      await brand.writeOutletOverride(
+        outlet,
+        'item',
+        item,
+        { price: '1001' },
+        null,
+      );
+      const { statements } = await countQueries(() =>
+        brand.writeOutletOverride(
+          outlet,
+          'item',
+          item,
+          { price: inBand },
+          null,
+        ),
+      );
+      expect(statements.some((q) => /^\s*WITH prev AS/.test(q))).toBe(true);
       for (const [kind, id] of [
         ['item', item],
         ['variant', variant],
       ] as const) {
+        // Below the band too.
+        await expect(
+          brand.writeOutletOverride(
+            outlet,
+            kind,
+            id,
+            { price: '899.99' },
+            null,
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'CATALOG_PRICE_OUT_OF_BAND' },
+        });
         await expect(
           brand.writeOutletOverride(outlet, kind, id, { price: '1500' }, null),
         ).rejects.toBeInstanceOf(BadRequestException);
