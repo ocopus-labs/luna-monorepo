@@ -13,3 +13,5 @@ export * from './range';
 export * from './trends';
 export * from './rollup';
 export * from './register';
+export * from './salespeople';
+export * from './rollup-rebuild';

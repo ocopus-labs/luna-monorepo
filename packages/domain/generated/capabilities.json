@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1021,
+  "routeCount": 1023,
   "routes": [
     {
       "method": "GET",
@@ -4116,6 +4116,64 @@
         "analytics"
       ],
       "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/salespeople",
+      "routePath": "/business/:businessId/analytics/salespeople",
+      "controller": "AnalyticsController",
+      "handler": "getSalespeople",
+      "file": "src/modules/analytics/analytics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/salespeople/variants",
+      "routePath": "/business/:businessId/analytics/salespeople/variants",
+      "controller": "AnalyticsController",
+      "handler": "getSalesVariants",
+      "file": "src/modules/analytics/analytics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

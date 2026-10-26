@@ -10,6 +10,7 @@ export { ReportBuilderService } from './reports/report-builder.service';
 export { ReportBuilderController } from './reports/report-builder.controller';
 export { ReportsService } from './reports/reports.service';
 export { SalesRollupService } from './sales-rollup.service';
+export { SalespeopleService } from './salespeople.service';
 export { PredictionService } from './predictions/prediction.service';
 export { PredictionController } from './predictions/prediction.controller';
 export * from './dto';

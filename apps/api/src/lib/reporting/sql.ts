@@ -212,6 +212,44 @@ export const LIVE_LINE_SQL = Prisma.sql`COALESCE(li->>'status', '') <> 'cancelle
 /** The order's lines, `li`, tolerant of a non-array `items`. */
 export const ORDER_LINES_SQL = Prisma.sql`jsonb_array_elements(CASE WHEN jsonb_typeof(o.items) = 'array' THEN o.items ELSE '[]'::jsonb END) li`;
 
+// ── RX-33: the line dimensions. One definition, read by the rollup writer
+// (`sales_daily_items`) and the live line readers, so a rolled-up day and a
+// live one can never disagree. Each needs `o` (orders) and `li` (the line).
+
+/** Units on a line: a line without a positive quantity counts as 1 (as the GST HSN summary counts it). */
+export const LINE_QUANTITY_SQL = Prisma.sql`(CASE WHEN ${jsonNumeric(Prisma.sql`li->'quantity'`)} > 0 THEN ${jsonNumeric(Prisma.sql`li->'quantity'`)} ELSE 1 END)`;
+
+/** The gross line (`totalPrice`): before any discount, excl. tax. */
+export const LINE_VALUE_SQL = jsonNumeric(Prisma.sql`li->'totalPrice'`);
+
+/** The line's variant (`variantId`), '' for none. */
+export const LINE_VARIANT_SQL = Prisma.sql`COALESCE(NULLIF(li->>'variantId', ''), '')`;
+
+/**
+ * The line's salesperson (RX-20): its own `soldBy`, else the order's
+ * `sales_staff_id`, '' for none: who rang the line, as stored. Commission
+ * picks the seller the same way at sale time; a later re-price can pay a
+ * deactivated line seller's commission to the order's salesperson instead
+ * (`syncSalesCommissionsTx`), so the report shows who sold, commission
+ * shows who is paid.
+ */
+export const LINE_SELLER_SQL = Prisma.sql`COALESCE(NULLIF(li->>'soldBy', ''), NULLIF(o.sales_staff_id, ''), '')`;
+
+/**
+ * What came off the line before the order discount: its RX-20 line
+ * discount (`lineDiscount.amount`) plus its RX-21 scheme shares
+ * (`promotions[].amount`, each floored at 0 like `linePromotionAmount`).
+ * 0 on every line before RX-20; never a cast error on a bad row.
+ */
+export const LINE_DISCOUNT_SQL = Prisma.sql`(GREATEST(0, ${jsonNumeric(Prisma.sql`li->'lineDiscount'->'amount'`)})
+    + (SELECT COALESCE(SUM(GREATEST(0, ${jsonNumeric(Prisma.sql`lp->'amount'`)})), 0)
+       FROM jsonb_array_elements(CASE WHEN jsonb_typeof(li->'promotions') = 'array'
+         THEN li->'promotions' ELSE '[]'::jsonb END) lp))`;
+
+/** The variant label and SKU the line was sold under (null when none). */
+export const LINE_VARIANT_LABEL_SQL = Prisma.sql`NULLIF(li->'variant'->>'label', '')`;
+export const LINE_SKU_SQL = Prisma.sql`NULLIF(li->'variant'->>'sku', '')`;
+
 /**
  * Per order: the credit-note value of its COMPLETED refunds, as a LATERAL
  * subquery yielding `credited` (tenant-scoped on payment and refund;

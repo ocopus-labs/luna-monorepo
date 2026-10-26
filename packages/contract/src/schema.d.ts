@@ -2520,6 +2520,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/analytics/salespeople": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-33: sales and commission by salesperson (the line's `soldBy`, else
+         *     the order's salesperson), one bucket per currency; closed days from the
+         *     retail rollup dimensions, the rest live. The payroll roles (MANAGER+ and
+         *     ACCOUNTANT); STAFF never see colleagues' sales or anyone's money.
+         */
+        get: operations["AnalyticsController_getSalespeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/salespeople/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * RX-33: sales by item variant (size/colour), optionally for one
+         *     salesperson (`staffId`, `none` for lines with none) or one item.
+         *     Same roles and rules as `salespeople`.
+         */
+        get: operations["AnalyticsController_getSalesVariants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/analytics/staff": {
         parameters: {
             query?: never;
@@ -28166,6 +28209,34 @@ export interface components {
             nexusStates?: string[];
             taxExemptionId?: string;
         };
+        SalesVariantRowDto: {
+            grossValue: number;
+            /** @description The item (style) key: a catalog item id, or `name:<name>`. */
+            itemKey: string;
+            itemName: string | null;
+            lineDiscounts: number;
+            menuItemId: string | null;
+            netValue: number;
+            quantity: number;
+            sku: string | null;
+            /** @description Null: lines sold without a variant. */
+            variantId: string | null;
+            /** @description The latest label (`M / Navy`) and SKU the variant was sold under. */
+            variantLabel: string | null;
+        };
+        SalesVariantsCurrencyDto: {
+            /** @description Rows with sales before the limit. */
+            count: number;
+            currency: string;
+            rows: components["schemas"]["SalesVariantRowDto"][];
+        };
+        SalesVariantsResponseDto: {
+            asOf: string;
+            currencies: components["schemas"]["SalesVariantsCurrencyDto"][];
+            currency: string;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            rolledDays: number;
+        };
         SalesVoidsDto: {
             /** @description M12: cancelled lines on live orders created in the range. */
             lines: number;
@@ -28175,6 +28246,16 @@ export interface components {
         };
         SalespeopleResponseDto: {
             salespeople: components["schemas"]["SalespersonDto"][];
+        };
+        SalespersonCommissionDto: {
+            /** @description Commission earned in the range (`staff_commissions`, by `earned_at`: when the order was placed). */
+            earned: number;
+            /** @description Earning lines in the range. */
+            lines: number;
+            /** @description earned − reversed. */
+            net: number;
+            /** @description Reversed by returns made in the range (a positive figure). */
+            reversed: number;
         };
         SalespersonDto: {
             /**
@@ -28186,6 +28267,44 @@ export interface components {
             firstName: string;
             /** @description The member's user id (what `salesStaffId` / `items[].soldBy` take). */
             userId: string;
+        };
+        SalespersonSalesCurrencyDto: {
+            currency: string;
+            rows: components["schemas"]["SalespersonSalesRowDto"][];
+            totalCommission: number;
+            totalGrossValue: number;
+            totalLineDiscounts: number;
+            totalNetValue: number;
+            totalQuantity: number;
+        };
+        SalespersonSalesResponseDto: {
+            asOf: string;
+            /** @description One bucket per currency with sales or commission in the range. */
+            currencies: components["schemas"]["SalespersonSalesCurrencyDto"][];
+            /** @description The business currency (listed first in `currencies`). */
+            currency: string;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            /** @description Closed days served from the rollup (the rest were read live). */
+            rolledDays: number;
+        };
+        SalespersonSalesRowDto: {
+            commission: components["schemas"]["SalespersonCommissionDto"];
+            /** @description Σ gross line value (`totalPrice`): before any discount, excl. tax. */
+            grossValue: number;
+            /** @description Distinct items (styles) sold. */
+            items: number;
+            /** @description Σ line discounts and scheme shares on those lines. */
+            lineDiscounts: number;
+            /**
+             * @description From the current user record; "Removed staff" when they are no longer a
+             *     member, "No salesperson" for the null row.
+             */
+            name: string;
+            /** @description grossValue − lineDiscounts (order discount, tax and refunds not apportioned). */
+            netValue: number;
+            quantity: number;
+            /** @description The salesperson's user id; null: lines sold with no salesperson. */
+            staffId: string | null;
         };
         SaveFloorLayoutDto: {
             expectedVersion: number;
@@ -36431,6 +36550,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalyticsSalesResponseDto"];
+                };
+            };
+        };
+    };
+    AnalyticsController_getSalespeople: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalespersonSalesResponseDto"];
+                };
+            };
+        };
+    };
+    AnalyticsController_getSalesVariants: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description One salesperson's user id; `none` = lines with no salesperson. */
+                staffId?: string;
+                /** @description One item (style) key: a catalog item id or `name:<name>`. */
+                item?: string;
+                limit?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesVariantsResponseDto"];
                 };
             };
         };

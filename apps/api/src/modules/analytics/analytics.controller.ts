@@ -24,7 +24,7 @@ import {
 import { generateCsv } from 'src/lib/common/utils/csv.util';
 import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import { recordExportAudit } from 'src/lib/common/utils/export-audit.util';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { ReportsService } from './reports/reports.service';
 import { ReportHubResponseDto } from './dto/reports.dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -33,6 +33,12 @@ import { AnalyticsChannelsService } from './channels.service';
 import { AnalyticsChannelsResponseDto } from './dto/channels.dto';
 import { HomeService } from './home.service';
 import { AnalyticsTrendsService } from './trends.service';
+import { SalespeopleService } from './salespeople.service';
+import {
+  SalesVariantsQueryDto,
+  SalesVariantsResponseDto,
+  SalespersonSalesResponseDto,
+} from './dto/salespeople.dto';
 import {
   AnalyticsBreakdownQueryDto,
   AnalyticsBreakdownResponseDto,
@@ -115,6 +121,7 @@ export class AnalyticsController {
     private readonly reports: ReportsService,
     private readonly prisma: PrismaService,
     private readonly channels: AnalyticsChannelsService,
+    private readonly salespeople: SalespeopleService,
   ) {}
 
   /** The home's money (an01). Uncached: a refund shows on the next read. */
@@ -225,6 +232,41 @@ export class AnalyticsController {
     @Query() query: AnalyticsRangeQueryDto,
   ): Promise<StaffSalesResponseDto> {
     return this.analyticsService.getStaffPerformance(businessId, query);
+  }
+
+  /**
+   * RX-33: sales and commission by salesperson (the line's `soldBy`, else
+   * the order's salesperson), one bucket per currency; closed days from the
+   * retail rollup dimensions, the rest live. The payroll roles (MANAGER+ and
+   * ACCOUNTANT); STAFF never see colleagues' sales or anyone's money.
+   */
+  @Get('salespeople')
+  @RequireBusinessFeature('full-analytics')
+  @BusinessRoles(...REVENUE_ROLES)
+  @ApiOkResponse({ type: SalespersonSalesResponseDto })
+  getSalespeople(
+    @Param('businessId') businessId: string,
+    @Query() query: AnalyticsRangeQueryDto,
+    @Req() req: AnalyticsRequest,
+  ): Promise<SalespersonSalesResponseDto> {
+    return this.salespeople.getSalespeople(businessId, query, roleOf(req));
+  }
+
+  /**
+   * RX-33: sales by item variant (size/colour), optionally for one
+   * salesperson (`staffId`, `none` for lines with none) or one item.
+   * Same roles and rules as `salespeople`.
+   */
+  @Get('salespeople/variants')
+  @RequireBusinessFeature('full-analytics')
+  @BusinessRoles(...REVENUE_ROLES)
+  @ApiOkResponse({ type: SalesVariantsResponseDto })
+  getSalesVariants(
+    @Param('businessId') businessId: string,
+    @Query() query: SalesVariantsQueryDto,
+    @Req() req: AnalyticsRequest,
+  ): Promise<SalesVariantsResponseDto> {
+    return this.salespeople.getVariants(businessId, query, roleOf(req));
   }
 
   /**

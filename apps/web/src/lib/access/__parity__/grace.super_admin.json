@@ -1168,6 +1168,7 @@
       "deleteSaved": false,
       "assistant": true,
       "gst": true,
+      "salespeople": false,
       "exportsPage": true,
       "accountingHistory": true,
       "quick": {
@@ -1196,6 +1197,14 @@
       "exportCsv": false,
       "staffPicker": true,
       "categoryPicker": true
+    }
+  },
+  "salespeople": {
+    "salespeople": {
+      "allowed": true,
+      "figures": false,
+      "planLocked": true,
+      "owner": true
     }
   }
 }

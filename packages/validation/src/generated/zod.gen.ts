@@ -12144,6 +12144,33 @@ export const zSalesTaxConfigDto = z.object({
     taxExemptionId: z.string().optional()
 });
 
+export const zSalesVariantRowDto = z.object({
+    grossValue: z.number(),
+    itemKey: z.string(),
+    itemName: z.string().nullable(),
+    lineDiscounts: z.number(),
+    menuItemId: z.string().nullable(),
+    netValue: z.number(),
+    quantity: z.number(),
+    sku: z.string().nullable(),
+    variantId: z.string().nullable(),
+    variantLabel: z.string().nullable()
+});
+
+export const zSalesVariantsCurrencyDto = z.object({
+    count: z.number(),
+    currency: z.string(),
+    rows: z.array(zSalesVariantRowDto)
+});
+
+export const zSalesVariantsResponseDto = z.object({
+    asOf: z.string(),
+    currencies: z.array(zSalesVariantsCurrencyDto),
+    currency: z.string(),
+    range: zAnalyticsRangeDto,
+    rolledDays: z.number()
+});
+
 export const zSalesVoidsDto = z.object({
     lines: z.number(),
     quantity: z.number(),
@@ -12165,6 +12192,13 @@ export const zAnalyticsSalesResponseDto = z.object({
     voids: zSalesVoidsDto
 });
 
+export const zSalespersonCommissionDto = z.object({
+    earned: z.number(),
+    lines: z.number(),
+    net: z.number(),
+    reversed: z.number()
+});
+
 export const zSalespersonDto = z.object({
     active: z.boolean(),
     firstName: z.string(),
@@ -12173,6 +12207,35 @@ export const zSalespersonDto = z.object({
 
 export const zSalespeopleResponseDto = z.object({
     salespeople: z.array(zSalespersonDto)
+});
+
+export const zSalespersonSalesRowDto = z.object({
+    commission: zSalespersonCommissionDto,
+    grossValue: z.number(),
+    items: z.number(),
+    lineDiscounts: z.number(),
+    name: z.string(),
+    netValue: z.number(),
+    quantity: z.number(),
+    staffId: z.string().nullable()
+});
+
+export const zSalespersonSalesCurrencyDto = z.object({
+    currency: z.string(),
+    rows: z.array(zSalespersonSalesRowDto),
+    totalCommission: z.number(),
+    totalGrossValue: z.number(),
+    totalLineDiscounts: z.number(),
+    totalNetValue: z.number(),
+    totalQuantity: z.number()
+});
+
+export const zSalespersonSalesResponseDto = z.object({
+    asOf: z.string(),
+    currencies: z.array(zSalespersonSalesCurrencyDto),
+    currency: z.string(),
+    range: zAnalyticsRangeDto,
+    rolledDays: z.number()
 });
 
 export const zSaveGroupOptionRecipeDto = z.object({
@@ -17927,6 +17990,37 @@ export const zAnalyticsControllerGetSalesSummaryQuery = z.object({
 });
 
 export const zAnalyticsControllerGetSalesSummaryResponse = zAnalyticsSalesResponseDto;
+
+export const zAnalyticsControllerGetSalespeoplePath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetSalespeopleQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional()
+});
+
+export const zAnalyticsControllerGetSalespeopleResponse = zSalespersonSalesResponseDto;
+
+export const zAnalyticsControllerGetSalesVariantsPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetSalesVariantsQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    staffId: z.string().max(100).optional(),
+    item: z.string().max(300).optional(),
+    limit: z.string().regex(/^\d{1,3}$/).optional()
+});
+
+export const zAnalyticsControllerGetSalesVariantsResponse = zSalesVariantsResponseDto;
 
 export const zAnalyticsControllerGetStaffPerformancePath = z.object({
     businessId: z.string()

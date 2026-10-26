@@ -3014,10 +3014,21 @@ model SalesDailyItem {
   lastAt      DateTime @map("last_at")
   quantity    Decimal  @default(0) @db.Decimal
   itemValue   Decimal  @default(0) @map("item_value") @db.Decimal
+  /// RX-33: the line's `variantId`, '' for none (part of the key).
+  variantId    String  @default("") @map("variant_id")
+  /// RX-33: the line's salesperson (`soldBy`, else the order's
+  /// `sales_staff_id`; a user id), '' for none (part of the key).
+  salesStaffId String  @default("") @map("sales_staff_id")
+  /// RX-33: Σ what came off the lines before the order discount (RX-20 line
+  /// discount + RX-21 scheme shares); `item_value` stays the gross line.
+  lineDiscount Decimal @default(0) @map("line_discount") @db.Decimal
+  /// RX-33: the latest variant label and SKU the variant was sold under.
+  variantLabel String? @map("variant_label")
+  sku          String?
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
-  @@id([businessId, businessDay, currency, itemKey, categoryKey])
+  @@id([businessId, businessDay, currency, itemKey, categoryKey, variantId, salesStaffId])
   @@map("sales_daily_items")
 }
 
@@ -3032,6 +3043,9 @@ model SalesDailyDay {
   timeZone    String   @default("UTC") @map("time_zone")
   /// UTC; a day computed before it closed is never served.
   computedAt  DateTime @default(now()) @map("computed_at")
+  /// RX-33: 1 once the day's item rows carry the variant and salesperson
+  /// dimensions; readers of those dimensions read a version-0 day live.
+  dimensionsVersion Int  @default(0) @map("dimensions_version")
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 

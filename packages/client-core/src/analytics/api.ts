@@ -23,6 +23,12 @@ export type BreakdownData = Schema<'AnalyticsBreakdownResponseDto'>;
 export type BreakdownRow = Schema<'BreakdownRowDto'>;
 export type HeatmapData = Schema<'AnalyticsHeatmapResponseDto'>;
 export type BreakdownBy = BreakdownData['by'];
+/** RX-33: sales and commission by salesperson, sales by variant. */
+export type SalespersonSalesData = Schema<'SalespersonSalesResponseDto'>;
+export type SalespersonSalesCurrency = Schema<'SalespersonSalesCurrencyDto'>;
+export type SalespersonRow = Schema<'SalespersonSalesRowDto'>;
+export type SalesVariantsData = Schema<'SalesVariantsResponseDto'>;
+export type SalesVariantRow = Schema<'SalesVariantRowDto'>;
 export type CompareMode = 'prev' | 'week';
 
 /** Query keys under `biz:<id>:analytics…`, released with the business. */
@@ -57,6 +63,26 @@ export const analyticsKeys = {
     ] as const,
   heatmap: (businessId: string, from: string, to: string) =>
     ['biz', businessId, 'analytics', 'heatmap', from, to] as const,
+  salespeople: (businessId: string, from: string, to: string) =>
+    ['biz', businessId, 'analytics', 'salespeople', from, to] as const,
+  salesVariants: (
+    businessId: string,
+    from: string,
+    to: string,
+    staffId: string | null,
+    item: string | null = null,
+  ) =>
+    [
+      'biz',
+      businessId,
+      'analytics',
+      'salespeople',
+      'variants',
+      from,
+      to,
+      staffId ?? 'all',
+      item ?? 'all',
+    ] as const,
 } as const;
 
 const biz = (businessId: string) => ({ businessId });
@@ -153,6 +179,48 @@ export async function fetchHeatmap(
   return unwrap(
     client.api.GET('/api/v1/business/{businessId}/analytics/heatmap', {
       params: { path: biz(businessId), query: { from, to } },
+    }),
+  );
+}
+
+// ── RX-33: salespeople and variants (MANAGER+ and ACCOUNTANT; never STAFF) ──
+
+export async function fetchSalespersonSales(
+  client: PolicyClient,
+  businessId: string,
+  from: string,
+  to: string,
+): Promise<SalespersonSalesData> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/analytics/salespeople', {
+      params: { path: biz(businessId), query: { from, to } },
+    }),
+  );
+}
+
+/**
+ * Sales by variant, optionally for one salesperson (`staffId`; `'none'` =
+ * lines sold with no salesperson) or one item key.
+ */
+export async function fetchSalesVariants(
+  client: PolicyClient,
+  businessId: string,
+  from: string,
+  to: string,
+  options: { staffId?: string | null; item?: string | null; limit?: number } = {},
+): Promise<SalesVariantsData> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/analytics/salespeople/variants', {
+      params: {
+        path: biz(businessId),
+        query: {
+          from,
+          to,
+          ...(options.staffId ? { staffId: options.staffId } : {}),
+          ...(options.item ? { item: options.item } : {}),
+          ...(options.limit ? { limit: String(options.limit) } : {}),
+        },
+      },
     }),
   );
 }
