@@ -13,6 +13,19 @@ export {
   returnableOf,
 } from './purchase-return-core';
 export { debitNotePdfDoc } from './purchase-return-pdf';
+export { VendorPaymentService } from './vendor-payment.service';
+export { PayablesService } from './payables.service';
+export {
+  PayablesController,
+  VendorPaymentController,
+} from './vendor-payment.controller';
+export {
+  billOutstanding,
+  buildStatement,
+  payableSummary,
+  planAllocations,
+} from './vendor-payment-core';
+export { supplierStatementPdfDoc } from './supplier-statement-pdf';
 export {
   computeBill,
   splitVariance,

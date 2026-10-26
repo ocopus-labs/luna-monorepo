@@ -369,6 +369,14 @@ export const UI_CAPABILITIES = {
    */
   'inventory.purchaseReturns.list': op('purchase-returns'),
   'inventory.purchaseReturns.create': op('purchase-returns', 'POST'),
+  /**
+   * RX-07: vendor payments and payables (gated on `purchasing`): payables,
+   * statements and payments (cost roles), record a payment or apply an
+   * advance (MGR+).
+   */
+  'inventory.payables.list': op('payables'),
+  'inventory.vendorPayments.list': op('vendor-payments'),
+  'inventory.vendorPayments.create': op('vendor-payments', 'POST'),
   'inventory.suppliers.list': op('suppliers'),
   'inventory.suppliers.create': op('suppliers', 'POST'),
   'inventory.suppliers.export': op('suppliers/export'),

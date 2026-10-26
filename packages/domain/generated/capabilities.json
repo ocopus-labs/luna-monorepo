@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 991,
+  "routeCount": 1000,
   "routes": [
     {
       "method": "GET",
@@ -14300,6 +14300,150 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/payables",
+      "routePath": "/business/:businessId/payables",
+      "controller": "PayablesController",
+      "handler": "list",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/payables/suppliers/:supplierId",
+      "routePath": "/business/:businessId/payables/suppliers/:supplierId",
+      "controller": "PayablesController",
+      "handler": "supplier",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/payables/suppliers/:supplierId/statement",
+      "routePath": "/business/:businessId/payables/suppliers/:supplierId/statement",
+      "controller": "PayablesController",
+      "handler": "statement",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/payables/suppliers/:supplierId/statement/email",
+      "routePath": "/business/:businessId/payables/suppliers/:supplierId/statement/email",
+      "controller": "PayablesController",
+      "handler": "emailStatement",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/payables/suppliers/:supplierId/statement/pdf",
+      "routePath": "/business/:businessId/payables/suppliers/:supplierId/statement/pdf",
+      "controller": "PayablesController",
+      "handler": "statementPdf",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/payment-credentials",
       "routePath": "/business/:businessId/payment-credentials",
       "controller": "PaymentCredentialsController",
@@ -20195,6 +20339,120 @@
         "team"
       ],
       "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/vendor-payments",
+      "routePath": "/business/:businessId/vendor-payments",
+      "controller": "VendorPaymentController",
+      "handler": "list",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/vendor-payments",
+      "routePath": "/business/:businessId/vendor-payments",
+      "controller": "VendorPaymentController",
+      "handler": "create",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/vendor-payments/:id",
+      "routePath": "/business/:businessId/vendor-payments/:id",
+      "controller": "VendorPaymentController",
+      "handler": "findOne",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/vendor-payments/:id/allocations",
+      "routePath": "/business/:businessId/vendor-payments/:id/allocations",
+      "controller": "VendorPaymentController",
+      "handler": "apply",
+      "file": "src/modules/purchase-order/vendor-payment.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "purchasing"
+      ],
+      "plan": "purchasing",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

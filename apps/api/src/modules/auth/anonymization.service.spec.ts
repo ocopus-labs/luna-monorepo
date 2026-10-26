@@ -713,7 +713,7 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
     const texts = tx.$executeRaw.mock.calls.map((call: unknown[]) =>
       (call[0] as TemplateStringsArray).join('?'),
     );
-    expect(texts).toHaveLength(5);
+    expect(texts).toHaveLength(6);
     expect(texts[0]).toContain('"offline_grants"');
     // Staff name on the orders they took, without bumping updated_at.
     expect(texts[1]).toContain('UPDATE "orders" SET "staff_name"');
@@ -724,7 +724,11 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
     expect(texts[3]).toContain(
       'UPDATE "purchase_returns" SET "created_by_name"',
     );
-    expect(texts[4]).toContain('UPDATE "tables"');
+    // RX-07: and on the vendor payments they recorded.
+    expect(texts[4]).toContain(
+      'UPDATE "vendor_payments" SET "created_by_name"',
+    );
+    expect(texts[5]).toContain('UPDATE "tables"');
     expect(tx.order.findMany).not.toHaveBeenCalled();
   });
 

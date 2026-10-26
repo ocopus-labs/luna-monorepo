@@ -15,7 +15,17 @@ import {
   supplierNameKey,
 } from './supplier.service';
 
-function setup(seed: { pos?: number; rules?: number; receipts?: number } = {}) {
+function setup(
+  seed: {
+    pos?: number;
+    rules?: number;
+    receipts?: number;
+    /** RX-07: documents that lock the opening payable. */
+    bills?: number;
+    returns?: number;
+    payments?: number;
+  } = {},
+) {
   const rows: Array<Record<string, any>> = [
     {
       id: 's-1',
@@ -43,10 +53,22 @@ function setup(seed: { pos?: number; rules?: number; receipts?: number } = {}) {
       (typeof w.id === 'object' ? r.id !== w.id.not : r.id === w.id)) &&
     (w.code === undefined || r.code === w.code) &&
     (w.status === undefined || r.status === w.status);
+  const doc = (n: number | undefined) =>
+    jest.fn(async ({ where }: any) =>
+      (n ?? 0) > 0 && where.businessId === 'r-A' ? { id: 'doc-1' } : null,
+    );
   const prisma: any = {
     $transaction: jest.fn(async (arg: any) =>
       typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
     ),
+    // RX-07: the supplier row lock taken at the start of an update.
+    $queryRaw: jest.fn(async () => []),
+    purchaseBill: { findFirst: doc(seed.bills) },
+    purchaseReturn: { findFirst: doc(seed.returns) },
+    vendorPayment: {
+      findFirst: doc(seed.payments),
+      count: jest.fn(async () => seed.payments ?? 0),
+    },
     supplier: {
       findFirst: jest.fn(async ({ where }: any) => {
         const r = rows.find(own(where));
@@ -214,6 +236,18 @@ describe('SupplierService', () => {
       response: {
         code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
         details: { purchaseOrders: 3 },
+      },
+    });
+    expect(t.rows).toHaveLength(1);
+  });
+
+  it('RX-07: delete with only a payment on record is refused (archive instead)', async () => {
+    const t = setup({ payments: 2 });
+    await expect(t.service.remove('r-A', 's-1', actor)).rejects.toMatchObject({
+      response: {
+        code: 'SUPPLIER_HAS_PURCHASE_ORDERS',
+        message: 'Fresh Farms has 2 payments on record. Archive it instead.',
+        details: { vendorPayments: 2 },
       },
     });
     expect(t.rows).toHaveLength(1);
@@ -611,6 +645,48 @@ describe('SupplierService v2 (RX-02)', () => {
         from: '0.00',
         to: '999.99',
       });
+    });
+
+    it.each([
+      ['a bill', { bills: 1 }],
+      ['a debit note', { returns: 1 }],
+      ['a payment', { payments: 1 }],
+    ])(
+      'RX-07: once %s exists the opening balance and its date lock (409), other edits pass',
+      async (_label, seed) => {
+        const t = setup(seed);
+        await expect(
+          t.service.update('r-A', 's-1', { openingBalance: 10 }, mgr),
+        ).rejects.toMatchObject({
+          response: { code: 'PAYABLE_OPENING_LOCKED' },
+        });
+        await expect(
+          t.service.update(
+            'r-A',
+            's-1',
+            { openingBalanceOn: '2026-04-01' },
+            mgr,
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'PAYABLE_OPENING_LOCKED' },
+        });
+        // Sending the same value back (a full form save) is no change.
+        await t.service.update(
+          'r-A',
+          's-1',
+          { openingBalance: 0, openingBalanceOn: null, notes: 'Calls first' },
+          mgr,
+        );
+        expect(t.rows[0].notes).toBe('Calls first');
+        // The lock is taken first, under the supplier's row lock.
+        expect(t.prisma.$queryRaw).toHaveBeenCalled();
+      },
+    );
+
+    it('RX-07: with no documents yet the opening can still change', async () => {
+      const t = setup();
+      await t.service.update('r-A', 's-1', { openingBalance: 250 }, mgr);
+      expect(String(t.rows[0].openingBalance)).toBe('250');
     });
 
     it('STAFF sees no opening balance and no bank last 4', async () => {

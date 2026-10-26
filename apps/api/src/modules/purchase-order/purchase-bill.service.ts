@@ -368,6 +368,10 @@ export class PurchaseBillService {
     try {
       billId = await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pbill:${businessId}`}))`;
+        // RX-07: hold the supplier's opening payable still (its edit locks once
+        // a bill exists; payments take this row FOR UPDATE first).
+        await tx.$queryRaw`SELECT "id" FROM "suppliers"
+          WHERE "business_id" = ${businessId} AND "id" = ${prep.supplier.id} FOR SHARE`;
         const dup = await this.findDuplicate(tx, businessId, prep);
         if (dup) throw this.duplicate(dup, prep.financialYear);
         const { bill } = await this.compute(tx, businessId, dto, prep, true);

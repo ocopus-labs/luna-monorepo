@@ -5930,6 +5930,23 @@
         ],
         "type": "object"
       },
+      "ApplyVendorPaymentDto": {
+        "properties": {
+          "allocations": {
+            "description": "Omit: oldest due first.",
+            "items": {
+              "$ref": "#/components/schemas/VendorPaymentAllocationInputDto"
+            },
+            "type": "array"
+          },
+          "idempotencyKey": {
+            "description": "A retry with the same key applies once.",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AppointmentServiceLineDto": {
         "properties": {
           "menuItemId": {
@@ -14819,6 +14836,67 @@
         ],
         "type": "object"
       },
+      "CreateVendorPaymentDto": {
+        "properties": {
+          "allocations": {
+            "description": "Omit: oldest due first. `[]`: all of it stays an advance.",
+            "items": {
+              "$ref": "#/components/schemas/VendorPaymentAllocationInputDto"
+            },
+            "type": "array"
+          },
+          "amount": {
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the first payment.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "upi",
+              "cash",
+              "bank_transfer",
+              "cheque"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "paidFrom": {
+            "description": "Cash: `cash_in_hand` (default) or `cash_drawer`; the rest: `bank`.",
+            "enum": [
+              "bank",
+              "cash_drawer",
+              "cash_in_hand"
+            ],
+            "type": "string"
+          },
+          "paidOn": {
+            "description": "The business date it was paid (default today; never later).",
+            "type": "string"
+          },
+          "reference": {
+            "description": "UTR, UPI reference or cheque number (required for a cheque).",
+            "maxLength": 60,
+            "type": "string"
+          },
+          "supplierId": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplierId",
+          "amount",
+          "method"
+        ],
+        "type": "object"
+      },
       "CreateZoneDto": {
         "properties": {
           "deliveryFee": {
@@ -19218,6 +19296,27 @@
             "description": "Default: the supplier's email on file.",
             "format": "email",
             "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EmailSupplierStatementDto": {
+        "properties": {
+          "email": {
+            "description": "Another address than the supplier's on file.",
+            "format": "email",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "to": {
             "type": "string"
           }
         },
@@ -34889,6 +34988,229 @@
         ],
         "type": "object"
       },
+      "PayableAdvanceDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "paidOn": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "paymentNumber": {
+            "type": "string"
+          },
+          "unallocated": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paymentId",
+          "paymentNumber",
+          "paidOn",
+          "amount",
+          "unallocated"
+        ],
+        "type": "object"
+      },
+      "PayableAgeingDto": {
+        "properties": {
+          "d0_30": {
+            "type": "string"
+          },
+          "d31_60": {
+            "type": "string"
+          },
+          "d61_90": {
+            "type": "string"
+          },
+          "d90_plus": {
+            "type": "string"
+          },
+          "not_due": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "not_due",
+          "d0_30",
+          "d31_60",
+          "d61_90",
+          "d90_plus"
+        ],
+        "type": "object"
+      },
+      "PayableOpenItemDto": {
+        "properties": {
+          "billId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "billNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "bucket": {
+            "enum": [
+              "not_due",
+              "d0_30",
+              "d31_60",
+              "d61_90",
+              "d90_plus"
+            ],
+            "type": "string"
+          },
+          "daysPastDue": {
+            "type": "number"
+          },
+          "docDate": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "outstanding": {
+            "description": "What it still owes (negative: debit notes after it was paid).",
+            "type": "string"
+          },
+          "paid": {
+            "type": "string"
+          },
+          "returned": {
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "bill",
+              "opening"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "billId",
+          "billNumber",
+          "supplierInvoiceNo",
+          "docDate",
+          "dueDate",
+          "total",
+          "returned",
+          "paid",
+          "outstanding",
+          "daysPastDue",
+          "bucket"
+        ],
+        "type": "object"
+      },
+      "PayableSupplierDto": {
+        "properties": {
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "creditDays": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code",
+          "creditDays",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PayableTotalsDto": {
+        "properties": {
+          "ageing": {
+            "$ref": "#/components/schemas/PayableAgeingDto"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "open": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "string"
+          },
+          "suppliers": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "suppliers",
+          "balance",
+          "open",
+          "credit",
+          "overdue",
+          "ageing"
+        ],
+        "type": "object"
+      },
+      "PayablesResponseDto": {
+        "properties": {
+          "asOf": {
+            "description": "Business date the ageing is as of.",
+            "type": "string"
+          },
+          "suppliers": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierPayableDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totals": {
+            "description": "Over every matching supplier, one per currency.",
+            "items": {
+              "$ref": "#/components/schemas/PayableTotalsDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "suppliers",
+          "total",
+          "totals",
+          "asOf"
+        ],
+        "type": "object"
+      },
       "PaymentActorDto": {
         "properties": {
           "id": {
@@ -48673,6 +48995,104 @@
         ],
         "type": "object"
       },
+      "SupplierPayableDetailDto": {
+        "properties": {
+          "advances": {
+            "items": {
+              "$ref": "#/components/schemas/PayableAdvanceDto"
+            },
+            "type": "array"
+          },
+          "asOf": {
+            "type": "string"
+          },
+          "bankAccountLast4": {
+            "description": "Masked: the last 4 digits only (never the account on any document).",
+            "nullable": true,
+            "type": "string"
+          },
+          "openItems": {
+            "items": {
+              "$ref": "#/components/schemas/PayableOpenItemDto"
+            },
+            "type": "array"
+          },
+          "payable": {
+            "$ref": "#/components/schemas/SupplierPayableDto"
+          }
+        },
+        "required": [
+          "payable",
+          "bankAccountLast4",
+          "openItems",
+          "advances",
+          "asOf"
+        ],
+        "type": "object"
+      },
+      "SupplierPayableDto": {
+        "properties": {
+          "ageing": {
+            "$ref": "#/components/schemas/PayableAgeingDto"
+          },
+          "balance": {
+            "description": "opening + billed − returned − paid (negative: the supplier owes us).",
+            "type": "string"
+          },
+          "billed": {
+            "description": "Σ posted bills.",
+            "type": "string"
+          },
+          "credit": {
+            "description": "Advances, debit notes without a bill, bills paid beyond their notes.",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "oldestDue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "open": {
+            "description": "What open bills and the opening still owe (Σ ageing).",
+            "type": "string"
+          },
+          "opening": {
+            "description": "Opening payable (negative: an advance paid before go-live).",
+            "type": "string"
+          },
+          "overdue": {
+            "type": "string"
+          },
+          "paid": {
+            "description": "Σ payments.",
+            "type": "string"
+          },
+          "returned": {
+            "description": "Σ debit notes.",
+            "type": "string"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/PayableSupplierDto"
+          }
+        },
+        "required": [
+          "supplier",
+          "currency",
+          "opening",
+          "billed",
+          "returned",
+          "paid",
+          "balance",
+          "open",
+          "credit",
+          "overdue",
+          "oldestDue",
+          "ageing"
+        ],
+        "type": "object"
+      },
       "SupplierResponseDto": {
         "properties": {
           "supplier": {
@@ -48681,6 +49101,113 @@
         },
         "required": [
           "supplier"
+        ],
+        "type": "object"
+      },
+      "SupplierStatementDto": {
+        "properties": {
+          "broughtForward": {
+            "type": "string"
+          },
+          "closing": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierStatementRowDto"
+            },
+            "type": "array"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/VendorPaymentSupplierDto"
+          },
+          "to": {
+            "type": "string"
+          },
+          "totalCredit": {
+            "type": "string"
+          },
+          "totalDebit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplier",
+          "currency",
+          "from",
+          "to",
+          "broughtForward",
+          "rows",
+          "totalCredit",
+          "totalDebit",
+          "closing"
+        ],
+        "type": "object"
+      },
+      "SupplierStatementEmailResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "sentTo": {
+            "description": "Masked.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "sentTo"
+        ],
+        "type": "object"
+      },
+      "SupplierStatementRowDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "credit": {
+            "description": "Raised the payable (bills).",
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "debit": {
+            "description": "Lowered it (debit notes, payments).",
+            "type": "string"
+          },
+          "id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "payment",
+              "debit_note",
+              "bill",
+              "opening"
+            ],
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "date",
+          "id",
+          "reference",
+          "credit",
+          "debit",
+          "balance"
         ],
         "type": "object"
       },
@@ -56459,6 +56986,208 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "VendorPaymentAllocationDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "billId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "billNumber": {
+            "description": "`PB-0001`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "bill",
+              "opening"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "target",
+          "billId",
+          "billNumber",
+          "supplierInvoiceNo",
+          "amount",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "VendorPaymentAllocationInputDto": {
+        "properties": {
+          "amount": {
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "billId": {
+            "description": "The posted bill (target `bill`).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "bill",
+              "opening"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "VendorPaymentDto": {
+        "properties": {
+          "allocatedAmount": {
+            "type": "string"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/VendorPaymentAllocationDto"
+            },
+            "type": "array"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "upi",
+              "cash",
+              "bank_transfer",
+              "cheque"
+            ],
+            "type": "string"
+          },
+          "note": {
+            "nullable": true,
+            "type": "string"
+          },
+          "paidFrom": {
+            "enum": [
+              "bank",
+              "cash_drawer",
+              "cash_in_hand"
+            ],
+            "type": "string"
+          },
+          "paidOn": {
+            "description": "`YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "paymentNumber": {
+            "description": "`VP-0001`.",
+            "type": "string"
+          },
+          "reference": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/VendorPaymentSupplierDto"
+          },
+          "unallocatedAmount": {
+            "description": "The advance left to apply.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "paymentNumber",
+          "supplier",
+          "paidOn",
+          "method",
+          "paidFrom",
+          "reference",
+          "amount",
+          "allocatedAmount",
+          "unallocatedAmount",
+          "currency",
+          "note",
+          "allocations",
+          "createdByName",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "VendorPaymentListResponseDto": {
+        "properties": {
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/VendorPaymentDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "payments",
+          "total"
+        ],
+        "type": "object"
+      },
+      "VendorPaymentResponseDto": {
+        "properties": {
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "payment": {
+            "$ref": "#/components/schemas/VendorPaymentDto"
+          }
+        },
+        "required": [
+          "payment"
+        ],
+        "type": "object"
+      },
+      "VendorPaymentSupplierDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
         "type": "object"
       },
       "VerifyNotificationRecipientDto": {
@@ -80276,6 +81005,273 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/payables": {
+      "get": {
+        "operationId": "PayablesController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Supplier name or code (contains).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "`owing` (balance above zero), `overdue`, `credit` (below zero).",
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "credit",
+                "owing",
+                "overdue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayablesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Payables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/payables/suppliers/{supplierId}": {
+      "get": {
+        "operationId": "PayablesController_supplier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierPayableDetailDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Payables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement": {
+      "get": {
+        "operationId": "PayablesController_statement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierStatementDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Payables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement/email": {
+      "post": {
+        "operationId": "PayablesController_emailStatement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailSupplierStatementDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierStatementEmailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Payables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/payables/suppliers/{supplierId}/statement/pdf": {
+      "get": {
+        "operationId": "PayablesController_statementPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The statement as a PDF (never bank details).",
+        "tags": [
+          "Payables"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/payment-credentials": {
       "get": {
         "operationId": "PaymentCredentialsController_getAll",
@@ -89459,6 +90455,213 @@
         },
         "tags": [
           "Team"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/vendor-payments": {
+      "get": {
+        "operationId": "VendorPaymentController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Payment number (`VP-0003`), reference or supplier name (contains).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only payments with an advance left.",
+            "in": "query",
+            "name": "advance",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "VendorPayment"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPaymentController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendorPaymentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "VendorPayment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/vendor-payments/{id}": {
+      "get": {
+        "operationId": "VendorPaymentController_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "VendorPayment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/vendor-payments/{id}/allocations": {
+      "post": {
+        "operationId": "VendorPaymentController_apply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyVendorPaymentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Apply what is left of a payment (its advance) to bills.",
+        "tags": [
+          "VendorPayment"
         ]
       }
     },

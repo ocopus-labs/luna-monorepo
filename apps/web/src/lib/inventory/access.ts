@@ -74,6 +74,12 @@ export interface InventoryAccess {
   readonly purchaseReturns: boolean;
   /** RX-06: send goods back to a supplier with a debit note (MANAGER+). */
   readonly enterReturn: boolean;
+  /** RX-07: payables, ageing and supplier statements (MANAGER+ and ACCOUNTANT). */
+  readonly payables: boolean;
+  /** RX-07: the vendor payments list (MANAGER+ and ACCOUNTANT). */
+  readonly vendorPayments: boolean;
+  /** RX-07: record a payment, apply an advance, email a statement (MANAGER+). */
+  readonly recordPayment: boolean;
   /** Close a PO line short (MANAGER+). */
   readonly closeShort: boolean;
   /** RX-10: stock transfers list and detail (MANAGER+ and ACCOUNTANT; `stock-transfers`). */
