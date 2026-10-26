@@ -555,3 +555,74 @@ describe('computeStockReturn (no bill)', () => {
     );
   });
 });
+
+describe('computeBillReturn: review follow-ups', () => {
+  it('two bill lines of one item share the on-hand pool; the second empties it at its whole value', () => {
+    const a = line({ billLineId: 'bl-a', receiptLineId: 'rl-a' });
+    const b = line({
+      billLineId: 'bl-b',
+      receiptLineId: 'rl-b',
+      revalued: D(0),
+    });
+    const r = computeBillReturn(
+      [
+        { billLineId: 'bl-a', quantity: 3 },
+        { billLineId: 'bl-b', quantity: 2 },
+      ],
+      lines(a, b),
+      // 5 on hand worth 4,700: the first takes 2,820, the second the 1,880 left.
+      items({ 'kurta-m': onHand(5, 940) }),
+    );
+    expect(r.lines.map((l) => l.stockValue.toFixed(2))).toEqual([
+      '2820.00',
+      '1880.00',
+    ]);
+    expect(r.totals.stockValue.toFixed(2)).toBe('4700.00');
+  });
+
+  it('a floor that takes less out of stock takes that much less of the revaluation back', () => {
+    // 3 of 4 on hand, the stock worth ₹2,000: wanted 2,820 (incl. 30 of
+    // revaluation), capped at 2,000; nothing of the revaluation left stock.
+    const r = computeBillReturn(
+      [{ billLineId: 'bl-m', quantity: 3 }],
+      lines(line()),
+      items({ 'kurta-m': onHand(4, 500) }),
+    );
+    expect(r.lines[0].stockValue.toFixed(2)).toBe('2000.00');
+    expect(r.lines[0].revaluationReversed.toFixed(2)).toBe('0.00');
+    // A small cut keeps the rest of the share.
+    const s = computeBillReturn(
+      [{ billLineId: 'bl-m', quantity: 3 }],
+      lines(line()),
+      items({ 'kurta-m': onHand(4, '702.5') }),
+    );
+    expect(s.lines[0].stockValue.toFixed(2)).toBe('2810.00');
+    expect(s.lines[0].revaluationReversed.toFixed(2)).toBe('20.00');
+  });
+
+  it('a return worth nothing is refused with its own reason', () => {
+    expect(() =>
+      computeStockReturn(
+        [{ inventoryItemId: 'free', quantity: 1 }],
+        new Map([
+          [
+            'free',
+            {
+              inventoryItemId: 'free',
+              name: 'Sample',
+              unit: 'piece',
+              factor: D(1),
+              ...onHand(5, 0),
+            },
+          ],
+        ]),
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        response: expect.objectContaining({
+          details: { index: 0, reason: 'zero_value' },
+        }),
+      }),
+    );
+  });
+});

@@ -24,10 +24,12 @@
   import {
     Alert,
     Button,
+    Combobox,
     Field,
     Icon,
     IconButton,
     Input,
+    SegmentedControl,
     Select,
     Skeleton,
     Textarea,
@@ -58,11 +60,13 @@
   const access = $derived(data.inventory);
   const client = browserStaffClient();
   const queryClient = useQueryClient();
-  const params = page.url.searchParams;
-  const grnId = params.get('grn') ?? '';
+  const grnId = $derived(page.url.searchParams.get('grn') ?? '');
+  const fixedBill = $derived(page.url.searchParams.get('bill') ?? '');
 
-  let mode = $state<'bill' | 'stock'>(params.get('mode') === 'stock' ? 'stock' : 'bill');
-  let billId = $state(params.get('bill') ?? '');
+  let mode = $state<'bill' | 'stock'>(
+    page.url.searchParams.get('mode') === 'stock' ? 'stock' : 'bill',
+  );
+  let billId = $state(page.url.searchParams.get('bill') ?? '');
   let supplierId = $state('');
   let reasonCode = $state('');
   let note = $state('');
@@ -75,7 +79,7 @@
   const postedBills = createQuery(() => ({
     queryKey: purchasingKeys.bills(p?.businessId ?? '', { status: 'posted', limit: 100 }),
     queryFn: () => fetchPurchaseBills(client, p!.businessId, { status: 'posted', limit: 100 }),
-    enabled: !!p && !!access?.enterReturn && mode === 'bill' && !grnId,
+    enabled: !!p && !!access?.enterReturn && mode === 'bill' && !grnId && !fixedBill,
   }));
   const billOptions = $derived([
     { value: '', label: m.inv_ret_pick_bill() },
@@ -116,12 +120,11 @@
     damaged: string;
   }
   let rows = $state<Record<string, BillRow>>({});
-  // The bill's lines seed their rows once; the person's entries are kept.
-  $effect(() => {
-    for (const l of bill?.lines ?? []) {
-      if (!rows[l.billLineId]) rows[l.billLineId] = { stock: '', damaged: '' };
-    }
-  });
+  const EMPTY_ROW: BillRow = { stock: '', damaged: '' };
+  const rowOf = (id: string) => rows[id] ?? EMPTY_ROW;
+  function setRow(id: string, key: keyof BillRow, v: string) {
+    rows[id] = { ...rowOf(id), [key]: v };
+  }
   function onBill(v: string) {
     billId = v;
     rows = {};
@@ -129,11 +132,9 @@
   }
 
   // ── From stock, no bill ──
-  let itemQuery = $state('');
   let itemSearch = $state('');
   let itemTimer: ReturnType<typeof setTimeout> | undefined;
   function onItemSearch(v: string) {
-    itemQuery = v;
     clearTimeout(itemTimer);
     itemTimer = setTimeout(() => (itemSearch = v.trim()), 300);
   }
@@ -149,11 +150,18 @@
     qty: string;
   }
   let stockRows = $state<StockRow[]>([]);
-  function addItem(it: { id: string; name: string; displayUnit: string }) {
-    if (stockRows.some((r) => r.id === it.id)) return;
-    stockRows.push({ id: it.id, name: it.name, unit: it.displayUnit, qty: '1' });
-    itemQuery = '';
-    itemSearch = '';
+  let itemPick = $state('');
+  const itemOptions = $derived(
+    (items.data?.items ?? [])
+      .filter((it) => it.trackStock && !stockRows.some((r) => r.id === it.id))
+      .map((it) => ({ value: it.id, label: it.name })),
+  );
+  function addById(id: string) {
+    const it = items.data?.items.find((x) => x.id === id);
+    if (it && !stockRows.some((r) => r.id === it.id)) {
+      stockRows.push({ id: it.id, name: it.name, unit: it.displayUnit, qty: '1' });
+    }
+    itemPick = '';
   }
 
   // ── The request ──
@@ -161,7 +169,11 @@
     const q = toMilli(v.trim());
     return q !== null && q > 0n;
   };
-  const over = (v: string, max: string) => qtyOk(v) && Number(v) > Number(max);
+  const over = (v: string, max: string) => {
+    const q = toMilli(v.trim());
+    const cap = toMilli(max);
+    return q !== null && cap !== null && q > cap;
+  };
   const lines = $derived.by<PurchaseReturnLineInput[]>(() => {
     if (mode === 'stock') {
       return stockRows.map((r) => ({
@@ -171,8 +183,7 @@
     }
     const out: PurchaseReturnLineInput[] = [];
     for (const l of bill?.lines ?? []) {
-      const r = rows[l.billLineId];
-      if (!r) continue;
+      const r = rowOf(l.billLineId);
       if (r.stock.trim())
         out.push({
           billLineId: l.billLineId,
@@ -205,8 +216,8 @@
       lines.length ? null : m.inv_ret_err_no_lines(),
       ...(mode === 'bill'
         ? (bill?.lines ?? []).flatMap((l) => [
-            rowError(rows[l.billLineId]?.stock ?? '', l.returnableStock),
-            rowError(rows[l.billLineId]?.damaged ?? '', l.returnableDamaged),
+            rowError(rowOf(l.billLineId).stock, l.returnableStock),
+            rowError(rowOf(l.billLineId).damaged, l.returnableDamaged),
           ])
         : stockRows.map((r) => (qtyOk(r.qty) ? null : m.inv_bill_err_qty()))),
       reasonCode ? null : m.inv_ret_err_reason(),
@@ -224,27 +235,42 @@
   // The server's numbers as you type (debounced); never the source of truth.
   let preview = $state<PurchaseReturnPreview | null>(null);
   let previewError = $state<string | null>(null);
+  let previewing = $state(false);
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  let previewSeq = 0;
   $effect(() => {
     const snapshot = JSON.stringify(body);
     const ready = problems.length === 0;
+    const seq = ++previewSeq;
     clearTimeout(previewTimer);
     if (!p || !ready) {
       preview = null;
       previewError = null;
+      previewing = false;
       return;
     }
+    const businessId = p.businessId;
+    previewing = true;
+    // Only the latest request may write: a slower earlier one is dropped.
     previewTimer = setTimeout(async () => {
       try {
-        preview = await previewPurchaseReturn(client, p.businessId, JSON.parse(snapshot));
-        previewError = null;
+        const res = await previewPurchaseReturn(client, businessId, JSON.parse(snapshot));
+        if (seq === previewSeq) {
+          preview = res;
+          previewError = null;
+        }
       } catch (e) {
-        preview = null;
-        previewError = toPresentedError(e).message;
+        if (seq === previewSeq) {
+          preview = null;
+          previewError = toPresentedError(e).message;
+        }
+      } finally {
+        if (seq === previewSeq) previewing = false;
       }
     }, 400);
     return () => clearTimeout(previewTimer);
   });
+  $effect(() => () => clearTimeout(itemTimer));
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -305,15 +331,21 @@
 
     <section class="flex max-w-2xl flex-col gap-5" aria-labelledby="ret-source">
       <h2 id="ret-source" class="sr-only">{m.inv_ret_source_heading()}</h2>
-      {#if !grnId && !params.get('bill')}
+      {#if !grnId && !fixedBill}
         <Field.Root>
           <Field.Label>{m.inv_ret_mode()}</Field.Label>
-          <Select
-            bind:value={() => mode, (v) => ((mode = v as 'bill' | 'stock'), (preview = null))}
+          <SegmentedControl
+            value={mode}
             options={[
               { value: 'bill', label: m.inv_ret_mode_bill() },
               { value: 'stock', label: m.inv_ret_mode_stock() },
             ]}
+            onValueChange={(v) => {
+              mode = v as 'bill' | 'stock';
+              preview = null;
+            }}
+            aria-label={m.inv_ret_mode()}
+            size="touch"
           />
         </Field.Root>
       {/if}
@@ -325,7 +357,7 @@
               <Select bind:value={() => billId, onBill} options={grnBillOptions} />
             </Field.Root>
           {/if}
-        {:else if !params.get('bill')}
+        {:else if !fixedBill}
           <Field.Root invalid={touched && !bill} required>
             <Field.Label>{m.inv_ret_bill()}</Field.Label>
             <Select bind:value={() => billId, onBill} options={billOptions} />
@@ -382,13 +414,27 @@
             </div>
           {/snippet}
           {#snippet empty()}
-            <p class="border-y py-8 text-sm text-muted-foreground">{m.inv_ret_nothing_left()}</p>
+            {#if grnId && !returnable.data?.bills.length}
+              <div class="flex flex-col items-start gap-3 border-y py-8">
+                <p class="text-sm text-muted-foreground">{m.inv_ret_grn_not_billed()}</p>
+                <Button
+                  variant="outline"
+                  size="touch"
+                  onclick={() => {
+                    mode = 'stock';
+                    preview = null;
+                  }}>{m.inv_ret_mode_stock()}</Button
+                >
+              </div>
+            {:else}
+              <p class="border-y py-8 text-sm text-muted-foreground">{m.inv_ret_nothing_left()}</p>
+            {/if}
           {/snippet}
           {#snippet data()}
             <ul class="divide-y border-y">
               {#each bill?.lines ?? [] as l (l.billLineId)}
-                {@const r = rows[l.billLineId]}
-                {#if r && returnableAny(l)}
+                {@const r = rowOf(l.billLineId)}
+                {#if returnableAny(l)}
                   {@const stockErr = touched ? rowError(r.stock, l.returnableStock) : null}
                   {@const damagedErr = touched ? rowError(r.damaged, l.returnableDamaged) : null}
                   <li class="flex flex-col gap-3 py-4">
@@ -409,7 +455,7 @@
                         <Field.Root invalid={!!stockErr}>
                           <Field.Label>{m.inv_ret_from_stock()}</Field.Label>
                           <Input
-                            bind:value={r.stock}
+                            bind:value={() => r.stock, (v) => setRow(l.billLineId, 'stock', v)}
                             inputmode="decimal"
                             autocomplete="off"
                             placeholder="0"
@@ -427,7 +473,7 @@
                         <Field.Root invalid={!!damagedErr}>
                           <Field.Label>{m.inv_ret_damaged()}</Field.Label>
                           <Input
-                            bind:value={r.damaged}
+                            bind:value={() => r.damaged, (v) => setRow(l.billLineId, 'damaged', v)}
                             inputmode="decimal"
                             autocomplete="off"
                             placeholder="0"
@@ -456,44 +502,28 @@
         </h2>
         <Field.Root>
           <Field.Label>{m.inv_ret_find_item()}</Field.Label>
-          <Input
-            type="search"
-            value={itemQuery}
-            oninput={(e) => onItemSearch(e.currentTarget.value)}
-            autocomplete="off"
-            class="h-12"
+          <Combobox
+            options={itemOptions}
+            bind:value={itemPick}
+            placeholder={m.inv_po_search_items()}
+            emptyText={items.isError
+              ? m.inv_search_error()
+              : items.isFetching
+                ? m.inv_searching()
+                : itemSearch
+                  ? m.inv_nothing_called({ q: itemSearch })
+                  : m.inv_ret_no_items()}
+            onSearch={(q) => onItemSearch(q)}
+            onValueChange={(v) => v && addById(v)}
+            class="max-w-xl"
           />
+          <Field.Description>{m.inv_ret_stock_hint()}</Field.Description>
         </Field.Root>
-        {#if itemSearch}
-          <ul
-            class="divide-y border-y"
-            aria-label={m.inv_ret_find_item()}
-            aria-busy={items.isFetching}
-          >
-            {#each items.data?.items ?? [] as it (it.id)}
-              <li>
-                <Button
-                  variant="ghost"
-                  class="h-auto min-h-11 w-full justify-between rounded-none px-1 py-2 text-left font-normal"
-                  disabled={!it.trackStock || stockRows.some((r) => r.id === it.id)}
-                  onclick={() => addItem(it)}
-                >
-                  <span>{it.name}</span>
-                  <Icon name="plus" size={16} />
-                </Button>
-              </li>
-            {:else}
-              {#if !items.isFetching}
-                <li class="py-3 text-sm text-muted-foreground">{m.inv_ret_no_items()}</li>
-              {/if}
-            {/each}
-          </ul>
-        {/if}
         {#if stockRows.length}
           <ul class="divide-y border-y">
             {#each stockRows as r, i (r.id)}
               {@const err = touched && !qtyOk(r.qty) ? m.inv_bill_err_qty() : null}
-              <li class="flex items-end gap-3 py-3">
+              <li class="flex items-start gap-3 py-3">
                 <Field.Root class="flex-1" invalid={!!err}>
                   <Field.Label>{m.inv_ret_qty_of({ name: r.name, unit: r.unit })}</Field.Label>
                   <Input
@@ -508,12 +538,13 @@
                   icon="trash"
                   label={m.inv_ret_remove_item({ name: r.name })}
                   variant="ghost"
+                  size="touch"
+                  class="mt-7"
                   onclick={() => stockRows.splice(i, 1)}
                 />
               </li>
             {/each}
           </ul>
-          <p class="text-sm text-muted-foreground">{m.inv_ret_stock_hint()}</p>
         {/if}
       </section>
     {/if}
@@ -541,6 +572,11 @@
 
     <section class="flex max-w-2xl flex-col gap-3" aria-labelledby="ret-totals">
       <h2 id="ret-totals" class="text-base font-semibold text-foreground">{m.inv_ret_totals()}</h2>
+      <p class="sr-only" role="status" aria-busy={previewing}>
+        {preview
+          ? m.inv_ret_total_live({ total: formatMoney(preview.totalAmount, p.currency) })
+          : (previewError ?? '')}
+      </p>
       {#if preview}
         <dl class="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           <div class="flex justify-between gap-4 border-b py-2">
@@ -584,10 +620,10 @@
           </div>
         </dl>
         {#if !preview.supplyType}
-          <p class="text-sm text-muted-foreground" role="status">{m.inv_ret_no_gst()}</p>
+          <p class="text-sm text-muted-foreground">{m.inv_ret_no_gst()}</p>
         {/if}
       {:else if previewError}
-        <p class="text-sm text-muted-foreground" role="status">{previewError}</p>
+        <p class="text-sm text-muted-foreground">{previewError}</p>
       {:else}
         <p class="text-sm text-muted-foreground">{m.inv_ret_totals_empty()}</p>
       {/if}

@@ -20,10 +20,7 @@ import {
   type PurchaseReturnSource,
 } from '@ocopus/domain';
 import { enqueueAccounting } from 'src/lib/accounting';
-import {
-  isUniqueViolation,
-  requestFingerprint,
-} from 'src/lib/common/utils/idempotency.util';
+import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
 import {
   formatDateOnlyInTz,
   isValidTimeZone,
@@ -192,9 +189,10 @@ interface BillHead {
  * bill. The arithmetic is `purchase-return-core.ts`.
  *
  * Every query is scoped by `businessId`. Create is one transaction, locking
- * in the order every purchasing writer takes: the bill `FOR UPDATE`, its
- * named lines, their receipt lines, then the items (`FOR UPDATE`, id order;
- * the same order a bill's create and release take). What a line can still
+ * the bill `FOR UPDATE`, its named lines, their receipt lines, then the
+ * items (`FOR UPDATE`, id order): receipt lines → items is the order a
+ * bill's create takes too, and the bill row is the one its release and
+ * cancel take first, so no two of them wait on each other in a cycle. What a line can still
  * return is decided on those locked rows, so two returns racing for one
  * bill line can't both take the last piece. Then: the debit note number
  * (note series row lock, last, as refunds and transfers take it), the
@@ -572,8 +570,11 @@ export class PurchaseReturnService {
         return { id: created.id, stockStates };
       });
     } catch (err) {
-      // The same key twice at once: the unique index picked a winner.
-      if (idempotencyKey && isUniqueViolation(err)) {
+      // The same key twice at once: the first committed, and the second
+      // either hit the unique index or (waiting on the first's locks)
+      // recomputed on its counters and found nothing left. Either way it is
+      // a retry of a return that exists: replay it.
+      if (idempotencyKey) {
         const prior = await this.replayOf(
           businessId,
           idempotencyKey,
@@ -738,6 +739,7 @@ export class PurchaseReturnService {
           ),
         ),
       ];
+      await this.assertNotOnABill(db, businessId, prep.supplier.id, dto);
       const items = await this.stockItems(db, businessId, ids, lock);
       return { computed: computeStockReturn(inputs, items), bill: null };
     }
@@ -820,6 +822,56 @@ export class PurchaseReturnService {
             : null,
       },
     };
+  }
+
+  /**
+   * Goods this supplier billed (a posted bill line with something left to
+   * return from stock) go back against that bill, not without one: a return
+   * without a bill touches no bill line, so the same pieces could otherwise
+   * go back twice (once here, once on the bill with GST and ITC reversed).
+   */
+  private async assertNotOnABill(
+    db: Db,
+    businessId: string,
+    supplierId: string,
+    dto: CreatePurchaseReturnDto,
+  ): Promise<void> {
+    const ids = [
+      ...new Set(
+        dto.lines.flatMap((l) =>
+          l.inventoryItemId ? [l.inventoryItemId] : [],
+        ),
+      ),
+    ];
+    if (!ids.length) return;
+    const billed = await db.purchaseBillLine.findMany({
+      where: {
+        businessId,
+        kind: 'goods',
+        inventoryItemId: { in: ids },
+        bill: { businessId, supplierId, status: 'posted' },
+      },
+      select: {
+        inventoryItemId: true,
+        matchedQty: true,
+        returnedStockQty: true,
+        bill: { select: { id: true, number: true } },
+      },
+      take: 200,
+    });
+    const open = billed.find((l) =>
+      dec(l.matchedQty).gt(dec(l.returnedStockQty)),
+    );
+    if (!open) return;
+    const index = dto.lines.findIndex(
+      (l) => l.inventoryItemId === open.inventoryItemId,
+    );
+    const billNumber = formatPurchaseBillNumber(open.bill.number);
+    throw new UnprocessableEntityException({
+      code: 'PURCHASE_RETURN_LINE_INVALID',
+      message: `This supplier billed this item on ${billNumber}. Return it against that bill so its tax is reversed.`,
+      details: { index, reason: 'billed', billId: open.bill.id, billNumber },
+    });
   }
 
   private async billHead(

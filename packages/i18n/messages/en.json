@@ -17440,5 +17440,7 @@
   "inv_ret_totals": "Debit note",
   "inv_ret_totals_empty": "The debit note’s value and tax show here as you enter quantities.",
   "inv_ret_save": "Issue debit note",
-  "inv_ret_toast_saved": "Debit note {number} issued"
+  "inv_ret_toast_saved": "Debit note {number} issued",
+  "inv_ret_grn_not_billed": "This receipt isn’t on a posted bill yet. Return the goods from stock instead.",
+  "inv_ret_total_live": "Debit note total {total}"
 }

@@ -17370,5 +17370,7 @@
   "inv_ret_totals": "डेबिट नोट",
   "inv_ret_totals_empty": "संख्या भरताच डेबिट नोटची रक्कम आणि कर इथे दिसतील.",
   "inv_ret_save": "डेबिट नोट जारी करा",
-  "inv_ret_toast_saved": "डेबिट नोट {number} जारी झाली"
+  "inv_ret_toast_saved": "डेबिट नोट {number} जारी झाली",
+  "inv_ret_grn_not_billed": "ही पावती अजून कोणत्याही पोस्ट केलेल्या बिलावर नाही. माल स्टॉकमधून परत करा.",
+  "inv_ret_total_live": "डेबिट नोट एकूण {total}"
 }

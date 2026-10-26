@@ -137,7 +137,7 @@
                 <p class="text-sm text-muted-foreground tabular-nums">
                   {m.inv_ret_against({
                     invoice: r.againstInvoiceNo ?? '',
-                    date: formatDateKey(r.againstInvoiceDate ?? ''),
+                    date: r.againstInvoiceDate ? formatDateKey(r.againstInvoiceDate) : '—',
                   })}
                   {#if access.purchaseBills}
                     <Button

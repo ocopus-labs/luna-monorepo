@@ -32,7 +32,7 @@ export function returnKindLabel(k: PurchaseReturnKind): string {
   return k === 'bill' ? m.inv_ret_kind_bill() : m.inv_ret_kind_stock();
 }
 
-export const RETURN_KIND_TABS = [
+export const RETURN_KIND_OPTIONS = [
   { id: '', label: () => m.inv_ret_kind_all() },
   { id: 'bill', label: () => m.inv_ret_kind_bill() },
   { id: 'stock', label: () => m.inv_ret_kind_stock() },

@@ -357,6 +357,24 @@ d('purchase returns on pos_test (RX-06)', () => {
       stockValue: '500.00',
     });
     expect(dn.lines[0].itcReversed).toBe(false);
+    // A double tap with one key for the last 3: both answer, one is the replay.
+    const tap = () =>
+      returns.create(
+        businessId,
+        {
+          supplierId: gujarat,
+          billId: bill.id,
+          reasonCode: 'wrong_item',
+          lines: [{ billLineId: r.bills[0].lines[0].billLineId, quantity: 3 }],
+          idempotencyKey: `pret-${run}-tap`,
+        },
+        MGR,
+      );
+    const taps = await Promise.allSettled([tap(), tap()]);
+    expect(taps.map((t) => t.status)).toEqual(['fulfilled', 'fulfilled']);
+    const values = taps.map((t) => (t as PromiseFulfilledResult<any>).value);
+    expect(values.filter((v) => v.idempotentReplay)).toHaveLength(1);
+    expect(values[0].purchaseReturn.id).toBe(values[1].purchaseReturn.id);
   });
 
   it('4. another business sees nothing of it and can’t return against it', async () => {
@@ -409,6 +427,6 @@ d('purchase returns on pos_test (RX-06)', () => {
     });
     expect(
       (await returns.list(businessId, { limit: 50, offset: 0 })).total,
-    ).toBe(4);
+    ).toBe(5);
   });
 });

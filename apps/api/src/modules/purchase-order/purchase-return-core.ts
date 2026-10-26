@@ -54,7 +54,9 @@ import {
  *
  * **Floors.** Never more out of stock than is on hand (422), never more value
  * than the stock holds; when the return empties the item it takes the
- * item's whole value. What a floor moves goes to the variance account. An
+ * item's whole value. What a floor moves goes to the variance account, and a
+ * floor that takes less than asked takes that much less of the bill's
+ * revaluation back (`revaluationReversed` is what actually left stock). An
  * item that doesn't track stock (never stocked at receipt) moves nothing.
  */
 
@@ -298,8 +300,15 @@ function totalsOf(lines: readonly ComputedReturnLine[]): ReturnTotals {
       'This return is too large for one debit note. Split it.',
     );
   }
-  if (lines.length === 0 || t.taxable.lte(0)) {
+  if (lines.length === 0) {
     throw returnLineInvalid(0, 'nothing', 'This return sends nothing back.');
+  }
+  if (t.taxable.lte(0)) {
+    throw returnLineInvalid(
+      0,
+      'zero_value',
+      'These goods carry no value, so there is nothing to put on a debit note.',
+    );
   }
   return t;
 }
@@ -391,6 +400,13 @@ export function computeBillReturn(
           revaluationReversed,
         );
         stockValue = pools.take(l.inventoryItemId, qtyBase, wanted);
+        // A floor that took less out of stock than asked took less of the
+        // bill's revaluation back: record what actually left (the rest of
+        // the line's revaluation stays open for a later return).
+        const short = wanted.sub(stockValue);
+        if (short.gt(0) && revaluationReversed.gt(0)) {
+          revaluationReversed = maxDec(revaluationReversed.sub(short), ZERO);
+        }
       }
     }
     out.push({

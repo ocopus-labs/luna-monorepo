@@ -169,10 +169,10 @@ function setup(
         async ({
           where,
         }: {
-          where: { businessId: string; id: { in: string[] } };
+          where: { businessId: string; id?: { in: string[] } };
         }) =>
           lines.filter(
-            (l) => where.businessId === 'b1' && where.id.in.includes(l.id),
+            (l) => where.businessId === 'b1' && !!where.id?.in.includes(l.id),
           ),
       ),
     },
@@ -526,5 +526,71 @@ describe('PurchaseReturnService.preview and returnable', () => {
       returnableDamaged: '0.000',
       grnNumber: 'GRN-0001',
     });
+  });
+});
+
+describe('PurchaseReturnService review follow-ups', () => {
+  it('goods this supplier billed can’t go back without the bill', async () => {
+    const s = setup();
+    s.tx.purchaseBillLine.findMany.mockResolvedValueOnce([
+      {
+        inventoryItemId: 'kurta-l',
+        matchedQty: D(10),
+        returnedStockQty: D(0),
+        bill: { id: 'bill-1', number: 1 },
+      },
+    ] as never);
+    await expect(
+      s.service.create(
+        'b1',
+        {
+          supplierId: 's1',
+          reasonCode: 'defective',
+          note: 'Torn',
+          lines: [{ inventoryItemId: 'kurta-l', quantity: 1 }],
+        },
+        MGR,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'PURCHASE_RETURN_LINE_INVALID',
+        details: { reason: 'billed', billNumber: 'PB-0001' },
+      },
+    });
+    expect(s.tx.purchaseBillLine.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          businessId: 'b1',
+          bill: { businessId: 'b1', supplierId: 's1', status: 'posted' },
+        }),
+      }),
+    );
+    expect(issueGstNoteNumberInTx).not.toHaveBeenCalled();
+  });
+
+  it('a same-key retry that lost the race on the counters replays the winner', async () => {
+    const first = setup();
+    await first.service.create('b1', billDto({ idempotencyKey: 'k1' }), MGR);
+    const row = returnRow(first.created()!);
+    const hash = first.created()!.requestHash as string;
+    // The second request saw no prior, then (after the first committed)
+    // found nothing left to return.
+    const s = setup({ lines: [billLine({ returnedStockQty: D(20) })] });
+    let calls = 0;
+    s.tx.purchaseReturn.findFirst.mockImplementation(
+      async ({ where }: { where: Record<string, unknown> }) =>
+        'idempotencyKey' in where
+          ? calls++ === 0
+            ? null
+            : { id: 'ret-1', requestHash: hash }
+          : row,
+    );
+    const res = await s.service.create(
+      'b1',
+      billDto({ idempotencyKey: 'k1' }),
+      MGR,
+    );
+    expect(res.idempotentReplay).toBe(true);
+    expect(res.purchaseReturn.debitNoteNumber).toBe('INV2627/D000001');
   });
 });

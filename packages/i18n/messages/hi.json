@@ -17370,5 +17370,7 @@
   "inv_ret_totals": "डेबिट नोट",
   "inv_ret_totals_empty": "मात्रा डालते ही डेबिट नोट की राशि और टैक्स यहां दिखेंगे।",
   "inv_ret_save": "डेबिट नोट जारी करें",
-  "inv_ret_toast_saved": "डेबिट नोट {number} जारी हुआ"
+  "inv_ret_toast_saved": "डेबिट नोट {number} जारी हुआ",
+  "inv_ret_grn_not_billed": "यह रसीद अभी किसी पोस्ट किए गए बिल पर नहीं है। माल स्टॉक से लौटाएं।",
+  "inv_ret_total_live": "डेबिट नोट कुल {total}"
 }

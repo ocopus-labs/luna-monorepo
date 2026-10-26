@@ -25,7 +25,7 @@
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
-  import { RETURN_KIND_TABS, returnKindLabel, returnReasonLabel } from '$lib/inventory/returns';
+  import { RETURN_KIND_OPTIONS, returnKindLabel, returnReasonLabel } from '$lib/inventory/returns';
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -78,7 +78,7 @@
   const featureHref = $derived(
     p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
   );
-  const kindOptions = $derived(RETURN_KIND_TABS.map((t) => ({ value: t.id, label: t.label() })));
+  const kindOptions = $derived(RETURN_KIND_OPTIONS.map((t) => ({ value: t.id, label: t.label() })));
   const supplierOptions = $derived([
     { value: '', label: m.inv_every_supplier() },
     ...(suppliers.data?.suppliers ?? []).map((s) => ({
@@ -105,6 +105,7 @@
     clearTimeout(timer);
     timer = setTimeout(() => setParam('q', v.trim()), 300);
   }
+  $effect(() => () => clearTimeout(timer));
 
   const detail = (r: PurchaseReturn) => `${p!.tenant}/inventory/purchase-returns/${r.id}`;
   const pageHref = (n: number) => {
