@@ -127,6 +127,8 @@
   const ewayBillHref = $derived(p && access?.ewayBill.read ? `${p.tenant}/gst/eway-bill` : null);
   // RX-26: GSTR-1 per GSTIN (the GST report roles; never plan-gated).
   const gstr1Href = $derived(p && access?.gstr1 ? `${p.tenant}/gst/gstr1` : null);
+  // RX-27: GSTR-3B + ITC register per GSTIN (same roles; never plan-gated).
+  const gstr3bHref = $derived(p && access?.gstr3b ? `${p.tenant}/gst/gstr3b` : null);
 </script>
 
 <!-- i18n-ignore-start -->
@@ -206,6 +208,11 @@
         {#if gstr1Href}
           <Button href={gstr1Href} variant="ghost"
             ><Icon name="exports" size={16} />{m.finance_gstr1_open()}</Button
+          >
+        {/if}
+        {#if gstr3bHref}
+          <Button href={gstr3bHref} variant="ghost"
+            ><Icon name="exports" size={16} />{m.finance_gstr3b_open()}</Button
           >
         {/if}
         {#if einvoiceHref}

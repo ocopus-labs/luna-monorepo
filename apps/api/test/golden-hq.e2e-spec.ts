@@ -93,7 +93,12 @@ import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import { assertSeriesPrefixFree } from 'src/modules/tax';
 import { financialYearFor } from 'src/modules/tax';
-import { EwayBillService, Gstr1Service, TaxService } from 'src/modules/tax';
+import {
+  EwayBillService,
+  Gstr1Service,
+  Gstr3bService,
+  TaxService,
+} from 'src/modules/tax';
 import { EinvoiceDocumentsService } from 'src/modules/tax/einvoice/einvoice-documents.service';
 import { nicEinvoiceSchema } from 'src/modules/tax/einvoice/irp/schema/nic-schema';
 import Ajv from 'ajv';
@@ -1475,6 +1480,41 @@ d(
         taxableValue: 2000,
         igst: 100,
       });
+    });
+
+    it('7d-ii. RX-27 GSTR-3B: the warehouse GSTIN owes the transfer invoice net of its note (= GSTR-1); the Gujarat GSTIN takes its ITC in 4A(5)', async () => {
+      const month = today().slice(0, 7);
+      const tax = new TaxService(prisma);
+      const gstr1 = new Gstr1Service(prisma, tax);
+      const gstr3b = new Gstr3bService(prisma, gstr1);
+      const g1 = (await gstr1.build(wh, ownerId, month)).summary;
+      const mh = await gstr3b.summary(wh, ownerId, month);
+      expect(mh.reconciliation.matches).toBe(true);
+      expect(mh.table31.a.igst).toBe(g1.net.igst);
+      expect(mh.table31.a.taxableValue).toBe(
+        g1.net.taxableValue - mh.table31.c.taxableValue,
+      );
+      // Invoice IGST 3,000 − credit note 100 is in the outward IGST.
+      expect(mh.table31.a.igst).toBeGreaterThanOrEqual(2900);
+      // B2B to a registered GSTIN: never in 3.2.
+      expect(
+        mh.table32.unregistered.find((r) => r.pos === '24'),
+      ).toBeUndefined();
+      // The source claims no ITC on its own transfer.
+      expect(mh.outlets.every((o) => o.transfersIn === 0)).toBe(true);
+
+      const gjOut = await gstr3b.summary(gj, ownerId, month);
+      expect(gjOut.gstin).toBe(GSTIN_GJ);
+      expect(gjOut.outlets.find((o) => o.id === gj)?.transfersIn).toBe(1);
+      expect(gjOut.table4.available.allOther.igst).toBeGreaterThanOrEqual(2900);
+      const reg = await gstr3b.registerCsv(gj, ownerId, month);
+      const row = reg.csv
+        .split(/\n/)
+        .find((l) => l.includes(`${pfx}${fyOf()}/B000001`));
+      expect(row).toContain(GSTIN);
+      expect(row).toContain('58000.00');
+      expect(row).toContain('2900.00');
+      expect(row).toContain('4A(5)');
     });
 
     it('7e. RX-11 e-invoice: the transfer invoice and credit note are in the warehouse GSTIN’s bulk file (B2B to the GJ GSTIN, with the e-way bill), and the import records IRN and e-way bill', async () => {

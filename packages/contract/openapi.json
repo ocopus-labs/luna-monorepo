@@ -23655,6 +23655,544 @@
         ],
         "type": "object"
       },
+      "Gstr3bInterIntraDto": {
+        "properties": {
+          "inter": {
+            "type": "number"
+          },
+          "intra": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "inter",
+          "intra"
+        ],
+        "type": "object"
+      },
+      "Gstr3bItcAvailableDto": {
+        "properties": {
+          "allOther": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bTaxDto"
+              }
+            ],
+            "description": "4A(5): bills (incl. blocked lines, reversed in 4B) + transfer invoices received."
+          },
+          "importGoods": {
+            "$ref": "#/components/schemas/Gstr3bTaxDto"
+          },
+          "importServices": {
+            "$ref": "#/components/schemas/Gstr3bTaxDto"
+          },
+          "isd": {
+            "$ref": "#/components/schemas/Gstr3bTaxDto"
+          },
+          "reverseCharge": {
+            "$ref": "#/components/schemas/Gstr3bTaxDto"
+          }
+        },
+        "required": [
+          "importGoods",
+          "importServices",
+          "reverseCharge",
+          "isd",
+          "allOther"
+        ],
+        "type": "object"
+      },
+      "Gstr3bItcIneligibleDto": {
+        "properties": {
+          "reclaimed": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bTaxDto"
+              }
+            ],
+            "description": "4D(1): reclaimed (none tracked)."
+          },
+          "section16_4": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bTaxDto"
+              }
+            ],
+            "description": "4D(2): ineligible under s.16(4)."
+          }
+        },
+        "required": [
+          "reclaimed",
+          "section16_4"
+        ],
+        "type": "object"
+      },
+      "Gstr3bItcReversedDto": {
+        "properties": {
+          "others": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bTaxDto"
+              }
+            ],
+            "description": "4B(2): debit notes on purchase returns, other blocks."
+          },
+          "rules": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bTaxDto"
+              }
+            ],
+            "description": "4B(1): rules 38/42/43 and s.17(5)."
+          }
+        },
+        "required": [
+          "rules",
+          "others"
+        ],
+        "type": "object"
+      },
+      "Gstr3bOutletDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "debitNotes": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "transfersIn": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "bills",
+          "debitNotes",
+          "transfersIn"
+        ],
+        "type": "object"
+      },
+      "Gstr3bPaymentRowDto": {
+        "properties": {
+          "head": {
+            "enum": [
+              "igst",
+              "cgst",
+              "sgst",
+              "cess"
+            ],
+            "type": "string"
+          },
+          "paidByItc": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bTaxDto"
+              }
+            ],
+            "description": "Paid through each credit head."
+          },
+          "paidInCash": {
+            "type": "number"
+          },
+          "payable": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "head",
+          "payable",
+          "paidByItc",
+          "paidInCash"
+        ],
+        "type": "object"
+      },
+      "Gstr3bPlaceRowDto": {
+        "properties": {
+          "igst": {
+            "type": "number"
+          },
+          "pos": {
+            "description": "State code of the place of supply.",
+            "type": "string"
+          },
+          "taxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pos",
+          "taxableValue",
+          "igst"
+        ],
+        "type": "object"
+      },
+      "Gstr3bProblemDto": {
+        "properties": {
+          "blocking": {
+            "type": "boolean"
+          },
+          "code": {
+            "enum": [
+              "gstr1_blocking",
+              "reconciliation_mismatch",
+              "place_of_supply_unknown",
+              "nil_rated_outward",
+              "outward_negative",
+              "net_itc_negative",
+              "itc_blocked_other",
+              "itc_lapsed",
+              "rcm_not_tracked"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "examples": {
+            "description": "Up to five Luna references, GSTR-1 problem codes or heads.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "blocking",
+          "count",
+          "examples"
+        ],
+        "type": "object"
+      },
+      "Gstr3bReconciliationDto": {
+        "properties": {
+          "gstr1": {
+            "$ref": "#/components/schemas/Gstr1HeadsDto"
+          },
+          "gstr3b": {
+            "$ref": "#/components/schemas/Gstr1HeadsDto"
+          },
+          "matches": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "gstr1",
+          "gstr3b",
+          "matches"
+        ],
+        "type": "object"
+      },
+      "Gstr3bSummaryDto": {
+        "properties": {
+          "format": {
+            "description": "`luna-gstr3b-reference-v1`.",
+            "type": "string"
+          },
+          "fp": {
+            "description": "`MMYYYY`.",
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr3bOutletDto"
+            },
+            "type": "array"
+          },
+          "outletsNotIncluded": {
+            "type": "number"
+          },
+          "period": {
+            "description": "`YYYY-MM`.",
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr3bProblemDto"
+            },
+            "type": "array"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/Gstr3bReconciliationDto"
+          },
+          "table31": {
+            "$ref": "#/components/schemas/Gstr3bTable31Dto"
+          },
+          "table311": {
+            "$ref": "#/components/schemas/Gstr3bTable311Dto"
+          },
+          "table32": {
+            "$ref": "#/components/schemas/Gstr3bTable32Dto"
+          },
+          "table4": {
+            "$ref": "#/components/schemas/Gstr3bTable4Dto"
+          },
+          "table5": {
+            "$ref": "#/components/schemas/Gstr3bTable5Dto"
+          },
+          "table61": {
+            "$ref": "#/components/schemas/Gstr3bTable61Dto"
+          }
+        },
+        "required": [
+          "gstin",
+          "period",
+          "fp",
+          "format",
+          "outlets",
+          "outletsNotIncluded",
+          "table31",
+          "table311",
+          "table32",
+          "table4",
+          "table5",
+          "table61",
+          "reconciliation",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "Gstr3bSummaryResponseDto": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/Gstr3bSummaryDto"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
+      "Gstr3bTable311Dto": {
+        "properties": {
+          "ecoPays": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bValueHeadsDto"
+              }
+            ],
+            "description": "(i) supplies on which the e-commerce operator pays tax as supplier (not us)."
+          },
+          "throughEco": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bValueDto"
+              }
+            ],
+            "description": "(ii) our supplies through an operator under s.9(5): value only."
+          }
+        },
+        "required": [
+          "ecoPays",
+          "throughEco"
+        ],
+        "type": "object"
+      },
+      "Gstr3bTable31Dto": {
+        "properties": {
+          "a": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bValueHeadsDto"
+              }
+            ],
+            "description": "(a) outward taxable supplies (other than zero-rated, nil, exempt)."
+          },
+          "b": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bValueHeadsDto"
+              }
+            ],
+            "description": "(b) zero-rated (none recorded in Luna)."
+          },
+          "c": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bValueDto"
+              }
+            ],
+            "description": "(c) nil-rated and exempt: rate-0 rows of GSTR-1."
+          },
+          "d": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bValueHeadsDto"
+              }
+            ],
+            "description": "(d) inward supplies liable to reverse charge (not tracked: 0)."
+          },
+          "e": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bValueDto"
+              }
+            ],
+            "description": "(e) non-GST outward supplies (none)."
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "c",
+          "d",
+          "e"
+        ],
+        "type": "object"
+      },
+      "Gstr3bTable32Dto": {
+        "properties": {
+          "unregistered": {
+            "description": "Inter-state supplies to unregistered persons, by place of supply.",
+            "items": {
+              "$ref": "#/components/schemas/Gstr3bPlaceRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "unregistered"
+        ],
+        "type": "object"
+      },
+      "Gstr3bTable4Dto": {
+        "properties": {
+          "available": {
+            "$ref": "#/components/schemas/Gstr3bItcAvailableDto"
+          },
+          "ineligible": {
+            "$ref": "#/components/schemas/Gstr3bItcIneligibleDto"
+          },
+          "net": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr3bTaxDto"
+              }
+            ],
+            "description": "4C = 4A − 4B (can be negative)."
+          },
+          "reversed": {
+            "$ref": "#/components/schemas/Gstr3bItcReversedDto"
+          }
+        },
+        "required": [
+          "available",
+          "reversed",
+          "net",
+          "ineligible"
+        ],
+        "type": "object"
+      },
+      "Gstr3bTable5Dto": {
+        "properties": {
+          "exemptNil": {
+            "$ref": "#/components/schemas/Gstr3bInterIntraDto"
+          },
+          "nonGst": {
+            "$ref": "#/components/schemas/Gstr3bInterIntraDto"
+          }
+        },
+        "required": [
+          "exemptNil",
+          "nonGst"
+        ],
+        "type": "object"
+      },
+      "Gstr3bTable61Dto": {
+        "properties": {
+          "creditLeft": {
+            "$ref": "#/components/schemas/Gstr3bTaxDto"
+          },
+          "reverseChargeCash": {
+            "$ref": "#/components/schemas/Gstr3bTaxDto"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr3bPaymentRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "creditLeft",
+          "reverseChargeCash"
+        ],
+        "type": "object"
+      },
+      "Gstr3bTaxDto": {
+        "properties": {
+          "cess": {
+            "type": "number"
+          },
+          "cgst": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "sgst": {
+            "description": "SGST or UTGST.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "igst",
+          "cgst",
+          "sgst",
+          "cess"
+        ],
+        "type": "object"
+      },
+      "Gstr3bValueDto": {
+        "properties": {
+          "taxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "taxableValue"
+        ],
+        "type": "object"
+      },
+      "Gstr3bValueHeadsDto": {
+        "properties": {
+          "cess": {
+            "type": "number"
+          },
+          "cgst": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "sgst": {
+            "description": "SGST or UTGST.",
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "taxableValue",
+          "igst",
+          "cgst",
+          "sgst",
+          "cess"
+        ],
+        "type": "object"
+      },
       "GuestBillDto": {
         "properties": {
           "balanceDue": {
@@ -90761,6 +91299,129 @@
         "summary": "The GSTR-1 JSON as the GST offline tool writes it (schema v4.1), to\nupload on the portal. Carries buyers' GSTINs: never cached; each\ndownload leaves an audit row.",
         "tags": [
           "Gstr1"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr3b": {
+      "get": {
+        "operationId": "Gstr3bController_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The return month, `YYYY-MM`.",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gstr3bSummaryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Tables 3.1–6.1 and the check against GSTR-1. No suppliers.",
+        "tags": [
+          "Gstr3b"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr3b/file": {
+      "get": {
+        "operationId": "Gstr3bController_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The return month, `YYYY-MM`.",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The GSTR-3B reference JSON (attachment)."
+          }
+        },
+        "summary": "The return in GSTN key names, a reference for the CA (not a filing file).",
+        "tags": [
+          "Gstr3b"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr3b/itc-register": {
+      "get": {
+        "operationId": "Gstr3bController_itcRegister",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The return month, `YYYY-MM`.",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
+          }
+        },
+        "summary": "The month's purchase / ITC register, document-wise (suppliers' GSTINs).",
+        "tags": [
+          "Gstr3b"
         ]
       }
     },

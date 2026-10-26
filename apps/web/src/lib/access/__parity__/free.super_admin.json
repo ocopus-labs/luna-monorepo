@@ -468,6 +468,7 @@
     "exportCsv": true,
     "settings": true,
     "gstr1": true,
+    "gstr3b": true,
     "einvoice": {
       "read": false,
       "export": false,

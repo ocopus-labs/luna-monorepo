@@ -10,6 +10,7 @@ import { EinvoiceDeadlineScheduler } from './einvoice/einvoice-deadline.schedule
 import { EwayBillController } from './eway-bill/eway-bill.controller';
 import { EwayBillService } from './eway-bill/eway-bill.service';
 import { Gstr1Controller, Gstr1Service } from './gstr1';
+import { Gstr3bController, Gstr3bService } from './gstr3b';
 import { PrismaModule } from 'src/modules/prisma';
 import { MailModule } from 'src/modules/mail';
 
@@ -20,6 +21,7 @@ import { MailModule } from 'src/modules/mail';
     EinvoiceController,
     EwayBillController,
     Gstr1Controller,
+    Gstr3bController,
   ],
   providers: [
     TaxService,
@@ -30,6 +32,7 @@ import { MailModule } from 'src/modules/mail';
     EinvoiceDeadlineScheduler,
     EwayBillService,
     Gstr1Service,
+    Gstr3bService,
   ],
   exports: [
     TaxService,
@@ -39,6 +42,7 @@ import { MailModule } from 'src/modules/mail';
     EinvoiceDocumentsService,
     EwayBillService,
     Gstr1Service,
+    Gstr3bService,
   ],
 })
 export class TaxModule {}

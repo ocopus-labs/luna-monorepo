@@ -92,6 +92,7 @@ export function gstAccess(context: BusinessContext, set: UiCapabilitySet): GstAc
     exportCsv: caps.allowed('gst.export'),
     settings: caps.allowed('gst.settings'),
     gstr1: caps.allowed('gst.gstr1'),
+    gstr3b: caps.allowed('gst.gstr3b'),
     einvoice: {
       read: caps.allowed('gst.einvoice.read'),
       export: caps.allowed('gst.einvoice.export'),

@@ -5554,6 +5554,153 @@ export const zGstr1SummaryResponseDto = z.object({
     summary: zGstr1SummaryDto
 });
 
+export const zGstr3bInterIntraDto = z.object({
+    inter: z.number(),
+    intra: z.number()
+});
+
+export const zGstr3bOutletDto = z.object({
+    bills: z.number(),
+    debitNotes: z.number(),
+    id: z.string(),
+    name: z.string(),
+    transfersIn: z.number()
+});
+
+export const zGstr3bPlaceRowDto = z.object({
+    igst: z.number(),
+    pos: z.string(),
+    taxableValue: z.number()
+});
+
+export const zGstr3bProblemDto = z.object({
+    blocking: z.boolean(),
+    code: z.enum([
+        'gstr1_blocking',
+        'reconciliation_mismatch',
+        'place_of_supply_unknown',
+        'nil_rated_outward',
+        'outward_negative',
+        'net_itc_negative',
+        'itc_blocked_other',
+        'itc_lapsed',
+        'rcm_not_tracked'
+    ]),
+    count: z.number(),
+    examples: z.array(z.string())
+});
+
+export const zGstr3bReconciliationDto = z.object({
+    gstr1: zGstr1HeadsDto,
+    gstr3b: zGstr1HeadsDto,
+    matches: z.boolean()
+});
+
+export const zGstr3bTable32Dto = z.object({
+    unregistered: z.array(zGstr3bPlaceRowDto)
+});
+
+export const zGstr3bTable5Dto = z.object({
+    exemptNil: zGstr3bInterIntraDto,
+    nonGst: zGstr3bInterIntraDto
+});
+
+export const zGstr3bTaxDto = z.object({
+    cess: z.number(),
+    cgst: z.number(),
+    igst: z.number(),
+    sgst: z.number()
+});
+
+export const zGstr3bItcAvailableDto = z.object({
+    allOther: zGstr3bTaxDto,
+    importGoods: zGstr3bTaxDto,
+    importServices: zGstr3bTaxDto,
+    isd: zGstr3bTaxDto,
+    reverseCharge: zGstr3bTaxDto
+});
+
+export const zGstr3bItcIneligibleDto = z.object({
+    reclaimed: zGstr3bTaxDto,
+    section16_4: zGstr3bTaxDto
+});
+
+export const zGstr3bItcReversedDto = z.object({
+    others: zGstr3bTaxDto,
+    rules: zGstr3bTaxDto
+});
+
+export const zGstr3bPaymentRowDto = z.object({
+    head: z.enum([
+        'igst',
+        'cgst',
+        'sgst',
+        'cess'
+    ]),
+    paidByItc: zGstr3bTaxDto,
+    paidInCash: z.number(),
+    payable: z.number()
+});
+
+export const zGstr3bTable4Dto = z.object({
+    available: zGstr3bItcAvailableDto,
+    ineligible: zGstr3bItcIneligibleDto,
+    net: zGstr3bTaxDto,
+    reversed: zGstr3bItcReversedDto
+});
+
+export const zGstr3bTable61Dto = z.object({
+    creditLeft: zGstr3bTaxDto,
+    reverseChargeCash: zGstr3bTaxDto,
+    rows: z.array(zGstr3bPaymentRowDto)
+});
+
+export const zGstr3bValueDto = z.object({
+    taxableValue: z.number()
+});
+
+export const zGstr3bValueHeadsDto = z.object({
+    cess: z.number(),
+    cgst: z.number(),
+    igst: z.number(),
+    sgst: z.number(),
+    taxableValue: z.number()
+});
+
+export const zGstr3bTable311Dto = z.object({
+    ecoPays: zGstr3bValueHeadsDto,
+    throughEco: zGstr3bValueDto
+});
+
+export const zGstr3bTable31Dto = z.object({
+    a: zGstr3bValueHeadsDto,
+    b: zGstr3bValueHeadsDto,
+    c: zGstr3bValueDto,
+    d: zGstr3bValueHeadsDto,
+    e: zGstr3bValueDto
+});
+
+export const zGstr3bSummaryDto = z.object({
+    format: z.string(),
+    fp: z.string(),
+    gstin: z.string(),
+    outlets: z.array(zGstr3bOutletDto),
+    outletsNotIncluded: z.number(),
+    period: z.string(),
+    problems: z.array(zGstr3bProblemDto),
+    reconciliation: zGstr3bReconciliationDto,
+    table31: zGstr3bTable31Dto,
+    table311: zGstr3bTable311Dto,
+    table32: zGstr3bTable32Dto,
+    table4: zGstr3bTable4Dto,
+    table5: zGstr3bTable5Dto,
+    table61: zGstr3bTable61Dto
+});
+
+export const zGstr3bSummaryResponseDto = z.object({
+    summary: zGstr3bSummaryDto
+});
+
 export const zGuestBillDto = z.object({
     balanceDue: z.number(),
     currency: z.string(),
@@ -22624,6 +22771,42 @@ export const zGstr1ControllerFileQuery = z.object({
  * The GSTR-1 offline-tool JSON file (attachment).
  */
 export const zGstr1ControllerFileResponse = z.record(z.string(), z.unknown());
+
+export const zGstr3bControllerSummaryPath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr3bControllerSummaryQuery = z.object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+});
+
+export const zGstr3bControllerSummaryResponse = zGstr3bSummaryResponseDto;
+
+export const zGstr3bControllerFilePath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr3bControllerFileQuery = z.object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+});
+
+/**
+ * The GSTR-3B reference JSON (attachment).
+ */
+export const zGstr3bControllerFileResponse = z.record(z.string(), z.unknown());
+
+export const zGstr3bControllerItcRegisterPath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr3bControllerItcRegisterQuery = z.object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+});
+
+/**
+ * CSV
+ */
+export const zGstr3bControllerItcRegisterResponse = z.string();
 
 export const zTaxControllerGetRegimesPath = z.object({
     businessId: z.string()
