@@ -913,6 +913,11 @@
         "reason": null,
         "write": true
       },
+      "promotions": {
+        "read": false,
+        "reason": "feature_unavailable_for_type",
+        "write": false
+      },
       "inventory": {
         "read": true,
         "reason": null,

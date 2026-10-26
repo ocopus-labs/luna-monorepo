@@ -491,6 +491,11 @@ export interface PosPricing {
   readonly subtotalMinor: bigint;
   /** RX-20: Σ line discounts (`0n` = none); taken off before the bill's discount. */
   readonly lineDiscountMinor: bigint;
+  /**
+   * RX-21: Σ what schemes took off (`0n` = none), before line discounts.
+   * The gross lines are `subtotal + lineDiscount + promotion`.
+   */
+  readonly promotionMinor: bigint;
   readonly discountMinor: bigint;
   readonly serviceChargeMinor: bigint;
   readonly serviceChargeRate: number | null;
@@ -555,6 +560,7 @@ export function parsePricing(raw: unknown, currency: string): PosPricing {
     currency,
     subtotalMinor: m(p.subtotal),
     lineDiscountMinor: m(p.lineDiscountAmount),
+    promotionMinor: m(p.promotionAmount),
     discountMinor: m(p.discountAmount),
     serviceChargeMinor: m(p.serviceCharge),
     serviceChargeRate: typeof p.serviceChargeRate === 'number' ? p.serviceChargeRate : null,

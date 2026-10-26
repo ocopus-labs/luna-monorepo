@@ -7648,16 +7648,6 @@ export const zOfflineTaxContextDto = z.object({
     regionCode: z.string().optional()
 });
 
-export const zOfflinePricingKitDto = z.object({
-    flatRate: z.number(),
-    priceInclusion: z.record(z.string(), z.boolean()).optional(),
-    regimeDefaultRate: z.number(),
-    serviceChargeRate: z.number().nullish(),
-    tax: zOfflineTaxContextDto,
-    taxVersion: z.number(),
-    trackingBase: z.string().nullish()
-});
-
 export const zOnDutyEntryDto = z.object({
     businessUserId: z.string().nullable(),
     clockInAt: z.iso.datetime(),
@@ -8064,6 +8054,9 @@ export const zOrderQuoteLineDto = z.object({
     menuItemId: z.string(),
     modifierUnitPrice: z.number(),
     name: z.string(),
+    promotionAmount: z.number().optional(),
+    promotionId: z.string().optional(),
+    promotionName: z.string().optional(),
     quantity: z.number(),
     taxRate: z.number(),
     totalPrice: z.number()
@@ -8114,6 +8107,8 @@ export const zOrderReceiptLineDto = z.object({
     lineDiscount: z.number().optional(),
     modifiers: z.array(z.string()),
     name: z.string(),
+    promotionAmount: z.number().optional(),
+    promotionName: z.string().optional(),
     quantity: z.number(),
     removals: z.array(z.string()),
     specialInstructions: z.string().optional(),
@@ -8181,6 +8176,7 @@ export const zOrderReceiptPricingDto = z.object({
     lineDiscountAmount: z.number().optional(),
     pointsDiscount: z.number(),
     pointsRedeemed: z.number(),
+    promotionAmount: z.number().optional(),
     serviceCharge: z.number(),
     subtotal: z.number(),
     taxAmount: z.number(),
@@ -8251,200 +8247,6 @@ export const zOrderTaxBreakdownDto = z.object({
     componentTotals: z.record(z.string(), z.number()),
     regime: z.string(),
     totalTax: z.number()
-});
-
-export const zOrderPricingDto = z.object({
-    coupon: zOrderCouponTermsDto.optional(),
-    deliveryFee: z.number().optional(),
-    discountAmount: z.number(),
-    discountType: z.enum(['fixed', 'percentage']).optional(),
-    discountValue: z.number().optional(),
-    lineDiscountAmount: z.number().optional(),
-    loyaltyRedemption: zOrderLoyaltyRedemptionDto.optional(),
-    pointsDiscount: z.number().optional(),
-    serviceCharge: z.number().optional(),
-    serviceChargeRate: z.number().optional(),
-    subtotal: z.number(),
-    taxAmount: z.number(),
-    taxBreakdown: zOrderTaxBreakdownDto.optional(),
-    taxIncluded: z.number().optional(),
-    taxInclusive: z.boolean().optional(),
-    taxRate: z.number(),
-    total: z.number()
-});
-
-export const zOrderDetailDto = z.object({
-    actualCompletionTime: z.iso.datetime().nullish(),
-    auditTrail: z.array(zOrderAuditEntryDto),
-    balanceDue: z.string(),
-    businessDay: z.string().nullish(),
-    businessId: z.string(),
-    channel: z.enum([
-        'swiggy',
-        'zomato',
-        'other'
-    ]).optional(),
-    createdAt: z.iso.datetime(),
-    currency: z.string(),
-    customerId: z.string().nullish(),
-    customerInfo: z.record(z.string(), z.unknown()),
-    dailyNumber: z.number().nullish(),
-    estimatedCompletionTime: z.iso.datetime().nullish(),
-    externalOrderId: z.string().nullish(),
-    id: z.string(),
-    invoiceNumber: z.string().nullish(),
-    items: z.array(z.record(z.string(), z.unknown())),
-    orderNumber: z.string(),
-    orderSource: z.enum([
-        'pos',
-        'appointment',
-        'online',
-        'customer_qr',
-        'aggregator'
-    ]),
-    orderType: z.enum([
-        'delivery',
-        'service',
-        'online',
-        'dine_in',
-        'takeaway',
-        'counter'
-    ]),
-    paymentStatus: z.enum([
-        'pending',
-        'paid',
-        'partially_refunded',
-        'refunded',
-        'partial'
-    ]),
-    payments: z.array(z.record(z.string(), z.unknown())),
-    pricing: zOrderPricingDto,
-    priority: z.enum([
-        'normal',
-        'low',
-        'high',
-        'urgent'
-    ]),
-    restaurantId: z.string(),
-    riskFlags: z.array(z.string()),
-    salesStaffId: z.string().nullish(),
-    staff: z.object({
-        email: z.string(),
-        id: z.string(),
-        name: z.string().nullable()
-    }).optional(),
-    staffId: z.string().nullish(),
-    staffName: z.string().nullish(),
-    status: z.enum([
-        'active',
-        'cancelled',
-        'completed',
-        'ready',
-        'preparing',
-        'serving',
-        'refunded',
-        'pending_approval'
-    ]),
-    table: zOrderTableDto.nullish(),
-    tableId: z.string().nullish(),
-    tableNumber: z.string().nullish(),
-    taxRegime: z.enum(['regular', 'ecom_9_5']).optional(),
-    timestamps: z.record(z.string(), z.unknown()),
-    updatedAt: z.iso.datetime()
-});
-
-export const zOrderDetailResponseDto = z.object({
-    order: zOrderDetailDto
-});
-
-export const zOrderDto = z.object({
-    actualCompletionTime: z.iso.datetime().nullish(),
-    balanceDue: z.string(),
-    businessDay: z.string().nullish(),
-    businessId: z.string(),
-    channel: z.enum([
-        'swiggy',
-        'zomato',
-        'other'
-    ]).optional(),
-    createdAt: z.iso.datetime(),
-    currency: z.string(),
-    customerId: z.string().nullish(),
-    customerInfo: z.record(z.string(), z.unknown()),
-    dailyNumber: z.number().nullish(),
-    estimatedCompletionTime: z.iso.datetime().nullish(),
-    externalOrderId: z.string().nullish(),
-    id: z.string(),
-    invoiceNumber: z.string().nullish(),
-    items: z.array(z.record(z.string(), z.unknown())),
-    orderNumber: z.string(),
-    orderSource: z.enum([
-        'pos',
-        'appointment',
-        'online',
-        'customer_qr',
-        'aggregator'
-    ]),
-    orderType: z.enum([
-        'delivery',
-        'service',
-        'online',
-        'dine_in',
-        'takeaway',
-        'counter'
-    ]),
-    paymentStatus: z.enum([
-        'pending',
-        'paid',
-        'partially_refunded',
-        'refunded',
-        'partial'
-    ]),
-    pricing: zOrderPricingDto,
-    priority: z.enum([
-        'normal',
-        'low',
-        'high',
-        'urgent'
-    ]),
-    restaurantId: z.string(),
-    riskFlags: z.array(z.string()),
-    salesStaffId: z.string().nullish(),
-    staffId: z.string().nullish(),
-    staffName: z.string().nullish(),
-    status: z.enum([
-        'active',
-        'cancelled',
-        'completed',
-        'ready',
-        'preparing',
-        'serving',
-        'refunded',
-        'pending_approval'
-    ]),
-    tableId: z.string().nullish(),
-    tableNumber: z.string().nullish(),
-    taxRegime: z.enum(['regular', 'ecom_9_5']).optional(),
-    updatedAt: z.iso.datetime()
-});
-
-export const zOrderListResponseDto = z.object({
-    orders: z.array(zOrderDto),
-    total: z.number()
-});
-
-export const zOrderPromotionResponseDto = z.object({
-    order: zOrderDto
-});
-
-export const zOrderQuoteResponseDto = z.object({
-    currency: z.string(),
-    deliveryZone: zOrderQuoteDeliveryZoneDto.nullish(),
-    lines: z.array(zOrderQuoteLineDto),
-    loyalty: zOrderQuoteLoyaltyDto.optional(),
-    pricing: zOrderPricingDto,
-    taxNote: z.string().nullish(),
-    taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
 
 export const zOrderingSettingsViewDto = z.object({
@@ -8913,13 +8715,6 @@ export const zInstantSaleResultDto = z.object({
     drawerWarning: zDrawerWarningDto.optional(),
     lateCash: zLateCashDto.optional(),
     payments: z.array(zPaymentDto)
-});
-
-export const zCreateOrderResponseDto = z.object({
-    idempotentReplay: z.boolean().optional(),
-    message: z.string(),
-    order: zOrderDto,
-    sale: zInstantSaleResultDto.optional()
 });
 
 export const zPaymentListRowDto = z.object({
@@ -9459,6 +9254,267 @@ export const zCreatePromotionDto = z.object({
     name: z.string().max(80),
     startDate: z.string(),
     type: z.enum(['multiplier', 'bonus_points'])
+});
+
+export const zPromotionTargetDto = z.object({
+    categoryIds: z.array(z.string()).optional(),
+    menuItemIds: z.array(z.string()).optional(),
+    variantIds: z.array(z.string()).optional()
+});
+
+export const zPromotionTierDto = z.object({
+    minSubtotal: z.number(),
+    type: z.enum(['percentage', 'fixed']),
+    value: z.number()
+});
+
+export const zAppliedPromotionDto = z.object({
+    amount: z.number(),
+    bundlePrice: z.number().optional(),
+    bundleQty: z.number().optional(),
+    buyQty: z.number().optional(),
+    getPercent: z.number().optional(),
+    getQty: z.number().optional(),
+    id: z.string(),
+    kind: z.enum([
+        'percent_off',
+        'amount_off',
+        'buy_x_get_y',
+        'n_for_price',
+        'bill_tier'
+    ]),
+    name: z.string(),
+    priority: z.number().optional(),
+    stackable: z.boolean().optional(),
+    target: zPromotionTargetDto.optional(),
+    tiers: z.array(zPromotionTierDto).optional(),
+    value: z.number().optional()
+});
+
+export const zPromotionRuleDto = z.object({
+    bundlePrice: z.number().optional(),
+    bundleQty: z.number().optional(),
+    buyQty: z.number().optional(),
+    getPercent: z.number().optional(),
+    getQty: z.number().optional(),
+    id: z.string(),
+    kind: z.enum([
+        'percent_off',
+        'amount_off',
+        'buy_x_get_y',
+        'n_for_price',
+        'bill_tier'
+    ]),
+    name: z.string(),
+    priority: z.number().optional(),
+    stackable: z.boolean().optional(),
+    target: zPromotionTargetDto.optional(),
+    tiers: z.array(zPromotionTierDto).optional(),
+    value: z.number().optional()
+});
+
+export const zOrderPricingDto = z.object({
+    coupon: zOrderCouponTermsDto.optional(),
+    deliveryFee: z.number().optional(),
+    discountAmount: z.number(),
+    discountType: z.enum(['fixed', 'percentage']).optional(),
+    discountValue: z.number().optional(),
+    lineDiscountAmount: z.number().optional(),
+    loyaltyRedemption: zOrderLoyaltyRedemptionDto.optional(),
+    pointsDiscount: z.number().optional(),
+    promotionAmount: z.number().optional(),
+    promotionRules: z.array(zPromotionRuleDto).optional(),
+    promotions: z.array(zAppliedPromotionDto).optional(),
+    serviceCharge: z.number().optional(),
+    serviceChargeRate: z.number().optional(),
+    subtotal: z.number(),
+    taxAmount: z.number(),
+    taxBreakdown: zOrderTaxBreakdownDto.optional(),
+    taxIncluded: z.number().optional(),
+    taxInclusive: z.boolean().optional(),
+    taxRate: z.number(),
+    total: z.number()
+});
+
+export const zOrderDetailDto = z.object({
+    actualCompletionTime: z.iso.datetime().nullish(),
+    auditTrail: z.array(zOrderAuditEntryDto),
+    balanceDue: z.string(),
+    businessDay: z.string().nullish(),
+    businessId: z.string(),
+    channel: z.enum([
+        'swiggy',
+        'zomato',
+        'other'
+    ]).optional(),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    customerId: z.string().nullish(),
+    customerInfo: z.record(z.string(), z.unknown()),
+    dailyNumber: z.number().nullish(),
+    estimatedCompletionTime: z.iso.datetime().nullish(),
+    externalOrderId: z.string().nullish(),
+    id: z.string(),
+    invoiceNumber: z.string().nullish(),
+    items: z.array(z.record(z.string(), z.unknown())),
+    orderNumber: z.string(),
+    orderSource: z.enum([
+        'pos',
+        'appointment',
+        'online',
+        'customer_qr',
+        'aggregator'
+    ]),
+    orderType: z.enum([
+        'delivery',
+        'service',
+        'online',
+        'dine_in',
+        'takeaway',
+        'counter'
+    ]),
+    paymentStatus: z.enum([
+        'pending',
+        'paid',
+        'partially_refunded',
+        'refunded',
+        'partial'
+    ]),
+    payments: z.array(z.record(z.string(), z.unknown())),
+    pricing: zOrderPricingDto,
+    priority: z.enum([
+        'normal',
+        'low',
+        'high',
+        'urgent'
+    ]),
+    restaurantId: z.string(),
+    riskFlags: z.array(z.string()),
+    salesStaffId: z.string().nullish(),
+    staff: z.object({
+        email: z.string(),
+        id: z.string(),
+        name: z.string().nullable()
+    }).optional(),
+    staffId: z.string().nullish(),
+    staffName: z.string().nullish(),
+    status: z.enum([
+        'active',
+        'cancelled',
+        'completed',
+        'ready',
+        'preparing',
+        'serving',
+        'refunded',
+        'pending_approval'
+    ]),
+    table: zOrderTableDto.nullish(),
+    tableId: z.string().nullish(),
+    tableNumber: z.string().nullish(),
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional(),
+    timestamps: z.record(z.string(), z.unknown()),
+    updatedAt: z.iso.datetime()
+});
+
+export const zOrderDetailResponseDto = z.object({
+    order: zOrderDetailDto
+});
+
+export const zOrderDto = z.object({
+    actualCompletionTime: z.iso.datetime().nullish(),
+    balanceDue: z.string(),
+    businessDay: z.string().nullish(),
+    businessId: z.string(),
+    channel: z.enum([
+        'swiggy',
+        'zomato',
+        'other'
+    ]).optional(),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    customerId: z.string().nullish(),
+    customerInfo: z.record(z.string(), z.unknown()),
+    dailyNumber: z.number().nullish(),
+    estimatedCompletionTime: z.iso.datetime().nullish(),
+    externalOrderId: z.string().nullish(),
+    id: z.string(),
+    invoiceNumber: z.string().nullish(),
+    items: z.array(z.record(z.string(), z.unknown())),
+    orderNumber: z.string(),
+    orderSource: z.enum([
+        'pos',
+        'appointment',
+        'online',
+        'customer_qr',
+        'aggregator'
+    ]),
+    orderType: z.enum([
+        'delivery',
+        'service',
+        'online',
+        'dine_in',
+        'takeaway',
+        'counter'
+    ]),
+    paymentStatus: z.enum([
+        'pending',
+        'paid',
+        'partially_refunded',
+        'refunded',
+        'partial'
+    ]),
+    pricing: zOrderPricingDto,
+    priority: z.enum([
+        'normal',
+        'low',
+        'high',
+        'urgent'
+    ]),
+    restaurantId: z.string(),
+    riskFlags: z.array(z.string()),
+    salesStaffId: z.string().nullish(),
+    staffId: z.string().nullish(),
+    staffName: z.string().nullish(),
+    status: z.enum([
+        'active',
+        'cancelled',
+        'completed',
+        'ready',
+        'preparing',
+        'serving',
+        'refunded',
+        'pending_approval'
+    ]),
+    tableId: z.string().nullish(),
+    tableNumber: z.string().nullish(),
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zCreateOrderResponseDto = z.object({
+    idempotentReplay: z.boolean().optional(),
+    message: z.string(),
+    order: zOrderDto,
+    sale: zInstantSaleResultDto.optional()
+});
+
+export const zOrderListResponseDto = z.object({
+    orders: z.array(zOrderDto),
+    total: z.number()
+});
+
+export const zOrderPromotionResponseDto = z.object({
+    order: zOrderDto
+});
+
+export const zOrderQuoteResponseDto = z.object({
+    currency: z.string(),
+    deliveryZone: zOrderQuoteDeliveryZoneDto.nullish(),
+    lines: z.array(zOrderQuoteLineDto),
+    loyalty: zOrderQuoteLoyaltyDto.optional(),
+    pricing: zOrderPricingDto,
+    taxNote: z.string().nullish(),
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
 
 export const zPublicAnnouncementDto = z.object({
@@ -11550,6 +11606,124 @@ export const zOvertimeReportDto = z.object({
 
 export const zOvertimeReportResponseDto = z.object({
     report: zOvertimeReportDto
+});
+
+export const zScheduledPromotionRuleDto = z.object({
+    bundlePrice: z.number().optional(),
+    bundleQty: z.number().optional(),
+    buyQty: z.number().optional(),
+    days: z.array(z.number()).optional(),
+    endsOn: z.string().nullish(),
+    fromTime: z.string().nullish(),
+    getPercent: z.number().optional(),
+    getQty: z.number().optional(),
+    id: z.string(),
+    kind: z.enum([
+        'percent_off',
+        'amount_off',
+        'buy_x_get_y',
+        'n_for_price',
+        'bill_tier'
+    ]),
+    name: z.string(),
+    priority: z.number().optional(),
+    stackable: z.boolean().optional(),
+    startsOn: z.string().nullish(),
+    target: zPromotionTargetDto.optional(),
+    tiers: z.array(zPromotionTierDto).optional(),
+    toTime: z.string().nullish(),
+    value: z.number().optional()
+});
+
+export const zOfflinePricingKitDto = z.object({
+    flatRate: z.number(),
+    priceInclusion: z.record(z.string(), z.boolean()).optional(),
+    promotions: z.array(zScheduledPromotionRuleDto).optional(),
+    regimeDefaultRate: z.number(),
+    serviceChargeRate: z.number().nullish(),
+    tax: zOfflineTaxContextDto,
+    taxVersion: z.number(),
+    trackingBase: z.string().nullish(),
+    utcOffsetMinutes: z.number().optional()
+});
+
+export const zSchemeDto = z.object({
+    active: z.boolean(),
+    bundlePrice: z.number().optional(),
+    bundleQty: z.number().optional(),
+    buyQty: z.number().optional(),
+    days: z.array(z.number()).optional(),
+    editable: z.boolean(),
+    endsOn: z.string().nullish(),
+    fromTime: z.string().nullish(),
+    getPercent: z.number().optional(),
+    getQty: z.number().optional(),
+    id: z.string(),
+    kind: z.enum([
+        'percent_off',
+        'amount_off',
+        'buy_x_get_y',
+        'n_for_price',
+        'bill_tier'
+    ]),
+    name: z.string(),
+    priority: z.number().optional(),
+    scope: z.enum(['outlet', 'brand']),
+    stackable: z.boolean().optional(),
+    startsOn: z.string().nullish(),
+    target: zPromotionTargetDto.optional(),
+    tiers: z.array(zPromotionTierDto).optional(),
+    toTime: z.string().nullish(),
+    updatedAt: z.string(),
+    value: z.number().optional(),
+    version: z.number()
+});
+
+export const zSchemeListResponseDto = z.object({
+    promotions: z.array(zSchemeDto)
+});
+
+export const zSchemeResponseDto = z.object({
+    promotion: zSchemeDto
+});
+
+export const zSchemeTargetInputDto = z.object({
+    categoryIds: z.array(z.string().min(1)).max(200).optional(),
+    menuItemIds: z.array(z.string().min(1)).max(200).optional(),
+    variantIds: z.array(z.string().min(1)).max(200).optional()
+});
+
+export const zSchemeTierInputDto = z.object({
+    minSubtotal: z.number().gte(0),
+    type: z.enum(['fixed', 'percentage']),
+    value: z.number().gte(0)
+});
+
+export const zCreateSchemeDto = z.object({
+    active: z.boolean().optional(),
+    bundlePrice: z.number().gte(0).optional(),
+    bundleQty: z.number().gte(2).lte(100).optional(),
+    buyQty: z.number().gte(1).lte(100).optional(),
+    days: z.array(z.number().gte(0).lte(6)).max(7).optional(),
+    endsOn: z.string().nullish(),
+    fromTime: z.string().nullish(),
+    getPercent: z.number().gte(0).lte(100).optional(),
+    getQty: z.number().gte(1).lte(100).optional(),
+    kind: z.enum([
+        'percent_off',
+        'amount_off',
+        'buy_x_get_y',
+        'n_for_price',
+        'bill_tier'
+    ]),
+    name: z.string().min(1).max(80),
+    priority: z.number().gte(-100).lte(100).optional(),
+    stackable: z.boolean().optional(),
+    startsOn: z.string().nullish(),
+    target: zSchemeTargetInputDto.optional(),
+    tiers: z.array(zSchemeTierInputDto).max(10).optional(),
+    toTime: z.string().nullish(),
+    value: z.number().gte(0).optional()
 });
 
 export const zSearchCustomersDto = z.object({
@@ -14628,6 +14802,33 @@ export const zUpdateResourceDto = z.object({
         'chair',
         'room'
     ]).optional()
+});
+
+export const zUpdateSchemeDto = z.object({
+    active: z.boolean().optional(),
+    bundlePrice: z.number().gte(0).optional(),
+    bundleQty: z.number().gte(2).lte(100).optional(),
+    buyQty: z.number().gte(1).lte(100).optional(),
+    days: z.array(z.number().gte(0).lte(6)).max(7).optional(),
+    endsOn: z.string().nullish(),
+    fromTime: z.string().nullish(),
+    getPercent: z.number().gte(0).lte(100).optional(),
+    getQty: z.number().gte(1).lte(100).optional(),
+    kind: z.enum([
+        'percent_off',
+        'amount_off',
+        'buy_x_get_y',
+        'n_for_price',
+        'bill_tier'
+    ]).optional(),
+    name: z.string().min(1).max(80).optional(),
+    priority: z.number().gte(-100).lte(100).optional(),
+    stackable: z.boolean().optional(),
+    startsOn: z.string().nullish(),
+    target: zSchemeTargetInputDto.optional(),
+    tiers: z.array(zSchemeTierInputDto).max(10).optional(),
+    toTime: z.string().nullish(),
+    value: z.number().gte(0).optional()
 });
 
 export const zUpdateSecurityIncidentDto = z.object({
@@ -20172,6 +20373,36 @@ export const zBusinessPrivacyRequestControllerUpdatePath = z.object({
 
 export const zBusinessPrivacyRequestControllerUpdateResponse = zPrivacyRequestResponseDto;
 
+export const zPromotionControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zPromotionControllerListResponse = zSchemeListResponseDto;
+
+export const zPromotionControllerCreateBody = zCreateSchemeDto;
+
+export const zPromotionControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zPromotionControllerCreateResponse = zSchemeResponseDto;
+
+export const zPromotionControllerArchivePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPromotionControllerArchiveResponse = z.void();
+
+export const zPromotionControllerUpdateBody = zUpdateSchemeDto;
+
+export const zPromotionControllerUpdatePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPromotionControllerUpdateResponse = zSchemeResponseDto;
+
 export const zPurchaseBillControllerListPath = z.object({
     businessId: z.string()
 });
@@ -22010,6 +22241,36 @@ export const zBrandCatalogControllerPublishPath = z.object({
 });
 
 export const zBrandCatalogControllerPublishResponse = zBrandPublishResponseDto;
+
+export const zBrandPromotionControllerListPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandPromotionControllerListResponse = zSchemeListResponseDto;
+
+export const zBrandPromotionControllerCreateBody = zCreateSchemeDto;
+
+export const zBrandPromotionControllerCreatePath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandPromotionControllerCreateResponse = zSchemeResponseDto;
+
+export const zBrandPromotionControllerArchivePath = z.object({
+    franchiseId: z.string(),
+    id: z.string()
+});
+
+export const zBrandPromotionControllerArchiveResponse = z.void();
+
+export const zBrandPromotionControllerUpdateBody = zUpdateSchemeDto;
+
+export const zBrandPromotionControllerUpdatePath = z.object({
+    franchiseId: z.string(),
+    id: z.string()
+});
+
+export const zBrandPromotionControllerUpdateResponse = zSchemeResponseDto;
 
 export const zFranchiseControllerDeletePath = z.object({
     id: z.string()

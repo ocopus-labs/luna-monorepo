@@ -33,6 +33,7 @@
  */
 
 import type { OrderDiscountType } from './orders';
+import { linePromotionAmount, type PromotedLine } from './pricing-promotions';
 
 /** A discount on one line, as the till sends it. */
 export interface LineDiscount {
@@ -107,10 +108,34 @@ export function lineDiscountProblem(
   return null;
 }
 
-/** A line as far as its discount is concerned: the gross amount and the discount. */
-export interface DiscountableLine {
+/**
+ * A line as far as its discount is concerned: the gross amount, what RX-21
+ * schemes took off it (`promotions`, stored by the last pricing) and its
+ * own discount, which is on what the schemes left.
+ */
+export interface DiscountableLine extends PromotedLine {
   totalPrice: number;
   lineDiscount?: { type?: unknown; value?: unknown } | null;
+}
+
+/** RX-21: the line after its schemes, before its own discount (to the paisa). */
+export function linePromotedAmount(l: DiscountableLine): number {
+  return round2(Math.max(0, round2(Math.max(0, Number(l.totalPrice) || 0)) - linePromotionAmount(l)));
+}
+
+/** RX-21: what the line's own discount takes off (on the value after its schemes). */
+export function lineOwnDiscount(l: DiscountableLine): number {
+  return lineDiscountAmount(linePromotedAmount(l), l.lineDiscount);
+}
+
+/** RX-21: Σ what schemes took off the lines, to the paisa. */
+export function promotionTotal(lines: ReadonlyArray<DiscountableLine>): number {
+  return round2(lines.reduce((s, l) => s + linePromotionAmount(l), 0));
+}
+
+/** The line's net amount: gross less its schemes and its own discount. */
+export function netLineAmount(l: DiscountableLine): number {
+  return round2(linePromotedAmount(l) - lineOwnDiscount(l));
 }
 
 /** Σ gross lines, to the paisa. */
@@ -118,17 +143,25 @@ export function grossSubtotal(lines: ReadonlyArray<DiscountableLine>): number {
   return round2(lines.reduce((s, l) => s + round2(Math.max(0, Number(l.totalPrice) || 0)), 0));
 }
 
-/** Σ line discounts, to the paisa. */
+/** Σ line discounts, to the paisa (RX-21: each on the line after its schemes). */
 export function lineDiscountTotal(lines: ReadonlyArray<DiscountableLine>): number {
-  return round2(lines.reduce((s, l) => s + lineDiscountAmount(l.totalPrice, l.lineDiscount), 0));
+  return round2(lines.reduce((s, l) => s + lineOwnDiscount(l), 0));
 }
 
 /**
- * Σ net lines (gross less each line's discount): the subtotal the order
- * discount, the coupon and the points are a share of.
+ * Σ net lines (gross less each line's schemes and its own discount): the
+ * subtotal the order discount, the coupon and the points are a share of.
  */
 export function netSubtotal(lines: ReadonlyArray<DiscountableLine>): number {
-  return round2(grossSubtotal(lines) - lineDiscountTotal(lines));
+  return round2(grossSubtotal(lines) - promotionTotal(lines) - lineDiscountTotal(lines));
+}
+
+/**
+ * RX-21: Σ lines after schemes, before any discount: the bill as the price
+ * rules make it, which the STAFF cap judges discounts against.
+ */
+export function promotedSubtotal(lines: ReadonlyArray<DiscountableLine>): number {
+  return round2(grossSubtotal(lines) - promotionTotal(lines));
 }
 
 /** Whether any line carries a usable discount. */
@@ -152,7 +185,9 @@ export function billDiscountForApproval(
   lines: ReadonlyArray<DiscountableLine>,
   discount: { type: OrderDiscountType; value: number } | null | undefined,
 ): { discount: { type: OrderDiscountType; value: number }; subtotal: number } | null {
-  const gross = grossSubtotal(lines);
+  // RX-21: schemes are price rules, never a staff discount: the cap judges
+  // the discounts on the bill after schemes (Σ gross lines without any).
+  const gross = promotedSubtotal(lines);
   if (!hasLineDiscounts(lines)) {
     return discount ? { discount: { type: discount.type, value: Number(discount.value) }, subtotal: gross } : null;
   }

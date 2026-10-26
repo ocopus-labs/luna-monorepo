@@ -32,6 +32,7 @@ import {
   linePriceInclusion,
   lineTaxInfo,
   priceOrder,
+  pricingPromotionRules,
   toPricingLines,
   type ItemPriceInclusion,
   type PricedOrder,
@@ -46,8 +47,23 @@ import {
   type SubmittedLine,
 } from './pricing-order-line-pricing';
 import type { ResolvedModifiers } from './pricing-order-modifier-validation';
-import { normalizeLineDiscount, type AppliedLineDiscount } from './pricing-line-discount';
+import {
+  lineDiscountAmount,
+  linePromotedAmount,
+  normalizeLineDiscount,
+  type AppliedLineDiscount,
+} from './pricing-line-discount';
 import type { TaxRulesStamp } from './pricing-tax-rules';
+import {
+  activePromotions,
+  promotionSnapshot,
+  withLinePromotions,
+  PROMOTION_KINDS,
+  type AppliedPromotion,
+  type LinePromotion,
+  type PromotionRule,
+  type ScheduledPromotionRule,
+} from './pricing-promotions';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -80,6 +96,10 @@ export interface LocalOrderItem {
   lineDiscount?: AppliedLineDiscount;
   /** RX-20: who sold the line (user id), when not the order's salesperson. */
   soldBy?: string;
+  /** RX-21: the scheme that took the most off the line. */
+  promotionId?: string;
+  /** RX-21: every scheme's share of the line (`totalPrice` stays gross). */
+  promotions?: { id: string; name: string; amount: number }[];
 }
 
 /** The manual discount on a local order (one at a time, as online). */
@@ -194,6 +214,13 @@ export interface ReducerContext {
   };
   /** `businessPricingSettings(settings).serviceChargeRate`. */
   serviceChargeRate?: number;
+  /**
+   * RX-21: the business's schemes with their windows (the pricing kit); a
+   * new order applies the ones running at its capture.
+   */
+  promotions?: readonly ScheduledPromotionRule[];
+  /** RX-21: the business's UTC offset (minutes) the windows are read in. */
+  promotionUtcOffsetMinutes?: number;
 }
 
 /** The projection: orders by id. */
@@ -261,7 +288,7 @@ function discountOf(order: Pick<LocalOrder, 'discountsApplied' | 'pricing'>): Pr
  * rate and delivery fee the order was priced with (the business's current
  * rate only for an order the device created), its own tax context.
  */
-function reprice(order: LocalOrder, ctx: ReducerContext): LocalOrder {
+function reprice(order: LocalOrder, ctx: ReducerContext, candidates?: readonly PromotionRule[]): LocalOrder {
   const live = order.items.filter((i) => i.status !== 'cancelled');
   const discount = discountOf(order);
   const prior = order.pricing;
@@ -286,9 +313,20 @@ function reprice(order: LocalOrder, ctx: ReducerContext): LocalOrder {
     // kept by `localOrderFromServer`), and one priced before TAX-1 (no stamp)
     // stays without rules, as on the server.
     ...(order.source !== 'server' && { supplyAt: order.createdAt }),
+    // RX-21: a new order the schemes running at its capture; afterwards the
+    // ones it applied, as the server's re-price.
+    ...((candidates ?? pricingPromotionRules(prior)).length
+      ? { promotions: candidates ?? pricingPromotionRules(prior) }
+      : {}),
     tax: prior?.taxContext ?? ctx.tax,
   });
-  return settle({ ...order, pricing });
+  // RX-21: each line's stored discount amount on what its schemes left.
+  const items = withLinePromotions(order.items, pricing.promotionLines).map((i) =>
+    i.lineDiscount
+      ? { ...i, lineDiscount: { ...i.lineDiscount, amount: lineDiscountAmount(linePromotedAmount(i), i.lineDiscount) } }
+      : i,
+  );
+  return settle({ ...order, items, pricing });
 }
 
 /** Balance and payment status from the total and what was paid. */
@@ -418,7 +456,9 @@ function createOrder(cmd: OfflineCommand, ctx: ReducerContext): LocalOrder | nul
       lines: Object.fromEntries(items.filter((i) => i.id).map((i) => [i.id, cmd.id])),
     },
   };
-  return instantSale(reprice(base, ctx), cmd);
+  // RX-21: the schemes running when the sale was captured (business time).
+  const running = activePromotions(ctx.promotions, cmd.capturedAt, ctx.promotionUtcOffsetMinutes ?? 0);
+  return instantSale(reprice(base, ctx, running), cmd);
 }
 
 /**
@@ -694,7 +734,15 @@ function merge(
     lines: { ...source.origin?.lines, ...target.origin?.lines },
     merges: [...(target.origin?.merges ?? []), cmd.id].slice(-16),
   };
-  const merged = reprice({ ...target, items: [...target.items, ...moved], origin }, ctx);
+  // RX-21: priced under both orders' schemes, the target's first (as the server's merge).
+  const rules = [...pricingPromotionRules(target.pricing), ...pricingPromotionRules(source.pricing)].filter(
+    (r, i, all) => all.findIndex((x) => x.id === r.id) === i,
+  );
+  const merged = reprice(
+    { ...target, items: [...target.items, ...moved], origin },
+    ctx,
+    rules.length ? rules : undefined,
+  );
   const cancelled: LocalOrder = {
     ...source,
     status: 'cancelled',
@@ -851,6 +899,49 @@ function pickTaxRulesStamp(v: unknown): TaxRulesStamp | null {
   return { set: s.set, version: s.version, supplyAt: s.supplyAt };
 }
 
+/** RX-21: a server pricing's applied schemes, as rules + amounts, or null. */
+function pickPromotions(v: unknown): AppliedPromotion[] | null {
+  if (!Array.isArray(v)) return null;
+  const out = v
+    .filter(
+      (r): r is Record<string, unknown> =>
+        !!r && typeof r === 'object' && typeof (r as { id?: unknown }).id === 'string' &&
+        (PROMOTION_KINDS as readonly string[]).includes(String((r as { kind?: unknown }).kind)),
+    )
+    .map((r) => ({
+      ...promotionSnapshot({ ...(r as unknown as PromotionRule), name: String(r.name ?? '') }),
+      amount: num(r.amount),
+    }));
+  return out.length ? out : null;
+}
+
+/** RX-21: a server pricing's per-line scheme shares, or null. */
+function pickPromotionLines(v: unknown): Record<string, LinePromotion> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out: Record<string, LinePromotion> = {};
+  for (const [lineId, raw] of Object.entries(v as Record<string, unknown>)) {
+    const l = raw as Record<string, unknown> | null;
+    if (!l || typeof l.promotionId !== 'string' || !Array.isArray(l.shares)) continue;
+    out[lineId.toLowerCase()] = {
+      promotionId: l.promotionId,
+      amount: num(l.amount),
+      shares: (l.shares as Record<string, unknown>[])
+        .filter((x) => x && typeof x.id === 'string')
+        .map((x) => ({ id: String(x.id), name: String(x.name ?? '').slice(0, 120), amount: num(x.amount) })),
+    };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** RX-21: a server line's scheme shares, or null. */
+function pickLineShares(v: unknown): { id: string; name: string; amount: number }[] | null {
+  if (!Array.isArray(v)) return null;
+  const out = v
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && typeof x.id === 'string')
+    .map((x) => ({ id: String(x.id), name: String(x.name ?? '').slice(0, 120), amount: num(x.amount) }));
+  return out.length ? out : null;
+}
+
 /** The pricing fields a re-price needs, nothing else (coupon terms, notes dropped). */
 function pickPricing(v: unknown): PricedOrder | null {
   if (!v || typeof v !== 'object') return null;
@@ -877,6 +968,14 @@ function pickPricing(v: unknown): PricedOrder | null {
     ...(typeof p.pointsDiscount === 'number' && p.pointsDiscount > 0 && { pointsDiscount: p.pointsDiscount }),
     ...(typeof p.lineDiscountAmount === 'number' &&
       p.lineDiscountAmount > 0 && { lineDiscountAmount: p.lineDiscountAmount }),
+    // RX-21: the schemes the order applied, so a re-price reapplies them.
+    ...(typeof p.promotionAmount === 'number' &&
+      p.promotionAmount > 0 && { promotionAmount: p.promotionAmount }),
+    ...(pickPromotions(p.promotions) && { promotions: pickPromotions(p.promotions)! }),
+    ...(pickPromotions(p.promotionRules) && {
+      promotionRules: pickPromotions(p.promotionRules)!.map(({ amount: _a, ...rule }) => rule),
+    }),
+    ...(pickPromotionLines(p.promotionLines) && { promotionLines: pickPromotionLines(p.promotionLines)! }),
     serviceCharge: num(p.serviceCharge),
     ...(typeof p.serviceChargeRate === 'number' && { serviceChargeRate: p.serviceChargeRate }),
     taxRate: num(p.taxRate),
@@ -943,6 +1042,8 @@ export function localOrderFromServer(raw: unknown): LocalOrder | null {
       ...(pickVariant(i.variant) && { variant: pickVariant(i.variant)! }),
       ...(pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount)! }),
       ...(str(i.soldBy) && { soldBy: str(i.soldBy) }),
+      ...(str(i.promotionId) && { promotionId: str(i.promotionId) }),
+      ...(pickLineShares(i.promotions) && { promotions: pickLineShares(i.promotions)! }),
     })),
     pricing,
     discountsApplied: discounts

@@ -56,6 +56,7 @@ import {
   hasLineDiscounts,
   lineDiscountAmount,
   lineDiscountProblem,
+  linePromotedAmount,
   netSubtotal,
   sameMoney,
   settingsVersionOf,
@@ -193,9 +194,14 @@ import {
 import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
 import {
   businessPricingSettings,
+  itemsWithPromotions,
+  linePromotionAmount,
   lineTaxInfo,
   priceOrder,
+  pricingPromotionRules,
   toPricingLines,
+  type PromotionRule,
+  type ScheduledPromotionRule,
   withTaxRules,
   type PricingDiscount,
   type TaxContext,
@@ -211,6 +217,11 @@ import {
   type OfflineContext,
 } from 'src/lib/sync/offline-context';
 import type { PriceBook } from 'src/lib/sync/price-book';
+import {
+  loadBusinessPromotions,
+  runningPromotions,
+  utcOffsetMinutes,
+} from 'src/lib/promotions';
 import { asHttpOrderItemErrors } from './order-modifier-validation';
 import {
   decryptField,
@@ -420,6 +431,12 @@ export interface QuoteLine {
   taxRate: number;
   /** RX-20: what the line's own discount takes off `totalPrice`. */
   lineDiscountAmount?: number;
+  /** RX-21: the scheme that took the most off the line. */
+  promotionId?: string;
+  /** RX-21: its name, for the till. */
+  promotionName?: string;
+  /** RX-21: what schemes took off `totalPrice` (before the line discount). */
+  promotionAmount?: number;
 }
 
 /** Who is acting, for checks that depend on the member's role. */
@@ -1238,8 +1255,14 @@ export class OrderService {
     actor: OrderActor | undefined,
   ): void {
     if (!actor || actsAsManager(actor.role)) return;
+    // RX-21: each side judged with its own scheme shares (a void can break a
+    // set or drop a tier), as the re-price will stamp them.
+    const rules = pricingPromotionRules(pricing);
     const live = (l: readonly OrderItem[]) =>
-      l.filter((i) => i.status !== 'cancelled');
+      itemsWithPromotions(
+        l.filter((i) => i.status !== 'cancelled'),
+        rules,
+      );
     const b = live(before);
     const a = live(after);
     if (!hasLineDiscounts(a)) return;
@@ -1443,13 +1466,34 @@ export class OrderService {
     existing: OrderPricing,
     items: OrderItem[],
   ): OrderPricing {
+    // RX-21: the schemes the order was rung up under, applied again to the
+    // lines as they are now (a void can break a set, a round complete one),
+    // exactly as `priceOrder` will; written onto the lines in place.
+    // Without rules, stale shares (a line merged in from an order that had a
+    // scheme) are cleared, so nothing subtracts what the bill doesn't.
+    const rules = pricingPromotionRules(existing);
+    if (rules.length > 0 || items.some((i) => i.promotions)) {
+      itemsWithPromotions(items, rules).forEach((stamped, i) => {
+        const item = items[i];
+        delete item.promotionId;
+        delete item.promotions;
+        if (stamped.promotions) {
+          item.promotionId = stamped.promotionId;
+          item.promotions = stamped.promotions;
+        }
+      });
+    }
     // RX-20: a line's stored discount amount follows its line (a quantity
-    // change), as `priceOrder` works it out again from type and value.
+    // change), as `priceOrder` works it out again from type and value
+    // (RX-21: on what the schemes left of the line).
     for (const item of items) {
       if (item.lineDiscount) {
         item.lineDiscount = {
           ...item.lineDiscount,
-          amount: lineDiscountAmount(item.totalPrice, item.lineDiscount),
+          amount: lineDiscountAmount(
+            linePromotedAmount(item),
+            item.lineDiscount,
+          ),
         };
       }
     }
@@ -1514,6 +1558,7 @@ export class OrderService {
       }),
       // CX5: a taxed delivery fee stays taxed on every re-price.
       ...(existing.deliveryFeeTaxed === true && { deliveryFeeTaxed: true }),
+      ...(rules.length > 0 && { promotions: rules }),
       tax: existing.taxContext,
     });
     return {
@@ -1742,11 +1787,18 @@ export class OrderService {
     taxVersion: number;
     trackingBase: string | null;
     priceInclusion?: Record<string, boolean>;
+    promotions?: ScheduledPromotionRule[];
+    utcOffsetMinutes?: number;
   }> {
     const outlet = await this.prisma.business.findUnique({
       where: { id: businessId },
-      select: { settings: true },
+      select: { settings: true, enabledFeatures: true, timezone: true },
     });
+    // RX-21: the schemes with their windows (a device works out which run at
+    // each capture) and the zone's offset now. None when Promotions is off.
+    const schemes = outlet?.enabledFeatures?.includes('promotions')
+      ? await loadBusinessPromotions(this.prisma, businessId)
+      : [];
     const rates = OrderService.pricingSettings(outlet?.settings);
     // Read the tax settings up front and let a failure fail the request:
     // `resolveTax` falls back to the flat rate on an error, which is right
@@ -1772,6 +1824,10 @@ export class OrderService {
         Object.keys(tax.priceInclusion).length > 0 && {
           priceInclusion: tax.priceInclusion,
         }),
+      ...(schemes.length > 0 && {
+        promotions: schemes,
+        utcOffsetMinutes: utcOffsetMinutes(outlet?.timezone),
+      }),
     };
   }
 
@@ -2229,6 +2285,23 @@ export class OrderService {
   }
 
   /**
+   * RX-21: the business's schemes running at `at` (its own zone), or none
+   * when Promotions is off (no read at all, so a plain sale's statement
+   * count is unchanged).
+   */
+  private async runningSchemes(
+    businessId: string,
+    outlet: {
+      enabledFeatures?: string[] | null;
+      timezone?: string | null;
+    } | null,
+    at: Date,
+  ): Promise<PromotionRule[]> {
+    if (!outlet?.enabledFeatures?.includes('promotions')) return [];
+    return runningPromotions(this.prisma, businessId, outlet.timezone, at);
+  }
+
+  /**
    * The till's coupon and manual discount for a cart (BE-CUS-22/27): a
    * coupon is validated and priced by the server (staff see the specific
    * reason it can't be used); a coupon and a manual discount can't stack.
@@ -2641,7 +2714,15 @@ export class OrderService {
     // Tax settings and type ride on the same read (perf PR 2).
     const outlet = await this.prisma.business.findUnique({
       where: { id: businessId },
-      select: { currency: true, settings: true, address: true, type: true },
+      select: {
+        currency: true,
+        settings: true,
+        address: true,
+        type: true,
+        // RX-21: whether schemes are on, and the zone their windows are in.
+        enabledFeatures: true,
+        timezone: true,
+      },
     });
     // AG-02: an app order prices with no output GST (s.9(5)), no service
     // charge and no zone delivery fee (the app delivers).
@@ -2680,6 +2761,12 @@ export class OrderService {
       return {
         id: `line-${i}`,
         name: line.name,
+        // RX-21: what a scheme matches the line by.
+        menuItemId: line.menuItem.id,
+        ...(line.menuItem.categoryId && {
+          categoryId: line.menuItem.categoryId,
+        }),
+        ...(line.variant && { variantId: line.variant.id }),
         quantity: line.quantity,
         totalPrice: line.totalPrice,
         // RX-20: priced off before the order discount and the tax.
@@ -2706,6 +2793,29 @@ export class OrderService {
       }),
     }));
 
+    // RX-21: the schemes running now, on the lines before anything else
+    // (price rules, never part of what the STAFF cap judges). Never on an
+    // app (Swiggy/Zomato) order: the app priced it.
+    const schemes = app
+      ? []
+      : await this.runningSchemes(businessId, outlet, new Date());
+    if (schemes.length > 0) {
+      const stamped = itemsWithPromotions(lines, schemes).map((l) =>
+        l.lineDiscount
+          ? {
+              ...l,
+              lineDiscount: {
+                ...l.lineDiscount,
+                amount: lineDiscountAmount(
+                  linePromotedAmount(l),
+                  l.lineDiscount,
+                ),
+              },
+            }
+          : l,
+      );
+      lines.splice(0, lines.length, ...stamped);
+    }
     // RX-20: line discounts in range; the cap and approval over the bill's
     // line + order discounts (the order discount alone without them).
     OrderService.assertLineDiscounts(priced, dto.items);
@@ -2760,6 +2870,7 @@ export class OrderService {
         ...(delivery && { deliveryFee: delivery.fee }),
         // CX5 (plan §4.13): the fee is taxed at the principal supply's rate.
         ...(delivery && { deliveryFeeTaxed: true }),
+        ...(schemes.length > 0 && { promotions: schemes }),
         // TAX-1: the rate rules in force now, as `createOrder` stamps them.
         tax: withTaxRules(tax.context, new Date()),
       });
@@ -2791,6 +2902,17 @@ export class OrderService {
     );
     for (const q of quoteLines) {
       q.taxRate = chargedRate.get(`line-${q.lineIndex}`) ?? q.taxRate;
+      // RX-21: the scheme on the line, for the till; the line discount is
+      // on what the schemes left.
+      const promo = pricing.promotionLines?.[`line-${q.lineIndex}`];
+      if (promo) {
+        q.promotionId = promo.promotionId;
+        q.promotionName =
+          promo.shares.find((s) => s.id === promo.promotionId)?.name ?? '';
+        q.promotionAmount = promo.amount;
+        const ld = lines[q.lineIndex]?.lineDiscount;
+        if (ld?.amount) q.lineDiscountAmount = ld.amount;
+      }
     }
     return {
       pricing,
@@ -3160,6 +3282,38 @@ export class OrderService {
     // checked here and used (single-use) inside the order transaction.
     let approval: ApprovalGrant | null = null;
     let offlineApprovedBy: string | null = null;
+    // RX-21: the schemes running when the sale happened (a trusted offline
+    // capture, else now), applied to the lines first: price rules, so the
+    // STAFF cap below judges discounts on the bill after them.
+    // Never on an app order (the app priced it) or an appointment's
+    // checkout (work billed at the booked price).
+    const schemes =
+      app || options?.orderSource === 'appointment'
+        ? []
+        : await this.runningSchemes(
+            businessId,
+            outlet,
+            OrderService.trustedCaptureAt(offline) ?? new Date(),
+          );
+    if (schemes.length > 0) {
+      orderItems.splice(
+        0,
+        orderItems.length,
+        ...itemsWithPromotions(orderItems, schemes),
+      );
+      // A line's own discount is on what the schemes left of it.
+      for (const item of orderItems) {
+        if (item.lineDiscount) {
+          item.lineDiscount = {
+            ...item.lineDiscount,
+            amount: lineDiscountAmount(
+              linePromotedAmount(item),
+              item.lineDiscount,
+            ),
+          };
+        }
+      }
+    }
     // RX-20: with line discounts, the cap and the approval judge everything
     // taken off the bill as one fixed discount on the gross subtotal
     // (`billDiscountForApproval`); without them, the order discount alone,
@@ -3236,6 +3390,7 @@ export class OrderService {
         ...(delivery && { deliveryFee: delivery.fee }),
         // CX5 (plan §4.13): the fee is taxed at the principal supply's rate.
         ...(delivery && { deliveryFeeTaxed: true }),
+        ...(schemes.length > 0 && { promotions: schemes }),
         tax: taxContext,
       });
     let pricing: OrderPricing = priceWith();
@@ -3346,6 +3501,11 @@ export class OrderService {
           ...(sales?.salesStaffId && { salesStaffId: sales.salesStaffId }),
           ...(pricing.lineDiscountAmount && {
             lineDiscountAmount: pricing.lineDiscountAmount,
+          }),
+          // RX-21: the schemes the sale got and what they took off.
+          ...(pricing.promotionAmount && {
+            promotionAmount: pricing.promotionAmount,
+            promotionIds: (pricing.promotions ?? []).map((p) => p.id),
           }),
           ...(sales?.dropped.length && { salespeopleDropped: sales.dropped }),
           ...(approval && { discountApprovedBy: approval.approverUserId }),
@@ -7245,6 +7405,8 @@ export class OrderService {
           activeItems.length === 0
             ? priceOrder({
                 lines: [],
+                // RX-21: the order keeps the schemes it was rung up under.
+                promotions: pricingPromotionRules(existingPricing),
                 tax: existingPricing.taxContext ?? { mode: 'flat' },
               })
             : this.repriceFrom(existingPricing, activeItems);
@@ -7640,8 +7802,19 @@ export class OrderService {
       );
       const targetItems = targetOrder.items as unknown as OrderItem[];
       const mergedItems = [...targetItems, ...sourceItems];
+      // RX-21: the merged bill is priced under both orders' schemes (each
+      // was running when its lines were rung up), the target's first.
+      const targetPricing = targetOrder.pricing as unknown as OrderPricing;
+      const mergedRules = [
+        ...pricingPromotionRules(targetPricing),
+        ...pricingPromotionRules(
+          sourceOrder.pricing as unknown as OrderPricing,
+        ),
+      ].filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i);
       const newPricing = this.repriceFrom(
-        targetOrder.pricing as unknown as OrderPricing,
+        mergedRules.length > 0
+          ? { ...targetPricing, promotionRules: mergedRules }
+          : targetPricing,
         mergedItems.filter((i) => i.status !== 'cancelled'),
       );
 
@@ -9210,6 +9383,17 @@ export class OrderService {
           ...(item.lineDiscount?.amount && {
             lineTotal: item.totalPrice,
             lineDiscount: item.lineDiscount.amount,
+          }),
+          // RX-21: the scheme on the line, printed under it (the subtotal is
+          // net of it), so the lines reconcile to the bill (CGST Rule 46).
+          ...(item.promotions?.length && {
+            lineTotal: item.totalPrice,
+            promotion: {
+              name:
+                item.promotions.find((p) => p.id === item.promotionId)?.name ??
+                item.promotions[0].name,
+              amount: linePromotionAmount(item),
+            },
           }),
           modifiers: item.modifiers
             ? [

@@ -112,6 +112,13 @@ export interface OrderItem {
    * order's salesperson (`orders.sales_staff_id`). Id only; commission.
    */
   soldBy?: string;
+  /**
+   * RX-21: the scheme that took the most off the line, and every scheme's
+   * share of it (`totalPrice` stays the gross line). Rewritten by every
+   * re-price from the order's `pricing.promotionRules`.
+   */
+  promotionId?: string;
+  promotions?: { id: string; name: string; amount: number }[];
 }
 
 export interface OrderPricing {
@@ -119,6 +126,14 @@ export interface OrderPricing {
   subtotal: number;
   /** RX-20: Σ line discounts (absent when none). */
   lineDiscountAmount?: number;
+  /** RX-21: Σ what schemes took off (absent when none). */
+  promotionAmount?: number;
+  /** RX-21: the schemes that applied, with what each took off. */
+  promotions?: import('@ocopus/domain').AppliedPromotion[];
+  /** RX-21: the schemes the order is priced under (re-prices apply them). */
+  promotionRules?: import('@ocopus/domain').PromotionRule[];
+  /** RX-21: by line id, what schemes took off that line. */
+  promotionLines?: Record<string, import('@ocopus/domain').LinePromotion>;
   taxRate: number;
   taxAmount: number;
   discountType?: 'percentage' | 'fixed';

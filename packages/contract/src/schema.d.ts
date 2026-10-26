@@ -8014,6 +8014,39 @@ export interface paths {
         patch: operations["BusinessPrivacyRequestController_update"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PromotionController_list"];
+        put?: never;
+        post: operations["PromotionController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/promotions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Archive (gone for good; past orders keep what they were charged). */
+        delete: operations["PromotionController_archive"];
+        options?: never;
+        head?: never;
+        patch: operations["PromotionController_update"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/purchase-bills": {
         parameters: {
             query?: never;
@@ -11594,6 +11627,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BrandPromotionController_list"];
+        put?: never;
+        post: operations["BrandPromotionController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/promotions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["BrandPromotionController_archive"];
+        options?: never;
+        head?: never;
+        patch: operations["BrandPromotionController_update"];
         trace?: never;
     };
     "/api/v1/franchise/{id}": {
@@ -15449,6 +15514,27 @@ export interface components {
         ApplicableCouponsResponseDto: {
             coupons: components["schemas"]["ApplicableCouponDto"][];
         };
+        AppliedPromotionDto: {
+            amount: number;
+            bundlePrice?: number;
+            bundleQty?: number;
+            buyQty?: number;
+            /** @description Percent off the "get" units (100 = free). */
+            getPercent?: number;
+            getQty?: number;
+            id: string;
+            /** @enum {string} */
+            kind: "percent_off" | "amount_off" | "buy_x_get_y" | "n_for_price" | "bill_tier";
+            name: string;
+            /** @description Higher first on a tie. */
+            priority?: number;
+            /** @description Combines with other schemes. */
+            stackable?: boolean;
+            target?: components["schemas"]["PromotionTargetDto"];
+            tiers?: components["schemas"]["PromotionTierDto"][];
+            /** @description `percent_off`: percent; `amount_off`: amount off each unit. */
+            value?: number;
+        };
         ApplyDiscountDto: {
             code?: string;
             /**
@@ -18111,6 +18197,42 @@ export interface components {
             /** @description A non-cash payment was handed back in cash (`REFUND_CASH_FOR_NON_CASH`). */
             refundWarning?: components["schemas"]["ReturnRefundWarningDto"];
             salesReturn: components["schemas"]["SalesReturnDto"];
+        };
+        CreateSchemeDto: {
+            /** @description Switched on (default) or paused. */
+            active?: boolean;
+            /** @description `n_for_price`: the set's price. */
+            bundlePrice?: number;
+            /** @description `n_for_price`: units in a set. */
+            bundleQty?: number;
+            /** @description `buy_x_get_y`: units to buy. */
+            buyQty?: number;
+            /** @description Days it runs, 0 = Sunday … 6 = Saturday; empty = every day. */
+            days?: number[];
+            /** @description `YYYY-MM-DD`, inclusive; null = no end. */
+            endsOn?: string | null;
+            /** @description `HH:MM`; null = all day. */
+            fromTime?: string | null;
+            /** @description `buy_x_get_y`: percent off the "get" units (default 100 = free). */
+            getPercent?: number;
+            /** @description `buy_x_get_y`: units at `getPercent` off. */
+            getQty?: number;
+            /** @enum {string} */
+            kind: "percent_off" | "amount_off" | "buy_x_get_y" | "n_for_price" | "bill_tier";
+            name: string;
+            /** @description Higher wins a tie (default 0). */
+            priority?: number;
+            /** @description Combines with other schemes (default: no). */
+            stackable?: boolean;
+            /** @description `YYYY-MM-DD`, inclusive; null = from now on. */
+            startsOn?: string | null;
+            target?: components["schemas"]["SchemeTargetInputDto"];
+            /** @description `bill_tier`: up to ten tiers. */
+            tiers?: components["schemas"]["SchemeTierInputDto"][];
+            /** @description `HH:MM`, exclusive; before `fromTime` = past midnight. */
+            toTime?: string | null;
+            /** @description `percent_off`: percent (≤ 100); `amount_off`: amount off each unit. */
+            value?: number;
         };
         CreateSecurityIncidentDto: {
             affectedBusinessIds?: string[];
@@ -22938,6 +23060,8 @@ export interface components {
             priceInclusion?: {
                 [key: string]: boolean;
             };
+            /** @description RX-21: the business's schemes with their validity windows (Promotions on); the device applies the ones running at each capture. Absent = none. */
+            promotions?: components["schemas"]["ScheduledPromotionRuleDto"][];
             /** @description The regime's default rate, percent. */
             regimeDefaultRate: number;
             /** @description Service charge, percent of the subtotal; null = none. */
@@ -22947,6 +23071,8 @@ export interface components {
             taxVersion: number;
             /** @description OFF-05a: the public tracking URL prefix; the provisional bill prints it with the tracking token of the order. Null when no public origin is configured. */
             trackingBase?: string | null;
+            /** @description RX-21: the business's UTC offset now, in minutes (IST = 330): the zone the scheme windows are read in. */
+            utcOffsetMinutes?: number;
         };
         OfflineSettingsResponseDto: {
             approveMaxPct: number;
@@ -23469,6 +23595,15 @@ export interface components {
             loyaltyRedemption?: components["schemas"]["OrderLoyaltyRedemptionDto"];
             /** @description Points redeemed, in money: a discount line after the coupon / manual discount, before tax (D6). */
             pointsDiscount?: number;
+            /**
+             * @description RX-21: Σ what schemes took off, before line discounts (absent when
+             *     none). Gross = subtotal + lineDiscountAmount + this.
+             */
+            promotionAmount?: number;
+            /** @description RX-21: the schemes the order is priced under (every re-price applies them). */
+            promotionRules?: components["schemas"]["PromotionRuleDto"][];
+            /** @description RX-21: the schemes that applied, with what each took off. */
+            promotions?: components["schemas"]["AppliedPromotionDto"][];
             serviceCharge?: number;
             /** @description Service charge as a percent of subtotal, from business settings. */
             serviceChargeRate?: number;
@@ -23511,6 +23646,12 @@ export interface components {
             modifierUnitPrice: number;
             /** @description The menu's name for the item. */
             name: string;
+            /** @description RX-21: what schemes took off `totalPrice`, before the line discount. */
+            promotionAmount?: number;
+            /** @description RX-21: the scheme that took the most off the line (absent = none). */
+            promotionId?: string;
+            /** @description RX-21: its name, as the till shows it. */
+            promotionName?: string;
             quantity: number;
             /** @description Tax rate applied to the line, percent. */
             taxRate: number;
@@ -23603,6 +23744,10 @@ export interface components {
             /** @description Chosen option names: size, spice level, add-ons. */
             modifiers: string[];
             name: string;
+            /** @description RX-21: what schemes took off `totalPrice`. */
+            promotionAmount?: number;
+            /** @description RX-21: the scheme on the line (the one that took the most off). */
+            promotionName?: string;
             quantity: number;
             removals: string[];
             specialInstructions?: string;
@@ -23690,6 +23835,8 @@ export interface components {
             pointsDiscount: number;
             /** @description Points redeemed (0 when none). */
             pointsRedeemed: number;
+            /** @description RX-21: Σ what schemes took off (absent when none). */
+            promotionAmount?: number;
             serviceCharge: number;
             /** @description Σ lines, net of RX-20 line discounts. */
             subtotal: number;
@@ -24806,6 +24953,39 @@ export interface components {
         PromotionConditionsDto: {
             /** @description Only orders whose earn base is at least this amount. */
             minOrderAmount?: number;
+        };
+        PromotionRuleDto: {
+            bundlePrice?: number;
+            bundleQty?: number;
+            buyQty?: number;
+            /** @description Percent off the "get" units (100 = free). */
+            getPercent?: number;
+            getQty?: number;
+            id: string;
+            /** @enum {string} */
+            kind: "percent_off" | "amount_off" | "buy_x_get_y" | "n_for_price" | "bill_tier";
+            name: string;
+            /** @description Higher first on a tie. */
+            priority?: number;
+            /** @description Combines with other schemes. */
+            stackable?: boolean;
+            target?: components["schemas"]["PromotionTargetDto"];
+            tiers?: components["schemas"]["PromotionTierDto"][];
+            /** @description `percent_off`: percent; `amount_off`: amount off each unit. */
+            value?: number;
+        };
+        PromotionTargetDto: {
+            categoryIds?: string[];
+            /** @description Items (a clothing style is an item with variants). */
+            menuItemIds?: string[];
+            variantIds?: string[];
+        };
+        PromotionTierDto: {
+            /** @description The value of the covered lines (after item schemes) from which it applies. */
+            minSubtotal: number;
+            /** @enum {string} */
+            type: "percentage" | "fixed";
+            value: number;
         };
         PublicAnnouncementDto: {
             content: string;
@@ -26738,6 +26918,94 @@ export interface components {
         ScheduleShiftResponseDto: {
             message: string;
             shift: components["schemas"]["ScheduleShiftDto"];
+        };
+        ScheduledPromotionRuleDto: {
+            bundlePrice?: number;
+            bundleQty?: number;
+            buyQty?: number;
+            /** @description 0 = Sunday … 6 = Saturday; absent = every day. */
+            days?: number[];
+            /** @description `YYYY-MM-DD`, inclusive. */
+            endsOn?: string | null;
+            /** @description `HH:MM`. */
+            fromTime?: string | null;
+            /** @description Percent off the "get" units (100 = free). */
+            getPercent?: number;
+            getQty?: number;
+            id: string;
+            /** @enum {string} */
+            kind: "percent_off" | "amount_off" | "buy_x_get_y" | "n_for_price" | "bill_tier";
+            name: string;
+            /** @description Higher first on a tie. */
+            priority?: number;
+            /** @description Combines with other schemes. */
+            stackable?: boolean;
+            /** @description `YYYY-MM-DD`, inclusive. */
+            startsOn?: string | null;
+            target?: components["schemas"]["PromotionTargetDto"];
+            tiers?: components["schemas"]["PromotionTierDto"][];
+            /** @description `HH:MM`, exclusive. */
+            toTime?: string | null;
+            /** @description `percent_off`: percent; `amount_off`: amount off each unit. */
+            value?: number;
+        };
+        SchemeDto: {
+            active: boolean;
+            bundlePrice?: number;
+            bundleQty?: number;
+            buyQty?: number;
+            /** @description 0 = Sunday … 6 = Saturday; absent = every day. */
+            days?: number[];
+            /** @description The caller may change it here (outlet schemes at the outlet; brand schemes at HQ). */
+            editable: boolean;
+            /** @description `YYYY-MM-DD`, inclusive. */
+            endsOn?: string | null;
+            /** @description `HH:MM`. */
+            fromTime?: string | null;
+            /** @description Percent off the "get" units (100 = free). */
+            getPercent?: number;
+            getQty?: number;
+            id: string;
+            /** @enum {string} */
+            kind: "percent_off" | "amount_off" | "buy_x_get_y" | "n_for_price" | "bill_tier";
+            name: string;
+            /** @description Higher first on a tie. */
+            priority?: number;
+            /**
+             * @description `outlet`: this business's own; `brand`: set by franchise HQ.
+             * @enum {string}
+             */
+            scope: "outlet" | "brand";
+            /** @description Combines with other schemes. */
+            stackable?: boolean;
+            /** @description `YYYY-MM-DD`, inclusive. */
+            startsOn?: string | null;
+            target?: components["schemas"]["PromotionTargetDto"];
+            tiers?: components["schemas"]["PromotionTierDto"][];
+            /** @description `HH:MM`, exclusive. */
+            toTime?: string | null;
+            updatedAt: string;
+            /** @description `percent_off`: percent; `amount_off`: amount off each unit. */
+            value?: number;
+            version: number;
+        };
+        SchemeListResponseDto: {
+            promotions: components["schemas"]["SchemeDto"][];
+        };
+        SchemeResponseDto: {
+            promotion: components["schemas"]["SchemeDto"];
+        };
+        SchemeTargetInputDto: {
+            categoryIds?: string[];
+            /** @description Items (a clothing style is an item with variants). */
+            menuItemIds?: string[];
+            variantIds?: string[];
+        };
+        SchemeTierInputDto: {
+            minSubtotal: number;
+            /** @enum {string} */
+            type: "fixed" | "percentage";
+            value: number;
         };
         SearchCustomersDto: {
             /**
@@ -29626,6 +29894,42 @@ export interface components {
             status?: "active" | "inactive";
             /** @enum {string} */
             type?: "other" | "equipment" | "chair" | "room";
+        };
+        UpdateSchemeDto: {
+            /** @description Switched on (default) or paused. */
+            active?: boolean;
+            /** @description `n_for_price`: the set's price. */
+            bundlePrice?: number;
+            /** @description `n_for_price`: units in a set. */
+            bundleQty?: number;
+            /** @description `buy_x_get_y`: units to buy. */
+            buyQty?: number;
+            /** @description Days it runs, 0 = Sunday … 6 = Saturday; empty = every day. */
+            days?: number[];
+            /** @description `YYYY-MM-DD`, inclusive; null = no end. */
+            endsOn?: string | null;
+            /** @description `HH:MM`; null = all day. */
+            fromTime?: string | null;
+            /** @description `buy_x_get_y`: percent off the "get" units (default 100 = free). */
+            getPercent?: number;
+            /** @description `buy_x_get_y`: units at `getPercent` off. */
+            getQty?: number;
+            /** @enum {string} */
+            kind?: "percent_off" | "amount_off" | "buy_x_get_y" | "n_for_price" | "bill_tier";
+            name?: string;
+            /** @description Higher wins a tie (default 0). */
+            priority?: number;
+            /** @description Combines with other schemes (default: no). */
+            stackable?: boolean;
+            /** @description `YYYY-MM-DD`, inclusive; null = from now on. */
+            startsOn?: string | null;
+            target?: components["schemas"]["SchemeTargetInputDto"];
+            /** @description `bill_tier`: up to ten tiers. */
+            tiers?: components["schemas"]["SchemeTierInputDto"][];
+            /** @description `HH:MM`, exclusive; before `fromTime` = past midnight. */
+            toTime?: string | null;
+            /** @description `percent_off`: percent (≤ 100); `amount_off`: amount off each unit. */
+            value?: number;
         };
         UpdateSecurityIncidentDto: {
             affectedBusinessIds?: string[];
@@ -43887,6 +44191,98 @@ export interface operations {
             };
         };
     };
+    PromotionController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemeListResponseDto"];
+                };
+            };
+        };
+    };
+    PromotionController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSchemeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemeResponseDto"];
+                };
+            };
+        };
+    };
+    PromotionController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PromotionController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSchemeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemeResponseDto"];
+                };
+            };
+        };
+    };
     PurchaseBillController_list: {
         parameters: {
             query?: {
@@ -49701,6 +50097,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrandPublishResponseDto"];
+                };
+            };
+        };
+    };
+    BrandPromotionController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemeListResponseDto"];
+                };
+            };
+        };
+    };
+    BrandPromotionController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSchemeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemeResponseDto"];
+                };
+            };
+        };
+    };
+    BrandPromotionController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BrandPromotionController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSchemeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchemeResponseDto"];
                 };
             };
         };

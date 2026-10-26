@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ScheduledPromotionRuleDto } from 'src/lib/promotions';
 
 export class OfflineTaxContextDto {
   @ApiProperty({
@@ -53,4 +54,15 @@ export class OfflinePricingKitDto {
       'TAX-2: per-item exceptions to `tax.pricesIncludeTax`, by menu item id (`true` = the price includes the tax). Absent = none.',
   })
   priceInclusion?: Record<string, boolean>;
+  @ApiPropertyOptional({
+    type: [ScheduledPromotionRuleDto],
+    description:
+      "RX-21: the business's schemes with their validity windows (Promotions on); the device applies the ones running at each capture. Absent = none.",
+  })
+  promotions?: ScheduledPromotionRuleDto[];
+  @ApiPropertyOptional({
+    description:
+      "RX-21: the business's UTC offset now, in minutes (IST = 330): the zone the scheme windows are read in.",
+  })
+  utcOffsetMinutes?: number;
 }

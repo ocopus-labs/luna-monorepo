@@ -260,8 +260,7 @@ describe('pricing v3 registry (P1)', () => {
       'custom-domain',
       // RX-04 shipped `purchasing` (goods receipts), RX-10 `stock-transfers`.
       'accounting-ledgers',
-      // RX-24 shipped `einvoice`.
-      'promotions',
+      // RX-24 shipped `einvoice`, RX-21 `promotions`.
       'alterations',
     ]);
   });

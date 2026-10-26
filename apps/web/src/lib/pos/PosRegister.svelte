@@ -572,7 +572,14 @@
    * RX-20: what the STAFF cap and a manager's approval are for: the bill's
    * discount, or with line discounts one fixed figure for all of them.
    */
-  const approvalDiscount = $derived(approvalDiscountOf(register.cart, menu));
+  /**
+   * RX-21: what schemes took off each cart line in the last quote: the STAFF
+   * cap judges discounts on the bill after schemes, as the server does.
+   */
+  let lastPromotionMinor = $state.raw<bigint[] | null>(null);
+  const approvalDiscount = $derived(
+    approvalDiscountOf(register.cart, menu, lastPromotionMinor),
+  );
 
   // ── Line discounts and the salesperson (RX-20, shop till) ─────────────
   /** The line whose discount dialog is open. */
@@ -649,6 +656,26 @@
       lastTaxNote = quoteQuery.data.taxNote;
     }
   });
+  // RX-21: the scheme amounts of the quote (or offline, the estimate) for
+  // exactly this cart, never a stale or misaligned one.
+  $effect(() => {
+    let promos: bigint[] | null = null;
+    if (sellOffline) {
+      const est = offlineEstimate;
+      const key = `${hash}|${register.cart.discount ? discountKey(register.cart.discount) : ''}`;
+      if (est?.order && est.key === key && est.order.items.length === register.cart.lines.length) {
+        promos = est.order.items.map((i) =>
+          minorFromApi(
+            (i.promotions ?? []).reduce((s, p) => s + p.amount, 0),
+            currency,
+          ),
+        );
+      }
+    } else if (current && quoteQuery.data) {
+      promos = quoteQuery.data.lines.map((l) => l.promotionMinor);
+    }
+    lastPromotionMinor = promos && promos.some((p) => p > 0n) ? promos : null;
+  });
   const quoteError = $derived(current && quoteQuery.isError ? quoteQuery.error : null);
   const quoteCode = $derived(quoteError instanceof ApiError ? (quoteError.code ?? null) : null);
   // Offline the bill is this till's estimate (the shared pricing over the
@@ -716,9 +743,30 @@
       taxNote: register.cart.app ? lastTaxNote : null,
     };
   });
-  const serverLines = $derived(
-    quote.status === 'ready' && quoteQuery.data ? quoteQuery.data.lines : null,
-  );
+  const serverLines = $derived.by(() => {
+    if (quote.status !== 'ready') return null;
+    if (sellOffline) {
+      // RX-21: offline the estimate's lines (cart order) carry the schemes.
+      const est = offlineEstimate?.order;
+      if (!est || est.items.length !== register.cart.lines.length) return null;
+      return est.items.map((i) => ({
+        totalMinor: minorFromApi(i.totalPrice, currency),
+        unitMinor: minorFromApi(i.quantity > 0 ? i.totalPrice / i.quantity : 0, currency),
+        lineDiscountMinor: minorFromApi(i.lineDiscount?.amount ?? 0, currency),
+        promotion: i.promotionId
+          ? {
+              id: i.promotionId,
+              name: i.promotions?.find((p) => p.id === i.promotionId)?.name ?? '',
+            }
+          : null,
+        promotionMinor: minorFromApi(
+          (i.promotions ?? []).reduce((s, p) => s + p.amount, 0),
+          currency,
+        ),
+      }));
+    }
+    return quoteQuery.data ? quoteQuery.data.lines : null;
+  });
 
   // ── Coupon and points (customers-brief §5.3; POS only for points, D5) ──
   let couponOpen = $state(false);

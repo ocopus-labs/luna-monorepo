@@ -788,6 +788,11 @@
         "reason": "role",
         "write": false
       },
+      "promotions": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "inventory": {
         "read": false,
         "reason": "role",

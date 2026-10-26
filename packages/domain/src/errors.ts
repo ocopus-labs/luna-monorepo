@@ -2053,6 +2053,30 @@ export const ERROR_CODES = {
     description:
       "RX-20: a category's commission rate is incomplete or out of range: a type needs a value, a percentage can't exceed 100, and a value is never negative. Send `commissionType: null` to remove it.",
   },
+  PROMOTION_INVALID: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "RX-21: a scheme can't be saved as sent: a missing name, an unknown kind, a figure out of range for its kind (a percentage above 100, buy/get quantities that aren't whole numbers, N for ₹X with fewer than 2 units, a bill tier above its threshold or twice the same threshold), or a bad date/time window. A target id the catalog doesn't have simply never matches. `details`: `field`, `reason` (`promotionRuleProblem`).",
+  },
+  PROMOTION_NOT_FOUND: {
+    httpStatus: 404,
+    area: "orders",
+    description:
+      "RX-21: no scheme with that id in this business (outlet schemes) or this brand (HQ schemes). Archived schemes are gone for good.",
+  },
+  PROMOTION_LIMIT_REACHED: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-21: an outlet (or a brand) already has 200 schemes that aren't archived, the most the till prices. Archive old ones first. `details`: `limit`.",
+  },
+  PROMOTION_BRAND_OWNED: {
+    httpStatus: 403,
+    area: "orders",
+    description:
+      "RX-21: the scheme belongs to the outlet's brand: only franchise HQ changes it (`/franchise/:franchiseId/promotions`). The outlet sees it in its list, read-only.",
+  },
   RETURN_CREDIT_NOT_FOUND: {
     httpStatus: 404,
     area: "refunds",

@@ -181,6 +181,13 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
         lineTotal: i.totalPrice,
         ...(details.length > 0 && { modifiers: details.join(', ') }),
         ...(i.lineDiscount && i.lineDiscount.amount > 0 && { lineDiscount: i.lineDiscount.amount }),
+        // RX-21: the scheme on the line (the subtotal is net of it).
+        ...(i.promotions?.length && {
+          promotion: {
+            name: i.promotions.find((x) => x.id === i.promotionId)?.name ?? i.promotions[0]!.name,
+            amount: Math.round(i.promotions.reduce((sum, x) => sum + x.amount, 0) * 100) / 100,
+          },
+        }),
       };
     }),
     subtotal: p.subtotal,

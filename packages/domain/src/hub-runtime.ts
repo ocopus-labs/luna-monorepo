@@ -40,6 +40,7 @@ import {
   withLines,
 } from './offline-reducer';
 import { priceOrder, toPricingLines, type TaxContext } from './pricing-order-pricing';
+import { PROMOTION_KINDS, type ScheduledPromotionRule } from './pricing-promotions';
 
 /** The offline pricing kit's fields the reducer reads (`GET …/sync/pricing`). */
 export interface ReducerPricingKit {
@@ -56,6 +57,24 @@ export interface ReducerPricingKit {
   priceInclusion?: Record<string, boolean> | null;
   flatRate?: number | null;
   serviceChargeRate?: number | null;
+  /** RX-21: the business's schemes with their validity windows. */
+  promotions?: ReadonlyArray<ScheduledPromotionRule> | null;
+  /** RX-21: the business's UTC offset in minutes (windows are local time). */
+  utcOffsetMinutes?: number | null;
+}
+
+/** RX-21: the kit's schemes, well-formed ones only; null when there are none. */
+function promotionsOf(raw: unknown): ScheduledPromotionRule[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out = raw.filter(
+    (r): r is ScheduledPromotionRule =>
+      !!r &&
+      typeof r === 'object' &&
+      typeof (r as { id?: unknown }).id === 'string' &&
+      typeof (r as { name?: unknown }).name === 'string' &&
+      (PROMOTION_KINDS as readonly string[]).includes(String((r as { kind?: unknown }).kind)),
+  );
+  return out.length ? out : null;
 }
 
 const finite = (v: unknown, fallback = 0): number =>
@@ -105,6 +124,10 @@ export function reducerContextFrom(menuRaw: unknown, kit: ReducerPricingKit | nu
       ...(priceInclusionOf(kit?.priceInclusion) && { priceInclusion: priceInclusionOf(kit?.priceInclusion)! }),
     },
     ...(kit && typeof kit.serviceChargeRate === 'number' ? { serviceChargeRate: kit.serviceChargeRate } : {}),
+    ...(promotionsOf(kit?.promotions) && {
+      promotions: promotionsOf(kit?.promotions)!,
+      promotionUtcOffsetMinutes: finite(kit?.utcOffsetMinutes),
+    }),
   };
 }
 

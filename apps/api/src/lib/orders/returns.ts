@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { lineDiscountAmount } from '@ocopus/domain';
+import { netLineAmount } from '@ocopus/domain';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 
 /**
@@ -51,6 +51,8 @@ interface LineJson {
   status?: unknown;
   /** RX-20: `{ type, value, amount }`; the line sold for `totalPrice` less it. */
   lineDiscount?: { type?: unknown; value?: unknown } | null;
+  /** RX-21: what schemes took off the line (`{ id, name, amount }[]`). */
+  promotions?: Array<{ id?: unknown; name?: unknown; amount?: unknown }> | null;
 }
 
 interface PricingJson {
@@ -153,11 +155,15 @@ export function orderLineValues(
     return out;
   }
 
-  // RX-20: each line net of its own discount, as `priceOrder` priced it.
-  const amounts = lines.map((l) => {
-    const gross = round2(Math.max(0, num(l.totalPrice)));
-    return round2(gross - lineDiscountAmount(gross, l.lineDiscount));
-  });
+  // RX-20: each line net of its own discount, as `priceOrder` priced it
+  // (RX-21: and of its schemes' shares, the line discount on what they left).
+  const amounts = lines.map((l) =>
+    netLineAmount({
+      totalPrice: num(l.totalPrice),
+      lineDiscount: l.lineDiscount,
+      promotions: l.promotions,
+    }),
+  );
   const subtotal = round2(amounts.reduce((s, a) => s + a, 0));
   const off = Math.min(
     subtotal,

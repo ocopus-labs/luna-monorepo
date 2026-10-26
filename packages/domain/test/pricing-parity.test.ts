@@ -43,6 +43,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  activePromotions,
   applyCommand,
   createHubRuntime,
   hubApply,
@@ -279,6 +280,37 @@ const KITS: Record<string, ReducerPricingKit> = {
     regimeDefaultRate: 5,
     flatRate: 0,
     serviceChargeRate: 10,
+  },
+  // RX-21: a shop with schemes (IST windows): one not running yet.
+  gstIntraSchemes: {
+    tax: { mode: 'regime', regime: 'gst_india', regionCode: '27' },
+    regimeDefaultRate: 5,
+    flatRate: 0,
+    serviceChargeRate: 10,
+    utcOffsetMinutes: 330,
+    promotions: [
+      { id: 'p-bxgy', name: 'Buy 1 get 1', kind: 'buy_x_get_y', buyQty: 1, getQty: 1, target: { menuItemIds: ['m-tee', 'm-kurta'] } },
+      { id: 'p-outer15', name: 'Outerwear 15%', kind: 'percent_off', value: 15, target: { menuItemIds: ['m-jacket', 'm-blazer'] } },
+      { id: 'p-xxl', name: 'XXL ₹300 off', kind: 'amount_off', value: 300, target: { variantIds: ['jkt-xxl'] } },
+      {
+        id: 'p-tier',
+        name: 'Spend ₹5,000',
+        kind: 'bill_tier',
+        tiers: [
+          { minSubtotal: 5000, type: 'percentage', value: 5 },
+          { minSubtotal: 10000, type: 'fixed', value: 1000 },
+        ],
+      },
+      { id: 'p-later', name: 'New year', kind: 'percent_off', value: 50, startsOn: '2027-01-01' },
+    ],
+  },
+  gstIntraInclSchemes: {
+    tax: { mode: 'regime', regime: 'gst_india', regionCode: '27', pricesIncludeTax: true },
+    regimeDefaultRate: 5,
+    flatRate: 0,
+    serviceChargeRate: 10,
+    utcOffsetMinutes: 330,
+    promotions: [{ id: 'p-two-tees', name: '2 tees for ₹1,799', kind: 'n_for_price', bundleQty: 2, bundlePrice: 1799, target: { menuItemIds: ['r-tee'] } }],
   },
 };
 
@@ -716,6 +748,44 @@ const LINE_DISCOUNT_CONTRACT: Omit<Case, 'menu'>[] = [
   },
 ];
 
+/**
+ * RX-21: schemes. Price rules come off before the line discount, the order
+ * discount and the tax, so the TAX-1 slab is tested per unit after them and
+ * a TAX-2 inclusive line is back-calculated from what is left. A set's
+ * saving (BxGy, N for ₹X) is shared by every unit of the set pro rata.
+ */
+const SCHEME_APPAREL: Omit<Case, 'menu'>[] = [
+  // Two tees B1G1 (999 free, shared), the blazer 15% off (₹2,380: 5%), the jacket 15% off (₹2,720: still 18%).
+  {
+    id: 'scheme:bxgy-and-slab',
+    kit: 'gstIntraSchemes',
+    orderType: 'counter',
+    lines: [L('m-tee', 2, 999), L('m-blazer', 1, 2800), L('m-jacket', 1, 3200)],
+  },
+  // One set across two lines: the kurta paid, the tee (the cheaper) free; both carry a share.
+  { id: 'scheme:bxgy-across-lines', kit: 'gstIntraSchemes', orderType: 'counter', lines: [L('m-tee', 1, 999), L('m-kurta', 1, 1500)] },
+  // ₹5,200 of lines without an item scheme: 5% off as a bill tier.
+  { id: 'scheme:bill-tier', kit: 'gstIntraSchemes', orderType: 'counter', lines: [L('m-shoe', 2, 2600), L('m-tee', 1, 999)] },
+  // Scheme, then the line discount on what is left, then the order discount.
+  {
+    id: 'scheme:then-line-and-order-discount',
+    kit: 'gstIntraSchemes',
+    orderType: 'counter',
+    discount: { type: 'fixed', value: 100 },
+    lines: [LD(L('m-blazer', 1, 2800), { type: 'percentage', value: 10 }), LD(L('m-kurta', 2, 1500), { type: 'fixed', value: 50 })],
+  },
+];
+
+const SCHEME_RETAIL: Omit<Case, 'menu'>[] = [
+  // Inclusive (MRP) tees, 2 for ₹1,799: the third at full price.
+  { id: 'scheme:incl-n-for-price', kit: 'gstIntraInclSchemes', orderType: 'counter', lines: [L('r-tee', 3, 999), L('r-odd', 1, 1049.37)] },
+];
+
+const SCHEME_VARIANTS: Omit<Case, 'menu'>[] = [
+  // ₹300 off the XXL variant only: ₹2,500 a piece, exactly at the slab line (5%).
+  { id: 'scheme:variant-amount-off', kit: 'gstIntraSchemes', orderType: 'counter', lines: [V('v-jacket', 'jkt-xxl', 2, 2800), V('v-jacket', 'jkt-m', 1, 2400)] },
+];
+
 function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   const menus: Record<string, Menu> = {
     contract: CONTRACT,
@@ -754,6 +824,9 @@ function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   for (const c of LINE_DISCOUNT_RETAIL) cases.push({ ...c, menu: 'retail' });
   for (const c of LINE_DISCOUNT_VARIANTS) cases.push({ ...c, menu: 'variants' });
   for (const c of LINE_DISCOUNT_CONTRACT) cases.push({ ...c, menu: 'contract' });
+  for (const c of SCHEME_APPAREL) cases.push({ ...c, menu: 'apparel' });
+  for (const c of SCHEME_RETAIL) cases.push({ ...c, menu: 'retail' });
+  for (const c of SCHEME_VARIANTS) cases.push({ ...c, menu: 'variants' });
   return { menus, cases };
 }
 
@@ -850,6 +923,9 @@ function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, l
     return {
       id: lineIds[i]!,
       name: p.name,
+      menuItemId: p.menuItem.id,
+      ...(p.menuItem.categoryId && { categoryId: p.menuItem.categoryId }),
+      ...(p.variant && { variantId: p.variant.id }),
       quantity: p.quantity,
       totalPrice: p.totalPrice,
       taxRate: tax.taxRate,
@@ -858,8 +934,11 @@ function serverOrderPricing(lines: PricedLine[], c: Case, ctx: ReducerContext, l
       ...(p.lineDiscount && { lineDiscount: p.lineDiscount }),
     };
   });
+  // RX-21: the schemes running at the sale, as `createOrder` loads them.
+  const running = activePromotions(ctx.promotions, capturedAt, ctx.promotionUtcOffsetMinutes ?? 0);
   return priceOrder({
     lines: toPricingLines(items),
+    ...(running.length && { promotions: running }),
     ...(c.discount && { discount: c.discount }),
     ...(ctx.serviceChargeRate != null && { serviceChargeRate: ctx.serviceChargeRate }),
     orderType: c.orderType,
@@ -891,6 +970,8 @@ function orderGolden(o: Record<string, unknown>) {
     ...(i.variantId !== undefined && { variantId: i.variantId }),
     ...(i.lineDiscount !== undefined && { lineDiscount: i.lineDiscount }),
     ...(i.soldBy !== undefined && { soldBy: i.soldBy }),
+    ...(i.promotionId !== undefined && { promotionId: i.promotionId }),
+    ...(i.promotions !== undefined && { promotions: i.promotions }),
   }));
   return { status: o.status, items, pricing: o.pricing, balanceDue: o.balanceDue, paymentStatus: o.paymentStatus };
 }

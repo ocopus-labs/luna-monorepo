@@ -6,6 +6,7 @@ import {
   LateCashDto,
   PaymentDto,
 } from 'src/modules/payment';
+import { AppliedPromotionDto, PromotionRuleDto } from 'src/lib/promotions';
 import type {
   AggregatorChannel,
   OrderTaxRegime,
@@ -62,6 +63,15 @@ export class OrderPricingDto {
    * tax (absent when no line has one). Gross = subtotal + this.
    */
   lineDiscountAmount?: number;
+  /**
+   * RX-21: Σ what schemes took off, before line discounts (absent when
+   * none). Gross = subtotal + lineDiscountAmount + this.
+   */
+  promotionAmount?: number;
+  /** RX-21: the schemes that applied, with what each took off. */
+  promotions?: AppliedPromotionDto[];
+  /** RX-21: the schemes the order is priced under (every re-price applies them). */
+  promotionRules?: PromotionRuleDto[];
   /** Blended tax rate, percent. */
   taxRate: number;
   taxAmount: number;
@@ -135,6 +145,12 @@ export class OrderQuoteLineDto {
   taxRate: number;
   /** RX-20: what the line's own discount takes off `totalPrice` (absent = none). */
   lineDiscountAmount?: number;
+  /** RX-21: the scheme that took the most off the line (absent = none). */
+  promotionId?: string;
+  /** RX-21: its name, as the till shows it. */
+  promotionName?: string;
+  /** RX-21: what schemes took off `totalPrice`, before the line discount. */
+  promotionAmount?: number;
 }
 
 /** RX-20: one team member the till can name as the salesperson. */
@@ -548,6 +564,10 @@ export class OrderReceiptLineDto {
   translations?: OrderLineTranslationsDto;
   /** RX-20: what the line's own discount took off `totalPrice`. */
   lineDiscount?: number;
+  /** RX-21: the scheme on the line (the one that took the most off). */
+  promotionName?: string;
+  /** RX-21: what schemes took off `totalPrice`. */
+  promotionAmount?: number;
 }
 
 export class OrderReceiptDiscountDto {
@@ -579,6 +599,8 @@ export class OrderReceiptPricingDto {
   subtotal: number;
   /** RX-20: Σ line discounts (absent when none). */
   lineDiscountAmount?: number;
+  /** RX-21: Σ what schemes took off (absent when none). */
+  promotionAmount?: number;
   discountAmount: number;
   /** Points redeemed, in money (its own receipt line). */
   pointsDiscount: number;
