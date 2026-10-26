@@ -10877,14 +10877,14 @@ export const zReceiptAllocationInputDto = z.object({
 
 export const zApplyCustomerReceiptDto = z.object({
     allocations: z.array(zReceiptAllocationInputDto).max(200).optional(),
-    idempotencyKey: z.string().min(8).max(100).optional()
+    idempotencyKey: z.string().min(8).max(100)
 });
 
 export const zCreateCustomerReceiptDto = z.object({
     allocations: z.array(zReceiptAllocationInputDto).max(200).optional(),
     amount: z.number().gte(0.01).lte(99999999.99),
     customerId: z.string().max(64),
-    idempotencyKey: z.string().min(8).max(100).optional(),
+    idempotencyKey: z.string().min(8).max(100),
     method: z.enum([
         'upi',
         'card',
@@ -10895,7 +10895,7 @@ export const zCreateCustomerReceiptDto = z.object({
     note: z.string().max(500).optional(),
     receivedInto: z.enum(['cash_drawer', 'cash_in_hand']).optional(),
     receivedOn: z.string().optional(),
-    reference: z.string().max(64).optional()
+    reference: z.string().max(64).regex(/^[A-Za-z0-9\/-]*$/).optional()
 });
 
 export const zReceivableAdvanceDto = z.object({

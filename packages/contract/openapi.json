@@ -5913,6 +5913,9 @@
             "type": "string"
           }
         },
+        "required": [
+          "idempotencyKey"
+        ],
         "type": "object"
       },
       "ApplyDiscountDto": {
@@ -12181,7 +12184,7 @@
             "type": "string"
           },
           "idempotencyKey": {
-            "description": "Client-minted key, resent unchanged on a retry.",
+            "description": "Client-minted key (a UUID), resent unchanged on every retry: a retry\nreturns the receipt the first request recorded, never a second one.",
             "maxLength": 100,
             "minLength": 8,
             "type": "string"
@@ -12213,15 +12216,17 @@
             "type": "string"
           },
           "reference": {
-            "description": "UTR, UPI ref or cheque number (required for a cheque).",
+            "description": "UTR, UPI ref or cheque number (required for a cheque): letters, digits,\n`/` and `-` only, so a payer's UPI id or email can't be stored here.",
             "maxLength": 64,
+            "pattern": "^[A-Za-z0-9/-]*$",
             "type": "string"
           }
         },
         "required": [
           "customerId",
           "amount",
-          "method"
+          "method",
+          "idempotencyKey"
         ],
         "type": "object"
       },

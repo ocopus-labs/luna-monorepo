@@ -16383,7 +16383,7 @@ export interface components {
         ApplyCustomerReceiptDto: {
             /** @description Named bills; leave out to apply oldest due first. */
             allocations?: components["schemas"]["ReceiptAllocationInputDto"][];
-            idempotencyKey?: string;
+            idempotencyKey: string;
         };
         ApplyDiscountDto: {
             code?: string;
@@ -18324,8 +18324,11 @@ export interface components {
             allocations?: components["schemas"]["ReceiptAllocationInputDto"][];
             amount: number;
             customerId: string;
-            /** @description Client-minted key, resent unchanged on a retry. */
-            idempotencyKey?: string;
+            /**
+             * @description Client-minted key (a UUID), resent unchanged on every retry: a retry
+             *     returns the receipt the first request recorded, never a second one.
+             */
+            idempotencyKey: string;
             /** @enum {string} */
             method: "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             note?: string;
@@ -18336,7 +18339,10 @@ export interface components {
             receivedInto?: "cash_drawer" | "cash_in_hand";
             /** @description Business date the money came; default today, never in the future. */
             receivedOn?: string;
-            /** @description UTR, UPI ref or cheque number (required for a cheque). */
+            /**
+             * @description UTR, UPI ref or cheque number (required for a cheque): letters, digits,
+             *     `/` and `-` only, so a payer's UPI id or email can't be stored here.
+             */
             reference?: string;
         };
         CreateDriverDto: {

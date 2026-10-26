@@ -1885,6 +1885,34 @@ d(
       // Tally: VP-0001's Payment voucher is cancelled in place.
       const accounting = new AccountingService(prisma);
       const actor = { userId: ownerId };
+      const made = await accounting.createExport(
+        businessId,
+        'tally',
+        '2026-01-01',
+        asOf,
+        actor,
+        { planChecked: true },
+      );
+      const xml = (
+        await accounting.downloadExport(businessId, made.id, actor, {
+          provider: 'tally',
+        })
+      ).buffer.toString('utf-8');
+      const vouchers = all(parseXml(xml), 'VOUCHER');
+      const vp1Vouchers = vouchers.filter(
+        (v) => childText(v, 'VOUCHERNUMBER') === 'VP-0001',
+      );
+      expect(vp1Vouchers).toHaveLength(1);
+      expect(vp1Vouchers[0].attrs.REMOTEID).toBe(entries[0].id);
+      expect(childText(vp1Vouchers[0], 'ISCANCELLED')).toBe('Yes');
+      expect(vouchers.some((v) => v.attrs.REMOTEID === entries[1].id)).toBe(
+        false,
+      );
+      expect(
+        vouchers.some((v) => childText(v, 'VOUCHERNUMBER') === 'REV-VP-0001'),
+      ).toBe(false);
+    });
+
     it('25. RX-31 on account: limit under lock, sale on account, receipt, receivable zero, books balance, Tally party', async () => {
       const s = goldenServices(prisma);
       const tz = 'Asia/Kolkata';
@@ -2112,28 +2140,6 @@ d(
         businessId,
         'tally',
         '2026-01-01',
-        asOf,
-        actor,
-        { planChecked: true },
-      );
-      const xml = (
-        await accounting.downloadExport(businessId, made.id, actor, {
-          provider: 'tally',
-        })
-      ).buffer.toString('utf-8');
-      const vouchers = all(parseXml(xml), 'VOUCHER');
-      const vp1Vouchers = vouchers.filter(
-        (v) => childText(v, 'VOUCHERNUMBER') === 'VP-0001',
-      );
-      expect(vp1Vouchers).toHaveLength(1);
-      expect(vp1Vouchers[0].attrs.REMOTEID).toBe(entries[0].id);
-      expect(childText(vp1Vouchers[0], 'ISCANCELLED')).toBe('Yes');
-      expect(vouchers.some((v) => v.attrs.REMOTEID === entries[1].id)).toBe(
-        false,
-      );
-      expect(
-        vouchers.some((v) => childText(v, 'VOUCHERNUMBER') === 'REV-VP-0001'),
-      ).toBe(false);
         formatDateOnlyInTz(new Date(Date.now() + 86_400_000), tz),
         { userId: ownerId },
         { planChecked: true },
