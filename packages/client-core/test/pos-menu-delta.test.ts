@@ -8,14 +8,23 @@ import { fetchPosMenuRawSince, offlineReducerContext, type PosMenuRaw } from '..
 // pricing kit and the order pricing read the folded menu exactly like a
 // fresh one.
 
-const ok = (data: unknown) => ({ data, error: undefined, response: new Response(null, { status: 200 }) });
+const ok = (data: unknown) => ({
+  data,
+  error: undefined,
+  response: new Response(null, { status: 200 }),
+});
 const fail = (status: number) => ({
   data: undefined,
   error: { message: 'nope' },
   response: new Response(null, { status }),
 });
 
-const item = (id: string, price: number, createdAt: string, extra: Record<string, unknown> = {}) => ({
+const item = (
+  id: string,
+  price: number,
+  createdAt: string,
+  extra: Record<string, unknown> = {},
+) => ({
   id,
   name: id,
   price,
@@ -33,7 +42,9 @@ const held = {
   totalCategories: 1,
   totalItems: 3,
   totalModifierGroups: 0,
-  categories: [{ id: 'c', name: 'Wear', sortOrder: 0, isActive: true, createdAt: '', updatedAt: '' }],
+  categories: [
+    { id: 'c', name: 'Wear', sortOrder: 0, isActive: true, createdAt: '', updatedAt: '' },
+  ],
   modifierGroups: [],
   groups: [],
   items: [
@@ -92,7 +103,9 @@ describe('fetchPosMenuRawSince', () => {
     const c = client({ [CHANGES]: ok(delta), [MENU]: ok(fresh) });
     const out = await fetchPosMenuRawSince(c.client, 'b1', held);
     expect(c.GET).toHaveBeenCalledTimes(1);
-    expect(c.GET).toHaveBeenCalledWith(CHANGES, { params: { path: { businessId: 'b1' }, query: { since: 7 } } });
+    expect(c.GET).toHaveBeenCalledWith(CHANGES, {
+      params: { path: { businessId: 'b1' }, query: { since: 7 } },
+    });
     expect(out).toEqual(fresh);
     // The held copy is untouched (it may be the query cache's frozen data).
     expect(held.items).toHaveLength(3);
@@ -102,8 +115,12 @@ describe('fetchPosMenuRawSince', () => {
   it('the pricing kit and order pricing read the folded menu like a fresh one', async () => {
     const out = await fetchPosMenuRawSince(client({ [CHANGES]: ok(delta) }).client, 'b1', held);
     expect(offlineReducerContext(out, null)).toEqual(reducerContextFrom(fresh, null));
-    const lines = [{ menuItemId: 'jeans', variantId: 'j-32', name: 'jeans', quantity: 2, basePrice: 2199 }];
-    expect(priceSubmittedLines(out as never, lines as never)).toEqual(priceSubmittedLines(fresh as never, lines as never));
+    const lines = [
+      { menuItemId: 'jeans', variantId: 'j-32', name: 'jeans', quantity: 2, basePrice: 2199 },
+    ];
+    expect(priceSubmittedLines(out as never, lines as never)).toEqual(
+      priceSubmittedLines(fresh as never, lines as never),
+    );
   });
 
   it('full, a delta from another revision, or a failed call: the full menu', async () => {

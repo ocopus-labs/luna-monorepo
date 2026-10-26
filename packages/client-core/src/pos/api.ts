@@ -156,7 +156,13 @@ export async function fetchPosMenuRawSince(
   held: PosMenuRaw | null | undefined,
 ): Promise<PosMenuRaw> {
   const since = held?.revision;
-  if (held && typeof since === 'number' && Number.isInteger(since) && since >= 0 && Array.isArray(held.items)) {
+  if (
+    held &&
+    typeof since === 'number' &&
+    Number.isInteger(since) &&
+    since >= 0 &&
+    Array.isArray(held.items)
+  ) {
     try {
       const delta = await fetchPosMenuChangesRaw(client, businessId, since);
       if (isApplicableDelta(delta, since)) return applyCatalogDelta(held, delta);
