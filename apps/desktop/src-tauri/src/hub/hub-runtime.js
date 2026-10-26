@@ -64,6 +64,76 @@
     return { ...record, items: record.items.map((i) => menuItemForRole(i, role)) };
   }
 
+  // src/catalog-delta.ts
+  var str = (v) => typeof v === "string" ? v : "";
+  var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
+  function compareMenuItems(a, b) {
+    const x = a ?? {};
+    const y = b ?? {};
+    const ca = str(x.createdAt);
+    const cb = str(y.createdAt);
+    if (ca !== cb) return ca < cb ? -1 : 1;
+    const sa = num(x.sortOrder);
+    const sb = num(y.sortOrder);
+    if (sa !== sb) return sa - sb;
+    const ia = str(x.id);
+    const ib = str(y.id);
+    return ia < ib ? -1 : ia > ib ? 1 : 0;
+  }
+  function isApplicableDelta(delta, held) {
+    if (!delta || typeof delta !== "object") return false;
+    const d = delta;
+    return d.full === false && typeof held === "number" && d.since === held && typeof d.revision === "number" && d.revision >= held && Array.isArray(d.items) && // RX-18: an unknown change shape is refused too (the caller resyncs).
+    d.items.every((i) => !!i && typeof i === "object" && typeof i.id === "string") && Array.isArray(d.removedItemIds) && d.removedItemIds.every((id) => typeof id === "string") && Array.isArray(d.categories) && Array.isArray(d.modifierGroups) && (d.projection === void 0 || typeof d.projection === "string");
+  }
+  function applyCatalogDelta(menu, delta) {
+    if (!isApplicableDelta(delta, menu.revision)) {
+      throw new Error(`catalog delta from ${String(delta?.since)} doesn't apply to revision ${String(menu.revision)}`);
+    }
+    const byId = /* @__PURE__ */ new Map();
+    for (const item of menu.items) byId.set(str(item?.id), item);
+    for (const id of delta.removedItemIds) byId.delete(id);
+    for (const item of delta.items) byId.set(str(item.id), item);
+    const items = [...byId.values()].sort(compareMenuItems);
+    const out = {
+      ...menu,
+      categories: delta.categories,
+      items,
+      modifierGroups: delta.modifierGroups,
+      totalCategories: delta.categories.length,
+      totalItems: items.length,
+      totalModifierGroups: delta.modifierGroups.length,
+      menuVersion: delta.menuVersion,
+      revision: delta.revision
+    };
+    if (delta.groups !== void 0) out.groups = delta.groups;
+    else delete out.groups;
+    if (delta.posLayout !== void 0) out.posLayout = delta.posLayout;
+    else delete out.posLayout;
+    if (delta.lastPublished !== void 0 && delta.lastPublished !== null) out.lastPublished = delta.lastPublished;
+    else delete out.lastPublished;
+    if (delta.projection !== void 0) out.projection = delta.projection;
+    return out;
+  }
+  var sameJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  function foldMenuDelta(held, delta) {
+    if (!delta || typeof delta !== "object") return { kind: "resync", reason: "shape" };
+    const d = delta;
+    if (d.full === true) return { kind: "resync", reason: "full" };
+    const h = held;
+    if ((h.projection !== void 0 || d.projection !== void 0) && h.projection !== d.projection) {
+      return { kind: "resync", reason: "projection" };
+    }
+    if (!isApplicableDelta(delta, held.revision)) {
+      const gap = d.full === false && typeof d.since === "number" && d.since !== held.revision;
+      return { kind: "resync", reason: gap ? "gap" : "shape" };
+    }
+    if (delta.revision === delta.since && delta.items.length === 0 && delta.removedItemIds.length === 0 && h.menuVersion === delta.menuVersion && (h.lastPublished ?? null) === (delta.lastPublished ?? null) && sameJson(h.categories, delta.categories) && sameJson(h.modifierGroups, delta.modifierGroups) && sameJson(h.groups, delta.groups) && sameJson(h.posLayout, delta.posLayout)) {
+      return { kind: "unchanged", menu: held };
+    }
+    return { kind: "applied", menu: applyCatalogDelta(held, delta) };
+  }
+
   // src/orders.ts
   var ORDER_TYPES = ["dine_in", "takeaway", "delivery", "online", "counter", "service"];
   var ORDER_TYPE_FULFILMENT = {
@@ -1497,14 +1567,14 @@
       };
     });
   }
-  var str = (v) => typeof v === "string" ? v : void 0;
-  var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
+  var str2 = (v) => typeof v === "string" ? v : void 0;
+  var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
   function createOrder(cmd, ctx) {
     const p = cmd.payload;
     const offline = p.offline ?? {};
     const orderId = offline.orderId?.toLowerCase();
     if (!orderId || !Array.isArray(p.items)) return null;
-    const orderType = str(p.orderType) ?? "dine_in";
+    const orderType = str2(p.orderType) ?? "dine_in";
     const items = priceLocalLines(p.items, offline.lineIds ?? [], ctx, orderType);
     const discount2 = p.discount;
     const base = {
@@ -1515,17 +1585,17 @@
       ...offline.callLabel && { callLabel: offline.callLabel },
       ...offline.trackingToken && { trackingToken: offline.trackingToken },
       orderType,
-      tableId: str(p.tableId) ?? null,
-      tableNumber: str(p.tableNumber) ?? null,
-      ...str(p.salesStaffId) && { salesStaffId: str(p.salesStaffId) },
+      tableId: str2(p.tableId) ?? null,
+      tableNumber: str2(p.tableNumber) ?? null,
+      ...str2(p.salesStaffId) && { salesStaffId: str2(p.salesStaffId) },
       status: "active",
-      ...str(p.priority) && { priority: str(p.priority) },
+      ...str2(p.priority) && { priority: str2(p.priority) },
       items,
       pricing: priceOrder({ lines: [], tax: ctx.tax }),
       discountsApplied: discount2 ? [
         {
           type: discount2.type,
-          value: num(discount2.value),
+          value: num2(discount2.value),
           ...discount2.reason && { reason: discount2.reason },
           ...cmd.approval && { approvedBy: cmd.approval.approverUserId }
         }
@@ -1558,7 +1628,7 @@
     const offline = p.offline ?? {};
     let next = order;
     settleRaw.payments.forEach((raw, i) => {
-      const amount = num(raw?.amount);
+      const amount = num2(raw?.amount);
       if (amount <= 0) return;
       const id = offline.paymentIds?.[i]?.toLowerCase() ?? `${cmd.id}:${i}`;
       if (next.paymentIds.includes(id)) return;
@@ -1613,7 +1683,7 @@
   function kot(order, cmd) {
     const p = cmd.payload;
     if (p.reprint === true) return order;
-    const at = str(p.printedAt) ?? cmd.capturedAt;
+    const at = str2(p.printedAt) ?? cmd.capturedAt;
     const only = Array.isArray(p.lineIds) ? new Set(p.lineIds.map((l) => l.toLowerCase())) : null;
     return {
       ...order,
@@ -1623,7 +1693,7 @@
     };
   }
   function voidItem(order, cmd, ctx) {
-    const itemId = str(cmd.payload.itemId)?.toLowerCase();
+    const itemId = str2(cmd.payload.itemId)?.toLowerCase();
     const target = order.items.find((i) => i.id === itemId);
     if (!target || target.status === "cancelled" || target.status === "served") return order;
     return reprice(
@@ -1641,16 +1711,16 @@
     if (!type) return order;
     const d = {
       type,
-      value: Math.max(0, num(p.value)),
-      ...str(p.reason) && { reason: str(p.reason) },
-      ...str(p.code) && { code: str(p.code) },
+      value: Math.max(0, num2(p.value)),
+      ...str2(p.reason) && { reason: str2(p.reason) },
+      ...str2(p.code) && { code: str2(p.code) },
       ...cmd.approval && { approvedBy: cmd.approval.approverUserId }
     };
     return reprice({ ...order, discountsApplied: [d] }, ctx);
   }
   function orderStatus(order, cmd) {
     const p = cmd.payload;
-    let next = str(p.status);
+    let next = str2(p.status);
     if (!next || OFFLINE_ORDER_STATUS_RANK[next] === void 0) return order;
     if (isClosed(order.status)) return order;
     const direct = orderFlowOf(order.orderType) === "direct";
@@ -1669,7 +1739,7 @@
     }
     const have = OFFLINE_ORDER_STATUS_RANK[order.status] ?? 0;
     if (next !== "cancelled" && OFFLINE_ORDER_STATUS_RANK[next] <= have) return order;
-    const kitchenDone = str(p.status) === "serving" || next === "serving";
+    const kitchenDone = str2(p.status) === "serving" || next === "serving";
     return {
       ...order,
       status: next,
@@ -1682,7 +1752,7 @@
   }
   function itemStatus(order, cmd) {
     const p = cmd.payload;
-    const next = str(p.status);
+    const next = str2(p.status);
     if (!next || OFFLINE_ITEM_STATUS_RANK[next] === void 0 || !Array.isArray(p.itemIds)) {
       return order;
     }
@@ -1698,7 +1768,7 @@
     };
   }
   function payment(order, cmd) {
-    const amount = num(cmd.payload.amount);
+    const amount = num2(cmd.payload.amount);
     if (amount <= 0) return order;
     const offline = cmd.payload.offline ?? {};
     const id = offline.paymentId?.toLowerCase() ?? cmd.id;
@@ -1713,12 +1783,12 @@
   function transfer(order, cmd) {
     if (isClosed(order.status)) return order;
     const p = cmd.payload;
-    const tableId = str(p.targetTableId);
+    const tableId = str2(p.targetTableId);
     if (!tableId || tableId === order.tableId) return order;
-    return { ...order, tableId, tableNumber: str(p.targetTableNumber) ?? null };
+    return { ...order, tableId, tableNumber: str2(p.targetTableNumber) ?? null };
   }
   function merge(state, target, cmd, ctx) {
-    const sourceId = str(cmd.payload.sourceOrderId)?.toLowerCase();
+    const sourceId = str2(cmd.payload.sourceOrderId)?.toLowerCase();
     const source = sourceId ? state[sourceId] : void 0;
     if (!source || source.id === target.id) return null;
     if (isClosed(target.status) || isClosed(source.status)) return null;
@@ -1814,7 +1884,7 @@
   var pickOption = (v) => {
     if (!v || typeof v !== "object") return null;
     const o = v;
-    return { id: String(o.id ?? ""), name: String(o.name ?? ""), price: num(o.price) };
+    return { id: String(o.id ?? ""), name: String(o.name ?? ""), price: num2(o.price) };
   };
   var pickStrings = (v, max) => Array.isArray(v) ? v.filter((x) => typeof x === "string").map((x) => x.slice(0, max)) : void 0;
   function pickLineDiscount(v) {
@@ -1864,7 +1934,7 @@
       (r) => !!r && typeof r === "object" && typeof r.id === "string" && PROMOTION_KINDS.includes(String(r.kind))
     ).map((r) => ({
       ...promotionSnapshot({ ...r, name: String(r.name ?? "") }),
-      amount: num(r.amount)
+      amount: num2(r.amount)
     }));
     return out.length ? out : null;
   }
@@ -1876,15 +1946,15 @@
       if (!l || typeof l.promotionId !== "string" || !Array.isArray(l.shares)) continue;
       out[lineId.toLowerCase()] = {
         promotionId: l.promotionId,
-        amount: num(l.amount),
-        shares: l.shares.filter((x) => x && typeof x.id === "string").map((x) => ({ id: String(x.id), name: String(x.name ?? "").slice(0, 120), amount: num(x.amount) }))
+        amount: num2(l.amount),
+        shares: l.shares.filter((x) => x && typeof x.id === "string").map((x) => ({ id: String(x.id), name: String(x.name ?? "").slice(0, 120), amount: num2(x.amount) }))
       };
     }
     return Object.keys(out).length ? out : null;
   }
   function pickLineShares(v) {
     if (!Array.isArray(v)) return null;
-    const out = v.filter((x) => !!x && typeof x === "object" && typeof x.id === "string").map((x) => ({ id: String(x.id), name: String(x.name ?? "").slice(0, 120), amount: num(x.amount) }));
+    const out = v.filter((x) => !!x && typeof x === "object" && typeof x.id === "string").map((x) => ({ id: String(x.id), name: String(x.name ?? "").slice(0, 120), amount: num2(x.amount) }));
     return out.length ? out : null;
   }
   function pickPricing(v) {
@@ -1903,12 +1973,12 @@
       ...pickTaxRulesStamp(tc.taxRules) && { taxRules: pickTaxRulesStamp(tc.taxRules) }
     };
     return {
-      subtotal: num(p.subtotal),
+      subtotal: num2(p.subtotal),
       ...(p.discountType === "percentage" || p.discountType === "fixed") && {
         discountType: p.discountType
       },
       ...typeof p.discountValue === "number" && { discountValue: p.discountValue },
-      discountAmount: num(p.discountAmount),
+      discountAmount: num2(p.discountAmount),
       ...typeof p.pointsDiscount === "number" && p.pointsDiscount > 0 && { pointsDiscount: p.pointsDiscount },
       ...typeof p.lineDiscountAmount === "number" && p.lineDiscountAmount > 0 && { lineDiscountAmount: p.lineDiscountAmount },
       // RX-21: the schemes the order applied, so a re-price reapplies them.
@@ -1918,23 +1988,23 @@
         promotionRules: pickPromotions(p.promotionRules).map(({ amount: _a, ...rule }) => rule)
       },
       ...pickPromotionLines(p.promotionLines) && { promotionLines: pickPromotionLines(p.promotionLines) },
-      serviceCharge: num(p.serviceCharge),
+      serviceCharge: num2(p.serviceCharge),
       ...typeof p.serviceChargeRate === "number" && { serviceChargeRate: p.serviceChargeRate },
-      taxRate: num(p.taxRate),
-      taxAmount: num(p.taxAmount),
+      taxRate: num2(p.taxRate),
+      taxAmount: num2(p.taxAmount),
       ...typeof p.deliveryFee === "number" && p.deliveryFee > 0 && { deliveryFee: p.deliveryFee },
       // CX5: GST on the delivery fee (plan §4.13), so a re-price keeps it.
       ...p.deliveryFeeTaxed === true && { deliveryFeeTaxed: true },
       ...typeof p.deliveryFeeTax === "number" && { deliveryFeeTax: p.deliveryFeeTax },
       ...typeof p.deliveryFeeTaxRate === "number" && { deliveryFeeTaxRate: p.deliveryFeeTaxRate },
-      total: num(p.total),
+      total: num2(p.total),
       taxContext
     };
   }
   function localOrderFromServer(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const o = raw;
-    const id = str(o.id);
+    const id = str2(o.id);
     if (!id) return null;
     const pricing = pickPricing(o.pricing);
     if (!pricing) return null;
@@ -1944,60 +2014,60 @@
     const discounts = Array.isArray(o.discountsApplied) ? o.discountsApplied : [];
     return {
       id: id.toLowerCase(),
-      orderNumber: str(o.orderNumber) ?? null,
+      orderNumber: str2(o.orderNumber) ?? null,
       dailyNumber: typeof o.dailyNumber === "number" ? o.dailyNumber : null,
-      ...str(o.offlineRef) && { localRef: str(o.offlineRef) },
-      ...str(o.callLabel) && { callLabel: str(o.callLabel) },
-      orderType: str(o.orderType) ?? "dine_in",
-      tableId: str(o.tableId) ?? null,
-      tableNumber: str(o.tableNumber) ?? null,
-      ...str(o.salesStaffId) && { salesStaffId: str(o.salesStaffId) },
-      status: str(o.status) ?? "active",
-      ...str(o.priority) && { priority: str(o.priority) },
+      ...str2(o.offlineRef) && { localRef: str2(o.offlineRef) },
+      ...str2(o.callLabel) && { callLabel: str2(o.callLabel) },
+      orderType: str2(o.orderType) ?? "dine_in",
+      tableId: str2(o.tableId) ?? null,
+      tableNumber: str2(o.tableNumber) ?? null,
+      ...str2(o.salesStaffId) && { salesStaffId: str2(o.salesStaffId) },
+      status: str2(o.status) ?? "active",
+      ...str2(o.priority) && { priority: str2(o.priority) },
       items: items.map((i) => ({
         id: String(i.id ?? "").toLowerCase(),
         menuItemId: String(i.menuItemId ?? ""),
         name: String(i.name ?? ""),
-        quantity: num(i.quantity),
-        basePrice: num(i.basePrice),
+        quantity: num2(i.quantity),
+        basePrice: num2(i.basePrice),
         ...typeof i.modifierUnitPrice === "number" && { modifierUnitPrice: i.modifierUnitPrice },
-        totalPrice: num(i.totalPrice),
+        totalPrice: num2(i.totalPrice),
         ...pickModifiers(i.modifiers) ? { modifiers: pickModifiers(i.modifiers) } : {},
-        status: str(i.status) ?? "pending",
+        status: str2(i.status) ?? "pending",
         ...i.readyToServe === true && { readyToServe: true },
         ...typeof i.taxRate === "number" && { taxRate: i.taxRate },
-        ...str(i.taxCode) && { taxCode: str(i.taxCode) },
+        ...str2(i.taxCode) && { taxCode: str2(i.taxCode) },
         ...typeof i.taxInclusive === "boolean" && { taxInclusive: i.taxInclusive },
-        ...str(i.categoryId) && { categoryId: str(i.categoryId) },
-        ...str(i.kotPrintedAt) && { kotPrintedAt: str(i.kotPrintedAt) },
-        ...str(i.variantId) && { variantId: str(i.variantId) },
+        ...str2(i.categoryId) && { categoryId: str2(i.categoryId) },
+        ...str2(i.kotPrintedAt) && { kotPrintedAt: str2(i.kotPrintedAt) },
+        ...str2(i.variantId) && { variantId: str2(i.variantId) },
         ...pickVariant(i.variant) && { variant: pickVariant(i.variant) },
         ...pickLineDiscount(i.lineDiscount) && { lineDiscount: pickLineDiscount(i.lineDiscount) },
-        ...str(i.soldBy) && { soldBy: str(i.soldBy) },
-        ...str(i.promotionId) && { promotionId: str(i.promotionId) },
+        ...str2(i.soldBy) && { soldBy: str2(i.soldBy) },
+        ...str2(i.promotionId) && { promotionId: str2(i.promotionId) },
         ...pickLineShares(i.promotions) && { promotions: pickLineShares(i.promotions) }
       })),
       pricing,
       discountsApplied: discounts.filter((d) => d.type === "percentage" || d.type === "fixed").map((d) => ({
         type: d.type,
-        value: num(d.value),
-        ...str(d.reason) && { reason: str(d.reason) },
-        ...str(d.code) && { code: str(d.code) },
-        ...str(d.approvedBy) && { approvedBy: str(d.approvedBy) }
+        value: num2(d.value),
+        ...str2(d.reason) && { reason: str2(d.reason) },
+        ...str2(d.code) && { code: str2(d.code) },
+        ...str2(d.approvedBy) && { approvedBy: str2(d.approvedBy) }
       })),
-      paymentStatus: str(o.paymentStatus) ?? "pending",
+      paymentStatus: str2(o.paymentStatus) ?? "pending",
       balanceDue,
       amountPaid: round26(Math.max(0, total - balanceDue)),
       // Ids only (an HTTP read or socket payload lists payments; a feed row doesn't).
       paymentIds: Array.isArray(o.payments) ? o.payments.map((pay) => typeof pay?.id === "string" ? pay.id.toLowerCase() : "").filter(Boolean) : [],
       paymentIdsKnown: Array.isArray(o.payments),
-      createdAt: str(o.createdAt) ?? (/* @__PURE__ */ new Date(0)).toISOString(),
-      updatedAt: str(o.updatedAt) ?? (/* @__PURE__ */ new Date(0)).toISOString(),
-      offlineDeviceId: str(o.offlineDeviceId) ?? null,
+      createdAt: str2(o.createdAt) ?? (/* @__PURE__ */ new Date(0)).toISOString(),
+      updatedAt: str2(o.updatedAt) ?? (/* @__PURE__ */ new Date(0)).toISOString(),
+      offlineDeviceId: str2(o.offlineDeviceId) ?? null,
       offlineFlags: Array.isArray(o.offlineFlags) ? o.offlineFlags : [],
       localCommands: [],
       source: "server",
-      ...str(o.mergedIntoOrderId) && { mergedIntoOrderId: str(o.mergedIntoOrderId).toLowerCase() },
+      ...str2(o.mergedIntoOrderId) && { mergedIntoOrderId: str2(o.mergedIntoOrderId).toLowerCase() },
       ...pickOrigin(o.origin) && { origin: pickOrigin(o.origin) }
     };
   }
@@ -2092,8 +2162,8 @@
       ...typeof r.trackingToken === "string" && { trackingToken: r.trackingToken }
     };
   }
-  var str2 = (v) => typeof v === "string" ? v : void 0;
-  var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
+  var str3 = (v) => typeof v === "string" ? v : void 0;
+  var num3 = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
   var round27 = (n) => Math.round(n * 100) / 100;
   function payloadLines(p) {
     const items = Array.isArray(p.items) ? p.items : [];
@@ -2101,18 +2171,18 @@
     const ids = offline.lineIds ?? [];
     const captured = Array.isArray(offline.capturedUnitPrices) ? offline.capturedUnitPrices : [];
     return items.map((l, i) => {
-      const quantity = Math.max(0, num2(l.quantity));
-      const basePrice = Math.max(0, num2(captured[i] ?? l.basePrice));
+      const quantity = Math.max(0, num3(l.quantity));
+      const basePrice = Math.max(0, num3(captured[i] ?? l.basePrice));
       return {
         id: (ids[i] ?? "").toLowerCase(),
-        menuItemId: str2(l.menuItemId) ?? "",
-        name: (str2(l.name) ?? "Item").slice(0, 120),
+        menuItemId: str3(l.menuItemId) ?? "",
+        name: (str3(l.name) ?? "Item").slice(0, 120),
         quantity,
         basePrice,
         totalPrice: round27(basePrice * quantity),
         status: "pending",
         taxRate: 0,
-        ...str2(l.variantId) && { variantId: str2(l.variantId) }
+        ...str3(l.variantId) && { variantId: str3(l.variantId) }
       };
     });
   }
@@ -2132,9 +2202,9 @@
         dailyNumber: null,
         ...offline.localRef && { localRef: offline.localRef },
         ...offline.callLabel && { callLabel: offline.callLabel },
-        orderType: str2(p.orderType) ?? "dine_in",
-        tableId: str2(p.tableId) ?? null,
-        tableNumber: str2(p.tableNumber) ?? null,
+        orderType: str3(p.orderType) ?? "dine_in",
+        tableId: str3(p.tableId) ?? null,
+        tableNumber: str3(p.tableNumber) ?? null,
         status: "active",
         items,
         pricing,
@@ -2201,7 +2271,7 @@
     const id = commandOrderId(cmd);
     const out = id ? [id] : [];
     if (cmd.kind === "order.merge") {
-      const src = str2(cmd.payload.sourceOrderId)?.toLowerCase();
+      const src = str3(cmd.payload.sourceOrderId)?.toLowerCase();
       if (src && !out.includes(src)) out.push(src);
     }
     return out;
@@ -2232,6 +2302,8 @@
   }
   function createHubRuntime() {
     let ctx = null;
+    let held = null;
+    let heldKit = null;
     const parse = (text) => JSON.parse(text);
     return {
       /** Set the menu and pricing kit; returns the menu revision, or -1 without a menu. */
@@ -2239,7 +2311,33 @@
         const menu = menuJson ? hubMenuProjection(parse(menuJson)) : null;
         const kit = kitJson ? parse(kitJson) : null;
         ctx = reducerContextFrom(menu, kit);
+        held = ctx ? menu : null;
+        heldKit = kit;
         return ctx ? ctx.menu.revision : -1;
+      },
+      /**
+       * RX-18: fold a menu-changes answer into the menu last set. `=` nothing
+       * changed; `!full|gap|projection|shape|none` refetch the menu whole;
+       * otherwise the new menu (STAFF projection), JSON, now also the
+       * reducer's context.
+       */
+      syncMenu(deltaJson) {
+        if (!held) return "!none";
+        let delta;
+        try {
+          delta = parse(deltaJson);
+        } catch {
+          return "!shape";
+        }
+        const fold = foldMenuDelta(held, delta);
+        if (fold.kind === "resync") return `!${fold.reason}`;
+        if (fold.kind === "unchanged") return "=";
+        const menu = hubMenuProjection(fold.menu);
+        const next = reducerContextFrom(menu, heldKit);
+        if (!next) return "!shape";
+        ctx = next;
+        held = menu;
+        return JSON.stringify(menu);
       },
       /** The menu as the hub stores it (STAFF projection), JSON. */
       projectMenu(menuJson) {

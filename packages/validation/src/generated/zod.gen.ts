@@ -2332,7 +2332,15 @@ export const zClientMetricDto = z.object({
         'img.errors',
         'img.fallbacks',
         'prefetch.urls',
-        'prefetch.skipped'
+        'prefetch.skipped',
+        'menu.sync_full',
+        'menu.sync_delta',
+        'menu.sync_unchanged',
+        'menu.resync_full',
+        'menu.resync_gap',
+        'menu.resync_projection',
+        'menu.resync_shape',
+        'menu.resync_error'
     ]),
     value: z.number().gte(0)
 });
@@ -7432,6 +7440,7 @@ export const zMenuChangesResponseDto = z.object({
     menuVersion: z.number().optional(),
     modifierGroups: z.array(zCatalogModifierGroup).optional(),
     posLayout: zCatalogPosLayout.optional(),
+    projection: z.string().optional(),
     removedItemIds: z.array(z.string()).optional(),
     revision: z.number(),
     since: z.number()
@@ -7481,6 +7490,7 @@ export const zMenuResponseDto = z.object({
     menuVersion: z.number(),
     modifierGroups: z.array(zCatalogModifierGroup),
     posLayout: zCatalogPosLayout.optional(),
+    projection: z.string().optional(),
     revision: z.number(),
     totalCategories: z.number(),
     totalItems: z.number(),

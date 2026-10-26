@@ -1,5 +1,9 @@
 import { ApiError, unwrap, type Schema } from '@ocopus/contract';
-import { applyCatalogDelta, isApplicableDelta } from '@ocopus/domain/browser';
+import {
+  foldMenuDelta,
+  type ClientMetricName,
+  type MenuResyncReason,
+} from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import {
   minorFromApi,
@@ -139,16 +143,59 @@ export async function fetchPosMenuChangesRaw(
 }
 
 /**
- * RX-17 (CAT-10a): the raw menu, fetched incrementally. With a held copy
- * (the query cache, restored from the device store) it asks only for what
- * changed since that copy's revision and folds it in (`applyCatalogDelta`,
- * the same fold the hub uses), so a 20k-SKU catalog isn't refetched for one
- * price edit. It falls back to the full `GET …/menu` when there is no held
- * copy, the server says `full` (a gap it can't cover), the delta doesn't
- * start at the held revision, or the changes call fails (an older API
- * without the route included). The result is the same raw DTO a full
- * fetch returns, so `select`, persistence and the pricing kit
- * (`offlineReducerContext`) are unchanged.
+ * RX-18 (CAT-10b): how one menu refresh went, for the read-layer telemetry
+ * (`menu.sync_*` counters) and tests. `full`: no usable held copy, so the
+ * full menu; `delta`: changes folded in; `unchanged`: nothing moved, the
+ * held copy came back as is; `resync`: a held copy, but the full menu had
+ * to be fetched (`reason`: the server said full, a gap, another projection,
+ * an unknown shape, or `error` when the changes call failed).
+ */
+export type MenuSyncOutcome =
+  { kind: 'full' | 'delta' | 'unchanged' } | { kind: 'resync'; reason: MenuResyncReason | 'error' };
+
+const menuSyncListeners = new Set<(o: MenuSyncOutcome) => void>();
+
+/** Hear every incremental menu refresh's outcome; returns the unsubscribe. */
+export function onMenuSync(fn: (o: MenuSyncOutcome) => void): () => void {
+  menuSyncListeners.add(fn);
+  return () => menuSyncListeners.delete(fn);
+}
+
+/** The read-layer counter an outcome adds to (`menu.*` in `CLIENT_METRICS`). */
+export function menuSyncMetric(o: MenuSyncOutcome): ClientMetricName {
+  return o.kind === 'resync' ? `menu.resync_${o.reason}` : `menu.sync_${o.kind}`;
+}
+
+function reportMenuSync(o: MenuSyncOutcome): void {
+  for (const l of menuSyncListeners) {
+    try {
+      l(o);
+    } catch {
+      // A listener never breaks the menu.
+    }
+  }
+}
+
+/**
+ * RX-17 (CAT-10a) / RX-18 (CAT-10b): the raw menu, fetched incrementally.
+ * With a held copy (the query cache, restored from the device store:
+ * IndexedDB on the web, SQLite in the apps) it asks only for what changed
+ * since that copy's revision and decides with `foldMenuDelta`, the same
+ * decision the hub runtime makes:
+ *
+ * - **unchanged**: the held copy comes back as the same object, so TanStack
+ *   keeps its data (no structural walk of a multi-MB menu) and the read
+ *   cache skips re-writing it (`persistentQuery`);
+ * - **applied**: the changes folded in (the same DTO a full fetch returns);
+ * - **resync**: the full `GET …/menu` when the server says `full` (a gap it
+ *   can't cover), the delta doesn't start at the held revision, the copy was
+ *   served under another projection (an app update across a wire level, a
+ *   role change: foundations Q10), the answer has an unknown shape, or the
+ *   call fails (an older API without the route included).
+ *
+ * `select`, persistence and the pricing kit (`offlineReducerContext`) are
+ * unchanged. Old clients never call the changes route and keep the full
+ * menu as before.
  */
 export async function fetchPosMenuRawSince(
   client: PolicyClient,
@@ -157,20 +204,31 @@ export async function fetchPosMenuRawSince(
 ): Promise<PosMenuRaw> {
   const since = held?.revision;
   if (
-    held &&
-    typeof since === 'number' &&
-    Number.isInteger(since) &&
-    since >= 0 &&
-    Array.isArray(held.items)
+    !held ||
+    typeof since !== 'number' ||
+    !Number.isInteger(since) ||
+    since < 0 ||
+    !Array.isArray(held.items)
   ) {
-    try {
-      const delta = await fetchPosMenuChangesRaw(client, businessId, since);
-      if (isApplicableDelta(delta, since)) return applyCatalogDelta(held, delta);
-    } catch {
-      // Fall back to the full menu below (its own error is the one shown).
-    }
+    const raw = await fetchPosMenuRaw(client, businessId);
+    reportMenuSync({ kind: 'full' });
+    return raw;
   }
-  return fetchPosMenuRaw(client, businessId);
+  let reason: MenuResyncReason | 'error';
+  try {
+    const fold = foldMenuDelta(held, await fetchPosMenuChangesRaw(client, businessId, since));
+    if (fold.kind !== 'resync') {
+      reportMenuSync({ kind: fold.kind === 'applied' ? 'delta' : 'unchanged' });
+      return fold.menu;
+    }
+    reason = fold.reason;
+  } catch {
+    reason = 'error';
+  }
+  // The full menu (its own error is the one shown).
+  const raw = await fetchPosMenuRaw(client, businessId);
+  reportMenuSync({ kind: 'resync', reason });
+  return raw;
 }
 
 const menuSelects = new Map<string, (raw: PosMenuRaw) => PosMenu>();

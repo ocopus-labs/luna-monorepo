@@ -18,7 +18,18 @@
  * equals `GET …/menu` at `revision` (the API's e2e asserts it), with the
  * items in {@link compareMenuItems} order. Pure and browser-safe: the web
  * read layer, the pricing kit and (RX-18) the hub all apply it the same way.
+ *
+ * RX-18 (CAT-10b): {@link foldMenuDelta} is the one decision both consumers
+ * (client-core's `fetchPosMenuRawSince`, the hub runtime's `syncMenu`) make
+ * with a held copy and a delta: unchanged, applied, or resync in full (and
+ * why). A copy also records the projection it was served under
+ * ({@link menuProjection}: wire level and role class), so a copy saved under
+ * another one (an app update across a wire bump, a role change) is
+ * refetched whole instead of keeping the old projection on unchanged items.
  */
+
+import { appWireVersion } from './catalog-variants';
+import { MENU_COMMISSION_ROLES } from './read-layer';
 
 type Loose = Record<string, unknown>;
 
@@ -51,6 +62,8 @@ export interface CatalogDeltaChanges<I = unknown> {
   modifierGroups: unknown[];
   groups?: unknown[];
   posLayout?: unknown;
+  /** RX-18: the projection the delta was served under ({@link menuProjection}). */
+  projection?: string;
 }
 
 export type CatalogDelta<I = unknown> = CatalogDeltaFull | CatalogDeltaChanges<I>;
@@ -96,9 +109,13 @@ export function isApplicableDelta(delta: unknown, held: number | undefined): del
     typeof d.revision === 'number' &&
     d.revision >= held &&
     Array.isArray(d.items) &&
+    // RX-18: an unknown change shape is refused too (the caller resyncs).
+    d.items.every((i) => !!i && typeof i === 'object' && typeof (i as Loose).id === 'string') &&
     Array.isArray(d.removedItemIds) &&
+    d.removedItemIds.every((id) => typeof id === 'string') &&
     Array.isArray(d.categories) &&
-    Array.isArray(d.modifierGroups)
+    Array.isArray(d.modifierGroups) &&
+    (d.projection === undefined || typeof d.projection === 'string')
   );
 }
 
@@ -135,5 +152,77 @@ export function applyCatalogDelta<M extends DeltaMenu>(menu: M, delta: CatalogDe
   else delete out.posLayout;
   if (delta.lastPublished !== undefined && delta.lastPublished !== null) out.lastPublished = delta.lastPublished;
   else delete out.lastPublished;
+  if (delta.projection !== undefined) out.projection = delta.projection;
   return out as unknown as M;
+}
+
+/**
+ * RX-18 (foundations Q10): the projection `GET …/menu` and
+ * `GET …/menu/changes` served a copy under, echoed as `projection` on both.
+ * Two things shape what a device holds: the wire level it declared
+ * (`x-ocopus-app-version`; below the CAT-9 level, items sold by variant are
+ * masked as unavailable) and whether the role reads staff commission rules
+ * (`menuForRole`). A delta only carries the changed items, so it may only be
+ * folded into a copy served under the same projection; otherwise the device
+ * refetches the menu whole. Opaque: compare for equality only.
+ */
+export function menuProjection(role: string | null | undefined, appVersionHeader: unknown): string {
+  const roleClass = role && MENU_COMMISSION_ROLES.includes(role) ? 'commission' : 'staff';
+  return `w${appWireVersion(appVersionHeader)}.${roleClass}`;
+}
+
+/** Why a held copy is refetched whole instead of folding a delta in. */
+export type MenuResyncReason =
+  /** The server can't say what changed (`full: true`). */
+  | 'full'
+  /** The delta doesn't start at the held revision. */
+  | 'gap'
+  /** The copy was served under another projection (wire level or role). */
+  | 'projection'
+  /** Not a delta this build understands. */
+  | 'shape';
+
+export type MenuFold<M> =
+  /** Nothing changed: keep the held copy (the same object). */
+  | { kind: 'unchanged'; menu: M }
+  /** The held copy with the delta folded in (a new object). */
+  | { kind: 'applied'; menu: M }
+  /** Refetch the full menu. */
+  | { kind: 'resync'; reason: MenuResyncReason };
+
+const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * RX-18 (CAT-10b): what a device does with a menu-changes response for the
+ * copy it holds. `unchanged` only when folding would give an equal menu (same
+ * revision, no item moved, the same small collections and head numbers), so
+ * the device can skip re-storing a multi-MB copy; `resync` for a `full`
+ * answer, a gap, another projection or an unknown shape.
+ */
+export function foldMenuDelta<M extends DeltaMenu>(held: M, delta: unknown): MenuFold<M> {
+  if (!delta || typeof delta !== 'object') return { kind: 'resync', reason: 'shape' };
+  const d = delta as Loose;
+  if (d.full === true) return { kind: 'resync', reason: 'full' };
+  const h = held as unknown as Loose;
+  if ((h.projection !== undefined || d.projection !== undefined) && h.projection !== d.projection) {
+    return { kind: 'resync', reason: 'projection' };
+  }
+  if (!isApplicableDelta(delta, held.revision)) {
+    const gap = d.full === false && typeof d.since === 'number' && d.since !== held.revision;
+    return { kind: 'resync', reason: gap ? 'gap' : 'shape' };
+  }
+  if (
+    delta.revision === delta.since &&
+    delta.items.length === 0 &&
+    delta.removedItemIds.length === 0 &&
+    h.menuVersion === delta.menuVersion &&
+    (h.lastPublished ?? null) === (delta.lastPublished ?? null) &&
+    sameJson(h.categories, delta.categories) &&
+    sameJson(h.modifierGroups, delta.modifierGroups) &&
+    sameJson(h.groups, delta.groups) &&
+    sameJson(h.posLayout, delta.posLayout)
+  ) {
+    return { kind: 'unchanged', menu: held };
+  }
+  return { kind: 'applied', menu: applyCatalogDelta(held, delta) };
 }

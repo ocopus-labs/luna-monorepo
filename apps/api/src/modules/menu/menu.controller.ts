@@ -82,6 +82,7 @@ import {
   menuForClient,
   menuForRole,
   menuItemForRole,
+  menuProjection,
   withoutMenuCost,
   withoutMenuItemCost,
 } from '@ocopus/domain';
@@ -133,10 +134,16 @@ export class MenuController {
   ) {
     // CAT-9 (R10): a client below the variants wire gets items sold by
     // variant as unavailable, so it can't sell them at the item price.
-    return menuForClient(
-      menuForRole(await this.menuService.getMenu(businessId), member?.role),
-      req.headers[APP_VERSION_HEADER],
-    );
+    // RX-18: `projection` names that shape, so a device folding later deltas
+    // into this copy refetches it whole when its own projection moved.
+    const header = req.headers[APP_VERSION_HEADER];
+    return {
+      ...menuForClient(
+        menuForRole(await this.menuService.getMenu(businessId), member?.role),
+        header,
+      ),
+      projection: menuProjection(member?.role, header),
+    };
   }
 
   /**
@@ -159,10 +166,12 @@ export class MenuController {
       query.since,
     );
     if (delta.full) return delta;
-    return menuForClient(
-      menuForRole(delta, member?.role),
-      req.headers[APP_VERSION_HEADER],
-    );
+    const header = req.headers[APP_VERSION_HEADER];
+    return {
+      ...menuForClient(menuForRole(delta, member?.role), header),
+      // RX-18: a device folds this only into a copy served the same way.
+      projection: menuProjection(member?.role, header),
+    };
   }
 
   @Post('publish')

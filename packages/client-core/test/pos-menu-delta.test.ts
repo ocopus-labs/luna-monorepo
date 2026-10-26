@@ -1,6 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyCatalogDelta, priceSubmittedLines, reducerContextFrom } from '@ocopus/domain/browser';
-import { fetchPosMenuRawSince, offlineReducerContext, type PosMenuRaw } from '../src';
+import {
+  applyCatalogDelta,
+  isClientMetric,
+  priceSubmittedLines,
+  reducerContextFrom,
+} from '@ocopus/domain/browser';
+import {
+  fetchPosMenuRawSince,
+  menuSyncMetric,
+  offlineReducerContext,
+  onMenuSync,
+  type MenuSyncOutcome,
+  type PosMenuRaw,
+} from '../src';
 
 // RX-17 (CAT-10a): the till's menu query fetches only what changed since the
 // copy it holds (restored from the device store), folds it in, and falls
@@ -147,5 +159,110 @@ describe('fetchPosMenuRawSince', () => {
 
   it('applyCatalogDelta refuses a delta that does not start at the menu', () => {
     expect(() => applyCatalogDelta(held, { ...delta, since: 8 } as never)).toThrow();
+  });
+});
+
+// RX-18 (CAT-10b): the decision is the domain's `foldMenuDelta` (the hub
+// runtime makes the same one); unchanged copies come back as the same object;
+// a copy served under another projection is refetched whole (foundations
+// Q10); every refresh reports its outcome for the read-layer telemetry.
+describe('fetchPosMenuRawSince (RX-18)', () => {
+  const stamped = { ...held, projection: 'w2.staff' } as unknown as PosMenuRaw;
+  const freshStamped = { ...fresh, projection: 'w2.staff' } as unknown as PosMenuRaw;
+  const empty = {
+    ...delta,
+    since: 7,
+    revision: 7,
+    menuVersion: 1,
+    items: [],
+    removedItemIds: [],
+    categories: held.categories,
+    projection: 'w2.staff',
+  };
+
+  function outcomes() {
+    const seen: MenuSyncOutcome[] = [];
+    const off = onMenuSync((o) => seen.push(o));
+    return { seen, off };
+  }
+
+  it('nothing moved: the held copy itself, one small call', async () => {
+    const { seen, off } = outcomes();
+    const c = client({ [CHANGES]: ok(empty), [MENU]: ok(freshStamped) });
+    const out = await fetchPosMenuRawSince(c.client, 'b1', stamped);
+    off();
+    expect(out).toBe(stamped);
+    expect(c.GET).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([{ kind: 'unchanged' }]);
+  });
+
+  it('a delta under the same projection folds in and keeps it', async () => {
+    const { seen, off } = outcomes();
+    const c = client({ [CHANGES]: ok({ ...delta, projection: 'w2.staff' }) });
+    const out = await fetchPosMenuRawSince(c.client, 'b1', stamped);
+    off();
+    expect(out).toEqual(freshStamped);
+    expect(seen).toEqual([{ kind: 'delta' }]);
+  });
+
+  it('another projection (wire level or role moved), or an unstamped copy: the full menu', async () => {
+    for (const [h, d] of [
+      [stamped, { ...delta, projection: 'w2.commission' }],
+      [held, { ...delta, projection: 'w2.staff' }],
+    ] as const) {
+      const { seen, off } = outcomes();
+      const c = client({ [CHANGES]: ok(d), [MENU]: ok(freshStamped) });
+      await expect(fetchPosMenuRawSince(c.client, 'b1', h)).resolves.toEqual(freshStamped);
+      off();
+      expect(c.GET).toHaveBeenLastCalledWith(MENU, { params: { path: { businessId: 'b1' } } });
+      expect(seen).toEqual([{ kind: 'resync', reason: 'projection' }]);
+    }
+  });
+
+  it('reports why it resynced: full, gap, shape, error; and a first fetch as full', async () => {
+    const cases: [unknown, MenuSyncOutcome][] = [
+      [ok({ full: true, since: 7, revision: 9 }), { kind: 'resync', reason: 'full' }],
+      [ok({ ...delta, since: 6 }), { kind: 'resync', reason: 'gap' }],
+      [ok({ ...delta, items: [{ noId: true }] }), { kind: 'resync', reason: 'shape' }],
+      [fail(500), { kind: 'resync', reason: 'error' }],
+    ];
+    for (const [changes, want] of cases) {
+      const { seen, off } = outcomes();
+      await fetchPosMenuRawSince(
+        client({ [CHANGES]: changes, [MENU]: ok(fresh) }).client,
+        'b1',
+        held,
+      );
+      off();
+      expect(seen).toEqual([want]);
+    }
+    const { seen, off } = outcomes();
+    await fetchPosMenuRawSince(client({ [MENU]: ok(fresh) }).client, 'b1', undefined);
+    off();
+    expect(seen).toEqual([{ kind: 'full' }]);
+  });
+
+  it('every outcome counts as a metric the API accepts', () => {
+    const all: MenuSyncOutcome[] = [
+      { kind: 'full' },
+      { kind: 'delta' },
+      { kind: 'unchanged' },
+      ...(['full', 'gap', 'projection', 'shape', 'error'] as const).map(
+        (reason) => ({ kind: 'resync', reason }) as const,
+      ),
+    ];
+    for (const o of all) {
+      expect(isClientMetric({ name: menuSyncMetric(o), value: 1 })).toBe(true);
+    }
+  });
+
+  it('a throwing listener never breaks the menu', async () => {
+    const off = onMenuSync(() => {
+      throw new Error('boom');
+    });
+    await expect(
+      fetchPosMenuRawSince(client({ [CHANGES]: ok(empty) }).client, 'b1', stamped),
+    ).resolves.toBe(stamped);
+    off();
   });
 });

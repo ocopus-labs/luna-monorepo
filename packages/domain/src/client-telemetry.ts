@@ -30,6 +30,17 @@ export const CLIENT_METRICS = [
   // Prefetch (§7.4).
   'prefetch.urls',
   'prefetch.skipped',
+  // RX-18 (CAT-10b): incremental menu refreshes (client-core `onMenuSync`).
+  // `sync_full`: no held copy; `sync_delta` / `sync_unchanged`: folded or
+  // nothing moved; `resync_*`: a held copy, but the full menu had to come.
+  'menu.sync_full',
+  'menu.sync_delta',
+  'menu.sync_unchanged',
+  'menu.resync_full',
+  'menu.resync_gap',
+  'menu.resync_projection',
+  'menu.resync_shape',
+  'menu.resync_error',
 ] as const;
 export type ClientMetricName = (typeof CLIENT_METRICS)[number];
 

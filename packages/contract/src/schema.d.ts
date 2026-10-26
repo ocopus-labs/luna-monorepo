@@ -17652,7 +17652,7 @@ export interface components {
         };
         ClientMetricDto: {
             /** @enum {string} */
-            name: "boot.pos_menu_visible_ms" | "boot.kds_board_visible_ms" | "rc.restore_hit" | "rc.restore_miss" | "rc.writes" | "rc.quota_skip" | "rc.quota_evictions" | "rc.decrypt_failures" | "rc.stale_drops" | "rc.evicted" | "storage.usage_bytes" | "img.requests" | "img.cache_hits" | "img.transfer_bytes" | "img.errors" | "img.fallbacks" | "prefetch.urls" | "prefetch.skipped";
+            name: "boot.pos_menu_visible_ms" | "boot.kds_board_visible_ms" | "rc.restore_hit" | "rc.restore_miss" | "rc.writes" | "rc.quota_skip" | "rc.quota_evictions" | "rc.decrypt_failures" | "rc.stale_drops" | "rc.evicted" | "storage.usage_bytes" | "img.requests" | "img.cache_hits" | "img.transfer_bytes" | "img.errors" | "img.fallbacks" | "prefetch.urls" | "prefetch.skipped" | "menu.sync_full" | "menu.sync_delta" | "menu.sync_unchanged" | "menu.resync_full" | "menu.resync_gap" | "menu.resync_projection" | "menu.resync_shape" | "menu.resync_error";
             value: number;
         };
         ClientMetricsBatchDto: {
@@ -23520,6 +23520,8 @@ export interface components {
             menuVersion?: number;
             modifierGroups?: components["schemas"]["CatalogModifierGroup"][];
             posLayout?: components["schemas"]["CatalogPosLayout"];
+            /** @description RX-18: the projection the changes were served under (see `MenuResponseDto.projection`). */
+            projection?: string;
             removedItemIds?: string[];
             revision: number;
             since: number;
@@ -23606,6 +23608,13 @@ export interface components {
             menuVersion: number;
             modifierGroups: components["schemas"]["CatalogModifierGroup"][];
             posLayout?: components["schemas"]["CatalogPosLayout"];
+            /**
+             * @description RX-18 (foundations Q10): the projection this copy was served under (the
+             *     caller's wire level and role class, `@ocopus/domain` `menuProjection`).
+             *     Opaque; a device folds a `GET …/menu/changes` answer into its copy only
+             *     when both name the same projection, else it refetches the menu.
+             */
+            projection?: string;
             /**
              * @description Catalog revision (BE-READ-02): bumped in the same transaction as every
              *     catalog write. `catalog:changed` carries the new value; a client skips a

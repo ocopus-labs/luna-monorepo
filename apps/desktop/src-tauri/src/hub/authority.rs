@@ -26,6 +26,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
+use super::reducer::MenuSync;
 use super::replica::{self, HeldWrite, OutboxCommand};
 use super::signer::now_ms;
 use super::{cloud, HubCore, MAX_BATCH};
@@ -457,18 +458,95 @@ pub async fn probe_loop(core: Arc<HubCore>) {
 
 /// Keep the reducer's menu and pricing kit fresh while the cloud answers
 /// (and load the saved copies at start, for a hub restarted offline).
+///
+/// RX-18 (CAT-10b): with a menu held, the hub asks only for what changed
+/// since its revision (`GET …/menu/changes?since=`) and the runtime folds it
+/// in (`syncMenu`, the decision client-core makes too): nothing changed
+/// writes nothing; a delta stores the new copy; a `full` answer, a gap,
+/// another projection (a wire-level update, foundations Q10), an unknown
+/// shape or a failed call refetches the whole menu as before.
 pub async fn refresh_context(core: &HubCore) -> CmdResult<()> {
     let business = &core.business_id;
-    let menu_raw = core.cloud.menu(business).await?;
-    let kit_raw = core.cloud.pricing_kit(business).await.unwrap_or_default();
-    let menu = core.reducer.project_menu(&menu_raw)?;
     let now = now_ms();
-    core.with_store(|s| replica::state_put(s, business, "menu", menu.as_bytes(), now))?;
-    if !kit_raw.is_empty() {
+    let stored_kit = core
+        .with_store(|s| replica::state_get(s, business, "pricing"))
+        .ok()
+        .flatten()
+        .and_then(|b| String::from_utf8(b).ok())
+        .unwrap_or_default();
+    // A kit the cloud didn't give keeps the saved one.
+    let kit_raw = match core.cloud.pricing_kit(business).await {
+        Ok(k) if !k.is_empty() => k,
+        _ => stored_kit.clone(),
+    };
+    let kit_changed = kit_raw != stored_kit;
+    if kit_changed && !kit_raw.is_empty() {
         core.with_store(|s| replica::state_put(s, business, "pricing", kit_raw.as_bytes(), now))?;
     }
-    core.reducer.set_context(&menu, &kit_raw)?;
+    let held = core.menu.lock().unwrap().revision;
+    let mut reason = "none".to_owned();
+    if let Some(since) = held {
+        match core.cloud.menu_changes(business, since).await {
+            Ok(delta) => match core.reducer.sync_menu(&delta)? {
+                MenuSync::Unchanged => {
+                    if kit_changed {
+                        let menu = core
+                            .with_store(|s| replica::state_get(s, business, "menu"))?
+                            .and_then(|b| String::from_utf8(b).ok())
+                            .unwrap_or_default();
+                        core.reducer.set_context(&menu, &kit_raw)?;
+                    }
+                    record_menu(core, since, "unchanged", now);
+                    return Ok(());
+                }
+                MenuSync::Applied(menu) => {
+                    let revision = delta_revision(&delta).unwrap_or(since);
+                    core.with_store(|s| {
+                        replica::state_put(s, business, "menu", menu.as_bytes(), now)
+                    })?;
+                    if kit_changed {
+                        core.reducer.set_context(&menu, &kit_raw)?;
+                    }
+                    record_menu(core, revision, "delta", now);
+                    return Ok(());
+                }
+                MenuSync::Resync(r) => reason = r,
+            },
+            Err(_) => reason = "error".to_owned(),
+        }
+    }
+    let menu_raw = core.cloud.menu(business).await?;
+    let menu = core.reducer.project_menu(&menu_raw)?;
+    core.with_store(|s| replica::state_put(s, business, "menu", menu.as_bytes(), now))?;
+    let revision = core.reducer.set_context(&menu, &kit_raw)?;
+    let how = if held.is_some() {
+        format!("resync:{reason}")
+    } else {
+        "full".to_owned()
+    };
+    record_menu(core, revision, &how, now);
     Ok(())
+}
+
+/// The `revision` a menu-changes answer moves to (small JSON).
+fn delta_revision(delta: &str) -> Option<i64> {
+    serde_json::from_str::<Value>(delta).ok()?.get("revision")?.as_i64()
+}
+
+fn record_menu(core: &HubCore, revision: i64, how: &str, now: i64) {
+    let mut m = core.menu.lock().unwrap();
+    m.revision = (revision >= 0).then_some(revision);
+    match how {
+        "delta" => m.deltas += 1,
+        "unchanged" => m.unchanged += 1,
+        "full" => m.full += 1,
+        _ => {
+            m.full += 1;
+            m.resyncs += 1;
+        }
+    }
+    m.last = Some(how.to_owned());
+    m.at = Some(now);
 }
 
 /// The saved menu and kit into the reducer (start, before any cloud call).
@@ -487,6 +565,9 @@ pub fn load_saved_context(core: &HubCore) {
         .and_then(|b| String::from_utf8(b).ok())
         .unwrap_or_default();
     if !menu.is_empty() {
-        let _ = core.reducer.set_context(&menu, &kit);
+        if let Ok(revision) = core.reducer.set_context(&menu, &kit) {
+            // RX-18: the first refresh asks for the changes since this copy.
+            core.menu.lock().unwrap().revision = (revision >= 0).then_some(revision);
+        }
     }
 }

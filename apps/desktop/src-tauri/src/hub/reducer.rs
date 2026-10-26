@@ -38,8 +38,20 @@ pub struct Applied {
     pub created: Vec<String>,
 }
 
+/// RX-18: what folding a menu delta into the engine's menu gave (`syncMenu`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuSync {
+    /// Nothing changed: keep the stored menu.
+    Unchanged,
+    /// The new menu (STAFF projection, JSON), already the reducer's context.
+    Applied(String),
+    /// Refetch the full menu: `full`, `gap`, `projection`, `shape` or `none`.
+    Resync(String),
+}
+
 enum Call {
     SetContext(String, String),
+    SyncMenu(String),
     ProjectMenu(String),
     Check(String),
     SigningInput(String),
@@ -94,6 +106,7 @@ fn run_call(ctx: &Context, call: Call) -> Reply {
         };
         match call {
             Call::SetContext(menu, kit) => as_string(call_fn("setContext", vec![menu, kit])?),
+            Call::SyncMenu(delta) => as_string(call_fn("syncMenu", vec![delta])?),
             Call::ProjectMenu(menu) => as_string(call_fn("projectMenu", vec![menu])?),
             Call::Check(cmd) => as_string(call_fn("check", vec![cmd])?),
             Call::SigningInput(cmd) => as_string(call_fn("signingInput", vec![cmd])?),
@@ -171,6 +184,19 @@ impl HubReducer {
             .map_err(|_| engine_error("bad revision"))
     }
 
+    /// RX-18: fold a `GET …/menu/changes` answer into the menu last set
+    /// (`foldMenuDelta`, the decision client-core makes too).
+    pub fn sync_menu(&self, delta: &str) -> CmdResult<MenuSync> {
+        let answer = self.call(Call::SyncMenu(delta.to_owned()))?;
+        Ok(if answer == "=" {
+            MenuSync::Unchanged
+        } else if let Some(reason) = answer.strip_prefix('!') {
+            MenuSync::Resync(reason.to_owned())
+        } else {
+            MenuSync::Applied(answer)
+        })
+    }
+
     /// The menu as the hub keeps and serves it (STAFF projection).
     pub fn project_menu(&self, menu: &str) -> CmdResult<String> {
         self.call(Call::ProjectMenu(menu.to_owned()))
@@ -208,6 +234,42 @@ mod tests {
     /// The parity fixture the domain test writes from the Node module.
     const PARITY: &str =
         include_str!("../../../../../packages/domain/test/fixtures/hub-runtime-parity.json");
+
+    /// RX-18: the menu-delta steps the domain test writes from the Node module.
+    const MENU_SYNC: &str =
+        include_str!("../../../../../packages/domain/test/fixtures/hub-menu-sync.json");
+
+    #[test]
+    fn folds_menu_deltas_like_node() {
+        let fixture: Value = serde_json::from_str(MENU_SYNC).unwrap();
+        let reducer = HubReducer::new().unwrap();
+        // No menu yet: refetch it whole.
+        assert_eq!(
+            reducer.sync_menu("{}").unwrap(),
+            MenuSync::Resync("none".into())
+        );
+        let rev = reducer
+            .set_context(&fixture["menu"].to_string(), &fixture["kit"].to_string())
+            .unwrap();
+        assert_eq!(rev, 4);
+        let sell = fixture["sell"].to_string();
+        for (i, step) in fixture["steps"].as_array().unwrap().iter().enumerate() {
+            let got = reducer.sync_menu(&step["delta"].to_string()).unwrap();
+            let want = step["answer"].as_str().unwrap();
+            match &got {
+                MenuSync::Unchanged => assert_eq!(want, "=", "step {i}"),
+                MenuSync::Resync(r) => assert_eq!(want, format!("!{r}"), "step {i}"),
+                MenuSync::Applied(menu) => {
+                    let a: Value = serde_json::from_str(menu).unwrap();
+                    let b: Value = serde_json::from_str(want).unwrap();
+                    assert_eq!(a, b, "step {i}");
+                }
+            }
+            // The reducer prices with the folded menu exactly like Node.
+            let applied = reducer.apply(&Map::new(), &sell).unwrap();
+            assert_eq!(Value::Object(applied.orders), step["orders"], "step {i}");
+        }
+    }
 
     #[test]
     fn the_embedded_engine_gives_the_same_orders_as_node() {
