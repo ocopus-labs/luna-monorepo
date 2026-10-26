@@ -4,9 +4,10 @@
 // Walks apps/api/src/**/*.controller.ts with ts-morph and records, per route,
 // the access metadata the API's guards read: @BusinessRoles, @Roles (platform),
 // @RequirePermission, @AllowAnonymous, @OptionalAuth, @AllowInactiveBusiness,
-// @RequireBusinessFeature (plan = its registry tier), @Throttle/@SkipThrottle and
-// @HttpCacheTTL. Method-level metadata overrides class-level, as Nest's
-// `reflector.getAllAndOverride` does in every guard that reads these keys.
+// @RequireBusinessFeature (plan = its registry tier), @Throttle, @SkipThrottle /
+// @SkipIpThrottle and @HttpCacheTTL. Method-level metadata overrides
+// class-level, as Nest's `reflector.getAllAndOverride` does in every guard that
+// reads these keys.
 //
 // Output: packages/domain/generated/capabilities.json (committed; CI diffs it).
 // Run: pnpm turbo run capabilities:generate   (or `node src/generate.mjs`).
@@ -19,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getFeatureBySlug, TIER_ORDER } from '@ocopus/domain';
+import { SKIP_ALL_IP_DECORATORS, skipsAllIpTiers } from './skip-throttle.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
@@ -34,6 +36,9 @@ project.addSourceFilesAtPaths([
   path.join(apiDir, 'src/**/*.module.ts'),
   path.join(apiDir, 'src/main.ts'),
 ]);
+const throttleTiersFile = project.addSourceFileAtPath(
+  path.join(apiDir, 'src/lib/common/decorators/skip-ip-throttle.decorator.ts'),
+);
 
 const rel = (sf) => path.relative(apiDir, sf.getFilePath()).split(path.sep).join('/');
 const fail = (node, msg) => {
@@ -210,6 +215,16 @@ const exclusions = (prefixOptions.exclude ?? []).map((p) => {
 
 // ── Controllers ───────────────────────────────────────────────────────────
 
+/** The global per-IP throttler tier names, from `IP_THROTTLE_TIERS` (the list AppModule registers). */
+let tierNamesCache;
+function ipTierNames() {
+  if (!tierNamesCache) {
+    const decl = throttleTiersFile.getVariableDeclarationOrThrow('IP_THROTTLE_TIERS');
+    tierNamesCache = evaluate(decl.getInitializerOrThrow()).map((t) => t.name);
+  }
+  return tierNamesCache;
+}
+
 const HTTP = { Get: 'GET', Post: 'POST', Put: 'PUT', Patch: 'PATCH', Delete: 'DELETE', All: 'ALL', Options: 'OPTIONS', Head: 'HEAD' };
 
 /** The access metadata one decorator list (class or method) sets. */
@@ -229,10 +244,16 @@ function readMeta(decorators) {
       case 'AllowGraceWrites': meta.allowGraceWrites = true; break;
       case 'RequireBusinessFeature': meta.features = all(); break;
       case 'Throttle': meta.throttle = evaluate(args[0]); break;
-      case 'SkipThrottle': meta.skipThrottle = args.length ? evaluate(args[0]) : true; break;
+      // `skipThrottle` = every per-IP tier skipped. A bare `@SkipThrottle()`
+      // skips only a tier named `default`, i.e. none of ours (#343).
+      case 'SkipThrottle':
+        meta.skipThrottle = skipsAllIpTiers(args.length ? evaluate(args[0]) : undefined, ipTierNames());
+        break;
       case 'ActorThrottle': meta.actorThrottle = evaluate(args[0]); break;
       case 'HttpCacheTTL': meta.cacheTtlSeconds = evaluate(args[0]); break;
-      default: break;
+      default:
+        if (SKIP_ALL_IP_DECORATORS.has(name)) meta.skipThrottle = true;
+        break;
     }
   }
   // A plan grants, a toggle enables (D7): a route whose every feature needs a
