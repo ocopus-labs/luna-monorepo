@@ -762,6 +762,8 @@
     "enterBill": true,
     "releaseBill": false,
     "purchaseRegister": true,
+    "purchaseReturns": true,
+    "enterReturn": true,
     "closeShort": true,
     "transfers": false,
     "transfersReason": "feature_unavailable_for_type",

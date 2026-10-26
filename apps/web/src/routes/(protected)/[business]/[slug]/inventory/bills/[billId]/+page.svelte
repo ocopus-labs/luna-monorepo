@@ -184,6 +184,14 @@
                 })}
               </p>
             </div>
+            {#if b.status === 'posted' && access.enterReturn}
+              <Button
+                variant="outline"
+                size="touch"
+                href={`${p.tenant}/inventory/purchase-returns/new?bill=${b.id}`}
+                ><Icon name="undo" size={16} />{m.inv_ret_this_bill()}</Button
+              >
+            {/if}
             {#if b.status === 'held' && (access.releaseBill || access.enterBill)}
               <div class="flex gap-2">
                 {#if access.enterBill}

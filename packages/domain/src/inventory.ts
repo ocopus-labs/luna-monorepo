@@ -996,6 +996,43 @@ export function billPriceVerdict(
   return 'within';
 }
 
+// ── Purchase returns / debit notes (RX-06) ─────────────────────────────
+
+/**
+ * Where a purchase return comes from. `bill`: lines of one posted purchase
+ * bill (the debit note quotes its supplier invoice; tax heads and ITC are
+ * reversed in proportion). `stock`: goods on hand returned without a bill
+ * (no tax invoice was billed, so the debit note carries no GST), valued at
+ * the moving average; a reason is required.
+ */
+export const PURCHASE_RETURN_KINDS = ['bill', 'stock'] as const;
+export type PurchaseReturnKind = (typeof PURCHASE_RETURN_KINDS)[number];
+
+/**
+ * What a bill line returns. `stock`: good goods on hand (they leave stock).
+ * `damaged`: pieces the receipt recorded as damaged (never stocked) that the
+ * bill still charged for; nothing leaves stock.
+ */
+export const PURCHASE_RETURN_SOURCES = ['stock', 'damaged'] as const;
+export type PurchaseReturnSource = (typeof PURCHASE_RETURN_SOURCES)[number];
+
+/** Why goods go back to the supplier (printed on the debit note). */
+export const PURCHASE_RETURN_REASONS = [
+  'damaged',
+  'defective',
+  'wrong_item',
+  'excess',
+  'quality',
+  'expired',
+  'other',
+] as const;
+export type PurchaseReturnReason = (typeof PURCHASE_RETURN_REASONS)[number];
+
+/** Enter a purchase return (debit note): MANAGER and above (ACCOUNTANT reads). */
+export function canEnterPurchaseReturn(role: string | null | undefined): boolean {
+  return canManageInventory(role);
+}
+
 /**
  * A receive line's verdict (D14, §9.3 C): `within` closes the line, `short_open`
  * leaves it open for the rest, `short_closed` closes it short with a reason,

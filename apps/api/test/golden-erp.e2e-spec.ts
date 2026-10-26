@@ -28,7 +28,18 @@
 //     no outbox row) until the owner releases it, which posts it (WAC 944).
 // 11. Stock value = Σ ledger value (receipts + revaluations); every received
 //     piece is billed; only GRN-0003's freight is left to bill; bill CHECKs.
-// 12. Books (RX-28): a counter sale of one kurta and the carrier's freight
+// 12. RX-06: 3 kurta M go back on PB-0001: debit note INV2627/D000001 at
+//     the bill price (CGST + SGST reversed in proportion, ITC reversed),
+//     stock leaves at landed cost + the bill's revaluation share (2,820), the
+//     freight on them to the variance account (−90), WAC of what stays
+//     944.545455, one `debit_note` outbox row, a retry posts once, the PDF.
+// 13. More than is left (17) is refused without taking a number; all of
+//     PB-0002 goes back exactly (D000002: the whole ₹350 revaluation).
+// 14. A kurta L goes back without a bill: at the moving average, no GST, a
+//     note required (D000003).
+// 15. Stock value = Σ ledger (receive + revalue + purchase_return); payable
+//     = posted bills − debit notes; the series is gap-free; return CHECKs.
+// 16. Books (RX-28): a counter sale of one kurta and the carrier's freight
 //     bill (an expense) project into the journal; every lane E outbox row is
 //     projected (lane A/S rows wait for RX-29); the trial balance balances
 //     and re-projection is a no-op.
@@ -54,8 +65,10 @@ import {
   GoodsReceiptService,
   PurchaseBillService,
   PurchaseOrderService,
+  PurchaseReturnService,
   SupplierService,
 } from 'src/modules/purchase-order';
+import { PdfService } from 'src/lib/common/services/pdf.service';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { purgeBusinesses } from './helpers/golden-cleanup';
 import { goldenServices } from './helpers/golden-services';
@@ -102,13 +115,16 @@ const MENU = {
 };
 
 d(
-  'golden-erp on pos_test (RX-04/05: PO → approve → GRN by scan with landed cost → bill)',
+  'golden-erp on pos_test (RX-04/05/06: PO → approve → GRN by scan with landed cost → bill → debit note)',
   () => {
     let prisma: PrismaService;
     let pos: PurchaseOrderService;
     let grn: GoodsReceiptService;
     let bills: PurchaseBillService;
+    let returns: PurchaseReturnService;
     const billIds: string[] = [];
+    const returnIds: string[] = [];
+    let mBillLineId = '';
     const run = randomUUID().slice(0, 8);
     const ownerId = randomUUID();
     const businessId = randomUUID();
@@ -254,6 +270,12 @@ d(
       pos = new PurchaseOrderService(prisma, availability, events, suppliers);
       grn = new GoodsReceiptService(prisma, availability, events, suppliers);
       bills = new PurchaseBillService(prisma);
+      returns = new PurchaseReturnService(
+        prisma,
+        availability,
+        events,
+        new PdfService(),
+      );
     });
 
     afterAll(async () => {
@@ -734,7 +756,223 @@ d(
       ).rejects.toThrow(/purchase_bill_lines_itc_check/);
     });
 
-    it('12. books: a sale and the freight bill project; the trial balance balances (RX-28)', async () => {
+    it('12. RX-06: 3 kurta M back on PB-0001: debit note D000001, heads + ITC reversed, stock at landed + revaluation share', async () => {
+      const returnable = await returns.returnable(businessId, {
+        billId: billIds[0],
+      });
+      const mLine = returnable.bills[0].lines.find(
+        (l) => l.inventoryItemId === stock.M,
+      )!;
+      expect(mLine).toMatchObject({
+        returnableStock: '20.000',
+        returnableDamaged: '0.000',
+        unitPrice: '910.0000',
+      });
+      mBillLineId = mLine.billLineId;
+      const body = {
+        supplierId,
+        billId: billIds[0],
+        reasonCode: 'defective' as const,
+        note: 'Torn seams on three pieces',
+        lines: [{ billLineId: mBillLineId, quantity: 3 }],
+        idempotencyKey: `golden-erp-${run}-dn-1`,
+      };
+      const { purchaseReturn: r } = await returns.create(businessId, body, MGR);
+      returnIds.push(r.id);
+      expect(r.debitNoteNumber).toBe('INV2627/D000001');
+      expect(r).toMatchObject({
+        kind: 'bill',
+        debitNoteFinancialYear: '2026-27',
+        bill: { id: billIds[0], billNumber: 'PB-0001' },
+        againstInvoiceNo: `PT/${run}/118`,
+        againstInvoiceDate: '2026-10-20',
+        supplyType: 'intra',
+        taxableAmount: '2730.00',
+        cgstAmount: '68.25',
+        sgstAmount: '68.25',
+        igstAmount: '0.00',
+        totalAmount: '2866.50',
+        itcReversalCgst: '68.25',
+        itcReversalSgst: '68.25',
+        // 3 × 930 landed + 3 × ₹10 of PB-0001's revaluation.
+        stockValue: '2820.00',
+        revaluationReversed: '30.00',
+        // The freight on the returned pieces isn't recovered.
+        varianceAccountAmount: '-90.00',
+      });
+      // (25 × 944 − 2,820) / 22.
+      const m = await item('M');
+      expect([m.stockBase.toFixed(3), m.avgCostBase.toFixed(6)]).toEqual([
+        '22.000',
+        '944.545455',
+      ]);
+      const ledger = await prisma.stockTransaction.findMany({
+        where: { businessId, kind: 'purchase_return' },
+        select: { value: true, qtyBase: true, sourceType: true },
+      });
+      expect(
+        ledger.map((l) => [
+          l.value.toFixed(2),
+          l.qtyBase.toFixed(3),
+          l.sourceType,
+        ]),
+      ).toEqual([['-2820.00', '-3.000', 'purchase_return_line']]);
+      const outbox = await prisma.accountingOutbox.findMany({
+        where: { businessId, docType: 'debit_note' },
+      });
+      expect(outbox.map((o) => [o.docId, o.version])).toEqual([[r.id, 1]]);
+      // A retry posts nothing twice.
+      const again = await returns.create(businessId, body, MGR);
+      expect(again.idempotentReplay).toBe(true);
+      expect(
+        await prisma.stockTransaction.count({
+          where: { businessId, kind: 'purchase_return' },
+        }),
+      ).toBe(1);
+      const pdf = await returns.pdfFor(businessId, r.id);
+      expect(pdf.filename).toBe('INV2627-D000001.pdf');
+      expect(pdf.buffer.subarray(0, 4).toString()).toBe('%PDF');
+    });
+
+    it('13. more than is left is refused (no number taken); all of PB-0002 goes back exactly', async () => {
+      await expect(
+        returns.create(
+          businessId,
+          {
+            supplierId,
+            billId: billIds[0],
+            reasonCode: 'excess',
+            lines: [{ billLineId: mBillLineId, quantity: 18 }],
+          },
+          MGR,
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'PURCHASE_RETURN_QTY_EXCEEDED',
+          details: { returnable: '17.000' },
+        },
+      });
+      const pb2 = (await returns.returnable(businessId, { billId: billIds[1] }))
+        .bills[0];
+      const { purchaseReturn: r } = await returns.create(
+        businessId,
+        {
+          supplierId,
+          billId: billIds[1],
+          reasonCode: 'quality',
+          lines: [{ billLineId: pb2.lines[0].billLineId, quantity: 5 }],
+        },
+        MGR,
+      );
+      returnIds.push(r.id);
+      // The refused return used no number: the series has no gap.
+      expect(r.debitNoteNumber).toBe('INV2627/D000002');
+      expect(r).toMatchObject({
+        taxableAmount: '4750.00',
+        cgstAmount: '118.75',
+        sgstAmount: '118.75',
+        totalAmount: '4987.50',
+        // 5 × 890 landed + PB-0002's whole ₹350 revaluation.
+        stockValue: '4800.00',
+        revaluationReversed: '350.00',
+        varianceAccountAmount: '-50.00',
+      });
+      const line = await prisma.purchaseBillLine.findFirstOrThrow({
+        where: { businessId, id: pb2.lines[0].billLineId },
+      });
+      // Returned in full: the counters equal the line.
+      expect([
+        line.returnedStockQty.toFixed(3),
+        line.returnedTaxable.toFixed(2),
+        line.returnedCgst.toFixed(2),
+        line.returnedRevalued.toFixed(2),
+      ]).toEqual(['5.000', '4750.00', '118.75', '350.00']);
+      expect((await item('M')).stockBase.toFixed(3)).toBe('17.000');
+    });
+
+    it('14. a kurta L back without a bill: at the moving average, no GST, reason required', async () => {
+      const body = {
+        supplierId,
+        reasonCode: 'defective' as const,
+        lines: [{ inventoryItemId: stock.L, quantity: 1 }],
+      };
+      await expect(returns.create(businessId, body, MGR)).rejects.toMatchObject(
+        {
+          response: { code: 'PURCHASE_RETURN_REASON_REQUIRED' },
+        },
+      );
+      const { purchaseReturn: r } = await returns.create(
+        businessId,
+        { ...body, note: 'Dye run, supplier agreed by phone' },
+        MGR,
+      );
+      returnIds.push(r.id);
+      expect(r).toMatchObject({
+        debitNoteNumber: 'INV2627/D000003',
+        kind: 'stock',
+        bill: null,
+        supplyType: null,
+        taxableAmount: '918.00',
+        cgstAmount: '0.00',
+        totalAmount: '918.00',
+        stockValue: '918.00',
+        varianceAccountAmount: '0.00',
+      });
+      const l = await item('L');
+      expect([l.stockBase.toFixed(3), l.avgCostBase.toFixed(6)]).toEqual([
+        '9.000',
+        '918.000000',
+      ]);
+    });
+
+    it('15. stock value = Σ ledger; payable down by the debit notes; the CHECKs hold', async () => {
+      const [{ ledger }] = await prisma.$queryRaw<{ ledger: string }[]>`
+      SELECT coalesce(sum("value"), 0)::text AS ledger FROM "stock_transactions"
+       WHERE "business_id" = ${businessId}
+         AND "kind" IN ('receive', 'revalue', 'purchase_return')`;
+      const [{ held }] = await prisma.$queryRaw<{ held: string }[]>`
+      SELECT round(sum("stock_base" * "avg_cost_base"), 2)::text AS held FROM "inventory_items"
+       WHERE "business_id" = ${businessId}`;
+      // 32,780 − 2,820 − 4,800 − 918.
+      expect(ledger).toBe('24242.00');
+      expect(held).toBe(ledger);
+      const [{ owed }] = await prisma.$queryRaw<{ owed: string }[]>`
+      SELECT ((SELECT sum("total_amount") FROM "purchase_bills"
+                WHERE "business_id" = ${businessId} AND "status" = 'posted')
+            - (SELECT sum("total_amount") FROM "purchase_returns"
+                WHERE "business_id" = ${businessId}))::text AS owed`;
+      // 34,366.50 − 2,866.50 − 4,987.50 − 918.00.
+      expect(owed).toBe('25594.50');
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, docType: 'debit_note' },
+        }),
+      ).toBe(3);
+      const notes = await prisma.purchaseReturn.findMany({
+        where: { businessId },
+        orderBy: { debitNoteNumber: 'asc' },
+        select: { debitNoteNumber: true },
+      });
+      expect(notes.map((n) => n.debitNoteNumber)).toEqual([
+        'INV2627/D000001',
+        'INV2627/D000002',
+        'INV2627/D000003',
+      ]);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_returns" SET "total_amount" = "total_amount" + 1 WHERE "id" = ${returnIds[0]}`,
+      ).rejects.toThrow(/purchase_returns_total_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_returns" SET "stock_value" = "stock_value" + 1 WHERE "id" = ${returnIds[0]}`,
+      ).rejects.toThrow(/purchase_returns_value_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_bill_lines" SET "returned_stock_qty" = "matched_qty" + 1 WHERE "id" = ${mBillLineId}`,
+      ).rejects.toThrow(/purchase_bill_lines_returned_check/);
+      await expect(
+        prisma.$executeRaw`UPDATE "purchase_returns" SET "note" = NULL WHERE "id" = ${returnIds[2]}`,
+      ).rejects.toThrow(/purchase_returns_reason_check/);
+    });
+
+    it('16. books: a sale and the freight bill project; the trial balance balances (RX-28)', async () => {
       await prisma.businessUser.upsert({
         where: { businessId_userId: { businessId, userId: ownerId } },
         create: { businessId, userId: ownerId, role: 'restaurant_owner' },

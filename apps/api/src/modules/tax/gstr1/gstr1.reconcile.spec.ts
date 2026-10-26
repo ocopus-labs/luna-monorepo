@@ -124,6 +124,7 @@ function build(opts: {
       }),
     },
     refund: { findMany: jest.fn().mockResolvedValue([]) },
+    purchaseReturn: { findMany: jest.fn().mockResolvedValue([]) },
     stockTransfer: {
       findMany: jest.fn((args: { where: { businessId: string } }) =>
         Promise.resolve(

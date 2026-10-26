@@ -197,6 +197,8 @@ const WAREHOUSE_WRITE_SEGMENTS = [
   // RX-05: central purchasing enters the supplier's bills where it receives.
   'purchase-bills',
   'purchase-orders',
+  // RX-06: central purchasing sends back to the supplier what it received.
+  'purchase-returns',
   'push',
   'restore',
   'schedule',

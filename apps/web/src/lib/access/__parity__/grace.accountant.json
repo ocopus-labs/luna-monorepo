@@ -595,6 +595,8 @@
     "enterBill": false,
     "releaseBill": false,
     "purchaseRegister": true,
+    "purchaseReturns": true,
+    "enterReturn": false,
     "closeShort": false,
     "transfers": false,
     "transfersReason": "feature_unavailable_for_type",

@@ -545,8 +545,12 @@ export class Gstr1Service {
    * the source outlet on `challan_date` (its calendar date); one cancelled
    * after dispatch is counted as cancelled.
    *
-   * Seams: RX-06 debit notes and RX-11 transfer invoices add their series
-   * here when they land.
+   * RX-06 debit notes (purchase returns) are issued by the returning outlet
+   * on `debit_note_date` (its calendar date); a debit note stands once
+   * issued, so none is cancelled. **CA to confirm** that buyer-issued debit
+   * notes belong in Table 13 (Tally lists them under nature 4).
+   *
+   * Seam: RX-11 transfer invoices add their series here when they land.
    */
   private async issuedDocuments(
     businessId: string,
@@ -558,7 +562,7 @@ export class Gstr1Service {
       gte: new Date(`${range.from}T00:00:00Z`),
       lte: new Date(`${range.to}T00:00:00Z`),
     };
-    const [orders, refunds, challans] = await Promise.all([
+    const [orders, refunds, challans, debitNotes] = await Promise.all([
       this.prisma.order.findMany({
         where: { businessId, invoiceNumber: { not: null }, invoicedAt: window },
         select: {
@@ -580,6 +584,10 @@ export class Gstr1Service {
         where: { businessId, challanNumber: { not: null }, challanDate: days },
         select: { challanNumber: true, status: true },
       }),
+      this.prisma.purchaseReturn.findMany({
+        where: { businessId, debitNoteDate: days },
+        select: { debitNoteNumber: true },
+      }),
     ]);
     return [
       ...orders.map((o) => ({
@@ -599,6 +607,11 @@ export class Gstr1Service {
         series: 'delivery_challan' as const,
         number: t.challanNumber ?? '',
         cancelled: t.status === 'cancelled',
+      })),
+      ...debitNotes.map((n) => ({
+        series: 'debit_note' as const,
+        number: n.debitNoteNumber,
+        cancelled: false,
       })),
     ];
   }

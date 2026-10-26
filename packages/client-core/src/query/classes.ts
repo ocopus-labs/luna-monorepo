@@ -188,6 +188,9 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   // RX-05: purchase bills carry costs, tax and supplier invoices.
   [['biz', '*', 'inventory', 'purchase-bills', '**'], { class: 'C' }],
   [['biz', '*', 'inventory', 'purchase-bill', '**'], { class: 'C' }],
+  // RX-06: purchase returns carry costs, tax and debit notes.
+  [['biz', '*', 'inventory', 'purchase-returns', '**'], { class: 'C' }],
+  [['biz', '*', 'inventory', 'purchase-return', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],
   [['biz', '*', 'finance', '**'], { class: 'C' }],
   [['biz', '*', 'expenses', '**'], { class: 'C' }],

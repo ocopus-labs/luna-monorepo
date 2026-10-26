@@ -344,6 +344,8 @@
     "enterBill": false,
     "releaseBill": false,
     "purchaseRegister": false,
+    "purchaseReturns": false,
+    "enterReturn": false,
     "closeShort": false,
     "transfers": false,
     "transfersReason": "business_blocked",

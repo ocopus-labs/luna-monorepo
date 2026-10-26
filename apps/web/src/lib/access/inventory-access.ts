@@ -59,6 +59,8 @@ export function inventoryAccess(context: BusinessContext, set: UiCapabilitySet):
     releaseBill:
       allowed('inventory.purchaseBills.release') && canReleasePurchaseBill(context.role),
     purchaseRegister: allowed('inventory.purchaseBills.register'),
+    purchaseReturns: allowed('inventory.purchaseReturns.list'),
+    enterReturn: allowed('inventory.purchaseReturns.create'),
     closeShort: receive && canCloseLineShort(context.role),
     transfers: transfers.allowed,
     transfersReason: transfers.allowed ? null : transfers.reason,

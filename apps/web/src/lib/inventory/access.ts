@@ -70,6 +70,10 @@ export interface InventoryAccess {
   readonly releaseBill: boolean;
   /** RX-05: the purchase register CSV (MANAGER+ and ACCOUNTANT). */
   readonly purchaseRegister: boolean;
+  /** RX-06: purchase returns / debit notes list, detail and PDF (MANAGER+ and ACCOUNTANT). */
+  readonly purchaseReturns: boolean;
+  /** RX-06: send goods back to a supplier with a debit note (MANAGER+). */
+  readonly enterReturn: boolean;
   /** Close a PO line short (MANAGER+). */
   readonly closeShort: boolean;
   /** RX-10: stock transfers list and detail (MANAGER+ and ACCOUNTANT; `stock-transfers`). */

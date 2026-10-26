@@ -62,7 +62,9 @@ export interface MovementInput {
     // RX-09: `transfer_out` / `transfer_in` rows (source id = the line).
     | 'transfer_line'
     // RX-05: a purchase bill line's `revalue` row (postRevaluations).
-    | 'purchase_bill_line';
+    | 'purchase_bill_line'
+    // RX-06: a purchase return line's `purchase_return` row (postPurchaseReturns).
+    | 'purchase_return_line';
   sourceId?: string | null;
   orderId?: string | null;
   orderLineId?: string | null;
@@ -371,6 +373,132 @@ export async function postRevaluations(
       stockAfterBase: stock,
       unitCostBase: avg,
       value: dec(amount),
+    });
+  }
+  return posted;
+}
+
+/** One item sent back to the supplier (RX-06): `qtyBase` out at `value`. */
+export interface PurchaseReturnMovementInput {
+  inventoryItemId: string;
+  /** Base units leaving stock (> 0). */
+  qtyBase: Decimal;
+  /** ₹ (2 dp, ≥ 0) the goods leave stock at, decided by the caller. */
+  value: Decimal;
+  sourceId: string;
+  reason: string;
+  reference?: string | null;
+  performedById?: string | null;
+  performedBy: string;
+}
+
+/**
+ * Send goods back to the supplier at a value the caller decided (RX-06: the
+ * cost they entered stock at plus the bill's revaluation share, or the moving
+ * average without a bill), under the row lock the caller already holds
+ * (`lockItemsForRevaluation`). Unlike `postMovements`, whose outgoing rows
+ * leave the average alone, the rest of the stock keeps the rest of the value:
+ * `avg = round((on hand × avg − value) ÷ (on hand − qty), 6)` (unchanged when
+ * nothing is left), as a return to the vendor is valued under a moving
+ * average. One `stock_transactions` row of kind `purchase_return`, quantity
+ * `−qty`, `value` = `−value` exactly. The caller never asks for more than is
+ * on hand nor more value than the stock holds (it splits on the locked
+ * numbers); this refuses both as a guard (422).
+ */
+export async function postPurchaseReturns(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  returns: readonly PurchaseReturnMovementInput[],
+): Promise<PostedMovement[]> {
+  const ordered = returns
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => r.qtyBase.gt(0))
+    .sort((a, b) =>
+      a.r.inventoryItemId < b.r.inventoryItemId
+        ? -1
+        : a.r.inventoryItemId > b.r.inventoryItemId
+          ? 1
+          : a.i - b.i,
+    );
+  const posted: PostedMovement[] = [];
+  for (const { r } of ordered) {
+    const qty = roundQty(r.qtyBase).toFixed(3);
+    const value = r.value.toFixed(2);
+    // The average of what stays; a residue below a paisa (the 6 dp average)
+    // is tolerated by the value guard.
+    const rows = await tx.$queryRaw<UpdatedRow[]>(Prisma.sql`
+      WITH p AS (
+        SELECT ${r.inventoryItemId}::text AS id, ${businessId}::text AS rid,
+               ${qty}::numeric AS qty, ${value}::numeric AS value
+      ), n AS (
+        SELECT i."id",
+               (i."stock_base" - p.qty) AS stock,
+               (CASE WHEN i."stock_base" - p.qty > 0
+                     THEN round((i."stock_base" * i."avg_cost_base" - p.value)
+                                / (i."stock_base" - p.qty), 6)
+                     ELSE i."avg_cost_base" END) AS avg
+          FROM "inventory_items" i, p
+         WHERE i."id" = p.id AND i."business_id" = p.rid
+      )
+      UPDATE "inventory_items" i SET
+        "stock_base" = n.stock,
+        "avg_cost_base" = n.avg,
+        "current_stock" = round(n.stock / ${DISPLAY_FACTOR_SQL}, 3),
+        "total_value" = round(n.stock * n.avg, 2),
+        "cost_per_unit" = round(n.avg * ${DISPLAY_FACTOR_SQL}, 2),
+        "status" = CASE
+          WHEN i."is_active" = false THEN 'discontinued'
+          WHEN n.stock <= 0 THEN 'out_of_stock'
+          WHEN n.stock <= i."par_base" THEN 'low_stock'
+          ELSE 'in_stock' END,
+        "updated_at" = now()
+      FROM p, n
+      WHERE i."id" = p.id AND i."business_id" = p.rid AND n."id" = i."id"
+        AND i."stock_base" - p.qty >= 0
+        AND i."stock_base" * i."avg_cost_base" - p.value > -0.01
+      RETURNING i."stock_base", i."stock_base" + p.qty AS prev_stock, i."avg_cost_base"`);
+    if (rows.length !== 1) {
+      throw new UnprocessableEntityException({
+        code: 'STOCK_WOULD_GO_NEGATIVE',
+        message:
+          'There is less on hand than that to send back. Count it first if the shelf has more.',
+        details: { inventoryItemId: r.inventoryItemId },
+      });
+    }
+    const after = dec(rows[0].stock_base);
+    const prev = dec(rows[0].prev_stock);
+    const out = dec(value);
+    const unitCost = roundCost(out.div(dec(qty)));
+    const row = await tx.stockTransaction.create({
+      data: {
+        businessId,
+        inventoryItemId: r.inventoryItemId,
+        type: LEGACY_TYPE.purchase_return,
+        quantity: qty,
+        previousStock: prev.toFixed(3),
+        newStock: after.toFixed(3),
+        reason: r.reason,
+        reference: r.reference ?? null,
+        performedBy: r.performedBy,
+        kind: 'purchase_return',
+        qtyBase: dec(qty).negated().toFixed(3),
+        stockAfterBase: after.toFixed(3),
+        unitCostBase: unitCost.toFixed(6),
+        value: out.negated().toFixed(2),
+        sourceType: 'purchase_return_line',
+        sourceId: r.sourceId,
+        performedById: r.performedById ?? null,
+      },
+      select: { id: true },
+    });
+    posted.push({
+      id: row.id,
+      inventoryItemId: r.inventoryItemId,
+      kind: 'purchase_return',
+      qtyBase: dec(qty).negated(),
+      stockAfterBase: after,
+      unitCostBase: unitCost,
+      value: out.negated(),
     });
   }
   return posted;
