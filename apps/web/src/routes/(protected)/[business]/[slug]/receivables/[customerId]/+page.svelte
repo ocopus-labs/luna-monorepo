@@ -299,6 +299,11 @@
             <p class="text-sm text-muted-foreground">{m.finance_recv_no_rows()}</p>
           {/snippet}
           {#snippet data(st)}
+            {#if st.customer.gstin}
+              <p class="text-sm text-muted-foreground tabular-nums" data-statement-gstin>
+                {m.finance_recv_gstin({ gstin: st.customer.gstin })}
+              </p>
+            {/if}
             <Table.Root caption={m.finance_recv_statement_heading()}>
               <Table.Header>
                 <Table.Row>

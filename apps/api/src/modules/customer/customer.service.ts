@@ -83,8 +83,12 @@ export class CustomerService {
 
   /** A record for a response: decrypted, without the blind indexes. */
   private publicRecord<T extends Record<string, any>>(customer: T) {
-    const { phoneIndex: _p, emailIndex: _e, stripeCustomerId: _s, ...rest } =
-      this.decryptCustomer(customer);
+    const {
+      phoneIndex: _p,
+      emailIndex: _e,
+      stripeCustomerId: _s,
+      ...rest
+    } = this.decryptCustomer(customer);
     return rest;
   }
 
@@ -180,7 +184,9 @@ export class CustomerService {
     if (query.tag) and.push({ tags: { has: query.tag } });
     if (manager && query.consent) {
       if (query.consent === 'subscribed') {
-        and.push({ consents: { some: { channel: 'email', state: 'granted' } } });
+        and.push({
+          consents: { some: { channel: 'email', state: 'granted' } },
+        });
       } else if (query.consent === 'unsubscribed') {
         and.push({
           consents: { some: { channel: 'email', state: 'unsubscribed' } },
@@ -188,7 +194,10 @@ export class CustomerService {
       } else {
         and.push({
           consents: {
-            none: { channel: 'email', state: { in: ['granted', 'unsubscribed'] } },
+            none: {
+              channel: 'email',
+              state: { in: ['granted', 'unsubscribed'] },
+            },
           },
         });
       }
@@ -274,7 +283,9 @@ export class CustomerService {
           money: canSeeRevenue(viewer.role),
           aggregate: aggregates.get(r.id) ?? EMPTY_AGGREGATE,
           emailConsent: consentOf.get(r.id) ?? null,
-          loyalty: biz.loyaltyOn ? (loyaltyOf.get(r.id) ?? { points: 0, tierName: null }) : null,
+          loyalty: biz.loyaltyOn
+            ? (loyaltyOf.get(r.id) ?? { points: 0, tierName: null })
+            : null,
         }),
       ),
       total,
@@ -299,7 +310,9 @@ export class CustomerService {
     const manager = isCustomerManager(viewer.role);
     const wantsConsent = dto.marketingConsent === true;
     const recordConsent = wantsConsent && manager && !!dto.email;
-    const notice = recordConsent ? await this.consents.notice(businessId) : null;
+    const notice = recordConsent
+      ? await this.consents.notice(businessId)
+      : null;
 
     let customer;
     try {
@@ -510,7 +523,11 @@ export class CustomerService {
         firstVisitAt: agg.firstVisitAt,
       },
       emailConsent: consent
-        ? { state: consent.state, source: consent.source, updatedAt: consent.updatedAt }
+        ? {
+            state: consent.state,
+            source: consent.source,
+            updatedAt: consent.updatedAt,
+          }
         : null,
       loyalty: biz.loyaltyOn
         ? {
@@ -756,7 +773,11 @@ export class CustomerService {
         err.code === 'P2002' &&
         phoneE164
       ) {
-        const again = await this.findDuplicateByPhone(businessId, phoneE164, customerId);
+        const again = await this.findDuplicateByPhone(
+          businessId,
+          phoneE164,
+          customerId,
+        );
         this.phoneExists(again?.id ?? '');
       }
       throw err;
@@ -785,36 +806,68 @@ export class CustomerService {
     });
     if (!existing) this.notFound();
 
-    const [orders, appointments, recipients, referrals, ledger, mergedFrom, consentEvents] =
-      await Promise.all([
-        this.prisma.order.count({ where: { businessId, customerId } }),
-        this.prisma.appointment.count({ where: { businessId, customerId } }),
-        this.prisma.campaignRecipient.count({
-          where: { customerId, campaign: { businessId } },
-        }),
-        this.prisma.loyaltyReferral.count({
-          where: {
-            businessId,
-            OR: [{ referrerId: customerId }, { referredCustomerId: customerId }],
-          },
-        }),
-        this.prisma.loyaltyTransaction.count({
-          where: { account: { businessId, customerId } },
-        }),
-        this.prisma.customer.count({
-          where: { businessId, mergedIntoId: customerId },
-        }),
-        // Consent events are the DPDP §6(10) proof and cascade on delete,
-        // so a customer with any consent history is erased, never deleted.
-        this.prisma.customerConsentEvent.count({
-          where: { businessId, customerId },
-        }),
-      ]);
-    if (orders + appointments + recipients + referrals + ledger + mergedFrom + consentEvents > 0) {
+    const [
+      orders,
+      appointments,
+      recipients,
+      referrals,
+      ledger,
+      mergedFrom,
+      consentEvents,
+      receipts,
+    ] = await Promise.all([
+      this.prisma.order.count({ where: { businessId, customerId } }),
+      this.prisma.appointment.count({ where: { businessId, customerId } }),
+      this.prisma.campaignRecipient.count({
+        where: { customerId, campaign: { businessId } },
+      }),
+      this.prisma.loyaltyReferral.count({
+        where: {
+          businessId,
+          OR: [{ referrerId: customerId }, { referredCustomerId: customerId }],
+        },
+      }),
+      this.prisma.loyaltyTransaction.count({
+        where: { account: { businessId, customerId } },
+      }),
+      this.prisma.customer.count({
+        where: { businessId, mergedIntoId: customerId },
+      }),
+      // Consent events are the DPDP §6(10) proof and cascade on delete,
+      // so a customer with any consent history is erased, never deleted.
+      this.prisma.customerConsentEvent.count({
+        where: { businessId, customerId },
+      }),
+      // RX-31: payments against their account are accounting records.
+      this.prisma.customerReceipt.count({
+        where: { businessId, customerId },
+      }),
+    ]);
+    if (
+      orders +
+        appointments +
+        recipients +
+        referrals +
+        ledger +
+        mergedFrom +
+        consentEvents +
+        receipts >
+      0
+    ) {
       throw new ConflictException({
         code: 'CUSTOMER_HAS_ACTIVITY',
-        message: 'This customer has history. Erase their personal data instead.',
-        details: { orders, appointments, recipients, referrals, ledger, mergedFrom, consentEvents },
+        message:
+          'This customer has history. Erase their personal data instead.',
+        details: {
+          orders,
+          appointments,
+          recipients,
+          referrals,
+          ledger,
+          mergedFrom,
+          consentEvents,
+          receipts,
+        },
       });
     }
 
@@ -844,25 +897,34 @@ export class CustomerService {
     const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
     const live = { businessId, status: { in: LISTED } };
 
-    const [active, inactive, newThisMonth, emailSubscribers, loyaltyMembers, retention, duplicates] =
-      await Promise.all([
-        this.prisma.customer.count({ where: { businessId, status: 'active' } }),
-        this.prisma.customer.count({ where: { businessId, status: 'inactive' } }),
-        this.prisma.customer.count({ where: { ...live, createdAt: { gte: startOfMonth } } }),
-        this.prisma.customerConsent.count({
-          where: {
-            businessId,
-            channel: 'email',
-            state: 'granted',
-            customer: { status: { in: LISTED } },
-          },
-        }),
-        biz.loyaltyOn
-          ? this.prisma.loyaltyAccount.count({
-              where: { businessId, customer: { status: { in: LISTED } } },
-            })
-          : Promise.resolve(null),
-        this.prisma.$queryRaw<Array<{ with_orders: bigint; repeat: bigint }>>`
+    const [
+      active,
+      inactive,
+      newThisMonth,
+      emailSubscribers,
+      loyaltyMembers,
+      retention,
+      duplicates,
+    ] = await Promise.all([
+      this.prisma.customer.count({ where: { businessId, status: 'active' } }),
+      this.prisma.customer.count({ where: { businessId, status: 'inactive' } }),
+      this.prisma.customer.count({
+        where: { ...live, createdAt: { gte: startOfMonth } },
+      }),
+      this.prisma.customerConsent.count({
+        where: {
+          businessId,
+          channel: 'email',
+          state: 'granted',
+          customer: { status: { in: LISTED } },
+        },
+      }),
+      biz.loyaltyOn
+        ? this.prisma.loyaltyAccount.count({
+            where: { businessId, customer: { status: { in: LISTED } } },
+          })
+        : Promise.resolve(null),
+      this.prisma.$queryRaw<Array<{ with_orders: bigint; repeat: bigint }>>`
           SELECT COUNT(*) AS with_orders,
                  COUNT(*) FILTER (WHERE n > 1) AS repeat
           FROM (
@@ -875,8 +937,8 @@ export class CustomerService {
               AND created_at >= ${ninetyDaysAgo}
             GROUP BY customer_id
           ) t`,
-        this.countDuplicatePairs(businessId),
-      ]);
+      this.countDuplicatePairs(businessId),
+    ]);
     const withOrders = Number(retention[0]?.with_orders ?? 0);
     const repeat = Number(retention[0]?.repeat ?? 0);
 
@@ -886,7 +948,9 @@ export class CustomerService {
         active,
         inactive,
         newThisMonth,
-        returning90dPct: withOrders ? Math.round((repeat / withOrders) * 100) : 0,
+        returning90dPct: withOrders
+          ? Math.round((repeat / withOrders) * 100)
+          : 0,
         emailSubscribers,
         loyaltyMembers,
         possibleDuplicates: duplicates,
@@ -914,7 +978,12 @@ export class CustomerService {
     const view = (id: string) => {
       const c = byId.get(id);
       return c
-        ? { id: c.id, name: c.name, phoneMasked: maskPhoneLast4(c.phoneLast4), createdAt: c.createdAt }
+        ? {
+            id: c.id,
+            name: c.name,
+            phoneMasked: maskPhoneLast4(c.phoneLast4),
+            createdAt: c.createdAt,
+          }
         : null;
     };
     return {
@@ -984,13 +1053,16 @@ export class CustomerService {
         AND o.deleted_at IS NULL
       GROUP BY o.customer_id`;
 
-    const [totalCustomers, newThisMonth, clv, retention, top] = await Promise.all([
-      this.prisma.customer.count({ where: live }),
-      this.prisma.customer.count({ where: { ...live, createdAt: { gte: startOfMonth } } }),
-      this.prisma.$queryRaw<Array<{ avg_clv: unknown; max_clv: unknown }>>(
-        Prisma.sql`SELECT AVG(t.total) AS avg_clv, MAX(t.total) AS max_clv FROM (${netPerCustomer}) t`,
-      ),
-      this.prisma.$queryRaw<Array<{ with_orders: bigint; repeat: bigint }>>`
+    const [totalCustomers, newThisMonth, clv, retention, top] =
+      await Promise.all([
+        this.prisma.customer.count({ where: live }),
+        this.prisma.customer.count({
+          where: { ...live, createdAt: { gte: startOfMonth } },
+        }),
+        this.prisma.$queryRaw<Array<{ avg_clv: unknown; max_clv: unknown }>>(
+          Prisma.sql`SELECT AVG(t.total) AS avg_clv, MAX(t.total) AS max_clv FROM (${netPerCustomer}) t`,
+        ),
+        this.prisma.$queryRaw<Array<{ with_orders: bigint; repeat: bigint }>>`
         SELECT COUNT(*) AS with_orders, COUNT(*) FILTER (WHERE n > 1) AS repeat
         FROM (
           SELECT customer_id, COUNT(*) AS n FROM orders
@@ -999,16 +1071,22 @@ export class CustomerService {
             AND created_at >= ${ninetyDaysAgo}
           GROUP BY customer_id
         ) t`,
-      this.prisma.$queryRaw<
-        Array<{ id: string; name: string; order_count: bigint; total: unknown; last_order_date: Date }>
-      >(Prisma.sql`
+        this.prisma.$queryRaw<
+          Array<{
+            id: string;
+            name: string;
+            order_count: bigint;
+            total: unknown;
+            last_order_date: Date;
+          }>
+        >(Prisma.sql`
         SELECT c.id, c.name, t.order_count, t.total, t.last_order_date
         FROM (${netPerCustomer}) t
         JOIN customers c ON c.id = t.customer_id AND c.business_id = ${businessId}
         WHERE c.status IN ('active', 'inactive')
         ORDER BY t.total DESC
         LIMIT 10`),
-    ]);
+      ]);
     const withOrders = Number(retention[0]?.with_orders ?? 0);
     const repeat = Number(retention[0]?.repeat ?? 0);
 
@@ -1074,7 +1152,11 @@ export class CustomerService {
         action: 'customer.export',
         resource: 'customer',
         details: {
-          filters: { status: query.status ?? null, tag: query.tag ?? null, consent: query.consent ?? null },
+          filters: {
+            status: query.status ?? null,
+            tag: query.tag ?? null,
+            consent: query.consent ?? null,
+          },
           rows: customers.length,
         } as object,
         ipAddress: context?.ipAddress,

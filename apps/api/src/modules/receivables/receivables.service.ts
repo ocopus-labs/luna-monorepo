@@ -205,9 +205,15 @@ export class ReceivablesService {
     if (c.status !== 'active' || limit === null || !limit.gt(0)) {
       return { enabled: false, fits: false, available: null };
     }
-    const { timeZone } = await this.businessOf(businessId);
+    const { timeZone, currency } = await this.businessOf(businessId);
     const today = formatDateOnlyInTz(new Date(), timeZone);
-    const s = await this.summaryFor(businessId, customerId, timeZone, today);
+    const s = await this.summaryFor(
+      businessId,
+      customerId,
+      timeZone,
+      currency,
+      today,
+    );
     const room = availableCredit(limit, s.balance);
     const fits = amount === undefined ? room.gt(0) : amountOf(amount).lte(room);
     return {
@@ -231,8 +237,8 @@ export class ReceivablesService {
     const { timeZone, currency } = await this.businessOf(businessId);
     const today = formatDateOnlyInTz(new Date(), timeZone);
     const [invoices, receipts] = await Promise.all([
-      loadReceivableInvoices(this.prisma, businessId, null, timeZone),
-      loadReceiptTotals(this.prisma, businessId, null),
+      loadReceivableInvoices(this.prisma, businessId, null, timeZone, currency),
+      loadReceiptTotals(this.prisma, businessId, null, currency),
     ]);
     const credited = await this.prisma.customer.findMany({
       where: { businessId, creditLimit: { not: null } },
@@ -316,8 +322,14 @@ export class ReceivablesService {
     });
     if (!c) throw customerNotFound();
     const [invoices, receipts] = await Promise.all([
-      loadReceivableInvoices(this.prisma, businessId, [customerId], timeZone),
-      loadReceiptTotals(this.prisma, businessId, [customerId]),
+      loadReceivableInvoices(
+        this.prisma,
+        businessId,
+        [customerId],
+        timeZone,
+        currency,
+      ),
+      loadReceiptTotals(this.prisma, businessId, [customerId], currency),
     ]);
     const list = invoices.get(customerId) ?? [];
     const s = receivableSummary({
@@ -571,11 +583,8 @@ export class ReceivablesService {
           businessId,
           dto.customerId,
         );
-        if (
-          !customer ||
-          customer.status === 'erased' ||
-          customer.status === 'merged'
-        ) {
+        // An erased customer still owes: their receipt holds ids only.
+        if (!customer || customer.status === 'merged') {
           throw invalidReceipt(
             'customerId',
             'That customer isn’t on this business.',
@@ -586,6 +595,7 @@ export class ReceivablesService {
           businessId,
           dto.customerId,
           prep.timeZone,
+          prep.currency,
         );
         const plan = planReceiptAllocations(prep.amount, open, requested);
         const drawerSessionId =
@@ -704,7 +714,7 @@ export class ReceivablesService {
       select: { id: true, customerId: true },
     });
     if (!head) throw receiptNotFound();
-    const { timeZone } = await this.businessOf(businessId);
+    const { timeZone, currency } = await this.businessOf(businessId);
     const requested = dto.allocations ? requestsOf(dto.allocations) : null;
     const replayed = await this.prisma.$transaction(async (tx) => {
       await lockCustomerForCredit(tx, businessId, head.customerId);
@@ -730,6 +740,7 @@ export class ReceivablesService {
         businessId,
         head.customerId,
         timeZone,
+        currency,
       );
       const plan = planReceiptAllocations(left, open, requested);
       if (plan.allocations.length === 0) throw nothingToApply();
@@ -796,11 +807,18 @@ export class ReceivablesService {
     businessId: string,
     customerId: string,
     timeZone: string,
+    currency: string,
     today: string,
   ): Promise<ReceivableSummary> {
     const [invoices, receipts] = await Promise.all([
-      loadReceivableInvoices(this.prisma, businessId, [customerId], timeZone),
-      loadReceiptTotals(this.prisma, businessId, [customerId]),
+      loadReceivableInvoices(
+        this.prisma,
+        businessId,
+        [customerId],
+        timeZone,
+        currency,
+      ),
+      loadReceiptTotals(this.prisma, businessId, [customerId], currency),
     ]);
     return receivableSummary({
       invoices: invoices.get(customerId) ?? [],
@@ -815,12 +833,14 @@ export class ReceivablesService {
     businessId: string,
     customerId: string,
     timeZone: string,
+    currency: string,
   ): Promise<OpenInvoice[]> {
     const invoices = await loadReceivableInvoices(
       tx,
       businessId,
       [customerId],
       timeZone,
+      currency,
     );
     return (invoices.get(customerId) ?? []).map((i) => ({
       orderId: i.orderId,
@@ -866,6 +886,12 @@ export class ReceivablesService {
     const receivedInto =
       method === 'cash' ? (dto.receivedInto ?? 'cash_in_hand') : null;
     const reference = dto.reference?.trim() || null;
+    if (reference && !/^[A-Za-z0-9/-]{1,64}$/.test(reference)) {
+      throw invalidReceipt(
+        'reference',
+        'Enter the UTR or cheque number only (letters and digits).',
+      );
+    }
     if (method === 'cheque' && !reference) {
       throw invalidReceipt('reference', 'Enter the cheque number.');
     }

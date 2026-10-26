@@ -374,10 +374,24 @@ export class CustomerMergeService {
     });
 
     // 3. History moves to the survivor.
+    // RX-31: the books post each invoice to its customer's Debtors party; the
+    // moved orders are re-projected so the survivor's party carries them (a
+    // bill on account no longer nets to zero per party).
+    const movedOrders = await tx.order.findMany({
+      where: { businessId, customerId: dRow.id },
+      select: { id: true },
+    });
     const orders = await tx.order.updateMany({
       where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },
     });
+    if (movedOrders.length) {
+      await touchAccounting(tx, {
+        businessId,
+        docType: 'sales_invoice',
+        docIds: movedOrders.map((o) => o.id),
+      });
+    }
     // RX-31: the account follows the bills: receipts and their allocations
     // move with the orders, and the receipts re-post to the survivor's party
     // ledger. The survivor keeps its own credit terms.

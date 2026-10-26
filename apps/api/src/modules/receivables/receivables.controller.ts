@@ -16,6 +16,7 @@ import {
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
+  ActorThrottle,
   BusinessRoles,
   clampPagination,
   Sanitize,
@@ -42,6 +43,19 @@ import {
   ReceivablesResponseDto,
   UpdateCustomerCreditDto,
 } from './dto/receivables.dto';
+
+/**
+ * The till's credit check, per signed-in user and business: a cashier asks
+ * once or twice per bill; this keeps anyone from probing a customer's credit
+ * left by trying amounts (STAFF never see the figure itself).
+ */
+const CREDIT_CHECK_THROTTLE = {
+  scope: 'receivables-credit-check',
+  limits: {
+    minute: { ttl: 60_000, limit: 12 },
+    hour: { ttl: 3_600_000, limit: 120 },
+  },
+};
 
 /** Spelled out: the capability generator reads these statically. */
 const MANAGERS = [
@@ -205,6 +219,7 @@ export class ReceivablesController {
    */
   @Get('customers/:customerId/credit-check')
   @BusinessRoles(...MANAGERS, USER_ROLES.STAFF)
+  @ActorThrottle(CREDIT_CHECK_THROTTLE)
   @ApiOkResponse({ type: CustomerCreditCheckDto })
   async creditCheck(
     @Param('businessId') businessId: string,

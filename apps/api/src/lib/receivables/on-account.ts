@@ -41,6 +41,8 @@ export interface OnAccountCharge {
   existingDueDate: Date | null;
   /** The business's IANA zone (dates the due date). */
   timeZone: string;
+  /** The business currency (the account is kept in it). */
+  currency: string;
   /** The acting staff's role: only MANAGER+ / ACCOUNTANT see the room left. */
   role?: string | null;
 }
@@ -87,11 +89,12 @@ export async function customerReceivableBalance(
   businessId: string,
   customerId: string,
   timeZone: string,
+  currency: string,
   today: string,
 ): Promise<Decimal> {
   const [invoices, receipts] = await Promise.all([
-    loadReceivableInvoices(db, businessId, [customerId], timeZone),
-    loadReceiptTotals(db, businessId, [customerId]),
+    loadReceivableInvoices(db, businessId, [customerId], timeZone, currency),
+    loadReceiptTotals(db, businessId, [customerId], currency),
   ]);
   return receivableSummary({
     invoices: invoices.get(customerId) ?? [],
@@ -147,6 +150,7 @@ export async function chargeOnAccountTx(
     c.businessId,
     c.customerId,
     c.timeZone,
+    c.currency,
     today,
   );
   const amount = dec(String(c.amount)).toDecimalPlaces(2);

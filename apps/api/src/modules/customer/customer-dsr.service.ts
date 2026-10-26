@@ -202,6 +202,8 @@ export class CustomerDsrService {
         number: true,
         receivedOn: true,
         method: true,
+        reference: true,
+        note: true,
         amount: true,
         allocations: { select: { orderId: true, amount: true } },
       },
@@ -444,10 +446,18 @@ export class CustomerDsrService {
         releaseReason: r.releaseReason,
         createdAt: r.createdAt,
       })),
+      // RX-31: their credit terms on account.
+      creditTerms: {
+        creditLimit:
+          row.creditLimit == null ? null : roundMoney(Number(row.creditLimit)),
+        creditDays: row.creditDays ?? 0,
+      },
       accountReceipts: accountReceipts.map((r) => ({
         number: r.number,
         receivedOn: r.receivedOn,
         method: r.method,
+        reference: r.reference,
+        note: r.note,
         amount: roundMoney(Number(r.amount)),
         allocations: r.allocations.map((a) => ({
           orderId: a.orderId,
@@ -582,6 +592,12 @@ export class CustomerDsrService {
             account: { customerId },
           },
           data: { description: 'Adjusted' },
+        });
+        // RX-31: a receipt's free-text note may name them; the receipt itself
+        // (amount, method, reference, allocations) is an accounting record.
+        await tx.customerReceipt.updateMany({
+          where: { businessId, customerId },
+          data: { note: null },
         });
         await eraseCustomerPii(
           tx,

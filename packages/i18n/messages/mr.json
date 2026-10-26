@@ -5973,6 +5973,7 @@
   "finance_recv_no_open": "कोणत्याही बिलावर काही बाकी नाही.",
   "finance_recv_advances": "आगाऊ भरलेले: {amount}",
   "finance_recv_statement_heading": "खाते उतारा",
+  "finance_recv_gstin": "GSTIN {gstin}",
   "finance_recv_from": "पासून",
   "finance_recv_to": "पर्यंत",
   "finance_recv_brought_forward": "मागील शिल्लक",

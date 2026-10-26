@@ -111,6 +111,8 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
   };
 
 export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
+  // RX-31: the receipt's free-text note is cleared at a customer's erase.
+  CustomerReceipt: [r(GUEST_ERASE, '.customerReceipt.updateMany')],
   User: [r(STAFF_ERASE)],
   ConsentRecord: [r(STAFF_ERASE), r(RETENTION, 'consent_records')],
   TeamInvitation: [r(STAFF_ERASE)],

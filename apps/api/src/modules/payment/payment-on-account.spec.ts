@@ -36,9 +36,11 @@ jest.mock('src/lib/common', () => ({
   AuditLogService: class AuditLogService {},
 }));
 const chargeOnAccountTx = jest.fn();
+const lockCustomerForCredit = jest.fn();
 jest.mock('src/lib/receivables', () => ({
   ...jest.requireActual('src/lib/receivables'),
   chargeOnAccountTx: (...args: unknown[]) => chargeOnAccountTx(...args),
+  lockCustomerForCredit: (...args: unknown[]) => lockCustomerForCredit(...args),
 }));
 
 import { ConflictException, Logger } from '@nestjs/common';
@@ -128,6 +130,8 @@ beforeEach(() => {
   jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   chargeOnAccountTx.mockReset();
+  lockCustomerForCredit.mockReset();
+  lockCustomerForCredit.mockResolvedValue({ id: 'c-1', status: 'active' });
   chargeOnAccountTx.mockResolvedValue({
     dueDate: new Date('2026-11-10T00:00:00.000Z'),
     balanceAfter: 600,
@@ -226,6 +230,66 @@ describe('RX-31 on account at the till', () => {
       ),
     ).toBe('ON_ACCOUNT_TENDER_INVALID');
     expect(chargeOnAccountTx).not.toHaveBeenCalled();
+  });
+
+  it('only the whole balance goes on account (the bill is invoiced with it)', async () => {
+    const { db, service } = setup();
+    expect(
+      await codeOf(service.createPayment('r-1', 's', onAccount('o-1', 300))),
+    ).toBe('ON_ACCOUNT_TENDER_INVALID');
+    expect(chargeOnAccountTx).not.toHaveBeenCalled();
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it('a refund back onto the account takes the customer lock after the order and payment locks', async () => {
+    const { db, service } = setup();
+    const res = await service.createPayment('r-1', 's', onAccount('o-1', 600));
+    db.lockLog.length = 0;
+    await service.processRefund('r-1', res.payment.id, 'mgr-1', {
+      amount: 100,
+      refundMethod: 'on_account',
+      reason: 'Returned one',
+      idempotencyKey: 'k-oa-refund-1',
+    } as never);
+    expect(lockCustomerForCredit).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      'c-1',
+    );
+    expect(db.lockLog[0]).toBe('orders');
+    const refund = db.refunds.find((r) => r.paymentId === res.payment.id)!;
+    expect(refund.method).toBe('on_account');
+    // No money left the drawer.
+    const session = db.cashDrawerSessions.find((x) => x.id === 'd-open')!;
+    expect(drawerTotals(session as never).expectedAmount).toBe(1000);
+  });
+
+  it('a refunded on-account payment with receipts applied stays (checked inside the delete transaction)', async () => {
+    const { db, service } = setup();
+    const res = await service.createPayment('r-1', 's', onAccount('o-1', 600));
+    await service.processRefund('r-1', res.payment.id, 'mgr-1', {
+      amount: 600,
+      refundMethod: 'on_account',
+      reason: 'Returned all',
+      idempotencyKey: 'k-oa-refund-all',
+    } as never);
+    const count = jest.fn().mockResolvedValue(1);
+    (db.client as any).customerReceiptAllocation = { count };
+    lockCustomerForCredit.mockClear();
+    expect(
+      await codeOf(service.softDelete('r-1', res.payment.id, 'mgr-1')),
+    ).toBe('ON_ACCOUNT_CUSTOMER_LOCKED');
+    expect(count).toHaveBeenCalledWith({
+      where: { businessId: 'r-1', orderId: 'o-1' },
+    });
+    expect(lockCustomerForCredit).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      'c-1',
+    );
+    expect(
+      db.payments.find((x) => x.id === res.payment.id)!.deletedAt ?? null,
+    ).toBeNull();
   });
 
   it('is refunded only back onto the account; a return gives on-account value back to the account', () => {

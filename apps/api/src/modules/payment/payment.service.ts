@@ -107,6 +107,7 @@ import { isValidTimeZone } from 'src/lib/common/utils/date.util';
 import {
   assertOnAccountTenderShape,
   chargeOnAccountTx,
+  lockCustomerForCredit,
   onAccountOfflineRefused,
   type OnAccountOutcome,
 } from 'src/lib/receivables';
@@ -1254,6 +1255,20 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     let change = 0;
     let drawerRecorded: boolean | undefined;
     let lateCashSessionId: string | undefined;
+    // RX-31: an on-account tender locks the customer; take that lock before
+    // any tender (a cash one locks the drawer), in the order a receipt into
+    // the drawer takes them (customer, then drawer), so the two never deadlock.
+    if (
+      settle.payments.some((t) => (t.method as string) === ON_ACCOUNT_TENDER)
+    ) {
+      const o = await tx.order.findFirst({
+        where: { id: orderId, businessId },
+        select: { customerId: true },
+      });
+      if (o?.customerId) {
+        await lockCustomerForCredit(tx, businessId, o.customerId);
+      }
+    }
     for (const [i, t] of settle.payments.entries()) {
       const dto: CreatePaymentDto = {
         orderId,
@@ -1472,11 +1487,22 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     let onAccount: OnAccountOutcome | null = null;
     if ((dto.method as string) === ON_ACCOUNT_TENDER) {
       if (offline) throw onAccountOfflineRefused();
+      // The rest of the bill goes on account, never a part of it: the bill is
+      // invoiced by this payment, so its Debtors debit (the books) and the
+      // customer's receivable start together.
+      if (newBalance > 0.004) {
+        throw new BadRequestException({
+          code: 'ON_ACCOUNT_TENDER_INVALID',
+          message:
+            'Put the whole balance on account, or take the rest another way first.',
+        });
+      }
       const biz = await tx.business.findUnique({
         where: { id: businessId },
         select: { timezone: true },
       });
       onAccount = await chargeOnAccountTx(tx, {
+        currency: order.currency,
         businessId,
         orderId: dto.orderId,
         customerId: order.customerId,
@@ -2553,6 +2579,12 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     if (!payment || payment.orderId !== orderId) {
       throw new NotFoundException('Payment not found');
     }
+    // RX-31: a refund onto the account changes what the bill owes: it waits
+    // for (and holds off) the customer's receipts, so an allocation never
+    // reads a stale outstanding.
+    if (payment.method === ON_ACCOUNT_TENDER && payment.order.customerId) {
+      await lockCustomerForCredit(tx, businessId, payment.order.customerId);
+    }
     return payment;
   }
 
@@ -3127,20 +3159,55 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         .filter((p) => p.method === RETURN_CREDIT_TENDER)
         .map((p) => p.id),
     );
+    // RX-31: what was put on the customer's account goes back first (the
+    // receivable goes down before any money leaves the drawer), under the
+    // customer's lock (after the order's, as the payment path takes it).
+    const onAccountPaid = new Set(
+      payments.filter((p) => p.method === ON_ACCOUNT_TENDER).map((p) => p.id),
+    );
+    let fromAccount = 0;
+    let accountAllocation: Array<{ paymentId: string; amount: number }> | null =
+      [];
+    if (onAccountPaid.size > 0) {
+      const o = await tx.order.findFirst({
+        where: { id: orderId, businessId },
+        select: { customerId: true },
+      });
+      if (o?.customerId) {
+        await lockCustomerForCredit(tx, businessId, o.customerId);
+      }
+      const accountHeld = held.filter((p) => onAccountPaid.has(p.id));
+      fromAccount = roundMoney(
+        Math.min(
+          req.amount,
+          accountHeld.reduce((s, p) => s + Math.max(0, p.held), 0),
+        ),
+      );
+      accountAllocation =
+        fromAccount > 0 ? allocateReturnRefund(fromAccount, accountHeld) : [];
+    }
+    const restAmount = roundMoney(req.amount - fromAccount);
+    const others = held.filter((p) => !onAccountPaid.has(p.id));
+    const restAllocation =
+      restAmount <= 0.004
+        ? []
+        : req.refundMethod === 'original'
+          ? allocateReturnRefundPreferring(
+              restAmount,
+              others.filter((p) => !viaGateway.has(p.id)),
+              others.filter((p) => viaGateway.has(p.id)),
+            )
+          : req.refundMethod === EXCHANGE_CREDIT_METHOD
+            ? allocateReturnRefund(restAmount, others)
+            : allocateReturnRefundPreferring(
+                restAmount,
+                others.filter((p) => !creditPaid.has(p.id)),
+                others.filter((p) => creditPaid.has(p.id)),
+              );
     const allocation =
-      req.refundMethod === 'original'
-        ? allocateReturnRefundPreferring(
-            req.amount,
-            held.filter((p) => !viaGateway.has(p.id)),
-            held.filter((p) => viaGateway.has(p.id)),
-          )
-        : req.refundMethod === EXCHANGE_CREDIT_METHOD
-          ? allocateReturnRefund(req.amount, held)
-          : allocateReturnRefundPreferring(
-              req.amount,
-              held.filter((p) => !creditPaid.has(p.id)),
-              held.filter((p) => creditPaid.has(p.id)),
-            );
+      accountAllocation && restAllocation
+        ? [...accountAllocation, ...restAllocation]
+        : null;
     if (!allocation) {
       throw new ConflictException({
         code: 'RETURN_EXCEEDS_REFUNDABLE',
@@ -4892,19 +4959,6 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         'This payment still holds money. Refund it instead of deleting it.',
       );
     }
-    // RX-31: receipts paid this bill's account: it stays on the books.
-    if (payment.method === ON_ACCOUNT_TENDER) {
-      const allocated = await this.prisma.customerReceiptAllocation.count({
-        where: { businessId, orderId: payment.orderId },
-      });
-      if (allocated > 0) {
-        throw new ConflictException({
-          code: 'ON_ACCOUNT_CUSTOMER_LOCKED',
-          message:
-            'Receipts were applied to this bill on account, so its payment stays.',
-        });
-      }
-    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const order = await this.lockAndReadOrder(
@@ -4912,6 +4966,23 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         payment.orderId,
         businessId,
       );
+      // RX-31: receipts paid this bill's account: it stays on the books.
+      // Checked under the customer's lock (receipts allocate under it).
+      if (payment.method === ON_ACCOUNT_TENDER) {
+        if (order.customerId) {
+          await lockCustomerForCredit(tx, businessId, order.customerId);
+        }
+        const allocated = await tx.customerReceiptAllocation.count({
+          where: { businessId, orderId: payment.orderId },
+        });
+        if (allocated > 0) {
+          throw new ConflictException({
+            code: 'ON_ACCOUNT_CUSTOMER_LOCKED',
+            message:
+              'Receipts were applied to this bill on account, so its payment stays.',
+          });
+        }
+      }
 
       const deleted = await tx.payment.update({
         where: { id: paymentId },

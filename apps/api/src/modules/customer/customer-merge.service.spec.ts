@@ -55,6 +55,7 @@ interface World {
   accounts?: Array<Record<string, unknown>>;
   credits?: Array<Record<string, unknown>>;
   receipts?: Array<{ id: string }>;
+  movedOrders?: Array<{ id: string }>;
 }
 
 function makeMocks(w: World = {}) {
@@ -98,6 +99,9 @@ function makeMocks(w: World = {}) {
     },
     order: {
       count: jest.fn().mockResolvedValue(w.openOrders ?? 0),
+      findMany: jest
+        .fn()
+        .mockResolvedValue(w.movedOrders ?? [{ id: 'o-2' }, { id: 'o-1' }]),
       updateMany: jest.fn().mockResolvedValue({ count: 4 }),
     },
     appointment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
@@ -411,9 +415,32 @@ describe('CustomerMergeService.merge', () => {
       });
       const touch = tx.$executeRaw.mock.calls
         .map(([q]: any) => q)
-        .find((q: any) => q?.sql?.includes('accounting_outbox'));
+        .find(
+          (q: any) =>
+            q?.sql?.includes('accounting_outbox') &&
+            q.values.includes('customer_receipt'),
+        );
       expect(touch.values).toEqual(
         expect.arrayContaining(['r-1', 'customer_receipt', ['cr-1', 'cr-2']]),
+      );
+    });
+
+    it('RX-31: the moved orders re-post to the survivor’s Debtors party (sales_invoice touch)', async () => {
+      const { service, tx } = makeMocks();
+      await service.merge('r-1', dto(), MANAGER);
+      expect(tx.order.findMany).toHaveBeenCalledWith({
+        where: { businessId: 'r-1', customerId: D },
+        select: { id: true },
+      });
+      const touch = tx.$executeRaw.mock.calls
+        .map(([q]: any) => q)
+        .find(
+          (q: any) =>
+            q?.sql?.includes('accounting_outbox') &&
+            q.values.includes('sales_invoice'),
+        );
+      expect(touch.values).toEqual(
+        expect.arrayContaining(['r-1', 'sales_invoice', ['o-1', 'o-2']]),
       );
     });
 

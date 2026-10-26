@@ -58,6 +58,7 @@ const charge = (amount: number, role: string | null = USER_ROLES.STAFF) => ({
   amount,
   existingDueDate: null,
   timeZone: 'Asia/Kolkata',
+  currency: 'INR',
   role,
 });
 
@@ -106,6 +107,11 @@ describe('RX-31 chargeOnAccountTx', () => {
     for (const [q] of raw.mock.calls) {
       expect(q.values).toContain('b-1');
     }
+    // The account is read in the business currency only.
+    const reads = raw.mock.calls
+      .map(([q]) => q)
+      .filter((q) => !q.sql.includes('FOR UPDATE'));
+    for (const q of reads) expect(q.values).toContain('INR');
   });
 
   it('one paisa over the limit is refused; STAFF get no room figure, a manager does', async () => {

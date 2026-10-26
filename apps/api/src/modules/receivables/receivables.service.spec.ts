@@ -248,7 +248,12 @@ describe('RX-31 customer receipts', () => {
     await expect(
       env.service.createReceipt(
         B,
-        { customerId: C, amount: 10, method: 'cash' },
+        {
+          customerId: C,
+          amount: 10,
+          method: 'cash',
+          idempotencyKey: 'key-staff-1',
+        },
         { userId: 'u-2', role: USER_ROLES.STAFF },
       ),
     ).rejects.toMatchObject({ response: { code: 'ROLE_REQUIRED' } });
@@ -260,6 +265,7 @@ describe('RX-31 customer receipts', () => {
           amount: 10,
           method: 'upi',
           receivedInto: 'cash_drawer',
+          idempotencyKey: 'key-val-0001',
         },
         MGR,
       ),
@@ -272,7 +278,12 @@ describe('RX-31 customer receipts', () => {
     await expect(
       env.service.createReceipt(
         B,
-        { customerId: C, amount: 10, method: 'cheque' },
+        {
+          customerId: C,
+          amount: 10,
+          method: 'cheque',
+          idempotencyKey: 'key-val-0002',
+        },
         MGR,
       ),
     ).rejects.toMatchObject({
@@ -284,7 +295,13 @@ describe('RX-31 customer receipts', () => {
     await expect(
       env.service.createReceipt(
         B,
-        { customerId: C, amount: 10, method: 'upi', receivedOn: '2999-01-01' },
+        {
+          customerId: C,
+          amount: 10,
+          method: 'upi',
+          receivedOn: '2999-01-01',
+          idempotencyKey: 'key-val-0003',
+        },
         MGR,
       ),
     ).rejects.toMatchObject({
@@ -293,6 +310,35 @@ describe('RX-31 customer receipts', () => {
         details: { field: 'receivedOn' },
       },
     });
+    expect(env.created).toHaveLength(0);
+  });
+
+  it('a reference is a UTR or cheque number only (a UPI id or email is refused)', async () => {
+    const env = setup();
+    for (const reference of [
+      '9876543210@ybl',
+      'ravi@example.com',
+      'paid by ravi',
+    ]) {
+      await expect(
+        env.service.createReceipt(
+          B,
+          {
+            customerId: C,
+            amount: 10,
+            method: 'upi',
+            reference,
+            idempotencyKey: `key-ref-${reference.length}`,
+          },
+          MGR,
+        ),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'CUSTOMER_RECEIPT_INVALID',
+          details: { field: 'reference' },
+        },
+      });
+    }
     expect(env.created).toHaveLength(0);
   });
 
@@ -305,6 +351,7 @@ describe('RX-31 customer receipts', () => {
         amount: 50,
         method: 'upi',
         note: 'Paid by Ravi 9876543210 ravi@example.com',
+        idempotencyKey: 'key-note-001',
       },
       MGR,
     );

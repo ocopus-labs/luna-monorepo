@@ -46,6 +46,8 @@ export async function loadReceivableInvoices(
   businessId: string,
   customerIds: readonly string[] | null,
   timeZone: string,
+  /** The business currency: a bill in another (before a currency change) is left out. */
+  currency: string,
 ): Promise<Map<string, ReceivableInvoice[]>> {
   if (customerIds !== null && customerIds.length === 0) return new Map();
   const rows = await db.$queryRaw<InvoiceRow[]>(Prisma.sql`
@@ -62,6 +64,7 @@ export async function loadReceivableInvoices(
          AND p.deleted_at IS NULL
          AND p.status IN (${Prisma.join([...RECEIVED_PAYMENT_STATUSES])})
          AND o.deleted_at IS NULL
+         AND o.currency = ${currency}
          AND o.customer_id IS NOT NULL
          ${customerFilter(customerIds)}
        GROUP BY o.customer_id, o.id, o.invoice_number, o.order_number, o.due_date
@@ -117,6 +120,7 @@ export async function loadReceiptTotals(
   db: RawDb,
   businessId: string,
   customerIds: readonly string[] | null,
+  currency: string,
 ): Promise<Map<string, ReceiptTotals>> {
   if (customerIds !== null && customerIds.length === 0) return new Map();
   const rows = await db.$queryRaw<
@@ -130,6 +134,7 @@ export async function loadReceiptTotals(
            sum(r.amount - r.allocated_amount) AS advances
       FROM customer_receipts r
      WHERE r.business_id = ${businessId}
+       AND r.currency = ${currency}
        ${customerIds === null ? Prisma.empty : Prisma.sql`AND r.customer_id IN (${Prisma.join([...customerIds])})`}
      GROUP BY r.customer_id`);
   return new Map(

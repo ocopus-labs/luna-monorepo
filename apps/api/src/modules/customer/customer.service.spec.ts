@@ -117,6 +117,7 @@ const makeMocks = () => {
     loyaltyReferral: { count: jest.fn().mockResolvedValue(0) },
     loyaltyTransaction: { count: jest.fn().mockResolvedValue(0) },
     customerConsentEvent: { count: jest.fn().mockResolvedValue(0) },
+    customerReceipt: { count: jest.fn().mockResolvedValue(0) },
     refund: { findMany: jest.fn().mockResolvedValue([]) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
     $queryRaw: jest.fn().mockResolvedValue([]),
@@ -741,6 +742,8 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       ['recipients', 'campaignRecipient'],
       ['referrals', 'loyaltyReferral'],
       ['ledger', 'loyaltyTransaction'],
+      // RX-31: an account with only a receipt (an advance) is history too.
+      ['receipts', 'customerReceipt'],
     ] as const)(
       'with %s → 409 CUSTOMER_HAS_ACTIVITY and nothing deleted',
       async (key, model) => {

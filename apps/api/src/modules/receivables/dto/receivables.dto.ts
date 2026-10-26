@@ -84,10 +84,14 @@ export class CreateCustomerReceiptDto {
   @IsIn(CUSTOMER_RECEIPT_CASH_DESTINATIONS)
   receivedInto?: CustomerReceiptCashDestination;
 
-  /** UTR, UPI ref or cheque number (required for a cheque). */
+  /**
+   * UTR, UPI ref or cheque number (required for a cheque): letters, digits,
+   * `/` and `-` only, so a payer's UPI id or email can't be stored here.
+   */
   @IsOptional()
   @IsString()
   @MaxLength(64)
+  @Matches(/^[A-Za-z0-9/-]*$/)
   reference?: string;
 
   /** Business date the money came; default today, never in the future. */
@@ -108,12 +112,14 @@ export class CreateCustomerReceiptDto {
   @Type(() => ReceiptAllocationInputDto)
   allocations?: ReceiptAllocationInputDto[];
 
-  /** Client-minted key, resent unchanged on a retry. */
-  @IsOptional()
+  /**
+   * Client-minted key (a UUID), resent unchanged on every retry: a retry
+   * returns the receipt the first request recorded, never a second one.
+   */
   @IsString()
   @Length(8, 100)
   @Matches(KEY)
-  idempotencyKey?: string;
+  idempotencyKey: string;
 }
 
 export class ApplyCustomerReceiptDto {
@@ -125,11 +131,10 @@ export class ApplyCustomerReceiptDto {
   @Type(() => ReceiptAllocationInputDto)
   allocations?: ReceiptAllocationInputDto[];
 
-  @IsOptional()
   @IsString()
   @Length(8, 100)
   @Matches(KEY)
-  idempotencyKey?: string;
+  idempotencyKey: string;
 }
 
 export const RECEIVABLE_FILTERS = [

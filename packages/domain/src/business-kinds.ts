@@ -92,6 +92,9 @@ export const STORE_ONLY_ROUTE_SEGMENTS: readonly string[] = [
   // The offline drain creates orders, payments and drawer movements; it is
   // also `pos`-gated, this keeps it shut even with a stray toggle.
   'sync',
+  // RX-31: customers' accounts come from sales on account; a warehouse sells
+  // nothing, so it has no receivables.
+  'receivables',
 ];
 
 /**
