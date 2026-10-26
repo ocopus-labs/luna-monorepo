@@ -26586,6 +26586,298 @@
         ],
         "type": "object"
       },
+      "HqOutletLinkDto": {
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "HqPayableAgeingDto": {
+        "properties": {
+          "d0_30": {
+            "type": "string"
+          },
+          "d31_60": {
+            "type": "string"
+          },
+          "d61_90": {
+            "type": "string"
+          },
+          "d90_plus": {
+            "type": "string"
+          },
+          "not_due": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "not_due",
+          "d0_30",
+          "d31_60",
+          "d61_90",
+          "d90_plus"
+        ],
+        "type": "object"
+      },
+      "HqPurchasingCurrencyDto": {
+        "properties": {
+          "advances": {
+            "type": "string"
+          },
+          "ageing": {
+            "$ref": "#/components/schemas/HqPayableAgeingDto"
+          },
+          "balance": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "open": {
+            "type": "string"
+          },
+          "openPoValue": {
+            "type": "string"
+          },
+          "outlets": {
+            "type": "number"
+          },
+          "overdue": {
+            "type": "string"
+          },
+          "receiptsToBillValue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "outlets",
+          "openPoValue",
+          "receiptsToBillValue",
+          "balance",
+          "open",
+          "credit",
+          "advances",
+          "overdue",
+          "ageing"
+        ],
+        "type": "object"
+      },
+      "HqPurchasingDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "consoleOnly": {
+            "description": "Franchisee outlets that share only the HQ console (sales, menu,\nactivity): their buying and what they owe their suppliers stay theirs.\nNamed only, no figures.",
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
+          "currencies": {
+            "description": "Per currency over the outlets; empty without revenue visibility.",
+            "items": {
+              "$ref": "#/components/schemas/HqPurchasingCurrencyDto"
+            },
+            "type": "array"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "notCovered": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/HqPurchasingOutletDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "money",
+          "outlets",
+          "currencies",
+          "consoleOnly",
+          "coverage",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqPurchasingOutletDto": {
+        "properties": {
+          "advances": {
+            "description": "Unallocated vendor payments (advances), voided ones excluded.",
+            "nullable": true,
+            "type": "string"
+          },
+          "ageing": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqPayableAgeingDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "awaitingApproval": {
+            "description": "Waiting for an owner to approve (RX-03).",
+            "type": "number"
+          },
+          "balance": {
+            "description": "= the outlet's own Payables total (opening + bills − notes − payments).",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "covered",
+              "grace"
+            ],
+            "type": "string"
+          },
+          "credit": {
+            "description": "Advances, unbilled debit notes, overpaid bills: `open − credit = balance`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "draftPos": {
+            "description": "Purchase orders still being written (not sent).",
+            "type": "number"
+          },
+          "graceUntil": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "description": "RX-08 `business_kind`: `store` | `warehouse`.",
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "link": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqOutletLinkDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "oldestReceiptToBill": {
+            "description": "The oldest of those receipts (outlet's calendar date).",
+            "nullable": true,
+            "type": "string"
+          },
+          "open": {
+            "description": "What is owed, before credits.",
+            "nullable": true,
+            "type": "string"
+          },
+          "openPoValue": {
+            "description": "What open PO lines still have to receive (incl. tax); null without revenue visibility.",
+            "nullable": true,
+            "type": "string"
+          },
+          "openPos": {
+            "description": "Sent or partly received (and waiting for approval): goods still due.",
+            "type": "number"
+          },
+          "overdue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "overduePos": {
+            "description": "Open POs past their expected date (outlet's calendar).",
+            "type": "number"
+          },
+          "receiptsToBill": {
+            "description": "Goods receipts with goods or charges not on a bill yet.",
+            "type": "number"
+          },
+          "receiptsToBillValue": {
+            "description": "Their unbilled goods (at the receipt cost) plus unbilled charges.",
+            "nullable": true,
+            "type": "string"
+          },
+          "suppliersOverdue": {
+            "description": "Suppliers with something past due.",
+            "type": "number"
+          },
+          "suppliersOwed": {
+            "description": "Suppliers the outlet owes money to.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "coverage",
+          "draftPos",
+          "awaitingApproval",
+          "openPos",
+          "overduePos",
+          "openPoValue",
+          "receiptsToBill",
+          "receiptsToBillValue",
+          "oldestReceiptToBill",
+          "suppliersOwed",
+          "suppliersOverdue",
+          "balance",
+          "open",
+          "credit",
+          "advances",
+          "overdue",
+          "ageing",
+          "businessId",
+          "name",
+          "currency",
+          "graceUntil",
+          "link"
+        ],
+        "type": "object"
+      },
+      "HqPurchasingResponseDto": {
+        "properties": {
+          "purchasing": {
+            "$ref": "#/components/schemas/HqPurchasingDto"
+          }
+        },
+        "required": [
+          "purchasing"
+        ],
+        "type": "object"
+      },
       "HqReplenishmentDto": {
         "properties": {
           "asOf": {
@@ -26816,6 +27108,155 @@
           "byCurrency",
           "coverage",
           "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqStockHealthDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "notCovered": {
+            "description": "Outlets not on Enterprise (or in grace): listed, never read.",
+            "items": {
+              "$ref": "#/components/schemas/HqReplenishmentNotCoveredDto"
+            },
+            "type": "array"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/HqStockHealthOutletDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "outlets",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqStockHealthLineDto": {
+        "properties": {
+          "displayUnit": {
+            "type": "string"
+          },
+          "inventoryItemId": {
+            "type": "string"
+          },
+          "max": {
+            "nullable": true,
+            "type": "string"
+          },
+          "min": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onHand": {
+            "description": "Display unit, 3 dp.",
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "state": {
+            "description": "`low`: on hand at or below the rule's min; `over`: above its max.",
+            "enum": [
+              "low",
+              "over"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventoryItemId",
+          "name",
+          "sku",
+          "displayUnit",
+          "onHand",
+          "min",
+          "max",
+          "state"
+        ],
+        "type": "object"
+      },
+      "HqStockHealthOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "inboundTransfers": {
+            "description": "Transfers dispatched to it (after it joined) and not all received.",
+            "type": "number"
+          },
+          "items": {
+            "description": "Active stock items it tracks.",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "description": "Low items first, then over; at most `REPLENISH_HQ_LINES_MAX`. Quantities only.",
+            "items": {
+              "$ref": "#/components/schemas/HqStockHealthLineDto"
+            },
+            "type": "array"
+          },
+          "low": {
+            "description": "On hand at or below the rule's min (fixed, or from demand).",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outOfStock": {
+            "description": "Of those, at or below zero.",
+            "type": "number"
+          },
+          "over": {
+            "description": "On hand above the rule's max.",
+            "type": "number"
+          },
+          "rules": {
+            "description": "Items with an enabled reorder rule (RX-47).",
+            "type": "number"
+          },
+          "truncated": {
+            "description": "More rules than one read takes, or more lines than listed.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "kind",
+          "items",
+          "outOfStock",
+          "rules",
+          "low",
+          "over",
+          "inboundTransfers",
+          "truncated",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "HqStockHealthResponseDto": {
+        "properties": {
+          "stockHealth": {
+            "$ref": "#/components/schemas/HqStockHealthDto"
+          }
+        },
+        "required": [
+          "stockHealth"
         ],
         "type": "object"
       },
@@ -27155,6 +27596,461 @@
         },
         "required": [
           "topItems"
+        ],
+        "type": "object"
+      },
+      "HqTransferCurrencyDto": {
+        "properties": {
+          "ageing": {
+            "items": {
+              "$ref": "#/components/schemas/HqTransitAgeingDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "damagedValue": {
+            "type": "string"
+          },
+          "excessValue": {
+            "type": "string"
+          },
+          "inTransit": {
+            "type": "number"
+          },
+          "inTransitValue": {
+            "type": "string"
+          },
+          "receivedValue": {
+            "type": "string"
+          },
+          "shortValue": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "inTransit",
+          "inTransitValue",
+          "ageing",
+          "receivedValue",
+          "shortValue",
+          "excessValue",
+          "damagedValue"
+        ],
+        "type": "object"
+      },
+      "HqTransferOutletDto": {
+        "properties": {
+          "awaitingDispatch": {
+            "description": "Approved here as the source, not dispatched yet.",
+            "type": "number"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "covered",
+              "grace"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "damagedValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "discrepancies": {
+            "description": "Of those, closed with short, excess or damaged pieces.",
+            "type": "number"
+          },
+          "excessValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "graceUntil": {
+            "nullable": true,
+            "type": "string"
+          },
+          "inTransitIn": {
+            "description": "Coming in: dispatched to it, not all received.",
+            "type": "number"
+          },
+          "inTransitInValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "inTransitOut": {
+            "description": "Going out: dispatched by it, not all received.",
+            "type": "number"
+          },
+          "inTransitOutValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "description": "RX-08 `business_kind`: `store` | `warehouse`.",
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "link": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqOutletLinkDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "oldestInTransitDays": {
+            "description": "The oldest inbound transfer still on the road, in local days.",
+            "nullable": true,
+            "type": "number"
+          },
+          "received": {
+            "description": "Closed into it in the window.",
+            "type": "number"
+          },
+          "receivedValue": {
+            "nullable": true,
+            "type": "string"
+          },
+          "requested": {
+            "description": "Asked for (as source or destination), not approved yet.",
+            "type": "number"
+          },
+          "shortValue": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "coverage",
+          "requested",
+          "awaitingDispatch",
+          "inTransitIn",
+          "inTransitInValue",
+          "inTransitOut",
+          "inTransitOutValue",
+          "oldestInTransitDays",
+          "received",
+          "receivedValue",
+          "discrepancies",
+          "shortValue",
+          "excessValue",
+          "damagedValue",
+          "businessId",
+          "name",
+          "currency",
+          "graceUntil",
+          "link"
+        ],
+        "type": "object"
+      },
+      "HqTransferPartyDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "businessId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "HqTransferRowDto": {
+        "properties": {
+          "ageing": {
+            "enum": [
+              "d0_2",
+              "d3_7",
+              "d8_14",
+              "d15_plus"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "closedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "currency": {
+            "description": "The source's currency (the transfer is valued at its cost).",
+            "type": "string"
+          },
+          "daysInTransit": {
+            "description": "Whole local days since dispatch at the destination while on the road.",
+            "nullable": true,
+            "type": "number"
+          },
+          "discrepancy": {
+            "description": "Closed with short, excess or damaged pieces.",
+            "type": "boolean"
+          },
+          "dispatchedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "documentKind": {
+            "description": "`challan` (one GSTIN) or `invoice` (RX-11, two GSTINs).",
+            "enum": [
+              "challan",
+              "invoice"
+            ],
+            "type": "string"
+          },
+          "documentNumber": {
+            "description": "The challan or invoice number once dispatched.",
+            "nullable": true,
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/components/schemas/HqTransferPartyDto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lineCount": {
+            "type": "number"
+          },
+          "openAt": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqOutletLinkDto"
+              }
+            ],
+            "description": "The outlet whose transfer screen the caller may open for this row (the\ndestination first while it is on the road, else the source), or null.",
+            "nullable": true,
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "requested",
+              "approved",
+              "in_transit",
+              "partially_received",
+              "received"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "$ref": "#/components/schemas/HqTransferPartyDto"
+          },
+          "valueDamaged": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueExcess": {
+            "nullable": true,
+            "type": "string"
+          },
+          "valueInTransit": {
+            "description": "Still on the road (sent − received − damaged, at cost).",
+            "nullable": true,
+            "type": "string"
+          },
+          "valueSent": {
+            "description": "At the source's dispatched cost; null without revenue visibility.",
+            "nullable": true,
+            "type": "string"
+          },
+          "valueShort": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "documentKind",
+          "ageing",
+          "id",
+          "from",
+          "to",
+          "documentNumber",
+          "createdAt",
+          "dispatchedAt",
+          "closedAt",
+          "daysInTransit",
+          "lineCount",
+          "discrepancy",
+          "currency",
+          "valueSent",
+          "valueInTransit",
+          "valueShort",
+          "valueExcess",
+          "valueDamaged",
+          "openAt"
+        ],
+        "type": "object"
+      },
+      "HqTransferSummaryDto": {
+        "properties": {
+          "ageing": {
+            "description": "In-transit transfers per age bucket (counts; values per currency below).",
+            "items": {
+              "$ref": "#/components/schemas/HqTransitAgeingDto"
+            },
+            "type": "array"
+          },
+          "discrepancies": {
+            "type": "number"
+          },
+          "inTransit": {
+            "type": "number"
+          },
+          "received": {
+            "description": "Closed in the window, each transfer once, by either side in scope (so it\ncan exceed the outlets' own `received`, which counts destinations only).",
+            "type": "number"
+          },
+          "requested": {
+            "description": "Requested or approved, not dispatched.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "requested",
+          "inTransit",
+          "received",
+          "discrepancies",
+          "ageing"
+        ],
+        "type": "object"
+      },
+      "HqTransfersDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
+          "currencies": {
+            "description": "Per currency of the source outlet; empty without revenue visibility.",
+            "items": {
+              "$ref": "#/components/schemas/HqTransferCurrencyDto"
+            },
+            "type": "array"
+          },
+          "days": {
+            "description": "The received / discrepancy window in local days.",
+            "type": "number"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "notCovered": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/HqTransferOutletDto"
+            },
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "requested",
+              "in_transit",
+              "received",
+              "discrepancy"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/HqTransferSummaryDto"
+          },
+          "total": {
+            "description": "Rows in the list for `state` (all pages).",
+            "type": "number"
+          },
+          "transfers": {
+            "description": "A page of the list for `state`.",
+            "items": {
+              "$ref": "#/components/schemas/HqTransferRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "asOf",
+          "money",
+          "days",
+          "summary",
+          "currencies",
+          "outlets",
+          "transfers",
+          "total",
+          "coverage",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqTransfersResponseDto": {
+        "properties": {
+          "transfers": {
+            "$ref": "#/components/schemas/HqTransfersDto"
+          }
+        },
+        "required": [
+          "transfers"
+        ],
+        "type": "object"
+      },
+      "HqTransitAgeingDto": {
+        "properties": {
+          "bucket": {
+            "enum": [
+              "d0_2",
+              "d3_7",
+              "d8_14",
+              "d15_plus"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Null without revenue visibility.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "count",
+          "value"
         ],
         "type": "object"
       },
@@ -98463,6 +99359,47 @@
         ]
       }
     },
+    "/api/v1/franchise/{id}/hq/purchasing": {
+      "get": {
+        "operationId": "HqController_purchasing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqPurchasingResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ purchasing per outlet: open POs, receipts to bill, payables and ageing, advances",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
     "/api/v1/franchise/{id}/hq/replenishment": {
       "get": {
         "operationId": "HqReplenishmentController_hq",
@@ -98672,6 +99609,46 @@
         ]
       }
     },
+    "/api/v1/franchise/{id}/hq/stock-health": {
+      "get": {
+        "operationId": "HqReplenishmentController_stockHealth",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqStockHealthResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ stock health (RX-43): out of stock, low and over the reorder levels, inbound transfers per covered outlet",
+        "tags": [
+          "HqReplenishment"
+        ]
+      }
+    },
     "/api/v1/franchise/{id}/hq/today": {
       "get": {
         "operationId": "HqController_today",
@@ -98818,6 +99795,94 @@
           }
         },
         "summary": "HQ top items by style, or one style by variant",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/transfers": {
+      "get": {
+        "operationId": "HqController_transfers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Received / discrepancy window in local days (default 30, at most 92).",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "maximum": 92,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The list: `open` (default: requested, approved, in transit),\n`requested` (requested or approved, not dispatched), `in_transit`,\n`received` (closed in the window) or `discrepancy` (closed in the window\nwith short, excess or damaged pieces).",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "requested",
+                "in_transit",
+                "received",
+                "discrepancy"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqTransfersResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ transfers: requested, in transit (ageing, value at cost), received and discrepancies per outlet",
         "tags": [
           "Hq"
         ]

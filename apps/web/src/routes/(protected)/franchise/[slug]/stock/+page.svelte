@@ -17,6 +17,7 @@
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqStockSkeleton from '$lib/hq/HqStockSkeleton.svelte';
+  import HqStockHealth from '$lib/hq/HqStockHealth.svelte';
   import HqStockView from '$lib/hq/HqStockView.svelte';
   import NotCoveredList from '$lib/hq/NotCoveredList.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -121,6 +122,14 @@
 {#if brand}
   <PageHeader class="pb-0 sm:pb-0" title={m.hq_stock_title()} lead={m.hq_stock_lead()} />
   {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
+
+  <!-- RX-43: out of stock, low and over the outlets' own reorder levels. -->
+  <HqStockHealth franchiseId={brand.id} />
+
+  <!-- The grid's own heading, so its filters aren't read under Stock health. -->
+  <h2 class="-mb-2 text-[0.9375rem] font-semibold text-foreground">
+    {m.hq_stock_items_table()}
+  </h2>
 
   <div class="flex flex-wrap items-end gap-x-6 gap-y-4">
     <SegmentedControl

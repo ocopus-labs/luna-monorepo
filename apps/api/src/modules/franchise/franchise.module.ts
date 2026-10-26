@@ -18,6 +18,7 @@ import {
 import { OutletLifecycleService } from './outlet-lifecycle.service';
 import { HqController } from './hq.controller';
 import { HqReportingService } from './hq-reporting.service';
+import { HqOversightService } from './hq-oversight.service';
 import { HqTeamController } from './hq-team.controller';
 import { HqTeamService } from './hq-team.service';
 import { AuditIntegrityModule } from 'src/modules/audit-integrity';
@@ -61,6 +62,8 @@ import { AuditIntegrityModule } from 'src/modules/audit-integrity';
     BrandPublishService,
     OutletLifecycleService,
     HqReportingService,
+    // RX-43: HQ transfers + purchasing oversight.
+    HqOversightService,
     HqTeamService,
   ],
   exports: [FranchiseService],

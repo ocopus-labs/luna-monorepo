@@ -40,4 +40,5 @@ export {
 } from './brand-catalog.dto';
 export * from './outlet-lifecycle.dto';
 export * from './hq.dto';
+export * from './hq-oversight.dto';
 export * from './hq-team.dto';

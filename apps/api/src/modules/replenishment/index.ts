@@ -1,5 +1,5 @@
 export { ReplenishmentModule } from './replenishment.module';
-export { ReplenishmentService } from './replenishment.service';
+export { ReplenishmentService, stockHealthOf } from './replenishment.service';
 export {
   ReplenishmentController,
   HqReplenishmentController,

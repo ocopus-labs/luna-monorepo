@@ -334,3 +334,53 @@ export class HqReplenishmentDto {
 export class HqReplenishmentResponseDto {
   @ApiProperty({ type: HqReplenishmentDto }) replenishment: HqReplenishmentDto;
 }
+
+// ── RX-43 HQ stock health ─────────────────────────────────────────────
+
+export class HqStockHealthLineDto {
+  @ApiProperty() inventoryItemId: string;
+  @ApiProperty() name: string;
+  @ApiProperty() sku: string;
+  @ApiProperty() displayUnit: string;
+  /** Display unit, 3 dp. */
+  @ApiProperty() onHand: string;
+  @ApiProperty() min: string;
+  @ApiProperty({ nullable: true, type: String }) max: string | null;
+  /** `low`: on hand at or below the rule's min; `over`: above its max. */
+  @ApiProperty({ enum: ['low', 'over'] }) state: 'low' | 'over';
+}
+
+export class HqStockHealthOutletDto {
+  @ApiProperty() businessId: string;
+  @ApiProperty() name: string;
+  @ApiProperty({ enum: ['store', 'warehouse'] }) kind: string;
+  /** Active stock items it tracks. */
+  @ApiProperty() items: number;
+  /** Of those, at or below zero. */
+  @ApiProperty() outOfStock: number;
+  /** Items with an enabled reorder rule (RX-47). */
+  @ApiProperty() rules: number;
+  /** On hand at or below the rule's min (fixed, or from demand). */
+  @ApiProperty() low: number;
+  /** On hand above the rule's max. */
+  @ApiProperty() over: number;
+  /** Transfers dispatched to it (after it joined) and not all received. */
+  @ApiProperty() inboundTransfers: number;
+  /** More rules than one read takes, or more lines than listed. */
+  @ApiProperty() truncated: boolean;
+  /** Low items first, then over; at most `REPLENISH_HQ_LINES_MAX`. Quantities only. */
+  @ApiProperty({ type: [HqStockHealthLineDto] }) lines: HqStockHealthLineDto[];
+}
+
+export class HqStockHealthDto {
+  @ApiProperty() asOf: string;
+  @ApiProperty({ type: [HqStockHealthOutletDto] })
+  outlets: HqStockHealthOutletDto[];
+  /** Outlets not on Enterprise (or in grace): listed, never read. */
+  @ApiProperty({ type: [HqReplenishmentNotCoveredDto] })
+  notCovered: HqReplenishmentNotCoveredDto[];
+}
+
+export class HqStockHealthResponseDto {
+  @ApiProperty({ type: HqStockHealthDto }) stockHealth: HqStockHealthDto;
+}

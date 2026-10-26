@@ -56,7 +56,96 @@ export const hqKeys = {
     ['franchise', franchiseId, 'hq', 'compare', period] as const,
   stock: (franchiseId: string, by: HqStockBy, variants: boolean, q: string) =>
     ['franchise', franchiseId, 'hq', 'stock', by, variants, q] as const,
+  /** RX-43: low / over the reorder levels, out of stock, coming in. */
+  stockHealth: (franchiseId: string) => ['franchise', franchiseId, 'hq', 'stock-health'] as const,
+  transfers: (franchiseId: string, query: HqTransfersQuery) =>
+    [
+      'franchise',
+      franchiseId,
+      'hq',
+      'transfers',
+      query.state,
+      query.days,
+      query.offset ?? 0,
+    ] as const,
+  purchasing: (franchiseId: string) => ['franchise', franchiseId, 'hq', 'purchasing'] as const,
 } as const;
+
+// ── RX-43: HQ transfers, purchasing, stock health ─────────────────────
+
+export type HqTransfers = Schema<'HqTransfersDto'>;
+export type HqTransferRow = Schema<'HqTransferRowDto'>;
+export type HqTransferOutlet = Schema<'HqTransferOutletDto'>;
+export type HqTransferCurrency = Schema<'HqTransferCurrencyDto'>;
+export type HqTransitAgeing = Schema<'HqTransitAgeingDto'>;
+export type HqTransferState = HqTransfers['state'];
+export type HqOutletLink = Schema<'HqOutletLinkDto'>;
+export type HqPurchasing = Schema<'HqPurchasingDto'>;
+export type HqPurchasingOutlet = Schema<'HqPurchasingOutletDto'>;
+export type HqPurchasingCurrency = Schema<'HqPurchasingCurrencyDto'>;
+export type HqPayableAgeing = Schema<'HqPayableAgeingDto'>;
+export type HqStockHealth = Schema<'HqStockHealthDto'>;
+export type HqStockHealthOutlet = Schema<'HqStockHealthOutletDto'>;
+
+export const HQ_TRANSFER_STATES = [
+  'open',
+  'requested',
+  'in_transit',
+  'received',
+  'discrepancy',
+] as const satisfies readonly HqTransferState[];
+/** Received / discrepancy windows the HQ screen offers (local days). */
+export const HQ_TRANSFER_WINDOWS = [7, 30, 92] as const;
+export const HQ_TRANSFER_PAGE = 50;
+
+export interface HqTransfersQuery {
+  readonly state: HqTransferState;
+  readonly days: number;
+  readonly offset?: number;
+  readonly limit?: number;
+}
+
+/** A URL `state` value, or `open`. */
+export function hqTransferStateFrom(v: string | null | undefined): HqTransferState {
+  return (HQ_TRANSFER_STATES as readonly string[]).includes(v ?? '')
+    ? (v as HqTransferState)
+    : 'open';
+}
+
+/** A URL `days` value, or 30. */
+export function hqTransferDaysFrom(v: string | null | undefined): number {
+  const n = Number(v);
+  return (HQ_TRANSFER_WINDOWS as readonly number[]).includes(n) ? n : 30;
+}
+
+export async function fetchHqTransfers(
+  client: PolicyClient,
+  id: string,
+  query: HqTransfersQuery,
+): Promise<HqTransfers> {
+  const q: { state: HqTransferState; days: number; offset?: number; limit?: number } = {
+    state: query.state,
+    days: query.days,
+  };
+  if (query.offset) q.offset = query.offset;
+  q.limit = query.limit ?? HQ_TRANSFER_PAGE;
+  return (
+    await unwrap(
+      client.api.GET('/api/v1/franchise/{id}/hq/transfers', {
+        params: { path: { id }, query: q },
+      }),
+    )
+  ).transfers;
+}
+
+export async function fetchHqPurchasing(client: PolicyClient, id: string): Promise<HqPurchasing> {
+  return (await unwrap(client.api.GET('/api/v1/franchise/{id}/hq/purchasing', fid(id)))).purchasing;
+}
+
+export async function fetchHqStockHealth(client: PolicyClient, id: string): Promise<HqStockHealth> {
+  return (await unwrap(client.api.GET('/api/v1/franchise/{id}/hq/stock-health', fid(id))))
+    .stockHealth;
+}
 
 const fid = (id: string) => ({ params: { path: { id } } });
 

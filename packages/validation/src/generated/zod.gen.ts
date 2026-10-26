@@ -6316,6 +6316,72 @@ export const zHqOffersResponseDto = z.object({
     offers: zHqOffersDto
 });
 
+export const zHqOutletLinkDto = z.object({
+    slug: z.string(),
+    type: z.string()
+});
+
+export const zHqPayableAgeingDto = z.object({
+    d0_30: z.string(),
+    d31_60: z.string(),
+    d61_90: z.string(),
+    d90_plus: z.string(),
+    not_due: z.string()
+});
+
+export const zHqPurchasingCurrencyDto = z.object({
+    advances: z.string(),
+    ageing: zHqPayableAgeingDto,
+    balance: z.string(),
+    credit: z.string(),
+    currency: z.string(),
+    open: z.string(),
+    openPoValue: z.string(),
+    outlets: z.number(),
+    overdue: z.string(),
+    receiptsToBillValue: z.string()
+});
+
+export const zHqPurchasingOutletDto = z.object({
+    advances: z.string().nullable(),
+    ageing: zHqPayableAgeingDto.nullable(),
+    awaitingApproval: z.number(),
+    balance: z.string().nullable(),
+    businessId: z.string(),
+    coverage: z.enum(['covered', 'grace']),
+    credit: z.string().nullable(),
+    currency: z.string(),
+    draftPos: z.number(),
+    graceUntil: z.string().nullable(),
+    kind: z.enum(['store', 'warehouse']),
+    link: zHqOutletLinkDto.nullable(),
+    name: z.string(),
+    oldestReceiptToBill: z.string().nullable(),
+    open: z.string().nullable(),
+    openPoValue: z.string().nullable(),
+    openPos: z.number(),
+    overdue: z.string().nullable(),
+    overduePos: z.number(),
+    receiptsToBill: z.number(),
+    receiptsToBillValue: z.string().nullable(),
+    suppliersOverdue: z.number(),
+    suppliersOwed: z.number()
+});
+
+export const zHqPurchasingDto = z.object({
+    asOf: z.string(),
+    consoleOnly: z.array(zFranchiseUncoveredOutletDto),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zHqPurchasingCurrencyDto),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    outlets: z.array(zHqPurchasingOutletDto)
+});
+
+export const zHqPurchasingResponseDto = z.object({
+    purchasing: zHqPurchasingDto
+});
+
 export const zHqReplenishmentNotCoveredDto = z.object({
     businessId: z.string(),
     name: z.string()
@@ -6331,6 +6397,41 @@ export const zHqStockCellDto = z.object({
     inTransitValue: z.string().nullable(),
     onHand: z.string(),
     value: z.string().nullable()
+});
+
+export const zHqStockHealthLineDto = z.object({
+    displayUnit: z.string(),
+    inventoryItemId: z.string(),
+    max: z.string().nullable(),
+    min: z.string(),
+    name: z.string(),
+    onHand: z.string(),
+    sku: z.string(),
+    state: z.enum(['low', 'over'])
+});
+
+export const zHqStockHealthOutletDto = z.object({
+    businessId: z.string(),
+    inboundTransfers: z.number(),
+    items: z.number(),
+    kind: z.enum(['store', 'warehouse']),
+    lines: z.array(zHqStockHealthLineDto),
+    low: z.number(),
+    name: z.string(),
+    outOfStock: z.number(),
+    over: z.number(),
+    rules: z.number(),
+    truncated: z.boolean()
+});
+
+export const zHqStockHealthDto = z.object({
+    asOf: z.string(),
+    notCovered: z.array(zHqReplenishmentNotCoveredDto),
+    outlets: z.array(zHqStockHealthOutletDto)
+});
+
+export const zHqStockHealthResponseDto = z.object({
+    stockHealth: zHqStockHealthDto
 });
 
 export const zHqStockMoneyDto = z.object({
@@ -6428,6 +6529,123 @@ export const zHqTopItemsDto = z.object({
 
 export const zHqTopItemsResponseDto = z.object({
     topItems: zHqTopItemsDto
+});
+
+export const zHqTransferOutletDto = z.object({
+    awaitingDispatch: z.number(),
+    businessId: z.string(),
+    coverage: z.enum(['covered', 'grace']),
+    currency: z.string(),
+    damagedValue: z.string().nullable(),
+    discrepancies: z.number(),
+    excessValue: z.string().nullable(),
+    graceUntil: z.string().nullable(),
+    inTransitIn: z.number(),
+    inTransitInValue: z.string().nullable(),
+    inTransitOut: z.number(),
+    inTransitOutValue: z.string().nullable(),
+    kind: z.enum(['store', 'warehouse']),
+    link: zHqOutletLinkDto.nullable(),
+    name: z.string(),
+    oldestInTransitDays: z.number().nullable(),
+    received: z.number(),
+    receivedValue: z.string().nullable(),
+    requested: z.number(),
+    shortValue: z.string().nullable()
+});
+
+export const zHqTransferPartyDto = z.object({
+    businessId: z.string(),
+    kind: z.enum(['store', 'warehouse']),
+    name: z.string()
+});
+
+export const zHqTransferRowDto = z.object({
+    ageing: z.enum([
+        'd0_2',
+        'd3_7',
+        'd8_14',
+        'd15_plus'
+    ]),
+    closedAt: z.string().nullable(),
+    createdAt: z.string(),
+    currency: z.string(),
+    daysInTransit: z.number().nullable(),
+    discrepancy: z.boolean(),
+    dispatchedAt: z.string().nullable(),
+    documentKind: z.enum(['challan', 'invoice']),
+    documentNumber: z.string().nullable(),
+    from: zHqTransferPartyDto,
+    id: z.string(),
+    lineCount: z.number(),
+    openAt: zHqOutletLinkDto.nullable(),
+    status: z.enum([
+        'requested',
+        'approved',
+        'in_transit',
+        'partially_received',
+        'received'
+    ]),
+    to: zHqTransferPartyDto,
+    valueDamaged: z.string().nullable(),
+    valueExcess: z.string().nullable(),
+    valueInTransit: z.string().nullable(),
+    valueSent: z.string().nullable(),
+    valueShort: z.string().nullable()
+});
+
+export const zHqTransitAgeingDto = z.object({
+    bucket: z.enum([
+        'd0_2',
+        'd3_7',
+        'd8_14',
+        'd15_plus'
+    ]),
+    count: z.number(),
+    value: z.string().nullable()
+});
+
+export const zHqTransferCurrencyDto = z.object({
+    ageing: z.array(zHqTransitAgeingDto),
+    currency: z.string(),
+    damagedValue: z.string(),
+    excessValue: z.string(),
+    inTransit: z.number(),
+    inTransitValue: z.string(),
+    receivedValue: z.string(),
+    shortValue: z.string()
+});
+
+export const zHqTransferSummaryDto = z.object({
+    ageing: z.array(zHqTransitAgeingDto),
+    discrepancies: z.number(),
+    inTransit: z.number(),
+    received: z.number(),
+    requested: z.number()
+});
+
+export const zHqTransfersDto = z.object({
+    asOf: z.string(),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zHqTransferCurrencyDto),
+    days: z.number(),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    outlets: z.array(zHqTransferOutletDto),
+    state: z.enum([
+        'open',
+        'requested',
+        'in_transit',
+        'received',
+        'discrepancy'
+    ]),
+    summary: zHqTransferSummaryDto,
+    total: z.number(),
+    transfers: z.array(zHqTransferRowDto)
+});
+
+export const zHqTransfersResponseDto = z.object({
+    transfers: zHqTransfersDto
 });
 
 export const zHqTrendBucketDto = z.object({
@@ -24253,6 +24471,16 @@ export const zHqControllerOffersQuery = z.object({
 
 export const zHqControllerOffersResponse = zHqOffersResponseDto;
 
+export const zHqControllerPurchasingPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerPurchasingQuery = z.object({
+    businessId: z.uuid().optional()
+});
+
+export const zHqControllerPurchasingResponse = zHqPurchasingResponseDto;
+
 export const zHqReplenishmentControllerHqPath = z.object({
     id: z.string()
 });
@@ -24292,6 +24520,16 @@ export const zHqControllerStockQuery = z.object({
 
 export const zHqControllerStockResponse = zHqStockResponseDto;
 
+export const zHqReplenishmentControllerStockHealthPath = z.object({
+    id: z.string()
+});
+
+export const zHqReplenishmentControllerStockHealthQuery = z.object({
+    businessId: z.string().max(100).optional()
+});
+
+export const zHqReplenishmentControllerStockHealthResponse = zHqStockHealthResponseDto;
+
 export const zHqControllerTodayPath = z.object({
     id: z.string()
 });
@@ -24315,6 +24553,26 @@ export const zHqControllerTopItemsQuery = z.object({
 });
 
 export const zHqControllerTopItemsResponse = zHqTopItemsResponseDto;
+
+export const zHqControllerTransfersPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerTransfersQuery = z.object({
+    days: z.number().gte(1).lte(92).optional(),
+    limit: z.number().gte(1).lte(100).optional(),
+    businessId: z.uuid().optional(),
+    state: z.enum([
+        'open',
+        'requested',
+        'in_transit',
+        'received',
+        'discrepancy'
+    ]).optional(),
+    offset: z.number().gte(0).lte(10000).optional()
+});
+
+export const zHqControllerTransfersResponse = zHqTransfersResponseDto;
 
 export const zHqControllerTrendPath = z.object({
     id: z.string()

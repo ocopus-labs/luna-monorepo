@@ -28,6 +28,7 @@ import {
   CreateReplenishmentDraftsDto,
   HqReplenishmentQueryDto,
   HqReplenishmentResponseDto,
+  HqStockHealthResponseDto,
   ReplenishmentDraftsResponseDto,
   ReplenishmentRulesResponseDto,
   ReplenishmentSourcesResponseDto,
@@ -181,6 +182,26 @@ export class HqReplenishmentController {
   ): Promise<HqReplenishmentResponseDto> {
     return {
       replenishment: await this.replenishment.hqSuggestions(
+        id,
+        session.user.id,
+        query,
+      ),
+    };
+  }
+
+  @Get(':id/hq/stock-health')
+  @ApiOperation({
+    summary:
+      'HQ stock health (RX-43): out of stock, low and over the reorder levels, inbound transfers per covered outlet',
+  })
+  @ApiOkResponse({ type: HqStockHealthResponseDto })
+  async stockHealth(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Query() query: HqReplenishmentQueryDto,
+  ): Promise<HqStockHealthResponseDto> {
+    return {
+      stockHealth: await this.replenishment.hqStockHealth(
         id,
         session.user.id,
         query,
