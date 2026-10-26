@@ -51,6 +51,7 @@ pub enum MenuSync {
 
 enum Call {
     SetContext(String, String),
+    SetKit(String),
     SyncMenu(String),
     ProjectMenu(String),
     Check(String),
@@ -106,6 +107,7 @@ fn run_call(ctx: &Context, call: Call) -> Reply {
         };
         match call {
             Call::SetContext(menu, kit) => as_string(call_fn("setContext", vec![menu, kit])?),
+            Call::SetKit(kit) => as_string(call_fn("setKit", vec![kit])?),
             Call::SyncMenu(delta) => as_string(call_fn("syncMenu", vec![delta])?),
             Call::ProjectMenu(menu) => as_string(call_fn("projectMenu", vec![menu])?),
             Call::Check(cmd) => as_string(call_fn("check", vec![cmd])?),
@@ -180,6 +182,13 @@ impl HubReducer {
     /// The menu (raw `GET …/menu`) and pricing kit; the menu revision, or -1 without a menu.
     pub fn set_context(&self, menu: &str, kit: &str) -> CmdResult<i64> {
         self.call(Call::SetContext(menu.to_owned(), kit.to_owned()))?
+            .parse()
+            .map_err(|_| engine_error("bad revision"))
+    }
+
+    /// RX-18: swap the pricing kit, keeping the menu; the menu revision, or -1 without a menu.
+    pub fn set_kit(&self, kit: &str) -> CmdResult<i64> {
+        self.call(Call::SetKit(kit.to_owned()))?
             .parse()
             .map_err(|_| engine_error("bad revision"))
     }

@@ -144,6 +144,8 @@ pub struct MenuState {
     pub last: Option<String>,
     /// Unix ms of the last refresh that reached the cloud.
     pub at: Option<i64>,
+    /// The pricing kit the reducer prices with (raw JSON; empty = none).
+    pub kit: String,
 }
 
 impl HubCore {

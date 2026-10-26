@@ -94,6 +94,10 @@ pub(super) struct FakeCloud {
     pub(super) defer: Mutex<HashSet<String>>,
     /// RX-18: what `GET …/menu/changes` answers; `None` = 404 (an older API).
     pub(super) menu_changes: Mutex<Option<Value>>,
+    /// RX-18: the kit `GET …/sync/pricing` answers instead of the fixture's.
+    pub(super) kit: Mutex<Option<Value>>,
+    /// RX-18: `GET …/menu` answers 503.
+    pub(super) menu_down: AtomicBool,
 }
 
 pub(super) type Cloud = Arc<FakeCloud>;
@@ -281,6 +285,9 @@ async fn menu_route(
         return StatusCode::UNAUTHORIZED.into_response();
     }
     c.log.lock().unwrap().menu_reads += 1;
+    if c.menu_down.load(std::sync::atomic::Ordering::SeqCst) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     let fixture: Value = serde_json::from_str(PARITY).unwrap();
     Json(fixture["menu"].clone()).into_response()
 }
@@ -315,6 +322,9 @@ async fn pricing_route(
     let path = format!("/api/v1/business/{id}/sync/pricing");
     if !signed_by_hub(&c, &headers, "GET", &path) {
         return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if let Some(kit) = c.kit.lock().unwrap().clone() {
+        return Json(kit).into_response();
     }
     let fixture: Value = serde_json::from_str(PARITY).unwrap();
     Json(fixture["kit"].clone()).into_response()
@@ -352,6 +362,8 @@ pub(super) async fn fake_cloud(
         refuse_sync: AtomicBool::new(false),
         defer: Mutex::new(HashSet::new()),
         menu_changes: Mutex::new(None),
+        kit: Mutex::new(None),
+        menu_down: AtomicBool::new(false),
     });
     let app = Router::new()
         .route("/api/v1/business/{id}/devices/keys", get(keys_route))

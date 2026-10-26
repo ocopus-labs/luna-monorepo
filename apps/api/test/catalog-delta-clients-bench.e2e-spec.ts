@@ -92,6 +92,7 @@ d('RX-18 delta catalog clients benchmark (retail demo, pos_test)', () => {
   let menu: MenuService;
   let variants: MenuVariantService;
   let controller: MenuController;
+  let revert: (() => Promise<unknown>) | null = null;
 
   beforeAll(async () => {
     Logger.overrideLogger(['error']);
@@ -125,6 +126,7 @@ d('RX-18 delta catalog clients benchmark (retail demo, pos_test)', () => {
   });
 
   afterAll(async () => {
+    await revert?.();
     await prisma?.$disconnect();
   });
 
@@ -210,6 +212,15 @@ d('RX-18 delta catalog clients benchmark (retail demo, pos_test)', () => {
       { price: before - 1 } as never,
       owner.ownerId,
     );
+    // The demo's price goes back in afterAll, even when an expect fails.
+    revert = () =>
+      variants.updateVariant(
+        shop.id,
+        style.id,
+        variant.id,
+        { price: before } as never,
+        owner.ownerId,
+      );
     const editRead = await time(() =>
       controller.getMenuChanges(shop.id, { since: held.revision }, staff, req),
     );
@@ -254,15 +265,6 @@ d('RX-18 delta catalog clients benchmark (retail demo, pos_test)', () => {
     }
     expect(hubEmpty.out).toBe('=');
     expect(editAnswer.startsWith('{')).toBe(true);
-
-    // Revert the demo's price (one more revision).
-    await variants.updateVariant(
-      shop.id,
-      style.id,
-      variant.id,
-      { price: before } as never,
-      owner.ownerId,
-    );
 
     const report = {
       seed: {

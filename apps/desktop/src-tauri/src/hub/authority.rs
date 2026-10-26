@@ -465,37 +465,37 @@ pub async fn probe_loop(core: Arc<HubCore>) {
 /// writes nothing; a delta stores the new copy; a `full` answer, a gap,
 /// another projection (a wire-level update, foundations Q10), an unknown
 /// shape or a failed call refetches the whole menu as before.
+///
+/// The kit is compared with the one the runtime **prices with**
+/// (`MenuState.kit`), never with the saved copy, and applied first
+/// (`setKit`, no menu re-parse), so a refresh that fails after a kit change
+/// can't leave the hub pricing with the old kit. A kit the cloud didn't give
+/// (error or empty answer) keeps the applied one.
 pub async fn refresh_context(core: &HubCore) -> CmdResult<()> {
     let business = &core.business_id;
     let now = now_ms();
-    let stored_kit = core
-        .with_store(|s| replica::state_get(s, business, "pricing"))
-        .ok()
-        .flatten()
-        .and_then(|b| String::from_utf8(b).ok())
-        .unwrap_or_default();
-    // A kit the cloud didn't give keeps the saved one.
+    let (held, applied_kit) = {
+        let m = core.menu.lock().unwrap();
+        (m.revision, m.kit.clone())
+    };
     let kit_raw = match core.cloud.pricing_kit(business).await {
         Ok(k) if !k.is_empty() => k,
-        _ => stored_kit.clone(),
+        _ => applied_kit.clone(),
     };
-    let kit_changed = kit_raw != stored_kit;
-    if kit_changed && !kit_raw.is_empty() {
-        core.with_store(|s| replica::state_put(s, business, "pricing", kit_raw.as_bytes(), now))?;
+    if held.is_some() && kit_raw != applied_kit {
+        if core.reducer.set_kit(&kit_raw)? < 0 {
+            return Err(CmdError::new(
+                "HUB_REDUCER_FAILED",
+                "The hub couldn't apply the pricing kit.",
+            ));
+        }
+        apply_kit(core, &kit_raw, now)?;
     }
-    let held = core.menu.lock().unwrap().revision;
     let mut reason = "none".to_owned();
     if let Some(since) = held {
         match core.cloud.menu_changes(business, since).await {
             Ok(delta) => match core.reducer.sync_menu(&delta)? {
                 MenuSync::Unchanged => {
-                    if kit_changed {
-                        let menu = core
-                            .with_store(|s| replica::state_get(s, business, "menu"))?
-                            .and_then(|b| String::from_utf8(b).ok())
-                            .unwrap_or_default();
-                        core.reducer.set_context(&menu, &kit_raw)?;
-                    }
                     record_menu(core, since, "unchanged", now);
                     return Ok(());
                 }
@@ -504,9 +504,6 @@ pub async fn refresh_context(core: &HubCore) -> CmdResult<()> {
                     core.with_store(|s| {
                         replica::state_put(s, business, "menu", menu.as_bytes(), now)
                     })?;
-                    if kit_changed {
-                        core.reducer.set_context(&menu, &kit_raw)?;
-                    }
                     record_menu(core, revision, "delta", now);
                     return Ok(());
                 }
@@ -519,12 +516,29 @@ pub async fn refresh_context(core: &HubCore) -> CmdResult<()> {
     let menu = core.reducer.project_menu(&menu_raw)?;
     core.with_store(|s| replica::state_put(s, business, "menu", menu.as_bytes(), now))?;
     let revision = core.reducer.set_context(&menu, &kit_raw)?;
+    if revision >= 0 {
+        apply_kit(core, &kit_raw, now)?;
+    }
     let how = if held.is_some() {
         format!("resync:{reason}")
     } else {
         "full".to_owned()
     };
     record_menu(core, revision, &how, now);
+    Ok(())
+}
+
+/// The kit the runtime now prices with: remembered, and saved for a restart.
+fn apply_kit(core: &HubCore, kit: &str, now: i64) -> CmdResult<()> {
+    let changed = {
+        let mut m = core.menu.lock().unwrap();
+        let changed = m.kit != kit;
+        m.kit = kit.to_owned();
+        changed
+    };
+    if changed && !kit.is_empty() {
+        core.with_store(|s| replica::state_put(s, &core.business_id, "pricing", kit.as_bytes(), now))?;
+    }
     Ok(())
 }
 
@@ -566,8 +580,11 @@ pub fn load_saved_context(core: &HubCore) {
         .unwrap_or_default();
     if !menu.is_empty() {
         if let Ok(revision) = core.reducer.set_context(&menu, &kit) {
-            // RX-18: the first refresh asks for the changes since this copy.
-            core.menu.lock().unwrap().revision = (revision >= 0).then_some(revision);
+            // RX-18: the first refresh asks for the changes since this copy,
+            // and compares the cloud's kit with the one applied here.
+            let mut m = core.menu.lock().unwrap();
+            m.revision = (revision >= 0).then_some(revision);
+            m.kit = kit;
         }
     }
 }

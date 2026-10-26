@@ -187,6 +187,26 @@ function runSync(
 }
 
 describe('hub runtime syncMenu', () => {
+  it('setKit swaps the kit and keeps the menu (also after a fold)', () => {
+    const rt = createHubRuntime();
+    const charged = JSON.stringify({ ...KIT, flatRate: 18, serviceChargeRate: 10 });
+    expect(rt.setKit(charged)).toBe(-1);
+    rt.setContext(JSON.stringify(HELD), JSON.stringify(KIT));
+    const plain = JSON.parse(rt.apply('{}', JSON.stringify(sellB(3)))) as unknown;
+    expect(rt.setKit(charged)).toBe(4);
+    const withCharge = JSON.parse(rt.apply('{}', JSON.stringify(sellB(3)))) as unknown;
+    expect(withCharge).not.toEqual(plain);
+    const fresh = createHubRuntime();
+    fresh.setContext(JSON.stringify(HELD), charged);
+    expect(withCharge).toEqual(JSON.parse(fresh.apply('{}', JSON.stringify(sellB(3)))));
+    // A delta folded after keeps the swapped kit.
+    rt.syncMenu(JSON.stringify(delta()));
+    fresh.setContext(JSON.stringify(applyCatalogDelta(HELD, delta())), charged);
+    expect(JSON.parse(rt.apply('{}', JSON.stringify(sellB(3))))).toEqual(
+      JSON.parse(fresh.apply('{}', JSON.stringify(sellB(3)))),
+    );
+  });
+
   it('without a menu set, asks for the whole menu', () => {
     expect(createHubRuntime().syncMenu(JSON.stringify(delta()))).toBe('!none');
   });

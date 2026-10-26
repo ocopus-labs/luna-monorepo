@@ -377,6 +377,20 @@ export function createHubRuntime() {
       return ctx ? ctx.menu.revision : -1;
     },
     /**
+     * RX-18: swap the pricing kit, keeping the menu last set (no menu
+     * re-parse). Returns the menu revision, or -1 without a menu (the kit is
+     * kept for the next `syncMenu`).
+     */
+    setKit(kitJson: string): number {
+      const kit = kitJson ? (parse(kitJson) as ReducerPricingKit | null) : null;
+      heldKit = kit;
+      if (!held) return -1;
+      const next = reducerContextFrom(held, kit);
+      if (!next) return -1;
+      ctx = next;
+      return ctx.menu.revision;
+    },
+    /**
      * RX-18: fold a menu-changes answer into the menu last set. `=` nothing
      * changed; `!full|gap|projection|shape|none` refetch the menu whole;
      * otherwise the new menu (STAFF projection), JSON, now also the
