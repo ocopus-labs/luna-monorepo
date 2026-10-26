@@ -100,19 +100,6 @@
             "href": "/retail/spice-route/gst"
           },
           {
-            "id": "receivables",
-            "group": "finance",
-            "label": "Receivables",
-            "path": "/receivables",
-            "icon": "HandCoins",
-            "route": {
-              "method": "GET",
-              "path": "/api/v1/business/:businessId/receivables"
-            },
-            "visibility": "shown",
-            "href": "/retail/spice-route/receivables"
-          },
-          {
             "id": "books",
             "group": "finance",
             "label": "Books",
@@ -600,7 +587,7 @@
       "adjust": false,
       "generateReferral": false
     },
-    "account": true
+    "account": false
   },
   "loyalty": {
     "featureOn": false,
