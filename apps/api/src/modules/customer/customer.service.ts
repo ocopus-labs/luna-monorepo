@@ -19,7 +19,7 @@ import {
   formatDateOnlyInTz,
   zonedWallClockToUtc,
 } from 'src/lib/common/utils/date.util';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   CreateCustomerDto,
   CustomerListQueryDto,
