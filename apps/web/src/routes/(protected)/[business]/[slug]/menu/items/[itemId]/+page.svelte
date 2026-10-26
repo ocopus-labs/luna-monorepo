@@ -150,14 +150,14 @@
           {/snippet}
         </StateNotice>
       {:else if isBrandItem && brandItem.data && brand.data}
-        {#key brandItem.dataUpdatedAt}
-          <BrandItemPanel
-            {catalog}
-            item={brandItem.data}
-            brandName={brand.data.brandName}
-            canEdit={catalog.access.editItems}
-          />
-        {/key}
+        <!-- Not keyed on the refetch: the panel takes the stored values
+             back itself and keeps a refusal on screen. -->
+        <BrandItemPanel
+          {catalog}
+          item={brandItem.data}
+          brandName={brand.data.brandName}
+          canEdit={catalog.access.editItems}
+        />
       {:else if form && categories.isSuccess}
         <ItemEditor
           {catalog}

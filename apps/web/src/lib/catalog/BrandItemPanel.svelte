@@ -66,6 +66,17 @@
   );
   let busy = $state(false);
   let failure = $state<string | null>(null);
+  // The stored values came back (after a save or a reset, or a refetch):
+  // the fields show them again. A refusal on screen stays (the panel is not
+  // re-created, so an answer that lands after the refetch is still shown).
+  // svelte-ignore state_referenced_locally
+  let shown = item;
+  $effect.pre(() => {
+    if (item === shown) return;
+    shown = item;
+    head = rowOf(item);
+    sizes = Object.fromEntries(item.variants.map((v) => [v.id, rowOf(v)]));
+  });
 
   const labelOf = (v: OutletBrandVariant) =>
     Object.values(v.values).filter(Boolean).join(' / ') || v.sku || v.id;
@@ -130,6 +141,7 @@
     if (!writes.length) return;
     busy = true;
     let saved = 0;
+    let refused = false;
     try {
       for (const w of writes) {
         try {
@@ -137,14 +149,17 @@
           saved += 1;
         } catch (e) {
           failure = refusal(e, w.label);
-          return;
+          refused = true;
+          break;
         }
       }
-      toast.success(m.catalog_brand_saved());
     } finally {
-      busy = false;
+      // The stored values are read back before the form is usable again, so
+      // the next save starts from them and nothing lands mid-refresh.
       if (saved) await refresh();
+      busy = false;
     }
+    if (!refused) toast.success(m.catalog_brand_saved());
   }
 
   async function reset(kind: 'item' | 'variant', id: string, label: string) {
@@ -152,8 +167,8 @@
     busy = true;
     try {
       await clearBrandOverride(client, catalog.businessId, kind, id);
-      toast.success(m.catalog_brand_reset_done({ name: label }));
       await refresh();
+      toast.success(m.catalog_brand_reset_done({ name: label }));
     } catch (e) {
       failure = refusal(e, label);
     } finally {
