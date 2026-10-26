@@ -53,7 +53,9 @@ test.beforeAll(async () => {
       [host.business.id],
     );
     const r = await c.query<{ id: string }>(`select id from users where email = $1`, [host.email]);
-    return r.rows[0].id;
+    const id = r.rows[0]?.id;
+    if (!id) throw new Error('golden salespeople: owner user not found');
+    return id;
   });
   const ids = await seedCatalog(host, { name: 'Shirts', requiresKitchen: false }, [
     { name: 'Oxford shirt', price: 1000 },
