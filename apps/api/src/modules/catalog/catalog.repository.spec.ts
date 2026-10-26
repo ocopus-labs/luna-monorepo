@@ -277,13 +277,12 @@ describe('CatalogRepository.write (CAT-3)', () => {
   });
 
   it('CAT-7a: rows behind the head are still the truth (never rebuilt from JSON)', async () => {
-    const { repo, text, statements } = setup({
-      rowsRevision: 6,
-      pricePatch: 0,
-    });
+    const { repo, text, statements } = setup({ rowsRevision: 6 });
     const out = await repo.write(BIZ, rename('i1', 'Z'));
     // The price book of the new revision is exactly the menu the rows give
-    // (RX-17b: no previous book row to patch, so the full book).
+    // (RX-17b: the head wasn't current, so the full book, never a delta on
+    // a previous book the rows may not match).
+    expect(statements.some((s) => s.sql.includes('WITH prev AS'))).toBe(false);
     const book = statements.find(
       (s) =>
         s.sql.includes('"menu_revisions"') && !s.sql.includes('WITH prev AS'),
@@ -322,6 +321,9 @@ describe('CatalogRepository.write (CAT-3)', () => {
     expect(out.menu.items).toEqual([]);
     expect(out.menu.categories.map((c) => c.id)).toEqual(['c-new']);
     expect(text().some((q) => /h\.categories/.test(q))).toBe(false);
+    // RX-17b: a head not on its own catalog gets the full book, no delta.
+    expect(text().some((q) => q.includes('WITH prev AS'))).toBe(false);
+    expect(text().some((q) => q.includes('"menu_revisions"'))).toBe(true);
   });
 
   it('CAT-7a: a no-op on a head not pointing at its rows only re-points it', async () => {

@@ -343,6 +343,89 @@ describe('price book and menu changes (§4.1, §4.2)', () => {
     expect(order(env, orderId)!.pricing.subtotal).toBe(90);
   });
 
+  /**
+   * RX-17b: revision 2's row stored as a v3 delta against revision 1's full
+   * book (Dosa changed in 2; Tea from the base). Then revision 3 raises both.
+   */
+  const deltaEnv = () => {
+    const env = createSyncEnv();
+    const capturedAt = new Date(Date.now() - 60_000);
+    const cited = env.publishMenu(
+      (items) => {
+        items.find((i) => i.id === 'm-dosa')!.price = 90;
+      },
+      new Date(Date.now() - 120_000),
+    );
+    const row = env.side.menuRevisions.find((r) => r.revision === cited)!;
+    const dosa = (row.pricing as { items: { id: string }[] }).items.find(
+      (i) => i.id === 'm-dosa',
+    );
+    row.pricing = { v: 3, base: 1, items: [dosa], removed: [] };
+    row.baseRevision = 1;
+    env.publishMenu((items) => {
+      items.find((i) => i.id === 'm-dosa')!.price = 100;
+      items.find((i) => i.id === 'm-tea')!.price = 25;
+    });
+    return { env, capturedAt, cited };
+  };
+
+  it('RX-17b: a cited revision stored as a delta prices from base + delta (the captured prices hold)', async () => {
+    const { env, capturedAt, cited } = deltaEnv();
+    const { command, orderId } = createOrder(
+      env,
+      [
+        { id: 'm-dosa', name: 'Dosa', price: 90 },
+        { id: 'm-tea', name: 'Tea', price: 20 },
+      ],
+      {},
+      { capturedAt, menuRevision: cited },
+    );
+    const res = await env.send([command]);
+    expect(res.results[0].flags).toEqual(['priced_from_offline_menu']);
+    // Dosa 90 from the delta, Tea 20 from the base; today is 100 + 25.
+    expect(order(env, orderId)!.pricing.subtotal).toBe(110);
+  });
+
+  it('RX-17b: a captured price the materialised delta book does not hold is re-priced from today', async () => {
+    const { env, capturedAt, cited } = deltaEnv();
+    const { command, orderId } = createOrder(
+      env,
+      // Tea at 22 is in no book: not the base's 20.
+      [
+        { id: 'm-dosa', name: 'Dosa', price: 90 },
+        { id: 'm-tea', name: 'Tea', price: 22 },
+      ],
+      {},
+      { capturedAt, menuRevision: cited },
+    );
+    const res = await env.send([command]);
+    // Per line: Dosa holds (90, from the delta); Tea is re-priced (25).
+    expect(res.results[0].flags).toEqual([
+      'priced_from_offline_menu',
+      'repriced',
+    ]);
+    expect(order(env, orderId)!.pricing.subtotal).toBe(115);
+  });
+
+  it('RX-17b: a delta whose base is gone is unverified: today’s prices, flagged', async () => {
+    const { env, capturedAt, cited } = deltaEnv();
+    env.side.menuRevisions = env.side.menuRevisions.filter(
+      (r) => r.revision !== 1,
+    );
+    const { command, orderId } = createOrder(
+      env,
+      [
+        { id: 'm-dosa', name: 'Dosa', price: 90 },
+        { id: 'm-tea', name: 'Tea', price: 20 },
+      ],
+      {},
+      { capturedAt, menuRevision: cited },
+    );
+    const res = await env.send([command]);
+    expect(res.results[0].flags).toEqual(['repriced']);
+    expect(order(env, orderId)!.pricing.subtotal).toBe(125);
+  });
+
   it('a revision with no price book row (no backfill) is unverified: today’s prices, flagged', async () => {
     const env = createSyncEnv();
     env.publishMenu((items) => {

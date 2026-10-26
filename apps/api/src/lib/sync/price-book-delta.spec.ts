@@ -437,6 +437,31 @@ describe('readPriceBookRow (RX-17b)', () => {
 });
 
 describe('recordMenuRevisionPatch v3 statement (RX-17b)', () => {
+  it('sends one entry per id (the first), only for named ids', async () => {
+    const tx = { $executeRaw: jest.fn().mockResolvedValue(1) };
+    await recordMenuRevisionPatch(
+      tx as never,
+      'biz-1',
+      5,
+      4,
+      ['a'],
+      [
+        { id: 'a', name: 'First', price: 1 },
+        { id: 'a', name: 'Second', price: 2 },
+        { id: 'z', name: 'Not named', price: 3 },
+      ],
+    );
+    const [strings, ...parts] = tx.$executeRaw.mock.calls[0] as [
+      string[],
+      ...unknown[],
+    ];
+    const { values } = Prisma.sql(strings, ...(parts as never[]));
+    const json = values.find(
+      (v) => typeof v === 'string' && v.startsWith('[{'),
+    ) as string;
+    expect(JSON.parse(json)).toEqual([{ id: 'a', name: 'First', price: 1 }]);
+  });
+
   it('over the size limit: a second statement writes the full book from the base and the delta, as a new base', async () => {
     const tx = {
       $executeRaw: jest.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1),

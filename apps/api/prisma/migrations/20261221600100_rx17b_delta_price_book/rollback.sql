@@ -3,7 +3,11 @@
 -- materialised into the full book it stands for (base entries replaced in
 -- place, removed ids dropped, new items appended, as `materialisePriceBook`;
 -- checked against it by test/catalog-price-book-delta.e2e-spec.ts), so no
--- price book is lost; then the column goes.
+-- price book is lost; then the column goes and the migration record with it
+-- (or run `pnpm exec prisma7 migrate resolve --rolled-back
+-- 20261221600100_rx17b_delta_price_book` instead of that DELETE).
+BEGIN;
+SET LOCAL lock_timeout = '15s';
 UPDATE "menu_revisions" d
    SET "pricing" = (
          SELECT jsonb_build_object(
@@ -44,3 +48,6 @@ UPDATE "menu_revisions" d
 -- already treat it as not kept).
 DELETE FROM "menu_revisions" WHERE "base_revision" IS NOT NULL;
 ALTER TABLE "menu_revisions" DROP COLUMN "base_revision";
+DELETE FROM "_prisma_migrations"
+ WHERE "migration_name" = '20261221600100_rx17b_delta_price_book';
+COMMIT;

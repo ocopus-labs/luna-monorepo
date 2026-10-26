@@ -6,7 +6,7 @@ import {
 } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
 import { pruneChangeLog } from 'src/lib/sync';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 
 const DAY_MS = 86_400_000;
 

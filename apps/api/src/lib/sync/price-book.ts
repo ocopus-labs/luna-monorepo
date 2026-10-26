@@ -248,6 +248,10 @@ function changesJson(
  */
 export interface PriceBookDelta {
   v: 3;
+  /**
+   * Informational copy of the row's `base_revision`: readers and writers
+   * resolve the base from the column (same business), never from this.
+   */
   base: number;
   items: PriceBookItem[];
   removed: string[];
@@ -258,7 +262,8 @@ export type StoredPriceBook = PriceBook | PriceBookDelta;
 
 /**
  * A delta grows with every distinct item changed since its base. Its JSON
- * text may not pass the base book's stored (compressed) size, nor this
+ * text may not pass the base book's stored (compressed, so a few times
+ * smaller than its text: deltas roll over early, by design) size, nor this
  * absolute cap; past either, the write stores a full book instead (a new
  * base, built in the database from the base and the delta). So a delta
  * stays small to rewrite, it is never bigger than storing the book itself,
@@ -439,7 +444,11 @@ export async function recordMenuRevisionPatch(
 ): Promise<boolean> {
   const ids = [...new Set(itemIds)];
   const wanted = new Set(ids);
-  const entries = JSON.stringify(items.filter((i) => wanted.has(i.id)));
+  // One entry per id (the first, as pricing's lookup takes the first).
+  const seen = new Set<string>();
+  const entries = JSON.stringify(
+    items.filter((i) => wanted.has(i.id) && !seen.has(i.id) && seen.add(i.id)),
+  );
   const changes = changesJson(changedItemIds);
   const ctes = deltaCtes(businessId, previous, ids, entries);
   const n = await tx.$executeRaw`
