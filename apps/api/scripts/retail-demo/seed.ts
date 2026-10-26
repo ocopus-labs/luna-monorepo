@@ -64,6 +64,7 @@ import {
   AREA_MANAGERS,
   B2B_BUYERS,
   CATEGORIES,
+  DEMO_PREFIX,
   DEMO_SEED_VERSION,
   FRANCHISE,
   HISTORY_DAYS,
@@ -76,6 +77,8 @@ import {
   axesOf,
   baseMenu,
   demoId,
+  loadStyles,
+  styleVariantCount,
   outletId,
   outletSlug,
   outletTeam,
@@ -83,6 +86,7 @@ import {
   sizeWeight,
   userId,
   type DemoOutlet,
+  type DemoStyle,
   type DemoUser,
   type Rng,
 } from './data';
@@ -276,6 +280,11 @@ export interface SeedOptions {
   reset?: boolean;
   /** Parallel outlets while selling (default 4). */
   concurrency?: number;
+  /**
+   * RX-41 load test: top each outlet's catalog up to this many variants
+   * with filler styles (`loadStyles`); unset = the demo's ~350.
+   */
+  variants?: number;
   log?: (line: string) => void;
 }
 
@@ -345,16 +354,23 @@ const actor = (u: DemoUser, role: string) => ({
 });
 
 /** Is a complete seed of this version already there? */
-async function seededVersion(prisma: PrismaService): Promise<number | null> {
+async function seededVersion(
+  prisma: PrismaService,
+): Promise<{ version: number; variants: number } | null> {
   const f = await prisma.franchise.findUnique({
     where: { id: FRANCHISE.id },
     select: { settings: true },
   });
-  const v = (f?.settings as { demoSeed?: { version?: number } } | null)
-    ?.demoSeed?.version;
-  if (!v) return null;
+  const seed = (
+    f?.settings as {
+      demoSeed?: { version?: number; variants?: number };
+    } | null
+  )?.demoSeed;
+  if (!seed?.version) return null;
   const n = await prisma.business.count({ where: { id: { in: ALL_IDS } } });
-  return n === ALL_IDS.length ? v : null;
+  return n === ALL_IDS.length
+    ? { version: seed.version, variants: seed.variants ?? 0 }
+    : null;
 }
 
 /** Append-only tables a purge must not try (their rows go with the helpers). */
@@ -435,7 +451,7 @@ export async function purgeRetailDemo(
   const own = await prisma.business.findMany({
     where: {
       id: { in: ALL_IDS },
-      slug: { startsWith: 'trendz-' },
+      slug: { startsWith: `${DEMO_PREFIX}-` },
     },
     select: { id: true },
   });
@@ -472,7 +488,13 @@ export async function seedRetailDemo(
   const log = opts.log ?? (() => undefined);
   const started = Date.now();
   const existing = await seededVersion(prisma);
-  if (existing === DEMO_SEED_VERSION && !opts.reset) {
+  const realVariants = STYLES.reduce((a, st) => a + styleVariantCount(st), 0);
+  const extra = loadStyles(opts.variants ?? 0, realVariants);
+  if (
+    existing?.version === DEMO_SEED_VERSION &&
+    existing.variants === extra.length &&
+    !opts.reset
+  ) {
     log(
       'Trendz demo already seeded (version matches); nothing to do. Use --reset to rebuild.',
     );
@@ -495,9 +517,11 @@ export async function seedRetailDemo(
 
   await seedPeople(prisma, now);
   lap('team, brand and outlets');
-  const variants = await seedCatalog(prisma, svc);
+  const variants = await seedCatalog(prisma, svc, extra);
   lap(
-    `catalog: ${STYLES.length} styles, ${variants.length} variants per outlet`,
+    `catalog: ${STYLES.length + extra.length} styles, ${
+      variants.length + extra.reduce((a, st) => a + styleVariantCount(st), 0)
+    } variants per outlet`,
   );
   await seedPurchasing(prisma, svc, plan, variants, now);
   lap('suppliers, purchase orders and goods receipts');
@@ -550,6 +574,7 @@ export async function seedRetailDemo(
       settings: {
         demoSeed: {
           version: DEMO_SEED_VERSION,
+          variants: extra.length,
           seededAt: now.toISOString(),
           historyFrom: dayKey(HISTORY_DAYS, now),
         },
@@ -645,7 +670,7 @@ async function seedPeople(prisma: PrismaService, now: Date): Promise<void> {
         },
         contact: {
           phone: `+9190000${String(20000 + OUTLETS.indexOf(o)).padStart(5, '0')}`,
-          email: `trendz.${o.key.replace(/-/g, '')}@example.test`,
+          email: `${DEMO_PREFIX}.${o.key.replace(/-/g, '')}@example.test`,
         },
         businessInfo: { legalName: 'Trendz Fashion Retail Pvt Ltd' },
         enabledFeatures: [
@@ -746,14 +771,15 @@ async function seedPeople(prisma: PrismaService, now: Date): Promise<void> {
 async function seedCatalog(
   prisma: PrismaService,
   svc: Svc,
+  extra: DemoStyle[] = [],
 ): Promise<Variant[]> {
   const ownerId = userId(OWNER);
   const dc = outletId(DC.key);
-  const base = baseMenu();
+  const base = baseMenu(extra);
   const head = await seedCatalogFromBlob(prisma, dc, base);
   await recordMenuRevision(prisma, dc, head.revision, base);
   // RX-13: each style's matrix through the generator, stock-linked.
-  for (const st of STYLES) {
+  for (const st of [...STYLES, ...extra]) {
     await svc.gen.generate(
       dc,
       st.id,
@@ -785,17 +811,26 @@ async function seedCatalog(
     const h = await seedCatalogFromBlob(prisma, id, blob);
     await recordMenuRevision(prisma, id, h.revision, blob);
     const flags = await loadInventoryFlags(prisma, id);
+    // Stock items in batches of styles (one transaction for 20k variants
+    // outlasts any sane timeout), then one recompute.
+    for (let i = 0; i < menu.items.length; i += 20) {
+      await prisma.$transaction(
+        async (tx) => {
+          for (const item of menu.items.slice(i, i + 20)) {
+            await svc.gen.linkStockInTx(
+              tx,
+              id,
+              item,
+              catName.get(item.categoryId) ?? 'Retail',
+              ownerId,
+            );
+          }
+        },
+        { timeout: 120_000, maxWait: 10_000 },
+      );
+    }
     await prisma.$transaction(
       async (tx) => {
-        for (const item of menu.items) {
-          await svc.gen.linkStockInTx(
-            tx,
-            id,
-            item,
-            catName.get(item.categoryId) ?? 'Retail',
-            ownerId,
-          );
-        }
         await svc.stock.recompute(
           tx,
           id,
@@ -809,6 +844,8 @@ async function seedCatalog(
   const out: Variant[] = [];
   for (const item of menu.items) {
     const styleIdx = STYLES.findIndex((x) => x.id === item.id);
+    // Load styles (RX-41) stay out of the history: never bought or sold.
+    if (styleIdx < 0) continue;
     for (const v of item.variants ?? []) {
       out.push({
         id: v.id,

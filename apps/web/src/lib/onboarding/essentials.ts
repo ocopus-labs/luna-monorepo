@@ -12,9 +12,12 @@ import { m } from '@ocopus/i18n/messages';
 import { businessTypeLabel as typeLabel } from '$lib/settings/feature-labels';
 import { publicEnv } from '$lib/env';
 
-/** RX-19: the rollout switches for the types offered (`PUBLIC_LAUNCH_RETAIL`). */
+/**
+ * The rollout switches for the types offered: retail is offered unless
+ * `PUBLIC_LAUNCH_RETAIL=off` (RX-19 switch; RX-41 made it default on).
+ */
 export function launchFlags(): LaunchFlags {
-  return { retail: publicEnv().PUBLIC_LAUNCH_RETAIL === 'on' };
+  return { retail: publicEnv().PUBLIC_LAUNCH_RETAIL !== 'off' };
 }
 
 /** Plain-language type copy for the picker (labels stay the domain's, in the UI language). */

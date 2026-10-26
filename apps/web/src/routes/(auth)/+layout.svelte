@@ -13,6 +13,8 @@
   // all render inside it, so moving between them never shifts the frame.
   let { children, data }: LayoutProps & { children: Snippet } = $props();
   const appName = publicEnv().PUBLIC_APP_NAME;
+  // RX-41: the lead names tag scanning while retail is offered (kill switch off hides it).
+  const retailOffered = publicEnv().PUBLIC_LAUNCH_RETAIL !== 'off';
 
   // A real-looking dine-in bill: what the product produces, with GST split
   // the way an Indian bill shows it. Illustration only (aria-hidden).
@@ -72,7 +74,7 @@
         {m.auth_layout_headline()}
       </p>
       <p class="mt-5 text-base leading-7 text-pretty text-accent-panel-foreground/75">
-        {m.auth_layout_lead()}
+        {retailOffered ? m.auth_layout_lead_retail() : m.auth_layout_lead()}
       </p>
     </div>
 

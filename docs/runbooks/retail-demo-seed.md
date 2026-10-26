@@ -14,6 +14,18 @@ pnpm --filter api seed:retail-demo --reset           # delete the demo, seed it 
 pnpm --filter api seed:retail-demo --purge           # delete the demo (and its users)
 ```
 
+- `--variants=<n>` (RX-41 load test) tops every outlet's catalog up to n
+  variants with filler styles (`Core Basic 001…`, 10 sizes × 20 colours,
+  SKU/EAN-13, stock-linked) that are never bought, moved or sold in the
+  history, so the demo's figures don't change. 20,000 takes several minutes
+  more (100 extra styles generated at the DC, then copied to 8 stores). Used
+  by `test/load/retail.js` (`docs/benchmarks/2026-10-27-retail-pilot-load.md`).
+- `RETAIL_DEMO_NS=<a-z0-9, 1-8>` seeds an independent copy (own ids, slugs
+  `trendz<ns>-…`, emails `trendz<ns>.…@example.test`, its own made-up PAN
+  and franchise `trendz<ns>-fashion`). `--reset`/`--purge` then touch only
+  that copy. Use it for anything that resets or tops up the chain while
+  others use the default demo on the same pos_test (the load test seeds
+  `RETAIL_DEMO_NS=rx41`).
 - Takes about 65–80 s on an idle machine (≈150 s with other agents loading
   the database); `--concurrency=<1..8>` sets how many stores sell in parallel
   (default 4).
