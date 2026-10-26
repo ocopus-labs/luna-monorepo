@@ -99,6 +99,9 @@ describe('RX-01 enum snapshot', () => {
         "transfer_challan",
         "transfer_invoice",
         "stock_adjustment",
+        "goods_receipt",
+        "stock_movement",
+        "supplier_opening",
       ]
     `);
     expect(Object.keys(ACCOUNTING_DOC_TYPE_LANE).sort()).toEqual([...ACCOUNTING_DOC_TYPES].sort());

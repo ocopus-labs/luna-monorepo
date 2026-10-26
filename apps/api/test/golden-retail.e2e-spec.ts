@@ -1396,7 +1396,7 @@ ${describeStatements(m.statements)}`,
       ]);
     });
 
-    it('15. RX-28: every document is in the books; the trial balance balances and the journal’s net sales and output tax equal the GST summary', async () => {
+    it('15. RX-28/29: every document is in the books; the trial balance balances, the journal’s net sales and output tax equal the GST summary, COGS = the sales’ stock rows', async () => {
       const projector = new LedgerProjector(prisma);
       for (let i = 0; i < 10; i++) {
         const t = await projector.drain(500, {
@@ -1427,6 +1427,22 @@ ${describeStatements(m.statements)}`,
       expect(net((c) => c.startsWith('tax.output.cgst'))).toBe(gst.net.cgst);
       // ORD-5: the exchange credit was issued and spent in full.
       expect(net((c) => c === 'return_credit_liability')).toBe(0);
+      // RX-29: perpetual COGS at WAC = the sales' stock ledger rows (sales,
+      // reversals and refund restocks), and Stock in hand = Σ stock ledger.
+      const [{ cogs, ledger }] = await prisma.$queryRaw<
+        { cogs: string; ledger: string }[]
+      >`
+        SELECT
+          (SELECT coalesce(-sum("value"), 0) FROM "stock_transactions"
+            WHERE "business_id" = ${businessId} AND "order_id" IS NOT NULL
+              AND "kind" IN ('sale', 'sale_reversal', 'return_restock'))::text AS cogs,
+          (SELECT coalesce(sum("value"), 0) FROM "stock_transactions"
+            WHERE "business_id" = ${businessId})::text AS ledger`;
+      expect(Number(cogs)).toBeGreaterThan(0);
+      expect(-net((c) => c === 'cogs')).toBe(Number(Number(cogs).toFixed(2)));
+      expect(-net((c) => c === 'inventory')).toBe(
+        Number(Number(ledger).toFixed(2)),
+      );
       const again = await projector.rebuildBusiness(businessId, {
         apply: true,
       });

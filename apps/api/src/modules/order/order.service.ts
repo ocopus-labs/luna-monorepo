@@ -1,5 +1,6 @@
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
+import { touchAccounting } from 'src/lib/accounting';
 import {
   lineTranslations,
   loadMenuNameTranslations,
@@ -881,7 +882,7 @@ export class OrderService {
     lineIds: readonly string[],
   ): Promise<void> {
     if (!lineIds.length) return;
-    await tx.stockTransaction.updateMany({
+    const moved = await tx.stockTransaction.updateMany({
       where: {
         businessId,
         orderId: fromOrderId,
@@ -889,6 +890,15 @@ export class OrderService {
       },
       data: { orderId: toOrderId, reference: toOrderId },
     });
+    // RX-29: each order's COGS comes from its stock rows, so both orders'
+    // books are re-projected (the rows moved; their dates didn't).
+    if (moved?.count) {
+      await touchAccounting(tx, {
+        businessId,
+        docType: 'sales_invoice',
+        docIds: [fromOrderId, toOrderId],
+      });
+    }
   }
 
   static kitchenStarted(item: OrderItem): boolean {

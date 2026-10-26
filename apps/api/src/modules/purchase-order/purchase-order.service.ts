@@ -1,3 +1,4 @@
+import { enqueueAccounting } from 'src/lib/accounting';
 import {
   ConflictException,
   ForbiddenException,
@@ -1674,6 +1675,13 @@ export class PurchaseOrderService {
           });
         }
         await postMovements(tx, businessId, movements);
+        // RX-29: the GRN reaches the books (stock in against Goods received,
+        // not invoiced), in the receive's own transaction.
+        await enqueueAccounting(tx, {
+          businessId,
+          docType: 'goods_receipt',
+          docId: receipt.id,
+        });
 
         const after = await tx.purchaseOrderItem.findMany({
           where: { purchaseOrderId: poId, businessId },

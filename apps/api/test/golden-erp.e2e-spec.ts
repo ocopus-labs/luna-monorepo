@@ -14,9 +14,9 @@
 //    and short, so the PO is partly received. A retry posts nothing twice.
 // 5. The rest arrives on GRN-0002; the PO is received.
 // 6. A direct GRN without a PO, by variant, with freight.
-// 7. Stock value = Σ landed value of the receipts, to the paisa; GRNs are
-//    not accounting documents (no accounting_outbox row: the purchase bill,
-//    RX-05, is); the SQL CHECKs hold.
+// 7. Stock value = Σ landed value of the receipts, to the paisa; each GRN
+//    enqueues one `goods_receipt` accounting row (RX-29: stock in against
+//    Goods received, not invoiced); the SQL CHECKs hold.
 // 8. RX-05: the supplier's invoice for GRN-0001 + GRN-0002 (and GRN-0001's
 //    charges) is billed: the 3-way match is within tolerance, so it posts
 //    PB-0001 at once: CGST + SGST per line, ITC claimable, due after the
@@ -41,9 +41,10 @@
 // 15. Stock value = Σ ledger (receive + revalue + purchase_return); payable
 //     = posted bills − debit notes; the series is gap-free; return CHECKs.
 // 16. Books (RX-28): a counter sale of one kurta and the carrier's freight
-//     bill (an expense) project into the journal; every lane E outbox row is
-//     projected (lane A/S rows wait for RX-29); the trial balance balances
-//     and re-projection is a no-op.
+//     bill (an expense) project into the journal with everything before them
+//     (RX-29: GRNs, bills, debit notes, the hangers' manual add, the sale's
+//     COGS); every outbox row is projected; the trial balance balances and
+//     re-projection is a no-op.
 // 17. RX-07: the supplier's opening payable is locked now that bills exist.
 //     A part payment by bank transfer is named on PB-0001 (outstanding
 //     = total − D000001 − paid); more than it still owes is refused; a
@@ -57,6 +58,12 @@
 // 20. The supplier statement runs bills, notes and payments to a closing
 //     balance equal to the payable (opening + bills − notes − payments);
 //     brought forward with a start date; the PDF renders.
+// 21. RX-29 books after bill → debit note → payment: the trial balance
+//     balances; Stock in hand = Σ stock ledger value (and the valuation);
+//     the supplier's Creditors sub-ledger = the statement's closing payable;
+//     GRNI holds only GRN-0003's unbilled freight; the supplier's ledger
+//     statement (party filter) closes at the same figure; re-projection is a
+//     no-op.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -517,7 +524,7 @@ d(
       ]);
     });
 
-    it('7. stock value = Σ landed value; no accounting_outbox row for a GRN; the CHECKs hold', async () => {
+    it('7. stock value = Σ landed value; one goods_receipt accounting row per GRN; the CHECKs hold', async () => {
       const [{ ledger }] = await prisma.$queryRaw<{ ledger: string }[]>`
       SELECT coalesce(sum("value"), 0)::text AS ledger FROM "stock_transactions"
        WHERE "business_id" = ${businessId} AND "kind" = 'receive'`;
@@ -527,10 +534,16 @@ d(
       // 24,180 + 3,600 + 4,450.
       expect(landed).toBe('32230.00');
       expect(ledger).toBe(landed);
-      const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM "accounting_outbox"
-       WHERE "business_id" = ${businessId}`;
-      expect(n).toBe(0);
+      const grnRows = await prisma.accountingOutbox.findMany({
+        where: { businessId },
+        select: { docType: true, docId: true, version: true },
+      });
+      expect(grnRows.map((o) => o.docType)).toEqual([
+        'goods_receipt',
+        'goods_receipt',
+        'goods_receipt',
+      ]);
+      expect(new Set(grnRows.map((o) => o.docId))).toEqual(new Set(receiptIds));
       await expect(
         prisma.$executeRaw`UPDATE "purchase_receipts" SET "landed_value" = "landed_value" + 1 WHERE "id" = ${receiptIds[0]}`,
       ).rejects.toThrow(/purchase_receipts_landed_value_check/);
@@ -612,7 +625,7 @@ d(
       // (25 × 922 + 200) / 25.
       expect((await item('M')).avgCostBase.toFixed(6)).toBe('930.000000');
       const outbox = await prisma.accountingOutbox.findMany({
-        where: { businessId },
+        where: { businessId, docType: 'purchase_bill' },
       });
       expect(outbox.map((o) => [o.docType, o.docId, o.version])).toEqual([
         ['purchase_bill', b.id, 1],
@@ -721,7 +734,9 @@ d(
       });
       expect((await item('M')).avgCostBase.toFixed(6)).toBe('930.000000');
       expect(
-        await prisma.accountingOutbox.count({ where: { businessId } }),
+        await prisma.accountingOutbox.count({
+          where: { businessId, docType: 'purchase_bill' },
+        }),
       ).toBe(1);
       await expect(
         bills.release(businessId, held.id, 'agreed', MGR),
@@ -1376,6 +1391,82 @@ d(
       const pdf = await payables.statementPdf(businessId, supplierId, {});
       expect(pdf.buffer.subarray(0, 4).toString()).toBe('%PDF');
       expect(pdf.filename).toMatch(/^Statement-Pune-Textiles-/);
+    });
+
+    it('21. RX-29 books after bill → debit note → payment: balanced; stock in hand = stock value; the supplier sub-ledger = the payable; GRNI = the unbilled freight', async () => {
+      const projector = new LedgerProjector(prisma);
+      for (let i = 0; i < 10; i++) {
+        const t = await projector.drain(500, {
+          businessId,
+          onError: (k, e) => {
+            throw new Error(
+              `${k}: ${e instanceof Error ? e.message : 'unknown'}`,
+            );
+          },
+        });
+        if (t.units === 0) break;
+      }
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, projectedAt: null },
+        }),
+      ).toBe(0);
+      const books = new LedgerService(prisma);
+      const asOf = formatDateOnlyInTz(
+        new Date(Date.now() + 86_400_000),
+        'Asia/Kolkata',
+      );
+      const tb = await books.trialBalance(businessId, { asOf });
+      expect(tb.balanced).toBe(true);
+      const bal = (code: string) => {
+        const r = tb.rows.find((x) => x.account.code === code);
+        return r ? Number((r.debit - r.credit).toFixed(2)) + 0 : 0;
+      };
+      // Stock in hand = Σ stock ledger value, and the valuation report.
+      const [{ ledger, valuation }] = await prisma.$queryRaw<
+        { ledger: string; valuation: string }[]
+      >`
+        SELECT
+          (SELECT coalesce(sum("value"), 0) FROM "stock_transactions" WHERE "business_id" = ${businessId})::text AS ledger,
+          (SELECT coalesce(sum(round(greatest("stock_base", 0) * "avg_cost_base", 2)), 0)
+             FROM "inventory_items" WHERE "business_id" = ${businessId})::text AS valuation`;
+      expect(bal('inventory').toFixed(2)).toBe(Number(ledger).toFixed(2));
+      expect(Math.abs(Number(ledger) - Number(valuation))).toBeLessThan(0.05);
+      // The sale's cost at WAC is in COGS.
+      expect(bal('cogs')).toBeGreaterThan(0);
+      // Creditors by supplier = the statement's closing payable (an advance:
+      // the supplier is in debit).
+      const sub = await prisma.$queryRaw<{ net: string }[]>`
+        SELECT coalesce(sum(l."debit" - l."credit"), 0)::text AS net
+        FROM "journal_lines" l
+        JOIN "ledger_accounts" a ON a."id" = l."account_id" AND a."business_id" = l."business_id"
+        WHERE l."business_id" = ${businessId} AND a."code" = 'creditors'
+          AND l."party_type" = 'supplier' AND l."party_id" = ${supplierId}`;
+      expect(Number(sub[0].net).toFixed(2)).toBe('3547.50');
+      expect(bal('creditors')).toBe(3547.5);
+      // GRNI: everything received is billed except GRN-0003's freight.
+      const grn3 = await prisma.purchaseReceipt.findFirstOrThrow({
+        where: { id: receiptIds[2], businessId },
+        select: { freightAmount: true, otherCharges: true },
+      });
+      expect(bal('grni')).toBe(
+        -Number(grn3.freightAmount.plus(grn3.otherCharges).toFixed(2)),
+      );
+      // Paid by bank (10,000) and UPI from the bank (20,000).
+      expect(bal('bank')).toBe(-30000);
+      // The ledger statement for the supplier closes at the same figure.
+      const accounts = await books.accounts(businessId);
+      const creditors = accounts.accounts.find((a) => a.code === 'creditors')!;
+      const st = await books.statement(businessId, creditors.id, {
+        from: '2026-01-01',
+        to: asOf,
+        partyType: 'supplier',
+        partyId: supplierId,
+      });
+      expect(st.closing).toBe(3547.5);
+      expect(
+        await projector.rebuildBusiness(businessId, { apply: true }),
+      ).toMatchObject({ posted: 0, reversed: 0 });
     });
   },
 );

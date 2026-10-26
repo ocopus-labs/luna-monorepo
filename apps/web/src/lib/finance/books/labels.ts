@@ -21,6 +21,24 @@ export function documentHref(
   if (!doc) return null;
   if (doc.kind === 'order') return `${tenant}/orders/${encodeURIComponent(doc.id)}`;
   if (doc.kind === 'expense') return `${tenant}/expenses?expense=${encodeURIComponent(doc.id)}`;
+  // RX-29 purchase and stock documents (a stock movement has no page).
+  const id = encodeURIComponent(doc.id);
+  switch (doc.kind) {
+    case 'goods_receipt':
+      return `${tenant}/inventory/goods-received/${id}`;
+    case 'purchase_bill':
+      return `${tenant}/inventory/bills/${id}`;
+    case 'debit_note':
+      return `${tenant}/inventory/purchase-returns/${id}`;
+    case 'vendor_payment':
+      return `${tenant}/inventory/payables/payments`;
+    case 'supplier_opening':
+      return `${tenant}/inventory/payables/${id}`;
+    case 'transfer':
+      return `${tenant}/inventory/transfers/${id}`;
+    case 'stock_count':
+      return `${tenant}/inventory/counts/${id}`;
+  }
   return null;
 }
 
@@ -50,6 +68,21 @@ const TEMPLATE: Record<string, () => string> = {
   sales_returns: m.finance_books_acct_sales_returns,
   'sales.ecom_9_5': m.finance_books_acct_sales_ecom,
   'sales_returns.ecom_9_5': m.finance_books_acct_sales_returns_ecom,
+  // RX-29: purchases and stock.
+  grni: m.finance_books_acct_grni,
+  purchase_price_variance: m.finance_books_acct_purchase_price_variance,
+  'purchases.non_stock': m.finance_books_acct_purchases_non_stock,
+  gst_not_claimable: m.finance_books_acct_gst_not_claimable,
+  'stock_adj.wastage': m.finance_books_acct_stock_adj_wastage,
+  'stock_adj.shrinkage': m.finance_books_acct_stock_adj_shrinkage,
+  'stock_adj.correction': m.finance_books_acct_stock_adj_correction,
+  'stock_adj.unsourced': m.finance_books_acct_stock_adj_unsourced,
+  production_variance: m.finance_books_acct_production_variance,
+  transit_loss: m.finance_books_acct_transit_loss,
+  'sales.branch_transfer': m.finance_books_acct_sales_branch_transfer,
+  'sales_returns.branch_transfer': m.finance_books_acct_sales_returns_branch_transfer,
+  branch_transfer_margin: m.finance_books_acct_branch_transfer_margin,
+  opening_balance: m.finance_books_acct_opening_balance,
 };
 
 const RATE = /^\d+(\.\d+)?$/;
@@ -120,6 +153,10 @@ const GROUPS: Record<string, () => string> = {
   direct_incomes: m.finance_books_group_direct_incomes,
   direct_expenses: m.finance_books_group_direct_expenses,
   indirect_expenses: m.finance_books_group_indirect_expenses,
+  purchase: m.finance_books_group_purchase,
+  suspense: m.finance_books_group_suspense,
+  branch_divisions: m.finance_books_group_branch_divisions,
+  capital: m.finance_books_group_capital,
 };
 
 export const groupLabel = (group: string) => GROUPS[group]?.() ?? group;
@@ -138,6 +175,9 @@ const DOC_TYPES: Record<AccountingDocType, () => string> = {
   transfer_challan: m.finance_books_doc_transfer_challan,
   transfer_invoice: m.finance_books_doc_transfer_invoice,
   stock_adjustment: m.finance_books_doc_stock_adjustment,
+  goods_receipt: m.finance_books_doc_goods_receipt,
+  stock_movement: m.finance_books_doc_stock_movement,
+  supplier_opening: m.finance_books_doc_supplier_opening,
 };
 
 export function docTypeLabel(type: string): string {
@@ -151,6 +191,16 @@ export const DAY_BOOK_DOC_TYPES: readonly AccountingDocType[] = [
   'refund',
   'return_credit',
   'expense',
+  // RX-29: purchases and stock.
+  'goods_receipt',
+  'purchase_bill',
+  'debit_note',
+  'vendor_payment',
+  'supplier_opening',
+  'transfer_challan',
+  'transfer_invoice',
+  'stock_adjustment',
+  'stock_movement',
 ];
 
 export function presetLabel(p: BooksPreset): string {

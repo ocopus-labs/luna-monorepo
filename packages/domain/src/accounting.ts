@@ -31,6 +31,16 @@ export const ACCOUNTING_DOC_TYPES = [
   // adjustments don't enqueue (yet); a later writer needs its own type or an
   // id the projector can tell apart.
   'stock_adjustment',
+  // RX-29 (lane E projects them). A goods receipt (doc id =
+  // `purchase_receipts.id`): stock in at landed cost against Goods received
+  // not invoiced, enqueued by both receive paths. A stock movement with no
+  // document of its own (doc id = the `stock_transactions.id` of a manual
+  // row, or the production batch id shared by a batch's rows), enqueued by
+  // `postMovements` itself. A supplier's opening payable (doc id =
+  // `suppliers.id`), enqueued when it is written or the supplier is deleted.
+  'goods_receipt',
+  'stock_movement',
+  'supplier_opening',
 ] as const;
 export type AccountingDocType = (typeof ACCOUNTING_DOC_TYPES)[number];
 
@@ -49,6 +59,9 @@ export const ACCOUNTING_DOC_TYPE_LANE: Readonly<Record<AccountingDocType, 'A' | 
   transfer_challan: 'S',
   transfer_invoice: 'S',
   stock_adjustment: 'S',
+  goods_receipt: 'A',
+  stock_movement: 'S',
+  supplier_opening: 'A',
 };
 
 export function isAccountingDocType(value: unknown): value is AccountingDocType {

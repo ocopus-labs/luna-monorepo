@@ -83,6 +83,11 @@ import {
   TransferService,
 } from 'src/modules/inventory';
 import { HqReportingService } from 'src/modules/franchise';
+import {
+  LedgerProjector,
+  LedgerService,
+  PROJECTED_DOC_TYPES,
+} from 'src/modules/ledger';
 import { itemSales, rolledSalesFigures, rollupPlan } from 'src/lib/reporting';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
@@ -1826,6 +1831,93 @@ d(
           manager(ownerId),
         ),
       ).rejects.toMatchObject({ response: { code } });
+    });
+
+    it('8. RX-29 books: each outlet balances, stock in hand = its stock ledger, and the branch accounts net to zero across each pair', async () => {
+      const projector = new LedgerProjector(prisma);
+      // The destination's receipts re-arm the source (challan transit), so
+      // drain until nothing is left for any of the three outlets.
+      for (let i = 0; i < 10; i++) {
+        let units = 0;
+        for (const b of [wh, st, gj]) {
+          const t = await projector.drain(500, {
+            businessId: b,
+            onError: (k, e) => {
+              throw new Error(
+                `${k}: ${e instanceof Error ? e.message : 'unknown'}`,
+              );
+            },
+          });
+          units += t.units;
+        }
+        if (units === 0) break;
+      }
+      const left = await prisma.accountingOutbox.count({
+        where: {
+          businessId: { in: [wh, st, gj] },
+          projectedAt: null,
+          docType: { in: [...PROJECTED_DOC_TYPES] },
+        },
+      });
+      expect(left).toBe(0);
+      const balances = async (b: string) => {
+        const rows = await prisma.$queryRaw<
+          Array<{ code: string; net: string }>
+        >`
+          SELECT a.code, SUM(l.debit - l.credit)::text AS net
+          FROM journal_lines l
+          JOIN ledger_accounts a ON a.id = l.account_id AND a.business_id = l.business_id
+          WHERE l.business_id = ${b}
+          GROUP BY a.code`;
+        return new Map(rows.map((r) => [r.code, Number(r.net)]));
+      };
+      const ledgerValue = async (b: string) => {
+        const [{ v }] = await prisma.$queryRaw<Array<{ v: string }>>`
+          SELECT COALESCE(SUM(value), 0)::text AS v FROM stock_transactions WHERE business_id = ${b}`;
+        return Number(v);
+      };
+      const books = new LedgerService(prisma);
+      const asOf = formatDateOnlyInTz(new Date(Date.now() + 86_400_000), TZ);
+      const net: Record<string, Map<string, number>> = {};
+      // Straight from the live outbox path (no rebuild yet).
+      for (const b of [wh, st, gj]) {
+        const tb = await books.trialBalance(b, { asOf });
+        expect(tb.balanced).toBe(true);
+        net[b] = await balances(b);
+        expect((net[b].get('inventory') ?? 0).toFixed(2)).toBe(
+          (await ledgerValue(b)).toFixed(2),
+        );
+      }
+      const pair = (x: string, y: string) =>
+        (
+          (net[x].get(`inter_branch.${y}`) ?? 0) +
+          (net[y].get(`inter_branch.${x}`) ?? 0)
+        ).toFixed(2);
+      // Challans (one GSTIN): both sides book each receipt, so the pair nets
+      // to zero at all times; the source has received goods off transit.
+      expect(net[wh].get(`inter_branch.${st}`)).toBeGreaterThan(0);
+      expect(pair(wh, st)).toBe('0.00');
+      // The invoice to Gujarat: closed (58 of 60) and its credit note issued.
+      expect(net[gj].get(`inter_branch.${wh}`)).toBeLessThan(0);
+      expect(pair(wh, gj)).toBe('0.00');
+      expect(net[wh].get('sales.branch_transfer')).toBeLessThan(0);
+      expect(net[gj].get('tax.input.igst.5')).toBeGreaterThan(0);
+      // The HQ steps seeded some orders straight into the database (no
+      // outbox marker, sales only): the backfill picks them up, as on a real
+      // database; after it the books still balance and a second pass is a
+      // no-op on every outlet.
+      for (const b of [wh, st, gj]) {
+        await projector.rebuildBusiness(b, { apply: true });
+        expect((await books.trialBalance(b, { asOf })).balanced).toBe(true);
+      }
+      for (const b of [wh, st, gj]) {
+        expect(
+          await projector.rebuildBusiness(b, { apply: true }),
+        ).toMatchObject({
+          posted: 0,
+          reversed: 0,
+        });
+      }
     });
 
     it('6. refuses an outlet without Enterprise coverage', async () => {

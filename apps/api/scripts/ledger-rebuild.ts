@@ -2,8 +2,10 @@
  * RX-28: backfill and rebuild the books (journal) from the documents.
  * Support-only: owners never trigger it.
  *
- * Every order (invoiced, or with a payment) and every expense of a business
- * is re-projected with the same `LedgerProjector` the 15 s cron uses: the
+ * Every order (invoiced, with a payment, or with stock rows) and every
+ * expense of a business, and (RX-29) every goods receipt, posted bill, debit
+ * note, vendor payment, supplier opening, dispatched transfer (either side),
+ * posted stock count and stock movement without a document, is re-projected with the same `LedgerProjector` the 15 s cron uses: the
  * entries its documents should have are compared with what is posted; a
  * difference is reversed and re-posted, a match is left alone. Posted
  * entries are never edited or deleted (the journal is append-only), so the
@@ -17,8 +19,9 @@
  *     scripts/ledger-rebuild.ts [--business <id>] [--apply] [--verify]
  *
  * `--verify` (after `--apply`) re-runs the dry run (must find nothing to
- * post: re-projection is deterministic) and checks each currency's trial
- * balance sums to zero. Prints counts and ids only, never document data.
+ * post: re-projection is deterministic), checks each currency's trial
+ * balance sums to zero and (RX-29) that Stock in hand equals the stock
+ * ledger's Σ value in the business currency. Prints counts and ids only, never document data.
  */
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
@@ -63,13 +66,27 @@ async function main() {
           WHERE l.business_id = ${b.id}
           GROUP BY e.currency`;
         const unbalanced = tb.filter((t) => t.debit !== t.credit);
+        const [stock] = await prisma.$queryRaw<
+          Array<{ books: string; ledger: string }>
+        >`
+          SELECT
+            (SELECT COALESCE(SUM(l.debit - l.credit), 0)
+               FROM journal_lines l
+               JOIN ledger_accounts a ON a.id = l.account_id AND a.business_id = l.business_id
+               JOIN journal_entries e ON e.id = l.entry_id AND e.business_id = l.business_id
+               JOIN businesses b ON b.id = l.business_id
+              WHERE l.business_id = ${b.id} AND a.code = 'inventory' AND e.currency = b.currency)::text AS books,
+            (SELECT COALESCE(SUM(value), 0) FROM stock_transactions WHERE business_id = ${b.id})::text AS ledger`;
+        const stockOk = !apply || Number(stock.books) === Number(stock.ledger);
         const ok =
           (!apply || (again.posted === 0 && again.reversed === 0)) &&
-          unbalanced.length === 0;
+          unbalanced.length === 0 &&
+          stockOk;
         if (!ok) failed += 1;
         console.log(
           `${b.id}: verify ${ok ? 'ok' : 'FAILED'} (pending post=${again.posted} reverse=${again.reversed}; ` +
-            `trial balance ${tb.map((t) => `${t.currency} ${t.debit}/${t.credit}`).join(', ') || 'empty'})`,
+            `trial balance ${tb.map((t) => `${t.currency} ${t.debit}/${t.credit}`).join(', ') || 'empty'}; ` +
+            `stock in hand ${stock.books} vs stock ledger ${stock.ledger})`,
         );
       }
     }

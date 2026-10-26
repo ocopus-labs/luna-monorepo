@@ -22,7 +22,10 @@ const REPAIR_ORDER_AGE_DAYS = 35;
  *   never holds the head of the queue; nothing it does touches a document.
  * - **Repair** (daily 04:20 server time): re-arms the orders (created in
  *   the last 35 days) and expenses changed in the last 26 h, and the orders
- *   of refunds made in that window, covering a write path with no marker. A
+ *   of refunds made in that window, covering a write path with no marker,
+ *   and (RX-29) every order whose stock moved in that window: an order's
+ *   COGS comes from its stock rows, and consumption on an order that is
+ *   never paid or invoiced (still open) has no marker of its own. A
  *   re-projection of an unchanged unit writes nothing.
  *
  * Books are projected for every business (so turning on `accounting-ledgers`
@@ -84,7 +87,10 @@ export class LedgerProjectorService {
             UNION
             SELECT p.business_id, p.order_id FROM refunds r
             JOIN payments p ON p.id = r.payment_id AND p.business_id = r.business_id
-            WHERE r.refunded_at >= ${since} OR r.updated_at >= ${since}`,
+            WHERE r.refunded_at >= ${since} OR r.updated_at >= ${since}
+            UNION
+            SELECT st.business_id, st.order_id FROM stock_transactions st
+            WHERE st.performed_at >= ${since} AND st.order_id IS NOT NULL`,
         ),
       );
       const expenses = await this.prisma.$executeRaw(
