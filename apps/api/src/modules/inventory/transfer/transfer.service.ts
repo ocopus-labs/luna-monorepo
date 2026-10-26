@@ -2179,7 +2179,10 @@ export class TransferService {
     businessId: string,
     id: string,
     kind: 'invoice' | 'credit_note',
+    role?: string | null,
   ): Promise<{ buffer: Buffer; filename: string }> {
+    // It prints values: cost roles only (defence in depth beside the route).
+    if (role !== undefined) assertCostRole(role);
     const { input } = await this.taxDocInput(businessId, id, kind);
     const buffer = await this.pdf.render(transferTaxDocPdf(input));
     return {
@@ -2318,7 +2321,9 @@ export class TransferService {
   async inwardRegister(
     businessId: string,
     range: { from: string; to: string },
+    role?: string | null,
   ): Promise<TransferInwardRowDto[]> {
+    if (role !== undefined) assertCostRole(role);
     const from = new Date(`${range.from}T00:00:00.000Z`);
     const to = new Date(`${range.to}T00:00:00.000Z`);
     if (
@@ -2470,6 +2475,15 @@ function assertStatus(
       code: 'TRANSFER_WRONG_STATUS',
       message: `This transfer is ${status.replace('_', ' ')}. That can’t be done now.`,
       details: { status },
+    });
+  }
+}
+
+function assertCostRole(role: string | null): void {
+  if (!canSeeStockCost(role)) {
+    throw new ForbiddenException({
+      code: 'FORBIDDEN',
+      message: 'This shows values at cost, which your role doesn’t see.',
     });
   }
 }

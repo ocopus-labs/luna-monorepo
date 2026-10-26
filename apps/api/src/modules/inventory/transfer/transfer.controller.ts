@@ -159,9 +159,14 @@ export class TransferController {
   async inwardRegister(
     @Param('businessId') businessId: string,
     @Query() query: TransferRegisterQueryDto,
+    @Req() req: InventoryRequest,
   ): Promise<TransferInwardRegisterResponseDto> {
     return {
-      rows: await this.transfers.inwardRegister(businessId, query),
+      rows: await this.transfers.inwardRegister(
+        businessId,
+        query,
+        req?.businessUser?.role ?? null,
+      ),
     };
   }
 
@@ -274,10 +279,16 @@ export class TransferController {
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Res() res: PdfResponse,
+    @Req() req: InventoryRequest,
   ) {
     return sendPdf(
       res,
-      await this.transfers.taxDocPdf(businessId, id, 'invoice'),
+      await this.transfers.taxDocPdf(
+        businessId,
+        id,
+        'invoice',
+        req?.businessUser?.role ?? null,
+      ),
     );
   }
 
@@ -294,10 +305,16 @@ export class TransferController {
     @Param('businessId') businessId: string,
     @Param('id') id: string,
     @Res() res: PdfResponse,
+    @Req() req: InventoryRequest,
   ) {
     return sendPdf(
       res,
-      await this.transfers.taxDocPdf(businessId, id, 'credit_note'),
+      await this.transfers.taxDocPdf(
+        businessId,
+        id,
+        'credit_note',
+        req?.businessUser?.role ?? null,
+      ),
     );
   }
 

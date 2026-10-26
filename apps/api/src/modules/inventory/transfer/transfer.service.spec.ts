@@ -2031,3 +2031,25 @@ describe('TransferService (RX-11 inter-GSTIN invoice)', () => {
     expect(read).not.toContain('staff');
   });
 });
+
+describe('TransferService (RX-11) values stay with cost roles', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('refuses the invoice PDF and the inward register to a role that does not see cost', async () => {
+    const env = setup();
+    const id = await invoiced(env, 'gj', 2);
+    await expect(
+      env.service.taxDocPdf('gj', id, 'invoice', 'staff'),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      env.service.inwardRegister(
+        'gj',
+        { from: '2026-01-01', to: '2026-12-31' },
+        'staff',
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      env.service.taxDocPdf('gj', id, 'invoice', 'accountant'),
+    ).resolves.toMatchObject({ filename: expect.stringContaining('B000001') });
+  });
+});
