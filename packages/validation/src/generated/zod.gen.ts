@@ -1652,6 +1652,33 @@ export const zBrandPolicyResponseDto = z.object({
     outletsUpdated: z.number()
 });
 
+export const zBrandPublishOutletDto = z.object({
+    businessId: z.string(),
+    name: z.string(),
+    reason: z.enum([
+        'not_covered',
+        'other_currency',
+        'inactive',
+        'not_in_brand'
+    ]),
+    revision: z.number().nullable(),
+    status: z.enum([
+        'ready',
+        'published',
+        'skipped'
+    ]),
+    stockLinked: z.number(),
+    stockNote: z.enum([
+        'not_retail',
+        'inventory_off',
+        'console_access'
+    ])
+});
+
+export const zBrandPublishResponseDto = z.object({
+    outlets: z.array(zBrandPublishOutletDto)
+});
+
 export const zBrandSummaryDto = z.object({
     logo: z.string().nullable(),
     name: z.string()
@@ -8332,6 +8359,78 @@ export const zOrderingSettingsResponseDto = z.object({
     settings: zOrderingSettingsViewDto
 });
 
+export const zOutletBrandCatalogBandDto = z.object({
+    max: z.string(),
+    min: z.string()
+});
+
+export const zOutletBrandCatalogHiddenItemDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zOutletBrandCatalogPolicyDto = z.object({
+    lockedFields: z.array(z.enum([
+        'name',
+        'description',
+        'image',
+        'taxCategory',
+        'modifiers',
+        'sku',
+        'barcode',
+        'price',
+        'hidden',
+        'sortOrder'
+    ])),
+    priceBandPct: z.string().nullable(),
+    pricePolicy: z.enum([
+        'free',
+        'band',
+        'locked'
+    ])
+});
+
+export const zOutletBrandCatalogDto = z.object({
+    brandName: z.string(),
+    currency: z.string(),
+    franchiseId: z.string(),
+    hidden: z.array(zOutletBrandCatalogHiddenItemDto),
+    itemIds: z.array(z.string()),
+    policy: zOutletBrandCatalogPolicyDto
+});
+
+export const zOutletBrandCatalogResponseDto = z.object({
+    brand: zOutletBrandCatalogDto.nullable()
+});
+
+export const zOutletBrandCatalogVariantDto = z.object({
+    band: zOutletBrandCatalogBandDto.nullable(),
+    barcode: z.string().nullable(),
+    brandPrice: z.string(),
+    hidden: z.boolean(),
+    id: z.string(),
+    isAvailable: z.boolean().nullable(),
+    mrp: z.string().nullable(),
+    price: z.string().nullable(),
+    sku: z.string().nullable(),
+    values: z.record(z.string(), z.string())
+});
+
+export const zOutletBrandCatalogItemDto = z.object({
+    band: zOutletBrandCatalogBandDto.nullable(),
+    barcode: z.string().nullable(),
+    brandPrice: z.string(),
+    hidden: z.boolean(),
+    id: z.string(),
+    isAvailable: z.boolean().nullable(),
+    mrp: z.string().nullable(),
+    name: z.string(),
+    policy: zOutletBrandCatalogPolicyDto,
+    price: z.string().nullable(),
+    sku: z.string().nullable(),
+    variants: z.array(zOutletBrandCatalogVariantDto)
+});
+
 export const zOutletBrandFranchiseDto = z.object({
     id: z.string(),
     logo: z.string().nullable(),
@@ -9301,6 +9400,10 @@ export const zPublicReviewRowDto = z.object({
     rating: z.number(),
     reply: zPublicReviewReplyDto.nullable(),
     text: z.string().nullable()
+});
+
+export const zPublishBrandCatalogDto = z.object({
+    businessIds: z.array(z.string().min(1).max(64)).min(1).max(200).optional()
 });
 
 export const zPurchaseOrderApprovalDto = z.object({
@@ -16771,6 +16874,19 @@ export const zMenuVariantControllerLookupQuery = z.object({
 
 export const zMenuVariantControllerLookupResponse = zCatalogLookupResponseDto;
 
+export const zCatalogOverrideControllerViewPath = z.object({
+    businessId: z.string()
+});
+
+export const zCatalogOverrideControllerViewResponse = zOutletBrandCatalogResponseDto;
+
+export const zCatalogOverrideControllerItemPath = z.object({
+    businessId: z.string(),
+    itemId: z.string()
+});
+
+export const zCatalogOverrideControllerItemResponse = zOutletBrandCatalogItemDto;
+
 export const zCatalogOverrideControllerRemovePath = z.object({
     businessId: z.string(),
     targetId: z.string()
@@ -21413,6 +21529,20 @@ export const zBrandCatalogControllerSetPolicyPath = z.object({
 });
 
 export const zBrandCatalogControllerSetPolicyResponse = zBrandPolicyResponseDto;
+
+export const zBrandCatalogControllerPublishPreviewPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerPublishPreviewResponse = zBrandPublishResponseDto;
+
+export const zBrandCatalogControllerPublishBody = zPublishBrandCatalogDto;
+
+export const zBrandCatalogControllerPublishPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandCatalogControllerPublishResponse = zBrandPublishResponseDto;
 
 export const zFranchiseControllerDeletePath = z.object({
     id: z.string()

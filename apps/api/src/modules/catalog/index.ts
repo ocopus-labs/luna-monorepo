@@ -59,6 +59,14 @@ export {
   type MemberBump,
 } from './catalog-brand.repository';
 export {
+  readOutletBrandItem,
+  readOutletBrandView,
+  type BrandTargetView,
+  type BrandVariantView,
+  type OutletBrandItemView,
+  type OutletBrandView,
+} from './catalog-brand-view';
+export {
   brandStylesPage,
   brandStockLinkSql,
   type BrandStyle,

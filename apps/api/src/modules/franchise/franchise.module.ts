@@ -10,6 +10,7 @@ import { MenuModule } from 'src/modules/menu';
 import { InventoryModule } from 'src/modules/inventory';
 import { BrandCatalogController } from './brand-catalog.controller';
 import { BrandCatalogService } from './brand-catalog.service';
+import { BrandPublishService } from './brand-publish.service';
 import {
   OutletBrandController,
   OutletLifecycleController,
@@ -56,6 +57,8 @@ import { AuditIntegrityModule } from 'src/modules/audit-integrity';
   providers: [
     FranchiseService,
     BrandCatalogService,
+    // RX-40: per-outlet publish (revision + brand-size stock links).
+    BrandPublishService,
     OutletLifecycleService,
     HqReportingService,
     HqTeamService,

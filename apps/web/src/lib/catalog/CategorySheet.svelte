@@ -6,14 +6,11 @@
     categoryDraft,
     categoryPatch,
     conflictVersion,
-    createCatalogCategory,
     fetchStationRows,
-    invalidateCatalog,
     isCatalogVersionConflict,
     routeCategoryToStation,
     settingsKeys,
     toPresentedError,
-    updateCatalogCategory,
     withExpectedVersion,
     type CatalogCategory,
   } from '@ocopus/client-core';
@@ -26,6 +23,7 @@
   import type { CatalogPage } from './access';
   import ConflictAlert from './ConflictAlert.svelte';
   import { DraftForm } from './form.svelte';
+  import { businessCatalogHost, type CatalogHost } from './host';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { businessVertical } from '$lib/i18n/vertical';
@@ -47,12 +45,16 @@
     /** The category to edit; `null` to create. */
     category: CatalogCategory | null;
     onSaved?: (category: CatalogCategory) => void;
+    /** RX-40: absent = this business. A brand host has no kitchen stations. */
+    host?: CatalogHost;
   }
 
-  let { catalog, open = $bindable(), category, onSaved }: Props = $props();
+  let { catalog, open = $bindable(), category, onSaved, host }: Props = $props();
   const vertical = $derived(businessVertical());
   const client = browserStaffClient();
   const queryClient = useQueryClient();
+  const h = $derived(host ?? businessCatalogHost(client, queryClient, catalog));
+  const brand = $derived(h.kind === 'brand');
 
   /** `''` in the picker = no station (the all-stations kitchen screen). */
   const NO_STATION = '';
@@ -60,7 +62,7 @@
   const stations = createQuery(() => ({
     queryKey: settingsKeys.stations(catalog.businessId),
     queryFn: () => fetchStationRows(client, catalog.businessId),
-    enabled: open && catalog.access.routeStations,
+    enabled: open && !brand && catalog.access.routeStations,
   }));
   const activeStations = $derived((stations.data ?? []).filter((s) => s.isActive));
   const currentStation = $derived(
@@ -104,7 +106,7 @@
   async function reloadLatest() {
     conflict = null;
     open = false;
-    await invalidateCatalog(queryClient, catalog.businessId);
+    await h.settle([]);
   }
 
   /** Save this edit over theirs on purpose (at the version the server reported). */
@@ -125,18 +127,21 @@
     try {
       const draft = f.snapshot();
       const saved = category
-        ? await updateCatalogCategory(
-            client,
-            catalog.businessId,
+        ? await h.updateCategory(
             category.id,
             withExpectedVersion(
               categoryPatch(f.original, draft),
               overVersion === undefined ? category.version : overVersion,
             ),
           )
-        : await createCatalogCategory(client, catalog.businessId, categoryBody(draft));
+        : await h.createCategory(categoryBody(draft));
       const routeTo = pickedStation;
-      if (catalog.access.routeStations && routeTo !== null && routeTo !== currentStation) {
+      if (
+        !brand &&
+        catalog.access.routeStations &&
+        routeTo !== null &&
+        routeTo !== currentStation
+      ) {
         try {
           await routeCategoryToStation(client, catalog.businessId, saved.id, routeTo || null);
           await queryClient.invalidateQueries({
@@ -148,7 +153,7 @@
           });
         }
       }
-      await invalidateCatalog(queryClient, catalog.businessId);
+      await h.settle([]);
       toast.success(
         category
           ? m.catalog_item_saved_toast({ name: saved.name })
@@ -258,7 +263,7 @@
               </div>
             </Field.Root>
           </div>
-          {#if catalog.access.routeStations}
+          {#if !brand && catalog.access.routeStations}
             <Field.Root data-field="station">
               <Field.Label>{m.catalog_cat_station()}</Field.Label>
               {#if stations.isError}

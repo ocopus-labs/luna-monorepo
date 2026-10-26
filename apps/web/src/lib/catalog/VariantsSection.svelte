@@ -2,10 +2,8 @@
   import {
     catalogKeys,
     fetchVariantStock,
-    invalidateCatalog,
     isCatalogVersionConflict,
     priceTagRows,
-    setItemVariants,
     toPresentedError,
     type CatalogItem,
     type GenerateVariantsResult,
@@ -30,6 +28,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
   import VariantGenerator from './VariantGenerator.svelte';
+  import { businessCatalogHost, type CatalogHost } from './host';
   import StockElsewhere from '$lib/inventory/StockElsewhere.svelte';
   import {
     applyRow,
@@ -54,11 +53,15 @@
     catalog: CatalogPage;
     item: CatalogItem;
     readOnly: boolean;
+    /** RX-40: where the grid saves; absent = this business. A brand host has no stock or tags. */
+    host?: CatalogHost;
   }
 
-  let { catalog, item, readOnly }: Props = $props();
+  let { catalog, item, readOnly, host }: Props = $props();
   const client = browserStaffClient();
   const queryClient = useQueryClient();
+  const h = $derived(host ?? businessCatalogHost(client, queryClient, catalog));
+  const brand = $derived(h.kind === 'brand');
 
   // svelte-ignore state_referenced_locally
   let current = $state<CatalogItem>(item);
@@ -78,7 +81,7 @@
   const stock = createQuery(() => ({
     queryKey: catalogKeys.variantStock(catalog.businessId, item.id),
     queryFn: () => fetchVariantStock(client, catalog.businessId, item.id),
-    enabled: !!catalog.stock && cells.some((c) => c.id),
+    enabled: !brand && !!catalog.stock && cells.some((c) => c.id),
   }));
   const onHand = (c: MatrixCell): string | null => {
     const s = c.id ? stock.data?.get(c.id) : undefined;
@@ -138,10 +141,10 @@
       })),
     };
     try {
-      const saved = await setItemVariants(client, catalog.businessId, item.id, body);
+      const saved = await h.setVariants(item.id, body);
       reset(saved);
       generating = saved.variants.length === 0;
-      await invalidateCatalog(queryClient, catalog.businessId);
+      await h.settle([saved]);
       toast.success(m.catalog_variants_saved());
     } catch (error) {
       failure = isCatalogVersionConflict(error)
@@ -155,7 +158,7 @@
   async function generated(result: GenerateVariantsResult) {
     reset(result.item);
     generating = false;
-    await invalidateCatalog(queryClient, catalog.businessId);
+    await h.settle([result.item]);
     toast.success(
       result.addedIds.length
         ? m.catalog_gen_done({ count: result.addedIds.length })
@@ -322,7 +325,7 @@
                             >{m.catalog_grid_on_hand({ count: onHand(cell)! })}</span
                           >
                         {/if}
-                        {#if catalog.stock?.stockElsewhere && cell.id}
+                        {#if !brand && catalog.stock?.stockElsewhere && cell.id}
                           <StockElsewhere
                             {client}
                             businessId={catalog.businessId}
@@ -348,7 +351,7 @@
   {/if}
 
   <!-- RX-14: tags print what is saved (one per variant by default). -->
-  {#if current.variants.length > 0}
+  {#if current.variants.length > 0 && !brand}
     <div class="flex flex-wrap gap-3">
       <Button type="button" variant="outline" onclick={() => (tagging = true)} data-print-tags-open
         ><Icon name="printer" size={16} />{m.catalog_tags_open()}</Button
@@ -379,6 +382,7 @@
       <div class={cells.length > 0 ? 'border-t border-border pt-5' : ''}>
         <VariantGenerator
           {catalog}
+          host={h}
           item={current}
           ongenerated={generated}
           oncancel={cells.length > 0 ? () => (generating = false) : undefined}

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   Param,
   ParseEnumPipe,
   Put,
@@ -28,15 +29,20 @@ import {
   OVERRIDE_KINDS,
   type OverrideKind,
 } from './catalog-override.service';
-import { CatalogOverrideResponseDto, SetCatalogOverrideDto } from './dto';
+import {
+  CatalogOverrideResponseDto,
+  OutletBrandCatalogItemDto,
+  OutletBrandCatalogResponseDto,
+  SetCatalogOverrideDto,
+} from './dto';
 
-/** `item` | `option` (variants are CAT-9). */
+/** `item` | `option` | `variant` (RX-39). */
 const kindPipe = new ParseEnumPipe(
   Object.fromEntries(OVERRIDE_KINDS.map((k) => [k, k])),
 );
 
 /**
- * CAT-8a: an outlet's overrides of its brand catalog's items and options
+ * CAT-8a: an outlet's overrides of its brand catalog's items, options and (RX-39) variants
  * (foundations plan §3.2). MANAGER+ at the outlet; the target must be a brand
  * item/option in this outlet's read scope (an own item is edited directly);
  * the brand's policy is enforced server-side (`CATALOG_OVERRIDE_LOCKED`,
@@ -51,6 +57,35 @@ export class CatalogOverrideController {
 
   private static ctx(req: Request) {
     return { ipAddress: req.ip, userAgent: req.headers['user-agent'] };
+  }
+
+  /**
+   * RX-40: the outlet's brand catalog: policy, the brand item ids its menu
+   * screens mark "Brand item", and the brand items it hid. `brand` null
+   * when it reads no brand catalog. Any member who reads the menu.
+   */
+  @Get()
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: OutletBrandCatalogResponseDto })
+  async view(
+    @Param('businessId') businessId: string,
+  ): Promise<OutletBrandCatalogResponseDto> {
+    return { brand: await this.overrides.view(businessId) };
+  }
+
+  /**
+   * RX-40: one brand item here: brand price and MRP (each variant's too),
+   * this outlet's overrides and the band they must sit in. 404 for an own
+   * item, another brand's or an archived one.
+   */
+  @Get('items/:itemId')
+  @RequireBusinessFeature('menu', 'services')
+  @ApiOkResponse({ type: OutletBrandCatalogItemDto })
+  async item(
+    @Param('businessId') businessId: string,
+    @Param('itemId') itemId: string,
+  ): Promise<OutletBrandCatalogItemDto> {
+    return this.overrides.item(businessId, itemId);
   }
 
   @Put(':kind/:targetId')
