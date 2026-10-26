@@ -258,7 +258,7 @@ export class PayablesService {
     >`SELECT "id", "number", "paid_on", "amount", "allocated_amount"
         FROM "vendor_payments"
        WHERE "business_id" = ${businessId} AND "supplier_id" = ${supplierId}
-         AND "allocated_amount" < "amount"
+         AND "voided_at" IS NULL AND "allocated_amount" < "amount"
        ORDER BY "paid_on", "number"`;
     return {
       payable: this.payableDto(row, s, currency),
@@ -311,8 +311,10 @@ export class PayablesService {
           createdAt: true,
         },
       }),
+      // A voided payment (RX-07b) is off the statement, as its reversal
+      // takes it off the books.
       this.prisma.vendorPayment.findMany({
-        where: { businessId, supplierId },
+        where: { businessId, supplierId, voidedAt: null },
         select: {
           id: true,
           number: true,
@@ -606,7 +608,7 @@ export class PayablesService {
       >`SELECT "supplier_id", sum("amount") AS total,
                sum("amount" - "allocated_amount") AS advance
           FROM "vendor_payments"
-         WHERE "business_id" = ${businessId} ${sup}
+         WHERE "business_id" = ${businessId} AND "voided_at" IS NULL ${sup}
          GROUP BY "supplier_id"`,
       this.prisma.$queryRaw<
         Array<{

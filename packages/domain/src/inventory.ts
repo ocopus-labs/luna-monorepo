@@ -1114,6 +1114,14 @@ export function canRecordVendorPayment(role: string | null | undefined): boolean
   return canManageInventory(role);
 }
 
+/** The longest reason a voided vendor payment keeps (RX-07b). */
+export const VENDOR_PAYMENT_VOID_REASON_MAX = 500;
+
+/** Void a vendor payment entered by mistake: whoever may record one (MANAGER+). */
+export function canVoidVendorPayment(role: string | null | undefined): boolean {
+  return canRecordVendorPayment(role);
+}
+
 /**
  * A receive line's verdict (D14, §9.3 C): `within` closes the line, `short_open`
  * leaves it open for the rest, `short_closed` closes it short with a reason,

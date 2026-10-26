@@ -59203,6 +59203,7 @@
             "type": "string"
           },
           "allocations": {
+            "description": "As recorded. On a voided payment these allocations no longer count: the\nbills owe their amounts again.",
             "items": {
               "$ref": "#/components/schemas/VendorPaymentAllocationDto"
             },
@@ -59257,11 +59258,31 @@
             "nullable": true,
             "type": "string"
           },
+          "status": {
+            "description": "RX-07b: `voided` once voided (the row stays).",
+            "enum": [
+              "active",
+              "voided"
+            ],
+            "type": "string"
+          },
           "supplier": {
             "$ref": "#/components/schemas/VendorPaymentSupplierDto"
           },
           "unallocatedAmount": {
             "description": "The advance left to apply.",
+            "type": "string"
+          },
+          "voidReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "voidedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "voidedByName": {
+            "nullable": true,
             "type": "string"
           }
         },
@@ -59280,7 +59301,11 @@
           "note",
           "allocations",
           "createdByName",
-          "createdAt"
+          "createdAt",
+          "status",
+          "voidedAt",
+          "voidedByName",
+          "voidReason"
         ],
         "type": "object"
       },
@@ -59565,6 +59590,18 @@
           "hiddenCount",
           "repliedCount",
           "distribution"
+        ],
+        "type": "object"
+      },
+      "VoidVendorPaymentDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -93713,6 +93750,19 @@
             }
           },
           {
+            "description": "`active` (not voided) or `voided`; omit for both.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "voided"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -93866,6 +93916,55 @@
           }
         },
         "summary": "Apply what is left of a payment (its advance) to bills.",
+        "tags": [
+          "VendorPayment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/vendor-payments/{id}/void": {
+      "post": {
+        "operationId": "VendorPaymentController_voidPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidVendorPaymentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPaymentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-07b: void a payment entered by mistake (reason required). Its bills\nowe again, its advance is gone, a drawer payout goes back into the same\nopen session and the books reverse it. Voiding twice is a 409.",
         "tags": [
           "VendorPayment"
         ]

@@ -5790,7 +5790,7 @@ model PurchaseReturnLine {
 /// is left is an advance (`amount − allocated_amount`) applied to bills later.
 /// A drawer payment is a `payout` in the open session, in the same
 /// transaction. Accounting outbox row `vendor_payment` in the same
-/// transaction. A payment stands once recorded (no edit or void yet).
+/// transaction. No edit; a payment entered by mistake is voided (RX-07b).
 /// Amounts are the server's; SQL CHECKs hold them. No personal data beyond
 /// the entering staff member's name (scrubbed on erasure and offboarding);
 /// never the supplier's bank details.
@@ -5822,6 +5822,14 @@ model VendorPayment {
   createdByName   String?  @map("created_by_name")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// RX-07b: voided (entered by mistake). The row stays; its allocations
+  /// stay as history but no longer count (bills' `paid_amount` and the
+  /// supplier's `opening_paid` were given back in the void's transaction).
+  voidedAt        DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidedBy        String?   @map("voided_by")
+  voidedByName    String?   @map("voided_by_name")
+  /// Why it was voided (required, CHECK).
+  voidReason      String?   @map("void_reason")
 
   supplier    Supplier                  @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
   allocations VendorPaymentAllocation[]

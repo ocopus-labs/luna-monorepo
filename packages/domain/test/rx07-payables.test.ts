@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canRecordVendorPayment,
+  canVoidVendorPayment,
   defaultVendorPaymentSource,
   formatVendorPaymentNumber,
   payableAgeingBucket,
@@ -49,5 +50,14 @@ describe('RX-07 vendor payments', () => {
     expect(canRecordVendorPayment('accountant')).toBe(false);
     expect(canRecordVendorPayment('staff')).toBe(false);
     expect(canRecordVendorPayment(null)).toBe(false);
+  });
+
+  it('RX-07b: voiding a payment is for whoever may record one', () => {
+    for (const r of ['manager', 'restaurant_owner', 'franchise_owner', 'super_admin']) {
+      expect(canVoidVendorPayment(r)).toBe(true);
+    }
+    for (const r of ['accountant', 'staff', null, undefined]) {
+      expect(canVoidVendorPayment(r)).toBe(false);
+    }
   });
 });

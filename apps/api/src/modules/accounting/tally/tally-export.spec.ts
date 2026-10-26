@@ -715,6 +715,86 @@ describe('RX-32 Tally export from the journal', () => {
     );
   });
 
+  it('RX-07b: a voided vendor payment: cancelled voucher while its day is open, REV- journal after a period lock; Σ = journal', () => {
+    seq = 200;
+    const f = fixture();
+    const paid = entry('vendor_payment', 'vp-9', '2026-10-21', [
+      line('creditors', 2500, SUP),
+      line('bank', -2500),
+    ]);
+    const docs = new Map(f.docs).set(docKey('vendor_payment', 'vp-9'), {
+      number: 'VP-0009',
+    });
+    const totalsMatch = (entries: JournalEntryIn[], b: typeof book) => {
+      const journal = new Map<string, Prisma.Decimal>();
+      for (const e of entries)
+        for (const l of e.lines)
+          journal.set(
+            l.accountCode,
+            (journal.get(l.accountCode) ?? D(0)).plus(l.debit).minus(l.credit),
+          );
+      const tally = voucherTotalsByAccount(b);
+      for (const [code, v] of journal)
+        expect([code, (tally.get(code) ?? D(0)).toFixed(2)]).toEqual([
+          code,
+          v.toFixed(2),
+        ]);
+    };
+
+    // Period open: the projector dates the reversal beside the posting.
+    const sameDay = reversal(
+      paid,
+      '2026-10-21',
+      '00000000-0000-4000-8000-0000000000a9',
+    );
+    const open = buildTallyBook({
+      ...f,
+      entries: [paid, sameDay],
+      reversalDates: new Map([[paid.id, '2026-10-21']]),
+      docs,
+    });
+    expect(open.vouchers.map((v) => [v.type, v.number, v.cancelled])).toEqual([
+      ['Payment', 'VP-0009', true],
+    ]);
+    // Same REMOTEID as the posting: an earlier import is cancelled in place;
+    // the reversal itself is not a voucher.
+    expect(open.vouchers[0].remoteId).toBe(paid.id);
+    expect(open.vouchers.some((v) => v.remoteId === sameDay.id)).toBe(false);
+    totalsMatch([paid, sameDay], open);
+
+    // October locked before the void: the reversal lands on 1 Nov, a journal
+    // in November's export (the posting went out with October's).
+    const later = reversal(
+      paid,
+      '2026-11-01',
+      '00000000-0000-4000-8000-0000000000b9',
+    );
+    const nov = buildTallyBook({
+      ...f,
+      entries: [later],
+      reversalDates: new Map(),
+      docs,
+    });
+    expect(nov.vouchers.map((v) => [v.type, v.number, v.cancelled])).toEqual([
+      ['Journal', 'REV-VP-0009', false],
+    ]);
+    const supplierLine = nov.vouchers[0].entries.find(
+      (x) => x.ledger === 'Loom & Co',
+    );
+    expect(supplierLine).toBeDefined();
+    totalsMatch([later], nov);
+    // And October's export, run again after the void, still shows it paid.
+    const oct = buildTallyBook({
+      ...f,
+      entries: [paid],
+      reversalDates: new Map([[paid.id, '2026-11-01']]),
+      docs,
+    });
+    expect(oct.vouchers.map((v) => [v.type, v.number, v.cancelled])).toEqual([
+      ['Payment', 'VP-0009', false],
+    ]);
+  });
+
   it('a reversal on a later day settles against the bill its posting opened', () => {
     seq = 100;
     const sale = entry('sales_invoice', 'ord-9', '2026-09-30', [

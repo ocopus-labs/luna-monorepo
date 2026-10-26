@@ -44,6 +44,7 @@ import {
   VendorPaymentListQueryDto,
   VendorPaymentListResponseDto,
   VendorPaymentResponseDto,
+  VoidVendorPaymentDto,
 } from './dto';
 
 const MANAGERS = [
@@ -73,9 +74,9 @@ const actorOf = (session: UserSession, req: PayRequest): PurchaseActor => ({
  * Vendor payments (RX-07, retail-ERP plan §6 lane A). Gated on `purchasing`
  * (covered by `inventory`, as bills and returns). Money documents: reads for
  * MANAGER+ and ACCOUNTANT; recording a payment and applying an advance for
- * MANAGER+. STAFF never see them. Uncached. Online only (a back-office
- * document; the offline transport refuses writes). A payment stands once
- * recorded.
+ * MANAGER+; voiding one entered by mistake (RX-07b) for MANAGER+ too.
+ * STAFF never see them. Uncached. Online only (a back-office document; the
+ * offline transport refuses writes).
  */
 @Controller('business/:businessId/vendor-payments')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
@@ -97,6 +98,7 @@ export class VendorPaymentController {
       method: query.method,
       q: query.q,
       advance: !!query.advance,
+      status: query.status,
       limit,
       offset,
     });
@@ -136,6 +138,30 @@ export class VendorPaymentController {
     @Req() req: PayRequest,
   ): Promise<VendorPaymentResponseDto> {
     return this.payments.apply(businessId, id, dto, actorOf(session, req));
+  }
+
+  /**
+   * RX-07b: void a payment entered by mistake (reason required). Its bills
+   * owe again, its advance is gone, a drawer payout goes back into the same
+   * open session and the books reverse it. Voiding twice is a 409.
+   */
+  @Post(':id/void')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: VendorPaymentResponseDto })
+  async voidPayment(
+    @Param('businessId') businessId: string,
+    @Param('id') id: string,
+    @Body() dto: VoidVendorPaymentDto,
+    @Session() session: UserSession,
+    @Req() req: PayRequest,
+  ): Promise<VendorPaymentResponseDto> {
+    return this.payments.voidPayment(
+      businessId,
+      id,
+      dto.reason,
+      actorOf(session, req),
+    );
   }
 }
 

@@ -2871,6 +2871,23 @@ export const ERROR_CODES = {
     description:
       "RX-07: a payment from the cash drawer needs an open drawer session; open the drawer or pay from cash in hand.",
   },
+  VENDOR_PAYMENT_ALREADY_VOIDED: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-07b: the payment is already voided (voiding it again changes nothing; details: voidedAt).",
+  },
+  VENDOR_PAYMENT_VOID_REASON_REQUIRED: {
+    httpStatus: 422,
+    area: "inventory",
+    description: "RX-07b: voiding a payment needs a reason (details: field).",
+  },
+  VENDOR_PAYMENT_VOID_DRAWER_CLOSED: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-07b: the payment was a payout from a cash drawer session that has since closed (its count is final), so it can't be voided; record the money coming back another way.",
+  },
   PAYABLE_OPENING_LOCKED: {
     httpStatus: 409,
     area: "inventory",

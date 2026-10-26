@@ -136,6 +136,8 @@ export interface VendorPaymentFilters {
   readonly q?: string;
   /** Only payments with an advance left. */
   readonly advance?: boolean;
+  /** RX-07b: `active` (standing) or `voided`; omit for both. */
+  readonly status?: 'active' | 'voided';
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -899,6 +901,7 @@ export async function fetchVendorPayments(
           ...(filters.method ? { method: filters.method } : {}),
           ...(filters.q ? { q: filters.q } : {}),
           ...(filters.advance ? { advance: '1' as const } : {}),
+          ...(filters.status ? { status: filters.status } : {}),
           limit: String(filters.limit ?? 25),
           offset: String(filters.offset ?? 0),
         },
@@ -929,6 +932,25 @@ export async function createVendorPayment(
     client.api.POST('/api/v1/business/{businessId}/vendor-payments', {
       params: { path: biz(businessId) },
       body,
+    }),
+  );
+}
+
+/**
+ * RX-07b: void a payment entered by mistake (MANAGER+, reason required).
+ * Its bills owe again, its advance goes, the books reverse it. Voiding twice
+ * is a 409 `VENDOR_PAYMENT_ALREADY_VOIDED`.
+ */
+export async function voidVendorPayment(
+  client: PolicyClient,
+  businessId: string,
+  id: string,
+  reason: string,
+): Promise<VendorPaymentResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/vendor-payments/{id}/void', {
+      params: { path: { businessId, id } },
+      body: { reason },
     }),
   );
 }

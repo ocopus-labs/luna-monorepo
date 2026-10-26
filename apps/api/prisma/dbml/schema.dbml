@@ -4564,6 +4564,12 @@ Table vendor_payments {
   createdByName String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
+  voidedAt DateTime [note: 'RX-07b: voided (entered by mistake). The row stays; its allocations
+stay as history but no longer count (bills\' `paid_amount` and the
+supplier\'s `opening_paid` were given back in the void\'s transaction).']
+  voidedBy String
+  voidedByName String
+  voidReason String [note: 'Why it was voided (required, CHECK).']
   supplier suppliers [not null]
   allocations vendor_payment_allocations [not null]
 
@@ -4581,7 +4587,7 @@ supplier\'s opening payable at entry (oldest due first unless named); what
 is left is an advance (`amount − allocated_amount`) applied to bills later.
 A drawer payment is a `payout` in the open session, in the same
 transaction. Accounting outbox row `vendor_payment` in the same
-transaction. A payment stands once recorded (no edit or void yet).
+transaction. No edit; a payment entered by mistake is voided (RX-07b).
 Amounts are the server\'s; SQL CHECKs hold them. No personal data beyond
 the entering staff member\'s name (scrubbed on erasure and offboarding);
 never the supplier\'s bank details.'
