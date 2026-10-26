@@ -24076,6 +24076,565 @@
         ],
         "type": "object"
       },
+      "Gstr2bDocumentRefDto": {
+        "properties": {
+          "claimPeriod": {
+            "description": "`YYYY-MM` it counts in on GSTR-3B.",
+            "nullable": true,
+            "type": "string"
+          },
+          "docDate": {
+            "type": "string"
+          },
+          "docNumber": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The purchase bill, purchase return or stock transfer id.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "bill",
+              "debit_note",
+              "transfer_invoice",
+              "transfer_credit_note"
+            ],
+            "type": "string"
+          },
+          "outletId": {
+            "type": "string"
+          },
+          "outletName": {
+            "type": "string"
+          },
+          "reference": {
+            "description": "Luna's reference (`PB-0007`, the debit note or transfer invoice number).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "outletId",
+          "outletName",
+          "reference",
+          "docNumber",
+          "docDate",
+          "claimPeriod"
+        ],
+        "type": "object"
+      },
+      "Gstr2bHeadsDto": {
+        "properties": {
+          "cess": {
+            "type": "number"
+          },
+          "cgst": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "sgst": {
+            "description": "SGST or UTGST.",
+            "type": "number"
+          },
+          "tax": {
+            "description": "IGST + CGST + SGST + cess.",
+            "type": "number"
+          },
+          "taxable": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "taxable",
+          "igst",
+          "cgst",
+          "sgst",
+          "cess",
+          "tax"
+        ],
+        "type": "object"
+      },
+      "Gstr2bImportFormDto": {
+        "properties": {
+          "files": {
+            "description": "The GSTR-2B JSON file(s) from the GST portal (a big month comes in parts).",
+            "items": {
+              "format": "binary",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "period": {
+            "description": "Optional: the month picked on screen; the file must be for it.",
+            "example": "2026-08",
+            "type": "string"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "type": "object"
+      },
+      "Gstr2bImportInfoDto": {
+        "properties": {
+          "fileCount": {
+            "type": "number"
+          },
+          "generatedOn": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "importedAt": {
+            "type": "string"
+          },
+          "outletId": {
+            "description": "The outlet that imported it.",
+            "type": "string"
+          },
+          "outletName": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "rowCount": {
+            "type": "number"
+          },
+          "skippedCount": {
+            "type": "number"
+          },
+          "version": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "outletId",
+          "outletName",
+          "period",
+          "version",
+          "generatedOn",
+          "importedAt",
+          "rowCount",
+          "skippedCount",
+          "fileCount"
+        ],
+        "type": "object"
+      },
+      "Gstr2bImportListResponseDto": {
+        "properties": {
+          "gstin": {
+            "type": "string"
+          },
+          "imports": {
+            "description": "Newest import per month, newest month first.",
+            "items": {
+              "$ref": "#/components/schemas/Gstr2bImportInfoDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "gstin",
+          "imports"
+        ],
+        "type": "object"
+      },
+      "Gstr2bImportResultDto": {
+        "properties": {
+          "fileCount": {
+            "type": "number"
+          },
+          "generatedOn": {
+            "description": "`YYYY-MM-DD`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "importId": {
+            "type": "string"
+          },
+          "period": {
+            "description": "`YYYY-MM`.",
+            "type": "string"
+          },
+          "replaced": {
+            "description": "This outlet's earlier import of the month was replaced.",
+            "type": "boolean"
+          },
+          "rowCount": {
+            "type": "number"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr2bSectionCountDto"
+            },
+            "type": "array"
+          },
+          "skippedCount": {
+            "type": "number"
+          },
+          "unchanged": {
+            "description": "The same files were imported already (nothing rewritten).",
+            "type": "boolean"
+          },
+          "version": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "importId",
+          "gstin",
+          "period",
+          "version",
+          "generatedOn",
+          "rowCount",
+          "skippedCount",
+          "fileCount",
+          "unchanged",
+          "replaced",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "Gstr2bOutletDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "Gstr2bReconRowDto": {
+        "properties": {
+          "books": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr2bHeadsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "difference": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr2bHeadsDto"
+              }
+            ],
+            "description": "GSTR-2B − Luna.",
+            "nullable": true,
+            "type": "object"
+          },
+          "differences": {
+            "items": {
+              "enum": [
+                "taxable",
+                "igst",
+                "cgst",
+                "sgst",
+                "cess",
+                "date"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "docDate": {
+            "type": "string"
+          },
+          "docNumber": {
+            "type": "string"
+          },
+          "docType": {
+            "enum": [
+              "INV",
+              "CN",
+              "DN",
+              "ISDI",
+              "ISDC",
+              "BOE"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "document": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr2bDocumentRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "gstr2b": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr2bHeadsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "itcAvailable": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "itcReason": {
+            "enum": [
+              "place_of_supply",
+              "time_limit",
+              "ims_rejected",
+              "other"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "matchedBy": {
+            "enum": [
+              "number",
+              "amended_number",
+              "amount"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "originalDocNumber": {
+            "description": "Amendments: the document amended.",
+            "nullable": true,
+            "type": "string"
+          },
+          "otherPeriod": {
+            "description": "Luna-only: another imported month's GSTR-2B has it.",
+            "nullable": true,
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "b2b",
+              "b2ba",
+              "cdnr",
+              "cdnra",
+              "ecom",
+              "ecoma",
+              "isd",
+              "isda",
+              "impg",
+              "impgsez"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "gstr2b",
+              "books"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "matched",
+              "mismatch",
+              "missing_in_books",
+              "missing_in_2b",
+              "itc_not_available",
+              "not_tracked"
+            ],
+            "type": "string"
+          },
+          "supplierFiledOn": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierGstin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierPeriod": {
+            "description": "The supplier's return period (`MMYYYY`).",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "source",
+          "section",
+          "docType",
+          "differences",
+          "itcReason",
+          "matchedBy",
+          "supplierGstin",
+          "supplierName",
+          "docNumber",
+          "docDate",
+          "originalDocNumber",
+          "supplierPeriod",
+          "supplierFiledOn",
+          "gstr2b",
+          "books",
+          "difference",
+          "itcAvailable",
+          "document",
+          "otherPeriod"
+        ],
+        "type": "object"
+      },
+      "Gstr2bSectionCountDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "section": {
+            "enum": [
+              "b2b",
+              "b2ba",
+              "cdnr",
+              "cdnra",
+              "ecom",
+              "ecoma",
+              "isd",
+              "isda",
+              "impg",
+              "impgsez"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "count"
+        ],
+        "type": "object"
+      },
+      "Gstr2bStatusTotalDto": {
+        "properties": {
+          "books": {
+            "$ref": "#/components/schemas/Gstr2bHeadsDto"
+          },
+          "count": {
+            "type": "number"
+          },
+          "gstr2b": {
+            "$ref": "#/components/schemas/Gstr2bHeadsDto"
+          },
+          "status": {
+            "enum": [
+              "matched",
+              "mismatch",
+              "missing_in_books",
+              "missing_in_2b",
+              "itc_not_available",
+              "not_tracked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "count",
+          "gstr2b",
+          "books"
+        ],
+        "type": "object"
+      },
+      "Gstr2bSummaryDto": {
+        "properties": {
+          "gstin": {
+            "type": "string"
+          },
+          "imported": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr2bImportInfoDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr2bOutletDto"
+            },
+            "type": "array"
+          },
+          "outletsNotIncluded": {
+            "type": "number"
+          },
+          "period": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr2bReconRowDto"
+            },
+            "type": "array"
+          },
+          "statementItc": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Gstr2bHeadsDto"
+              }
+            ],
+            "description": "ITC the statement's documents make available (taxable = 0)."
+          },
+          "tolerance": {
+            "type": "number"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/Gstr2bStatusTotalDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "gstin",
+          "period",
+          "tolerance",
+          "imported",
+          "outlets",
+          "outletsNotIncluded",
+          "rows",
+          "totals",
+          "statementItc"
+        ],
+        "type": "object"
+      },
+      "Gstr2bSummaryResponseDto": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/Gstr2bSummaryDto"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
       "Gstr3bInterIntraDto": {
         "properties": {
           "inter": {
@@ -94539,6 +95098,185 @@
         "summary": "The GSTR-1 JSON as the GST offline tool writes it (schema v4.1), to\nupload on the portal. Carries buyers' GSTINs: never cached; each\ndownload leaves an audit row.",
         "tags": [
           "Gstr1"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr2b": {
+      "get": {
+        "operationId": "Gstr2bController_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The return month, `YYYY-MM`.",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rupees each amount may differ by and still match (0–100, default 1).",
+            "in": "query",
+            "name": "tolerance",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gstr2bSummaryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The month's reconciliation: GSTR-2B against Luna's input-tax documents.",
+        "tags": [
+          "Gstr2b"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr2b/export": {
+      "get": {
+        "operationId": "Gstr2bController_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The return month, `YYYY-MM`.",
+            "in": "query",
+            "name": "period",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rupees each amount may differ by and still match (0–100, default 1).",
+            "in": "query",
+            "name": "tolerance",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
+          }
+        },
+        "summary": "The reconciliation as CSV (attachment, `no-store`).",
+        "tags": [
+          "Gstr2b"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr2b/import": {
+      "post": {
+        "operationId": "Gstr2bController_import",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Gstr2bImportFormDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gstr2bImportResultDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "description": "GSTR_2B_IMPORT_TOO_LARGE"
+          }
+        },
+        "summary": "Import the GSTR-2B JSON downloaded from the GST portal (one statement,\nin one or more files). Replaces this outlet's earlier import of the\nmonth; the same files again change nothing.",
+        "tags": [
+          "Gstr2b"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tax/gstr2b/imports": {
+      "get": {
+        "operationId": "Gstr2bController_imports",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gstr2bImportListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The GSTIN's imported months.",
+        "tags": [
+          "Gstr2b"
         ]
       }
     },

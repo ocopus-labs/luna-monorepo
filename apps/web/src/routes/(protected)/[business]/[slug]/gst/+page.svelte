@@ -129,6 +129,8 @@
   const gstr1Href = $derived(p && access?.gstr1 ? `${p.tenant}/gst/gstr1` : null);
   // RX-27: GSTR-3B + ITC register per GSTIN (same roles; never plan-gated).
   const gstr3bHref = $derived(p && access?.gstr3b ? `${p.tenant}/gst/gstr3b` : null);
+  // RX-50: GSTR-2B import + ITC reconciliation (same roles; never plan-gated).
+  const gstr2bHref = $derived(p && access?.gstr2b ? `${p.tenant}/gst/gstr2b` : null);
 </script>
 
 <!-- i18n-ignore-start -->
@@ -213,6 +215,11 @@
         {#if gstr3bHref}
           <Button href={gstr3bHref} variant="ghost"
             ><Icon name="exports" size={16} />{m.finance_gstr3b_open()}</Button
+          >
+        {/if}
+        {#if gstr2bHref}
+          <Button href={gstr2bHref} variant="ghost"
+            ><Icon name="exports" size={16} />{m.finance_gstr2b_open()}</Button
           >
         {/if}
         {#if einvoiceHref}

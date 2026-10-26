@@ -264,6 +264,9 @@ export const UI_CAPABILITIES = {
   'gst.gstr1': gate('tax/gstr1'),
   // RX-27: GSTR-3B + ITC register per GSTIN (never feature- or plan-gated).
   'gst.gstr3b': gate('tax/gstr3b'),
+  // RX-50: GSTR-2B import + ITC reconciliation (never feature- or plan-gated).
+  'gst.gstr2b': gate('tax/gstr2b'),
+  'gst.gstr2b.import': gate('tax/gstr2b/import', 'POST'),
   'gst.settings': op('tax/settings', 'PUT'),
   /** RX-24: e-invoice by manual bulk upload (Finance › GST › E-invoice). */
   'gst.einvoice.read': op('tax/einvoice/bulk/documents', 'GET', ['einvoice']),

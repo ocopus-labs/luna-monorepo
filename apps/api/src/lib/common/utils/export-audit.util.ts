@@ -22,6 +22,10 @@ export type FinanceExportKind =
   | 'gstr3b'
   /** RX-27: the month's purchase / ITC register CSV for one GSTIN. */
   | 'itc_register'
+  /** RX-50: a GSTR-2B statement imported (`action: 'import'`). */
+  | 'gstr2b'
+  /** RX-50: the GSTR-2B reconciliation as CSV. */
+  | 'gstr2b_reconciliation'
   /** RX-30: the books reports as CSV (day book, a ledger statement, TB, P&L). */
   | 'ledger_day_book'
   | 'ledger_statement'
@@ -32,8 +36,11 @@ export interface FinanceExportAudit {
   businessId: string;
   userId: string;
   kind: FinanceExportKind;
-  /** `export` builds a file; `download` serves one already built. */
-  action?: 'export' | 'download';
+  /**
+   * `export` builds a file; `download` serves one already built; `import`
+   * reads one in (RX-50, a GSTR-2B statement).
+   */
+  action?: 'export' | 'download' | 'import';
   from?: string | null;
   to?: string | null;
   format: string;

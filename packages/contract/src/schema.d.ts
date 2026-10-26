@@ -10841,6 +10841,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/tax/gstr2b": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The month's reconciliation: GSTR-2B against Luna's input-tax documents. */
+        get: operations["Gstr2bController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/gstr2b/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The reconciliation as CSV (attachment, `no-store`). */
+        get: operations["Gstr2bController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/gstr2b/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import the GSTR-2B JSON downloaded from the GST portal (one statement,
+         *     in one or more files). Replaces this outlet's earlier import of the
+         *     month; the same files again change nothing.
+         */
+        post: operations["Gstr2bController_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tax/gstr2b/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The GSTIN's imported months. */
+        get: operations["Gstr2bController_imports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/tax/gstr3b": {
         parameters: {
             query?: never;
@@ -21988,6 +22060,137 @@ export interface components {
         };
         Gstr1SummaryResponseDto: {
             summary: components["schemas"]["Gstr1SummaryDto"];
+        };
+        Gstr2bDocumentRefDto: {
+            /** @description `YYYY-MM` it counts in on GSTR-3B. */
+            claimPeriod: string | null;
+            docDate: string;
+            docNumber: string;
+            /** @description The purchase bill, purchase return or stock transfer id. */
+            id: string;
+            /** @enum {string} */
+            kind: "bill" | "debit_note" | "transfer_invoice" | "transfer_credit_note";
+            outletId: string;
+            outletName: string;
+            /** @description Luna's reference (`PB-0007`, the debit note or transfer invoice number). */
+            reference: string;
+        };
+        Gstr2bHeadsDto: {
+            cess: number;
+            cgst: number;
+            igst: number;
+            /** @description SGST or UTGST. */
+            sgst: number;
+            /** @description IGST + CGST + SGST + cess. */
+            tax: number;
+            taxable: number;
+        };
+        Gstr2bImportFormDto: {
+            /** @description The GSTR-2B JSON file(s) from the GST portal (a big month comes in parts). */
+            files: string[];
+            /**
+             * @description Optional: the month picked on screen; the file must be for it.
+             * @example 2026-08
+             */
+            period?: string;
+        };
+        Gstr2bImportInfoDto: {
+            fileCount: number;
+            generatedOn: string | null;
+            id: string;
+            importedAt: string;
+            /** @description The outlet that imported it. */
+            outletId: string;
+            outletName: string;
+            period: string;
+            rowCount: number;
+            skippedCount: number;
+            version: string | null;
+        };
+        Gstr2bImportListResponseDto: {
+            gstin: string;
+            /** @description Newest import per month, newest month first. */
+            imports: components["schemas"]["Gstr2bImportInfoDto"][];
+        };
+        Gstr2bImportResultDto: {
+            fileCount: number;
+            /** @description `YYYY-MM-DD`. */
+            generatedOn: string | null;
+            gstin: string;
+            importId: string;
+            /** @description `YYYY-MM`. */
+            period: string;
+            /** @description This outlet's earlier import of the month was replaced. */
+            replaced: boolean;
+            rowCount: number;
+            sections: components["schemas"]["Gstr2bSectionCountDto"][];
+            skippedCount: number;
+            /** @description The same files were imported already (nothing rewritten). */
+            unchanged: boolean;
+            version: string | null;
+        };
+        Gstr2bOutletDto: {
+            id: string;
+            name: string;
+        };
+        Gstr2bReconRowDto: {
+            books: components["schemas"]["Gstr2bHeadsDto"] | null;
+            /** @description GSTR-2B − Luna. */
+            difference: components["schemas"]["Gstr2bHeadsDto"] | null;
+            differences: ("taxable" | "igst" | "cgst" | "sgst" | "cess" | "date")[];
+            docDate: string;
+            docNumber: string;
+            /** @enum {string|null} */
+            docType: "INV" | "CN" | "DN" | "ISDI" | "ISDC" | "BOE" | null;
+            document: components["schemas"]["Gstr2bDocumentRefDto"] | null;
+            gstr2b: components["schemas"]["Gstr2bHeadsDto"] | null;
+            itcAvailable: boolean | null;
+            /** @enum {string|null} */
+            itcReason: "place_of_supply" | "time_limit" | "ims_rejected" | "other" | null;
+            /** @enum {string|null} */
+            matchedBy: "number" | "amended_number" | "amount" | null;
+            /** @description Amendments: the document amended. */
+            originalDocNumber: string | null;
+            /** @description Luna-only: another imported month's GSTR-2B has it. */
+            otherPeriod: string | null;
+            /** @enum {string|null} */
+            section: "b2b" | "b2ba" | "cdnr" | "cdnra" | "ecom" | "ecoma" | "isd" | "isda" | "impg" | "impgsez" | null;
+            /** @enum {string} */
+            source: "gstr2b" | "books";
+            /** @enum {string} */
+            status: "matched" | "mismatch" | "missing_in_books" | "missing_in_2b" | "itc_not_available" | "not_tracked";
+            supplierFiledOn: string | null;
+            supplierGstin: string | null;
+            supplierName: string | null;
+            /** @description The supplier's return period (`MMYYYY`). */
+            supplierPeriod: string | null;
+        };
+        Gstr2bSectionCountDto: {
+            count: number;
+            /** @enum {string} */
+            section: "b2b" | "b2ba" | "cdnr" | "cdnra" | "ecom" | "ecoma" | "isd" | "isda" | "impg" | "impgsez";
+        };
+        Gstr2bStatusTotalDto: {
+            books: components["schemas"]["Gstr2bHeadsDto"];
+            count: number;
+            gstr2b: components["schemas"]["Gstr2bHeadsDto"];
+            /** @enum {string} */
+            status: "matched" | "mismatch" | "missing_in_books" | "missing_in_2b" | "itc_not_available" | "not_tracked";
+        };
+        Gstr2bSummaryDto: {
+            gstin: string;
+            imported: components["schemas"]["Gstr2bImportInfoDto"] | null;
+            outlets: components["schemas"]["Gstr2bOutletDto"][];
+            outletsNotIncluded: number;
+            period: string;
+            rows: components["schemas"]["Gstr2bReconRowDto"][];
+            /** @description ITC the statement's documents make available (taxable = 0). */
+            statementItc: components["schemas"]["Gstr2bHeadsDto"];
+            tolerance: number;
+            totals: components["schemas"]["Gstr2bStatusTotalDto"][];
+        };
+        Gstr2bSummaryResponseDto: {
+            summary: components["schemas"]["Gstr2bSummaryDto"];
         };
         Gstr3bInterIntraDto: {
             inter: number;
@@ -51397,6 +51600,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    Gstr2bController_summary: {
+        parameters: {
+            query: {
+                /** @description The return month, `YYYY-MM`. */
+                period: string;
+                /** @description Rupees each amount may differ by and still match (0–100, default 1). */
+                tolerance?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gstr2bSummaryResponseDto"];
+                };
+            };
+        };
+    };
+    Gstr2bController_export: {
+        parameters: {
+            query: {
+                /** @description The return month, `YYYY-MM`. */
+                period: string;
+                /** @description Rupees each amount may differ by and still match (0–100, default 1). */
+                tolerance?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    Gstr2bController_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Gstr2bImportFormDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gstr2bImportResultDto"];
+                };
+            };
+            /** @description GSTR_2B_IMPORT_TOO_LARGE */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    Gstr2bController_imports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Gstr2bImportListResponseDto"];
                 };
             };
         };

@@ -1,0 +1,290 @@
+{
+  "data": {
+    "gstin": "27AAACL1234A1Z9",
+    "rtnprd": "082026",
+    "version": "4.1",
+    "gendt": "14-09-2026",
+    "itcsumm": {
+      "itcavl": {
+        "nonrevsup": {
+          "igst": 1800,
+          "cgst": 945,
+          "sgst": 945,
+          "cess": 0,
+          "b2b": {
+            "txval": 20500,
+            "igst": 1800,
+            "cgst": 945,
+            "sgst": 945,
+            "cess": 0
+          }
+        }
+      }
+    },
+    "docdata": {
+      "b2b": [
+        {
+          "ctin": "27AAPFU0939F1ZV",
+          "trdnm": "SUNRISE TEXTILES",
+          "supfildt": "11-09-2026",
+          "supprd": "082026",
+          "inv": [
+            {
+              "inum": "ST/26-27/0118",
+              "typ": "R",
+              "dt": "05-08-2026",
+              "val": 11800,
+              "pos": "27",
+              "rev": "N",
+              "itcavl": "Y",
+              "rsn": "",
+              "srctyp": "e-Invoice",
+              "irn": "a1b2c3",
+              "irngendate": "05-08-2026",
+              "imsStatus": "N",
+              "txval": 10000,
+              "igst": 0,
+              "cgst": 900,
+              "sgst": 900,
+              "cess": 0
+            },
+            {
+              "inum": "ST/26-27/0131",
+              "typ": "R",
+              "dt": "20-08-2026",
+              "val": 525,
+              "pos": "27",
+              "rev": "N",
+              "itcavl": "Y",
+              "rsn": "",
+              "imsStatus": "A",
+              "txval": 500,
+              "igst": 0,
+              "cgst": 45,
+              "sgst": 45,
+              "cess": 0
+            }
+          ]
+        },
+        {
+          "ctin": "29AAACR5055K1Z3",
+          "trdnm": "RANGOLI FABRICS PVT LTD",
+          "supfildt": "10-09-2026",
+          "supprd": "082026",
+          "inv": [
+            {
+              "inum": "RF-2041",
+              "typ": "R",
+              "dt": "12-08-2026",
+              "val": 11800,
+              "pos": "27",
+              "rev": "N",
+              "itcavl": "Y",
+              "rsn": "",
+              "txval": 10000,
+              "igst": 1800,
+              "cgst": 0,
+              "sgst": 0,
+              "cess": 0
+            },
+            {
+              "inum": "RF-2050",
+              "typ": "R",
+              "dt": "14-08-2026",
+              "val": 2360,
+              "pos": "29",
+              "rev": "N",
+              "itcavl": "N",
+              "rsn": "P",
+              "txval": 2000,
+              "igst": 0,
+              "cgst": 180,
+              "sgst": 180,
+              "cess": 0
+            }
+          ]
+        },
+        {
+          "ctin": "NOT-A-GSTIN",
+          "trdnm": "BROKEN",
+          "inv": [{ "inum": "X1", "dt": "01-08-2026", "itcavl": "Y" }]
+        }
+      ],
+      "b2ba": [
+        {
+          "ctin": "27AABCS1429B1ZU",
+          "trdnm": "SHREE BUTTONS",
+          "supfildt": "12-09-2026",
+          "supprd": "082026",
+          "inv": [
+            {
+              "oinum": "SB/77",
+              "oidt": "28-07-2026",
+              "inum": "SB/77A",
+              "dt": "28-07-2026",
+              "typ": "R",
+              "val": 1180,
+              "pos": "27",
+              "rev": "N",
+              "itcavl": "Y",
+              "txval": 1000,
+              "igst": 0,
+              "cgst": 90,
+              "sgst": 90,
+              "cess": 0
+            }
+          ]
+        }
+      ],
+      "cdnr": [
+        {
+          "ctin": "27AAPFU0939F1ZV",
+          "trdnm": "SUNRISE TEXTILES",
+          "supfildt": "11-09-2026",
+          "supprd": "082026",
+          "nt": [
+            {
+              "ntnum": "SC/26-27/009",
+              "typ": "C",
+              "suptyp": "R",
+              "dt": "25-08-2026",
+              "val": 1180,
+              "pos": "27",
+              "rev": "N",
+              "itcavl": "Y",
+              "rsn": "",
+              "txval": 1000,
+              "igst": 0,
+              "cgst": 90,
+              "sgst": 90,
+              "cess": 0
+            },
+            {
+              "ntnum": "SD/26-27/002",
+              "typ": "D",
+              "suptyp": "R",
+              "dt": "26-08-2026",
+              "val": 118,
+              "pos": "27",
+              "rev": "N",
+              "itcavl": "Y",
+              "txval": 100,
+              "igst": 0,
+              "cgst": 9,
+              "sgst": 9,
+              "cess": 0
+            }
+          ]
+        }
+      ],
+      "cdnra": [
+        {
+          "ctin": "29AAACR5055K1Z3",
+          "trdnm": "RANGOLI FABRICS PVT LTD",
+          "supfildt": "10-09-2026",
+          "supprd": "082026",
+          "nt": [
+            {
+              "onttyp": "C",
+              "ontnum": "RFC-11",
+              "ontdt": "30-07-2026",
+              "ntnum": "RFC-11R",
+              "typ": "C",
+              "suptyp": "R",
+              "dt": "30-07-2026",
+              "val": 590,
+              "pos": "27",
+              "rev": "N",
+              "itcavl": "Y",
+              "txval": 500,
+              "igst": 90,
+              "cgst": 0,
+              "sgst": 0,
+              "cess": 0
+            }
+          ]
+        }
+      ],
+      "isd": [
+        {
+          "ctin": "27AADCB2230M1ZT",
+          "trdnm": "LUNA HQ ISD",
+          "supfildt": "13-09-2026",
+          "supprd": "082026",
+          "doclist": [
+            {
+              "doctyp": "ISDI",
+              "docnum": "ISD/08/1",
+              "docdt": "31-08-2026",
+              "oinvnum": "",
+              "oinvdt": "",
+              "igst": 0,
+              "cgst": 120,
+              "sgst": 120,
+              "cess": 0,
+              "itcelg": "Y"
+            }
+          ]
+        }
+      ],
+      "impg": [
+        {
+          "refdt": "20-08-2026",
+          "recdt": "21-08-2026",
+          "portcode": "INNSA1",
+          "boenum": "7712345",
+          "boedt": "18-08-2026",
+          "isamd": "N",
+          "txval": 50000,
+          "igst": 9000,
+          "cess": 0
+        }
+      ],
+      "impgsez": [
+        {
+          "ctin": "07AAACT2727Q1ZY",
+          "trdnm": "DELHI SEZ UNIT",
+          "boe": [
+            {
+              "portcode": "INDEL4",
+              "boenum": "8812",
+              "boedt": "19-08-2026",
+              "isamd": "N",
+              "txval": 1000,
+              "igst": 180,
+              "cess": 0
+            }
+          ]
+        }
+      ]
+    },
+    "docRejdata": {
+      "b2b": [
+        {
+          "ctin": "24AAACC1206D1ZM",
+          "trdnm": "GUJARAT THREADS",
+          "supfildt": "09-09-2026",
+          "supprd": "082026",
+          "inv": [
+            {
+              "inum": "GT/550",
+              "typ": "R",
+              "dt": "09-08-2026",
+              "val": 5900,
+              "pos": "27",
+              "rev": "N",
+              "itcavl": "Y",
+              "imsStatus": "R",
+              "txval": 5000,
+              "igst": 900,
+              "cgst": 0,
+              "sgst": 0,
+              "cess": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "chksum": "ADFADRGA4GADFADGERER"
+}

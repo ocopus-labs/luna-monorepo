@@ -93,4 +93,6 @@ Suppliers' names and GSTINs appear only in the register CSV. The summary, the re
 
 ## Not done
 
-RCM inward and its cash payment; imports; ISD; 4D(1) reclaim tracking; interest and late fee; quarterly (QRMP); GSTR-2B matching; Table 3.2 composition/UIN rows.
+RCM inward and its cash payment; imports; ISD; 4D(1) reclaim tracking; interest and late fee; quarterly (QRMP); Table 3.2 composition/UIN rows.
+
+GSTR-2B matching is RX-50: [gstr2b.md](gstr2b.md).

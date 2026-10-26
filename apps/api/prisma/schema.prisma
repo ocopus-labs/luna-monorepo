@@ -183,6 +183,7 @@ model Business {
   stockTransfersIn        StockTransfer[]              @relation("StockTransferDestination")
   stockTransferReceipts   StockTransferReceipt[]
   ewayBillDocuments       EwayBillDocument[]
+  gstr2bImports           Gstr2bImport[]
 
   @@index([ownerId])
   @@index([slug])
@@ -6773,6 +6774,96 @@ model EwayBillDocument {
   @@index([businessId, orderId])
   @@index([sellerGstin, docType, docNumber])
   @@map("eway_bill_documents")
+}
+
+// ── Lane D: GSTR-2B import (RX-50) ──────────────────────────────────────
+
+/// RX-50 (retail-erp-plan §6 M2 row 50): one GSTR-2B statement imported for
+/// a GSTIN and month, from the JSON the GST portal hands out. Kept under the
+/// outlet that imported it; a re-import by that outlet replaces it. The
+/// reconciliation reads the newest import of the GSTIN and month among the
+/// caller's outlets on that GSTIN (`Gstr2bService`). Supplier GSTINs and
+/// trade names are business data; no person data. Tax record: kept with the
+/// return (never swept); a business purge cascades.
+model Gstr2bImport {
+  id           String    @id @default(uuid())
+  businessId   String    @map("business_id")
+  /// The recipient GSTIN in the file (= the business's, normalised).
+  gstin        String
+  /// `YYYY-MM` (the file's `rtnprd`).
+  period       String
+  /// The file's `version` as written (e.g. `1.0`, `4.1`).
+  version      String?
+  /// The file's `gendt` (when the portal generated it).
+  generatedOn  DateTime? @map("generated_on") @db.Date
+  fileCount    Int       @default(1) @map("file_count")
+  /// sha256 over the uploaded files (sorted): a re-upload of the same files.
+  fileHash     String    @map("file_hash")
+  rowCount     Int       @map("row_count")
+  /// Documents left out (an unreadable GSTIN, date or number), counted.
+  skippedCount Int       @default(0) @map("skipped_count")
+  importedBy   String    @map("imported_by")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  rows     Gstr2bRow[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, gstin, period])
+  @@index([gstin, period])
+  @@map("gstr2b_imports")
+}
+
+/// RX-50: one document of an imported GSTR-2B statement (an invoice, credit
+/// or debit note, ISD document or bill of entry), amounts as the supplier
+/// reported them. Never edited; replaced with its import.
+model Gstr2bRow {
+  id                String    @id @default(uuid())
+  businessId        String    @map("business_id")
+  importId          String    @map("import_id")
+  /// GSTR2B_SECTIONS (CHECK).
+  section           String
+  /// From the IMS "ITC Rejected" part (`docRejdata`).
+  rejected          Boolean   @default(false)
+  /// The supplier's (or ISD's / SEZ unit's) GSTIN; null for imports.
+  supplierGstin     String?   @map("supplier_gstin")
+  supplierName      String?   @map("supplier_name")
+  /// The supplier's return period (`supprd`, MMYYYY) and filing day.
+  supplierPeriod    String?   @map("supplier_period")
+  supplierFiledOn   DateTime? @map("supplier_filed_on") @db.Date
+  /// GSTR2B_DOC_TYPES (CHECK).
+  docType           String    @map("doc_type")
+  /// `typ` / `suptyp` as written (R, SEZWP, SEZWOP, DE, CBW …).
+  invoiceType       String?   @map("invoice_type")
+  docNumber         String    @map("doc_number")
+  /// gstr2bInvoiceKey(docNumber).
+  docKey            String    @map("doc_key")
+  docDate           DateTime  @map("doc_date") @db.Date
+  /// Amendments (b2ba, cdnra, ecoma, isda): the document amended.
+  originalDocNumber String?   @map("original_doc_number")
+  originalDocKey    String?   @map("original_doc_key")
+  originalDocDate   DateTime? @map("original_doc_date") @db.Date
+  placeOfSupply     String?   @map("place_of_supply")
+  reverseCharge     Boolean   @default(false) @map("reverse_charge")
+  /// The document value (`val`), when reported.
+  documentValue     Decimal?  @map("document_value") @db.Decimal(14, 2)
+  taxableValue      Decimal   @default(0) @map("taxable_value") @db.Decimal(14, 2)
+  igst              Decimal   @default(0) @db.Decimal(14, 2)
+  cgst              Decimal   @default(0) @db.Decimal(14, 2)
+  sgst              Decimal   @default(0) @db.Decimal(14, 2)
+  cess              Decimal   @default(0) @db.Decimal(14, 2)
+  /// `itcavl` / `itcelg` = Y (and not rejected).
+  itcAvailable      Boolean   @map("itc_available")
+  /// GSTR2B_ITC_REASONS, when not available.
+  itcReason         String?   @map("itc_reason")
+  /// Bill of entry: the port code.
+  portCode          String?   @map("port_code")
+
+  import Gstr2bImport @relation(fields: [businessId, importId], references: [businessId, id], onDelete: Cascade)
+
+  @@index([businessId, importId])
+  @@index([businessId, supplierGstin, docKey])
+  @@map("gstr2b_rows")
 }
 
 // ── Lane E: books (RX-28) ───────────────────────────────────────────────

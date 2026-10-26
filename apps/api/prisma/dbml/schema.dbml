@@ -154,6 +154,7 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   stockTransfersIn stock_transfers [not null]
   stockTransferReceipts stock_transfer_receipts [not null]
   ewayBillDocuments eway_bill_documents [not null]
+  gstr2bImports gstr2b_imports [not null]
 }
 
 Table users {
@@ -5354,6 +5355,72 @@ it is exported to an e-way bill bulk file, or its number is recorded.
 transporter; a free-text remark).'
 }
 
+Table gstr2b_imports {
+  id String [pk]
+  businessId String [not null]
+  gstin String [not null, note: 'The recipient GSTIN in the file (= the business\'s, normalised).']
+  period String [not null, note: '`YYYY-MM` (the file\'s `rtnprd`).']
+  version String [note: 'The file\'s `version` as written (e.g. `1.0`, `4.1`).']
+  generatedOn DateTime [note: 'The file\'s `gendt` (when the portal generated it).']
+  fileCount Int [not null, default: 1]
+  fileHash String [not null, note: 'sha256 over the uploaded files (sorted): a re-upload of the same files.']
+  rowCount Int [not null]
+  skippedCount Int [not null, default: 0, note: 'Documents left out (an unreadable GSTIN, date or number), counted.']
+  importedBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  business businesses [not null]
+  rows gstr2b_rows [not null]
+
+  indexes {
+    (businessId, id) [unique]
+    (businessId, gstin, period) [unique]
+  }
+
+  Note: 'RX-50 (retail-erp-plan §6 M2 row 50): one GSTR-2B statement imported for
+a GSTIN and month, from the JSON the GST portal hands out. Kept under the
+outlet that imported it; a re-import by that outlet replaces it. The
+reconciliation reads the newest import of the GSTIN and month among the
+caller\'s outlets on that GSTIN (`Gstr2bService`). Supplier GSTINs and
+trade names are business data; no person data. Tax record: kept with the
+return (never swept); a business purge cascades.'
+}
+
+Table gstr2b_rows {
+  id String [pk]
+  businessId String [not null]
+  importId String [not null]
+  section String [not null, note: 'GSTR2B_SECTIONS (CHECK).']
+  rejected Boolean [not null, default: false, note: 'From the IMS "ITC Rejected" part (`docRejdata`).']
+  supplierGstin String [note: 'The supplier\'s (or ISD\'s / SEZ unit\'s) GSTIN; null for imports.']
+  supplierName String
+  supplierPeriod String [note: 'The supplier\'s return period (`supprd`, MMYYYY) and filing day.']
+  supplierFiledOn DateTime
+  docType String [not null, note: 'GSTR2B_DOC_TYPES (CHECK).']
+  invoiceType String [note: '`typ` / `suptyp` as written (R, SEZWP, SEZWOP, DE, CBW …).']
+  docNumber String [not null]
+  docKey String [not null, note: 'gstr2bInvoiceKey(docNumber).']
+  docDate DateTime [not null]
+  originalDocNumber String [note: 'Amendments (b2ba, cdnra, ecoma, isda): the document amended.']
+  originalDocKey String
+  originalDocDate DateTime
+  placeOfSupply String
+  reverseCharge Boolean [not null, default: false]
+  documentValue Decimal [note: 'The document value (`val`), when reported.']
+  taxableValue Decimal [not null, default: 0]
+  igst Decimal [not null, default: 0]
+  cgst Decimal [not null, default: 0]
+  sgst Decimal [not null, default: 0]
+  cess Decimal [not null, default: 0]
+  itcAvailable Boolean [not null, note: '`itcavl` / `itcelg` = Y (and not rejected).']
+  itcReason String [note: 'GSTR2B_ITC_REASONS, when not available.']
+  portCode String [note: 'Bill of entry: the port code.']
+  import gstr2b_imports [not null]
+
+  Note: 'RX-50: one document of an imported GSTR-2B statement (an invoice, credit
+or debit note, ISD document or bill of entry), amounts as the supplier
+reported them. Never edited; replaced with its import.'
+}
+
 Table ledger_accounts {
   id String [pk]
   businessId String [not null]
@@ -6168,6 +6235,10 @@ Ref: stock_count_scans.(businessId, countId) > stock_counts.(businessId, id) [de
 Ref: stock_count_scans.lineId > stock_count_lines.id [delete: Cascade]
 
 Ref: eway_bill_documents.businessId > businesses.id [delete: Cascade]
+
+Ref: gstr2b_imports.businessId > businesses.id [delete: Cascade]
+
+Ref: gstr2b_rows.(businessId, importId) > gstr2b_imports.(businessId, id) [delete: Cascade]
 
 Ref: ledger_accounts.businessId > businesses.id [delete: Cascade]
 

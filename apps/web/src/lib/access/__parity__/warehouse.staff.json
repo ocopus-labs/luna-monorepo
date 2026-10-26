@@ -352,6 +352,8 @@
     "settings": false,
     "gstr1": false,
     "gstr3b": false,
+    "gstr2b": false,
+    "gstr2bImport": false,
     "einvoice": {
       "read": false,
       "export": false,

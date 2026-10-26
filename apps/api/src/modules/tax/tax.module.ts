@@ -11,6 +11,7 @@ import { EwayBillController } from './eway-bill/eway-bill.controller';
 import { EwayBillService } from './eway-bill/eway-bill.service';
 import { Gstr1Controller, Gstr1Service } from './gstr1';
 import { Gstr3bController, Gstr3bService } from './gstr3b';
+import { Gstr2bController, Gstr2bService } from './gstr2b';
 import { PrismaModule } from 'src/modules/prisma';
 import { MailModule } from 'src/modules/mail';
 
@@ -22,6 +23,7 @@ import { MailModule } from 'src/modules/mail';
     EwayBillController,
     Gstr1Controller,
     Gstr3bController,
+    Gstr2bController,
   ],
   providers: [
     TaxService,
@@ -33,6 +35,7 @@ import { MailModule } from 'src/modules/mail';
     EwayBillService,
     Gstr1Service,
     Gstr3bService,
+    Gstr2bService,
   ],
   exports: [
     TaxService,
@@ -43,6 +46,7 @@ import { MailModule } from 'src/modules/mail';
     EwayBillService,
     Gstr1Service,
     Gstr3bService,
+    Gstr2bService,
   ],
 })
 export class TaxModule {}

@@ -9,3 +9,4 @@ export * from './einvoice-bulk.dto';
 export * from './eway-bill.dto';
 export * from './gstr1.dto';
 export * from './gstr3b.dto';
+export * from './gstr2b.dto';

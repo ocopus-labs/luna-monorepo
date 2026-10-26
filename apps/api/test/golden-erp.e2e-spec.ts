@@ -97,6 +97,11 @@
 //     balances and the customer's Sundry debtors sub-ledger is zero; the
 //     statement closes at zero; Tally gives the unregistered on-account
 //     customer a ledger of their own (name only, never their phone).
+// 26. RX-50: a GSTR-2B JSON for the outlet's GSTIN and month with PB-0001's
+//     supplier invoice (number written the supplier's way) and the
+//     supplier's credit note for D000001 imports; PB-0001 matches by
+//     number, D000001 by amount; every other bill and debit note counted
+//     this month is listed as not in the statement.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -127,7 +132,12 @@ import {
 } from 'src/modules/purchase-order';
 import { CashDrawerService } from 'src/modules/cash-drawer';
 import { gstinCheckCharacter, payableAgeingBucket } from '@ocopus/domain';
-import { Gstr1Service, Gstr3bService, TaxService } from 'src/modules/tax';
+import {
+  Gstr1Service,
+  Gstr2bService,
+  Gstr3bService,
+  TaxService,
+} from 'src/modules/tax';
 import { PdfService } from 'src/lib/common/services/pdf.service';
 import { seedCatalogFromBlob } from './helpers/seed-catalog';
 import { purgeBusinesses } from './helpers/golden-cleanup';
@@ -2159,6 +2169,126 @@ d(
       expect(childText(ledger, 'PARENT')).toBe('Sundry Debtors');
       expect(xml).not.toContain('9876543210');
       expect(xml).not.toMatch(/PHONE|EMAIL|ADDRESS/);
+    });
+
+    it('26. RX-50: the GSTR-2B with PB-0001 and the supplier’s credit note imports and matches; the bills it lacks are listed', async () => {
+      const month = formatDateOnlyInTz(new Date(), 'Asia/Kolkata').slice(0, 7);
+      const biz = await prisma.business.findUniqueOrThrow({
+        where: { id: businessId },
+        select: { settings: true },
+      });
+      const ownGstin = (biz.settings as { tax: { registrationNumber: string } })
+        .tax.registrationNumber;
+      const pb1 = await prisma.purchaseBill.findFirstOrThrow({
+        where: { businessId, number: 1 },
+      });
+      const d1 = await prisma.purchaseReturn.findFirstOrThrow({
+        where: { businessId, debitNoteNumber: { endsWith: '/D000001' } },
+      });
+      const gstnDate = (d: Date) => {
+        const iso = d.toISOString().slice(0, 10);
+        return `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`;
+      };
+      const n = (v: Prisma.Decimal) => v.toNumber();
+      // The portal's JSON (API 4.1 shape) as the supplier reported them:
+      // the invoice number written its own way.
+      const statement = {
+        data: {
+          gstin: ownGstin,
+          rtnprd: `${month.slice(5, 7)}${month.slice(0, 4)}`,
+          version: '4.1',
+          gendt: gstnDate(new Date()),
+          docdata: {
+            b2b: [
+              {
+                ctin: '27AAPFU0939F1ZV',
+                trdnm: 'PUNE TEXTILES',
+                supprd: `${month.slice(5, 7)}${month.slice(0, 4)}`,
+                inv: [
+                  {
+                    inum: pb1.supplierInvoiceNo
+                      .toLowerCase()
+                      .replace(/\//g, '-'),
+                    typ: 'R',
+                    dt: gstnDate(pb1.supplierInvoiceDate),
+                    pos: '27',
+                    rev: 'N',
+                    itcavl: 'Y',
+                    txval: n(pb1.taxableAmount),
+                    igst: n(pb1.igstAmount),
+                    cgst: n(pb1.cgstAmount),
+                    sgst: n(pb1.sgstAmount),
+                    cess: 0,
+                  },
+                ],
+              },
+            ],
+            cdnr: [
+              {
+                ctin: '27AAPFU0939F1ZV',
+                trdnm: 'PUNE TEXTILES',
+                nt: [
+                  {
+                    ntnum: 'PT-CN-1',
+                    typ: 'C',
+                    suptyp: 'R',
+                    dt: gstnDate(d1.debitNoteDate),
+                    pos: '27',
+                    rev: 'N',
+                    itcavl: 'Y',
+                    txval: n(d1.taxableAmount),
+                    igst: n(d1.igstAmount),
+                    cgst: n(d1.cgstAmount),
+                    sgst: n(d1.sgstAmount),
+                    cess: 0,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+      const gstr2b = new Gstr2bService(
+        prisma,
+        new Gstr1Service(prisma, new TaxService(prisma)),
+      );
+      const res = await gstr2b.importFiles(
+        businessId,
+        ownerId,
+        [{ buffer: Buffer.from(JSON.stringify(statement)) }],
+        month,
+      );
+      expect(res).toMatchObject({ rowCount: 2, skippedCount: 0 });
+
+      const s = await gstr2b.summary(businessId, ownerId, month, undefined);
+      const inv = s.rows.find(
+        (r) => r.source === 'gstr2b' && r.docType === 'INV',
+      )!;
+      expect(inv).toMatchObject({
+        status: 'matched',
+        matchedBy: 'number',
+        document: { kind: 'bill', id: pb1.id, reference: 'PB-0001' },
+      });
+      const cn = s.rows.find(
+        (r) => r.source === 'gstr2b' && r.docType === 'CN',
+      )!;
+      expect(cn).toMatchObject({
+        status: 'matched',
+        matchedBy: 'amount',
+        document: { kind: 'debit_note', id: d1.id },
+      });
+      // Every other posted bill and debit note GSTR-3B counts this month is
+      // listed as not in the statement.
+      const posted = await prisma.purchaseBill.count({
+        where: { businessId, status: 'posted' },
+      });
+      const notes = await prisma.purchaseReturn.count({
+        where: { businessId, supplierGstin: { not: null } },
+      });
+      expect(s.rows.filter((r) => r.status === 'missing_in_2b')).toHaveLength(
+        posted - 1 + notes - 1,
+      );
+      expect(s.totals.find((t) => t.status === 'matched')!.count).toBe(2);
     });
   },
 );
