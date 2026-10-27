@@ -310,6 +310,9 @@ describe('tenant extension keys on businessId (FND-1)', () => {
 describe('relational catalog models (CAT-1)', () => {
   const R = 'biz-1';
   const OUTLET_OWNED = [
+    // RX-50: imported GSTR-2B statements and their documents.
+    'Gstr2bImport',
+    'Gstr2bRow',
     'CatalogItemServiceStaff',
     'CatalogItemServiceResource',
     'CatalogPosTab',

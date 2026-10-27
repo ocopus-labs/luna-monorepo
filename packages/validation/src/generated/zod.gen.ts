@@ -5627,6 +5627,184 @@ export const zGstr1SummaryResponseDto = z.object({
     summary: zGstr1SummaryDto
 });
 
+export const zGstr2bDocumentRefDto = z.object({
+    claimPeriod: z.string().nullable(),
+    docDate: z.string(),
+    docNumber: z.string(),
+    id: z.string(),
+    kind: z.enum([
+        'bill',
+        'debit_note',
+        'transfer_invoice',
+        'transfer_credit_note'
+    ]),
+    outletId: z.string(),
+    outletName: z.string(),
+    reference: z.string()
+});
+
+export const zGstr2bHeadsDto = z.object({
+    cess: z.number(),
+    cgst: z.number(),
+    igst: z.number(),
+    sgst: z.number(),
+    tax: z.number(),
+    taxable: z.number()
+});
+
+export const zGstr2bImportFormDto = z.object({
+    files: z.array(z.string()),
+    period: z.string().optional()
+});
+
+export const zGstr2bImportInfoDto = z.object({
+    fileCount: z.number(),
+    generatedOn: z.string().nullable(),
+    id: z.string(),
+    importedAt: z.string(),
+    outletId: z.string(),
+    outletName: z.string(),
+    period: z.string(),
+    rowCount: z.number(),
+    skippedCount: z.number(),
+    version: z.string().nullable()
+});
+
+export const zGstr2bImportListResponseDto = z.object({
+    gstin: z.string(),
+    imports: z.array(zGstr2bImportInfoDto)
+});
+
+export const zGstr2bOutletDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zGstr2bReconRowDto = z.object({
+    books: zGstr2bHeadsDto.nullable(),
+    difference: zGstr2bHeadsDto.nullable(),
+    differences: z.array(z.enum([
+        'taxable',
+        'igst',
+        'cgst',
+        'sgst',
+        'cess',
+        'date'
+    ])),
+    docDate: z.string(),
+    docNumber: z.string(),
+    docType: z.enum([
+        'INV',
+        'CN',
+        'DN',
+        'ISDI',
+        'ISDC',
+        'BOE'
+    ]),
+    document: zGstr2bDocumentRefDto.nullable(),
+    gstr2b: zGstr2bHeadsDto.nullable(),
+    itcAvailable: z.boolean().nullable(),
+    itcReason: z.enum([
+        'place_of_supply',
+        'time_limit',
+        'ims_rejected',
+        'other'
+    ]),
+    matchedBy: z.enum([
+        'number',
+        'amended_number',
+        'amount'
+    ]),
+    originalDocNumber: z.string().nullable(),
+    otherPeriod: z.string().nullable(),
+    section: z.enum([
+        'b2b',
+        'b2ba',
+        'cdnr',
+        'cdnra',
+        'ecom',
+        'ecoma',
+        'isd',
+        'isda',
+        'impg',
+        'impgsez'
+    ]),
+    source: z.enum(['gstr2b', 'books']),
+    status: z.enum([
+        'matched',
+        'mismatch',
+        'missing_in_books',
+        'missing_in_2b',
+        'itc_not_available',
+        'not_tracked'
+    ]),
+    supplierFiledOn: z.string().nullable(),
+    supplierGstin: z.string().nullable(),
+    supplierName: z.string().nullable(),
+    supplierPeriod: z.string().nullable()
+});
+
+export const zGstr2bSectionCountDto = z.object({
+    count: z.number(),
+    section: z.enum([
+        'b2b',
+        'b2ba',
+        'cdnr',
+        'cdnra',
+        'ecom',
+        'ecoma',
+        'isd',
+        'isda',
+        'impg',
+        'impgsez'
+    ])
+});
+
+export const zGstr2bImportResultDto = z.object({
+    fileCount: z.number(),
+    generatedOn: z.string().nullable(),
+    gstin: z.string(),
+    importId: z.string(),
+    period: z.string(),
+    replaced: z.boolean(),
+    rowCount: z.number(),
+    sections: z.array(zGstr2bSectionCountDto),
+    skippedCount: z.number(),
+    unchanged: z.boolean(),
+    version: z.string().nullable()
+});
+
+export const zGstr2bStatusTotalDto = z.object({
+    books: zGstr2bHeadsDto,
+    count: z.number(),
+    gstr2b: zGstr2bHeadsDto,
+    status: z.enum([
+        'matched',
+        'mismatch',
+        'missing_in_books',
+        'missing_in_2b',
+        'itc_not_available',
+        'not_tracked'
+    ])
+});
+
+export const zGstr2bSummaryDto = z.object({
+    booksTruncated: z.boolean(),
+    gstin: z.string(),
+    imported: zGstr2bImportInfoDto.nullable(),
+    outlets: z.array(zGstr2bOutletDto),
+    outletsNotIncluded: z.number(),
+    period: z.string(),
+    rows: z.array(zGstr2bReconRowDto),
+    statementItc: zGstr2bHeadsDto,
+    tolerance: z.number(),
+    totals: z.array(zGstr2bStatusTotalDto)
+});
+
+export const zGstr2bSummaryResponseDto = z.object({
+    summary: zGstr2bSummaryDto
+});
+
 export const zGstr3bInterIntraDto = z.object({
     inter: z.number(),
     intra: z.number()
@@ -23584,6 +23762,45 @@ export const zGstr1ControllerFileQuery = z.object({
  * The GSTR-1 offline-tool JSON file (attachment).
  */
 export const zGstr1ControllerFileResponse = z.record(z.string(), z.unknown());
+
+export const zGstr2bControllerSummaryPath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr2bControllerSummaryQuery = z.object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    tolerance: z.number().gte(0).lte(100).optional()
+});
+
+export const zGstr2bControllerSummaryResponse = zGstr2bSummaryResponseDto;
+
+export const zGstr2bControllerExportPath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr2bControllerExportQuery = z.object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    tolerance: z.number().gte(0).lte(100).optional()
+});
+
+/**
+ * CSV
+ */
+export const zGstr2bControllerExportResponse = z.string();
+
+export const zGstr2bControllerImportBody = zGstr2bImportFormDto;
+
+export const zGstr2bControllerImportPath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr2bControllerImportResponse = zGstr2bImportResultDto;
+
+export const zGstr2bControllerImportsPath = z.object({
+    businessId: z.string()
+});
+
+export const zGstr2bControllerImportsResponse = zGstr2bImportListResponseDto;
 
 export const zGstr3bControllerSummaryPath = z.object({
     businessId: z.string()

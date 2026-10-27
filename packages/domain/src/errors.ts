@@ -3903,6 +3903,32 @@ export const ERROR_CODES = {
       "RX-25: the portal cancels an e-way bill only within 24 hours of its generation. `details` = {ewbDate}.",
   },
 
+  // ── Lane D: GSTR-2B import + ITC reconciliation (RX-50) ────────────
+  GSTR_2B_IMPORT_UNREADABLE: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-50: the uploaded file is not a GSTR-2B JSON Luna can read (no `rtnprd`/`gstin`/`docdata`, broken JSON, too many documents, or parts of different statements). `details` = {reason}.",
+  },
+  GSTR_2B_IMPORT_TOO_LARGE: {
+    httpStatus: 413,
+    area: "finance",
+    description:
+      "RX-50: a GSTR-2B file is larger than `GSTR2B_IMPORT_MAX_BYTES`, or more than `GSTR2B_IMPORT_MAX_FILES` files were sent. `details` = {maxBytes, maxFiles}.",
+  },
+  GSTR_2B_GSTIN_MISMATCH: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-50: the GSTR-2B file is for another GSTIN than the business's (Settings › Tax). `details` = {expectedLast4, fileLast4}.",
+  },
+  GSTR_2B_PERIOD_MISMATCH: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-50: the GSTR-2B file is for another month than the one picked. `details` = {expected, file}.",
+  },
+
   // ── Lane E: books (RX-28) ───────────────────────────────────────────
   LEDGER_RANGE_INVALID: {
     httpStatus: 400,

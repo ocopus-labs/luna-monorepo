@@ -12,6 +12,7 @@ export {
 } from './einvoice';
 export { Gstr1Service, Gstr1Controller } from './gstr1';
 export { Gstr3bService, Gstr3bController } from './gstr3b';
+export { Gstr2bService, Gstr2bController } from './gstr2b';
 export type { EinvoiceStatus, EinvoiceStatusResponse } from './einvoice';
 export { EwayBillService, EwayBillController } from './eway-bill';
 export {

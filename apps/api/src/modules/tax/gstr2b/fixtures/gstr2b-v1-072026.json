@@ -1,0 +1,64 @@
+{
+  "gstin": "27AAACL1234A1Z9",
+  "rtnprd": "072026",
+  "version": "1.0",
+  "gendt": "14-08-2026",
+  "docdata": {
+    "b2b": [
+      {
+        "ctin": "27AABCS1429B1ZU",
+        "trdnm": "SHREE BUTTONS",
+        "supfildt": "11-08-2026",
+        "supprd": "072026",
+        "inv": [
+          {
+            "inum": "SB/77",
+            "typ": "R",
+            "dt": "28-07-2026",
+            "val": 1180,
+            "pos": "27",
+            "rev": "N",
+            "itcavl": "Y",
+            "rsn": "",
+            "diffprcnt": 1,
+            "items": [
+              {
+                "num": 1801,
+                "rt": 18,
+                "txval": 600,
+                "igst": 0,
+                "cgst": 54,
+                "sgst": 54,
+                "cess": 0
+              },
+              {
+                "num": 1201,
+                "rt": 12,
+                "txval": 400.005,
+                "igst": 0,
+                "cgst": 24,
+                "sgst": 24,
+                "cess": 0
+              }
+            ]
+          },
+          {
+            "inum": "SB/80",
+            "typ": "R",
+            "dt": "31-07-2026",
+            "val": "590",
+            "pos": "27",
+            "rev": "Y",
+            "itcavl": "N",
+            "rsn": "C",
+            "items": [
+              { "num": 1, "rt": 18, "txval": "500", "cgst": "45", "sgst": "45" }
+            ]
+          },
+          { "inum": "", "dt": "31-07-2026", "itcavl": "Y" },
+          { "inum": "SB/81", "dt": "31-02-2026", "itcavl": "Y" }
+        ]
+      }
+    ]
+  }
+}

@@ -191,7 +191,12 @@ export class Gstr1Service {
 
   // ── Scope ────────────────────────────────────────────────────────────
 
-  private async scope(businessId: string, userId: string): Promise<Gstr1Scope> {
+  /**
+   * The acting business's GSTIN and the caller's outlets on it. Public for
+   * RX-50 (GSTR-2B reads the same outlets as GSTR-1/3B without building the
+   * return).
+   */
+  async scope(businessId: string, userId: string): Promise<Gstr1Scope> {
     const settings = await this.taxService.getSettings(businessId);
     const check =
       settings.enabled && settings.regime === 'gst_india'

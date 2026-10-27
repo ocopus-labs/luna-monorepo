@@ -55,6 +55,9 @@ export const TENANT_MODELS = new Set<string>([
   'EinvoiceDocument',
   // RX-25: e-way bill documents (number, transport) per outlet.
   'EwayBillDocument',
+  // RX-50: imported GSTR-2B statements and their documents per outlet.
+  'Gstr2bImport',
+  'Gstr2bRow',
   // RX-05: purchase bills and their lines per outlet.
   'PurchaseBill',
   'PurchaseBillLine',
