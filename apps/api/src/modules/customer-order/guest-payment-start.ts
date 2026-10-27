@@ -89,7 +89,7 @@ export function assertDodoOrderOpen(order: GuestPayableOrder): void {
 }
 
 /** Dodo takes the amount in the smallest currency unit (paise for INR). */
-export function toSmallestUnit(amount: number): number {
+function toSmallestUnit(amount: number): number {
   return Math.round(amount * 100);
 }
 
