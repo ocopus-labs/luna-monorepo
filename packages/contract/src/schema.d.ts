@@ -12785,6 +12785,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/{id}/hq/profit-and-loss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ profit and loss from the outlets’ journals: per outlet, and the brand per currency with inter-branch transfers eliminated */
+        get: operations["HqController_profitAndLoss"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/profit-and-loss/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same report as CSV (one block per currency); audited at each outlet in it. */
+        get: operations["HqController_profitAndLossExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{id}/hq/purchasing": {
         parameters: {
             query?: never;
@@ -22960,6 +22994,106 @@ export interface components {
             d90_plus: string;
             not_due: string;
         };
+        HqPnlCurrencyDto: {
+            comparison: components["schemas"]["HqPnlTotalsDto"] | null;
+            /** @description The brand total: outlets less eliminations. */
+            consolidated: components["schemas"]["HqPnlTotalsDto"];
+            currency: string;
+            eliminations: components["schemas"]["HqPnlTotalsDto"];
+            /** @description The columns: outlets in this currency, in report order. */
+            outletIds: string[];
+            /** @description Σ of the outlet columns, before eliminations. */
+            outletTotal: components["schemas"]["HqPnlTotalsDto"];
+            rows: components["schemas"]["HqPnlRowDto"][];
+        };
+        HqPnlDto: {
+            /** @enum {string|null} */
+            compare: "previous" | "last_year" | null;
+            comparisonFrom: string | null;
+            comparisonTo: string | null;
+            /**
+             * @description Franchisee outlets sharing only the HQ console (sales, menu, activity):
+             *     their books stay theirs. Named only.
+             */
+            consoleOnly: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
+            /** @description One block per currency; empty without revenue visibility. */
+            currencies: components["schemas"]["HqPnlCurrencyDto"][];
+            from: string;
+            money: boolean;
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            outlets: components["schemas"]["HqPnlOutletDto"][];
+            to: string;
+            /** @description Today on the brand's reference clock (its first outlet's). */
+            today: string;
+        };
+        HqPnlOutletDto: {
+            businessId: string;
+            comparison: components["schemas"]["HqPnlTotalsDto"] | null;
+            /** @description The same for the comparison period. */
+            comparisonFrom: string | null;
+            /** @enum {string} */
+            coverage: "covered" | "grace";
+            currency: string;
+            /**
+             * @description The first day read for this outlet: `from`, or the first whole books day
+             *     after it joined the brand (books are kept by day, so a join part-way
+             *     through a day starts the next one). Null when the period ends before
+             *     that day.
+             */
+            from: string | null;
+            graceUntil: string | null;
+            /**
+             * @description RX-08 `business_kind`: `store` | `warehouse`.
+             * @enum {string}
+             */
+            kind: "store" | "warehouse";
+            link: components["schemas"]["HqOutletLinkDto"] | null;
+            /** @description The whole period is on or before the lock: its figures are final. */
+            locked: boolean;
+            /** @description The outlet's books are closed through this day (soft lock). */
+            lockedThrough: string | null;
+            name: string;
+            totals: components["schemas"]["HqPnlTotalsDto"] | null;
+        };
+        HqPnlResponseDto: {
+            profitAndLoss: components["schemas"]["HqPnlDto"];
+        };
+        HqPnlRowDto: {
+            /** @description Each outlet's amount, in `outletIds` order (that outlet's own P&L figure). */
+            amounts: string[];
+            /** @description The chart code (the first outlet's, for a merged category). */
+            code: string;
+            /** @description The consolidated amount in the comparison period; null without one. */
+            comparison: string | null;
+            /** @description `outletTotal − eliminated`. */
+            consolidated: string;
+            /** @description Inter-branch transfers between these outlets, taken out (P&L sign). */
+            eliminated: string;
+            group: string;
+            /** @description Stable row id (the head's code; expense categories merge by name). */
+            key: string;
+            name: string;
+            /** @description Σ outlets. */
+            outletTotal: string;
+            /** @enum {string} */
+            section: "revenue" | "cost_of_sales" | "other_income" | "expenses";
+            /** @enum {string} */
+            type: "income" | "expense";
+        };
+        HqPnlTotalsDto: {
+            costOfSales: string;
+            /** @description Expenses other than cost of sales. */
+            expenses: string;
+            /** @description Gross profit ÷ revenue × 100, one decimal; null when revenue ≤ 0. */
+            grossMarginPct: number | null;
+            grossProfit: string;
+            netProfit: string;
+            otherIncome: string;
+            revenue: string;
+            totalExpenses: string;
+            totalIncome: string;
+        };
         HqPurchasingCurrencyDto: {
             advances: string;
             ageing: components["schemas"]["HqPayableAgeingDto"];
@@ -26983,19 +27117,53 @@ export interface components {
             total: number;
         };
         ProfitAndLossResponseDto: {
+            /** @enum {string|null} */
+            compare: "previous" | "last_year" | null;
+            /** @description The comparison period's totals; null without `compare`. */
+            comparison: components["schemas"]["ProfitAndLossTotalsDto"] | null;
             currency: string;
             expenses: components["schemas"]["ProfitAndLossRowDto"][];
             from: string;
             income: components["schemas"]["ProfitAndLossRowDto"][];
+            /**
+             * @description The books are closed through this day (soft lock): days up to it are
+             *     final, a late document posts on the first open day.
+             */
+            lockedThrough: string | null;
             netProfit: number;
             to: string;
             totalExpenses: number;
             totalIncome: number;
+            /** @description RX-44: revenue, cost of sales, gross profit and margin for the period. */
+            totals: components["schemas"]["ProfitAndLossTotalsDto"];
         };
         ProfitAndLossRowDto: {
             account: components["schemas"]["LedgerAccountDto"];
             /** @description Income net of returns (credit − debit), or expense (debit − credit). */
             amount: number;
+            /** @description The same head in the comparison period (0 when it had none); null without one. */
+            comparison: number | null;
+            /**
+             * @description RX-44: revenue (sales, direct incomes), cost of sales (direct expenses,
+             *     purchases), other income or expenses.
+             * @enum {string}
+             */
+            section: "revenue" | "cost_of_sales" | "other_income" | "expenses";
+        };
+        ProfitAndLossTotalsDto: {
+            costOfSales: number;
+            /** @description Expenses other than cost of sales. */
+            expenses: number;
+            from: string;
+            /** @description Gross profit ÷ revenue × 100 (one decimal); null when revenue ≤ 0. */
+            grossMarginPct: number | null;
+            grossProfit: number;
+            netProfit: number;
+            otherIncome: number;
+            revenue: number;
+            to: string;
+            totalExpenses: number;
+            totalIncome: number;
         };
         PromotionConditionsDto: {
             /** @description Only orders whose earn base is at least this amount. */
@@ -43050,6 +43218,12 @@ export interface operations {
     LedgerController_profitAndLoss: {
         parameters: {
             query: {
+                /**
+                 * @description Compare with the previous period (whole months → the months before; a
+                 *     month to date → the previous month to the same day; else the same
+                 *     number of days before) or the same dates last year.
+                 */
+                compare?: "previous" | "last_year";
                 /** @description First day, `YYYY-MM-DD`. */
                 from: string;
                 /** @description Last day, `YYYY-MM-DD`. */
@@ -43078,6 +43252,12 @@ export interface operations {
     LedgerController_profitAndLossExport: {
         parameters: {
             query: {
+                /**
+                 * @description Compare with the previous period (whole months → the months before; a
+                 *     month to date → the previous month to the same day; else the same
+                 *     number of days before) or the same dates last year.
+                 */
+                compare?: "previous" | "last_year";
                 /** @description First day, `YYYY-MM-DD`. */
                 from: string;
                 /** @description Last day, `YYYY-MM-DD`. */
@@ -54858,6 +55038,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HqOffersResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_profitAndLoss: {
+        parameters: {
+            query?: {
+                /** @description Previous period or the same dates last year. */
+                compare?: "previous" | "last_year";
+                /** @description First books day, `YYYY-MM-DD` (with `to`; default this month). */
+                from?: string;
+                /** @description Last books day, `YYYY-MM-DD` (with `from`; at most 366 days). */
+                to?: string;
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqPnlResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_profitAndLossExport: {
+        parameters: {
+            query?: {
+                /** @description Previous period or the same dates last year. */
+                compare?: "previous" | "last_year";
+                /** @description First books day, `YYYY-MM-DD` (with `to`; default this month). */
+                from?: string;
+                /** @description Last books day, `YYYY-MM-DD` (with `from`; at most 366 days). */
+                to?: string;
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The HQ P&L as CSV, one block per currency. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
         };

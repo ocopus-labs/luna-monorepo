@@ -1,17 +1,27 @@
 import {
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Query,
+  Req,
+  Res,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { ApiOkResponse, ApiOperation, ApiProduces } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Sanitize, UserSession } from 'src/lib/common';
+import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import { HqReportingService } from './hq-reporting.service';
 import { HqOversightService } from './hq-oversight.service';
+import { HqPnlService } from './hq-pnl.service';
+import { hqPnlCsv } from './hq-pnl';
 import {
+  HqPnlQueryDto,
+  HqPnlResponseDto,
   HqCompareQueryDto,
   HqCompareResponseDto,
   HqOffersQueryDto,
@@ -45,6 +55,7 @@ export class HqController {
   constructor(
     private readonly hq: HqReportingService,
     private readonly oversight: HqOversightService,
+    private readonly pnl: HqPnlService,
   ) {}
 
   @Get(':id/hq/today')
@@ -146,6 +157,67 @@ export class HqController {
     return {
       transfers: await this.oversight.transfers(id, session.user.id, query),
     };
+  }
+
+  @Get(':id/hq/profit-and-loss')
+  @ApiOperation({
+    summary:
+      'HQ profit and loss from the outlets’ journals: per outlet, and the brand per currency with inter-branch transfers eliminated',
+  })
+  @ApiOkResponse({ type: HqPnlResponseDto })
+  async profitAndLoss(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Query() query: HqPnlQueryDto,
+  ): Promise<HqPnlResponseDto> {
+    return {
+      profitAndLoss: await this.pnl.profitAndLoss(id, session.user.id, query),
+    };
+  }
+
+  /** The same report as CSV (one block per currency); audited at each outlet in it. */
+  @Get(':id/hq/profit-and-loss/export')
+  // Two journal reads over every outlet plus one audit row each: a few a minute.
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'The HQ P&L as CSV, one block per currency.',
+    content: { 'text/csv': { schema: { type: 'string' } } },
+  })
+  async profitAndLossExport(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Query() query: HqPnlQueryDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const report = await this.pnl.profitAndLoss(id, session.user.id, query);
+    if (!report.money) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Your HQ role does not see money figures.',
+      });
+    }
+    const rows = report.currencies.reduce((n, c) => n + c.rows.length, 0);
+    await this.pnl.recordExport(report, {
+      userId: session.user.id,
+      format: 'csv',
+      rows,
+      filters: {
+        scope: 'hq',
+        franchiseId: id,
+        ...(report.compare ? { compare: report.compare } : {}),
+      },
+      ipAddress: resolveClientIp(req) ?? undefined,
+      userAgent: req.headers['user-agent'],
+    });
+    const name = `hq-profit-and-loss-${report.from}_to_${report.to}`;
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, '_')}.csv"`,
+      'Cache-Control': 'no-store',
+    });
+    return res.send(hqPnlCsv(report));
   }
 
   @Get(':id/hq/purchasing')

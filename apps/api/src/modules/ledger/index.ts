@@ -1,5 +1,10 @@
 export { LedgerModule } from './ledger.module';
-export { LedgerService, LEDGER_STATEMENT_MAX_LINES } from './ledger.service';
+export {
+  LedgerService,
+  LEDGER_STATEMENT_MAX_LINES,
+  pnlTotalsDto,
+} from './ledger.service';
+export * from './profit-and-loss';
 export {
   LedgerController,
   LEDGER_READERS,

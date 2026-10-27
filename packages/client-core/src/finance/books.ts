@@ -24,6 +24,20 @@ export type TrialBalance = Schema<'TrialBalanceResponseDto'>;
 export type TrialBalanceRow = Schema<'TrialBalanceRowDto'>;
 export type ProfitAndLoss = Schema<'ProfitAndLossResponseDto'>;
 export type ProfitAndLossRow = Schema<'ProfitAndLossRowDto'>;
+export type ProfitAndLossTotals = Schema<'ProfitAndLossTotalsDto'>;
+/** RX-44: what a P&L is compared with. */
+export type PnlCompare = 'previous' | 'last_year';
+export const PNL_COMPARE_MODES: readonly PnlCompare[] = ['previous', 'last_year'];
+
+/** A URL `compare` value, or none. */
+export function pnlCompareFrom(v: string | null | undefined): PnlCompare | null {
+  return (PNL_COMPARE_MODES as readonly string[]).includes(v ?? '') ? (v as PnlCompare) : null;
+}
+
+/** The P&L's range and, optionally, its comparison (RX-44). */
+export interface ProfitAndLossFilters extends BooksRange {
+  readonly compare?: PnlCompare | null;
+}
 export type PeriodLock = Schema<'PeriodLockResponseDto'>;
 export type PeriodLockChange = Schema<'PeriodLockChangeDto'>;
 
@@ -65,8 +79,8 @@ export const booksKeys = {
     ] as const,
   trialBalance: (businessId: string, asOf: string, currency: string) =>
     [...root(businessId), 'trial-balance', currency, asOf] as const,
-  profitAndLoss: (businessId: string, r: BooksRange) =>
-    [...root(businessId), 'profit-and-loss', r.currency, r.from, r.to] as const,
+  profitAndLoss: (businessId: string, r: ProfitAndLossFilters) =>
+    [...root(businessId), 'profit-and-loss', r.currency, r.from, r.to, r.compare ?? ''] as const,
   periodLockHistory: (businessId: string) =>
     [...root(businessId), 'period-lock', 'history'] as const,
   tallyExports: (businessId: string) => [...root(businessId), 'tally-exports'] as const,
@@ -171,13 +185,22 @@ export async function fetchTrialBalance(
 export async function fetchProfitAndLoss(
   client: PolicyClient,
   businessId: string,
-  r: BooksRange,
+  r: ProfitAndLossFilters,
 ): Promise<ProfitAndLoss> {
   return unwrap(
     client.api.GET('/api/v1/business/{businessId}/ledger/profit-and-loss', {
-      params: { path: path(businessId), query: { from: r.from, to: r.to, currency: r.currency } },
+      params: { path: path(businessId), query: pnlQuery(r) },
     }),
   );
+}
+
+function pnlQuery(r: ProfitAndLossFilters) {
+  return {
+    from: r.from,
+    to: r.to,
+    currency: r.currency,
+    ...(r.compare ? { compare: r.compare } : {}),
+  };
 }
 
 export async function fetchPeriodLockHistory(
@@ -325,11 +348,11 @@ export function exportTrialBalanceCsv(
 export function exportProfitAndLossCsv(
   client: PolicyClient,
   businessId: string,
-  r: BooksRange,
+  r: ProfitAndLossFilters,
 ): Promise<Blob> {
   return blob(
     client.api.GET('/api/v1/business/{businessId}/ledger/profit-and-loss/export', {
-      params: { path: path(businessId), query: { from: r.from, to: r.to, currency: r.currency } },
+      params: { path: path(businessId), query: pnlQuery(r) },
       parseAs: 'blob',
     }),
   );

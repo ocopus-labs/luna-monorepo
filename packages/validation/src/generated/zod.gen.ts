@@ -6529,6 +6529,82 @@ export const zHqPayableAgeingDto = z.object({
     not_due: z.string()
 });
 
+export const zHqPnlRowDto = z.object({
+    amounts: z.array(z.string()),
+    code: z.string(),
+    comparison: z.string().nullable(),
+    consolidated: z.string(),
+    eliminated: z.string(),
+    group: z.string(),
+    key: z.string(),
+    name: z.string(),
+    outletTotal: z.string(),
+    section: z.enum([
+        'revenue',
+        'cost_of_sales',
+        'other_income',
+        'expenses'
+    ]),
+    type: z.enum(['income', 'expense'])
+});
+
+export const zHqPnlTotalsDto = z.object({
+    costOfSales: z.string(),
+    expenses: z.string(),
+    grossMarginPct: z.number().nullable(),
+    grossProfit: z.string(),
+    netProfit: z.string(),
+    otherIncome: z.string(),
+    revenue: z.string(),
+    totalExpenses: z.string(),
+    totalIncome: z.string()
+});
+
+export const zHqPnlCurrencyDto = z.object({
+    comparison: zHqPnlTotalsDto.nullable(),
+    consolidated: zHqPnlTotalsDto,
+    currency: z.string(),
+    eliminations: zHqPnlTotalsDto,
+    outletIds: z.array(z.string()),
+    outletTotal: zHqPnlTotalsDto,
+    rows: z.array(zHqPnlRowDto)
+});
+
+export const zHqPnlOutletDto = z.object({
+    businessId: z.string(),
+    comparison: zHqPnlTotalsDto.nullable(),
+    comparisonFrom: z.string().nullable(),
+    coverage: z.enum(['covered', 'grace']),
+    currency: z.string(),
+    from: z.string().nullable(),
+    graceUntil: z.string().nullable(),
+    kind: z.enum(['store', 'warehouse']),
+    link: zHqOutletLinkDto.nullable(),
+    locked: z.boolean(),
+    lockedThrough: z.string().nullable(),
+    name: z.string(),
+    totals: zHqPnlTotalsDto.nullable()
+});
+
+export const zHqPnlDto = z.object({
+    compare: z.enum(['previous', 'last_year']),
+    comparisonFrom: z.string().nullable(),
+    comparisonTo: z.string().nullable(),
+    consoleOnly: z.array(zFranchiseUncoveredOutletDto),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zHqPnlCurrencyDto),
+    from: z.string(),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    outlets: z.array(zHqPnlOutletDto),
+    to: z.string(),
+    today: z.string()
+});
+
+export const zHqPnlResponseDto = z.object({
+    profitAndLoss: zHqPnlDto
+});
+
 export const zHqPurchasingCurrencyDto = z.object({
     advances: z.string(),
     ageing: zHqPayableAgeingDto,
@@ -10102,18 +10178,43 @@ export const zProductionBatchListResponseDto = z.object({
 
 export const zProfitAndLossRowDto = z.object({
     account: zLedgerAccountDto,
-    amount: z.number()
+    amount: z.number(),
+    comparison: z.number().nullable(),
+    section: z.enum([
+        'revenue',
+        'cost_of_sales',
+        'other_income',
+        'expenses'
+    ])
+});
+
+export const zProfitAndLossTotalsDto = z.object({
+    costOfSales: z.number(),
+    expenses: z.number(),
+    from: z.string(),
+    grossMarginPct: z.number().nullable(),
+    grossProfit: z.number(),
+    netProfit: z.number(),
+    otherIncome: z.number(),
+    revenue: z.number(),
+    to: z.string(),
+    totalExpenses: z.number(),
+    totalIncome: z.number()
 });
 
 export const zProfitAndLossResponseDto = z.object({
+    compare: z.enum(['previous', 'last_year']),
+    comparison: zProfitAndLossTotalsDto.nullable(),
     currency: z.string(),
     expenses: z.array(zProfitAndLossRowDto),
     from: z.string(),
     income: z.array(zProfitAndLossRowDto),
+    lockedThrough: z.string().nullable(),
     netProfit: z.number(),
     to: z.string(),
     totalExpenses: z.number(),
-    totalIncome: z.number()
+    totalIncome: z.number(),
+    totals: zProfitAndLossTotalsDto
 });
 
 export const zPromotionConditionsDto = z.object({
@@ -20721,6 +20822,7 @@ export const zLedgerControllerProfitAndLossPath = z.object({
 });
 
 export const zLedgerControllerProfitAndLossQuery = z.object({
+    compare: z.enum(['previous', 'last_year']).optional(),
     from: z.string(),
     to: z.string(),
     currency: z.string().optional()
@@ -20733,6 +20835,7 @@ export const zLedgerControllerProfitAndLossExportPath = z.object({
 });
 
 export const zLedgerControllerProfitAndLossExportQuery = z.object({
+    compare: z.enum(['previous', 'last_year']).optional(),
     from: z.string(),
     to: z.string(),
     currency: z.string().optional()
@@ -24769,6 +24872,35 @@ export const zHqControllerOffersQuery = z.object({
 });
 
 export const zHqControllerOffersResponse = zHqOffersResponseDto;
+
+export const zHqControllerProfitAndLossPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerProfitAndLossQuery = z.object({
+    compare: z.enum(['previous', 'last_year']).optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    businessId: z.uuid().optional()
+});
+
+export const zHqControllerProfitAndLossResponse = zHqPnlResponseDto;
+
+export const zHqControllerProfitAndLossExportPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerProfitAndLossExportQuery = z.object({
+    compare: z.enum(['previous', 'last_year']).optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    businessId: z.uuid().optional()
+});
+
+/**
+ * The HQ P&L as CSV, one block per currency.
+ */
+export const zHqControllerProfitAndLossExportResponse = z.string();
 
 export const zHqControllerPurchasingPath = z.object({
     id: z.string()

@@ -131,31 +131,99 @@ describe('ledger CSV (RX-30)', () => {
     expect(rows[3]).toBe(',Total as of 2026-10-31,,,USD,,,10.00,10.00');
   });
 
-  it('profit and loss: sections, totals, net profit', () => {
-    const rows = profitAndLossCsv({
-      currency: 'INR',
-      from: '2026-10-01',
-      to: '2026-10-31',
-      income: [
-        {
-          account: account('sales.gst.5', 'Sales @ 5%', 'income'),
-          amount: 1000,
+  const totals = (
+    from: string,
+    to: string,
+    o: { revenue: number; cos: number; exp: number },
+  ) => ({
+    from,
+    to,
+    revenue: o.revenue,
+    costOfSales: o.cos,
+    grossProfit: o.revenue - o.cos,
+    grossMarginPct:
+      o.revenue > 0
+        ? Math.round(((o.revenue - o.cos) * 1000) / o.revenue) / 10
+        : null,
+    otherIncome: 0,
+    expenses: o.exp,
+    totalIncome: o.revenue,
+    totalExpenses: o.cos + o.exp,
+    netProfit: o.revenue - o.cos - o.exp,
+  });
+  const pnl = (compare: boolean) => ({
+    currency: 'INR',
+    from: '2026-10-01',
+    to: '2026-10-31',
+    income: [
+      {
+        account: account('sales.gst.5', 'Sales @ 5%', 'income'),
+        section: 'revenue' as const,
+        amount: 1000,
+        comparison: compare ? 800 : null,
+      },
+    ],
+    expenses: [
+      {
+        account: {
+          ...account('cogs', 'Cost of goods sold', 'expense'),
+          group: 'direct_expenses',
         },
-      ],
-      expenses: [
-        { account: account('expense.cat.x', 'Rent', 'expense'), amount: 400 },
-      ],
-      totalIncome: 1000,
-      totalExpenses: 400,
-      netProfit: 600,
-    }).split('\n');
+        section: 'cost_of_sales' as const,
+        amount: 300,
+        comparison: compare ? 0 : null,
+      },
+      {
+        account: account('expense.cat.x', 'Rent', 'expense'),
+        section: 'expenses' as const,
+        amount: 400,
+        comparison: compare ? 400 : null,
+      },
+    ],
+    totalIncome: 1000,
+    totalExpenses: 700,
+    netProfit: 300,
+    totals: totals('2026-10-01', '2026-10-31', {
+      revenue: 1000,
+      cos: 300,
+      exp: 400,
+    }),
+    compare: compare ? ('previous' as const) : null,
+    comparison: compare
+      ? totals('2026-09-01', '2026-09-30', { revenue: 800, cos: 0, exp: 400 })
+      : null,
+    lockedThrough: null,
+  });
+
+  it('profit and loss: sections, gross profit and margin, net profit', () => {
+    const rows = profitAndLossCsv(pnl(false)).split('\n');
+    expect(rows[0]).toBe(
+      'Section,Account code,Account,Currency,Amount 2026-10-01 to 2026-10-31',
+    );
     expect(rows.slice(1)).toEqual([
-      'Income,sales.gst.5,Sales @ 5%,INR,1000.00',
-      'Income,,Total income,INR,1000.00',
+      'Revenue,sales.gst.5,Sales @ 5%,INR,1000.00',
+      'Revenue,,Total revenue,INR,1000.00',
+      'Cost of sales,cogs,Cost of goods sold,INR,300.00',
+      'Cost of sales,,Total cost of sales,INR,300.00',
+      'Result,,Gross profit,INR,700.00',
+      'Result,,Gross margin %,INR,70.0',
       'Expenses,expense.cat.x,Rent,INR,400.00',
       'Expenses,,Total expenses,INR,400.00',
-      'Result,,Net profit 2026-10-01 to 2026-10-31,INR,600.00',
+      'Result,,Net profit 2026-10-01 to 2026-10-31,INR,300.00',
     ]);
+  });
+
+  it('profit and loss with a comparison: a second amount column (RX-44)', () => {
+    const rows = profitAndLossCsv(pnl(true)).split('\n');
+    expect(rows[0]).toBe(
+      'Section,Account code,Account,Currency,Amount 2026-10-01 to 2026-10-31,Amount 2026-09-01 to 2026-09-30',
+    );
+    expect(rows[1]).toBe('Revenue,sales.gst.5,Sales @ 5%,INR,1000.00,800.00');
+    expect(rows[5]).toBe('Result,,Gross profit,INR,700.00,800.00');
+    expect(rows[6]).toBe('Result,,Gross margin %,INR,70.0,100.0');
+    expect(rows[9]).toBe(
+      'Result,,Net profit 2026-10-01 to 2026-10-31,INR,300.00,400.00',
+    );
   });
 });
 

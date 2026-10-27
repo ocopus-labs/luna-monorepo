@@ -392,27 +392,58 @@ describe('Trial balance, P&L, accounts (RX-30)', () => {
     await noAxeViolations(root);
   });
 
-  it('P&L: income, expenses and the net, from the server', async () => {
+  const plTotals = (from: string, to: string, revenue: number, cos: number, exp: number) => ({
+    from,
+    to,
+    revenue,
+    costOfSales: cos,
+    grossProfit: revenue - cos,
+    grossMarginPct: revenue > 0 ? Math.round(((revenue - cos) * 1000) / revenue) / 10 : null,
+    otherIncome: 0,
+    expenses: exp,
+    totalIncome: revenue,
+    totalExpenses: cos + exp,
+    netProfit: revenue - cos - exp,
+  });
+  const plBody = (compare: boolean, lockedThrough: string | null = null) => ({
+    currency: 'INR',
+    from: '2026-10-01',
+    to: TODAY,
+    income: [
+      {
+        account: acct('a-s', 'sales.gst.5', 'Sales @ 5%', 'income', 'sales'),
+        section: 'revenue',
+        amount: 1000,
+        comparison: compare ? 800 : null,
+      },
+    ],
+    expenses: [
+      {
+        account: acct('a-c', 'cogs', 'Cost of goods sold', 'expense', 'direct_expenses'),
+        section: 'cost_of_sales',
+        amount: 300,
+        comparison: compare ? 300 : null,
+      },
+      {
+        account: acct('a-r', 'expense.cat.rent', 'Rent', 'expense', 'indirect_expenses'),
+        section: 'expenses',
+        amount: 100,
+        comparison: compare ? 100 : null,
+      },
+    ],
+    totalIncome: 1000,
+    totalExpenses: 400,
+    netProfit: 600,
+    totals: plTotals('2026-10-01', TODAY, 1000, 300, 100),
+    compare: compare ? 'previous' : null,
+    comparison: compare ? plTotals('2026-09-01', '2026-09-26', 800, 300, 100) : null,
+    lockedThrough,
+  });
+
+  it('P&L: revenue, cost of sales, gross profit and margin, expenses and the net (RX-44)', async () => {
     harness((path) => {
       if (path.endsWith('/ledger/overview')) return json(overview());
-      if (path.endsWith('/ledger/profit-and-loss'))
-        return json({
-          currency: 'INR',
-          from: '2026-10-01',
-          to: TODAY,
-          income: [
-            { account: acct('a-s', 'sales.gst.5', 'Sales @ 5%', 'income', 'sales'), amount: 1000 },
-          ],
-          expenses: [
-            {
-              account: acct('a-r', 'expense.cat.rent', 'Rent', 'expense', 'indirect_expenses'),
-              amount: 400,
-            },
-          ],
-          totalIncome: 1000,
-          totalExpenses: 400,
-          netProfit: 600,
-        });
+      if (path.endsWith('/ledger/profit-and-loss')) return json(plBody(false));
       return json({});
     });
     const root = mountPage(ProfitAndLoss);
@@ -420,7 +451,30 @@ describe('Trial balance, P&L, accounts (RX-30)', () => {
     const pl = root.querySelector('[data-pl]')!;
     expect(text(pl)).toContain('Sales @ 5%');
     expect(text(pl)).toContain('Rent');
-    expect(text(root.querySelector('[data-net-profit]'))).toBe('Net profit ₹600.00');
+    expect(text(root.querySelector('[data-gross-profit]'))).toContain('₹700.00');
+    expect(text(root.querySelector('[data-gross-profit]'))).toContain('70%');
+    const net = text(root.querySelector('[data-net-profit]'));
+    expect(net).toContain('Net profit');
+    expect(net).toContain('₹600.00');
+    // Each head opens its ledger for the same period.
+    const link = root.querySelector<HTMLAnchorElement>('[data-account="cogs"] a')!;
+    expect(link.getAttribute('href')).toContain('/books/accounts/a-c?');
+    expect(link.getAttribute('href')).toContain('from=2026-10-01');
+    expect(root.querySelector('[data-comparison-head]')).toBeNull();
+    await noAxeViolations(root);
+  });
+
+  it('P&L against the previous period, with the period lock marked', async () => {
+    harness((path) => {
+      if (path.endsWith('/ledger/overview')) return json(overview());
+      if (path.endsWith('/ledger/profit-and-loss')) return json(plBody(true, '2026-10-05'));
+      return json({});
+    });
+    const root = mountPage(ProfitAndLoss);
+    await settle();
+    expect(root.querySelector('[data-comparison-head]')).not.toBeNull();
+    expect(text(root.querySelector('[data-account="sales.gst.5"]'))).toContain('+25%');
+    expect(text(root.querySelector('[data-locked]'))).toContain('Part of this period is closed');
     await noAxeViolations(root);
   });
 
