@@ -19,7 +19,14 @@ export interface FranchiseAuditEntry {
   actorUserId: string | null;
   /** `franchise.<verb>` / `franchise.outlet_<verb>` / `franchise.member_<verb>` / `franchise.brand_<verb>`. */
   action: string;
-  targetType: 'franchise' | 'outlet' | 'member' | 'invite' | 'brand_catalog';
+  targetType:
+    | 'franchise'
+    | 'outlet'
+    | 'member'
+    | 'invite'
+    | 'brand_catalog'
+    /** RX-51: a row of the brand supplier master. */
+    | 'brand_supplier';
   targetId?: string | null;
   /** The outlet touched, when one was. */
   businessId?: string | null;

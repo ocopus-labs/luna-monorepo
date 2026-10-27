@@ -103,6 +103,21 @@ import {
   type TransferEwbSource,
 } from './transfer-documents';
 
+/**
+ * RX-51: options for `create` when another document makes the transfer (a
+ * central PO's allocation). `inTx` runs inside the transfer's own
+ * transaction, after it is written, with each line's number and source
+ * stock item: the caller writes its link rows there (or throws to roll the
+ * transfer back). Not called on an idempotent replay.
+ */
+export interface TransferCreateOptions {
+  inTx?: (
+    tx: Prisma.TransactionClient,
+    transferId: string,
+    lines: ReadonlyArray<{ lineNo: number; fromItemId: string }>,
+  ) => Promise<void>;
+}
+
 /** What the service reads about each outlet of a transfer. */
 interface Outlet extends TransferPartyFacts {
   name: string;
@@ -815,6 +830,7 @@ export class TransferService {
     businessId: string,
     dto: CreateTransferDto,
     actor: InventoryActor,
+    opts: TransferCreateOptions = {},
   ): Promise<{ transfer: StockTransferDto; idempotentReplay?: boolean }> {
     const sourceId = dto.fromBusinessId;
     const destId = dto.toBusinessId;
@@ -849,6 +865,15 @@ export class TransferService {
     );
 
     const asSource = sourceId === businessId;
+    // RX-51: another document's rows go with a transfer only its source makes.
+    if (opts.inTx && !asSource) {
+      throw new ForbiddenException({
+        code: 'TRANSFER_WRONG_SIDE',
+        message:
+          'Only the source outlet makes a transfer for another document.',
+        details: { side: 'destination' },
+      });
+    }
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         const created = await tx.stockTransfer.create({
@@ -891,6 +916,14 @@ export class TransferService {
           otherBusinessId: otherId,
           lines: lines.length,
         });
+        // RX-51: the caller's own rows for this transfer, same transaction.
+        if (opts.inTx) {
+          await opts.inTx(
+            tx,
+            created.id,
+            lines.map((l, i) => ({ lineNo: i + 1, fromItemId: l.fromItemId })),
+          );
+        }
         return created.id;
       });
       return { transfer: await this.get(businessId, id, actor.role) };

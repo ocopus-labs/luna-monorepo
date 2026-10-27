@@ -30,8 +30,16 @@ import {
   type HqSupplierSumRow,
 } from './hq-purchasing';
 import {
+  aggregateHqCentralPos,
+  type HqCentralPoAllocRow,
+  type HqCentralPoHeadRow,
+  type HqCentralPoMoveRow,
+} from './hq-central-pos';
+import {
+  HQ_CENTRAL_PO_LIMIT,
   HQ_TRANSFER_DAYS_DEFAULT,
   HQ_TRANSFER_PAGE_DEFAULT,
+  type HqCentralPoDto,
   type HqOutletLinkDto,
   type HqOversightOutletDto,
   type HqPurchasingDto,
@@ -281,7 +289,9 @@ export class HqOversightService {
       coverage: scope.coverage,
       notCovered,
     };
-    if (!outlets.length) return { ...base, outlets: [], currencies: [] };
+    if (!outlets.length) {
+      return { ...base, outlets: [], currencies: [], centralPos: [] };
+    }
 
     const links = await hqOutletLinks(this.prisma, scope, outlets);
     const ids = outlets.map((o) => o.businessId);
@@ -409,6 +419,102 @@ export class HqOversightService {
       money,
       now,
     });
-    return { ...base, ...agg };
+    const centralPos = await this.centralPos(
+      outlets.filter((o) => o.kind === 'warehouse'),
+      links,
+    );
+    return { ...base, ...agg, centralPos };
+  }
+
+  /**
+   * RX-51: the newest central POs of the warehouses in scope (not
+   * cancelled, with an allocation), each branch's figures and the order's
+   * allocation state. Only the warehouses' own rows are read (their POs,
+   * allocations and the transfers they are the source of); a branch outside
+   * the caller's scope is named, as on the warehouse's own document.
+   */
+  private async centralPos(
+    warehouses: readonly HqOutlet[],
+    links: ReadonlyMap<string, HqOutletLinkDto>,
+  ): Promise<HqCentralPoDto[]> {
+    if (!warehouses.length) return [];
+    const ids = warehouses.map((o) => o.businessId);
+    const heads = await TenantContext.runCrossTenant(() =>
+      this.prisma.$queryRaw<HqCentralPoHeadRow[]>(Prisma.sql`
+        SELECT p.business_id, p.id, p.order_number, p.status, p.order_date,
+               p.expected_date, s.name AS supplier_name,
+               COALESCE(i.ordered, 0) AS ordered, COALESCE(i.received, 0) AS received
+          FROM purchase_orders p
+          LEFT JOIN suppliers s ON s.business_id = p.business_id AND s.id = p.supplier_id
+          LEFT JOIN LATERAL (
+            SELECT SUM(x.qty_base) AS ordered, SUM(x.received_base) AS received
+              FROM purchase_order_items x
+             WHERE x.business_id = p.business_id AND x.purchase_order_id = p.id
+          ) i ON true
+         WHERE p.business_id = ANY(${ids}::text[])
+           AND p.status <> 'cancelled'
+           AND EXISTS (
+             SELECT 1 FROM purchase_order_allocations a
+              WHERE a.business_id = p.business_id AND a.purchase_order_id = p.id
+           )
+         ORDER BY p.order_date DESC, p.number DESC
+         LIMIT ${HQ_CENTRAL_PO_LIMIT}`),
+    );
+    if (!heads.length) return [];
+    const poIds = heads.map((h) => h.id);
+    const run = limitConcurrency(dbFanoutLimit());
+    const [allocs, moves] = await TenantContext.runCrossTenant(() =>
+      Promise.all([
+        run(() =>
+          this.prisma.$queryRaw<HqCentralPoAllocRow[]>(Prisma.sql`
+            SELECT a.business_id, a.purchase_order_id, a.to_business_id,
+                   SUM(a.qty_base) AS allocated, SUM(a.short_base) AS short,
+                   MIN(a.sort_order)::int AS sort_order
+              FROM purchase_order_allocations a
+             WHERE a.business_id = ANY(${ids}::text[])
+               AND a.purchase_order_id = ANY(${poIds}::text[])
+             GROUP BY a.business_id, a.purchase_order_id, a.to_business_id`),
+        ),
+        run(() =>
+          this.prisma.$queryRaw<HqCentralPoMoveRow[]>(Prisma.sql`
+            SELECT l.business_id, l.purchase_order_id, l.to_business_id,
+                   SUM(CASE WHEN t.status = 'cancelled' THEN 0
+                            WHEN t.status IN ('in_transit', 'partially_received', 'received')
+                              THEN COALESCE(tl.qty_sent_base, 0)
+                            ELSE tl.qty_requested_base END) AS on_transfer,
+                   SUM(CASE WHEN t.status IN ('in_transit', 'partially_received', 'received')
+                              THEN COALESCE(tl.qty_sent_base, 0) ELSE 0 END) AS dispatched,
+                   SUM(CASE WHEN t.status = 'cancelled' THEN 0
+                            ELSE tl.qty_received_base END) AS received
+              FROM purchase_order_transfers l
+              JOIN stock_transfers t ON t.id = l.transfer_id AND t.business_id = l.business_id
+              JOIN stock_transfer_lines tl ON tl.transfer_id = t.id AND tl.business_id = t.business_id
+             WHERE l.business_id = ANY(${ids}::text[])
+               AND l.purchase_order_id = ANY(${poIds}::text[])
+             GROUP BY l.business_id, l.purchase_order_id, l.to_business_id`),
+        ),
+      ]),
+    );
+    const branchIds = [
+      ...new Set([
+        ...allocs.map((a) => a.to_business_id),
+        ...moves.map((r) => r.to_business_id),
+      ]),
+    ];
+    // Names only (the branches named on the warehouse's own documents).
+    const named = await TenantContext.runCrossTenant(() =>
+      this.prisma.business.findMany({
+        where: { id: { in: branchIds } },
+        select: { id: true, name: true },
+      }),
+    );
+    return aggregateHqCentralPos({
+      heads,
+      allocs,
+      moves,
+      warehouseNames: new Map(warehouses.map((o) => [o.businessId, o.name])),
+      branchNames: new Map(named.map((b) => [b.id, b.name])),
+      links,
+    });
   }
 }

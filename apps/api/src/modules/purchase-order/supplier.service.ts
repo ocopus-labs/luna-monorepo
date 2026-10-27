@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, type Supplier } from '@prisma/client';
 import {
+  BRAND_SUPPLIER_MANAGED_FIELDS,
   canSeeStockCost,
   findIndianState,
   gstinParts,
@@ -18,6 +19,8 @@ import {
 import { PrismaService } from 'src/modules/prisma';
 import { validateRegistrationNumber } from 'src/modules/tax';
 import { decryptField, encryptField } from 'src/lib/crypto';
+import { outletCoverage } from 'src/lib/billing';
+import { TenantContext } from 'src/lib/tenant';
 import { generateCsv, isUniqueViolation, normalizePhone } from 'src/lib/common';
 import type {
   CreateSupplierDto,
@@ -82,6 +85,63 @@ export function openSupplierBank(
   }
 }
 
+/**
+ * RX-51: the brand-managed fields (`BRAND_SUPPLIER_MANAGED_FIELDS`) this
+ * update would change on a linked supplier. A field sent with the value it
+ * already has (the edit form sends every field) is not a change; bank
+ * details can't be compared without opening them, so any `bank` sent is.
+ */
+export function brandManagedChanges(
+  dto: UpdateSupplierDto,
+  before: Supplier,
+): string[] {
+  const norm = (v: unknown) =>
+    v === undefined || v === null || v === '' ? null : v;
+  const same = (a: unknown, b: unknown) => norm(a) === norm(b);
+  const out: string[] = [];
+  for (const f of BRAND_SUPPLIER_MANAGED_FIELDS) {
+    const sent = (dto as Record<string, unknown>)[f];
+    if (sent === undefined) continue;
+    let changed: boolean;
+    switch (f) {
+      case 'name':
+        changed =
+          supplierNameKey(String(sent ?? '')) !== before.nameKey ||
+          String(sent).trim().replace(/\s+/g, ' ') !== before.name;
+        break;
+      case 'code':
+        changed = !same(supplierCodeKey(sent as string | null), before.code);
+        break;
+      case 'phone':
+        changed = !same(
+          sent == null ? null : (normalizePhone(sent as string) ?? sent),
+          before.phone,
+        );
+        break;
+      case 'email':
+        changed = !same(
+          typeof sent === 'string' ? sent.toLowerCase() : sent,
+          before.email,
+        );
+        break;
+      case 'categories': {
+        const a = [...new Set((sent as string[] | null) ?? [])].sort();
+        const b = [...before.categories].sort();
+        changed = a.join('\u0000') !== b.join('\u0000');
+        break;
+      }
+      case 'bank':
+        // Removing bank details that aren't there is no change.
+        changed = !(sent === null && !before.bankDetails);
+        break;
+      default:
+        changed = !same(sent, (before as Record<string, unknown>)[f]);
+    }
+    if (changed) out.push(f);
+  }
+  return out;
+}
+
 /** Audit field names: the bank columns are reported as one `bank`. */
 function auditFields(data: Record<string, unknown>): string[] {
   const out = new Set<string>();
@@ -120,6 +180,7 @@ export class SupplierService {
   private static view(
     s: Supplier & { _count?: { purchaseOrders: number } },
     role: string | null | undefined,
+    liveBrand: ReadonlySet<string> = new Set(),
   ): SupplierDto {
     const money = canSeeStockCost(role);
     return {
@@ -150,13 +211,15 @@ export class SupplierService {
       notes: s.notes,
       status: s.status === 'inactive' ? 'inactive' : 'active',
       purchaseOrderCount: s._count?.purchaseOrders ?? 0,
+      brandSupplierId: s.brandSupplierId ?? null,
+      brandManaged: !!s.brandSupplierId && liveBrand.has(s.brandSupplierId),
       createdAt: s.createdAt.toISOString(),
       updatedAt: s.updatedAt.toISOString(),
     };
   }
 
   /** GSTIN at launch (India only); the validator is chosen by regime. */
-  private static checkTaxId(taxId: string | null | undefined) {
+  static checkTaxId(taxId: string | null | undefined) {
     if (!taxId) return;
     const check = validateRegistrationNumber('gst_india', taxId);
     if (!check.valid) {
@@ -401,6 +464,67 @@ export class SupplierService {
     }
   }
 
+  /**
+   * RX-51: whether head office still manages this outlet's linked supplier.
+   * Only while the outlet is in the brand supplier's franchise, the
+   * franchise is active, HQ may write to the outlet (not a console-only
+   * franchisee) and the outlet is covered by Enterprise: otherwise HQ can't
+   * push to it, so the outlet edits its own supplier again.
+   */
+  async brandLinkLive(
+    db: Pick<Prisma.TransactionClient, 'business' | 'brandSupplier'>,
+    businessId: string,
+    brandSupplierId: string,
+  ): Promise<boolean> {
+    return (await this.liveBrandLinks(businessId, [brandSupplierId], db)).has(
+      brandSupplierId,
+    );
+  }
+
+  /**
+   * RX-51: which of these brand supplier ids head office still manages at
+   * this outlet: one read of the outlet, one of the brand rows, one
+   * coverage check, whatever the count.
+   */
+  private async liveBrandLinks(
+    businessId: string,
+    ids: readonly string[],
+    db: Pick<Prisma.TransactionClient, 'business' | 'brandSupplier'> = this
+      .prisma,
+  ): Promise<Set<string>> {
+    const out = new Set<string>();
+    const wanted = [...new Set(ids)];
+    if (!wanted.length) return out;
+    const biz = await db.business.findFirst({
+      where: { id: businessId },
+      select: {
+        franchiseId: true,
+        franchiseRelation: true,
+        hqAccess: true,
+        status: true,
+      },
+    });
+    if (!biz?.franchiseId || biz.status !== 'active') return out;
+    if (biz.franchiseRelation === 'franchisee' && biz.hqAccess !== 'manager') {
+      return out;
+    }
+    const brands = await db.brandSupplier.findMany({
+      where: {
+        id: { in: wanted },
+        franchiseId: biz.franchiseId,
+        franchise: { status: 'active' },
+      },
+      select: { id: true },
+    });
+    if (!brands.length) return out;
+    const coverage = await TenantContext.runCrossTenant(() =>
+      outletCoverage(this.prisma, [businessId]),
+    );
+    if (coverage.get(businessId)?.state !== 'covered') return out;
+    for (const b of brands) out.add(b.id);
+    return out;
+  }
+
   async list(
     businessId: string,
     opts: { q?: string; status?: string; limit: number; offset: number },
@@ -434,8 +558,12 @@ export class SupplierService {
       }),
       this.prisma.supplier.count({ where }),
     ]);
+    const live = await this.liveBrandLinks(
+      businessId,
+      rows.flatMap((r) => (r.brandSupplierId ? [r.brandSupplierId] : [])),
+    );
     return {
-      suppliers: rows.map((r) => SupplierService.view(r, role)),
+      suppliers: rows.map((r) => SupplierService.view(r, role, live)),
       total,
     };
   }
@@ -452,7 +580,11 @@ export class SupplierService {
       },
     });
     if (!row) throw new NotFoundException('Supplier not found');
-    return SupplierService.view(row, role);
+    const live = await this.liveBrandLinks(
+      businessId,
+      row.brandSupplierId ? [row.brandSupplierId] : [],
+    );
+    return SupplierService.view(row, role, live);
   }
 
   async create(
@@ -556,6 +688,22 @@ export class SupplierService {
           where: { id, businessId },
         });
         if (!before) throw new NotFoundException('Supplier not found');
+        // RX-51: a supplier linked to the brand master takes those fields
+        // from head office; the outlet keeps notes, status and the opening.
+        if (
+          before.brandSupplierId &&
+          (await this.brandLinkLive(tx, businessId, before.brandSupplierId))
+        ) {
+          const fields = brandManagedChanges(dto, before);
+          if (fields.length) {
+            throw new ConflictException({
+              code: 'SUPPLIER_BRAND_MANAGED',
+              message:
+                'Head office manages this supplier’s details. Ask them to change it in HQ › Suppliers; you can still edit notes and status here.',
+              details: { fields },
+            });
+          }
+        }
         if (SupplierService.touchesOpening(dto, before)) {
           await SupplierService.assertOpeningUnlocked(tx, businessId, id);
         }

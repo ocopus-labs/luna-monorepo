@@ -22,6 +22,10 @@ import { InventoryModule } from 'src/modules/inventory';
 import { MailModule } from 'src/modules/mail';
 import { CashDrawerModule } from 'src/modules/cash-drawer';
 import { PdfService } from 'src/lib/common/services/pdf.service';
+import { BrandSupplierController } from './brand-supplier.controller';
+import { BrandSupplierService } from './brand-supplier.service';
+import { CentralPoController } from './central-po.controller';
+import { CentralPoService } from './central-po.service';
 
 @Module({
   imports: [
@@ -32,6 +36,8 @@ import { PdfService } from 'src/lib/common/services/pdf.service';
     CashDrawerModule,
   ],
   controllers: [
+    // RX-51: central PO allocation routes (`:id/allocations`, `:id/allocation-transfers`).
+    CentralPoController,
     PurchaseOrderController,
     SupplierController,
     GoodsReceiptController,
@@ -39,6 +45,7 @@ import { PdfService } from 'src/lib/common/services/pdf.service';
     PurchaseReturnController,
     VendorPaymentController,
     PayablesController,
+    BrandSupplierController,
   ],
   providers: [
     PurchaseOrderService,
@@ -50,6 +57,8 @@ import { PdfService } from 'src/lib/common/services/pdf.service';
     PayablesService,
     SupplierService,
     PdfService,
+    BrandSupplierService,
+    CentralPoService,
   ],
   exports: [
     PurchaseOrderService,
@@ -59,6 +68,8 @@ import { PdfService } from 'src/lib/common/services/pdf.service';
     PurchaseReturnService,
     VendorPaymentService,
     PayablesService,
+    BrandSupplierService,
+    CentralPoService,
   ],
 })
 export class PurchaseOrderModule {}

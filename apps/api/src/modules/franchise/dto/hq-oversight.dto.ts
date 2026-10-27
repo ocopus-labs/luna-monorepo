@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { CENTRAL_PO_ALLOCATION_STATES } from '@ocopus/domain';
 import {
   FranchiseCoverageSummaryDto,
   FranchiseUncoveredOutletDto,
@@ -23,6 +24,9 @@ export const HQ_TRANSFER_STATES = [
   'discrepancy',
 ] as const;
 export type HqTransferState = (typeof HQ_TRANSFER_STATES)[number];
+
+/** RX-51: central POs one HQ purchasing read lists (newest first). */
+export const HQ_CENTRAL_PO_LIMIT = 50;
 
 /** Whole local days since dispatch, at the destination. */
 export const HQ_TRANSIT_AGEING_BUCKETS = [
@@ -312,10 +316,61 @@ export class HqPurchasingCurrencyDto {
   ageing: HqPayableAgeingDto;
 }
 
+/** RX-51: one branch of a central PO (quantities in base units). */
+export class HqCentralPoBranchDto {
+  businessId: string;
+  /** The branch's name (it may be outside the caller's own scope). */
+  name: string;
+  allocated: string;
+  /** On live transfers from the order. */
+  onTransfer: string;
+  /** Left the warehouse. */
+  dispatched: string;
+  /** Received at the branch. */
+  received: string;
+  /** Taken off when a line closed short. */
+  short: string;
+}
+
+/**
+ * RX-51: a central PO at a warehouse in scope, with how its branch
+ * allocation stands. Quantities only (base units summed over lines, which
+ * share a unit in retail: pieces).
+ */
+export class HqCentralPoDto {
+  /** The warehouse. */
+  businessId: string;
+  warehouseName: string;
+  purchaseOrderId: string;
+  orderNumber: string;
+  status: string;
+  orderDate: string;
+  expectedDate: string | null;
+  supplierName: string | null;
+  ordered: string;
+  received: string;
+  allocated: string;
+  onTransfer: string;
+  dispatched: string;
+  short: string;
+  @ApiProperty({ enum: CENTRAL_PO_ALLOCATION_STATES })
+  state: (typeof CENTRAL_PO_ALLOCATION_STATES)[number];
+  @ApiProperty({ type: [HqCentralPoBranchDto] })
+  branches: HqCentralPoBranchDto[];
+  /** Where the caller opens the PO at the warehouse (null: no access there). */
+  link: HqOutletLinkDto | null;
+}
+
 export class HqPurchasingDto {
   asOf: string;
   money: boolean;
   outlets: HqPurchasingOutletDto[];
+  /**
+   * RX-51: the newest central POs (warehouse POs split among branches) of
+   * the warehouses in scope, not cancelled, up to `HQ_CENTRAL_PO_LIMIT`.
+   */
+  @ApiProperty({ type: [HqCentralPoDto] })
+  centralPos: HqCentralPoDto[];
   /** Per currency over the outlets; empty without revenue visibility. */
   currencies: HqPurchasingCurrencyDto[];
   /**

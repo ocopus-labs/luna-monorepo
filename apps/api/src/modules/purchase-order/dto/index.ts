@@ -22,3 +22,5 @@ export {
 export * from './purchase-bill.dto';
 export * from './purchase-return.dto';
 export * from './vendor-payment.dto';
+export * from './brand-supplier.dto';
+export * from './central-po.dto';

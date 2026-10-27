@@ -68,6 +68,7 @@ export * from './gstin';
 export * from './accounting';
 export * from './stock-transfers';
 export * from './replenishment';
+export * from './central-purchasing';
 export * from './aggregators';
 export * from './service-requests';
 export * from './daily-summary';

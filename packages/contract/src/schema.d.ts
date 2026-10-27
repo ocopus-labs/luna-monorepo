@@ -8969,6 +8969,41 @@ export interface paths {
         patch: operations["PurchaseOrderController_update"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/purchase-orders/{id}/allocation-transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create one transfer per branch from what is received and still allocated (short receipt split pro rata) */
+        post: operations["CentralPoController_createTransfers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/purchase-orders/{id}/allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A warehouse PO’s branch allocation: per line and branch, allocated, on transfers, dispatched and what would be sent now */
+        get: operations["CentralPoController_view"];
+        /** Replace a warehouse PO’s branch allocation (until dispatch; pending transfers below it are cancelled) */
+        put: operations["CentralPoController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/purchase-orders/{id}/approve": {
         parameters: {
             query?: never;
@@ -13075,6 +13110,90 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["BrandPromotionController_update"];
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brand supplier master with each one’s linked outlets */
+        get: operations["BrandSupplierController_list"];
+        put?: never;
+        post: operations["BrandSupplierController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/suppliers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BrandSupplierController_get"];
+        put?: never;
+        post?: never;
+        /** Delete a brand supplier; linked outlet suppliers stay as the outlets’ own */
+        delete: operations["BrandSupplierController_remove"];
+        options?: never;
+        head?: never;
+        /** Edit a brand supplier; copied to its linked outlets */
+        patch: operations["BrandSupplierController_update"];
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/suppliers/{id}/bank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BrandSupplierController_bank"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/suppliers/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link (or re-sync) the brand supplier into outlets: creates or adopts each outlet’s own supplier */
+        post: operations["BrandSupplierController_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{franchiseId}/suppliers/{id}/links/{outletId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["BrandSupplierController_unlink"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/franchise/{id}": {
@@ -17781,6 +17900,75 @@ export interface components {
             logo: string | null;
             name: string;
         };
+        BrandSupplierDto: {
+            address: string | null;
+            /** @description Last 4 digits; null when none, or for HQ roles that don't see money. */
+            bankAccountLast4: string | null;
+            categories: string[];
+            city: string | null;
+            code: string | null;
+            contactPerson: string | null;
+            createdAt: string;
+            creditDays: number | null;
+            email: string | null;
+            id: string;
+            /** @description Linked outlets in the caller's scope. */
+            links: components["schemas"]["BrandSupplierLinkDto"][];
+            name: string;
+            notes: string | null;
+            pan: string | null;
+            paymentTerms: string | null;
+            phone: string | null;
+            pincode: string | null;
+            stateCode: string | null;
+            /** @enum {string} */
+            status: "active" | "inactive";
+            taxId: string | null;
+            updatedAt: string;
+            /** @description Bumped on every edit. */
+            version: number;
+        };
+        BrandSupplierLinkDto: {
+            businessId: string;
+            /** @description The outlet's name. */
+            outletName: string;
+            /** @enum {string} */
+            state: "in_sync" | "out_of_date";
+            /** @description The outlet's own supplier (its payables stay there). */
+            supplierId: string;
+            syncedAt: string | null;
+        };
+        BrandSupplierListResponseDto: {
+            /** @description The caller is the franchise owner and HQ is writable (RX-36). */
+            canEdit: boolean;
+            outlets: components["schemas"]["BrandSupplierOutletDto"][];
+            suppliers: components["schemas"]["BrandSupplierDto"][];
+            total: number;
+        };
+        BrandSupplierOutletDto: {
+            businessId: string;
+            eligible: boolean;
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            name: string;
+            /** @enum {string|null} */
+            reason: "not_covered" | "console_access" | "inactive" | "name_taken" | "code_taken" | "conflict" | null;
+        };
+        BrandSupplierOutletResultDto: {
+            businessId: string;
+            name: string;
+            /** @enum {string|null} */
+            reason: "not_covered" | "console_access" | "inactive" | "name_taken" | "code_taken" | "conflict" | null;
+            /** @enum {string} */
+            status: "created" | "adopted" | "synced" | "unchanged" | "unlinked" | "skipped";
+            /** @description The outlet's supplier, when there is one. */
+            supplierId: string | null;
+        };
+        BrandSupplierResponseDto: {
+            /** @description Per linked outlet, after an edit or a link. */
+            results: components["schemas"]["BrandSupplierOutletResultDto"][];
+            supplier: components["schemas"]["BrandSupplierDto"];
+        };
         BreakdownOtherDto: {
             quantity: number | null;
             /** @description How many rows are folded into "Other". */
@@ -19037,6 +19225,10 @@ export interface components {
             pincode: string;
             state?: string;
         };
+        CreateAllocationTransfersDto: {
+            /** @description A retry with the same key returns the same transfers. */
+            idempotencyKey: string;
+        };
         CreateAlterationDto: {
             charge?: components["schemas"]["AlterationChargeInputDto"];
             /**
@@ -19171,6 +19363,37 @@ export interface components {
         CreateBrandCatalogDto: {
             /** @description ISO 4217. Brand prices apply only at member outlets in this currency. */
             currency: string;
+        };
+        CreateBrandSupplierDto: {
+            /** @description Street address (building, street, area). */
+            address?: string | null;
+            /** @description Replace the bank details; `null` removes them. */
+            bank?: components["schemas"]["SupplierBankInputDto"] | null;
+            categories?: string[];
+            city?: string | null;
+            /** @description The business's own supplier code (`SUP-001`); uppercased. */
+            code?: string | null;
+            contactPerson?: string | null;
+            /** @description Days of credit (0–365); bills fall due this long after the bill date. */
+            creditDays?: number | null;
+            /** Format: email */
+            email?: string | null;
+            name: string;
+            notes?: string | null;
+            /** @description PAN; taken from the GSTIN when there is one. */
+            pan?: string | null;
+            paymentTerms?: string | null;
+            phone?: string | null;
+            pincode?: string | null;
+            /**
+             * @description GST state code (`27`). Taken from the GSTIN when there is one; needed
+             *     for an unregistered supplier so purchases get the right tax split.
+             */
+            stateCode?: string | null;
+            /** @enum {string} */
+            status?: "active" | "inactive";
+            /** @description GSTIN (15 characters) at launch; uppercased before the check. */
+            taxId?: string | null;
         };
         CreateBusinessDto: {
             address: components["schemas"]["AddressDto"];
@@ -23775,6 +23998,42 @@ export interface components {
             liabilities: string;
             liabilitiesAndEquity: string;
         };
+        HqCentralPoBranchDto: {
+            allocated: string;
+            businessId: string;
+            /** @description Left the warehouse. */
+            dispatched: string;
+            /** @description The branch's name (it may be outside the caller's own scope). */
+            name: string;
+            /** @description On live transfers from the order. */
+            onTransfer: string;
+            /** @description Received at the branch. */
+            received: string;
+            /** @description Taken off when a line closed short. */
+            short: string;
+        };
+        HqCentralPoDto: {
+            allocated: string;
+            branches: components["schemas"]["HqCentralPoBranchDto"][];
+            /** @description The warehouse. */
+            businessId: string;
+            dispatched: string;
+            expectedDate: string | null;
+            /** @description Where the caller opens the PO at the warehouse (null: no access there). */
+            link: components["schemas"]["HqOutletLinkDto"] | null;
+            onTransfer: string;
+            orderDate: string;
+            orderNumber: string;
+            ordered: string;
+            purchaseOrderId: string;
+            received: string;
+            short: string;
+            /** @enum {string} */
+            state: "none" | "allocated" | "partly_sent" | "sent";
+            status: string;
+            supplierName: string | null;
+            warehouseName: string;
+        };
         HqCompareResponseDto: {
             comparison: components["schemas"]["FranchiseCompareDto"];
         };
@@ -23977,6 +24236,11 @@ export interface components {
         };
         HqPurchasingDto: {
             asOf: string;
+            /**
+             * @description RX-51: the newest central POs (warehouse POs split among branches) of
+             *     the warehouses in scope, not cancelled, up to `HQ_CENTRAL_PO_LIMIT`.
+             */
+            centralPos: components["schemas"]["HqCentralPoDto"][];
             /**
              * @description Franchisee outlets that share only the HQ console (sales, menu,
              *     activity): their buying and what they owe their suppliers stay theirs.
@@ -25107,6 +25371,9 @@ export interface components {
             /** @enum {string} */
             type: "fixed" | "percentage";
             value: number;
+        };
+        LinkBrandSupplierDto: {
+            businessIds: string[];
         };
         LiveErrorDto: {
             message: string;
@@ -27802,6 +28069,99 @@ export interface components {
             taxPaise: number;
             taxablePaise: number;
             totalPaise: number;
+        };
+        PoAllocationBranchDto: {
+            /** @description Still a partner the warehouse can transfer to. */
+            available: boolean;
+            businessId: string;
+            /**
+             * @description RX-11: a delivery challan (same GSTIN) or a tax invoice at WAC (another GSTIN).
+             * @enum {string}
+             */
+            document: "challan" | "invoice";
+            /** @enum {string} */
+            kind: "store" | "warehouse";
+            name: string;
+            /** @description Its place in the order's list (a short split's ties go first). */
+            order: number;
+        };
+        PoAllocationCellDto: {
+            /** @description What the branch should get from this line. */
+            allocated: string;
+            businessId: string;
+            /** @description Left the warehouse. */
+            dispatched: string;
+            /** @description On live transfers from this order (requested before dispatch, sent after). */
+            onTransfer: string;
+            /** @description What "Create transfers" would send now. */
+            sendNow: string;
+            /** @description Taken off the allocation when the line closed short. */
+            short: string;
+            /** @description Still to send: allocated − on transfer. */
+            want: string;
+        };
+        PoAllocationEntryDto: {
+            /** @description The branch (a transfer partner of the warehouse). */
+            businessId: string;
+            purchaseOrderItemId: string;
+            /** @description In the line's base unit (pc, g, ml); 3 dp; 0 removes the branch. */
+            qty: number;
+        };
+        PoAllocationLineDto: {
+            /** @description Σ allocated. */
+            allocated: string;
+            /** @description Received and not yet on a transfer. */
+            available: string;
+            baseUnit: string;
+            cells: components["schemas"]["PoAllocationCellDto"][];
+            closed: boolean;
+            closedShort: boolean;
+            description: string;
+            ordered: string;
+            purchaseOrderItemId: string;
+            received: string;
+        };
+        PoAllocationResponseDto: {
+            allocation: components["schemas"]["PoAllocationViewDto"];
+        };
+        PoAllocationRunResponseDto: {
+            allocation: components["schemas"]["PoAllocationViewDto"];
+            results: components["schemas"]["PoAllocationRunResultDto"][];
+        };
+        PoAllocationRunResultDto: {
+            businessId: string;
+            /** @description The refusal's code when it failed (e.g. `TRANSFER_NEEDS_GSTIN`). */
+            code: string | null;
+            /** @description Lines on the transfer. */
+            lines: number;
+            message: string | null;
+            name: string;
+            /** @enum {string} */
+            status: "created" | "replayed" | "failed";
+            transferId: string | null;
+        };
+        PoAllocationTransferDto: {
+            businessId: string;
+            createdAt: string;
+            documentKind: string;
+            /** @description Challan or invoice number once dispatched. */
+            documentNumber: string | null;
+            status: string;
+            transferId: string;
+        };
+        PoAllocationViewDto: {
+            branches: components["schemas"]["PoAllocationBranchDto"][];
+            /** @description Something would be sent by "Create transfers" now. */
+            canCreateTransfers: boolean;
+            /** @description Allocation can change (not cancelled, no run in progress). */
+            editable: boolean;
+            lines: components["schemas"]["PoAllocationLineDto"][];
+            purchaseOrderId: string;
+            /** @enum {string} */
+            state: "none" | "allocated" | "partly_sent" | "sent";
+            transfers: components["schemas"]["PoAllocationTransferDto"][];
+            /** @description Only a warehouse allocates; false = nothing else here applies. */
+            warehouse: boolean;
         };
         PoCatalogGridResponseDto: {
             axes: components["schemas"]["PoGridAxisDto"][];
@@ -31305,6 +31665,11 @@ export interface components {
             /** @description The last closed day, `YYYY-MM-DD` (usually a month end); not in the future. */
             lockedThrough: string;
         };
+        SetPoAllocationsDto: {
+            entries: components["schemas"]["PoAllocationEntryDto"][];
+            /** @description A retry with the same key does the same thing again (no double cancel). */
+            idempotencyKey: string;
+        };
         SetStaffCommissionDto: {
             /**
              * @description `null` removes the rate. Distinct from a value of 0, which means "on
@@ -32145,6 +32510,18 @@ export interface components {
             address: string | null;
             /** @description Last 4 digits of the bank account, or null when none is saved. */
             bankAccountLast4: string | null;
+            /**
+             * @description RX-51: head office manages it right now (the link is live: same brand,
+             *     franchise active, HQ may write here, Enterprise coverage). False = the
+             *     outlet edits every field itself.
+             */
+            brandManaged: boolean;
+            /**
+             * @description RX-51: the brand supplier it is linked to (HQ › Suppliers), whose
+             *     managed fields (`BRAND_SUPPLIER_MANAGED_FIELDS`) it copies and can't
+             *     change here. Null for an outlet-only supplier.
+             */
+            brandSupplierId: string | null;
             categories: string[];
             city: string | null;
             code: string | null;
@@ -33304,6 +33681,37 @@ export interface components {
             priceBandPct?: number | null;
             /** @enum {string} */
             pricePolicy?: "free" | "band" | "locked";
+        };
+        UpdateBrandSupplierDto: {
+            /** @description Street address (building, street, area). */
+            address?: string | null;
+            /** @description Replace the bank details; `null` removes them. */
+            bank?: components["schemas"]["SupplierBankInputDto"] | null;
+            categories?: string[];
+            city?: string | null;
+            /** @description The business's own supplier code (`SUP-001`); uppercased. */
+            code?: string | null;
+            contactPerson?: string | null;
+            /** @description Days of credit (0–365); bills fall due this long after the bill date. */
+            creditDays?: number | null;
+            /** Format: email */
+            email?: string | null;
+            name?: string;
+            notes?: string | null;
+            /** @description PAN; taken from the GSTIN when there is one. */
+            pan?: string | null;
+            paymentTerms?: string | null;
+            phone?: string | null;
+            pincode?: string | null;
+            /**
+             * @description GST state code (`27`). Taken from the GSTIN when there is one; needed
+             *     for an unregistered supplier so purchases get the right tax split.
+             */
+            stateCode?: string | null;
+            /** @enum {string} */
+            status?: "active" | "inactive";
+            /** @description GSTIN (15 characters) at launch; uppercased before the check. */
+            taxId?: string | null;
         };
         UpdateBusinessDto: {
             address?: components["schemas"]["AddressDto"];
@@ -50590,6 +50998,80 @@ export interface operations {
             };
         };
     };
+    CentralPoController_createTransfers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAllocationTransfersDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoAllocationRunResponseDto"];
+                };
+            };
+        };
+    };
+    CentralPoController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoAllocationResponseDto"];
+                };
+            };
+        };
+    };
+    CentralPoController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPoAllocationsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoAllocationResponseDto"];
+                };
+            };
+        };
+    };
     PurchaseOrderController_approve: {
         parameters: {
             query?: never;
@@ -57233,6 +57715,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchemeResponseDto"];
+                };
+            };
+        };
+    };
+    BrandSupplierController_list: {
+        parameters: {
+            query?: {
+                q?: string;
+                status?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandSupplierListResponseDto"];
+                };
+            };
+        };
+    };
+    BrandSupplierController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBrandSupplierDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandSupplierResponseDto"];
+                };
+            };
+        };
+    };
+    BrandSupplierController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandSupplierResponseDto"];
+                };
+            };
+        };
+    };
+    BrandSupplierController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BrandSupplierController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBrandSupplierDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandSupplierResponseDto"];
+                };
+            };
+        };
+    };
+    BrandSupplierController_bank: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierBankResponseDto"];
+                };
+            };
+        };
+    };
+    BrandSupplierController_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkBrandSupplierDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandSupplierResponseDto"];
+                };
+            };
+        };
+    };
+    BrandSupplierController_unlink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                franchiseId: string;
+                id: string;
+                outletId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandSupplierOutletResultDto"];
                 };
             };
         };

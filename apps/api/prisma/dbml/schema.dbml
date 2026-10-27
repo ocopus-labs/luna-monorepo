@@ -409,6 +409,7 @@ wizard\'s server-side draft, RX-35).']
   invites franchise_invites [not null]
   userOutlets franchise_user_outlets [not null]
   promotions promotions [not null, note: 'RX-21: brand schemes (every outlet on the brand catalog).']
+  brandSuppliers brand_suppliers [not null, note: 'RX-51: the brand\'s supplier master (HQ › Suppliers).']
 }
 
 Table franchise_users {
@@ -4159,10 +4160,15 @@ Table purchase_orders {
   rejectedAt DateTime [note: 'An owner sent it back to draft, with why.']
   rejectedBy String
   rejectionNote String
+  allocationLeaseKey String [note: 'One "create transfers" run at a time holds the order (a lease, not a
+session lock): the run\'s idempotency key and until when.']
+  allocationLeaseUntil DateTime
   business businesses [not null]
   supplier suppliers
   items purchase_order_items [not null]
   receipts purchase_receipts [not null]
+  allocations purchase_order_allocations [not null]
+  allocationTransfers purchase_order_transfers [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -4202,10 +4208,62 @@ variant\'s stock link at the time. Null for a plain stock-item line.']
   purchaseOrder purchase_orders [not null]
   inventoryItem inventory_items [not null]
   receiptLines purchase_receipt_lines [not null]
+  allocations purchase_order_allocations [not null]
 
   indexes {
     (businessId, id) [unique]
   }
+}
+
+Table purchase_order_allocations {
+  id String [pk]
+  businessId String [not null]
+  purchaseOrderId String [not null]
+  purchaseOrderItemId String [not null]
+  toBusinessId String [not null]
+  qtyBase Decimal [not null]
+  shortBase Decimal [not null, default: 0]
+  sortOrder Int [not null, default: 0, note: 'The branch\'s place in the order\'s list (ties in a short split go first).']
+  updatedBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  purchaseOrder purchase_orders [not null]
+  item purchase_order_items [not null]
+
+  indexes {
+    (businessId, purchaseOrderItemId, toBusinessId) [unique]
+  }
+
+  Note: 'RX-51 central buying: how much of a warehouse PO line goes to each branch
+(`to_business_id`), in the line\'s base unit. `business_id` is the
+warehouse (the PO\'s business). The branch is another tenant\'s id with no
+FK (as `auto_reorder_rules.source_business_id`): it is re-checked by the
+transfer partner rule on every write and every run. `short_base` is what
+a closed-short line took off this allocation (`qty_base` already net of
+it). Edited until dispatch; never below what left the warehouse.'
+}
+
+Table purchase_order_transfers {
+  id String [pk]
+  businessId String [not null]
+  purchaseOrderId String [not null]
+  toBusinessId String [not null]
+  transferId String [unique, not null]
+  runKey String [not null]
+  lines Json [not null]
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  purchaseOrder purchase_orders [not null]
+  transfer stock_transfers [not null]
+
+  indexes {
+    (businessId, purchaseOrderId, toBusinessId, runKey) [unique]
+  }
+
+  Note: 'RX-51: a transfer created from a central PO\'s allocation (one per branch
+per run), written in the same transaction as the transfer itself.
+`lines` = [{ lineNo, purchaseOrderItemId }]: which PO line each transfer
+line carries. `run_key` is the run\'s idempotency key.'
 }
 
 Table purchase_receipts {
@@ -4332,14 +4390,64 @@ or a payment exists for the supplier.']
   purchaseReturns purchase_returns [not null]
   vendorPayments vendor_payments [not null]
   payAllocations vendor_payment_allocations [not null]
+  brandSupplierId String [note: 'The brand supplier this one is linked to (HQ › Suppliers): its managed
+fields (`BRAND_SUPPLIER_MANAGED_FIELDS`) are copied from it on every HQ
+edit and can\'t be changed here. The payables stay this outlet\'s.']
+  brandVersion Int [note: 'The brand supplier\'s `version` last copied here (lower = out of date).']
+  brandSyncedAt DateTime
+  brandSupplier brand_suppliers
 
   indexes {
     (businessId, id) [unique]
     (businessId, nameKey) [unique]
     (businessId, code) [unique]
+    (businessId, brandSupplierId) [unique]
   }
 
   Note: 'A supplier (BE-21). Contacts are business data, stored in plaintext.'
+}
+
+Table brand_suppliers {
+  id String [pk]
+  franchiseId String [not null]
+  name String [not null]
+  nameKey String [not null]
+  code String
+  contactPerson String
+  phone String
+  email String
+  address String
+  city String
+  pincode String
+  stateCode String
+  pan String
+  taxId String
+  categories String[] [not null]
+  paymentTerms String
+  creditDays Int
+  bankDetails String
+  bankAccountLast4 String
+  notes String
+  status String [not null, default: 'active', note: 'active, inactive']
+  version Int [not null, default: 1, note: 'Bumped on every edit; linked outlet suppliers record the one they hold.']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  franchise franchises [not null]
+  links suppliers [not null]
+
+  indexes {
+    (franchiseId, nameKey) [unique]
+    (franchiseId, code) [unique]
+  }
+
+  Note: 'RX-51: the brand\'s supplier master, kept by franchise HQ (owner writes,
+members read). Not a tenant model: one row per franchise supplier, keyed
+by `franchise_id`. A template + link: linking it to an outlet creates or
+adopts that outlet\'s own `suppliers` row (`brand_supplier_id`), which
+keeps its own payables; every edit bumps `version` and is copied to the
+linked rows. Contacts are business data in plaintext (as `suppliers`);
+bank details are sealed with `encryptField` (`ENCRYPTED_COLUMNS`).'
 }
 
 Table purchase_bills {
@@ -5189,6 +5297,7 @@ numbered by the source (its `credit_note` series) when it issues it.']
   destination businesses [not null]
   lines stock_transfer_lines [not null]
   receipts stock_transfer_receipts [not null]
+  fromPurchaseOrder purchase_order_transfers [note: 'RX-51: the central PO allocation this transfer was created from.']
 
   indexes {
     (createdInBusinessId, createKey) [unique]
@@ -6403,6 +6512,14 @@ Ref: purchase_order_items.(businessId, purchaseOrderId) > purchase_orders.(busin
 
 Ref: purchase_order_items.(businessId, inventoryItemId) > inventory_items.(businessId, id)
 
+Ref: purchase_order_allocations.(businessId, purchaseOrderId) > purchase_orders.(businessId, id) [delete: Cascade]
+
+Ref: purchase_order_allocations.(businessId, purchaseOrderItemId) > purchase_order_items.(businessId, id) [delete: Cascade]
+
+Ref: purchase_order_transfers.(businessId, purchaseOrderId) > purchase_orders.(businessId, id) [delete: Cascade]
+
+Ref: purchase_order_transfers.transferId - stock_transfers.id [delete: Restrict]
+
 Ref: purchase_receipts.(businessId, chargesBillId) > purchase_bills.(businessId, id) [delete: Restrict]
 
 Ref: purchase_receipts.(businessId, purchaseOrderId) > purchase_orders.(businessId, id) [delete: Cascade]
@@ -6416,6 +6533,10 @@ Ref: purchase_receipt_lines.(businessId, purchaseOrderItemId) > purchase_order_i
 Ref: purchase_receipt_lines.(businessId, inventoryItemId) > inventory_items.(businessId, id) [delete: No Action]
 
 Ref: suppliers.businessId > businesses.id [delete: Cascade]
+
+Ref: suppliers.brandSupplierId > brand_suppliers.id [delete: Set Null]
+
+Ref: brand_suppliers.franchiseId > franchises.id [delete: Cascade]
 
 Ref: purchase_bills.(businessId, supplierId) > suppliers.(businessId, id) [delete: Restrict]
 

@@ -8233,6 +8233,297 @@
         ],
         "type": "object"
       },
+      "BrandSupplierDto": {
+        "properties": {
+          "address": {
+            "nullable": true,
+            "type": "string"
+          },
+          "bankAccountLast4": {
+            "description": "Last 4 digits; null when none, or for HQ roles that don't see money.",
+            "nullable": true,
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "city": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "contactPerson": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "creditDays": {
+            "nullable": true,
+            "type": "number"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "links": {
+            "description": "Linked outlets in the caller's scope.",
+            "items": {
+              "$ref": "#/components/schemas/BrandSupplierLinkDto"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pan": {
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentTerms": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pincode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stateCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "taxId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Bumped on every edit.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "links",
+          "id",
+          "name",
+          "code",
+          "contactPerson",
+          "phone",
+          "email",
+          "address",
+          "city",
+          "pincode",
+          "stateCode",
+          "categories",
+          "paymentTerms",
+          "creditDays",
+          "taxId",
+          "pan",
+          "bankAccountLast4",
+          "notes",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BrandSupplierLinkDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "outletName": {
+            "description": "The outlet's name.",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "in_sync",
+              "out_of_date"
+            ],
+            "type": "string"
+          },
+          "supplierId": {
+            "description": "The outlet's own supplier (its payables stay there).",
+            "type": "string"
+          },
+          "syncedAt": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "businessId",
+          "outletName",
+          "supplierId",
+          "syncedAt"
+        ],
+        "type": "object"
+      },
+      "BrandSupplierListResponseDto": {
+        "properties": {
+          "canEdit": {
+            "description": "The caller is the franchise owner and HQ is writable (RX-36).",
+            "type": "boolean"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/BrandSupplierOutletDto"
+            },
+            "type": "array"
+          },
+          "suppliers": {
+            "items": {
+              "$ref": "#/components/schemas/BrandSupplierDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "suppliers",
+          "outlets",
+          "total",
+          "canEdit"
+        ],
+        "type": "object"
+      },
+      "BrandSupplierOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "not_covered",
+              "console_access",
+              "inactive",
+              "name_taken",
+              "code_taken",
+              "conflict"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reason",
+          "businessId",
+          "name",
+          "eligible"
+        ],
+        "type": "object"
+      },
+      "BrandSupplierOutletResultDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "not_covered",
+              "console_access",
+              "inactive",
+              "name_taken",
+              "code_taken",
+              "conflict"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "adopted",
+              "synced",
+              "unchanged",
+              "unlinked",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "supplierId": {
+            "description": "The outlet's supplier, when there is one.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "businessId",
+          "name",
+          "supplierId"
+        ],
+        "type": "object"
+      },
+      "BrandSupplierResponseDto": {
+        "properties": {
+          "results": {
+            "description": "Per linked outlet, after an edit or a link.",
+            "items": {
+              "$ref": "#/components/schemas/BrandSupplierOutletResultDto"
+            },
+            "type": "array"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/BrandSupplierDto"
+          }
+        },
+        "required": [
+          "results",
+          "supplier"
+        ],
+        "type": "object"
+      },
       "BreakdownOtherDto": {
         "properties": {
           "quantity": {
@@ -12255,6 +12546,19 @@
         ],
         "type": "object"
       },
+      "CreateAllocationTransfersDto": {
+        "properties": {
+          "idempotencyKey": {
+            "description": "A retry with the same key returns the same transfers.",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
       "CreateAlterationDto": {
         "properties": {
           "charge": {
@@ -12649,6 +12953,103 @@
         },
         "required": [
           "currency"
+        ],
+        "type": "object"
+      },
+      "CreateBrandSupplierDto": {
+        "properties": {
+          "address": {
+            "description": "Street address (building, street, area).",
+            "nullable": true,
+            "type": "string"
+          },
+          "bank": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierBankInputDto"
+              }
+            ],
+            "description": "Replace the bank details; `null` removes them.",
+            "nullable": true,
+            "type": "object"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "city": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The business's own supplier code (`SUP-001`); uppercased.",
+            "nullable": true,
+            "type": "string"
+          },
+          "contactPerson": {
+            "nullable": true,
+            "type": "string"
+          },
+          "creditDays": {
+            "description": "Days of credit (0–365); bills fall due this long after the bill date.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "email": {
+            "format": "email",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pan": {
+            "description": "PAN; taken from the GSTIN when there is one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentTerms": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pincode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stateCode": {
+            "description": "GST state code (`27`). Taken from the GSTIN when there is one; needed\nfor an unregistered supplier so purchases get the right tax split.",
+            "nullable": true,
+            "pattern": "^[0-9]{2}$",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "taxId": {
+            "description": "GSTIN (15 characters) at launch; uppercased before the check.",
+            "maxLength": 20,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -28046,6 +28447,140 @@
         ],
         "type": "object"
       },
+      "HqCentralPoBranchDto": {
+        "properties": {
+          "allocated": {
+            "type": "string"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "dispatched": {
+            "description": "Left the warehouse.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The branch's name (it may be outside the caller's own scope).",
+            "type": "string"
+          },
+          "onTransfer": {
+            "description": "On live transfers from the order.",
+            "type": "string"
+          },
+          "received": {
+            "description": "Received at the branch.",
+            "type": "string"
+          },
+          "short": {
+            "description": "Taken off when a line closed short.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "allocated",
+          "onTransfer",
+          "dispatched",
+          "received",
+          "short"
+        ],
+        "type": "object"
+      },
+      "HqCentralPoDto": {
+        "properties": {
+          "allocated": {
+            "type": "string"
+          },
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/HqCentralPoBranchDto"
+            },
+            "type": "array"
+          },
+          "businessId": {
+            "description": "The warehouse.",
+            "type": "string"
+          },
+          "dispatched": {
+            "type": "string"
+          },
+          "expectedDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "link": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqOutletLinkDto"
+              }
+            ],
+            "description": "Where the caller opens the PO at the warehouse (null: no access there).",
+            "nullable": true,
+            "type": "object"
+          },
+          "onTransfer": {
+            "type": "string"
+          },
+          "orderDate": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "ordered": {
+            "type": "string"
+          },
+          "purchaseOrderId": {
+            "type": "string"
+          },
+          "received": {
+            "type": "string"
+          },
+          "short": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "allocated",
+              "partly_sent",
+              "sent"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "supplierName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "warehouseName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "branches",
+          "businessId",
+          "warehouseName",
+          "purchaseOrderId",
+          "orderNumber",
+          "status",
+          "orderDate",
+          "expectedDate",
+          "supplierName",
+          "ordered",
+          "received",
+          "allocated",
+          "onTransfer",
+          "dispatched",
+          "short",
+          "link"
+        ],
+        "type": "object"
+      },
       "HqCompareResponseDto": {
         "properties": {
           "comparison": {
@@ -28762,6 +29297,13 @@
           "asOf": {
             "type": "string"
           },
+          "centralPos": {
+            "description": "RX-51: the newest central POs (warehouse POs split among branches) of\nthe warehouses in scope, not cancelled, up to `HQ_CENTRAL_PO_LIMIT`.",
+            "items": {
+              "$ref": "#/components/schemas/HqCentralPoDto"
+            },
+            "type": "array"
+          },
           "consoleOnly": {
             "description": "Franchisee outlets that share only the HQ console (sales, menu,\nactivity): their buying and what they owe their suppliers stay theirs.\nNamed only, no figures.",
             "items": {
@@ -28796,6 +29338,7 @@
           }
         },
         "required": [
+          "centralPos",
           "asOf",
           "money",
           "outlets",
@@ -32654,6 +33197,22 @@
         "required": [
           "type",
           "value"
+        ],
+        "type": "object"
+      },
+      "LinkBrandSupplierDto": {
+        "properties": {
+          "businessIds": {
+            "items": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "businessIds"
         ],
         "type": "object"
       },
@@ -41388,6 +41947,330 @@
           "taxPaise",
           "totalPaise",
           "currency"
+        ],
+        "type": "object"
+      },
+      "PoAllocationBranchDto": {
+        "properties": {
+          "available": {
+            "description": "Still a partner the warehouse can transfer to.",
+            "type": "boolean"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "document": {
+            "description": "RX-11: a delivery challan (same GSTIN) or a tax invoice at WAC (another GSTIN).",
+            "enum": [
+              "challan",
+              "invoice"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "description": "Its place in the order's list (a short split's ties go first).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "document",
+          "businessId",
+          "name",
+          "order",
+          "available"
+        ],
+        "type": "object"
+      },
+      "PoAllocationCellDto": {
+        "properties": {
+          "allocated": {
+            "description": "What the branch should get from this line.",
+            "type": "string"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "dispatched": {
+            "description": "Left the warehouse.",
+            "type": "string"
+          },
+          "onTransfer": {
+            "description": "On live transfers from this order (requested before dispatch, sent after).",
+            "type": "string"
+          },
+          "sendNow": {
+            "description": "What \"Create transfers\" would send now.",
+            "type": "string"
+          },
+          "short": {
+            "description": "Taken off the allocation when the line closed short.",
+            "type": "string"
+          },
+          "want": {
+            "description": "Still to send: allocated − on transfer.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "allocated",
+          "short",
+          "onTransfer",
+          "dispatched",
+          "want",
+          "sendNow"
+        ],
+        "type": "object"
+      },
+      "PoAllocationEntryDto": {
+        "properties": {
+          "businessId": {
+            "description": "The branch (a transfer partner of the warehouse).",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "purchaseOrderItemId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "qty": {
+            "description": "In the line's base unit (pc, g, ml); 3 dp; 0 removes the branch.",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "purchaseOrderItemId",
+          "businessId",
+          "qty"
+        ],
+        "type": "object"
+      },
+      "PoAllocationLineDto": {
+        "properties": {
+          "allocated": {
+            "description": "Σ allocated.",
+            "type": "string"
+          },
+          "available": {
+            "description": "Received and not yet on a transfer.",
+            "type": "string"
+          },
+          "baseUnit": {
+            "type": "string"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/PoAllocationCellDto"
+            },
+            "type": "array"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "closedShort": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "ordered": {
+            "type": "string"
+          },
+          "purchaseOrderItemId": {
+            "type": "string"
+          },
+          "received": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "cells",
+          "purchaseOrderItemId",
+          "description",
+          "baseUnit",
+          "ordered",
+          "received",
+          "available",
+          "allocated",
+          "closed",
+          "closedShort"
+        ],
+        "type": "object"
+      },
+      "PoAllocationResponseDto": {
+        "properties": {
+          "allocation": {
+            "$ref": "#/components/schemas/PoAllocationViewDto"
+          }
+        },
+        "required": [
+          "allocation"
+        ],
+        "type": "object"
+      },
+      "PoAllocationRunResponseDto": {
+        "properties": {
+          "allocation": {
+            "$ref": "#/components/schemas/PoAllocationViewDto"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PoAllocationRunResultDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "allocation"
+        ],
+        "type": "object"
+      },
+      "PoAllocationRunResultDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "code": {
+            "description": "The refusal's code when it failed (e.g. `TRANSFER_NEEDS_GSTIN`).",
+            "nullable": true,
+            "type": "string"
+          },
+          "lines": {
+            "description": "Lines on the transfer.",
+            "type": "number"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "created",
+              "replayed",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "transferId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "businessId",
+          "name",
+          "transferId",
+          "lines",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "PoAllocationTransferDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "documentKind": {
+            "type": "string"
+          },
+          "documentNumber": {
+            "description": "Challan or invoice number once dispatched.",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transferId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "transferId",
+          "businessId",
+          "status",
+          "documentKind",
+          "documentNumber",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "PoAllocationViewDto": {
+        "properties": {
+          "branches": {
+            "items": {
+              "$ref": "#/components/schemas/PoAllocationBranchDto"
+            },
+            "type": "array"
+          },
+          "canCreateTransfers": {
+            "description": "Something would be sent by \"Create transfers\" now.",
+            "type": "boolean"
+          },
+          "editable": {
+            "description": "Allocation can change (not cancelled, no run in progress).",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PoAllocationLineDto"
+            },
+            "type": "array"
+          },
+          "purchaseOrderId": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "allocated",
+              "partly_sent",
+              "sent"
+            ],
+            "type": "string"
+          },
+          "transfers": {
+            "items": {
+              "$ref": "#/components/schemas/PoAllocationTransferDto"
+            },
+            "type": "array"
+          },
+          "warehouse": {
+            "description": "Only a warehouse allocates; false = nothing else here applies.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "branches",
+          "lines",
+          "transfers",
+          "purchaseOrderId",
+          "warehouse",
+          "editable",
+          "canCreateTransfers"
         ],
         "type": "object"
       },
@@ -53619,6 +54502,26 @@
         ],
         "type": "object"
       },
+      "SetPoAllocationsDto": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/PoAllocationEntryDto"
+            },
+            "type": "array"
+          },
+          "idempotencyKey": {
+            "description": "A retry with the same key does the same thing again (no double cancel).",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
       "SetStaffCommissionDto": {
         "properties": {
           "commissionType": {
@@ -56416,6 +57319,15 @@
             "nullable": true,
             "type": "string"
           },
+          "brandManaged": {
+            "description": "RX-51: head office manages it right now (the link is live: same brand,\nfranchise active, HQ may write here, Enterprise coverage). False = the\noutlet edits every field itself.",
+            "type": "boolean"
+          },
+          "brandSupplierId": {
+            "description": "RX-51: the brand supplier it is linked to (HQ › Suppliers), whose\nmanaged fields (`BRAND_SUPPLIER_MANAGED_FIELDS`) it copies and can't\nchange here. Null for an outlet-only supplier.",
+            "nullable": true,
+            "type": "string"
+          },
           "categories": {
             "items": {
               "type": "string"
@@ -56531,6 +57443,8 @@
           "notes",
           "status",
           "purchaseOrderCount",
+          "brandSupplierId",
+          "brandManaged",
           "createdAt",
           "updatedAt"
         ],
@@ -60582,6 +61496,100 @@
               "band",
               "locked"
             ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateBrandSupplierDto": {
+        "properties": {
+          "address": {
+            "description": "Street address (building, street, area).",
+            "nullable": true,
+            "type": "string"
+          },
+          "bank": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupplierBankInputDto"
+              }
+            ],
+            "description": "Replace the bank details; `null` removes them.",
+            "nullable": true,
+            "type": "object"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "city": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "The business's own supplier code (`SUP-001`); uppercased.",
+            "nullable": true,
+            "type": "string"
+          },
+          "contactPerson": {
+            "nullable": true,
+            "type": "string"
+          },
+          "creditDays": {
+            "description": "Days of credit (0–365); bills fall due this long after the bill date.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          },
+          "email": {
+            "format": "email",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pan": {
+            "description": "PAN; taken from the GSTIN when there is one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentTerms": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pincode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stateCode": {
+            "description": "GST state code (`27`). Taken from the GSTIN when there is one; needed\nfor an unregistered supplier so purchases get the right tax split.",
+            "nullable": true,
+            "pattern": "^[0-9]{2}$",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "taxId": {
+            "description": "GSTIN (15 characters) at launch; uppercased before the check.",
+            "maxLength": 20,
+            "nullable": true,
             "type": "string"
           }
         },
@@ -94763,6 +95771,141 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/purchase-orders/{id}/allocation-transfers": {
+      "post": {
+        "operationId": "CentralPoController_createTransfers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAllocationTransfersDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoAllocationRunResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Create one transfer per branch from what is received and still allocated (short receipt split pro rata)",
+        "tags": [
+          "CentralPo"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/purchase-orders/{id}/allocations": {
+      "get": {
+        "operationId": "CentralPoController_view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoAllocationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A warehouse PO’s branch allocation: per line and branch, allocated, on transfers, dispatched and what would be sent now",
+        "tags": [
+          "CentralPo"
+        ]
+      },
+      "put": {
+        "operationId": "CentralPoController_set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPoAllocationsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoAllocationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Replace a warehouse PO’s branch allocation (until dispatch; pending transfers below it are cancelled)",
+        "tags": [
+          "CentralPo"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/purchase-orders/{id}/approve": {
       "patch": {
         "operationId": "PurchaseOrderController_approve",
@@ -106034,6 +107177,356 @@
         },
         "tags": [
           "BrandPromotion"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/suppliers": {
+      "get": {
+        "operationId": "BrandSupplierController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandSupplierListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Brand supplier master with each one’s linked outlets",
+        "tags": [
+          "BrandSupplier"
+        ]
+      },
+      "post": {
+        "operationId": "BrandSupplierController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBrandSupplierDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandSupplierResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandSupplier"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/suppliers/{id}": {
+      "delete": {
+        "operationId": "BrandSupplierController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Delete a brand supplier; linked outlet suppliers stay as the outlets’ own",
+        "tags": [
+          "BrandSupplier"
+        ]
+      },
+      "get": {
+        "operationId": "BrandSupplierController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandSupplierResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandSupplier"
+        ]
+      },
+      "patch": {
+        "operationId": "BrandSupplierController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBrandSupplierDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandSupplierResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Edit a brand supplier; copied to its linked outlets",
+        "tags": [
+          "BrandSupplier"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/suppliers/{id}/bank": {
+      "get": {
+        "operationId": "BrandSupplierController_bank",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierBankResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandSupplier"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/suppliers/{id}/links": {
+      "post": {
+        "operationId": "BrandSupplierController_link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkBrandSupplierDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandSupplierResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Link (or re-sync) the brand supplier into outlets: creates or adopts each outlet’s own supplier",
+        "tags": [
+          "BrandSupplier"
+        ]
+      }
+    },
+    "/api/v1/franchise/{franchiseId}/suppliers/{id}/links/{outletId}": {
+      "delete": {
+        "operationId": "BrandSupplierController_unlink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "franchiseId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "outletId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandSupplierOutletResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BrandSupplier"
         ]
       }
     },

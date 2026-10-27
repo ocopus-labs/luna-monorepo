@@ -395,6 +395,19 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
       why: 'the business’s own records, edited or deleted by the business; the business-offboarding sweep (business-closing row) clears them',
     },
   },
+  {
+    // RX-51: the brand's supplier master, kept by franchise HQ. Outlet
+    // copies linked to it are `supplier-contacts` rows of each outlet.
+    id: 'brand-supplier-contacts',
+    data: 'A brand’s supplier list: contact person, phone, email and bank details (bank details sealed)',
+    rule:
+      'Kept while the brand uses Luna; head office edits or deletes them at any time. ' +
+      'Deleted with the brand; each outlet’s linked copy then stays with the outlet (above)',
+    enforcedBy: {
+      kind: 'none',
+      why: 'head office’s own records, edited or deleted by it; deleting the franchise deletes them (FranchiseService.delete)',
+    },
+  },
 ];
 
 /** The rows whose values are still waiting on legal confirmation. */

@@ -100,6 +100,19 @@ export function activityLabel(action: string, kind?: string, status?: string): s
       // One outlet per row since QA HQ-4 (its name is the row's detail).
       if (status === 'skipped') return m.hq_act_brand_publish_skipped();
       return status === 'published' ? m.hq_act_brand_published_one() : m.hq_act_brand_published();
+    // RX-51: the brand supplier master.
+    case 'franchise.supplier_created':
+      return m.hq_act_supplier_created();
+    case 'franchise.supplier_updated':
+      return m.hq_act_supplier_updated();
+    case 'franchise.supplier_linked':
+      return m.hq_act_supplier_linked();
+    case 'franchise.supplier_unlinked':
+      return m.hq_act_supplier_unlinked();
+    case 'franchise.supplier_bank_viewed':
+      return m.hq_act_supplier_bank_viewed();
+    case 'franchise.supplier_deleted':
+      return m.hq_act_supplier_deleted();
     default:
       return action.startsWith('franchise.brand_') ? m.hq_act_brand_catalog() : m.hq_act_other();
   }

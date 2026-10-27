@@ -126,6 +126,8 @@ const makeService = (
     franchiseInvite: {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    // RX-51: the brand supplier master goes with the franchise.
+    brandSupplier: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     $transaction: jest.fn(),
     businessUser: { findMany: jest.fn().mockResolvedValue([]) },
     user: {

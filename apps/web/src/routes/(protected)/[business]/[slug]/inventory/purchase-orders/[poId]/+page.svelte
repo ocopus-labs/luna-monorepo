@@ -49,6 +49,7 @@
     verdictLabel,
   } from '$lib/inventory/purchasing';
   import ReceiveSheet from '$lib/inventory/ReceiveSheet.svelte';
+  import PoAllocationSection from '$lib/inventory/PoAllocationSection.svelte';
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -68,6 +69,12 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const poId = $derived(page.params.poId ?? '');
+  /** RX-51: a warehouse splits its orders among branches (Stock transfers on). */
+  const centralBuying = $derived(
+    data.outcome === 'ok' &&
+      data.context?.business.businessKind === 'warehouse' &&
+      !!access?.transfers,
+  );
 
   const po = createQuery(() => ({
     queryKey: purchasingKeys.order(p?.businessId ?? '', poId),
@@ -580,6 +587,16 @@
               {/each}
             </ul>
           </section>
+
+          {#if centralBuying && d.status !== 'cancelled'}
+            <PoAllocationSection
+              {client}
+              businessId={p.businessId}
+              purchaseOrderId={d.id}
+              transfersHref={`${p.tenant}/inventory/transfers`}
+              canManage={!!access.manageTransfers}
+            />
+          {/if}
 
           <section aria-labelledby="receipts-h" class="flex flex-col gap-3">
             <h2 id="receipts-h" class="text-base font-semibold text-foreground">

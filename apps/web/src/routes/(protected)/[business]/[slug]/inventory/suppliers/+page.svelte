@@ -399,7 +399,11 @@
                         class="h-auto min-h-11 justify-start px-2 py-1.5 text-left font-medium text-foreground"
                         onclick={() => setParams({ supplier: s.id })}
                         ><span class="flex flex-col items-start"
-                          ><span>{s.name}</span>{#if s.code}<span
+                          ><span class="flex items-center gap-2"
+                            >{s.name}{#if s.brandSupplierId}<Badge tone="info"
+                                >{m.inv_supplier_brand_badge()}</Badge
+                              >{/if}</span
+                          >{#if s.code}<span
                               class="font-mono text-xs font-normal text-muted-foreground"
                               >{s.code}</span
                             >{/if}</span
@@ -430,8 +434,12 @@
                   onclick={() => setParams({ supplier: s.id })}
                 >
                   <span class="flex min-w-0 flex-col gap-1">
-                    <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                      >{s.name}</span
+                    <span
+                      class="flex min-w-0 items-center gap-2 text-[0.9375rem] font-medium text-foreground"
+                      ><span class="truncate">{s.name}</span>{#if s.brandSupplierId}<Badge
+                          tone="info"
+                          class="shrink-0">{m.inv_supplier_brand_badge()}</Badge
+                        >{/if}</span
                     >
                     <span class="truncate text-xs text-muted-foreground"
                       >{[s.contactPerson, s.phone].filter(Boolean).join(' · ') || cats(s)}</span
@@ -490,6 +498,7 @@
       {client}
       currency={p.currency}
       supplier={editing}
+      brandManaged={!!editing?.brandManaged}
       onSaved={(s) => {
         if (!editing) setParams({ supplier: s.id, status: null });
       }}
@@ -526,6 +535,7 @@
                 >{s.name}</Sheet.Title
               >
               {#if s.status === 'inactive'}<Badge tone="neutral">{m.inv_archived()}</Badge>{/if}
+              {#if s.brandSupplierId}<Badge tone="info">{m.inv_supplier_brand_badge()}</Badge>{/if}
             </div>
             <Sheet.Description class="text-sm text-muted-foreground"
               >{s.code ? `${s.code} · ` : ''}{m.inv_purchase_order_count({

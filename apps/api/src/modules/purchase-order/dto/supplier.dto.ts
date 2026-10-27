@@ -300,6 +300,18 @@ export class SupplierDto {
   status: 'active' | 'inactive';
   /** Purchase orders that name it. */
   purchaseOrderCount: number;
+  /**
+   * RX-51: the brand supplier it is linked to (HQ › Suppliers), whose
+   * managed fields (`BRAND_SUPPLIER_MANAGED_FIELDS`) it copies and can't
+   * change here. Null for an outlet-only supplier.
+   */
+  brandSupplierId: string | null;
+  /**
+   * RX-51: head office manages it right now (the link is live: same brand,
+   * franchise active, HQ may write here, Enterprise coverage). False = the
+   * outlet edits every field itself.
+   */
+  brandManaged: boolean;
   createdAt: string;
   updatedAt: string;
 }

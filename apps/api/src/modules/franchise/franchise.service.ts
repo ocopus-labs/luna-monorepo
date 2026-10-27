@@ -695,6 +695,10 @@ export class FranchiseService {
           where: { franchiseId: id, status: 'pending' },
           data: { status: 'revoked' },
         });
+        // RX-51: the brand supplier master goes too (its contacts and sealed
+        // bank details); linked outlet suppliers stay, as the outlets' own
+        // (FK ON DELETE SET NULL).
+        await tx.brandSupplier.deleteMany({ where: { franchiseId: id } });
         await recordFranchiseAudits(tx, [
           {
             franchiseId: id,
