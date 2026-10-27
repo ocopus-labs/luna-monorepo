@@ -311,6 +311,23 @@
           {#if plan.description}
             <p class="text-sm leading-6 text-pretty text-muted-foreground">{plan.description}</p>
           {/if}
+          {#if plan.fromPrice}
+            {@const price = priceView(plan, interval, catalog)}
+            <div class="mt-3 flex flex-col gap-1 tabular-nums" data-plan-from>
+              <p class="flex flex-wrap items-baseline gap-x-1">
+                <span class="text-2xl leading-none font-semibold tracking-[-0.03em] text-foreground"
+                  >{price.amount}</span
+                >
+                <span class="text-sm text-muted-foreground"
+                  ><span aria-hidden="true">{m.billing_per_mo_per_outlet()}</span><span
+                    class="sr-only">{m.billing_a_month_per_outlet()}</span
+                  ></span
+                >
+              </p>
+              <p class="text-xs leading-5 text-muted-foreground">{price.detail}</p>
+              {#if price.gst}<p class="text-xs leading-5 text-muted-foreground">{price.gst}</p>{/if}
+            </div>
+          {/if}
         </div>
         <div class="flex flex-col gap-2 text-sm">
           {#if adds.lead}<p class="text-xs font-medium text-muted-foreground">{adds.lead}</p>{/if}

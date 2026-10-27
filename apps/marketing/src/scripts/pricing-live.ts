@@ -47,7 +47,7 @@ function apply(root: HTMLElement, { plans, devices }: Live): boolean {
   };
   for (const p of plans) {
     for (const card of root.querySelectorAll<HTMLElement>(`[data-plan="${CSS.escape(p.slug)}"]`)) {
-      if (p.contactSales) continue; // "Contact us" is static copy, never a figure.
+      if (p.contactSales) continue; // Enterprise's row is static copy (its anchor is a constant), never a live figure.
       for (const iv of ['yearly', 'monthly'] as const satisfies readonly Interval[]) {
         const v = priceView(p, iv);
         set(card.querySelector(`[data-price="${iv}"]`), v.amount);

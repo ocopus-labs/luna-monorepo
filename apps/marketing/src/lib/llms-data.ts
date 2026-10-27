@@ -4,7 +4,7 @@ import { BRAND, CONFIG } from './config';
 import { brand, isoDay, pathOf } from './content';
 import type { LlmsInput, LlmsPage } from './llms';
 import { plansForBuild } from './plans';
-import { assistantCell, limitCell, limitLabel, planAdds, planSummary, priceView } from './pricing';
+import { assistantCell, fromCustom, fromLabel, fromYearly, limitCell, limitLabel, planAdds, planSummary, priceView } from './pricing';
 import { planName, trialOf } from './trial';
 
 /** Assembles llms.txt input from the content collections and the plans snapshot. */
@@ -33,11 +33,13 @@ export async function llmsInput(): Promise<LlmsInput> {
     ? catalog.plans.map((p) => {
         const m = priceView(p, 'monthly');
         const y = priceView(p, 'yearly');
-        const price = m.perMonth
+        const price = p.contactSales && p.fromPrice
+          ? `${fromLabel(p.fromPrice)} a month per outlet, + GST`
+          : m.perMonth
           ? `${m.amount} a month per outlet${gst}${y.amount !== m.amount ? ` (${y.amount} a month when billed yearly; ${y.detail.replace(/^Billed yearly, /, '').replace(/\.$/, '')})` : ''}`
           : m.amount;
         const limits = p.contactSales
-          ? planSummary(p.slug, true)
+          ? `${planSummary(p.slug, true)}${p.fromPrice ? ` ${fromYearly(p.fromPrice)} ${fromCustom(p.fromPrice)}` : ''}`
           : `${planSummary(p.slug)}${addsLine(p.slug)} Orders a month: ${limitLabel(p.limits.maxOrdersPerMonth)}. Team members: ${limitLabel(p.limits.maxTeamMembers)}. Paired devices: ${limitCell(snap.status === 'ok' ? snap.devices[p.slug] : undefined)}. Assistant messages: ${assistantCell(p.assistantMessages)}.`;
         return { name: p.name, price, limits };
       })

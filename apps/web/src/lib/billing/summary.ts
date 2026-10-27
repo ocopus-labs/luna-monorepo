@@ -247,7 +247,9 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
       break;
     case 'contact':
       label = m.billing_talk_to_us();
-      note = m.billing_contact_note();
+      note = plan.fromPrice
+        ? m.billing_enterprise_custom_from({ count: plan.fromPrice.customFromOutlets })
+        : m.billing_contact_note();
       break;
     case 'soon':
       // The why is said once above the cards (`plansNotice`); the trial

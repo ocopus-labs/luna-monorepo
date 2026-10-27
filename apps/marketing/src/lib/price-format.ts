@@ -1,21 +1,33 @@
 import { formatCount, formatMoney, isFreePlan, toPlanLimit, yearlyPerMonth, type Plan, type PlanLimit } from '@ocopus/client-core';
+import type { EnterpriseAnchor } from '@ocopus/domain';
 
 /**
  * Plan amounts and limits as shown (brief §2.3). Shared by the static pages
  * and the browser revalidation, so both render the same string.
  */
 
-type PricedPlan = Pick<Plan, 'slug' | 'priceMonthly' | 'currency'> & Partial<Pick<Plan, 'tier' | 'contactSales' | 'listPriceYearly'>>;
+type PricedPlan = Pick<Plan, 'slug' | 'priceMonthly' | 'currency'> & Partial<Pick<Plan, 'tier' | 'contactSales' | 'listPriceYearly' | 'fromPrice'>>;
 
 /** "₹2,499" (whole rupees drop the paise). */
 export const money = (amount: string, currency: string): string => formatMoney(amount, currency).replace(/\.00$/, '');
 
+/** The published Enterprise anchor's big figure: "From ₹2,499". */
+export const fromLabel = (from: EnterpriseAnchor): string => `From ${money(from.monthly, from.currency)}`;
+
+/** "Yearly ₹24,990 per outlet (10 × monthly)." */
+export const fromYearly = (from: EnterpriseAnchor): string =>
+  `Yearly ${money(from.yearly, from.currency)} per outlet (${from.yearlyMonths} × monthly).`;
+
+/** "Custom pricing from 5 outlets." */
+export const fromCustom = (from: EnterpriseAnchor): string => `Custom pricing from ${from.customFromOutlets} outlets.`;
+
 /**
- * The monthly price: "₹2,499", "Free" on the Free plan, "Contact us" for a
- * plan with no self-serve price (Enterprise is stored as 0, which is not free).
+ * The monthly price: "₹2,499", "Free" on the Free plan, "From ₹2,499" for
+ * Enterprise's published anchor (RX-52), "Contact us" for any other plan with
+ * no self-serve price (Enterprise is stored as 0, which is not free).
  */
 export function priceLabel(plan: PricedPlan): string {
-  if (plan.contactSales) return 'Contact us';
+  if (plan.contactSales) return plan.fromPrice ? fromLabel(plan.fromPrice) : 'Contact us';
   if (isFreePlan(plan)) return 'Free';
   return money(plan.priceMonthly, plan.currency);
 }
@@ -40,6 +52,10 @@ export interface PriceView {
  * list price shows its monthly price on both.
  */
 export function priceView(plan: PricedPlan, interval: Interval): PriceView {
+  if (plan.contactSales && plan.fromPrice) {
+    // The anchor reads the same in both intervals: monthly figure, yearly line, custom from N outlets.
+    return { amount: fromLabel(plan.fromPrice), perMonth: true, detail: `${fromYearly(plan.fromPrice)} ${fromCustom(plan.fromPrice)}` };
+  }
   if (plan.contactSales) return { amount: 'Contact us', perMonth: false, detail: 'Priced with you, for groups and chains.' };
   if (isFreePlan(plan)) return { amount: 'Free', perMonth: false, detail: 'No card, no time limit.' };
   const perMonth = interval === 'yearly' ? yearlyPerMonth(plan.listPriceYearly) : null;

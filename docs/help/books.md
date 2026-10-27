@@ -6,7 +6,7 @@ Books are on the Pro plan, for shops and warehouses (the retail business type). 
 
 ## The screens
 
-*Books* has six tabs: *Day book*, *Accounts*, *Trial balance*, *Profit and loss*, *Period lock* and *Export to Tally*. Most tabs have a period control at the top: step back and forward with the arrows, pick *This month*, *Last month*, *This financial year* or *Last financial year*, or choose your own dates (up to a year). The financial year starts in the month set for your business.
+*Books* has eight tabs: *Day book*, *Accounts*, *Trial balance*, *Profit and loss*, *Balance sheet*, *Opening balances*, *Close period* and *Export to Tally*. Most tabs have a period control at the top: step back and forward with the arrows, pick *This month*, *Last month*, *This financial year* or *Last financial year*, or choose your own dates (up to a year). The financial year starts in the month set for your business.
 
 If your business has taken money in more than one currency, a *Currency* picker appears. Each currency has its own books; nothing is converted or added across currencies.
 
@@ -32,19 +32,42 @@ Every account's balance on one day (*As of*). Debits and credits always total th
 
 Income less returns and expenses for the period, ending in *Net profit* or *Net loss*.
 
-## Period lock
+### Balance sheet
 
-Close the books through a day once a month is reviewed or filed, so nothing more is posted on or before it.
+What the business owns and owes at the end of a day (*As of*), from the books: *Assets*, *Liabilities* and *Equity*, each grouped (cash in hand, card and UPI settlements, stock in hand, duties and taxes, branch accounts, profit brought forward and profit this financial year). The line at the top says "Assets equal liabilities and equity" with both totals. If it ever says "The balance sheet doesn't balance", contact support.
 
-1. Open *Books › Period lock*.
-2. Under *Close the books through*, pick the day. It is usually the last day of a month and can be yesterday at the latest. Any other day is allowed, with a note that it isn't a month end.
-3. Press *Close the books* and confirm.
+Press *Compare with a year earlier* to add a column for the same day last year.
 
-Only the owner or the accountant can close the books; managers see the current lock and the message "The owner or the accountant closes the books."
+*Checks against other screens* compares *Stock in hand* with stock on hand at average cost, *Sundry debtors* with Receivables and *Sundry creditors* with Payables; each says "Matches" or shows both figures. Receivables and Payables show today only, so those two checks appear for today.
 
-After the lock, if an older sale or expense changes, the correction is posted on the first open day and keeps its own date. Other tabs show "The books are closed through" with the date.
+## Opening balances
 
-You can move the lock back to reopen days. Luna asks "Reopen closed days?" first. Every change is listed under *Changes* with when, what and who.
+Moving from another system? *Books › Opening balances* records what the business held and owed on the day it starts on Luna, as one journal entry.
+
+1. Pick the *Go-live date*: the first day on Luna (today or earlier).
+2. Enter *Cash in hand* and the *Bank balance* (negative for an overdraft).
+3. Enter the *Stock value in the old system*. It is a check only: Luna shows stock on hand at average cost on that day. If they differ, count or adjust the stock, or tick *Post with this difference*.
+4. Under *What customers owe*, press *Add a customer* for each customer with a balance. These become their opening balance on account (see [Receivables](receivables.md)) and count against their credit limit.
+5. What the business owes suppliers is entered on each supplier (its opening balance) and shown here.
+6. Choose where the *Balancing figure goes to*: *Retained earnings* or *Capital*.
+7. Check *The opening entry*: *Debits = credits*. Press *Save draft* to keep it, then the owner presses *Post opening balances* and confirms.
+
+Managers and the accountant can prepare the draft ("A draft: nothing is in the books until the owner posts it"); only the owner posts. After posting you can still *Post the changes* until that month is closed.
+
+## Close period
+
+Close a month once it is reviewed or filed, so nothing more is entered in it.
+
+1. Open *Books › Close period* and pick the *Month* (it must have ended).
+2. Work through the *Month-end checklist*:
+   - *Nothing waiting to post to the books*. If documents are still waiting, try again in a minute.
+   - *Books rebuilt and checked*. If it says *Fix first*, contact support before closing.
+   - *GST returns generated (GSTR-1 and GSTR-3B)*. If your CA files them elsewhere, tick *The GST returns are filed elsewhere; close anyway*.
+3. Press *Close* with the month's name and confirm.
+
+Only the owner or the accountant can close a month. In a closed month, expenses, supplier payments, receipts and bills can't be added or changed ("The books are closed for that date"). Sales, payments and returns at the till are never refused: they post on the first open day.
+
+*Closed months* lists each close with who and when. To reopen, the owner presses *Reopen* and gives a reason (at least 10 characters). This reopens that month and every later closed month, and the reason is recorded.
 
 ## Export to Tally
 

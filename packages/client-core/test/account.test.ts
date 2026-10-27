@@ -137,6 +137,37 @@ describe('plans (BIL-FR-17)', () => {
     expect(ENTERPRISE.purchasable).toBe(false);
   });
 
+  it('gives a contact-sales Enterprise plan the published "from" anchor, nobody else (RX-52)', () => {
+    const [sales, priced] = parsePlans({
+      plans: [
+        planRow({
+          id: 'e',
+          slug: 'enterprise',
+          tier: 'ENTERPRISE',
+          priceMonthly: '0.00',
+          contactSales: true,
+        }),
+        planRow({
+          id: 'e2',
+          slug: 'enterprise-x',
+          tier: 'ENTERPRISE',
+          priceMonthly: '9999.00',
+          contactSales: false,
+          sortOrder: 1,
+        }),
+      ],
+    }) as [Plan, Plan];
+    expect(sales.fromPrice).toEqual({
+      currency: 'INR',
+      monthly: '2499.00',
+      yearly: '24990.00',
+      yearlyMonths: 10,
+      customFromOutlets: 5,
+    });
+    expect(priced.fromPrice).toBeNull();
+    expect(PRO.fromPrice).toBeNull();
+  });
+
   it('lists each limit this business’s usage would exceed', () => {
     const usage = parseBusinessUsage({
       usage: [

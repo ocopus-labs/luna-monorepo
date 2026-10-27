@@ -319,7 +319,8 @@
           <MoneyInput bind:value={price} currency="INR" disabled={frozen} />
           {#if frozen}<Field.Description>{lockNote}</Field.Description
             >{:else if contactSales}<Field.Description
-              >0 on a paid tier means custom pricing: the card says “Talk to us”.</Field.Description
+              >0 on a paid tier means custom pricing: the card says “Talk to us”. Enterprise also
+              shows its published “from” price per outlet, which is fixed in the app, not here.</Field.Description
             >{/if}
         </Field.Root>
         {#if plan && tier !== 'FREE'}
