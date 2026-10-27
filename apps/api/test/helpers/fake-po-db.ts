@@ -23,6 +23,8 @@ export interface FakeSupplier {
   status?: 'active' | 'inactive';
   /** RX-02 GST state code (RX-03 splits CGST + SGST vs IGST on it). */
   stateCode?: string | null;
+  /** GSTIN; without a valid one the PO carries no GST heads (QA INV-2). */
+  taxId?: string | null;
   email?: string | null;
 }
 

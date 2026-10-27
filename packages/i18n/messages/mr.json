@@ -7102,6 +7102,7 @@
   "inv_po_igst": "IGST",
   "inv_po_inter_state": "IGST (सप्लायर दुसऱ्या राज्यात)",
   "inv_po_intra_state": "CGST + SGST (एकाच राज्यात)",
+  "inv_po_no_gst_unregistered": "GST नाही: पुरवठादाराचा GSTIN नाही",
   "inv_po_lead": "तुम्ही काय ऑर्डर केले, आणि काय आले.",
   "inv_po_lead_short": "तुम्ही काय ऑर्डर केले.",
   "inv_po_line_closed_short": "कमी असताना बंद",
@@ -7110,6 +7111,11 @@
   "inv_po_line_received_of": "{ordered} {unit} पैकी {received}",
   "inv_po_line_received_over": "जास्त मिळाले",
   "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
+  "inv_po_line_tax_unregistered": "HSN {hsn} · GST नाही: पुरवठादाराचा GSTIN नाही",
+  "inv_po_running_value": "आतापर्यंतचे मूल्य: {amount}",
+  "inv_po_running_gst_later": "टाकलेल्या किमतींवरून अंदाज. लागू असलेला GST सेव्ह केल्यावर काढला जातो.",
+  "inv_po_running_no_gst": "टाकलेल्या किमतींवरून अंदाज. GST नाही: या पुरवठादाराचा GSTIN नाही.",
+  "inv_po_running_unpriced": "किंमत नसलेल्या ओळी सेव्ह केल्यावर सरासरी खर्चाने जोडल्या जातात.",
   "inv_po_lines_archived": "काही आयटम आर्काइव्ह आहेत किंवा आता स्टॉकमध्ये नाहीत, म्हणून वगळले.",
   "inv_po_lines_count": [
     {
@@ -7123,21 +7129,6 @@
       "match": {
         "countPlural=one": "{count} ओळ.",
         "countPlural=other": "{count} ओळी."
-      }
-    }
-  ],
-  "inv_po_lines_count_cost": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} ओळ. सेव्ह केल्यावर एकूण मोजले जाईल.",
-        "countPlural=other": "{count} ओळी. सेव्ह केल्यावर एकूण मोजले जाईल."
       }
     }
   ],
@@ -7321,6 +7312,7 @@
   "inv_receipts_none": "अजून काही आले नाही.",
   "inv_receive": "माल घ्या",
   "inv_receive_arrived": "आले ({unit})",
+  "inv_receive_all_arrived": "उरलेला सर्व माल आला",
   "inv_receive_close_short": "कमी असताना बंद करा",
   "inv_receive_delivery": "डिलिव्हरीचा माल घ्या",
   "inv_receive_delivery_note": "डिलिव्हरी नोंद (ऐच्छिक)",
@@ -7405,7 +7397,7 @@
     }
   ],
   "inv_restore": "पुन्हा सुरू करा",
-  "inv_review_absorbed": "{count} स्वीकारले",
+  "inv_review_absorbed": "{count} जुळले किंवा सहनशीलतेच्या आत",
   "inv_review_all_inside": "प्रत्येक मोजलेली ओळ तिच्या मर्यादेत आहे. पोस्ट केल्यावर सर्व मोजणीप्रमाणे नोंदल्या जातील.",
   "inv_review_band": "मर्यादा {band}",
   "inv_review_fix_recipe": "रेसिपी दुरुस्त करा: {name} कुठे वापरले जाते ते पहा",
@@ -17054,6 +17046,7 @@
   "inv_tr_receive_caption": "आयटमनुसार काय आले",
   "inv_tr_good_of": "{name} चे चांगले पीस मिळाले",
   "inv_tr_damaged_of": "{name} चे खराब पीस",
+  "inv_tr_all_arrived": "सर्व काही पाठवल्याप्रमाणे आले",
   "inv_tr_outstanding_qty": "अजून यायचे: {qty}",
   "inv_tr_left_short": "{qty} कमी",
   "inv_tr_left_excess": "{qty} जास्त",
@@ -17951,6 +17944,8 @@
   "inv_ro_min_max": "किमान {min}, कमाल {max}",
   "inv_ro_min_only": "{min} वर रीऑर्डर",
   "inv_ro_per_day": "दररोज {qty}",
+  "inv_ro_per_week": "दर आठवड्याला {qty}",
+  "inv_ro_per_month": "दरमहा {qty}",
   "inv_ro_at_warehouse": "गोदामात {qty}",
   "inv_ro_qty_for": "{item} चे प्रमाण",
   "inv_ro_picked": [
@@ -18119,6 +18114,8 @@
   "inv_ro_err_qty": "ऑर्डर प्रमाण किंवा कमाल पातळी लिहा.",
   "inv_ro_err_days": "पूर्ण दिवस लिहा, {max} पर्यंत.",
   "inv_ro_err_warehouse": "गोदाम निवडा.",
+  "inv_ro_err_title": "हा नियम अजून सेव्ह होऊ शकत नाही",
+  "inv_ro_tick_shown": "दाखवलेले सर्व {count} निवडा",
   "inv_ro_err_items": "किमान एक आयटम निवडा.",
   "inv_ro_edit_selected": "निवडलेले बदला",
   "inv_ro_rules_caption": "रीऑर्डर नियम",

@@ -448,9 +448,9 @@
     </section>
 
     <section class="flex max-w-2xl flex-col gap-5" aria-labelledby="pay-note">
-      <h2 id="pay-note" class="sr-only">{m.inv_ret_note()}</h2>
+      <h2 id="pay-note" class="sr-only">{m.inv_pay_note()}</h2>
       <Field.Root>
-        <Field.Label>{m.inv_ret_note()}</Field.Label>
+        <Field.Label>{m.inv_pay_note()}</Field.Label>
         <Textarea bind:value={note} rows={2} maxlength={500} />
       </Field.Root>
     </section>

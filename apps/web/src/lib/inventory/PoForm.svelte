@@ -8,6 +8,8 @@
     fetchPoCatalogItems,
     fetchInventoryItem,
     fetchInventoryList,
+    fetchSupplier,
+    formatMoney,
     formatQuantity,
     invalidatePurchasing,
     inventoryKeys,
@@ -47,7 +49,7 @@
   import { browser } from '$app/environment';
   import { beforeNavigate, goto } from '$app/navigation';
   import type { InventoryAccess, InventoryPage } from './access';
-  import { priceInput, trimQty } from './purchasing';
+  import { gstinMissing, priceInput, trimQty } from './purchasing';
   import { m } from '@ocopus/i18n/messages';
   import SupplierPicker from './SupplierPicker.svelte';
 
@@ -55,7 +57,8 @@
    * New purchase order, or a draft's edit (PRD 09 INV-FR-22, -23; inventory-
    * brief §5.7). Lines are in the item's purchase unit ("4 Bag"), priced per
    * that unit; a blank price is the item's average cost, set by the server.
-   * There is no client total: the server prices the order on save. "Save &
+   * The running value is an estimate from the typed prices (QA INV-3); the
+   * server prices the order, and its GST, on save. "Save &
    * send" is one request (atomic, Q23) and asks first, because a sent order
    * can't go back to draft. Each attempt carries its own idempotency key.
    */
@@ -403,6 +406,31 @@
     return null;
   };
   const linesError = $derived(touched && !lines.length ? m.inv_po_err_no_lines() : null);
+
+  // QA INV-3: a running value as lines are typed. An estimate only (never
+  // sent): the server prices the order and adds GST on save. A supplier
+  // without a GSTIN charges no GST (QA INV-2), as the server decides too.
+  const supplierQ = createQuery(() => ({
+    queryKey: purchasingKeys.supplier(p.businessId, supplierId),
+    queryFn: () => fetchSupplier(client, p.businessId, supplierId),
+    enabled: browser && access.seeCost && !!supplierId,
+  }));
+  const supplierNoGst = $derived(
+    !!supplierId && !!supplierQ.data && gstinMissing(supplierQ.data.taxId),
+  );
+  const running = $derived.by(() => {
+    let paise = 0;
+    let unpriced = 0;
+    for (const l of lines) {
+      if (qtyProblem(l)) continue;
+      if (!l.price.trim() || !isPrice(l.price)) {
+        unpriced += 1;
+        continue;
+      }
+      paise += Math.round(Number(qtyForWire(l.qty)) * Number(priceForWire(l.price)) * 100);
+    }
+    return { amount: (paise / 100).toFixed(2), unpriced };
+  });
   const expectedError = $derived(
     dateError?.field === 'expectedDate'
       ? dateError.message
@@ -761,10 +789,23 @@
         </Field.Root>
         {#if lines.length}
           <p class="text-sm text-muted-foreground">
-            {access.seeCost
-              ? m.inv_po_lines_count_cost({ count: lines.length })
-              : m.inv_po_lines_count({ count: lines.length })}
+            {m.inv_po_lines_count({ count: lines.length })}
           </p>
+          {#if access.seeCost}
+            <div class="flex flex-col gap-1">
+              <p class="text-sm font-medium text-foreground tabular-nums">
+                {m.inv_po_running_value({ amount: formatMoney(running.amount, p.currency) })}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                {[
+                  supplierNoGst ? m.inv_po_running_no_gst() : m.inv_po_running_gst_later(),
+                  running.unpriced ? m.inv_po_running_unpriced() : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              </p>
+            </div>
+          {/if}
         {/if}
       {/if}
     </div>

@@ -18,6 +18,21 @@ export function qtyText(qty: string | number, unit?: string | null): string {
   return unit ? `${text} ${unit}` : text;
 }
 
+/**
+ * A sales rate people can read (QA INV-7): "2.5 a day", "1.5 a week" or
+ * "3.2 a month" rather than "0.107 a day": the largest unit in which at
+ * least one sells, to one decimal.
+ */
+export function salesRateText(daily: string | number): string {
+  const d = Number(daily);
+  if (!Number.isFinite(d) || d <= 0) return m.inv_ro_per_day({ qty: '0' });
+  const one = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 1 });
+  if (d >= 1) return m.inv_ro_per_day({ qty: one(d) });
+  if (d * 7 >= 1) return m.inv_ro_per_week({ qty: one(d * 7) });
+  const month = d * 30;
+  return m.inv_ro_per_month({ qty: month < 0.1 ? '<0.1' : one(month) });
+}
+
 export function modeLabel(mode: ReplenishMode | string): string {
   return mode === 'velocity' ? m.inv_ro_mode_velocity() : m.inv_ro_mode_fixed();
 }
@@ -83,9 +98,7 @@ export function groupSuggestions(lines: readonly ReplenishmentSuggestion[]): Sug
   }
   const rank = (g: SuggestionGroup) =>
     g.source === 'warehouse' ? 0 : g.key === 'supplier:' ? 2 : 1;
-  return [...groups.values()].sort(
-    (a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title),
-  );
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
 }
 
 /** Parse a typed quantity: a positive number with at most 3 decimals, else null. */

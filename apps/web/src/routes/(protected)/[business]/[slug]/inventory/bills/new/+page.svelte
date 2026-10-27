@@ -123,6 +123,23 @@
       }
     }
   });
+  // QA INV-3: the invoice number (and date) typed at the GRN prefill the
+  // bill when everything ticked comes from one receipt, until the person
+  // types their own.
+  let invoiceTyped = $state(false);
+  $effect(() => {
+    if (invoiceTyped) return;
+    const ticked = (billable.data?.receipts ?? []).filter(
+      (r) => r.lines.some((l) => goods[l.receiptLineId]?.on) || charges[r.receiptId]?.on,
+    );
+    const only = ticked.length === 1 ? ticked[0]! : null;
+    invoiceNo = only?.supplierInvoiceNo ?? '';
+    invoiceDate =
+      only?.supplierInvoiceNo && only.supplierInvoiceDate && only.supplierInvoiceDate <= today
+        ? only.supplierInvoiceDate
+        : '';
+  });
+
   function onSupplier(v: string) {
     supplierId = v;
     goods = {};
@@ -181,11 +198,10 @@
   const invoiceDateError = $derived(
     invoiceDate && invoiceDate > today ? m.err_purchase_bill_invoice_invalid() : null,
   );
-  const problems = $derived(
+  // What the lines need before the bill can be priced (the preview).
+  const lineProblems = $derived(
     [
       supplierId ? null : m.inv_grn_err_supplier(),
-      invoiceNo.trim() ? null : m.inv_bill_err_invoice_no(),
-      invoiceDate ? null : m.inv_bill_err_invoice_date(),
       invoiceDateError,
       lines.length ? null : m.inv_bill_err_no_lines(),
       ...Object.values(goods).map((g) => rowProblem(g)?.message ?? null),
@@ -193,6 +209,13 @@
         c.on && !isPrice(c.amount) ? m.inv_po_err_price() : null,
       ),
       roundOffError,
+    ].filter(Boolean) as string[],
+  );
+  const problems = $derived(
+    [
+      ...lineProblems,
+      invoiceNo.trim() ? null : m.inv_bill_err_invoice_no(),
+      invoiceDate ? null : m.inv_bill_err_invoice_date(),
     ].filter(Boolean) as string[],
   );
 
@@ -209,9 +232,17 @@
   let preview = $state<PurchaseBillPreview | null>(null);
   let previewError = $state<string | null>(null);
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  // Priced as soon as the lines are valid (QA INV-3: a running total), not
+  // only once the invoice number and date are typed. Until then the preview
+  // assumes today's date (the due date and ITC deadline follow it) and a
+  // placeholder number, whose duplicate warning isn't shown.
   $effect(() => {
-    const snapshot = JSON.stringify(body);
-    const ready = problems.length === 0;
+    const snapshot = JSON.stringify({
+      ...body,
+      supplierInvoiceNo: body.supplierInvoiceNo || '—',
+      supplierInvoiceDate: body.supplierInvoiceDate || today,
+    });
+    const ready = lineProblems.length === 0;
     clearTimeout(previewTimer);
     if (!p || !ready) {
       preview = null;
@@ -339,14 +370,24 @@
       <div class="grid gap-4 sm:grid-cols-2">
         <Field.Root invalid={touched && !invoiceNo.trim()} required>
           <Field.Label>{m.inv_grn_invoice_no()}</Field.Label>
-          <Input bind:value={invoiceNo} maxlength={40} autocomplete="off" class="h-12" />
+          <Input
+            bind:value={() => invoiceNo, (v) => ((invoiceNo = v), (invoiceTyped = true))}
+            maxlength={40}
+            autocomplete="off"
+            class="h-12"
+          />
           <Field.Error
             message={touched && !invoiceNo.trim() ? m.inv_bill_err_invoice_no() : undefined}
           />
         </Field.Root>
         <Field.Root invalid={touched && (!invoiceDate || !!invoiceDateError)} required>
           <Field.Label>{m.inv_grn_invoice_date()}</Field.Label>
-          <Input type="date" bind:value={invoiceDate} max={today} class="h-12" />
+          <Input
+            type="date"
+            bind:value={() => invoiceDate, (v) => ((invoiceDate = v), (invoiceTyped = true))}
+            max={today}
+            class="h-12"
+          />
           <Field.Error
             message={touched
               ? (invoiceDateError ?? (invoiceDate ? undefined : m.inv_bill_err_invoice_date()))
@@ -354,7 +395,7 @@
           />
         </Field.Root>
       </div>
-      {#if preview?.duplicateOf}
+      {#if preview?.duplicateOf && invoiceNo.trim()}
         <Alert tone="warning">
           {m.inv_bill_duplicate_warning({ number: preview.duplicateOf.billNumber })}
           <Button
@@ -581,19 +622,23 @@
           <div class="flex justify-between gap-4 border-b py-2">
             <dt class="text-muted-foreground">{m.inv_bill_itc_claimable()}</dt>
             <dd class="tabular-nums">
-              {formatMoney(
-                (
-                  Number(preview.itcCgst) +
-                  Number(preview.itcSgst) +
-                  Number(preview.itcIgst)
-                ).toFixed(2),
-                p.currency,
-              )}
+              <!-- The ITC deadline and the due date follow the invoice date:
+                   not shown until it is entered. -->
+              {invoiceDate
+                ? formatMoney(
+                    (
+                      Number(preview.itcCgst) +
+                      Number(preview.itcSgst) +
+                      Number(preview.itcIgst)
+                    ).toFixed(2),
+                    p.currency,
+                  )
+                : '—'}
             </dd>
           </div>
           <div class="flex justify-between gap-4 border-b py-2">
             <dt class="text-muted-foreground">{m.inv_bill_col_due()}</dt>
-            <dd class="tabular-nums">{formatDateKey(preview.dueDate)}</dd>
+            <dd class="tabular-nums">{invoiceDate ? formatDateKey(preview.dueDate) : '—'}</dd>
           </div>
           <div class="flex justify-between gap-4 py-2 sm:col-span-2">
             <dt class="font-medium text-foreground">{m.inv_bill_col_total()}</dt>

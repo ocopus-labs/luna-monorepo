@@ -120,6 +120,21 @@
   let touched = $state(false);
   let attemptKey = $state('');
 
+  /**
+   * QA INV-7 (brief): everything still due arrived. Fills each open line's
+   * quantity with what is outstanding (ordered − received so far) where none
+   * is typed yet; scanned or typed lines are kept. The verdicts and the
+   * server judge it as if typed.
+   */
+  function allArrived() {
+    for (const l of openLines) {
+      const d = drafts[l.id];
+      if (!d || d.qty.trim()) continue;
+      const left = Math.max(0, Number(l.quantity) - Number(l.receivedQuantity));
+      if (left > 0) d.qty = trimQty(String(Math.round(left * 1000) / 1000));
+    }
+  }
+
   $effect(() => {
     if (!open) return;
     const next: Record<string, Draft> = {};
@@ -331,6 +346,12 @@
             />
           </div>
         {/if}
+        <div class="border-b py-4">
+          <Button variant="outline" size="sm" onclick={allArrived} data-receive-all>
+            <Icon name="check" size={16} />
+            {m.inv_receive_all_arrived()}
+          </Button>
+        </div>
         <ul class="divide-y" aria-label={m.inv_receive_lines()}>
           {#each openLines as l (l.id)}
             {@const d = drafts[l.id]}

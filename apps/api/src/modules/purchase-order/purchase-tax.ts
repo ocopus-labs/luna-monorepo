@@ -95,6 +95,58 @@ export function purchaseSupplyType(
     : 'intra';
 }
 
+/**
+ * The supply type a purchase order's GST heads are split on (QA INV-2): the
+ * order's supply type, or none when its supplier has no valid GSTIN.
+ *
+ * A person not registered under GST can't collect tax (CGST Act s.32(1)) and
+ * issues a bill of supply, not a tax invoice, so an order to one carries no
+ * GST and there is no input tax to claim (s.16(2)(a)). That is what the bill
+ * for the same goods computes (`purchase-bill-core` `rateOf`), so the order,
+ * its HQ open value and the bill agree. Reverse charge doesn't put the tax
+ * back on the order: since 1 February 2019 s.9(4) applies only to notified
+ * classes of registered recipients (Notification 07/2019-Central Tax (Rate):
+ * real-estate promoters), and s.9(3) only to notified goods and services;
+ * the recipient self-assesses either on its own return, not as part of the
+ * supplier's price. The line keeps its rate (the item's), so the heads come
+ * back when the supplier's GSTIN is added and the order is re-taxed (on a
+ * supplier change and at send). No supplier yet (a draft) is priced as if
+ * registered: an estimate until one is picked.
+ */
+export function purchaseHeadsSupply(
+  supply: PurchaseSupplyType | null,
+  supplier: { taxId: string | null } | null,
+): PurchaseSupplyType | null {
+  if (!supply || !supplier) return supply;
+  return checkGstin(supplier.taxId).valid ? supply : null;
+}
+
+/**
+ * Whether a stored order shows as "no GST: supplier not registered" (QA
+ * INV-2): on GST, no head charged, and either some line carries a rate (only
+ * `purchaseHeadsSupply` leaves rated lines without heads) or the supplier has
+ * no valid GSTIN. Decided from what the order stored first, so a GSTIN
+ * changed after sending can't contradict the order's own total.
+ */
+export function poTaxedAsUnregistered(po: {
+  supplyType: string | null;
+  cgstAmount?: string | null;
+  sgstAmount?: string | null;
+  igstAmount?: string | null;
+  supplier?: { taxId?: string | null } | null;
+  lines: ReadonlyArray<{ gstRate: string }>;
+}): boolean {
+  if (po.supplyType == null) return false;
+  const heads = [po.cgstAmount, po.sgstAmount, po.igstAmount];
+  // Heads hidden (no cost access): nothing to decide from.
+  if (heads.some((v) => v == null)) return false;
+  if (!heads.every((v) => Number(v) === 0)) return false;
+  return (
+    po.lines.some((l) => Number(l.gstRate) > 0) ||
+    (!!po.supplier && !checkGstin(po.supplier.taxId ?? null).valid)
+  );
+}
+
 export interface GstHeads {
   cgst: Decimal;
   sgst: Decimal;

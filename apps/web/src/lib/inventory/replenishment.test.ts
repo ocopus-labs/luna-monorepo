@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ReplenishmentSuggestion } from '@ocopus/client-core';
-import { draftLines, draftable, groupSuggestions, parseQty, qtyText } from './replenishment';
+import {
+  draftLines,
+  draftable,
+  groupSuggestions,
+  parseQty,
+  qtyText,
+  salesRateText,
+} from './replenishment';
 
 const line = (over: Partial<ReplenishmentSuggestion>): ReplenishmentSuggestion => ({
   inventoryItemId: 'i1',
@@ -29,6 +36,12 @@ describe('reorder helpers', () => {
   it('qtyText drops trailing zeros and adds the unit', () => {
     expect(qtyText('12.000', 'pc')).toBe('12 pc');
     expect(qtyText('1.250', 'kg')).toBe('1.25 kg');
+  });
+
+  it('salesRateText reads as a day, week or month rate (QA INV-7)', () => {
+    expect(salesRateText('2.456')).toBe('2.5 a day');
+    expect(salesRateText('0.214')).toBe('1.5 a week');
+    expect(salesRateText('0.107')).toBe('3.2 a month');
   });
 
   it('parseQty accepts positive numbers with up to 3 decimals', () => {

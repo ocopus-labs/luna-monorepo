@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { PageTabs, type PageTab } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
+  import { featureLabel } from '$lib/settings/feature-labels';
   import type { InventoryAccess, InventoryPage } from './access';
 
   /**
@@ -34,6 +35,11 @@
     actions?: Snippet;
   }
   let { page, access, current, title, lead, actions }: Props = $props();
+  // QA INV-8: the title is the nav's word for this area ("Stock" in retail);
+  // other languages their own word for it, as onboarding shows.
+  const areaTitle = $derived(
+    page.businessType ? featureLabel('inventory', page.businessType) : m.inv_title(),
+  );
 
   const tabs = $derived<PageTab[]>(
     [
@@ -125,7 +131,7 @@
   <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
     <div class="flex min-w-0 flex-col gap-1">
       <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-        {title ?? m.inv_title()}
+        {title ?? areaTitle}
       </h1>
       <p class="text-[0.875rem] leading-6 text-muted-foreground">{lead}</p>
     </div>

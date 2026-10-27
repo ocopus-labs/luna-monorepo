@@ -496,6 +496,21 @@ describe('PurchaseReturnService.preview and returnable', () => {
     expect(issueGstNoteNumberInTx).not.toHaveBeenCalled();
   });
 
+  it('preview prices before the note is written (QA INV-5); create still needs it', async () => {
+    const s = setup();
+    const p = await s.service.preview(
+      'b1',
+      billDto({ reasonCode: 'other' }),
+      MGR,
+    );
+    expect(p).toMatchObject({ totalAmount: '2866.50' });
+    await expect(
+      s.service.create('b1', billDto({ reasonCode: 'other' }), MGR),
+    ).rejects.toMatchObject({
+      response: { code: 'PURCHASE_RETURN_REASON_REQUIRED' },
+    });
+  });
+
   it('returnable is scoped to posted bills of the business', async () => {
     const s = setup();
     s.tx.purchaseBillLine.findMany.mockResolvedValueOnce([

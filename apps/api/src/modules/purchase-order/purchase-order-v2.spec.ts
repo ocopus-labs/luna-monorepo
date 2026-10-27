@@ -100,12 +100,33 @@ function setup(opts: { gst?: boolean; threshold?: number } = {}) {
       },
     ],
     suppliers: [
-      { id: 's-mh', businessId: 'r-A', name: 'Pune Textiles', stateCode: '27' },
+      {
+        id: 's-mh',
+        businessId: 'r-A',
+        name: 'Pune Textiles',
+        stateCode: '27',
+        taxId: '27AAPFU0939F1ZV',
+      },
       {
         id: 's-ka',
         businessId: 'r-A',
         name: 'Bengaluru Mills',
         stateCode: '29',
+        taxId: '29AAGCB7383J1Z4',
+      },
+      // No GSTIN (QA INV-2), and one whose GSTIN fails the checksum.
+      {
+        id: 's-unreg',
+        businessId: 'r-A',
+        name: 'Local Tailor',
+        stateCode: '27',
+      },
+      {
+        id: 's-typo',
+        businessId: 'r-A',
+        name: 'Typo Traders',
+        stateCode: '27',
+        taxId: '27AAPFU0939F1ZX',
       },
     ],
     pos: [],
@@ -360,6 +381,200 @@ describe('RX-03 PO v2: the server splits GST from the supplier’s state', () =>
         MGR,
       ),
     ).rejects.toMatchObject({ response: { code: 'PO_TAX_INVALID' } });
+  });
+});
+
+describe('QA INV-2: an order to a supplier without a GSTIN carries no GST (as its bill)', () => {
+  it('no heads, total = taxable; the line keeps the item’s rate', async () => {
+    const t = setup();
+    const { purchaseOrder: po } = await t.service.create(
+      'r-A',
+      // The report's case: 18 pcs at ₹900 → ₹16,200, no GST.
+      { supplierId: 's-unreg', items: grid({ 'v-m': 10, 'v-l': 8 }, 900) },
+      MGR,
+    );
+    expect(po).toMatchObject({
+      supplyType: 'intra',
+      taxableAmount: '16200.00',
+      cgstAmount: '0.00',
+      sgstAmount: '0.00',
+      igstAmount: '0.00',
+      totalAmount: '16200.00',
+    });
+    expect(
+      po.lines.map((l) => [l.gstRate, l.cgstAmount, l.sgstAmount]),
+    ).toEqual([
+      ['5.00', '0.00', '0.00'],
+      ['5.00', '0.00', '0.00'],
+    ]);
+    // What is stored is what is shown.
+    expect(t.db.pos[0]).toMatchObject({
+      cgstAmount: '0.00',
+      sgstAmount: '0.00',
+      igstAmount: '0.00',
+    });
+    expect(String(t.db.pos[0].totalAmount)).toMatch(/^16200(\.00)?$/);
+  });
+
+  it('a GSTIN that fails its checksum is not registered', async () => {
+    const t = setup();
+    const { purchaseOrder: po } = await t.service.create(
+      'r-A',
+      { supplierId: 's-typo', items: grid({ 'v-m': 10 }) },
+      MGR,
+    );
+    expect(po).toMatchObject({ cgstAmount: '0.00', totalAmount: '12000.00' });
+  });
+
+  it('a given rate is kept but charges nothing until the supplier is registered', async () => {
+    const t = setup();
+    const { purchaseOrder: po } = await t.service.create(
+      'r-A',
+      {
+        supplierId: 's-unreg',
+        items: [
+          { inventoryItemId: 'st-m', quantity: 2, unitPrice: 500, gstRate: 18 },
+        ],
+      },
+      MGR,
+    );
+    expect(po.lines[0]).toMatchObject({
+      gstRate: '18.00',
+      cgstAmount: '0.00',
+      igstAmount: '0.00',
+    });
+    expect(po.totalAmount).toBe('1000.00');
+  });
+
+  it('a draft without a supplier is an estimate with GST; picking an unregistered one drops it, a registered one restores it', async () => {
+    const t = setup();
+    const { purchaseOrder: draft } = await t.service.create(
+      'r-A',
+      { items: grid({ 'v-m': 10 }) },
+      MGR,
+    );
+    expect(draft.totalAmount).toBe('12600.00');
+    const unreg = await t.service.update(
+      'r-A',
+      draft.id,
+      { supplierId: 's-unreg' },
+      MGR,
+    );
+    expect(unreg).toMatchObject({
+      cgstAmount: '0.00',
+      sgstAmount: '0.00',
+      totalAmount: '12000.00',
+    });
+    expect(unreg.lines[0]).toMatchObject({
+      gstRate: '5.00',
+      cgstAmount: '0.00',
+    });
+    const reg = await t.service.update(
+      'r-A',
+      draft.id,
+      { supplierId: 's-mh' },
+      MGR,
+    );
+    expect(reg).toMatchObject({
+      cgstAmount: '300.00',
+      sgstAmount: '300.00',
+      totalAmount: '12600.00',
+    });
+  });
+
+  it('send re-taxes: a GSTIN added to the supplier after the draft brings the heads back', async () => {
+    const t = setup();
+    const { purchaseOrder: draft } = await t.service.create(
+      'r-A',
+      { supplierId: 's-unreg', items: grid({ 'v-m': 10 }) },
+      MGR,
+    );
+    expect(draft.totalAmount).toBe('12000.00');
+    const sup = (await t.db.client.supplier.findFirst({
+      where: { id: 's-unreg', businessId: 'r-A' },
+    })) as { taxId?: string | null };
+    sup.taxId = '27AAPFU0939F1ZV';
+    const po = await t.service.markSent('r-A', draft.id, MGR);
+    expect(po).toMatchObject({ cgstAmount: '300.00', totalAmount: '12600.00' });
+  });
+
+  it('owner approval compares the total without GST (₹12,000 under a ₹12,500 threshold sends)', async () => {
+    const t = setup({ threshold: 12500 });
+    const { purchaseOrder: po } = await t.service.create(
+      'r-A',
+      {
+        supplierId: 's-unreg',
+        status: 'sent',
+        items: grid({ 'v-m': 10 }, 1200),
+      },
+      MGR,
+    );
+    expect(po).toMatchObject({ totalAmount: '12000.00', status: 'sent' });
+  });
+
+  it('a GSTIN added before sending brings GST back into the approval check (₹12,600 over ₹12,500 waits)', async () => {
+    const t = setup({ threshold: 12500 });
+    const { purchaseOrder: draft } = await t.service.create(
+      'r-A',
+      { supplierId: 's-unreg', items: grid({ 'v-m': 10 }, 1200) },
+      MGR,
+    );
+    expect(draft.totalAmount).toBe('12000.00');
+    const sup = (await t.db.client.supplier.findFirst({
+      where: { id: 's-unreg', businessId: 'r-A' },
+    })) as { taxId?: string | null };
+    sup.taxId = '27AAPFU0939F1ZV';
+    const po = await t.service.markSent('r-A', draft.id, MGR);
+    expect(po).toMatchObject({
+      totalAmount: '12600.00',
+      status: 'pending_approval',
+    });
+  });
+
+  it('editing a draft’s lines for an unregistered supplier keeps no heads', async () => {
+    const t = setup();
+    const { purchaseOrder: draft } = await t.service.create(
+      'r-A',
+      { supplierId: 's-unreg', items: grid({ 'v-m': 10 }) },
+      MGR,
+    );
+    const po = await t.service.update(
+      'r-A',
+      draft.id,
+      { items: grid({ 'v-m': 4, 'v-l': 6 }, 900) },
+      MGR,
+    );
+    expect(po).toMatchObject({
+      taxableAmount: '9000.00',
+      cgstAmount: '0.00',
+      sgstAmount: '0.00',
+      totalAmount: '9000.00',
+    });
+    expect(po.lines.every((l) => l.gstRate === '5.00')).toBe(true);
+  });
+
+  it('an auto-reorder draft for an unregistered supplier carries no GST', async () => {
+    const t = setup();
+    // The reorder job's draft writer (private): the same resolve path.
+    await (
+      t.service as unknown as {
+        createAutoReorderDraft: (
+          b: string,
+          s: string | null,
+          items: unknown[],
+        ) => Promise<void>;
+      }
+    ).createAutoReorderDraft('r-A', 's-unreg', [
+      { inventoryItemId: 'st-m', quantity: 2, unitPrice: 500, gstRate: 18 },
+    ]);
+    const stored = t.db.pos[t.db.pos.length - 1]!;
+    expect(stored).toMatchObject({
+      source: 'auto_reorder',
+      cgstAmount: '0.00',
+      sgstAmount: '0.00',
+      igstAmount: '0.00',
+    });
+    expect(String(stored.totalAmount)).toMatch(/^1000(\.00)?$/);
   });
 });
 

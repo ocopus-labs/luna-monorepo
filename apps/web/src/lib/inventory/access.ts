@@ -127,6 +127,8 @@ export interface InventoryPage {
   readonly timezone: string;
   readonly currency: string;
   readonly role: string;
+  /** The business type, for its own word for this area (retail: "Stock"). */
+  readonly businessType?: string;
 }
 
 export function inventoryPage(data: {
@@ -152,5 +154,6 @@ export function inventoryPage(data: {
     timezone: b.timezone,
     currency: b.currency,
     role: data.context.role,
+    businessType: b.type,
   };
 }
