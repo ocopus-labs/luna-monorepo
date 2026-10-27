@@ -3693,21 +3693,6 @@
   ],
   "dash_open_now": "{count} आत्ता सुरू",
   "dash_open_now_label": "आत्ता सुरू",
-  "dash_orders_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} ऑर्डर",
-        "countPlural=other": "{count} ऑर्डर"
-      }
-    }
-  ],
   "dash_orders_label": [
     {
       "declarations": [
@@ -5955,6 +5940,7 @@
   "finance_recv_customers": "ग्राहक",
   "finance_recv_as_of": "{date} पर्यंत",
   "finance_recv_search": "ग्राहक शोधा",
+  "finance_recv_share_text": "{business} कडून खाते स्टेटमेंट",
   "finance_recv_filter": "दाखवा",
   "finance_recv_filter_all": "सर्व",
   "finance_recv_filter_owing": "येणे असलेले",
@@ -5975,6 +5961,10 @@
   "finance_recv_limit_hint": "हा ग्राहक जास्तीत जास्त इतके येणे ठेवू शकतो. उधारी बंद करण्यासाठी रिकामे सोडा.",
   "finance_recv_days_label": "उधारीचे दिवस",
   "finance_recv_email_desc": "दाखवलेल्या तारखांचा PDF ग्राहकाला जातो. त्यात फक्त त्यांचे नाव आणि GSTIN असते.",
+  "finance_recv_email_note": "नोट (ऐच्छिक)",
+  "finance_recv_email_send": "ईमेल पाठवा",
+  "finance_recv_email_title": "स्टेटमेंट ईमेल करा",
+  "finance_recv_email_to": "कोणाला पाठवायचे",
   "finance_recv_email_to_help": "ग्राहकाचा नोंदवलेला ईमेल वापरण्यासाठी रिकामे ठेवा.",
   "finance_recv_days_hint": "विक्रीनंतर किती दिवसांनी बिल देय होईल.",
   "finance_recv_save": "अटी जतन करा",
@@ -5991,6 +5981,7 @@
   "finance_recv_gstin": "GSTIN {gstin}",
   "finance_recv_from": "पासून",
   "finance_recv_to": "पर्यंत",
+  "finance_recv_toast_emailed": "स्टेटमेंट {to} ला ईमेल केले",
   "finance_recv_brought_forward": "मागील शिल्लक",
   "finance_recv_closing": "अखेरची शिल्लक",
   "finance_recv_kind_invoice": "खात्यावर बिल",
@@ -13163,6 +13154,7 @@
   "shell_account_nav": "अकाउंट",
   "shell_account_nav_all": "अकाउंट, सर्व पेज",
   "shell_account_notifications": "सूचना",
+  "shell_account_notifications_short": "अलर्ट",
   "shell_account_privacy": "प्रायव्हसी आणि डेटा",
   "shell_account_privacy_short": "प्रायव्हसी",
   "shell_account_profile": "प्रोफाइल",

@@ -3693,21 +3693,6 @@
   ],
   "dash_open_now": "{count} अभी खुले",
   "dash_open_now_label": "अभी खुले",
-  "dash_orders_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} ऑर्डर",
-        "countPlural=other": "{count} ऑर्डर"
-      }
-    }
-  ],
   "dash_orders_label": [
     {
       "declarations": [
@@ -5955,6 +5940,7 @@
   "finance_recv_customers": "ग्राहक",
   "finance_recv_as_of": "{date} तक",
   "finance_recv_search": "ग्राहक खोजें",
+  "finance_recv_share_text": "{business} से खाता स्टेटमेंट",
   "finance_recv_filter": "दिखाएँ",
   "finance_recv_filter_all": "सभी",
   "finance_recv_filter_owing": "बकाया वाले",
@@ -5975,6 +5961,10 @@
   "finance_recv_limit_hint": "यह ग्राहक ज़्यादा से ज़्यादा इतना बकाया रख सकता है। उधार बंद करने के लिए खाली छोड़ें।",
   "finance_recv_days_label": "उधार के दिन",
   "finance_recv_email_desc": "दिखाई गई तारीख़ों का PDF ग्राहक को जाता है। उसमें सिर्फ़ उनका नाम और GSTIN होता है।",
+  "finance_recv_email_note": "नोट (वैकल्पिक)",
+  "finance_recv_email_send": "ईमेल भेजें",
+  "finance_recv_email_title": "स्टेटमेंट ईमेल करें",
+  "finance_recv_email_to": "किसे भेजें",
   "finance_recv_email_to_help": "ग्राहक का सेव किया हुआ ईमेल इस्तेमाल करने के लिए खाली छोड़ें।",
   "finance_recv_days_hint": "बिक्री के कितने दिन बाद बिल देय होगा।",
   "finance_recv_save": "शर्तें सहेजें",
@@ -5991,6 +5981,7 @@
   "finance_recv_gstin": "GSTIN {gstin}",
   "finance_recv_from": "से",
   "finance_recv_to": "तक",
+  "finance_recv_toast_emailed": "स्टेटमेंट {to} को ईमेल किया गया",
   "finance_recv_brought_forward": "पिछला शेष",
   "finance_recv_closing": "अंतिम शेष",
   "finance_recv_kind_invoice": "खाते में बिल",
@@ -13163,6 +13154,7 @@
   "shell_account_nav": "अकाउंट",
   "shell_account_nav_all": "अकाउंट, सभी पेज",
   "shell_account_notifications": "सूचनाएँ",
+  "shell_account_notifications_short": "अलर्ट",
   "shell_account_privacy": "प्राइवेसी और डेटा",
   "shell_account_privacy_short": "प्राइवेसी",
   "shell_account_profile": "प्रोफ़ाइल",

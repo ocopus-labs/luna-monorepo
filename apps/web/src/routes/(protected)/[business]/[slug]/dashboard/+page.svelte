@@ -64,6 +64,7 @@
   import { useHomeLive } from '$lib/analytics/live.svelte';
   import OutletsStrip from '$lib/analytics/OutletsStrip.svelte';
   import {
+    resourceCount,
     resourceCountWord,
     resourceNoun,
     resourceNounOne,
@@ -297,7 +298,8 @@
       const b = h.hours.buckets[hour];
       const ob = o?.hours[hour];
       const future = h.hours.currentHour !== null && hour > h.hours.currentHour;
-      const orders = (n: number) => m.dash_orders_count({ count: n });
+      // QA I18N-1: the business's own word (a shop counts bills).
+      const orders = (n: number) => resourceCount(n, access?.labels.orders ?? 'Orders');
       return {
         id: `h-${hour}`,
         label: hourLabel(hour),

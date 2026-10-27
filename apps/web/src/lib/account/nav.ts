@@ -31,7 +31,12 @@ export const ACCOUNT_NAV: readonly AccountNavGroup[] = [
     items: [
       { href: '/dashboard/settings', label: 'Profile', icon: 'profile' },
       { href: '/dashboard/security', label: 'Security', icon: 'security' },
-      { href: '/dashboard/notifications', label: 'Notifications', icon: 'bell' },
+      {
+        href: '/dashboard/notifications',
+        label: 'Notifications',
+        short: 'Alerts',
+        icon: 'bell',
+      },
       { href: '/dashboard/privacy', label: 'Privacy and data', short: 'Privacy', icon: 'privacy' },
     ],
   },

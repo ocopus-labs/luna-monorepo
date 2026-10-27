@@ -161,7 +161,7 @@
         await navigator.share({
           files: [file],
           title: m.finance_recv_statement_heading(),
-          text: m.inv_pay_share_text({ business: p.businessName }),
+          text: m.finance_recv_share_text({ business: p.businessName }),
         });
       } else {
         await saveFile(file, file.name);
@@ -190,7 +190,7 @@
         ...(emailNote.trim() ? { message: emailNote.trim() } : {}),
         ...range,
       });
-      toast.success(m.inv_pay_toast_emailed({ to: res.sentTo }));
+      toast.success(m.finance_recv_toast_emailed({ to: res.sentTo }));
       emailing = false;
       emailNote = '';
     } catch (e) {
@@ -462,17 +462,17 @@
     <Dialog.Root bind:open={emailing}>
       <Dialog.Content class="max-w-lg">
         <Dialog.Header>
-          <Dialog.Title>{m.inv_pay_email_title()}</Dialog.Title>
+          <Dialog.Title>{m.finance_recv_email_title()}</Dialog.Title>
           <Dialog.Description>{m.finance_recv_email_desc()}</Dialog.Description>
         </Dialog.Header>
         <form class="flex flex-col gap-4" onsubmit={sendEmail} novalidate>
           <Field.Root>
-            <Field.Label>{m.inv_po_email_to()}</Field.Label>
+            <Field.Label>{m.finance_recv_email_to()}</Field.Label>
             <Input type="email" bind:value={emailTo} autocomplete="off" maxlength={200} />
             <Field.Description>{m.finance_recv_email_to_help()}</Field.Description>
           </Field.Root>
           <Field.Root>
-            <Field.Label>{m.inv_po_email_note()}</Field.Label>
+            <Field.Label>{m.finance_recv_email_note()}</Field.Label>
             <Textarea bind:value={emailNote} rows={3} maxlength={500} />
           </Field.Root>
           {#if emailError}<Alert tone="destructive">{emailError}</Alert>{/if}
@@ -480,7 +480,10 @@
             <Button variant="outline" onclick={() => (emailing = false)}>{m.common_cancel()}</Button
             >
             <Button type="submit" loading={emailBusy}
-              >{#if !emailBusy}<Icon name="mail" size={16} />{/if}{m.inv_po_email_send()}</Button
+              >{#if !emailBusy}<Icon
+                  name="mail"
+                  size={16}
+                />{/if}{m.finance_recv_email_send()}</Button
             >
           </Dialog.Footer>
         </form>

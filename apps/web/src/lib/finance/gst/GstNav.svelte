@@ -21,22 +21,20 @@
 
   let { tenant, access, current, month = null, class: className }: Props = $props();
 
+  const LABELS: Record<GstNavPage, () => string> = {
+    summary: m.finance_gst_nav_summary,
+    gstr1: m.finance_gstr1_open,
+    gstr3b: m.finance_gstr3b_open,
+    gstr2b: m.finance_gst_nav_gstr2b,
+    einvoice: m.finance_gst_nav_einvoice,
+    eway: m.finance_eway_open_files,
+  };
+
   const tabs = $derived<PageTab[]>(
     gstNavTabs(tenant, access, current, month).map((t) => ({
       href: t.href,
       current: t.current,
-      label:
-        t.id === 'summary'
-          ? m.finance_gst_nav_summary()
-          : t.id === 'gstr1'
-            ? m.finance_gstr1_open()
-            : t.id === 'gstr3b'
-              ? m.finance_gstr3b_open()
-              : t.id === 'gstr2b'
-                ? m.finance_gst_nav_gstr2b()
-                : t.id === 'einvoice'
-                  ? m.finance_gst_nav_einvoice()
-                  : m.finance_eway_open_files(),
+      label: LABELS[t.id](),
     })),
   );
 </script>

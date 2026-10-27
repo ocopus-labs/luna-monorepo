@@ -358,7 +358,8 @@ interface SalespersonMember {
 
 /**
  * QA POS-8: the roles the till offers as a salesperson. Not the accountant,
- * nor the brand's HQ owner (on every company outlet's team).
+ * nor a franchise owner (on every company outlet's team); an owner only
+ * outside a chain (`getSalespeople`).
  */
 const SELLING_ROLES: ReadonlySet<string> = new Set([
   USER_ROLES.RESTAURANT_OWNER,
@@ -1037,25 +1038,35 @@ export class OrderService {
       active: boolean;
     }[];
   }> {
-    const rows = await this.prisma.businessUser.findMany({
-      where: { businessId },
-      select: {
-        userId: true,
-        status: true,
-        role: true,
-        user: { select: { name: true } },
-      },
-      orderBy: { joinedAt: 'asc' },
-      take: 1000,
-    });
+    const [rows, business] = await Promise.all([
+      this.prisma.businessUser.findMany({
+        where: { businessId },
+        select: {
+          userId: true,
+          status: true,
+          role: true,
+          user: { select: { name: true } },
+        },
+        orderBy: { joinedAt: 'asc' },
+        take: 1000,
+      }),
+      this.prisma.business.findUnique({
+        where: { id: businessId },
+        select: { franchiseId: true },
+      }),
+    ]);
+    // QA POS-8: at a chain outlet the owner of record is the brand's owner
+    // (HQ), not someone at the counter; a single shop's owner does sell.
+    const ownerSells = !business?.franchiseId;
     return {
       salespeople: rows.map((r) => ({
         userId: r.userId,
         firstName: firstNameOf(r.user?.name),
-        // QA POS-8: the till tells two Rahuls apart, and offers only the
-        // people who sell (not the accountant or the brand's HQ owner).
+        // QA POS-8: the full name tells two Rahuls apart at the till.
         name: r.user?.name?.trim() || firstNameOf(r.user?.name),
-        sells: SELLING_ROLES.has(r.role),
+        sells:
+          SELLING_ROLES.has(r.role) &&
+          (ownerSells || r.role !== USER_ROLES.RESTAURANT_OWNER),
         active: r.status === 'active',
       })),
     };

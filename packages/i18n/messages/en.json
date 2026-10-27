@@ -3693,21 +3693,6 @@
   ],
   "dash_open_now": "{count} open now",
   "dash_open_now_label": "Open now",
-  "dash_orders_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} order",
-        "countPlural=other": "{count} orders"
-      }
-    }
-  ],
   "dash_orders_label": [
     {
       "declarations": [
@@ -5955,6 +5940,7 @@
   "finance_recv_customers": "Customers",
   "finance_recv_as_of": "As of {date}",
   "finance_recv_search": "Search customers",
+  "finance_recv_share_text": "Statement of account from {business}",
   "finance_recv_filter": "Show",
   "finance_recv_filter_all": "Everyone",
   "finance_recv_filter_owing": "Owing",
@@ -5975,6 +5961,10 @@
   "finance_recv_limit_hint": "Most this customer may owe. Leave it empty to turn credit off.",
   "finance_recv_days_label": "Credit days",
   "finance_recv_email_desc": "The PDF goes to the customer for the dates shown. It names them and their GSTIN only.",
+  "finance_recv_email_note": "Note (optional)",
+  "finance_recv_email_send": "Send email",
+  "finance_recv_email_title": "Email the statement",
+  "finance_recv_email_to": "Send to",
   "finance_recv_email_to_help": "Leave empty to use the customer’s email on file.",
   "finance_recv_days_hint": "Days after a sale that its bill falls due.",
   "finance_recv_save": "Save terms",
@@ -5991,6 +5981,7 @@
   "finance_recv_gstin": "GSTIN {gstin}",
   "finance_recv_from": "From",
   "finance_recv_to": "To",
+  "finance_recv_toast_emailed": "Statement emailed to {to}",
   "finance_recv_brought_forward": "Brought forward",
   "finance_recv_closing": "Closing balance",
   "finance_recv_kind_invoice": "Bill on account",
@@ -13191,6 +13182,7 @@
   "shell_account_nav": "Account",
   "shell_account_nav_all": "Account, all pages",
   "shell_account_notifications": "Notifications",
+  "shell_account_notifications_short": "Alerts",
   "shell_account_privacy": "Privacy and data",
   "shell_account_privacy_short": "Privacy",
   "shell_account_profile": "Profile",
