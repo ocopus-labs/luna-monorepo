@@ -45,7 +45,11 @@ import { getFeatureTypeConfig } from './config/feature-registry';
 import type { SettingsSection } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import { SubscriptionService } from 'src/modules/subscription';
-import { loadEndingGrants, resolveEntitlement } from 'src/lib/billing';
+import {
+  loadEndingGrants,
+  resolveEntitlement,
+  type EntitlementPrisma,
+} from 'src/lib/billing';
 import {
   AuditLogService,
   accessCacheKeys,
@@ -72,13 +76,18 @@ import {
   type FranchiseCreateContext,
 } from './business-create';
 import {
-  assertExpectedVersionScope,
   assertSectionVersions,
+  changedType,
   isIdentityChange,
   mergeSettingsChanges,
   nestedSettingsUpdate,
+  prepareLogo,
   readCatalogBefore,
+  readUpdateBefore,
   updateColumns,
+  validateUpdate,
+  type PreparedLogo,
+  type UpdateBefore,
 } from './business-update-steps';
 import {
   assertDistinctSwap,
@@ -125,7 +134,12 @@ interface UpdatePlan {
   updateData: Record<string, unknown>;
   touchesIdentity: boolean;
   nestedSections: SettingsSection[];
+  /** The plan tier, read before the transaction when the type changes. */
+  plan: BusinessTier | null;
 }
+
+/** What `getBusinessTier` returns. */
+type BusinessTier = Parameters<typeof isFreePlan>[0];
 
 /** The locked row's feature state (`slug` busts the context cache). */
 type LockedFeatureRow = FeatureState & { businessKind: string; slug: string };
@@ -356,33 +370,43 @@ export class BusinessService {
     userId: string,
   ): Promise<Business> {
     const existing = await this.findByIdOrFail(id);
-    const updateData = await updateColumns(this.cloudinaryService, dto);
     const touchesIdentity = isIdentityChange(dto);
-    assertExpectedVersionScope(dto, touchesIdentity);
-    // A nested `settings` write gets the same checks and version bumps as
-    // `PATCH …/settings` (BE-SET-06), without a version check of its own.
-    const nestedSections = dto.settings
-      ? prepareSettingsChanges(
-          dto.settings as unknown as Record<string, unknown>,
-        )
-      : [];
+    // CH-3b: every refusal first, the logo upload last, so a refused request
+    // leaves no orphaned Cloudinary asset.
+    const nestedSections = validateUpdate(
+      dto,
+      touchesIdentity,
+      prepareSettingsChanges,
+    );
+    // A type change revalidates features against the plan; read the tier
+    // before the transaction (no non-DB awaits in a tx body, and the lock is
+    // held as briefly as possible).
+    const plan =
+      dto.type && dto.type !== existing.type
+        ? await this.getBusinessTier(id)
+        : null;
+    const logo = await prepareLogo(this.cloudinaryService, dto.logo);
 
-    const { row: business, catalogRevision } = await this.prisma.$transaction(
-      (tx) =>
+    const {
+      row: business,
+      catalogRevision,
+      typeChanged,
+    } = await this.writeUpdateOrDropLogo(logo, () =>
+      this.prisma.$transaction((tx) =>
         this.writeUpdateInTx(tx, {
           id,
           dto,
-          updateData,
+          updateData: updateColumns(dto, logo.value),
           touchesIdentity,
           nestedSections,
+          plan,
         }),
+      ),
     );
     this.emitCatalogBump(id, catalogRevision);
-    await this.revalidateOnTypeChange({
-      id,
-      oldType: existing.type,
-      newType: dto.type,
-    });
+    // The guard enforces `biz-features`; without the bust the old type's
+    // feature set stayed enforced for up to five minutes (IDT-28).
+    if (typeChanged) await this.invalidateFeatureCache(id);
 
     await this.auditLogService.create(
       id,
@@ -416,12 +440,15 @@ export class BusinessService {
   ) {
     const { id, dto, updateData } = plan;
     let currentSettings = await readSettingsForUpdate(tx, id);
-    const before = dto.settings ? await readCatalogBefore(tx, id) : null;
-    assertNoWarehouseBoard(
-      before?.businessKind,
-      (dto.settings as { display?: { publicBoard?: unknown } } | undefined)
-        ?.display,
-    );
+    // CH-3b: no warehouse public-board check here. The nested `settings`
+    // DTO (CreateBusinessSettingsDto) has no `display`, so the global
+    // whitelist strips it before this runs; the board is only switched by
+    // `PATCH …/settings`, which keeps the check (both pinned in
+    // business-update-nested-settings.spec).
+    const before =
+      dto.settings || dto.type ? await readUpdateBefore(tx, id) : null;
+    const enabledFeatures = await this.featuresForTypeChange(tx, plan, before);
+    if (enabledFeatures) updateData.enabledFeatures = enabledFeatures;
     if (plan.touchesIdentity) {
       assertSettingsVersion(currentSettings, 'identity', dto.expectedVersion);
       currentSettings = bumpSettingsVersions(currentSettings, ['identity']);
@@ -447,23 +474,53 @@ export class BusinessService {
       before,
       row,
     );
-    return { row, catalogRevision };
+    return { row, catalogRevision, typeChanged: !!enabledFeatures };
   }
 
   /**
-   * Re-validate features when the business type changes. The guard enforces
-   * `biz-features`; without the bust the old type's feature set stayed
-   * enforced for up to five minutes (IDT-28).
+   * A type change's revalidated `enabledFeatures` (`revalidatedFeatures`: new
+   * core on, unavailable off, Free picks kept oldest first), or null when the
+   * type doesn't change. CH-3b: computed from the row read under the
+   * update's lock and written by the same statement, so a concurrent feature
+   * toggle (which takes the same lock) can't be lost, and a failure rolls
+   * the type change back with it. The type is compared with the locked row,
+   * not the pre-read; the plan is read before the transaction, except when
+   * the type moved under us between the two reads (then on `tx`, so the
+   * request never waits on a second pool connection while holding the lock).
    */
-  private async revalidateOnTypeChange(change: {
-    id: string;
-    oldType: string;
-    newType: string | undefined;
-  }) {
-    const { id, oldType, newType } = change;
-    if (!newType || newType === oldType) return;
-    await this.revalidateFeaturesForType(id, newType);
-    await this.invalidateFeatureCache(id);
+  private async featuresForTypeChange(
+    tx: Prisma.TransactionClient,
+    plan: UpdatePlan,
+    before: UpdateBefore | null,
+  ): Promise<string[] | null> {
+    const newType = changedType(before, plan.dto.type);
+    if (!before || !newType) return null;
+    const tier = plan.plan ?? (await this.getBusinessTier(plan.id, tx));
+    return revalidatedFeatures({
+      enabledFeatures: before.enabledFeatures,
+      newConfig: getFeatureTypeConfig(newType, before.businessKind),
+      free: isFreePlan(tier),
+    });
+  }
+
+  /**
+   * Runs the update's transaction; when it fails, deletes the logo this
+   * request uploaded (CH-3b) so a refused or rolled-back update leaves no
+   * orphaned asset, then rethrows. `deleteImage` logs and swallows its own
+   * failure, so the caller always sees the original error.
+   */
+  private async writeUpdateOrDropLogo<T>(
+    logo: PreparedLogo,
+    write: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await write();
+    } catch (error) {
+      if (logo.uploadedPublicId) {
+        await this.cloudinaryService.deleteImage(logo.uploadedPublicId);
+      }
+      throw error;
+    }
   }
 
   async updateSettings(
@@ -595,22 +652,26 @@ export class BusinessService {
       now.getTime() + RETENTION.businessClosingDays * 86_400_000,
     );
 
-    await this.prisma.business.update({
-      where: { id },
-      data: {
-        status: 'deleted',
-        closingRequestedAt: now,
-        closingRequestedBy: userId,
-        closingSource: 'owner',
-        closingPurgeAfter,
-      },
-    });
-    // RX-35: a pending ownership transfer dies with the closure (a restore
-    // doesn't bring the old code back).
-    await this.prisma.franchiseInvite.updateMany({
-      where: { businessId: id, kind: 'transfer', status: 'pending' },
-      data: { status: 'revoked' },
-    });
+    // CH-3b: one transaction, so a closure never commits with its pending
+    // transfer invite still live (or the invite revoked without the closure).
+    await this.prisma.$transaction([
+      this.prisma.business.update({
+        where: { id },
+        data: {
+          status: 'deleted',
+          closingRequestedAt: now,
+          closingRequestedBy: userId,
+          closingSource: 'owner',
+          closingPurgeAfter,
+        },
+      }),
+      // RX-35: a pending ownership transfer dies with the closure (a restore
+      // doesn't bring the old code back).
+      this.prisma.franchiseInvite.updateMany({
+        where: { businessId: id, kind: 'transfer', status: 'pending' },
+        data: { status: 'revoked' },
+      }),
+    ]);
 
     await this.auditLogService.create(
       id,
@@ -913,8 +974,11 @@ export class BusinessService {
   }
 
   /** The business's own plan tier (the one resolver, BE-PA-11). */
-  private async getBusinessTier(businessId: string) {
-    const entitlement = await resolveEntitlement(this.prisma, businessId);
+  private async getBusinessTier(
+    businessId: string,
+    client: EntitlementPrisma = this.prisma,
+  ) {
+    const entitlement = await resolveEntitlement(client, businessId);
     return {
       planSlug: entitlement.plan.slug,
       tier: entitlement.tier as string,
@@ -1115,32 +1179,6 @@ export class BusinessService {
     });
     if (!business) throw new NotFoundException('Business not found');
     return typeChangePreview(business, newType);
-  }
-
-  /**
-   * Re-validate enabledFeatures when business type changes
-   * (`revalidatedFeatures`: new core on, unavailable off, Free picks kept
-   * oldest first).
-   */
-  private async revalidateFeaturesForType(businessId: string, newType: string) {
-    const business = await this.prisma.business.findFirst({
-      where: { id: businessId },
-      select: { enabledFeatures: true, businessKind: true },
-    });
-    if (!business) return;
-
-    const newConfig = getFeatureTypeConfig(newType, business.businessKind);
-    const plan = await this.getBusinessTier(businessId);
-    await this.prisma.business.update({
-      where: { id: businessId },
-      data: {
-        enabledFeatures: revalidatedFeatures({
-          enabledFeatures: business.enabledFeatures,
-          newConfig,
-          free: isFreePlan(plan),
-        }),
-      },
-    });
   }
 }
 

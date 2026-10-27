@@ -13,7 +13,6 @@ import {
   assertIndianPincode,
   contactRecord,
   settingsColumns,
-  uploadLogoIfData,
 } from './business-records';
 
 /**
@@ -23,25 +22,63 @@ import {
  */
 
 /**
+ * CH-3b: every refusal an update can make before its transaction opens
+ * (expectedVersion scope, Indian pincode, nested settings shape). Runs
+ * before the logo upload, so a refused request leaves no orphaned asset.
+ * Returns the nested settings sections the write bumps.
+ */
+export function validateUpdate(
+  dto: UpdateBusinessDto,
+  touchesIdentity: boolean,
+  prepareSections: (settings: Record<string, unknown>) => SettingsSection[],
+): SettingsSection[] {
+  assertExpectedVersionScope(dto, touchesIdentity);
+  if (dto.address) assertIndianPincode(dto.address);
+  // A nested `settings` write gets the same checks and version bumps as
+  // `PATCH …/settings` (BE-SET-06), without a version check of its own.
+  return dto.settings
+    ? prepareSections(dto.settings as unknown as Record<string, unknown>)
+    : [];
+}
+
+/**
  * The columns an update writes from its identity, address, contact and logo
  * fields. `status` is deliberately absent: it is platform-admin state
  * (suspension, deletion) and is rejected by UpdateBusinessDto (IDT-03).
+ * `logo` is the value to store (an uploaded logo's URL, already resolved).
  */
-export async function updateColumns(
-  cloudinary: CloudinaryService,
+export function updateColumns(
   dto: UpdateBusinessDto,
-): Promise<Record<string, unknown>> {
+  logo: string | undefined,
+): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   if (dto.name) data.name = dto.name;
   if (dto.type) data.type = dto.type;
   if (dto.description !== undefined) data.description = dto.description;
-  if (dto.logo) data.logo = await uploadLogoIfData(cloudinary, dto.logo);
-  if (dto.address) {
-    assertIndianPincode(dto.address);
-    data.address = addressRecord(dto.address);
-  }
+  if (logo) data.logo = logo;
+  if (dto.address) data.address = addressRecord(dto.address);
   if (dto.contact) data.contact = contactRecord(dto.contact);
   return data;
+}
+
+/** A logo ready to store, and the asset to delete if the write fails. */
+export interface PreparedLogo {
+  value: string | undefined;
+  uploadedPublicId?: string;
+}
+
+/**
+ * CH-3b: a base64 logo is uploaded (last, after every validation) and its
+ * public id kept so the caller can delete it when the transaction fails;
+ * anything else is stored as sent.
+ */
+export async function prepareLogo(
+  cloudinary: CloudinaryService,
+  logo: string | undefined,
+): Promise<PreparedLogo> {
+  if (!logo?.startsWith('data:')) return { value: logo };
+  const uploaded = await cloudinary.uploadImage(logo, 'business-logos');
+  return { value: uploaded.url, uploadedPublicId: uploaded.publicId };
 }
 
 /**
@@ -78,6 +115,45 @@ export function readCatalogBefore(
     where: { id },
     select: { currency: true, franchiseId: true, businessKind: true },
   });
+}
+
+/** The locked row an update reads before writing (CH-3b). */
+export interface UpdateBefore {
+  currency: string;
+  franchiseId: string | null;
+  businessKind: string;
+  type: string;
+  enabledFeatures: string[];
+}
+
+/**
+ * The row as committed, read under the update's row lock: a currency change
+ * (LOC-1) compares against it, and a type change revalidates its features
+ * from it in the same transaction (CH-3b).
+ */
+export function readUpdateBefore(
+  tx: Prisma.TransactionClient,
+  id: string,
+): Promise<UpdateBefore | null> {
+  return tx.business.findUnique({
+    where: { id },
+    select: {
+      currency: true,
+      franchiseId: true,
+      businessKind: true,
+      type: true,
+      enabledFeatures: true,
+    },
+  });
+}
+
+/** The type an update moves the locked row to, or null when it stays. */
+export function changedType(
+  before: UpdateBefore | null,
+  newType: string | undefined,
+): string | null {
+  if (!newType) return null;
+  return before?.type === newType ? null : newType;
 }
 
 /**

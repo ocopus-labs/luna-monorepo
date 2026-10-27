@@ -817,9 +817,15 @@
             "type": "string"
           },
           "lat": {
+            "description": "Latitude in degrees, −90 to 90 (CH-3b: 0 is a real coordinate).",
+            "maximum": 90,
+            "minimum": -90,
             "type": "number"
           },
           "lng": {
+            "description": "Longitude in degrees, −180 to 180.",
+            "maximum": 180,
+            "minimum": -180,
             "type": "number"
           },
           "postalCode": {

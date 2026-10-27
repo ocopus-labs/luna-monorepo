@@ -54,9 +54,13 @@ export interface ContactInput {
   website?: string;
 }
 
-/** Both coordinates, or null (a lone or zero coordinate is no point). */
+/**
+ * Both coordinates, or null (a lone coordinate is no point). CH-3b: a
+ * coordinate of exactly 0 is a real one (the equator, the prime meridian);
+ * only a missing one means "no point". Ranges are checked by `AddressDto`.
+ */
 function coordinatesOf(address: AddressInput) {
-  if (!address.lat || !address.lng) return null;
+  if (address.lat == null || address.lng == null) return null;
   return { lat: address.lat, lng: address.lng };
 }
 
