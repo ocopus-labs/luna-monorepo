@@ -1,6 +1,7 @@
 import type { Logger } from '@nestjs/common';
 import { freeDeliveryApplies } from '@ocopus/domain';
 import type { GuestDeliveryCharge } from 'src/lib/packs/guest-delivery.port';
+import { sumMoney } from 'src/lib/payments';
 import type { CouponResult } from 'src/modules/coupon';
 import type { OrderItem, OrderPricing } from 'src/modules/order';
 import { priceOrder, toPricingLines, type TaxService } from 'src/modules/tax';
@@ -33,8 +34,6 @@ export interface OnlineCartPricingDeps {
   logger: Logger;
 }
 
-const roundMoney = (n: number) => Math.round(n * 100) / 100;
-
 /** The delivery fee a cart pays, and why it pays none. */
 function deliveryFeeOutcome(input: OnlineCartPricingInput): {
   fee: number;
@@ -53,13 +52,11 @@ function deliveryFeeOutcome(input: OnlineCartPricingInput): {
 
 /** CX5: "free delivery above ₹X", on the items after the coupon. */
 function freeAboveReached(input: OnlineCartPricingInput): boolean {
-  const itemsAfterCoupon =
-    input.orderItems.reduce((sum, item) => sum + item.totalPrice, 0) -
-    (input.couponResult?.discountAmount ?? 0);
-  return freeDeliveryApplies(
-    input.freeAbove ?? null,
-    roundMoney(itemsAfterCoupon),
-  );
+  const itemsAfterCoupon = sumMoney([
+    ...input.orderItems.map((item) => item.totalPrice),
+    -(input.couponResult?.discountAmount ?? 0),
+  ]);
+  return freeDeliveryApplies(input.freeAbove ?? null, itemsAfterCoupon);
 }
 
 /** The coupon's amount as a fixed order discount, when it has one. */

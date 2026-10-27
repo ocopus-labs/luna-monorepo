@@ -180,8 +180,9 @@ export class OnlineOrderController {
     @Param('slug') slug: string,
     @Body() dto: OnlineStripeIntentDto,
   ) {
-    // amount / currency in the body are ignored: the server charges the
-    // order's balance due in the order's currency (CUS-04).
+    // The server charges the order's balance due in the order's currency
+    // (CUS-04); a body currency is ignored and a body amount, when sent,
+    // must match the balance (CH-1b, the same rule as Razorpay).
     return this.onlineOrderService.createOnlineStripeIntent(slug, dto);
   }
 
