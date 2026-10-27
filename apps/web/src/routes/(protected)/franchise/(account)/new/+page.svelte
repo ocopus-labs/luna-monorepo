@@ -23,6 +23,7 @@
   } from '@ocopus/ui';
   import { goto, invalidate } from '$app/navigation';
   import PageHeader from '$lib/account/PageHeader.svelte';
+  import { enterpriseAnchorArgs } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -149,7 +150,7 @@
           tone={failure.plan ? 'info' : 'destructive'}
           title={failure.plan ? m.hq_wizard_plan_title() : undefined}
         >
-          {failure.plan ? m.hq_wizard_plan_body() : failure.message}
+          {failure.plan ? m.hq_wizard_plan_body(enterpriseAnchorArgs()) : failure.message}
           {#snippet actions()}
             {#if failure?.plan}
               {#if talkHref}

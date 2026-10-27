@@ -2,8 +2,10 @@ import {
   CONSENT_TYPES,
   FEATURE_TIERS,
   SUBSCRIPTION_STATUSES,
+  enterpriseAnchor,
   planSlugToTier,
   type ConsentType,
+  type EnterpriseAnchor,
   type FeatureTier,
   type UserDateFormat,
   type UserTimeFormat,
@@ -381,6 +383,13 @@ export interface Plan {
   readonly listPriceYearly: string | null;
   /** No self-serve price (Enterprise): the card says "Contact us". */
   readonly contactSales: boolean;
+  /**
+   * The published "from" price of a contact-sales Enterprise plan (RX-52:
+   * "from ₹2,499 per outlet a month + GST, yearly 10×, custom from 5
+   * outlets"), from `@ocopus/domain` `ENTERPRISE_ANCHOR`. Display only,
+   * never a checkout amount. Null (or absent) on every other plan.
+   */
+  readonly fromPrice?: EnterpriseAnchor | null;
   readonly currency: string;
   readonly limits: Readonly<Record<PlanLimitKey, PlanLimit>>;
   /** Assistant messages a month (BE-AI-05); `not-included` when the plan has none. */
@@ -425,19 +434,22 @@ function featureMap(v: unknown): Record<string, boolean | string> {
 
 export function parsePlan(p: Record<string, unknown>): Plan {
   const slug = str(p.slug);
+  const tier =
+    typeof p.tier === 'string' && (FEATURE_TIERS as readonly string[]).includes(p.tier)
+      ? (p.tier as FeatureTier)
+      : planSlugToTier(slug);
+  const contactSales = p.contactSales === true;
   return {
     id: str(p.id),
     slug,
     name: str(p.displayName) || str(p.name) || slug,
     description: strOrNull(p.description),
-    tier:
-      typeof p.tier === 'string' && (FEATURE_TIERS as readonly string[]).includes(p.tier)
-        ? (p.tier as FeatureTier)
-        : planSlugToTier(slug),
+    tier,
     priceMonthly: decimal(p.priceMonthly),
     priceYearly: decimalOrNull(p.priceYearly),
     listPriceYearly: decimalOrNull(p.listPriceYearly),
-    contactSales: p.contactSales === true,
+    contactSales,
+    fromPrice: contactSales && tier === 'ENTERPRISE' ? enterpriseAnchor() : null,
     currency: str(p.currency, 'INR').toUpperCase(),
     limits: {
       maxTeamMembers: toPlanLimit(p.maxTeamMembers),

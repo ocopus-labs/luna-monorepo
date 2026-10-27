@@ -1,10 +1,10 @@
 ---
-import { PLAN_SLUG_TIERS, planSlugToTier } from '@ocopus/domain';
+import { PLAN_SLUG_TIERS, enterpriseAnchor, planSlugToTier } from '@ocopus/domain';
 import { yearlySavingMonths, type Plan } from '@ocopus/client-core';
 import { CONFIG } from '../lib/config';
 import { CTA_LABEL, ctaHref, mailto, type Placement } from '../lib/cta';
 import type { PlansSnapshot, TrialInfo } from '../lib/plans';
-import { assistantCell, limitCell, limitLabel, planAdds, planSummary, priceView } from '../lib/pricing';
+import { assistantCell, fromCustom, fromLabel, fromYearly, limitCell, limitLabel, planAdds, planSummary, priceView } from '../lib/pricing';
 import { planName } from '../lib/trial';
 
 /**
@@ -15,7 +15,9 @@ import { planName } from '../lib/trial';
  * unavailable" and Retry; the CTAs still work.
  *
  * Self-serve plans (Free → Pro) are columns; a plan with no self-serve price
- * (`contactSales`, Enterprise) is one row under them with "Contact us". Yearly
+ * (`contactSales`, Enterprise) is one row under them with its published
+ * "from" price per outlet (RX-52, `ENTERPRISE_ANCHOR`; shown even with no
+ * snapshot, since it is a constant), else "Contact us". Yearly
  * is shown by default as a per-month figure; the toggle is two radios and
  * CSS, so it works with no JavaScript. Display only: checkout is monthly
  * until yearly billing opens (D10), and the note under the plans says so.
@@ -54,6 +56,10 @@ const hasYearly = months.length > 0;
 const paidSlug = trial?.planSlug ?? 'pro';
 const placementFor = (slug: string): Placement => (mode === 'band' ? 'price_band' : slug === 'free' ? 'pricing_free' : 'pricing_pro');
 const gst = catalog?.pricesTaxExclusive ? `+ ${catalog.gstRatePercent}% GST` : '';
+// The Enterprise anchor is always before GST, whatever the plan prices say.
+const anchorGst = catalog ? `+ ${catalog.gstRatePercent}% GST` : '+ GST';
+const anchorOf = (c: Column) => c.plan?.fromPrice ?? (planSlugToTier(c.slug) === 'ENTERPRISE' ? enterpriseAnchor() : null);
+const customRows = custom.map((c) => ({ c, from: anchorOf(c) }));
 const iv = `interval-${mode}`;
 ---
 
@@ -183,7 +189,7 @@ const iv = `interval-${mode}`;
   </div>
 
   {
-    custom.map((c) => (
+    customRows.map(({ c, from }) => (
       <article class="plan-row" data-plan={c.slug} aria-labelledby={`plan-${mode}-${c.slug}`}>
         <div>
           <Heading id={`plan-${mode}-${c.slug}`} class="h3" tabindex="-1">
@@ -191,12 +197,26 @@ const iv = `interval-${mode}`;
           </Heading>
           <p class="muted mt-1 text-[0.9375rem]">{planSummary(c.slug, true)}</p>
         </div>
-        <p class="plan-row-price" data-price="custom">
-          Contact us
-        </p>
-        <a class="quiet" href={mailto(CONFIG.salesEmail, `${c.name} plan`)} data-mailto="sales">
-          Email us <span aria-hidden="true">→</span>
-        </a>
+        {from ? (
+          <div data-price="from">
+            <p class="plan-row-price tabular">
+              {fromLabel(from)}
+              <span class="plan-per"> / month per outlet</span>
+            </p>
+            <p class="muted plan-detail">{anchorGst}</p>
+            <p class="muted plan-detail">{fromYearly(from)}</p>
+          </div>
+        ) : (
+          <p class="plan-row-price" data-price="custom">
+            Contact us
+          </p>
+        )}
+        <div>
+          {from && <p class="muted plan-detail mb-1">{fromCustom(from)}</p>}
+          <a class="quiet" href={mailto(CONFIG.salesEmail, `${c.name} plan`)} data-mailto="sales">
+            {from ? 'Talk to us' : 'Email us'} <span aria-hidden="true">→</span>
+          </a>
+        </div>
       </article>
     ))
   }

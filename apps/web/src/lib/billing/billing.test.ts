@@ -385,13 +385,34 @@ describe('plans v2: prices by interval', () => {
     expect(priceView(V_PRO, 'monthly', null).gst).toBeNull();
   });
 
-  it('Free is free and Enterprise is custom in either interval, never "₹0"', () => {
+  it('Free is free and Enterprise shows its "from" anchor in either interval, never "₹0"', () => {
     for (const interval of ['yearly', 'monthly'] as const) {
       expect(priceView(V_FREE, interval, GST)).toMatchObject({ amount: 'Free', gst: null });
-      expect(priceView(V_ENT, interval, GST)).toMatchObject({ amount: 'Custom', gst: null });
+      expect(priceView(V_ENT, interval, GST)).toEqual({
+        amount: 'From ₹2,499',
+        perMonth: true,
+        detail: 'Yearly ₹24,990 per outlet (10 × monthly)',
+        gst: '+ 18% GST',
+      });
     }
+    // The anchor is always before GST, even where plan prices include it.
+    expect(priceView(V_ENT, 'monthly', null).gst).toBe('+ GST');
+    // A business on Enterprise pays what sales set: its own price stays "Custom".
     expect(planPrice(V_ENT)).toBe('Custom');
     expect(planPrice(V_FREE)).toBe('Free');
+  });
+
+  it('a contact-sales plan without the anchor stays "Custom"', () => {
+    const bare = { ...V_ENT, fromPrice: null };
+    expect(priceView(bare, 'monthly', GST)).toMatchObject({ amount: 'Custom', gst: null });
+  });
+
+  it('Enterprise says custom pricing starts at 5 outlets', () => {
+    expect(planChoice(b(), V_ENT, V2)).toMatchObject({
+      action: { kind: 'contact' },
+      label: 'Talk to us',
+      note: 'Custom pricing from 5 outlets.',
+    });
   });
 });
 

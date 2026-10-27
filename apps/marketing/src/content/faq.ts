@@ -5,7 +5,12 @@
  * say "not yet" (test/claims.test.ts checks that).
  */
 
+import { enterpriseAnchor } from '@ocopus/domain';
+import { money } from '../lib/price-format';
 import { assistantSentences, devicesSentence, tierPhrase, tierSentence, type PlanFact } from '../lib/pricing';
+
+/** The published Enterprise anchor (RX-52), one constant in `@ocopus/domain`. */
+const ENT = enterpriseAnchor();
 
 export interface FaqItem {
   /** Stable, low-cardinality id for the `faq_open` event. */
@@ -94,7 +99,7 @@ export function objections(opts: { trialDays: number | null; trialPlan?: string 
       q: 'I have more than one outlet.',
       a: [
         'Each outlet is its own business, with its own menu, staff and plan. Switch between them in one account.',
-        'For a group or a chain, the Enterprise plan is priced with you. Email us.',
+        `For a group or a chain, Enterprise is from ${money(ENT.monthly, ENT.currency)} per outlet a month plus GST, or ${money(ENT.yearly, ENT.currency)} a year (${ENT.yearlyMonths} × monthly). From ${ENT.customFromOutlets} outlets the price is set with you. Email us.`,
       ],
     },
   ];

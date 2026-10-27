@@ -58,7 +58,7 @@ Promotions and coupons combine: a coupon (and its minimum order) is worked out o
 
 ### Promotions from your brand
 
-If your outlet sells from a brand catalog, head office can set promotions for every outlet in *Brand HQ › Promotions*. They show in your *Settings › Promotions* under *From your brand*, read-only. They apply at your outlet while Promotions is on there. Only the franchise owner adds or changes brand promotions, and it needs at least one outlet of the brand on Enterprise.
+If your outlet sells from a brand catalog, head office can set promotions for every outlet in *Brand HQ › Promotions*. They show in your *Settings › Promotions* under *From your brand*, read-only. They apply at your outlet while Promotions is on there. Only the brand owner adds or changes brand promotions, and it needs at least one outlet of the brand on Enterprise. See [Brand HQ](brand-hq.md#promotions).
 
 ### At the till
 

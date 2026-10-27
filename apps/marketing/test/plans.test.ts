@@ -90,6 +90,19 @@ describe('pricing view', () => {
     expect(priceView(ent, 'monthly').perMonth).toBe(false);
   });
 
+  it('shows the published Enterprise anchor: from ₹2,499 a month per outlet, yearly 10×, custom from 5 outlets (RX-52)', async () => {
+    const { parsePlans } = await import('@ocopus/client-core');
+    const [ent] = parsePlans({ plans: [{ id: 'e', slug: 'enterprise', tier: 'ENTERPRISE', displayName: 'Enterprise', priceMonthly: '0.00', contactSales: true, currency: 'INR' }] });
+    expect(priceLabel(ent!)).toBe('From ₹2,499');
+    for (const interval of ['yearly', 'monthly'] as const) {
+      expect(priceView(ent!, interval)).toEqual({
+        amount: 'From ₹2,499',
+        perMonth: true,
+        detail: 'Yearly ₹24,990 per outlet (10 × monthly). Custom pricing from 5 outlets.',
+      });
+    }
+  });
+
   it('shows yearly as whole rupees a month with the yearly total, monthly as the list price', () => {
     expect(priceView(plan({}), 'yearly')).toEqual({ amount: '₹249', perMonth: true, detail: 'Billed yearly, ₹2,990 a year.' });
     expect(priceView(plan({}), 'monthly')).toEqual({ amount: '₹299', perMonth: true, detail: 'Billed monthly.' });
@@ -139,7 +152,7 @@ describe('plan summaries (registry tiers)', () => {
   it('gives each tier its theme, and lists what a paid tier adds from the registry', async () => {
     const { planAdds, planSummary } = await import('../src/lib/pricing');
     expect(planSummary('free')).toMatch(/^For one counter/);
-    expect(planSummary('enterprise', true)).toMatch(/priced with you/);
+    expect(planSummary('enterprise', true)).toMatch(/^For groups and chains/);
     expect(planAdds('free').items).toEqual([]);
     expect(planAdds('starter').items).toEqual(expect.arrayContaining(['QR ordering at the table', 'Online ordering, no commission', 'Coupons']));
     expect(planAdds('growth')).toMatchObject({ below: 'Starter' });

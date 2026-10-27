@@ -21,7 +21,7 @@ import type { PlansSnapshot } from './plans';
  * browser revalidation (src/scripts/pricing-live.ts).
  */
 
-export { assistantCell, limitCell, limitLabel, planDevices, priceLabel, priceView } from './price-format';
+export { assistantCell, fromCustom, fromLabel, fromYearly, limitCell, limitLabel, planDevices, priceLabel, priceView } from './price-format';
 
 /** Slugs whose CTA is "Email us" instead of the trial (brief §2.3). */
 export const SALES_PLANS: ReadonlySet<string> = new Set(['enterprise']);
@@ -180,7 +180,7 @@ const THEMES: Readonly<Record<FeatureTier, string>> = {
   STARTER: 'Take orders from every table and online.',
   GROWTH: 'Run the kitchen, the stock and the regulars.',
   PRO: 'Your brand only, with priority support.',
-  ENTERPRISE: 'For groups and chains with many outlets, priced with you.',
+  ENTERPRISE: 'For groups and chains with many outlets.',
 };
 
 export function planSummary(planSlug: string, contactSales = false): string {

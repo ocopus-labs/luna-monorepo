@@ -39,3 +39,51 @@ export const E_MANDATE_COPY = {
   body: 'Indian rules ask cardholders to approve automatic card payments above ₹15,000 each time. A few days before this plan renews we’ll email you a link; approve the payment with your bank’s one-time code and the plan carries on. If it isn’t approved, the renewal fails and we’ll remind you before anything changes.',
   noticeCta: 'Approve the renewal',
 } as const;
+
+/**
+ * The published Enterprise anchor (franchise plan decision 3, pricing v3
+ * §10; RX-52 / F11). Enterprise has no self-serve price: its plan row is
+ * priced 0 (`contactSales`) and sales put an outlet on it. What the plan
+ * cards, the Brand HQ wizard and the marketing site publish is this "from"
+ * figure, so a chain gets a number before it emails.
+ *
+ * - `perOutletMonthly`: per outlet a month, before GST (a decimal string,
+ *   the way plan prices travel).
+ * - `yearlyMonths`: a year costs this many months (10 = two months free).
+ * - `customFromOutlets`: from this many outlets the price is set with sales.
+ *
+ * Display only: nothing checks out against it.
+ */
+export const ENTERPRISE_ANCHOR = {
+  currency: 'INR',
+  perOutletMonthly: '2499.00',
+  yearlyMonths: 10,
+  customFromOutlets: 5,
+} as const;
+
+export interface EnterpriseAnchor {
+  readonly currency: string;
+  /** Per outlet a month, before GST: "2499.00". */
+  readonly monthly: string;
+  /** Per outlet a year, before GST: "24990.00" (`yearlyMonths` × monthly). */
+  readonly yearly: string;
+  /** A year costs this many months. */
+  readonly yearlyMonths: number;
+  /** From this many outlets, pricing is custom. */
+  readonly customFromOutlets: number;
+}
+
+/** The Enterprise anchor with its yearly figure worked out in whole paise. */
+export function enterpriseAnchor(): EnterpriseAnchor {
+  const [rupees = '0', fraction = ''] = ENTERPRISE_ANCHOR.perOutletMonthly.split('.');
+  const monthlyPaise = BigInt(rupees) * 100n + BigInt(fraction.padEnd(2, '0').slice(0, 2));
+  const yearlyPaise = monthlyPaise * BigInt(ENTERPRISE_ANCHOR.yearlyMonths);
+  const yearlyFraction = (yearlyPaise % 100n).toString().padStart(2, '0');
+  return {
+    currency: ENTERPRISE_ANCHOR.currency,
+    monthly: ENTERPRISE_ANCHOR.perOutletMonthly,
+    yearly: `${yearlyPaise / 100n}.${yearlyFraction}`,
+    yearlyMonths: ENTERPRISE_ANCHOR.yearlyMonths,
+    customFromOutlets: ENTERPRISE_ANCHOR.customFromOutlets,
+  };
+}

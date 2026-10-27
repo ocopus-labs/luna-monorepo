@@ -9,6 +9,7 @@ import {
   type Plan,
   type UsageMetric,
 } from '@ocopus/client-core';
+import { enterpriseAnchor } from '@ocopus/domain/browser';
 import type { BadgeTone, IconName } from '@ocopus/ui';
 import { m } from '@ocopus/i18n/messages';
 
@@ -106,6 +107,20 @@ export function priceView(
   interval: BillingInterval,
   catalog: { pricesTaxExclusive: boolean; gstRatePercent: number } | null,
 ): PriceView {
+  if (plan.contactSales && plan.fromPrice) {
+    // The published Enterprise anchor (RX-52): "From ₹2,499 /mo per outlet",
+    // its yearly figure (10×), always before GST. Display only.
+    const from = plan.fromPrice;
+    return {
+      amount: m.billing_price_from({ amount: listPrice(from.monthly, from.currency) }),
+      perMonth: true,
+      detail: m.billing_enterprise_yearly({
+        amount: listPrice(from.yearly, from.currency),
+        months: from.yearlyMonths,
+      }),
+      gst: gstSuffix(catalog) ?? m.billing_plus_gst(),
+    };
+  }
   if (plan.contactSales) {
     return {
       amount: m.billing_price_custom(),
@@ -147,6 +162,20 @@ export function gstSuffix(catalog: { pricesTaxExclusive: boolean; gstRatePercent
   return catalog?.pricesTaxExclusive
     ? m.billing_gst_suffix({ rate: catalog.gstRatePercent })
     : null;
+}
+
+/**
+ * The published Enterprise anchor as message arguments (RX-52): "₹2,499"
+ * a month, "₹24,990" a year, "10" months, from "5" outlets. Before GST.
+ */
+export function enterpriseAnchorArgs() {
+  const a = enterpriseAnchor();
+  return {
+    monthly: listPrice(a.monthly, a.currency),
+    yearly: listPrice(a.yearly, a.currency),
+    months: a.yearlyMonths,
+    count: a.customFromOutlets,
+  };
 }
 
 /** Dates on the billing screens: client-core's formatter, Asia/Kolkata. */

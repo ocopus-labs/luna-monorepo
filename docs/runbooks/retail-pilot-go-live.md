@@ -1,6 +1,6 @@
 # Retail pilot go-live checklist (RX-41)
 
-What has to happen before the clothing-chain pilot (retail-erp-plan §6 RX-41, M1 exit test in §7) runs on a real environment. Written 2026-10-27 at `origin/dev` `55c14184` (#362, RX-31). Owner-facing help for the same features is in `docs/help/` (purchasing, transfers, books, GST, receivables, offers). The 20k-variant load test is `docs/benchmarks/2026-10-27-retail-pilot-load.md`.
+What has to happen before the clothing-chain pilot (retail-erp-plan §6 RX-41, M1 exit test in §7) runs on a real environment. Written 2026-10-27 at `origin/dev` `55c14184` (#362, RX-31). Owner-facing help for the same features is in `docs/help/` (purchasing, transfers, books, GST, receivables, offers; since RX-52 also Brand HQ, gift vouchers and store credit, retail reports). The 20k-variant load test is `docs/benchmarks/2026-10-27-retail-pilot-load.md`.
 
 Tick a box only when it is done on **the environment the pilot uses** (staging first, then prod).
 

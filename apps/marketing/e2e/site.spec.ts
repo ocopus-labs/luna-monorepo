@@ -161,14 +161,20 @@ test.describe('pricing revalidation', () => {
 });
 
 test.describe('plans v2 ladder', () => {
-  test('five plans: four columns, Enterprise is "Contact us", yearly by default with a monthly toggle', async ({ page }) => {
+  test('five plans: four columns, Enterprise shows its "from" anchor, yearly by default with a monthly toggle', async ({ page }) => {
     await page.goto('/pricing');
     test.skip((await page.locator('[data-pricing]').getAttribute('data-state')) !== 'build', 'this build has no prices');
     const root = page.locator('[data-pricing="page"]');
     await expect(root.locator('.plans > .plan')).toHaveCount(4);
-    await expect(root.locator('.plan-row[data-plan="enterprise"]')).toContainText('Contact us');
+    const ent = root.locator('.plan-row[data-plan="enterprise"]');
+    await expect(ent).toContainText('From ₹2,499');
+    await expect(ent).toContainText('Yearly ₹24,990 per outlet (10 × monthly).');
+    await expect(ent).toContainText('Custom pricing from 5 outlets.');
+    await expect(ent.getByRole('link', { name: /Talk to us/ })).toHaveAttribute('href', /^mailto:/);
     await expect(root.locator('[data-plan="enterprise"]')).not.toContainText('Free');
-    for (const slug of ['starter', 'growth']) await expect(root.locator(`[data-plan="${slug}"] p.muted`).first()).toHaveText(/^Adds /);
+    // Each column's line is its tier theme (src/lib/pricing.ts THEMES).
+    await expect(root.locator('[data-plan="starter"] p.muted').first()).toHaveText('Take orders from every table and online.');
+    await expect(root.locator('[data-plan="growth"] p.muted').first()).toHaveText('Run the kitchen, the stock and the regulars.');
     await expect(root.locator('[data-plan="starter"] [data-price="yearly"]')).toBeVisible();
     await expect(root.locator('[data-plan="starter"] [data-price="monthly"]')).toBeHidden();
     await root.getByRole('radio', { name: 'Monthly' }).check();

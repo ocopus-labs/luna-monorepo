@@ -8,7 +8,7 @@ The GST screens appear only for a GST-registered business: tax on, with the Indi
 
 | Screen | Owner | Manager | Accountant | Staff |
 |---|---|---|---|---|
-| GST summary, GSTR-1, GSTR-3B | Yes | Yes | Yes | No |
+| GST summary, GSTR-1, GSTR-3B, GSTR-2B (incl. import) | Yes | Yes | Yes | No |
 | Record an IRN from the deadline list | Yes | Yes | Yes | No |
 | E-invoice and E-way bill screens | Yes | Yes | No | No |
 
@@ -18,7 +18,7 @@ GSTR-1 and GSTR-3B are on every plan. The *E-invoice* and *E-way bill* screens n
 
 *Finance › GST* opens on one month (use the arrows to change it). It shows *Net GST payable*, *Taxable value*, *Tax on invoices* and *Credit notes*, then the return by recipient type (B2B, B2CL, B2CS), rate slabs, the HSN / SAC summary and the credit notes. Open *How this is calculated* for the rules. In short: an invoice is an order paid in full, dated when it was fully paid; a refund is a credit note dated when the money went back, so a September sale refunded in October reduces October.
 
-From here you can open *GSTR-1*, *GSTR-3B*, *E-invoice files*, *E-way bills* and *Tax settings*, or press *Export CSV*.
+From here you can open *GSTR-1*, *GSTR-3B*, *GSTR-2B*, *E-invoice files*, *E-way bills* and *Tax settings*, or press *Export CSV*.
 
 ## GSTR-1
 
@@ -41,7 +41,30 @@ If an outlet on the GSTIN isn't included because you don't have access to it, th
 
 Read the notes at the top. Luna doesn't record reverse-charge purchases or imports, or a walk-in guest's state, so your CA adds those on the portal.
 
-GSTR-2B import is not available yet.
+Before your CA files, check the credit against GSTR-2B (below).
+
+## GSTR-2B: check your input tax credit
+
+*GST › GSTR-2B* matches the month's GSTR-2B statement from the GST portal against your purchase bills, debit notes and transfer invoices received, so you claim only the credit your suppliers have reported. Owners, managers and the accountant can open it.
+
+1. On the GST portal, open *Returns › GSTR-2B*, pick the month and choose *Download › Generate JSON file*. A big month comes as several files.
+2. In Luna, pick the same month with the arrows and press *Import GSTR-2B JSON*. Choose the file (or all the files of that month together).
+3. Luna says how many documents it imported. Importing the same file again says "This file was imported already. Nothing changed."
+
+The screen then lists every document with its supplier, *Tax in Luna*, *Tax in GSTR-2B*, the *Difference* and a *Status*:
+
+| Status | What it means |
+|---|---|
+| *Matched* | The supplier reported it as you recorded it. |
+| *Amounts differ* | Found on both sides, but an amount or date differs (it says which). |
+| *In Luna, not in GSTR-2B* | The supplier hasn't reported it yet. Ask them before you claim the credit. |
+| *In GSTR-2B, not in Luna* | A bill you haven't entered. Enter it in *Inventory › Bills*. |
+| *ITC not available* | The portal says no credit: rejected on IMS, place of supply outside your state, reported after the s.16(4) time limit, or other. |
+| *ISD and imports* | ISD documents and bills of entry; Luna doesn't track these. |
+
+Use *Show* to filter by status and the search box for a supplier, GSTIN or number. A difference up to the *Tolerance* (₹1 per amount unless you pick ₹0, ₹5, ₹10 or ₹100) still counts as matched. Press *Download CSV* for your CA.
+
+Documents match on the supplier's GSTIN, the financial year and the invoice number (letters and digits only, leading zeros ignored). A document reported in another month's GSTR-2B says so ("In the GSTR-2B of …"). The portal's own ITC summary is the final word; Luna files nothing.
 
 ## E-invoice (IRN) by bulk upload
 
