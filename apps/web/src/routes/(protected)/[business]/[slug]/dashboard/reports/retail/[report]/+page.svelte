@@ -277,7 +277,7 @@
 {/snippet}
 
 {#snippet nameCell(r: { name: string; code: string | null; linked: boolean; key: string })}
-  <Table.Cell class="h-11 min-w-40 py-1.5">
+  <Table.Cell class="h-11 min-w-32 py-1.5 sm:min-w-40">
     <span class="flex flex-col">
       <span class="flex items-center gap-2">
         <span class={r.name ? 'text-foreground' : 'text-muted-foreground'}>{nameOf(r)}</span>
@@ -305,7 +305,11 @@
 {/snippet}
 
 {#if business && access && !access.allowed}
-  <StateNotice icon="forbidden" title={m.dash_rr_forbidden_title()} body={m.dash_rr_forbidden_body()} />
+  <StateNotice
+    icon="forbidden"
+    title={m.dash_rr_forbidden_title()}
+    body={m.dash_rr_forbidden_body()}
+  />
 {:else if business && access}
   <div
     class="mx-auto flex w-full max-w-6xl flex-col gap-8 pb-24 sm:pb-8"
@@ -536,9 +540,7 @@
                   <li class="grid grid-cols-[4rem_1fr] items-center gap-3 text-[0.8125rem]">
                     <span class="font-medium text-foreground">{r.size}</span>
                     <span class="flex flex-col gap-1">
-                      <span
-                        class="h-2 rounded-full bg-primary"
-                        style="width: {barW(r.soldShare)}"
+                      <span class="h-2 rounded-full bg-primary" style="width: {barW(r.soldShare)}"
                       ></span>
                       <span
                         class="h-2 rounded-full bg-muted-foreground/40"
@@ -548,7 +550,10 @@
                   </li>
                 {/each}
               </ul>
-              <p class="flex flex-wrap gap-4 text-[0.75rem] text-muted-foreground" aria-hidden="true">
+              <p
+                class="flex flex-wrap gap-4 text-[0.75rem] text-muted-foreground"
+                aria-hidden="true"
+              >
                 <span class="flex items-center gap-1.5"
                   ><span class="h-2 w-4 rounded-full bg-primary"
                   ></span>{m.dash_rr_col_sold_share()}</span
@@ -608,13 +613,19 @@
                 </Table.Body>
               </Table.Root>
               {#if d.unsizedSold > 0 || d.unsizedOnHand > 0}
-                {@render note(m.dash_rr_unsized({ sold: n(d.unsizedSold), onHand: n(d.unsizedOnHand) }))}
+                {@render note(
+                  m.dash_rr_unsized({ sold: n(d.unsizedSold), onHand: n(d.unsizedOnHand) }),
+                )}
               {/if}
               {@render note(m.dash_rr_size_note())}
             {/snippet}
           </SectionView>
         {:else if report === 'ageing'}
-          <SectionView state={ageState} noun={m.dash_rr_noun()} onRetry={() => void ageing.refetch()}>
+          <SectionView
+            state={ageState}
+            noun={m.dash_rr_noun()}
+            onRetry={() => void ageing.refetch()}
+          >
             {#snippet loading()}{@render tableSkeleton(6, 6)}{/snippet}
             {#snippet empty()}{@render quiet(m.dash_rr_none_stock())}{/snippet}
             {#snippet data(d)}
@@ -683,7 +694,10 @@
                 />
               {/if}
               {#if abcBucket}
-                <dl class="grid grid-cols-1 divide-y border-y sm:grid-cols-3 sm:divide-x sm:divide-y-0" data-abc-classes>
+                <dl
+                  class="grid grid-cols-1 divide-y border-y sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+                  data-abc-classes
+                >
                   {#each abcBucket.classes as c (c.abc)}
                     <div class="flex min-w-0 flex-col gap-0.5 py-3 sm:px-3 sm:first:pl-0">
                       <dt class="text-[0.8125rem] text-muted-foreground">
@@ -703,7 +717,9 @@
                 >
                   <Table.Header>
                     <tr class="border-b">
-                      <Table.Head numeric class="w-12">{m.dash_rr_col_rank()}</Table.Head>
+                      <Table.Head numeric class="hidden w-12 sm:table-cell"
+                        >{m.dash_rr_col_rank()}</Table.Head
+                      >
                       <Table.Head>{groupingLabel(d.by)}</Table.Head>
                       <Table.Head>{m.dash_rr_col_class()}</Table.Head>
                       <Table.Head numeric class="hidden sm:table-cell"
@@ -725,7 +741,9 @@
                   <Table.Body>
                     {#each abcBucket.rows as r (r.key)}
                       <Table.Row>
-                        <Table.Cell numeric class="h-11 py-1.5 text-muted-foreground"
+                        <Table.Cell
+                          numeric
+                          class="hidden h-11 py-1.5 text-muted-foreground sm:table-cell"
                           >{r.rank}</Table.Cell
                         >
                         {@render nameCell(r)}
@@ -757,7 +775,11 @@
             {/snippet}
           </SectionView>
         {:else if report === 'valuation'}
-          <SectionView state={valState} noun={m.dash_rr_noun()} onRetry={() => void valuation.refetch()}>
+          <SectionView
+            state={valState}
+            noun={m.dash_rr_noun()}
+            onRetry={() => void valuation.refetch()}
+          >
             {#snippet loading()}{@render tableSkeleton(6, 3)}{/snippet}
             {#snippet empty()}{@render quiet(m.dash_rr_none_stock())}{/snippet}
             {#snippet data(d)}
@@ -765,7 +787,9 @@
                 <Table.Header>
                   <tr class="border-b">
                     <Table.Head>{groupingLabel(d.by)}</Table.Head>
-                    <Table.Head numeric class="hidden sm:table-cell">{m.dash_rr_col_items()}</Table.Head>
+                    <Table.Head numeric class="hidden sm:table-cell"
+                      >{m.dash_rr_col_items()}</Table.Head
+                    >
                     <Table.Head numeric>{m.dash_rr_col_on_hand()}</Table.Head>
                     <Table.Head numeric>{m.dash_rr_col_value()}</Table.Head>
                   </tr>
@@ -858,7 +882,9 @@
                     </p>
                   {:else}
                     <p class="text-[0.8125rem] text-warning-soft-foreground" data-parity-gap>
-                      {m.dash_rr_parity_gap({ amount: fm(d.parity.booksDifference ?? 0, d.currency) })}
+                      {m.dash_rr_parity_gap({
+                        amount: fm(d.parity.booksDifference ?? 0, d.currency),
+                      })}
                       {#if d.parity.pendingDocuments > 0}
                         {m.dash_rr_parity_pending({ count: n(d.parity.pendingDocuments) })}
                       {/if}
@@ -882,7 +908,9 @@
                     <Table.Head numeric class="hidden md:table-cell"
                       >{m.dash_rr_col_revenue()}</Table.Head
                     >
-                    <Table.Head numeric class="hidden lg:table-cell">{m.dash_rr_col_cogs()}</Table.Head>
+                    <Table.Head numeric class="hidden lg:table-cell"
+                      >{m.dash_rr_col_cogs()}</Table.Head
+                    >
                     <Table.Head numeric>{m.dash_rr_col_margin()}</Table.Head>
                     <Table.Head numeric class="hidden sm:table-cell"
                       >{m.dash_rr_col_avg_inventory()}</Table.Head
@@ -933,7 +961,9 @@
               {@render more(d.rows.length, d.count)}
               {@render note(m.dash_rr_gmroi_note())}
               {#if d.otherCurrencies.length}
-                {@render note(m.dash_rr_other_currencies({ currencies: d.otherCurrencies.join(', ') }))}
+                {@render note(
+                  m.dash_rr_other_currencies({ currencies: d.otherCurrencies.join(', ') }),
+                )}
               {/if}
               {#if d.unmatchedRevenue !== 0}
                 {@render note(m.dash_rr_unmatched({ amount: fm(d.unmatchedRevenue, d.currency) }))}
