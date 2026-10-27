@@ -24,6 +24,7 @@ jest.mock('src/lib/reporting', () => {
 });
 
 import { FranchiseService } from './franchise.service';
+import { HqReportingService } from './hq-reporting.service';
 import { rollupPlan, rolledSalesFigures } from 'src/lib/reporting';
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import { accessCacheKeys } from 'src/lib/common/utils/access-cache.util';
@@ -591,6 +592,14 @@ describe('RX-34 HQ reads go through hqScope', () => {
       expect(orderWindows(prisma)[1][1]).toEqual(joined);
       expect(c.currencies[0].outlets[0].partial).toBe(true);
       expect(c.partial).toBe(true);
+    });
+
+    it('QA HQ-6: HQ Today still marks an outlet that joined inside last week partial', async () => {
+      const joined = new Date('2026-10-18T04:30:00Z'); // 18 Oct 10:00 IST
+      const { prisma } = makeService({ outlets: [outlet(joined)] });
+      const today = await new HqReportingService(prisma).today(F, FOUNDER, NOW);
+      expect(today.currencies[0].outlets[0].partial).toBe(true);
+      expect(today.partial).toBe(true);
     });
 
     it('(d) comparison: a join after the previous window reads an empty previous side', async () => {

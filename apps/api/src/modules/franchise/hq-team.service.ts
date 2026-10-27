@@ -590,7 +590,10 @@ export class HqTeamService {
             ? { userId: r.actorUserId, name: actorName }
             : null,
         target: { type: r.targetType, name: targetName },
-        outletName: r.businessId ? (outlets.get(r.businessId) ?? null) : null,
+        outletName: (() => {
+          const id = r.businessId ?? publishedOutletOf(r.action, r.details);
+          return id ? (outlets.get(id) ?? null) : null;
+        })(),
         facts: factsOf(r.details),
       };
     });
@@ -616,6 +619,28 @@ export class HqTeamService {
       verifiedAt: report.verifiedAt,
     };
   }
+}
+
+/**
+ * A brand publish row written before it carried `businessId` (QA HQ-4):
+ * the one outlet it published to, from `details.published`, so the row
+ * still reads with its outlet's name. The caller resolves the id against
+ * the outlets in its own scope, never trusting the id alone.
+ */
+export function publishedOutletOf(
+  action: string,
+  details: unknown,
+): string | null {
+  if (action !== 'franchise.brand_published') return null;
+  if (!details || typeof details !== 'object' || Array.isArray(details)) {
+    return null;
+  }
+  const published = (details as Record<string, unknown>).published;
+  return Array.isArray(published) &&
+    published.length === 1 &&
+    typeof published[0] === 'string'
+    ? published[0]
+    : null;
 }
 
 /** The allowlisted, enum-shaped facts of an audit row's `details`. */

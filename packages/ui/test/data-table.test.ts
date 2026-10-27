@@ -43,6 +43,14 @@ describe('createTable (server mode) under Table', () => {
     await expectAccessible();
   });
 
+  it('contains absolutely positioned cell content in its scroller (QA HQ-2)', () => {
+    render(DataTableHarness, { props: { all } });
+    // An `sr-only` label escaping a non-positioned scroller widened the page.
+    const scroller = screen.getByRole('table', { name: 'Dishes' }).parentElement!;
+    expect(scroller.className).toContain('overflow-x-auto');
+    expect(scroller.className).toContain('relative');
+  });
+
   it('keeps the selection across pages, keyed by row id', async () => {
     render(DataTableHarness, { props: { all } });
     await userEvent.click(screen.getByRole('checkbox', { name: 'Select Idli' }));

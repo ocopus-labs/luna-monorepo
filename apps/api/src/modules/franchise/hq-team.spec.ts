@@ -1,5 +1,5 @@
 import { visibleRoster } from './hq-members';
-import { HqTeamService, factsOf } from './hq-team.service';
+import { HqTeamService, factsOf, publishedOutletOf } from './hq-team.service';
 import { hashJoinCode } from 'src/lib/franchise';
 
 /**
@@ -108,6 +108,33 @@ describe('RX-42 factsOf (activity allowlist)', () => {
     ).toEqual({ role: 'area_manager', kind: 'member', status: 'inactive' });
     expect(factsOf(null)).toEqual({});
     expect(factsOf(['role'])).toEqual({});
+  });
+});
+
+describe('QA HQ-4 publishedOutletOf (older publish rows)', () => {
+  it('reads the one outlet a publish row published to, and nothing else', () => {
+    expect(
+      publishedOutletOf('franchise.brand_published', {
+        published: ['b-1'],
+        skipped: [],
+      }),
+    ).toBe('b-1');
+    // Many outlets, none, or another action: no single outlet to name.
+    expect(
+      publishedOutletOf('franchise.brand_published', {
+        published: ['b-1', 'b-2'],
+      }),
+    ).toBeNull();
+    expect(
+      publishedOutletOf('franchise.brand_published', { published: [] }),
+    ).toBeNull();
+    expect(
+      publishedOutletOf('franchise.member_added', { published: ['b-1'] }),
+    ).toBeNull();
+    expect(
+      publishedOutletOf('franchise.brand_published', { published: [7] }),
+    ).toBeNull();
+    expect(publishedOutletOf('franchise.brand_published', null)).toBeNull();
   });
 });
 

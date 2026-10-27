@@ -12,6 +12,10 @@
    * the row's `[data-row-primary]` link or button, PageUp/PageDown jump ten
    * rows, and Space clicks the row's `[data-row-select]` control. Keys pressed inside a
    * row's own controls (a switch, a checkbox) are left alone.
+   *
+   * The scrolling wrapper is `relative` so absolutely positioned content in
+   * a cell (an `sr-only` header label) is clipped with the table instead of
+   * escaping it and widening the page (QA HQ-2: HQ › Purchasing at 390 px).
    */
   interface Props extends Omit<HTMLTableAttributes, 'children'> {
     /** Table caption; visually hidden unless `showCaption`. */
@@ -139,7 +143,7 @@
 
 <div
   bind:this={scrollRef}
-  class={cn('w-full min-w-0 overflow-x-auto', className)}
+  class={cn('relative w-full min-w-0 overflow-x-auto', className)}
   style={scrollStyle}
 >
   <table

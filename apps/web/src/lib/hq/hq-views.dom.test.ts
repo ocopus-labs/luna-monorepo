@@ -10,6 +10,7 @@ vi.hoisted(() => {
 import type { HqComparison, HqStock } from '@ocopus/client-core';
 import CoverageHeader from './CoverageHeader.svelte';
 import HqCompareView from './HqCompareView.svelte';
+import HqOutletList from './HqOutletList.svelte';
 import HqStockView from './HqStockView.svelte';
 import NotCoveredList from './NotCoveredList.svelte';
 import { changeView } from './format';
@@ -287,5 +288,45 @@ describe('changeView', () => {
     });
     expect(changeView({ previous: 0, change: 0, changePct: null })?.text).toBe('0%');
     expect(changeView(null)).toBeNull();
+  });
+});
+
+describe('HqOutletList (QA HQ-2 phone rows)', () => {
+  it('stacks every figure under its label, with detail lines, tones and links, and passes axe', async () => {
+    const root = render(HqOutletList, {
+      label: 'Purchasing by outlet',
+      testid: 'list',
+      rows: [
+        {
+          id: 'b-1',
+          name: 'Trendz Andheri',
+          note: ['Warehouse'],
+          fields: [
+            { id: 'open', label: 'Open POs', value: '2', detail: ['₹1,200.00', '0 to approve'] },
+            { id: 'overdue', label: 'Past due', value: '₹50.00', tone: 'warning' as const },
+          ],
+          actions: [
+            { label: 'Payables', href: '/x/payables', ariaLabel: 'Payables, Trendz Andheri' },
+          ],
+        },
+      ],
+    });
+    const list = root.querySelector('[data-testid="list"]')!;
+    expect(list.getAttribute('aria-label')).toBe('Purchasing by outlet');
+    expect(list.className).toContain('sm:hidden');
+    const row = list.querySelector('[data-outlet="b-1"]')!;
+    expect(row.textContent).toContain('Trendz Andheri');
+    expect(row.textContent).toContain('Warehouse');
+    const open = row.querySelector('[data-field="open"]')!;
+    expect(open.querySelector('dt')!.textContent).toBe('Open POs');
+    expect(open.querySelector('dd')!.textContent).toContain('₹1,200.00');
+    expect(open.querySelector('dd')!.textContent).toContain('0 to approve');
+    expect(row.querySelector('[data-field="overdue"] dd')!.className).toContain(
+      'text-warning-soft-foreground',
+    );
+    const link = row.querySelector('a')!;
+    expect(link.getAttribute('href')).toBe('/x/payables');
+    expect(link.getAttribute('aria-label')).toBe('Payables, Trendz Andheri');
+    await noAxeViolations(root);
   });
 });

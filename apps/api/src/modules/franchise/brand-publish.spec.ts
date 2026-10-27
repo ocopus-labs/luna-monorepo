@@ -186,6 +186,47 @@ describe('BrandPublishService (RX-40)', () => {
     );
   });
 
+  it('QA HQ-4: a one-outlet publish names its outlet and outcome on the franchise audit row', async () => {
+    const { svc } = setup({ outlets: [outlet('b1')] });
+    await svc.publish('fr-1', 'u-1', ['b1']);
+    expect(recordFranchiseAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'franchise.brand_published',
+        businessId: 'b1',
+        details: expect.objectContaining({
+          status: 'published',
+          published: ['b1'],
+        }),
+      }),
+    );
+
+    const skipped = setup({ outlets: [outlet('b2', { currency: 'AED' })] });
+    await skipped.svc.publish('fr-1', 'u-1', ['b2']);
+    expect(recordFranchiseAudit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        businessId: 'b2',
+        details: expect.objectContaining({
+          status: 'skipped',
+          reason: 'other_currency',
+        }),
+      }),
+    );
+  });
+
+  it('QA HQ-4: a many-outlet publish keeps one unnamed row with the lists', async () => {
+    const { svc } = setup({ outlets: [outlet('b1'), outlet('b2')] });
+    await svc.publish('fr-1', 'u-1');
+    const entry = recordFranchiseAudit.mock.calls[0][1] as {
+      businessId: string | null;
+      details: Record<string, unknown>;
+    };
+    expect(entry.businessId).toBeNull();
+    expect(entry.details).not.toHaveProperty('status');
+    expect(entry.details.published).toEqual(['b1', 'b2']);
+  });
+
   it('publishes each outlet in its own transaction and tenant scope: lock, bump, link, recompute, audit', async () => {
     const { svc, catalog, availability, tx, tenants } = setup({
       outlets: [outlet('b1'), outlet('b2')],

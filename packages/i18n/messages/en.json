@@ -6321,6 +6321,7 @@
   "hq_switcher_current": "Current brand",
   "hq_switcher_failed": "Couldn't load your brands",
   "hq_today_lead": "Every outlet on its own clock, against the same weekday last week up to now. Refreshes every minute.",
+  "hq_today_partial_note": "Partial: that outlet joined the brand within the last week, so its change against last week isn’t like for like.",
   "hq_today_title": "Today",
   "hq_updated_at": "Updated {time}",
   "hq_wizard_add": "Add",
@@ -16891,7 +16892,8 @@
   "device_printers_tags_sheet": "A4 sticker sheet (print dialog)",
   "device_printers_role_tags": "Price tags",
   "device_printers_label_paper": "{width} × {height} mm labels, {language}",
-  "hq_act_brand_published": "Published the brand catalog to outlets",
+  "hq_act_brand_published": "published the brand catalog to outlets",
+  "hq_act_brand_published_one": "published the brand catalog",
   "hq_cat_back": "Back to the brand catalog",
   "hq_cat_cat_delete_named": "Delete {name}",
   "hq_cat_cat_items": "Items: {count}",
@@ -16911,7 +16913,7 @@
   "hq_cat_new_item": "New item",
   "hq_cat_no_categories": "No categories yet.",
   "hq_cat_none_member": "A brand owner hasn’t started the brand catalog yet.",
-  "hq_cat_none_owner": "Start one to sell the same items at every outlet. Only outlets in its currency use it.",
+  "hq_cat_none_owner": "Start one to sell the same items at every outlet. It starts empty: outlets keep their own items, and the brand items you add appear beside them. Only outlets in its currency use it.",
   "hq_cat_none_title": "No brand catalog yet",
   "hq_cat_owner_only": "Only brand owners add brand items.",
   "hq_cat_policy_always_brand": "Name, description, photo, tax, SKU and barcode are always the brand’s.",
@@ -18587,5 +18589,6 @@
   "err_gstr_2b_import_too_large": "Upload up to 10 GSTR-2B JSON files of at most 20 MB each.",
   "err_gstr_2b_gstin_mismatch": "This GSTR-2B is for another GSTIN. Download the one for this business’s GSTIN (Settings › Tax).",
   "err_gstr_2b_period_mismatch": "This GSTR-2B is for another month. Pick that month first, or download the one for this month.",
-  "finance_gstr2b_truncated": "This month has more documents than Luna compares at once, so some bills may show as missing. Export the CSV and check with your CA."
+  "finance_gstr2b_truncated": "This month has more documents than Luna compares at once, so some bills may show as missing. Export the CSV and check with your CA.",
+  "hq_act_brand_publish_skipped": "skipped an outlet while publishing the brand catalog"
 }

@@ -180,13 +180,23 @@ export class BrandPublishService {
       );
     }
 
+    // The web publishes one outlet per request (its progress list): that
+    // row names its outlet (`businessId`, so HQ Activity shows the name and
+    // an area manager sees it for its outlets) and says how it went
+    // (QA HQ-4). A many-outlet publish keeps the lists only.
+    const single = out.length === 1 ? out[0] : null;
     await recordFranchiseAudit(this.prisma, {
       franchiseId,
       actorUserId: userId,
       action: 'franchise.brand_published',
       targetType: 'brand_catalog',
       targetId: brandId,
+      businessId: single?.businessId ?? null,
       details: {
+        ...(single && {
+          status: single.status,
+          ...(single.reason && { reason: single.reason }),
+        }),
         published: out
           .filter((r) => r.status === 'published')
           .map((r) => r.businessId),

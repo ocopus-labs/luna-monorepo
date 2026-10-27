@@ -44,7 +44,7 @@ export function inviteStatusLabel(status: string): string {
  * fall back to a neutral line: the allowlist is on the server, this only
  * words what it lets through.
  */
-export function activityLabel(action: string, kind?: string): string {
+export function activityLabel(action: string, kind?: string, status?: string): string {
   switch (action) {
     case 'franchise.created':
       return m.hq_act_created();
@@ -97,7 +97,9 @@ export function activityLabel(action: string, kind?: string): string {
     case 'franchise.brand_linked':
       return m.hq_act_brand_linked();
     case 'franchise.brand_published':
-      return m.hq_act_brand_published();
+      // One outlet per row since QA HQ-4 (its name is the row's detail).
+      if (status === 'skipped') return m.hq_act_brand_publish_skipped();
+      return status === 'published' ? m.hq_act_brand_published_one() : m.hq_act_brand_published();
     default:
       return action.startsWith('franchise.brand_') ? m.hq_act_brand_catalog() : m.hq_act_other();
   }

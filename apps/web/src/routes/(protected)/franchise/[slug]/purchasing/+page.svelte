@@ -14,6 +14,10 @@
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
+  import HqOutletList, {
+    type HqOutletField,
+    type HqOutletListRow,
+  } from '$lib/hq/HqOutletList.svelte';
   import HqTableSkeleton from '$lib/hq/HqTableSkeleton.svelte';
   import NotCoveredList from '$lib/hq/NotCoveredList.svelte';
   import { count, money } from '$lib/hq/format';
@@ -56,6 +60,89 @@
     m.hq_pu_stat_on_order(),
     m.hq_pu_stat_open_pos(),
   ]);
+
+  /** The outlet table as phone rows (QA HQ-2): the same figures, stacked. */
+  function phoneRows(d: HqPurchasing): HqOutletListRow[] {
+    return d.outlets.map((o) => {
+      const payables = outletHref(o.link, '/inventory/payables');
+      const orders = outletHref(o.link, '/inventory/purchase-orders');
+      const fields: HqOutletField[] = [
+        {
+          id: 'open-pos',
+          label: m.hq_pu_col_open_pos(),
+          value: count(o.openPos),
+          detail: [
+            ...(d.money ? [money(o.openPoValue, o.currency)] : []),
+            m.hq_pu_po_detail({
+              approval: String(o.awaitingApproval),
+              late: String(o.overduePos),
+              drafts: String(o.draftPos),
+            }),
+          ],
+        },
+        {
+          id: 'to-bill',
+          label: m.hq_pu_col_to_bill(),
+          value: d.money ? money(o.receiptsToBillValue, o.currency) : count(o.receiptsToBill),
+          detail: o.oldestReceiptToBill
+            ? m.hq_pu_bill_detail({
+                count: String(o.receiptsToBill),
+                date: formatDate(o.oldestReceiptToBill),
+              })
+            : d.money
+              ? count(o.receiptsToBill)
+              : null,
+        },
+        {
+          id: 'owed',
+          label: m.hq_pu_col_owed(),
+          value: d.money
+            ? money(o.balance, o.currency)
+            : m.hq_pu_owed_detail({ count: String(o.suppliersOwed) }),
+          detail: d.money ? m.hq_pu_owed_detail({ count: String(o.suppliersOwed) }) : null,
+        },
+        {
+          id: 'overdue',
+          label: m.hq_pu_col_overdue(),
+          value: d.money ? money(o.overdue, o.currency) : count(o.suppliersOverdue),
+          tone: d.money && Number(o.overdue) > 0 ? 'warning' : null,
+        },
+      ];
+      if (d.money) {
+        fields.push({
+          id: 'advances',
+          label: m.hq_pu_col_advances(),
+          value: money(o.advances, o.currency),
+        });
+      }
+      return {
+        id: o.businessId,
+        name: o.name,
+        note: o.kind === 'warehouse' ? m.hq_kind_warehouse() : null,
+        fields,
+        actions: [
+          ...(orders
+            ? [
+                {
+                  label: m.hq_pu_pos(),
+                  href: orders,
+                  ariaLabel: m.hq_pu_pos_named({ name: o.name }),
+                },
+              ]
+            : []),
+          ...(payables
+            ? [
+                {
+                  label: m.hq_pu_payables(),
+                  href: payables,
+                  ariaLabel: m.hq_pu_payables_named({ name: o.name }),
+                },
+              ]
+            : []),
+        ],
+      };
+    });
+  }
 
   function stats(d: HqPurchasing): Stat[] {
     const multi = d.currencies.length > 1;
@@ -152,7 +239,12 @@
         {/each}
 
         {#if d.outlets.length > 0}
-          <Table.Root label={m.hq_pu_outlets_table()}>
+          <HqOutletList
+            rows={phoneRows(d)}
+            label={m.hq_pu_outlets_table()}
+            testid="hq-purchasing-list"
+          />
+          <Table.Root class="max-sm:hidden" label={m.hq_pu_outlets_table()}>
             <Table.Header>
               <Table.Row>
                 <Table.Head

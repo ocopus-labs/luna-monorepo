@@ -12,6 +12,7 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { count } from './format';
+  import HqOutletList, { type HqOutletListRow } from './HqOutletList.svelte';
 
   /**
    * HQ stock health (RX-43 `hq/stock-health`): per covered outlet, items
@@ -49,6 +50,39 @@
     const more = total - Math.min(items.length, NAMES);
     return more > 0 ? m.hq_sh_items_more({ items: shown, more: String(more) }) : shown;
   }
+
+  /** The table as phone rows (QA HQ-2): the same figures, stacked. */
+  function phoneRows(outlets: readonly HqStockHealthOutlet[]): HqOutletListRow[] {
+    return outlets.map((o) => {
+      const low = names(o, 'low');
+      const over = names(o, 'over');
+      return {
+        id: o.businessId,
+        name: o.name,
+        note: [
+          ...(o.rules === 0 ? [m.hq_sh_no_rules()] : []),
+          ...(low ? [m.hq_sh_low_items({ items: low })] : []),
+          ...(over ? [m.hq_sh_over_items({ items: over })] : []),
+        ],
+        fields: [
+          {
+            id: 'out',
+            label: m.hq_sh_col_out(),
+            value: count(o.outOfStock),
+            tone: o.outOfStock > 0 ? 'destructive' : null,
+          },
+          {
+            id: 'low',
+            label: m.hq_sh_col_low(),
+            value: count(o.low),
+            tone: o.low > 0 ? 'warning' : null,
+          },
+          { id: 'over', label: m.hq_sh_col_over(), value: count(o.over) },
+          { id: 'coming', label: m.hq_sh_col_coming(), value: count(o.inboundTransfers) },
+        ],
+      };
+    });
+  }
 </script>
 
 <section
@@ -84,7 +118,12 @@
     {#snippet data(d)}
       <div class="flex flex-col gap-3">
         {#if d.outlets.length > 0}
-          <Table.Root label={m.hq_sh_table()}>
+          <HqOutletList
+            rows={phoneRows(d.outlets)}
+            label={m.hq_sh_table()}
+            testid="hq-stock-health-list"
+          />
+          <Table.Root class="max-sm:hidden" label={m.hq_sh_table()}>
             <Table.Header>
               <Table.Row>
                 <Table.Head

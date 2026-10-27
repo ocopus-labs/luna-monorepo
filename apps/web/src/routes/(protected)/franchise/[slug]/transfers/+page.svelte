@@ -31,6 +31,7 @@
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
+  import HqOutletList, { type HqOutletListRow } from '$lib/hq/HqOutletList.svelte';
   import HqTableSkeleton from '$lib/hq/HqTableSkeleton.svelte';
   import NotCoveredList from '$lib/hq/NotCoveredList.svelte';
   import { count, money } from '$lib/hq/format';
@@ -137,6 +138,53 @@
     ];
   }
 
+  /** The per-outlet table as phone rows (QA HQ-2): the same figures, stacked. */
+  function phoneRows(d: HqTransfers): HqOutletListRow[] {
+    return d.outlets.map((o) => {
+      const short = (Number(o.shortValue) + Number(o.damagedValue)).toFixed(2);
+      return {
+        id: o.businessId,
+        name: o.name,
+        note: o.kind === 'warehouse' ? m.hq_kind_warehouse() : null,
+        fields: [
+          {
+            id: 'requested',
+            label: m.hq_tr_col_requested(),
+            value: count(o.requested + o.awaitingDispatch),
+          },
+          {
+            id: 'coming',
+            label: m.hq_tr_col_coming(),
+            value: count(o.inTransitIn),
+            detail: d.money && o.inTransitIn > 0 ? money(o.inTransitInValue, o.currency) : null,
+          },
+          {
+            id: 'going',
+            label: m.hq_tr_col_going(),
+            value: count(o.inTransitOut),
+            detail: d.money && o.inTransitOut > 0 ? money(o.inTransitOutValue, o.currency) : null,
+          },
+          {
+            id: 'oldest',
+            label: m.hq_tr_col_oldest(),
+            value:
+              o.oldestInTransitDays === null
+                ? '—'
+                : m.hq_tr_days({ days: String(o.oldestInTransitDays) }),
+          },
+          { id: 'received', label: m.hq_tr_col_received(), value: count(o.received) },
+          {
+            id: 'discrepancies',
+            label: m.hq_tr_col_discrepancies(),
+            value: count(o.discrepancies),
+            tone: o.discrepancies > 0 ? 'warning' : null,
+            detail: d.money && o.discrepancies > 0 ? money(short, o.currency) : null,
+          },
+        ],
+      };
+    });
+  }
+
   function value(t: HqTransferRow): string | null {
     return t.valueInTransit ?? t.valueSent;
   }
@@ -213,7 +261,12 @@
             </ul>
           </section>
 
-          <Table.Root label={m.hq_tr_outlets_table()}>
+          <HqOutletList
+            rows={phoneRows(d)}
+            label={m.hq_tr_outlets_table()}
+            testid="hq-transfers-list"
+          />
+          <Table.Root class="max-sm:hidden" label={m.hq_tr_outlets_table()}>
             <Table.Header>
               <Table.Row>
                 <Table.Head
