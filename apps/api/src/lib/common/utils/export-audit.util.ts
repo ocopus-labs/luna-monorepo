@@ -30,7 +30,9 @@ export type FinanceExportKind =
   | 'ledger_day_book'
   | 'ledger_statement'
   | 'ledger_trial_balance'
-  | 'ledger_profit_and_loss';
+  | 'ledger_profit_and_loss'
+  /** RX-44: HQ's consolidated P&L as CSV (one row per outlet in it). */
+  | 'hq_profit_and_loss';
 
 export interface FinanceExportAudit {
   businessId: string;

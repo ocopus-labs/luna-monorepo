@@ -27288,6 +27288,364 @@
         ],
         "type": "object"
       },
+      "HqPnlCurrencyDto": {
+        "properties": {
+          "comparison": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqPnlTotalsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "consolidated": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqPnlTotalsDto"
+              }
+            ],
+            "description": "The brand total: outlets less eliminations."
+          },
+          "currency": {
+            "type": "string"
+          },
+          "eliminations": {
+            "$ref": "#/components/schemas/HqPnlTotalsDto"
+          },
+          "outletIds": {
+            "description": "The columns: outlets in this currency, in report order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "outletTotal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqPnlTotalsDto"
+              }
+            ],
+            "description": "Σ of the outlet columns, before eliminations."
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/HqPnlRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "comparison",
+          "currency",
+          "outletIds",
+          "rows",
+          "outletTotal",
+          "eliminations",
+          "consolidated"
+        ],
+        "type": "object"
+      },
+      "HqPnlDto": {
+        "properties": {
+          "compare": {
+            "enum": [
+              "previous",
+              "last_year"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "comparisonFrom": {
+            "nullable": true,
+            "type": "string"
+          },
+          "comparisonTo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "consoleOnly": {
+            "description": "Franchisee outlets sharing only the HQ console (sales, menu, activity):\ntheir books stay theirs. Named only.",
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
+          "currencies": {
+            "description": "One block per currency; empty without revenue visibility.",
+            "items": {
+              "$ref": "#/components/schemas/HqPnlCurrencyDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "notCovered": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/HqPnlOutletDto"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          },
+          "today": {
+            "description": "Today on the brand's reference clock (its first outlet's).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "compare",
+          "comparisonFrom",
+          "comparisonTo",
+          "outlets",
+          "currencies",
+          "from",
+          "to",
+          "today",
+          "money",
+          "consoleOnly",
+          "coverage",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqPnlOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "comparison": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqPnlTotalsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "comparisonFrom": {
+            "description": "The same for the comparison period.",
+            "nullable": true,
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "covered",
+              "grace"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "description": "The first day read for this outlet: `from`, or the first whole books day\nafter it joined the brand (books are kept by day, so a join part-way\nthrough a day starts the next one). Null when the period ends before\nthat day.",
+            "nullable": true,
+            "type": "string"
+          },
+          "graceUntil": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "description": "RX-08 `business_kind`: `store` | `warehouse`.",
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "link": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqOutletLinkDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "locked": {
+            "description": "The whole period is on or before the lock: its figures are final.",
+            "type": "boolean"
+          },
+          "lockedThrough": {
+            "description": "The outlet's books are closed through this day (soft lock).",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqPnlTotalsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "coverage",
+          "from",
+          "comparisonFrom",
+          "lockedThrough",
+          "totals",
+          "comparison",
+          "locked",
+          "businessId",
+          "name",
+          "currency",
+          "graceUntil",
+          "link"
+        ],
+        "type": "object"
+      },
+      "HqPnlResponseDto": {
+        "properties": {
+          "profitAndLoss": {
+            "$ref": "#/components/schemas/HqPnlDto"
+          }
+        },
+        "required": [
+          "profitAndLoss"
+        ],
+        "type": "object"
+      },
+      "HqPnlRowDto": {
+        "properties": {
+          "amounts": {
+            "description": "Each outlet's amount, in `outletIds` order (that outlet's own P&L figure).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "description": "The chart code (the first outlet's, for a merged category).",
+            "type": "string"
+          },
+          "comparison": {
+            "description": "The consolidated amount in the comparison period; null without one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "consolidated": {
+            "description": "`outletTotal − eliminated`.",
+            "type": "string"
+          },
+          "eliminated": {
+            "description": "Inter-branch transfers between these outlets, taken out (P&L sign).",
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "key": {
+            "description": "Stable row id (the head's code; expense categories merge by name).",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outletTotal": {
+            "description": "Σ outlets.",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "revenue",
+              "cost_of_sales",
+              "other_income",
+              "expenses"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "income",
+              "expense"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "section",
+          "comparison",
+          "key",
+          "code",
+          "name",
+          "group",
+          "amounts",
+          "outletTotal",
+          "eliminated",
+          "consolidated"
+        ],
+        "type": "object"
+      },
+      "HqPnlTotalsDto": {
+        "properties": {
+          "costOfSales": {
+            "type": "string"
+          },
+          "expenses": {
+            "description": "Expenses other than cost of sales.",
+            "type": "string"
+          },
+          "grossMarginPct": {
+            "description": "Gross profit ÷ revenue × 100, one decimal; null when revenue ≤ 0.",
+            "nullable": true,
+            "type": "number"
+          },
+          "grossProfit": {
+            "type": "string"
+          },
+          "netProfit": {
+            "type": "string"
+          },
+          "otherIncome": {
+            "type": "string"
+          },
+          "revenue": {
+            "type": "string"
+          },
+          "totalExpenses": {
+            "type": "string"
+          },
+          "totalIncome": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "grossMarginPct",
+          "revenue",
+          "costOfSales",
+          "grossProfit",
+          "otherIncome",
+          "expenses",
+          "totalIncome",
+          "totalExpenses",
+          "netProfit"
+        ],
+        "type": "object"
+      },
       "HqPurchasingCurrencyDto": {
         "properties": {
           "advances": {
@@ -40597,6 +40955,24 @@
       },
       "ProfitAndLossResponseDto": {
         "properties": {
+          "compare": {
+            "enum": [
+              "previous",
+              "last_year"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "comparison": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProfitAndLossTotalsDto"
+              }
+            ],
+            "description": "The comparison period's totals; null without `compare`.",
+            "nullable": true,
+            "type": "object"
+          },
           "currency": {
             "type": "string"
           },
@@ -40615,7 +40991,108 @@
             },
             "type": "array"
           },
+          "lockedThrough": {
+            "description": "The books are closed through this day (soft lock): days up to it are\nfinal, a late document posts on the first open day.",
+            "nullable": true,
+            "type": "string"
+          },
           "netProfit": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          },
+          "totalExpenses": {
+            "type": "number"
+          },
+          "totalIncome": {
+            "type": "number"
+          },
+          "totals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProfitAndLossTotalsDto"
+              }
+            ],
+            "description": "RX-44: revenue, cost of sales, gross profit and margin for the period."
+          }
+        },
+        "required": [
+          "currency",
+          "from",
+          "to",
+          "income",
+          "expenses",
+          "totalIncome",
+          "totalExpenses",
+          "netProfit",
+          "totals",
+          "compare",
+          "comparison",
+          "lockedThrough"
+        ],
+        "type": "object"
+      },
+      "ProfitAndLossRowDto": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/LedgerAccountDto"
+          },
+          "amount": {
+            "description": "Income net of returns (credit − debit), or expense (debit − credit).",
+            "type": "number"
+          },
+          "comparison": {
+            "description": "The same head in the comparison period (0 when it had none); null without one.",
+            "nullable": true,
+            "type": "number"
+          },
+          "section": {
+            "description": "RX-44: revenue (sales, direct incomes), cost of sales (direct expenses,\npurchases), other income or expenses.",
+            "enum": [
+              "revenue",
+              "cost_of_sales",
+              "other_income",
+              "expenses"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "section",
+          "amount",
+          "comparison"
+        ],
+        "type": "object"
+      },
+      "ProfitAndLossTotalsDto": {
+        "properties": {
+          "costOfSales": {
+            "type": "number"
+          },
+          "expenses": {
+            "description": "Expenses other than cost of sales.",
+            "type": "number"
+          },
+          "from": {
+            "type": "string"
+          },
+          "grossMarginPct": {
+            "description": "Gross profit ÷ revenue × 100 (one decimal); null when revenue ≤ 0.",
+            "nullable": true,
+            "type": "number"
+          },
+          "grossProfit": {
+            "type": "number"
+          },
+          "netProfit": {
+            "type": "number"
+          },
+          "otherIncome": {
+            "type": "number"
+          },
+          "revenue": {
             "type": "number"
           },
           "to": {
@@ -40629,30 +41106,17 @@
           }
         },
         "required": [
-          "currency",
           "from",
           "to",
-          "income",
+          "revenue",
+          "costOfSales",
+          "grossProfit",
+          "grossMarginPct",
+          "otherIncome",
           "expenses",
           "totalIncome",
           "totalExpenses",
           "netProfit"
-        ],
-        "type": "object"
-      },
-      "ProfitAndLossRowDto": {
-        "properties": {
-          "account": {
-            "$ref": "#/components/schemas/LedgerAccountDto"
-          },
-          "amount": {
-            "description": "Income net of returns (credit − debit), or expense (debit − credit).",
-            "type": "number"
-          }
-        },
-        "required": [
-          "account",
-          "amount"
         ],
         "type": "object"
       },
@@ -79923,6 +80387,19 @@
             }
           },
           {
+            "description": "Compare with the previous period (whole months → the months before; a\nmonth to date → the previous month to the same day; else the same\nnumber of days before) or the same dates last year.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "previous",
+                "last_year"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "First day, `YYYY-MM-DD`.",
             "in": "query",
             "name": "from",
@@ -79976,6 +80453,19 @@
             "name": "businessId",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Compare with the previous period (whole months → the months before; a\nmonth to date → the previous month to the same day; else the same\nnumber of days before) or the same dates last year.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "previous",
+                "last_year"
+              ],
               "type": "string"
             }
           },
@@ -100448,6 +100938,150 @@
           }
         },
         "summary": "HQ offers: each scheme’s bills, discount and sales per outlet",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/profit-and-loss": {
+      "get": {
+        "operationId": "HqController_profitAndLoss",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Previous period or the same dates last year.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "previous",
+                "last_year"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "First books day, `YYYY-MM-DD` (with `to`; default this month).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last books day, `YYYY-MM-DD` (with `from`; at most 366 days).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqPnlResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ profit and loss from the outlets’ journals: per outlet, and the brand per currency with inter-branch transfers eliminated",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/profit-and-loss/export": {
+      "get": {
+        "operationId": "HqController_profitAndLossExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Previous period or the same dates last year.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "previous",
+                "last_year"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "First books day, `YYYY-MM-DD` (with `to`; default this month).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last books day, `YYYY-MM-DD` (with `from`; at most 366 days).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HQ P&L as CSV, one block per currency."
+          }
+        },
+        "summary": "The same report as CSV (one block per currency); audited at each outlet in it.",
         "tags": [
           "Hq"
         ]

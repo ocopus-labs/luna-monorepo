@@ -131,24 +131,93 @@ export function trialBalanceCsv(tb: TrialBalanceResponseDto): string {
   );
 }
 
+const PNL_SECTION_LABEL: Record<string, string> = {
+  revenue: 'Revenue',
+  cost_of_sales: 'Cost of sales',
+  other_income: 'Other income',
+  expenses: 'Expenses',
+};
+
+/**
+ * Sections in statement order (revenue, cost of sales, gross profit, other
+ * income, expenses, net profit); with a comparison (RX-44) a second amount
+ * column for the comparison period.
+ */
 export function profitAndLossCsv(pl: ProfitAndLossResponseDto): string {
-  const row = (
+  const cmp = pl.comparison;
+  const money = (n: number | null | undefined) =>
+    n === null || n === undefined ? '' : amt(n);
+  const pct = (n: number | null) => (n === null ? '' : n.toFixed(1));
+  const lines = [...pl.income, ...pl.expenses];
+  const t = pl.totals;
+  const total = (
     section: string,
-    r: ProfitAndLossResponseDto['income'][number],
-  ) => [section, r.account.code, r.account.name, pl.currency, amt(r.amount)];
+    label: string,
+    k: 'revenue' | 'costOfSales' | 'otherIncome' | 'expenses',
+  ) => [
+    section,
+    '',
+    label,
+    pl.currency,
+    amt(t[k]),
+    ...(cmp ? [money(cmp[k])] : []),
+  ];
+  const block = (
+    section: 'revenue' | 'cost_of_sales' | 'other_income' | 'expenses',
+    k: 'revenue' | 'costOfSales' | 'otherIncome' | 'expenses',
+  ) => {
+    const rows = lines.filter((r) => r.section === section);
+    if (rows.length === 0) return [];
+    const label = PNL_SECTION_LABEL[section];
+    return [
+      ...rows.map((r) => [
+        label,
+        r.account.code,
+        r.account.name,
+        pl.currency,
+        amt(r.amount),
+        ...(cmp ? [money(r.comparison)] : []),
+      ]),
+      total(label, `Total ${label.toLowerCase()}`, k),
+    ];
+  };
   return generateCsv(
-    ['Section', 'Account code', 'Account', 'Currency', 'Amount'],
     [
-      ...pl.income.map((r) => row('Income', r)),
-      ['Income', '', 'Total income', pl.currency, amt(pl.totalIncome)],
-      ...pl.expenses.map((r) => row('Expenses', r)),
-      ['Expenses', '', 'Total expenses', pl.currency, amt(pl.totalExpenses)],
+      'Section',
+      'Account code',
+      'Account',
+      'Currency',
+      `Amount ${pl.from} to ${pl.to}`,
+      ...(cmp ? [`Amount ${cmp.from} to ${cmp.to}`] : []),
+    ],
+    [
+      ...block('revenue', 'revenue'),
+      ...block('cost_of_sales', 'costOfSales'),
+      [
+        'Result',
+        '',
+        'Gross profit',
+        pl.currency,
+        amt(t.grossProfit),
+        ...(cmp ? [amt(cmp.grossProfit)] : []),
+      ],
+      [
+        'Result',
+        '',
+        'Gross margin %',
+        pl.currency,
+        pct(t.grossMarginPct),
+        ...(cmp ? [pct(cmp.grossMarginPct)] : []),
+      ],
+      ...block('other_income', 'otherIncome'),
+      ...block('expenses', 'expenses'),
       [
         'Result',
         '',
         `Net profit ${pl.from} to ${pl.to}`,
         pl.currency,
         amt(pl.netProfit),
+        ...(cmp ? [amt(cmp.netProfit)] : []),
       ],
     ],
   );

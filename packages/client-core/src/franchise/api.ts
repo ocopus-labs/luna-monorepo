@@ -1,5 +1,6 @@
 import { unwrap, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
+import type { PnlCompare } from '../finance/books';
 import {
   parseBrandHome,
   parseBrandList,
@@ -69,6 +70,17 @@ export const hqKeys = {
       query.offset ?? 0,
     ] as const,
   purchasing: (franchiseId: string) => ['franchise', franchiseId, 'hq', 'purchasing'] as const,
+  /** RX-44: profit and loss from the outlets' journals. */
+  profitAndLoss: (franchiseId: string, q: HqPnlQuery) =>
+    [
+      'franchise',
+      franchiseId,
+      'hq',
+      'profit-and-loss',
+      q.from ?? '',
+      q.to ?? '',
+      q.compare ?? '',
+    ] as const,
 } as const;
 
 // ── RX-43: HQ transfers, purchasing, stock health ─────────────────────
@@ -145,6 +157,57 @@ export async function fetchHqPurchasing(client: PolicyClient, id: string): Promi
 export async function fetchHqStockHealth(client: PolicyClient, id: string): Promise<HqStockHealth> {
   return (await unwrap(client.api.GET('/api/v1/franchise/{id}/hq/stock-health', fid(id))))
     .stockHealth;
+}
+
+// ── RX-44: HQ profit and loss ─────────────────────────────────────────
+
+export type HqPnl = Schema<'HqPnlDto'>;
+export type HqPnlOutlet = Schema<'HqPnlOutletDto'>;
+export type HqPnlCurrency = Schema<'HqPnlCurrencyDto'>;
+export type HqPnlRow = Schema<'HqPnlRowDto'>;
+export type HqPnlTotals = Schema<'HqPnlTotalsDto'>;
+
+/** No range = this month to today on the brand's clock (the server decides). */
+export interface HqPnlQuery {
+  readonly from?: string | null;
+  readonly to?: string | null;
+  readonly compare?: PnlCompare | null;
+}
+
+function hqPnlParams(id: string, q: HqPnlQuery) {
+  return {
+    params: {
+      path: { id },
+      query: {
+        ...(q.from && q.to ? { from: q.from, to: q.to } : {}),
+        ...(q.compare ? { compare: q.compare } : {}),
+      },
+    },
+  };
+}
+
+export async function fetchHqProfitAndLoss(
+  client: PolicyClient,
+  id: string,
+  q: HqPnlQuery,
+): Promise<HqPnl> {
+  return (
+    await unwrap(client.api.GET('/api/v1/franchise/{id}/hq/profit-and-loss', hqPnlParams(id, q)))
+  ).profitAndLoss;
+}
+
+/** The HQ P&L as CSV (one block per currency); each download is audited at the outlets in it. */
+export async function exportHqProfitAndLossCsv(
+  client: PolicyClient,
+  id: string,
+  q: HqPnlQuery,
+): Promise<Blob> {
+  return (await unwrap(
+    client.api.GET('/api/v1/franchise/{id}/hq/profit-and-loss/export', {
+      ...hqPnlParams(id, q),
+      parseAs: 'blob',
+    }) as never,
+  )) as Blob;
 }
 
 const fid = (id: string) => ({ params: { path: { id } } });

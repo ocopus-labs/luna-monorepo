@@ -37,6 +37,12 @@
 //    list (on the road, requested, received, short/damaged values), HQ
 //    payables at the warehouse equal its own Payables totals, the
 //    franchisee is console-only, and HQ stock health flags the low tee.
+//    RX-44 (8c, lane E): HQ P&L per outlet equals each outlet's own Books
+//    P&L (totals and every head), the store's period lock is marked, the
+//    franchisee is console-only, and the brand total eliminates the
+//    warehouse → Gujarat transfer invoice (branch transfer sales, its cost,
+//    Gujarat's price difference); narrowed to the warehouse alone nothing
+//    is eliminated.
 //    RX-47 (5g, lane S): a tee low at the store with a warehouse rule →
 //    suggestion up to max with the warehouse's on hand → a transfer request
 //    from the warehouse (requested, nothing moved; a retry replays); a belt
@@ -86,11 +92,17 @@ import {
   StockAvailabilityService,
   TransferService,
 } from 'src/modules/inventory';
-import { HqOversightService, HqReportingService } from 'src/modules/franchise';
+import {
+  HqOversightService,
+  HqPnlService,
+  HqReportingService,
+  hqPnlCsv,
+} from 'src/modules/franchise';
 import {
   LedgerProjector,
   LedgerService,
   PROJECTED_DOC_TYPES,
+  shiftDateKey,
 } from 'src/modules/ledger';
 import { itemSales, rolledSalesFigures, rollupPlan } from 'src/lib/reporting';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
@@ -2165,6 +2177,135 @@ d(
       const ownHealth = stockHealthOf(own5.lines);
       expect([stH.low, stH.over]).toEqual([ownHealth.low, ownHealth.over]);
       expect(stH.lines).toEqual(ownHealth.lines);
+    });
+
+    it('8c. RX-44 HQ P&L: each outlet column = its own Books P&L; the brand total eliminates the Gujarat transfer invoice', async () => {
+      const pnl = new HqPnlService(prisma);
+      const books = new LedgerService(prisma);
+      // The outlets joined at the start of a day 60 days ago (books are kept
+      // by day: HQ reads from the first whole day in the brand).
+      const today = formatDateOnlyInTz(new Date(), TZ);
+      const from = shiftDateKey(today, -60);
+      const joinedAt = parseFinanceRange(from, from, TZ).start;
+      await prisma.business.updateMany({
+        where: { id: { in: [wh, st, gj, nr, fz] } },
+        data: { franchiseJoinedAt: joinedAt },
+      });
+      // The store closed its books through yesterday: marked, not hidden.
+      const yesterday = shiftDateKey(today, -1);
+      await prisma.ledgerPeriodLock.create({
+        data: {
+          businessId: st,
+          lockedThrough: new Date(`${yesterday}T00:00:00Z`),
+          lockedBy: ownerId,
+        },
+      });
+
+      const hqPl = await pnl.profitAndLoss(franchiseId, ownerId, {
+        from,
+        to: today,
+      });
+      expect(hqPl.money).toBe(true);
+      // The franchisee shares only the console; the other brand never appears.
+      expect(hqPl.consoleOnly.map((o) => o.businessId)).toEqual([fz]);
+      const ids = hqPl.outlets.map((o) => o.businessId);
+      expect(ids).toEqual(expect.arrayContaining([wh, st, gj]));
+      expect(ids).not.toContain(fz);
+      expect(ids).not.toContain(xx);
+      const [inr] = hqPl.currencies;
+      expect(hqPl.currencies).toHaveLength(1);
+
+      // Parity: every outlet column is the outlet's own Books P&L.
+      for (const b of [wh, st, gj]) {
+        const col = hqPl.outlets.find((o) => o.businessId === b);
+        expect(col.from).toBe(from);
+        const own = await books.profitAndLoss(b, { from, to: today });
+        expect(col.totals).toMatchObject({
+          revenue: own.totals.revenue.toFixed(2),
+          costOfSales: own.totals.costOfSales.toFixed(2),
+          grossProfit: own.totals.grossProfit.toFixed(2),
+          grossMarginPct: own.totals.grossMarginPct,
+          expenses: own.totals.expenses.toFixed(2),
+          netProfit: own.netProfit.toFixed(2),
+        });
+        const i = inr.outletIds.indexOf(b);
+        for (const line of [...own.income, ...own.expenses]) {
+          const key = line.account.code.startsWith('expense.cat.')
+            ? `expense.cat:${line.account.name.trim().toLowerCase()}`
+            : line.account.code;
+          const row = inr.rows.find((r) => r.key === key);
+          expect([key, row?.amounts[i]]).toEqual([key, line.amount.toFixed(2)]);
+        }
+        expect(col.lockedThrough).toBe(
+          b === st ? yesterday : (await books.periodLock(b)).lockedThrough,
+        );
+        expect(own.lockedThrough).toBe(col.lockedThrough);
+      }
+      expect(hqPl.outlets.find((o) => o.businessId === st).locked).toBe(false);
+
+      // Eliminations: the warehouse's deemed sale to Gujarat, its cost and
+      // Gujarat's transfer price difference are internal to the brand.
+      const row = (k: string) => inr.rows.find((r) => r.key === k);
+      const sale = row('sales.branch_transfer');
+      expect(Number(sale.amounts[inr.outletIds.indexOf(wh)])).toBeGreaterThan(
+        0,
+      );
+      expect(sale.eliminated).toBe(sale.outletTotal);
+      expect(sale.consolidated).toBe('0.00');
+      expect(Number(row('cogs').eliminated)).toBeGreaterThan(0);
+      // Transferred at WAC the price difference is 0 (no line); when there
+      // is one, it is internal too.
+      expect(row('branch_transfer_margin')?.consolidated ?? '0.00').toBe(
+        '0.00',
+      );
+      expect(Number(inr.eliminations.revenue)).toBeGreaterThan(0);
+      // Independent check: once closed with its credit note, the Gujarat
+      // invoice moves the brand's profit only by the paisa rounding; the 2
+      // short pieces stay a loss at the warehouse's cost (kept in cost of
+      // sales) and damaged goods in transit loss.
+      const [gjT] = await prisma.$queryRaw<
+        Array<{ rounding: string; short: string }>
+      >`
+        SELECT COALESCE(SUM(value_rounding), 0)::text AS rounding,
+               COALESCE(SUM(value_short), 0)::text AS short
+          FROM stock_transfers
+         WHERE business_id = ${wh} AND to_business_id = ${gj}
+           AND document_kind = 'invoice'`;
+      expect(Number(gjT.short)).toBeGreaterThan(0);
+      expect(inr.eliminations.netProfit).toBe(Number(gjT.rounding).toFixed(2));
+      const net = (t: { netProfit: string }) => Number(t.netProfit);
+      expect(net(inr.consolidated).toFixed(2)).toBe(
+        (net(inr.outletTotal) - Number(gjT.rounding)).toFixed(2),
+      );
+      // The transit loss on the store's challan stays a loss to the brand.
+      expect(row('transit_loss').eliminated).toBe('0.00');
+
+      // Narrowed to the warehouse alone, Gujarat isn't a column: no elimination.
+      const whOnly = await pnl.profitAndLoss(franchiseId, ownerId, {
+        from,
+        to: today,
+        businessId: wh,
+      });
+      expect(whOnly.outlets.map((o) => o.businessId)).toEqual([wh]);
+      expect(whOnly.currencies[0].eliminations.revenue).toBe('0.00');
+      expect(
+        whOnly.currencies[0].rows.find((r) => r.key === 'sales.branch_transfer')
+          .consolidated,
+      ).toBe(sale.outletTotal);
+
+      // A comparison never changes the period's own figures.
+      const vs = await pnl.profitAndLoss(franchiseId, ownerId, {
+        from,
+        to: today,
+        compare: 'last_year',
+      });
+      expect(vs.currencies[0].consolidated).toEqual(inr.consolidated);
+      expect(vs.currencies[0].comparison).not.toBeNull();
+
+      // The CSV: one block, a column per outlet, the brand total.
+      const csv = hqPnlCsv(hqPl);
+      expect(csv.split('\n')[0]).toContain(`DC ${run}`);
+      expect(csv).toContain('Eliminated (inter-branch)');
     });
 
     it('6. refuses an outlet without Enterprise coverage', async () => {

@@ -29,7 +29,7 @@ import {
   LedgerDayBookQueryDto,
   LedgerDayBookResponseDto,
   LedgerOverviewResponseDto,
-  LedgerRangeQueryDto,
+  ProfitAndLossQueryDto,
   LedgerStatementQueryDto,
   LedgerStatementResponseDto,
   PeriodLockHistoryResponseDto,
@@ -249,7 +249,7 @@ export class LedgerController {
   @ApiOkResponse({ type: ProfitAndLossResponseDto })
   profitAndLoss(
     @Param('businessId') businessId: string,
-    @Query() q: LedgerRangeQueryDto,
+    @Query() q: ProfitAndLossQueryDto,
   ): Promise<ProfitAndLossResponseDto> {
     return this.ledger.profitAndLoss(businessId, q);
   }
@@ -261,7 +261,7 @@ export class LedgerController {
   @BusinessRoles(...LEDGER_READERS)
   async profitAndLossExport(
     @Param('businessId') businessId: string,
-    @Query() q: LedgerRangeQueryDto,
+    @Query() q: ProfitAndLossQueryDto,
     @Session() session: UserSession,
     @Req() req: Request,
     @Res() res: Response,
@@ -272,7 +272,13 @@ export class LedgerController {
       session,
       businessId,
       'ledger_profit_and_loss',
-      { ...q, filters: { currency: pl.currency } },
+      {
+        ...q,
+        filters: {
+          currency: pl.currency,
+          ...(q.compare ? { compare: q.compare } : {}),
+        },
+      },
       pl.income.length + pl.expenses.length,
     );
     return this.send(

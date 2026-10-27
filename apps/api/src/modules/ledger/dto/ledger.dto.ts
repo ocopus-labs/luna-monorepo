@@ -1,5 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ACCOUNTING_DOC_TYPES, type AccountingDocType } from '@ocopus/domain';
+import {
+  PNL_COMPARE_MODES,
+  PNL_SECTIONS,
+  type PnlCompareMode,
+  type PnlSection,
+} from '../profit-and-loss';
 import { Type } from 'class-transformer';
 import {
   IsIn,
@@ -31,6 +37,19 @@ export class LedgerRangeQueryDto {
   @IsOptional()
   @Matches(CURRENCY)
   currency?: string;
+}
+
+/** RX-44: the P&L range, optionally against a comparison period. */
+export class ProfitAndLossQueryDto extends LedgerRangeQueryDto {
+  /**
+   * Compare with the previous period (whole months → the months before; a
+   * month to date → the previous month to the same day; else the same
+   * number of days before) or the same dates last year.
+   */
+  @IsOptional()
+  @IsIn(PNL_COMPARE_MODES)
+  @ApiPropertyOptional({ enum: PNL_COMPARE_MODES })
+  compare?: PnlCompareMode;
 }
 
 /** The day book's filters (also its CSV export). */
@@ -197,8 +216,32 @@ export class TrialBalanceResponseDto {
 
 export class ProfitAndLossRowDto {
   @ApiProperty({ type: LedgerAccountDto }) account: LedgerAccountDto;
+  /**
+   * RX-44: revenue (sales, direct incomes), cost of sales (direct expenses,
+   * purchases), other income or expenses.
+   */
+  @ApiProperty({ enum: PNL_SECTIONS }) section: PnlSection;
   /** Income net of returns (credit − debit), or expense (debit − credit). */
   @ApiProperty() amount: number;
+  /** The same head in the comparison period (0 when it had none); null without one. */
+  @ApiProperty({ type: Number, nullable: true }) comparison: number | null;
+}
+
+/** RX-44: the P&L's section totals for one period. */
+export class ProfitAndLossTotalsDto {
+  @ApiProperty() from: string;
+  @ApiProperty() to: string;
+  @ApiProperty() revenue: number;
+  @ApiProperty() costOfSales: number;
+  @ApiProperty() grossProfit: number;
+  /** Gross profit ÷ revenue × 100 (one decimal); null when revenue ≤ 0. */
+  @ApiProperty({ type: Number, nullable: true }) grossMarginPct: number | null;
+  @ApiProperty() otherIncome: number;
+  /** Expenses other than cost of sales. */
+  @ApiProperty() expenses: number;
+  @ApiProperty() totalIncome: number;
+  @ApiProperty() totalExpenses: number;
+  @ApiProperty() netProfit: number;
 }
 
 export class ProfitAndLossResponseDto {
@@ -210,6 +253,18 @@ export class ProfitAndLossResponseDto {
   @ApiProperty() totalIncome: number;
   @ApiProperty() totalExpenses: number;
   @ApiProperty() netProfit: number;
+  /** RX-44: revenue, cost of sales, gross profit and margin for the period. */
+  @ApiProperty({ type: ProfitAndLossTotalsDto }) totals: ProfitAndLossTotalsDto;
+  @ApiProperty({ enum: PNL_COMPARE_MODES, nullable: true })
+  compare: PnlCompareMode | null;
+  /** The comparison period's totals; null without `compare`. */
+  @ApiProperty({ type: ProfitAndLossTotalsDto, nullable: true })
+  comparison: ProfitAndLossTotalsDto | null;
+  /**
+   * The books are closed through this day (soft lock): days up to it are
+   * final, a late document posts on the first open day.
+   */
+  @ApiProperty({ type: String, nullable: true }) lockedThrough: string | null;
 }
 
 export class PeriodLockResponseDto {

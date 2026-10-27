@@ -19,6 +19,13 @@ import {
 } from 'src/lib/common/utils/export-audit.util';
 import { PrismaService } from 'src/modules/prisma';
 import { dec, paisa, ZERO, type Dec } from './journal-math';
+import {
+  comparisonRange,
+  pnlStatement,
+  type PnlCompareMode,
+  type PnlStatementLine,
+  type PnlTotals,
+} from './profit-and-loss';
 import type {
   JournalEntryDto,
   LedgerAccountDto,
@@ -30,6 +37,8 @@ import type {
   PeriodLockHistoryResponseDto,
   PeriodLockResponseDto,
   ProfitAndLossResponseDto,
+  ProfitAndLossRowDto,
+  ProfitAndLossTotalsDto,
   TrialBalanceResponseDto,
 } from './dto/ledger.dto';
 
@@ -95,6 +104,26 @@ function exportTooLarge(rows: number) {
     message: `This export has more than the ${FINANCE_EXPORT_MAX_ROWS} lines one file can hold. Narrow the range.`,
     details: { limit: FINANCE_EXPORT_MAX_ROWS, rows },
   });
+}
+
+/** RX-44: a period's P&L section totals on the wire (numbers, as RX-30). */
+export function pnlTotalsDto(
+  t: PnlTotals,
+  r: { from: string; to: string },
+): ProfitAndLossTotalsDto {
+  return {
+    from: r.from,
+    to: r.to,
+    revenue: num(t.revenue),
+    costOfSales: num(t.costOfSales),
+    grossProfit: num(t.grossProfit),
+    grossMarginPct: t.grossMarginPct,
+    otherIncome: num(t.otherIncome),
+    expenses: num(t.expenses),
+    totalIncome: num(t.totalIncome),
+    totalExpenses: num(t.totalExpenses),
+    netProfit: num(t.netProfit),
+  };
 }
 
 const accountDto = (a: AccountRow): LedgerAccountDto => ({
@@ -410,37 +439,51 @@ export class LedgerService {
     };
   }
 
+  /**
+   * Profit and loss for a period (RX-30), with the RX-44 sections (revenue,
+   * cost of sales, gross profit and margin) and, with `compare`, the same
+   * heads in the previous period or the same dates last year. The figures
+   * come from `pnlStatement` (`profit-and-loss.ts`), which HQ's consolidated
+   * P&L uses for each outlet column too.
+   */
   async profitAndLoss(
     businessId: string,
-    q: { from: string; to: string; currency?: string },
+    q: {
+      from: string;
+      to: string;
+      currency?: string;
+      compare?: PnlCompareMode;
+    },
   ): Promise<ProfitAndLossResponseDto> {
     const ctx = await this.context(businessId, q.currency);
     this.range(q.from, q.to);
+    const cmp = q.compare ? comparisonRange(q.from, q.to, q.compare) : null;
     const rows = await this.sums(businessId, ctx.currency, q.to, q.from);
-    let totalIncome = ZERO();
-    let totalExpenses = ZERO();
-    const income: ProfitAndLossResponseDto['income'] = [];
-    const expenses: ProfitAndLossResponseDto['expenses'] = [];
-    for (const row of rows) {
-      if (row.type === 'income') {
-        const amount = row.credit.minus(row.debit);
-        totalIncome = totalIncome.plus(amount);
-        income.push({ account: accountDto(row), amount: num(amount) });
-      } else if (row.type === 'expense') {
-        const amount = row.debit.minus(row.credit);
-        totalExpenses = totalExpenses.plus(amount);
-        expenses.push({ account: accountDto(row), amount: num(amount) });
-      }
-    }
+    const before = cmp
+      ? await this.sums(businessId, ctx.currency, cmp.to, cmp.from)
+      : null;
+    const lock = await this.periodLock(businessId);
+    const st = pnlStatement(rows, before);
+    const line = (l: PnlStatementLine<AccountRow>): ProfitAndLossRowDto => ({
+      account: accountDto(l.account),
+      section: l.section,
+      amount: num(l.amount),
+      comparison: l.comparison === null ? null : num(l.comparison),
+    });
     return {
       currency: ctx.currency,
       from: q.from,
       to: q.to,
-      income,
-      expenses,
-      totalIncome: num(totalIncome),
-      totalExpenses: num(totalExpenses),
-      netProfit: num(totalIncome.minus(totalExpenses)),
+      income: st.lines.filter((l) => l.account.type === 'income').map(line),
+      expenses: st.lines.filter((l) => l.account.type === 'expense').map(line),
+      totalIncome: num(st.totals.totalIncome),
+      totalExpenses: num(st.totals.totalExpenses),
+      netProfit: num(st.totals.netProfit),
+      totals: pnlTotalsDto(st.totals, q),
+      compare: q.compare ?? null,
+      comparison:
+        cmp && st.comparison ? pnlTotalsDto(st.comparison, cmp) : null,
+      lockedThrough: lock.lockedThrough,
     };
   }
 

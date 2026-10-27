@@ -15,7 +15,7 @@
    * The Brand HQ shell (franchise-plan §5, RX-38): the same planes as the
    * account and tenant shells, with the brand in the rail's switcher, the HQ
    * nav (Today · Outlets · Compare · Catalog (RX-40) · Promotions (RX-22) · Stock · Replenish (RX-47) · Team ·
-   * Transfers · Purchasing (RX-43) · Activity · Settings). Each report and admin page shows the coverage
+   * Transfers · Purchasing (RX-43) · P&L (RX-44) · Activity · Settings). Each report and admin page shows the coverage
    * line under its title (Settings doesn't: deleting is never gated).
    * Below `md` the bottom bar holds Today · Outlets · Compare and More opens
    * the brand switcher and the rest of the nav.
@@ -58,6 +58,8 @@
       label: m.hq_nav_purchasing(),
       icon: 'receipts',
     },
+    // RX-44: profit and loss from the outlets' books.
+    { id: 'pnl', href: `${base}/pnl`, label: m.hq_nav_pnl(), icon: 'books' },
     { id: 'team', href: `${base}/team`, label: m.hq_nav_team(), icon: 'team' },
     { id: 'activity', href: `${base}/activity`, label: m.hq_nav_activity(), icon: 'history' },
     { id: 'settings', href: `${base}/settings`, label: m.hq_nav_settings(), icon: 'settings' },
