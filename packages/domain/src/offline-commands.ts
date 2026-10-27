@@ -52,13 +52,39 @@ export const OFFLINE_REFUSED_COMMAND_KINDS = [
   // the `on_account` tender (refused inside `payment.record` / an instant
   // sale with `ON_ACCOUNT_OFFLINE_NOT_ALLOWED`).
   'customer.receipt',
+  // RX-48: stored value is held by the server. A wallet top-up and a gift
+  // voucher sale (and its void) are online only, as are the `store_credit`
+  // and `gift_voucher` tenders (refused inside `payment.record` / an instant
+  // sale with `WALLET_OFFLINE_NOT_ALLOWED` / `VOUCHER_OFFLINE_NOT_ALLOWED`).
+  'wallet.topUp',
+  'voucher.issue',
 ] as const;
 
+export type OfflineRefusalCode =
+  | 'OFFLINE_RETURN_NOT_ALLOWED'
+  | 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED'
+  | 'WALLET_OFFLINE_NOT_ALLOWED'
+  | 'VOUCHER_OFFLINE_NOT_ALLOWED';
+
 /** RX-31: the answer the sync path gives a refused command of each kind. */
-export function offlineRefusalCode(
-  kind: string,
-): 'OFFLINE_RETURN_NOT_ALLOWED' | 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED' {
-  return kind === 'customer.receipt' ? 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED' : 'OFFLINE_RETURN_NOT_ALLOWED';
+export function offlineRefusalCode(kind: string): OfflineRefusalCode {
+  if (kind === 'customer.receipt') return 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED';
+  if (kind === 'wallet.topUp') return 'WALLET_OFFLINE_NOT_ALLOWED';
+  if (kind === 'voucher.issue') return 'VOUCHER_OFFLINE_NOT_ALLOWED';
+  return 'OFFLINE_RETURN_NOT_ALLOWED';
+}
+
+/**
+ * RX-48: the tender a device must never capture into its outbox (stored
+ * value lives on the server), with the code to refuse it with. Null for a
+ * tender that isn't stored value.
+ */
+export function storedValueOfflineRefusal(
+  method: string | null | undefined,
+): 'WALLET_OFFLINE_NOT_ALLOWED' | 'VOUCHER_OFFLINE_NOT_ALLOWED' | null {
+  if (method === 'store_credit') return 'WALLET_OFFLINE_NOT_ALLOWED';
+  if (method === 'gift_voucher') return 'VOUCHER_OFFLINE_NOT_ALLOWED';
+  return null;
 }
 
 export function isOfflineRefusedCommandKind(v: unknown): boolean {

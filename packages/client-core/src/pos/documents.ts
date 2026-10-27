@@ -160,6 +160,14 @@ export interface ReceiptPayment {
   readonly reference: string | null;
   /** QA P2-1: the share of a split bill this payment covers; null for a plain payment. */
   readonly split?: ReceiptSplit | null;
+  /**
+   * RX-48: the gift voucher a payment spent (its number) and what was left on
+   * it, or the store credit left; printed beside the tender, never the code.
+   */
+  readonly storedValue?: {
+    readonly voucherNumber: string | null;
+    readonly leftMinor: bigint;
+  } | null;
 }
 
 /** One split payment's share (QA P2-1), in minor units. */
@@ -183,6 +191,22 @@ export interface ReceiptSplit {
 }
 
 /** `GET …/orders/:id/receipt` (BE-POS-07): the whole order, every payment, the GST lines. */
+/** RX-48: a receipt payment's stored-value part (when the API sends one). */
+function storedValueLeft(
+  p: unknown,
+  currency: string,
+): { voucherNumber: string | null; leftMinor: bigint } | null {
+  const sv = (p as { storedValue?: unknown }).storedValue;
+  if (!sv || typeof sv !== 'object') return null;
+  const s = sv as { kind?: unknown; voucherNumber?: unknown; balanceAfter?: unknown };
+  if (s.balanceAfter === undefined || s.balanceAfter === null) return null;
+  return {
+    voucherNumber:
+      s.kind === 'voucher' && typeof s.voucherNumber === 'string' ? s.voucherNumber : null,
+    leftMinor: minorFromApi(s.balanceAfter, currency),
+  };
+}
+
 export interface PosReceipt {
   readonly currency: string;
   readonly business: {
@@ -375,6 +399,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       tipMinor: opt(p.tipAmount),
       refundedMinor: m(p.refundedAmount),
       reference: p.transactionReference || null,
+      storedValue: storedValueLeft(p, currency),
       split: p.split
         ? {
             mode: p.split.mode,

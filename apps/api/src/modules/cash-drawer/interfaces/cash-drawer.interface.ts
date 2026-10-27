@@ -27,6 +27,16 @@ export interface CashTransaction {
    * the drawer): `customer_receipts.id`. In the expected cash, never a sale.
    */
   customerReceiptId?: string;
+  /**
+   * RX-48: a `receipt` of cash for store credit (`wallet_entries.id` of the
+   * top-up). In the expected cash, never a sale.
+   */
+  walletEntryId?: string;
+  /**
+   * RX-48: a `receipt` of cash for a gift voucher sold, or a `payout` of a
+   * cancelled voucher's balance paid back (`gift_vouchers.id`).
+   */
+  giftVoucherId?: string;
   performedBy: string;
   performedAt: string;
 }

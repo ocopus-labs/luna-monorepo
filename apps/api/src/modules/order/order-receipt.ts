@@ -428,6 +428,7 @@ export function buildOrderReceipt(
         receiptNumber: r.receiptNumber,
       }),
       ...(storedSplitOf(r) && { split: storedSplitOf(r)! }),
+      ...(storedValueOf(r) && { storedValue: storedValueOf(r)! }),
       createdAt: p.createdAt,
     };
   });
@@ -563,5 +564,27 @@ export function buildOrderReceipt(
       ),
       balanceDue: state.balanceDue,
     },
+  };
+}
+
+/**
+ * RX-48: the stored value a payment spent, from its receipt JSON (kind, the
+ * voucher's number, the balance left; ids stay server-side).
+ */
+function storedValueOf(
+  r: Record<string, unknown>,
+): { kind: string; voucherNumber?: string; balanceAfter: number } | null {
+  const sv = r.storedValue as
+    | { kind?: unknown; voucherNumber?: unknown; balanceAfter?: unknown }
+    | undefined;
+  if (!sv || (sv.kind !== 'wallet' && sv.kind !== 'voucher')) return null;
+  const balanceAfter = Number(sv.balanceAfter);
+  if (!Number.isFinite(balanceAfter)) return null;
+  return {
+    kind: sv.kind,
+    ...(typeof sv.voucherNumber === 'string' && {
+      voucherNumber: sv.voucherNumber,
+    }),
+    balanceAfter: roundMoney(balanceAfter),
   };
 }

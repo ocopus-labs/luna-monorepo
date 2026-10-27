@@ -197,6 +197,8 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   [['biz', '*', 'inventory', 'vendor-payment', '**'], { class: 'C' }],
   // RX-31: receivables on account (money owed, receipts, credit room).
   [['biz', '*', 'receivables', '**'], { class: 'C' }],
+  // RX-48: store credit wallets and gift vouchers (money held for customers).
+  [['biz', '*', 'stored-value', '**'], { class: 'C' }],
   // RX-47: reorder suggestions name other outlets (warehouses) and their on hand.
   [['biz', '*', 'inventory', 'replenishment', '**'], { class: 'C' }],
   [['biz', '*', 'purchasing', '**'], { class: 'C' }],

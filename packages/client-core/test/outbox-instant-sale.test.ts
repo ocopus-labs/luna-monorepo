@@ -98,6 +98,23 @@ describe('offline instant sale capture', () => {
     expect(await store.unfinished(BIZ, 10)).toHaveLength(0);
   });
 
+  it('RX-48: a sale paid partly from store credit or a gift voucher is never captured', async () => {
+    const { outbox, store } = await setup();
+    for (const grantId of [GRANT, 'online']) {
+      for (const sv of [
+        { method: 'store_credit', amount: 26 },
+        { method: 'gift_voucher', amount: 26, voucherCode: 'ABCDE-FGHJK-MNPQ7' },
+      ]) {
+        await expect(
+          outbox.capture(
+            counterSale([{ method: 'cash', amount: 100, cashReceived: 100 }, sv], {}, grantId),
+          ),
+        ).rejects.toMatchObject({ code: 'OUTBOX_STORED_VALUE_UNAVAILABLE' });
+      }
+    }
+    expect(await store.unfinished(BIZ, 10)).toHaveLength(0);
+  });
+
   it('OFF-06 tender rules apply to every payment of the sale', async () => {
     const { outbox } = await setup(['cash']);
     // A tender this person's grant doesn't list.
@@ -124,9 +141,7 @@ describe('offline instant sale capture', () => {
       { method: 'return_credit', amount: 126, returnCreditId: 'cr-1' },
       { method: 'return_credit', amount: 126 },
     ]) {
-      await expect(outbox.capture(counterSale([t]))).rejects.toBeInstanceOf(
-        OutboxCaptureError,
-      );
+      await expect(outbox.capture(counterSale([t]))).rejects.toBeInstanceOf(OutboxCaptureError);
     }
     expect(await store.unfinished(BIZ, 10)).toHaveLength(0);
   });

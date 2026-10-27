@@ -411,6 +411,16 @@ export class InstantSaleTenderDto {
   @IsString()
   @MaxLength(64)
   returnCreditId?: string;
+
+  /**
+   * RX-48: with method `gift_voucher`, the voucher's code as printed. Never
+   * stored; online only; at most the voucher's balance. `store_credit`
+   * spends the bill's customer's wallet and takes no reference.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  voucherCode?: string;
 }
 
 /**

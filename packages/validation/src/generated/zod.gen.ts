@@ -2287,6 +2287,10 @@ export const zAgentChatDto = z.object({
     regenerateFromMessageId: z.string().optional()
 });
 
+export const zCheckVoucherDto = z.object({
+    code: z.string().max(40)
+});
+
 export const zCheckoutConfirmDto = z.object({
     razorpayPaymentId: z.string().regex(/^pay_[A-Za-z0-9]{6,32}$/),
     razorpaySignature: z.string().regex(/^[0-9a-fA-F]{64}$/),
@@ -3029,6 +3033,7 @@ export const zCreateReturnDto = z.object({
     refundMethod: z.enum([
         'other',
         'cash',
+        'store_credit',
         'original',
         'exchange_credit'
     ]).optional()
@@ -7007,18 +7012,21 @@ export const zInstantSaleTenderDto = z.object({
         'razorpay',
         'upi',
         'card',
+        'wallet',
         'return_credit',
+        'gift_voucher',
         'cash',
         'aggregator',
         'stripe',
-        'wallet',
         'on_account',
+        'store_credit',
         'net_banking'
     ]),
     returnCreditId: z.string().max(64).optional(),
     tipAmount: z.number().gte(0).lte(999999.99).optional(),
     transactionReference: z.string().max(255).optional(),
-    upiReference: z.string().optional()
+    upiReference: z.string().optional(),
+    voucherCode: z.string().max(40).optional()
 });
 
 export const zInstantSaleSettleDto = z.object({
@@ -7210,6 +7218,18 @@ export const zInviteTeamMemberDto = z.object({
         'manager',
         'accountant'
     ])
+});
+
+export const zIssueVoucherDto = z.object({
+    amount: z.number().gte(1).lte(200000),
+    expiresOn: z.string().optional(),
+    idempotencyKey: z.string().min(8).max(100),
+    method: z.enum([
+        'upi',
+        'card',
+        'cash'
+    ]),
+    reference: z.string().max(64).optional()
 });
 
 export const zJoinCodeCreatedDto = z.object({
@@ -9015,6 +9035,12 @@ export const zOrderReceiptOrderDto = z.object({
     taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
 
+export const zOrderReceiptStoredValueDto = z.object({
+    balanceAfter: z.number(),
+    kind: z.string(),
+    voucherNumber: z.string().optional()
+});
+
 export const zOrderReceiptPaymentDto = z.object({
     amount: z.number(),
     cashReceived: z.number().optional(),
@@ -9027,6 +9053,7 @@ export const zOrderReceiptPaymentDto = z.object({
     refundedAmount: z.number(),
     split: zBillSplitShareDto.optional(),
     status: z.string(),
+    storedValue: zOrderReceiptStoredValueDto.optional(),
     tipAmount: z.number().optional(),
     transactionReference: z.string().optional()
 });
@@ -9540,19 +9567,22 @@ export const zCreatePaymentDto = z.object({
         'razorpay',
         'upi',
         'card',
+        'wallet',
         'return_credit',
+        'gift_voucher',
         'cash',
         'aggregator',
         'stripe',
-        'wallet',
         'on_account',
+        'store_credit',
         'net_banking'
     ]),
     orderId: z.string(),
     returnCreditId: z.string().max(64).optional(),
     split: zBillSplitDto.optional(),
     tipAmount: z.number().gte(0).lte(999999.99).optional(),
-    transactionReference: z.string().max(255).optional()
+    transactionReference: z.string().max(255).optional(),
+    voucherCode: z.string().max(40).optional()
 });
 
 export const zPaymentDto = z.object({
@@ -9568,12 +9598,14 @@ export const zPaymentDto = z.object({
         'razorpay',
         'upi',
         'card',
+        'wallet',
         'return_credit',
+        'gift_voucher',
         'cash',
         'aggregator',
         'stripe',
-        'wallet',
         'on_account',
+        'store_credit',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -11748,12 +11780,14 @@ export const zProcessRefundDto = z.object({
         'razorpay',
         'upi',
         'card',
+        'wallet',
         'return_credit',
+        'gift_voucher',
         'cash',
         'aggregator',
         'stripe',
-        'wallet',
         'on_account',
+        'store_credit',
         'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
@@ -11977,6 +12011,10 @@ export const zReorderCategoriesDto = z.object({
 
 export const zReplaceDeliveryBandsDto = z.object({
     bands: z.array(zDeliveryBandInputDto).max(6)
+});
+
+export const zReplaceVoucherDto = z.object({
+    reason: z.string().min(3).max(300)
 });
 
 export const zReplenishmentDraftFailedDto = z.object({
@@ -12539,6 +12577,7 @@ export const zReturnablePaymentDto = z.object({
 
 export const zReturnableOrderResponseDto = z.object({
     currency: z.string(),
+    hasCustomer: z.boolean(),
     invoiceNumber: z.string().nullable(),
     invoicedAt: z.iso.datetime().nullable(),
     lines: z.array(zReturnableLineDto),
@@ -12887,7 +12926,9 @@ export const zCreateReturnResponseDto = z.object({
     idempotentReplay: z.boolean().optional(),
     orderPaymentStatus: z.string(),
     refundWarning: zReturnRefundWarningDto.optional(),
-    salesReturn: zSalesReturnDto
+    salesReturn: zSalesReturnDto,
+    walletAmount: z.number().optional(),
+    walletBalanceAfter: z.number().optional()
 });
 
 export const zSalesReturnListResponseDto = z.object({
@@ -13666,12 +13707,14 @@ export const zSplitPaymentItemDto = z.object({
         'razorpay',
         'upi',
         'card',
+        'wallet',
         'return_credit',
+        'gift_voucher',
         'cash',
         'aggregator',
         'stripe',
-        'wallet',
         'on_account',
+        'store_credit',
         'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
@@ -14127,6 +14170,15 @@ export const zStockTransactionDto = z.object({
 export const zStopImpersonationResponseDto = z.object({
     restored: z.boolean(),
     success: z.boolean()
+});
+
+export const zStoredValueSummaryDto = z.object({
+    currency: z.string(),
+    totalLiability: z.string(),
+    voucherLiability: z.string(),
+    vouchersOutstanding: z.number(),
+    walletLiability: z.string(),
+    walletsWithBalance: z.number()
 });
 
 export const zStorefrontAboutTranslationsDto = z.object({
@@ -17295,6 +17347,85 @@ export const zVoidVendorPaymentDto = z.object({
     reason: z.string().max(500)
 });
 
+export const zVoidVoucherDto = z.object({
+    reason: z.string().min(3).max(300),
+    settlement: z.enum([
+        'upi',
+        'card',
+        'cash',
+        'forfeit'
+    ])
+});
+
+export const zVoucherCheckDto = z.object({
+    balance: z.string(),
+    currency: z.string(),
+    expiresAt: z.iso.datetime().nullable(),
+    number: z.string(),
+    spendable: z.boolean(),
+    status: z.string()
+});
+
+export const zVoucherDto = z.object({
+    balance: z.string(),
+    closedAmount: z.string().nullable(),
+    closedAt: z.iso.datetime().nullable(),
+    currency: z.string(),
+    expiresAt: z.iso.datetime().nullable(),
+    faceValue: z.string(),
+    id: z.string(),
+    issuedAt: z.iso.datetime(),
+    method: z.string().nullable(),
+    number: z.string(),
+    replacedFromNumber: z.string().nullable(),
+    spendable: z.boolean(),
+    status: z.string(),
+    voidSettlement: z.string().nullable()
+});
+
+export const zIssuedVoucherDto = z.object({
+    code: z.string().optional(),
+    drawerRecorded: z.boolean().optional(),
+    idempotentReplay: z.boolean().optional(),
+    voucher: zVoucherDto
+});
+
+export const zVoucherEntryDto = z.object({
+    amount: z.string(),
+    balanceAfter: z.string(),
+    createdAt: z.iso.datetime(),
+    kind: z.string(),
+    orderId: z.string().nullable(),
+    orderNumber: z.string().nullable()
+});
+
+export const zVoucherDetailDto = z.object({
+    balance: z.string(),
+    closedAmount: z.string().nullable(),
+    closedAt: z.iso.datetime().nullable(),
+    currency: z.string(),
+    entries: z.array(zVoucherEntryDto),
+    expiresAt: z.iso.datetime().nullable(),
+    faceValue: z.string(),
+    id: z.string(),
+    issuedAt: z.iso.datetime(),
+    method: z.string().nullable(),
+    number: z.string(),
+    replacedFromNumber: z.string().nullable(),
+    spendable: z.boolean(),
+    status: z.string(),
+    voidReason: z.string().nullable(),
+    voidSettlement: z.string().nullable()
+});
+
+export const zVoucherListResponseDto = z.object({
+    awaitingExpiry: z.string(),
+    currency: z.string(),
+    liability: z.string(),
+    total: z.number(),
+    vouchers: z.array(zVoucherDto)
+});
+
 export const zWaitlistTrackBusinessDto = z.object({
     logo: z.string().nullable(),
     name: z.string(),
@@ -17327,6 +17458,67 @@ export const zWaitlistTrackEntryDto = z.object({
 export const zWaitlistTrackDto = z.object({
     business: zWaitlistTrackBusinessDto,
     entry: zWaitlistTrackEntryDto
+});
+
+export const zWalletBalanceDto = z.object({
+    balance: z.string(),
+    currency: z.string(),
+    customerId: z.string(),
+    exists: z.boolean()
+});
+
+export const zWalletEntryDto = z.object({
+    amount: z.string(),
+    balanceAfter: z.string(),
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    invoiceNumber: z.string().nullable(),
+    kind: z.string(),
+    method: z.string().nullable(),
+    orderId: z.string().nullable(),
+    orderNumber: z.string().nullable(),
+    returnId: z.string().nullable()
+});
+
+export const zWalletListItemDto = z.object({
+    balance: z.string(),
+    customerId: z.string(),
+    customerName: z.string().nullable(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zWalletListResponseDto = z.object({
+    currency: z.string(),
+    liability: z.string(),
+    total: z.number(),
+    wallets: z.array(zWalletListItemDto)
+});
+
+export const zWalletStatementDto = z.object({
+    balance: z.string(),
+    currency: z.string(),
+    customerId: z.string(),
+    entries: z.array(zWalletEntryDto),
+    exists: z.boolean(),
+    total: z.number()
+});
+
+export const zWalletTopUpDto = z.object({
+    amount: z.number().gte(1).lte(200000),
+    idempotencyKey: z.string().min(8).max(100),
+    method: z.enum([
+        'upi',
+        'card',
+        'cash'
+    ]),
+    reference: z.string().max(64).optional()
+});
+
+export const zWalletTopUpResponseDto = z.object({
+    drawerRecorded: z.boolean().optional(),
+    entry: zWalletEntryDto,
+    idempotentReplay: z.boolean().optional(),
+    wallet: zWalletBalanceDto
 });
 
 export const zWastageReasonDto = z.object({
@@ -20747,7 +20939,9 @@ export const zLedgerControllerDayBookQuery = z.object({
         'stock_adjustment',
         'goods_receipt',
         'stock_movement',
-        'supplier_opening'
+        'supplier_opening',
+        'wallet_entry',
+        'gift_voucher'
     ]).optional(),
     limit: z.number().gte(1).lte(200).optional(),
     cursor: z.string().max(200).optional(),
@@ -20779,7 +20973,9 @@ export const zLedgerControllerDayBookExportQuery = z.object({
         'stock_adjustment',
         'goods_receipt',
         'stock_movement',
-        'supplier_opening'
+        'supplier_opening',
+        'wallet_entry',
+        'gift_voucher'
     ]).optional(),
     from: z.string(),
     to: z.string(),
@@ -22202,12 +22398,14 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'razorpay',
         'upi',
         'card',
+        'wallet',
         'return_credit',
+        'gift_voucher',
         'cash',
         'aggregator',
         'stripe',
-        'wallet',
         'on_account',
+        'store_credit',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -22245,12 +22443,14 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'razorpay',
         'upi',
         'card',
+        'wallet',
         'return_credit',
+        'gift_voucher',
         'cash',
         'aggregator',
         'stripe',
-        'wallet',
         'on_account',
+        'store_credit',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -23171,6 +23371,7 @@ export const zReturnsControllerListReturnsQuery = z.object({
     orderId: z.string().max(64).optional(),
     settlement: z.enum([
         'refund',
+        'store_credit',
         'exchange_credit',
         'mixed'
     ]).optional(),
@@ -23523,6 +23724,110 @@ export const zAggregatorSettingsControllerUpdatePath = z.object({
 });
 
 export const zAggregatorSettingsControllerUpdateResponse = zAggregatorSettingsResponseDto;
+
+export const zStoredValueControllerSummaryPath = z.object({
+    businessId: z.string()
+});
+
+export const zStoredValueControllerSummaryResponse = zStoredValueSummaryDto;
+
+export const zStoredValueControllerListVouchersPath = z.object({
+    businessId: z.string()
+});
+
+export const zStoredValueControllerListVouchersQuery = z.object({
+    status: z.enum([
+        'active',
+        'expired',
+        'replaced',
+        'voided'
+    ]).optional(),
+    q: z.string().max(20).optional(),
+    limit: z.number().gte(1).lte(200).optional(),
+    offset: z.number().gte(0).optional()
+});
+
+export const zStoredValueControllerListVouchersResponse = zVoucherListResponseDto;
+
+export const zStoredValueControllerIssueVoucherBody = zIssueVoucherDto;
+
+export const zStoredValueControllerIssueVoucherPath = z.object({
+    businessId: z.string()
+});
+
+export const zStoredValueControllerIssueVoucherResponse = zIssuedVoucherDto;
+
+export const zStoredValueControllerCheckVoucherBody = zCheckVoucherDto;
+
+export const zStoredValueControllerCheckVoucherPath = z.object({
+    businessId: z.string()
+});
+
+export const zStoredValueControllerCheckVoucherResponse = zVoucherCheckDto;
+
+export const zStoredValueControllerVoucherPath = z.object({
+    businessId: z.string(),
+    voucherId: z.string()
+});
+
+export const zStoredValueControllerVoucherResponse = zVoucherDetailDto;
+
+export const zStoredValueControllerReplaceVoucherBody = zReplaceVoucherDto;
+
+export const zStoredValueControllerReplaceVoucherPath = z.object({
+    businessId: z.string(),
+    voucherId: z.string()
+});
+
+export const zStoredValueControllerReplaceVoucherResponse = zIssuedVoucherDto;
+
+export const zStoredValueControllerVoidVoucherBody = zVoidVoucherDto;
+
+export const zStoredValueControllerVoidVoucherPath = z.object({
+    businessId: z.string(),
+    voucherId: z.string()
+});
+
+export const zStoredValueControllerVoidVoucherResponse = zVoucherDto;
+
+export const zStoredValueControllerListWalletsPath = z.object({
+    businessId: z.string()
+});
+
+export const zStoredValueControllerListWalletsQuery = z.object({
+    limit: z.number().gte(1).lte(200).optional(),
+    offset: z.number().gte(0).optional()
+});
+
+export const zStoredValueControllerListWalletsResponse = zWalletListResponseDto;
+
+export const zStoredValueControllerWalletPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zStoredValueControllerWalletResponse = zWalletBalanceDto;
+
+export const zStoredValueControllerStatementPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zStoredValueControllerStatementQuery = z.object({
+    limit: z.number().gte(1).lte(200).optional(),
+    offset: z.number().gte(0).optional()
+});
+
+export const zStoredValueControllerStatementResponse = zWalletStatementDto;
+
+export const zStoredValueControllerTopUpBody = zWalletTopUpDto;
+
+export const zStoredValueControllerTopUpPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zStoredValueControllerTopUpResponse = zWalletTopUpResponseDto;
 
 export const zStorefrontSettingsControllerUploadCoverBody = zStorefrontCoverUploadDto;
 

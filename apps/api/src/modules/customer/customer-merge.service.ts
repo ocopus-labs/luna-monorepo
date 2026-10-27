@@ -7,6 +7,12 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { touchAccounting } from 'src/lib/accounting';
 import {
+  lockWallet,
+  moneyOf,
+  moveWalletTx,
+  type WalletRow,
+} from 'src/lib/stored-value';
+import {
   CUSTOMER_MERGE_FIELDS,
   maskPhoneLast4,
   type ConsentState,
@@ -65,6 +71,54 @@ export class CustomerMergeService {
     private readonly prisma: PrismaService,
     private readonly consents: CustomerConsentService,
   ) {}
+
+  /** RX-48: move the duplicate's store credit balance onto the survivor. */
+  private async mergeWalletsTx(
+    tx: Tx,
+    businessId: string,
+    fromCustomerId: string,
+    toCustomerId: string,
+  ): Promise<void> {
+    const from = await tx.customerWallet.findFirst({
+      where: { businessId, customerId: fromCustomerId },
+      select: { currency: true },
+    });
+    if (!from) return;
+    const ordered = [fromCustomerId, toCustomerId].sort();
+    const locked = new Map<string, WalletRow | null>();
+    for (const customerId of ordered) {
+      locked.set(
+        customerId,
+        await lockWallet(tx, {
+          businessId,
+          customerId,
+          currency: from.currency,
+          open: customerId === toCustomerId,
+        }),
+      );
+    }
+    const source = locked.get(fromCustomerId);
+    const target = locked.get(toCustomerId);
+    const balance = moneyOf(source?.balance ?? 0);
+    if (!source || !target || balance <= 0.004) return;
+    if (target.currency !== source.currency) {
+      this.invalid(
+        'These customers hold store credit in different currencies. Contact support before merging.',
+      );
+    }
+    await moveWalletTx(tx, {
+      businessId,
+      wallet: source,
+      amount: -balance,
+      kind: 'merge_out',
+    });
+    await moveWalletTx(tx, {
+      businessId,
+      wallet: target,
+      amount: balance,
+      kind: 'merge_in',
+    });
+  }
 
   private invalid(message: string): never {
     throw new ConflictException({ code: 'CUSTOMER_MERGE_INVALID', message });
@@ -414,6 +468,10 @@ export class CustomerMergeService {
         docIds: movedReceipts.map((r) => r.id),
       });
     }
+    // RX-48: the duplicate's store credit moves to the survivor (two
+    // statement lines; the books' Customer wallets total is unchanged, so
+    // nothing posts). Both wallets locked in id order.
+    await this.mergeWalletsTx(tx, businessId, dRow.id, sRow.id);
     const appointments = await tx.appointment.updateMany({
       where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },

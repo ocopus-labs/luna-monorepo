@@ -53,6 +53,15 @@ export interface PosAccess {
    * checks the credit limit). Online only.
    */
   readonly onAccount: boolean;
+  /**
+   * RX-48: pay from the bill's customer's store credit (read their balance,
+   * STAFF+; the server checks it under the wallet's lock). Online only.
+   */
+  readonly storeCredit: boolean;
+  /** RX-48: take a gift voucher by its code (STAFF+). Online only. */
+  readonly giftVoucher: boolean;
+  /** RX-48: sell a gift voucher from the till (STAFF+). Online only. */
+  readonly sellVoucher: boolean;
   /** UPI QR from `POST …/qr/payment`. */
   readonly upiQr: boolean;
   /** The open-orders list (`GET …/orders/active`). */

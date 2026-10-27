@@ -227,6 +227,9 @@
     "upiQr": true,
     "returnCredit": true,
     "onAccount": true,
+    "storeCredit": true,
+    "giftVoucher": true,
+    "sellVoucher": true,
     "openOrders": true,
     "addRounds": true,
     "printKot": true,
@@ -539,7 +542,10 @@
       "adjust": false,
       "generateReferral": false
     },
-    "account": false
+    "account": false,
+    "storeCredit": true,
+    "storeCreditTopUp": true,
+    "storeCreditStatement": false
   },
   "loyalty": {
     "featureOn": false,

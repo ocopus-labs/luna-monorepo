@@ -111,27 +111,45 @@
   const gatewayName = $derived(gateway === 'stripe' ? 'Stripe' : 'Razorpay');
   /** AG-05: money paid to Swiggy/Zomato goes back through the app, never the drawer. */
   const toApp = $derived(payment.method === 'aggregator');
+  /**
+   * RX-48: stored value is never turned into money. Store credit goes back to
+   * the wallet; a voucher payment back onto its voucher, or to the bill's
+   * customer's store credit (the server needs a customer, and refuses a
+   * voucher that has closed or expired).
+   */
+  const storedValueOptions = $derived<TenderOption[] | null>(
+    payment.method === 'store_credit'
+      ? [{ value: 'store_credit', label: m.pos_tender_store_credit(), icon: 'payments' }]
+      : payment.method === 'gift_voucher'
+        ? [
+            { value: 'gift_voucher', label: m.orders_refund_to_voucher(), icon: 'gift' },
+            { value: 'store_credit', label: m.pos_tender_store_credit(), icon: 'payments' },
+          ]
+        : null,
+  );
   const methodOptions = $derived<TenderOption[]>(
-    toApp
-      ? [{ value: 'aggregator', label: m.orders_refund_to_app(), icon: 'refund' as const }]
-      : [
-          ...(gateway
-            ? [
-                {
-                  value: 'original',
-                  label:
-                    gateway === 'stripe'
-                      ? m.orders_refund_to_card()
-                      : m.orders_refund_to_razorpay(),
-                  icon: 'refund' as const,
-                },
-              ]
-            : []),
-          { value: 'cash', label: m.orders_tender_cash(), icon: 'cash' },
-          { value: 'upi', label: m.pos_tender_upi(), icon: 'qr' },
-          { value: 'card', label: m.orders_tender_card(), icon: 'card' },
-          { value: 'other', label: m.orders_tender_other(), icon: 'more' },
-        ],
+    storedValueOptions
+      ? storedValueOptions
+      : toApp
+        ? [{ value: 'aggregator', label: m.orders_refund_to_app(), icon: 'refund' as const }]
+        : [
+            ...(gateway
+              ? [
+                  {
+                    value: 'original',
+                    label:
+                      gateway === 'stripe'
+                        ? m.orders_refund_to_card()
+                        : m.orders_refund_to_razorpay(),
+                    icon: 'refund' as const,
+                  },
+                ]
+              : []),
+            { value: 'cash', label: m.orders_tender_cash(), icon: 'cash' },
+            { value: 'upi', label: m.pos_tender_upi(), icon: 'qr' },
+            { value: 'card', label: m.orders_tender_card(), icon: 'card' },
+            { value: 'other', label: m.orders_tender_other(), icon: 'more' },
+          ],
   );
 
   let step = $state<'form' | 'confirm' | 'checking'>('form');
@@ -183,7 +201,13 @@
         ? suggestedMinor
         : remainingMinor;
     amountText = fromMinorUnits(start, currency);
-    method = toApp ? 'aggregator' : gateway ? 'original' : 'cash';
+    method = storedValueOptions
+      ? (storedValueOptions[0]!.value as RefundMethod)
+      : toApp
+        ? 'aggregator'
+        : gateway
+          ? 'original'
+          : 'cash';
     reason = '';
     step = 'form';
     failure = null;
@@ -210,13 +234,15 @@
     return done ? m.orders_refunded_by(by) : m.orders_refund_title_by(by);
   }
   const nextStep = $derived(
-    method === 'aggregator'
-      ? m.orders_refund_next_app()
-      : method === 'original'
-        ? m.orders_refund_next_gateway()
-        : method === 'cash'
-          ? m.orders_refund_next_cash({ amount: money(amountMinor, currency) })
-          : m.orders_refund_next_other({ amount: money(amountMinor, currency) }),
+    method === 'store_credit' || method === 'gift_voucher'
+      ? m.orders_refund_next_stored_value()
+      : method === 'aggregator'
+        ? m.orders_refund_next_app()
+        : method === 'original'
+          ? m.orders_refund_next_gateway()
+          : method === 'cash'
+            ? m.orders_refund_next_cash({ amount: money(amountMinor, currency) })
+            : m.orders_refund_next_other({ amount: money(amountMinor, currency) }),
   );
 
   let backoff = 1000;

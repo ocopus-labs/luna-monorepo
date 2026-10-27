@@ -717,6 +717,16 @@ export class OrderReceiptPricingDto {
   total: number;
 }
 
+/** RX-48: what a store credit or gift voucher payment left (never a code). */
+export class OrderReceiptStoredValueDto {
+  /** `wallet` (store credit) or `voucher` (gift voucher). */
+  kind: string;
+  /** `GV-0003` for a voucher. */
+  voucherNumber?: string;
+  /** What is left on the wallet or voucher after this payment. */
+  balanceAfter: number;
+}
+
 export class OrderReceiptPaymentDto {
   id: string;
   paymentNumber: string;
@@ -735,6 +745,8 @@ export class OrderReceiptPaymentDto {
    * the split's own receipt.
    */
   split?: BillSplitShareDto;
+  /** RX-48: the wallet or voucher this payment spent and what it left. */
+  storedValue?: OrderReceiptStoredValueDto;
   createdAt: Date;
 }
 

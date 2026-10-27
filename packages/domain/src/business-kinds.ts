@@ -95,6 +95,8 @@ export const STORE_ONLY_ROUTE_SEGMENTS: readonly string[] = [
   // RX-31: customers' accounts come from sales on account; a warehouse sells
   // nothing, so it has no receivables.
   'receivables',
+  // RX-48: store credit and gift vouchers are sold and spent at a till.
+  'stored-value',
 ];
 
 /**

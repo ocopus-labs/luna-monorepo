@@ -122,6 +122,8 @@ export const RETURN_SETTLEMENTS = [
   'refund',
   'exchange_credit',
   'mixed',
+  // RX-48: all of it went to the customer's store credit wallet.
+  'store_credit',
 ] as const;
 
 export class ListReturnsQueryDto {
@@ -185,6 +187,8 @@ export class ReturnableOrderResponseDto {
   currency: string;
   /** Whether a return can be made at all (paid, not cancelled, not an app order). */
   returnable: boolean;
+  /** RX-48: the bill has a customer (a return to store credit is possible). */
+  hasCustomer: boolean;
   lines: ReturnableLineDto[];
   payments: ReturnablePaymentDto[];
   /** Σ payments' `refundable`. */
@@ -263,6 +267,13 @@ export class CreateReturnResponseDto {
   drawerWarning?: ReturnDrawerWarningDto;
   /** A non-cash payment was handed back in cash (`REFUND_CASH_FOR_NON_CASH`). */
   refundWarning?: ReturnRefundWarningDto;
+  /**
+   * RX-48: what went to the customer's store credit wallet (a return settled
+   * `store_credit`, or wallet payments given back to it), and the bill's
+   * customer's wallet balance after it (when this return credited it).
+   */
+  walletAmount?: number;
+  walletBalanceAfter?: number;
   idempotentReplay?: boolean;
 }
 

@@ -175,6 +175,25 @@ export const CHART_TEMPLATE: readonly AccountRef[] = [
     'direct_expenses',
   ),
   head('opening_balance', 'Opening balance adjustment', 'equity', 'capital'),
+  // ── RX-48: stored value (no GST at issue: CBIC Circular 243/37/2024-GST) ──
+  head(
+    'wallet_liability',
+    'Customer wallets (store credit)',
+    'liability',
+    'current_liabilities',
+  ),
+  head(
+    'gift_voucher_liability',
+    'Gift vouchers outstanding',
+    'liability',
+    'current_liabilities',
+  ),
+  head(
+    'voucher_breakage',
+    'Unclaimed gift vouchers',
+    'income',
+    'indirect_incomes',
+  ),
 ];
 
 const TEMPLATE_BY_CODE = new Map(CHART_TEMPLATE.map((a) => [a.code, a]));
@@ -341,6 +360,11 @@ export function paymentMethodAccount(
       return templateAccount('aggregator_receivable');
     case 'return_credit':
       return templateAccount('return_credit_liability');
+    // RX-48: spending stored value lowers the liability it was held in.
+    case 'store_credit':
+      return templateAccount('wallet_liability');
+    case 'gift_voucher':
+      return templateAccount('gift_voucher_liability');
     // RX-31: on account stays in Sundry debtors (the projector posts no
     // payment entry for it: the invoice's debit is the receivable).
     case 'on_account':
@@ -364,8 +388,13 @@ export function refundMethodAccount(
       return paymentMethodAccount(paymentMethod);
     case 'exchange_credit':
     case 'return_credit':
-    case 'store_credit':
       return templateAccount('return_credit_liability');
+    // RX-48: a return settled to the wallet, or a wallet / voucher payment
+    // given back onto it, raises that liability again.
+    case 'store_credit':
+      return templateAccount('wallet_liability');
+    case 'gift_voucher':
+      return templateAccount('gift_voucher_liability');
     // RX-31: back onto the customer's account (lowers the receivable).
     case 'on_account':
       return templateAccount('debtors');

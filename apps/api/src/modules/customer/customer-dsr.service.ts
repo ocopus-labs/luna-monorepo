@@ -208,6 +208,41 @@ export class CustomerDsrService {
         allocations: { select: { orderId: true, amount: true } },
       },
     });
+    // RX-48: their store credit wallet and its statement (ids and amounts),
+    // with the history of any customer record merged into this one (its
+    // entries stay under the merged id; the balance moved here).
+    const wallet = await this.prisma.customerWallet.findFirst({
+      where: { businessId, customerId },
+      select: { currency: true, balance: true },
+    });
+    const walletOwners = [customerId];
+    for (
+      let hop = 0, frontier = [customerId];
+      hop < 8 && frontier.length;
+      hop++
+    ) {
+      const merged = await this.prisma.customer.findMany({
+        where: { businessId, status: 'merged', mergedIntoId: { in: frontier } },
+        select: { id: true },
+      });
+      frontier = merged
+        .map((m) => m.id)
+        .filter((id) => !walletOwners.includes(id));
+      walletOwners.push(...frontier);
+    }
+    const walletEntries = await this.prisma.walletEntry.findMany({
+      where: { businessId, customerId: { in: walletOwners } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        kind: true,
+        amount: true,
+        balanceAfter: true,
+        method: true,
+        orderId: true,
+        createdAt: true,
+        customerId: true,
+      },
+    });
 
     const orderIds = orders.map((o) => o.id);
     const [
@@ -464,6 +499,24 @@ export class CustomerDsrService {
           amount: roundMoney(Number(a.amount)),
         })),
       })),
+      // RX-48: their store credit and its statement (amounts and bill ids).
+      storeCredit:
+        wallet || walletEntries.length
+          ? {
+              currency: wallet?.currency ?? null,
+              balance: roundMoney(Number(wallet?.balance ?? 0)),
+              entries: walletEntries.map((e) => ({
+                // A line from a customer record merged into this one.
+                mergedHistory: e.customerId !== customerId,
+                kind: e.kind,
+                amount: roundMoney(Number(e.amount)),
+                balanceAfter: roundMoney(Number(e.balanceAfter)),
+                method: e.method,
+                orderId: e.orderId,
+                createdAt: e.createdAt,
+              })),
+            }
+          : null,
       marketingEmails: sends.map((r) => ({
         campaign: r.campaign.name,
         status: r.status,
@@ -611,7 +664,17 @@ export class CustomerDsrService {
           where: { id: customerId, businessId },
           data: { endCustomerId: null },
         });
+        // RX-48: store credit the business still owes stays on the books
+        // (kept by id); the erase row records the amount, never the person.
+        const owed = await tx.customerWallet.findFirst({
+          where: { businessId, customerId },
+          select: { balance: true },
+        });
         const summary = {
+          ...(owed &&
+            Number(owed.balance) > 0 && {
+              storeCreditOutstanding: roundMoney(Number(owed.balance)),
+            }),
           consentsWithdrawn: withdrawn,
           pointsZeroed,
           ...copies,

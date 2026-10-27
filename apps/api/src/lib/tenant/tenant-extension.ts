@@ -67,6 +67,11 @@ export const TENANT_MODELS = new Set<string>([
   // RX-07: vendor payments and their allocations per outlet.
   'VendorPayment',
   'VendorPaymentAllocation',
+  // RX-48: store credit wallets and gift vouchers per outlet.
+  'CustomerWallet',
+  'WalletEntry',
+  'GiftVoucher',
+  'GiftVoucherEntry',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */

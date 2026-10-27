@@ -34,6 +34,15 @@ export const ORDER_PAYMENT_METHODS = [
   // checked against that limit under the customer's row lock, and is
   // online only (`ON_ACCOUNT_OFFLINE_NOT_ALLOWED`).
   'on_account',
+  // RX-48: paid from the customer's store credit wallet (`stored-value.ts`).
+  // Stored value, not new money: the money came in when the wallet was
+  // topped up. Needs a customer on the bill; spent under the wallet's row
+  // lock, never below zero. Online only (`WALLET_OFFLINE_NOT_ALLOWED`).
+  'store_credit',
+  // RX-48: paid with a gift voucher (`voucherCode` names it; only its hash is
+  // stored). Stored value as above; partial redemption leaves the rest on the
+  // voucher. Online only (`VOUCHER_OFFLINE_NOT_ALLOWED`).
+  'gift_voucher',
 ] as const;
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
 
@@ -55,6 +64,8 @@ export const PRINTED_PAYMENT_METHOD_LABELS: Readonly<Record<OrderPaymentMethod, 
   aggregator: 'Paid to the app',
   return_credit: 'Return credit',
   on_account: 'On account',
+  store_credit: 'Store credit',
+  gift_voucher: 'Gift voucher',
 };
 
 /** Printed word for a payment method, or a refund method (`exchange_credit`, `original`). */
@@ -78,6 +89,9 @@ export const NON_MONEY_PAYMENT_METHODS = [
   'return_credit',
   // RX-31: a receivable, not money received (see `on_account` above).
   'on_account',
+  // RX-48: stored value, money received when it was topped up or sold.
+  'store_credit',
+  'gift_voucher',
 ] as const satisfies readonly OrderPaymentMethod[];
 
 /** RX-31: the tender that puts a bill on the customer's account. */
@@ -93,7 +107,13 @@ export function isOnAccountMethod(method: string | null | undefined): boolean {
  * (`exchange_credit`). The GST credit note is still issued; no money leaves,
  * so refund figures in money terms leave it out.
  */
-export const NON_MONEY_REFUND_METHODS = ['exchange_credit'] as const;
+export const NON_MONEY_REFUND_METHODS = [
+  'exchange_credit',
+  // RX-48: a return settled to the customer's wallet (`store_credit`), or a
+  // wallet / voucher payment refunded back onto its stored value.
+  'store_credit',
+  'gift_voucher',
+] as const;
 
 /** ORD-5: true for a payment or refund method that moves no money. */
 export function isNonMoneyMethod(method: string | null | undefined): boolean {

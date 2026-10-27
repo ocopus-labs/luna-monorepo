@@ -5,6 +5,7 @@ import {
   OFFLINE_SYNC_LIMITS,
   OFFLINE_SYNC_TENDERS,
   ON_ACCOUNT_TENDER,
+  storedValueOfflineRefusal,
   OFFLINE_TENDER_OF_METHOD,
   INSTANT_SALE_MAX_TENDERS,
   ORDER_ITEM_CANCEL_REASONS,
@@ -84,6 +85,12 @@ export type CaptureErrorCode =
    * with an online grant.
    */
   | 'OUTBOX_ON_ACCOUNT_UNAVAILABLE'
+  /**
+   * RX-48: store credit and gift vouchers are held by the server: a
+   * `store_credit` or `gift_voucher` tender is never captured, even with an
+   * online grant.
+   */
+  | 'OUTBOX_STORED_VALUE_UNAVAILABLE'
   /** The command would exceed the per-command size limit. */
   | 'OUTBOX_TOO_LARGE'
   /** The device has no key or id (not paired). */
@@ -486,9 +493,27 @@ function checkModifiers(m: unknown): void {
   text(mods.specialInstructions, TEXT_LIMITS.specialInstructions, 'special instructions');
 }
 
+/**
+ * RX-48: stored value never rides a captured command, offline or with the
+ * online grant (checked before the payload's keys, so the answer is clear).
+ */
+function storedValueOf(p: unknown): void {
+  const method = p && typeof p === 'object' ? (p as { method?: unknown }).method : undefined;
+  const refusal = storedValueOfflineRefusal(typeof method === 'string' ? method : null);
+  if (refusal) {
+    throw new OutboxCaptureError(
+      'OUTBOX_STORED_VALUE_UNAVAILABLE',
+      refusal === 'WALLET_OFFLINE_NOT_ALLOWED'
+        ? 'Store credit needs a connection. Take another payment, or try again once you’re online.'
+        : 'Gift vouchers need a connection. Take another payment, or try again once you’re online.',
+    );
+  }
+}
+
 function checkPayload(input: CaptureInput): void {
   const payload = input.payload as Record<string, unknown>;
   if (!payload || typeof payload !== 'object') invalid('Missing payload.');
+  if (input.kind === 'payment.record') storedValueOf(payload);
   for (const key of UNSUPPORTED_KEYS) {
     if (key in payload) {
       throw new OutboxCaptureError(
@@ -544,6 +569,7 @@ function checkPayload(input: CaptureInput): void {
   };
   /** One tender of a payment or an instant sale (OFF-06 rules offline). */
   const tenderOf = (p: Record<string, unknown>) => {
+    storedValueOf(p);
     if (!isMoney(p.amount, 0.01)) invalid('Bad amount.');
     if (p.cashReceived !== undefined && !isMoney(p.cashReceived, 0)) invalid('Bad cash received.');
     if (p.tipAmount !== undefined && !isMoney(p.tipAmount, 0)) invalid('Bad tip.');
@@ -615,6 +641,7 @@ function checkPayload(input: CaptureInput): void {
           );
         }
         for (const t of settle.payments as unknown[]) {
+          storedValueOf(t);
           tenderOf(onlyKeys(t, TENDER_KEYS, 'a payment'));
         }
       }

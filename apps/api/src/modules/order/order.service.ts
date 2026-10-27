@@ -258,6 +258,7 @@ import {
   requestFingerprint,
 } from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
+import { withoutVoucherCodes } from 'src/lib/stored-value';
 import {
   receiptDocumentTitle,
   receiptDueDate,
@@ -3063,7 +3064,10 @@ export class OrderService {
     // menu prices), so a retry of an order that already went through returns
     // it even if the menu or the limit changed since.
     const idempotencyKey = dto.idempotencyKey;
-    const fingerprint = idempotencyKey ? requestFingerprint(dto) : null;
+    // RX-48: a voucher code is fingerprinted as its salted hash only.
+    const fingerprint = idempotencyKey
+      ? requestFingerprint(withoutVoucherCodes(businessId, dto))
+      : null;
     // ORD-3: an instant sale moves money, so a retry must be recognisable.
     const settle: InstantSaleSettle | undefined = dto.settle;
     if (settle && !idempotencyKey) {

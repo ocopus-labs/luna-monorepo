@@ -259,6 +259,16 @@
           </dt>
           <dd class="tabular-nums">{m(p.amountMinor)}</dd>
         </div>
+        {#if p.storedValue}
+          <div class="flex justify-between text-xs" data-receipt-stored-value>
+            <dt class="text-muted-foreground">
+              {p.storedValue.voucherNumber
+                ? `Voucher ${p.storedValue.voucherNumber}, left`
+                : 'Store credit left'}
+            </dt>
+            <dd class="tabular-nums">{m(p.storedValue.leftMinor)}</dd>
+          </div>
+        {/if}
         {#if p.method === 'cash' && p.cashReceivedMinor !== null && p.cashReceivedMinor > p.amountMinor}
           <div class="flex justify-between text-xs">
             <dt class="text-muted-foreground">Cash {m(p.cashReceivedMinor)}, change</dt>

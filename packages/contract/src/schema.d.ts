@@ -10055,6 +10055,171 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/stored-value/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoredValueController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoredValueController_listVouchers"];
+        put?: never;
+        /** Sell a voucher (the till runs it): the code is in this response only. */
+        post: operations["StoredValueController_issueVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/vouchers/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A voucher's balance by its code (the till, before taking it). */
+        post: operations["StoredValueController_checkVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/vouchers/{voucherId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoredValueController_voucher"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/vouchers/{voucherId}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new code for a lost one (MANAGER+; the old code stops working). */
+        post: operations["StoredValueController_replaceVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/vouchers/{voucherId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StoredValueController_voidVoucher"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/wallets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoredValueController_listWallets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/wallets/{customerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The till's view: one customer's balance (STAFF too; no statement). */
+        get: operations["StoredValueController_wallet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/wallets/{customerId}/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StoredValueController_statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/stored-value/wallets/{customerId}/top-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Money in at the counter (they run the till): cash into the open drawer. */
+        post: operations["StoredValueController_topUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/storefront/cover": {
         parameters: {
             query?: never;
@@ -18025,6 +18190,9 @@ export interface components {
             /** @description Always `user` from v1.7. */
             role: string;
         };
+        CheckVoucherDto: {
+            code: string;
+        };
         CheckoutConfirmDto: {
             razorpayPaymentId: string;
             razorpaySignature: string;
@@ -18998,7 +19166,7 @@ export interface components {
              */
             lateCash?: boolean;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "wallet" | "return_credit" | "gift_voucher" | "cash" | "aggregator" | "stripe" | "on_account" | "store_credit" | "net_banking";
             orderId: string;
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
@@ -19012,6 +19180,17 @@ export interface components {
             split?: components["schemas"]["BillSplitDto"];
             tipAmount?: number;
             transactionReference?: string;
+            /**
+             * @description RX-48: with method `gift_voucher`, the voucher's code as printed (15
+             *     letters and digits; dashes and spaces are ignored). Required for that
+             *     method and refused with any other. Never stored: the payment records the
+             *     voucher's id. Spent under the voucher's lock: at most its balance (the
+             *     rest stays on it); 409 `VOUCHER_INSUFFICIENT` / `VOUCHER_EXPIRED` /
+             *     `VOUCHER_NOT_ACTIVE`, 404 `VOUCHER_NOT_FOUND`, 400 `VOUCHER_CODE_INVALID`.
+             *     Method `store_credit` takes no reference: it spends the bill's
+             *     customer's wallet. Online only.
+             */
+            voucherCode?: string;
         };
         CreatePaymentResponseDto: {
             /** @description Cash change due back, when cash received exceeds the amount. */
@@ -19274,7 +19453,7 @@ export interface components {
              *     `cash`/`other` reaching it is 422 `RETURN_CREDIT_REFUND_AS_CREDIT`).
              * @enum {string}
              */
-            refundMethod?: "other" | "cash" | "original" | "exchange_credit";
+            refundMethod?: "other" | "cash" | "store_credit" | "original" | "exchange_credit";
         };
         CreateReturnLineDto: {
             /** @description The order line's id (`items[].id`). */
@@ -19297,6 +19476,13 @@ export interface components {
             /** @description A non-cash payment was handed back in cash (`REFUND_CASH_FOR_NON_CASH`). */
             refundWarning?: components["schemas"]["ReturnRefundWarningDto"];
             salesReturn: components["schemas"]["SalesReturnDto"];
+            /**
+             * @description RX-48: what went to the customer's store credit wallet (a return settled
+             *     `store_credit`, or wallet payments given back to it), and the bill's
+             *     customer's wallet balance after it (when this return credited it).
+             */
+            walletAmount?: number;
+            walletBalanceAfter?: number;
         };
         CreateSchemeDto: {
             /** @description Switched on (default) or paused. */
@@ -23610,7 +23796,7 @@ export interface components {
             /** @description Cash handed over; the change is `cashReceived - amount - tipAmount`. */
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "wallet" | "return_credit" | "gift_voucher" | "cash" | "aggregator" | "stripe" | "on_account" | "store_credit" | "net_banking";
             /**
              * @description ORD-5: with method `return_credit`, the credit to spend (the exchange
              *     return's id). Online only; at most the credit's balance.
@@ -23621,6 +23807,12 @@ export interface components {
             transactionReference?: string;
             /** @description OFF-06, offline sync only: a UPI payment's 12-digit UTR or its last 4. */
             upiReference?: string;
+            /**
+             * @description RX-48: with method `gift_voucher`, the voucher's code as printed. Never
+             *     stored; online only; at most the voucher's balance. `store_credit`
+             *     spends the bill's customer's wallet and takes no reference.
+             */
+            voucherCode?: string;
         };
         InstantWindowDto: {
             /**
@@ -23842,6 +24034,26 @@ export interface components {
              * @enum {string}
              */
             role: "staff" | "manager" | "accountant";
+        };
+        IssueVoucherDto: {
+            /** @description The voucher's value: 1 to 2,00,000, whole paise. */
+            amount: number;
+            /**
+             * @description Last day it can be spent (business calendar, `YYYY-MM-DD`; it expires at
+             *     the end of that day). Leave out for no expiry. Within 5 years.
+             */
+            expiresOn?: string;
+            idempotencyKey: string;
+            /** @enum {string} */
+            method: "upi" | "card" | "cash";
+            reference?: string;
+        };
+        IssuedVoucherDto: {
+            /** @description `ABCDE-FGHJK-MNPQ7`. Not stored; absent on an idempotent replay. */
+            code?: string;
+            drawerRecorded?: boolean;
+            idempotentReplay?: boolean;
+            voucher: components["schemas"]["VoucherDto"];
         };
         ItemCostingDto: {
             foodCost: string;
@@ -25917,6 +26129,8 @@ export interface components {
              */
             split?: components["schemas"]["BillSplitShareDto"];
             status: string;
+            /** @description RX-48: the wallet or voucher this payment spent and what it left. */
+            storedValue?: components["schemas"]["OrderReceiptStoredValueDto"];
             tipAmount?: number;
             transactionReference?: string;
         };
@@ -25960,6 +26174,14 @@ export interface components {
         };
         OrderReceiptResponseDto: {
             receipt: components["schemas"]["OrderReceiptDto"];
+        };
+        OrderReceiptStoredValueDto: {
+            /** @description What is left on the wallet or voucher after this payment. */
+            balanceAfter: number;
+            /** @description `wallet` (store credit) or `voucher` (gift voucher). */
+            kind: string;
+            /** @description `GV-0003` for a voucher. */
+            voucherNumber?: string;
         };
         OrderReceiptTaxInclusiveDto: {
             /** @description Tax added on top of the prices (tax-exclusive lines, a taxed fee). */
@@ -26473,7 +26695,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "wallet" | "return_credit" | "gift_voucher" | "cash" | "aggregator" | "stripe" | "on_account" | "store_credit" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -27064,7 +27286,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "wallet" | "return_credit" | "gift_voucher" | "cash" | "aggregator" | "stripe" | "on_account" | "store_credit" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -28496,6 +28718,9 @@ export interface components {
         ReplaceDeliveryBandsDto: {
             bands: components["schemas"]["DeliveryBandInputDto"][];
         };
+        ReplaceVoucherDto: {
+            reason: string;
+        };
         ReplenishmentDraftFailedDto: {
             code: string;
             lineCount: number;
@@ -29006,6 +29231,8 @@ export interface components {
         };
         ReturnableOrderResponseDto: {
             currency: string;
+            /** @description RX-48: the bill has a customer (a return to store credit is possible). */
+            hasCustomer: boolean;
             invoiceNumber: string | null;
             /** Format: date-time */
             invoicedAt: string | null;
@@ -30075,7 +30302,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "wallet" | "return_credit" | "gift_voucher" | "cash" | "aggregator" | "stripe" | "on_account" | "store_credit" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -30490,6 +30717,15 @@ export interface components {
             /** @description False when the admin's own session couldn't be restored: sign in again. */
             restored: boolean;
             success: boolean;
+        };
+        StoredValueSummaryDto: {
+            currency: string;
+            /** @description Total of both: the liability the books hold. */
+            totalLiability: string;
+            voucherLiability: string;
+            vouchersOutstanding: number;
+            walletLiability: string;
+            walletsWithBalance: number;
         };
         StorefrontAboutTranslationsDto: {
             hi?: string;
@@ -33588,6 +33824,90 @@ export interface components {
         VoidVendorPaymentDto: {
             reason: string;
         };
+        VoidVoucherDto: {
+            /** @description Why (required; contact details are removed before it is stored). */
+            reason: string;
+            /**
+             * @description `cash` back out of the drawer, `card`/`upi` back outside the app, or `forfeit`.
+             * @enum {string}
+             */
+            settlement: "upi" | "card" | "cash" | "forfeit";
+        };
+        VoucherCheckDto: {
+            balance: string;
+            currency: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            number: string;
+            spendable: boolean;
+            status: string;
+        };
+        VoucherDetailDto: {
+            balance: string;
+            closedAmount: string | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            currency: string;
+            entries: components["schemas"]["VoucherEntryDto"][];
+            /** Format: date-time */
+            expiresAt: string | null;
+            faceValue: string;
+            id: string;
+            /** Format: date-time */
+            issuedAt: string;
+            method: string | null;
+            /** @description `GV-0001`. */
+            number: string;
+            /** @description The voucher this one replaced (a lost code). */
+            replacedFromNumber: string | null;
+            /** @description Spendable now (active, not expired, has a balance). */
+            spendable: boolean;
+            /** @description VOUCHER_STATUSES, plus `used` (active, nothing left) and the derived expiry. */
+            status: string;
+            voidReason: string | null;
+            voidSettlement: string | null;
+        };
+        VoucherDto: {
+            balance: string;
+            closedAmount: string | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            currency: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            faceValue: string;
+            id: string;
+            /** Format: date-time */
+            issuedAt: string;
+            method: string | null;
+            /** @description `GV-0001`. */
+            number: string;
+            /** @description The voucher this one replaced (a lost code). */
+            replacedFromNumber: string | null;
+            /** @description Spendable now (active, not expired, has a balance). */
+            spendable: boolean;
+            /** @description VOUCHER_STATUSES, plus `used` (active, nothing left) and the derived expiry. */
+            status: string;
+            voidSettlement: string | null;
+        };
+        VoucherEntryDto: {
+            amount: string;
+            balanceAfter: string;
+            /** Format: date-time */
+            createdAt: string;
+            kind: string;
+            orderId: string | null;
+            orderNumber: string | null;
+        };
+        VoucherListResponseDto: {
+            /** @description Active vouchers past their expiry the sweep hasn't closed yet. */
+            awaitingExpiry: string;
+            currency: string;
+            /** @description Σ balances of active, unexpired vouchers: what the business owes. */
+            liability: string;
+            total: number;
+            vouchers: components["schemas"]["VoucherDto"][];
+        };
         WaitlistTrackBusinessDto: {
             logo: string | null;
             name: string;
@@ -33610,6 +33930,75 @@ export interface components {
             seatedAt: string | null;
             /** @enum {string} */
             status: "cancelled" | "notified" | "seated" | "no_show" | "waiting";
+        };
+        WalletBalanceDto: {
+            balance: string;
+            currency: string;
+            customerId: string;
+            /** @description The customer has a wallet (false: never topped up or credited). */
+            exists: boolean;
+        };
+        WalletEntryDto: {
+            /** @description Signed: + in, − out. */
+            amount: string;
+            balanceAfter: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            invoiceNumber: string | null;
+            kind: string;
+            method: string | null;
+            orderId: string | null;
+            /** @description The bill's number, when the entry belongs to one. */
+            orderNumber: string | null;
+            returnId: string | null;
+        };
+        WalletListItemDto: {
+            balance: string;
+            customerId: string;
+            /** @description The customer's name for the row (from the encrypted customer; never stored here). */
+            customerName: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WalletListResponseDto: {
+            currency: string;
+            /** @description Σ balances: what the business owes in store credit. */
+            liability: string;
+            total: number;
+            wallets: components["schemas"]["WalletListItemDto"][];
+        };
+        WalletStatementDto: {
+            balance: string;
+            currency: string;
+            customerId: string;
+            entries: components["schemas"]["WalletEntryDto"][];
+            /** @description The customer has a wallet (false: never topped up or credited). */
+            exists: boolean;
+            total: number;
+        };
+        WalletTopUpDto: {
+            /** @description 1 to 2,00,000 (STORED_VALUE_MAX_AMOUNT), whole paise. */
+            amount: number;
+            /**
+             * @description Client-minted key (a UUID), resent unchanged on every retry: a retry
+             *     returns the top-up the first request recorded, never a second one.
+             */
+            idempotencyKey: string;
+            /**
+             * @description Cash goes into the open drawer (it must be open); card and UPI don't.
+             * @enum {string}
+             */
+            method: "upi" | "card" | "cash";
+            /** @description Card slip or UPI reference (letters, digits, `/`, `-`). */
+            reference?: string;
+        };
+        WalletTopUpResponseDto: {
+            /** @description Cash and no drawer open is refused, so this is false only for card/UPI. */
+            drawerRecorded?: boolean;
+            entry: components["schemas"]["WalletEntryDto"];
+            idempotentReplay?: boolean;
+            wallet: components["schemas"]["WalletBalanceDto"];
         };
         WastageReasonDto: {
             count: number;
@@ -43067,7 +43456,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Only entries from this document type (RX-30). */
-                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening";
+                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening" | "wallet_entry" | "gift_voucher";
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
@@ -43100,7 +43489,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Only entries from this document type (RX-30). */
-                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening";
+                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening" | "wallet_entry" | "gift_voucher";
                 /** @description First day, `YYYY-MM-DD`. */
                 from: string;
                 /** @description Last day, `YYYY-MM-DD`. */
@@ -47175,7 +47564,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "wallet" | "return_credit" | "gift_voucher" | "cash" | "aggregator" | "stripe" | "on_account" | "store_credit" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -47236,7 +47625,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "return_credit" | "cash" | "aggregator" | "stripe" | "wallet" | "on_account" | "net_banking";
+                method?: "other" | "razorpay" | "upi" | "card" | "wallet" | "return_credit" | "gift_voucher" | "cash" | "aggregator" | "stripe" | "on_account" | "store_credit" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
@@ -49737,7 +50126,7 @@ export interface operations {
             query?: {
                 orderId?: string;
                 /** @description Only returns settled this way (money back, credit, or both). */
-                settlement?: "refund" | "exchange_credit" | "mixed";
+                settlement?: "refund" | "store_credit" | "exchange_credit" | "mixed";
                 limit?: number;
             };
             header?: never;
@@ -50685,6 +51074,275 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AggregatorSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredValueSummaryDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_listVouchers: {
+        parameters: {
+            query?: {
+                status?: "active" | "expired" | "replaced" | "voided";
+                /** @description `GV-0012` or `12`. */
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherListResponseDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_issueVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueVoucherDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedVoucherDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_checkVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckVoucherDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherCheckDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_voucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                voucherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherDetailDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_replaceVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                voucherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceVoucherDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuedVoucherDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_voidVoucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                voucherId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidVoucherDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoucherDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_listWallets: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletListResponseDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_wallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletBalanceDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_statement: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletStatementDto"];
+                };
+            };
+        };
+    };
+    StoredValueController_topUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalletTopUpDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletTopUpResponseDto"];
                 };
             };
         };

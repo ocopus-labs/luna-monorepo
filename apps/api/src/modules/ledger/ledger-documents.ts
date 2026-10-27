@@ -14,6 +14,10 @@ import {
 } from './projections/stock-projection';
 import { projectTransfer } from './projections/transfer-projection';
 import { projectCustomerReceipt } from './projections/receipt-projection';
+import {
+  projectGiftVoucher,
+  projectWalletEntry,
+} from './projections/stored-value-projection';
 import type { Dec } from './journal-math';
 
 /**
@@ -36,7 +40,9 @@ export interface DocumentUnit {
     | 'transfer'
     | 'stock_count'
     | 'stock_movement'
-    | 'customer_receipt';
+    | 'customer_receipt'
+    | 'wallet_entry'
+    | 'gift_voucher';
   id: string;
 }
 
@@ -113,6 +119,39 @@ export async function desiredForDocument(
         },
       });
       return projectCustomerReceipt(r, ctx);
+    }
+    case 'wallet_entry': {
+      const e = await tx.walletEntry.findFirst({
+        where: { id: unit.id, businessId },
+        select: {
+          id: true,
+          kind: true,
+          amount: true,
+          method: true,
+          currency: true,
+          createdAt: true,
+        },
+      });
+      return projectWalletEntry(e, ctx);
+    }
+    case 'gift_voucher': {
+      const v = await tx.giftVoucher.findFirst({
+        where: { id: unit.id, businessId },
+        select: {
+          id: true,
+          number: true,
+          currency: true,
+          faceValue: true,
+          status: true,
+          method: true,
+          replacedFromId: true,
+          issuedAt: true,
+          voidSettlement: true,
+          closedAmount: true,
+          closedAt: true,
+        },
+      });
+      return projectGiftVoucher(v, ctx);
     }
     case 'transfer':
       return transfer(tx, businessId, unit.id, ctx);

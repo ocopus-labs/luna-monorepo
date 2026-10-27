@@ -75,6 +75,8 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   journalLines journal_lines [not null]
   ledgerPeriodLock ledger_period_locks
   returnCreditRedemptions return_credit_redemptions [not null]
+  giftVouchers gift_vouchers [not null]
+  giftVoucherEntries gift_voucher_entries [not null]
   stockTransactions stock_transactions [not null]
   recipes recipes [not null]
   reservations reservations [not null]
@@ -1218,6 +1220,8 @@ duplicate hint without decrypting every row. Not identifying alone.']
   consentEvents customer_consent_events [not null]
   receipts customer_receipts [not null]
   receiptAllocations customer_receipt_allocations [not null]
+  wallet customer_wallets
+  walletEntries wallet_entries [not null]
 
   indexes {
     (businessId, id) [unique]
@@ -5573,6 +5577,126 @@ lock (every on-account charge, receipt and allocation of the customer
 takes it).'
 }
 
+Table customer_wallets {
+  id String [pk]
+  businessId String [not null]
+  customerId String [not null]
+  currency String [not null, note: 'The business currency when the wallet was opened.']
+  balance Decimal [not null, default: 0]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  customer customers [not null]
+  entries wallet_entries [not null]
+
+  indexes {
+    (businessId, customerId) [unique]
+    (businessId, id) [unique]
+  }
+
+  Note: 'RX-48: a customer\'s store credit (one per customer of the business). The
+per-business `Customer` is referenced by id only: no copy of their
+details. `balance` never goes below zero (CHECK); every change is one
+`wallet_entries` row written under this row\'s lock (`FOR UPDATE`).'
+}
+
+Table wallet_entries {
+  id String [pk]
+  businessId String [not null]
+  walletId String [not null]
+  customerId String [not null]
+  kind String [not null, note: 'WALLET_ENTRY_KINDS (CHECK).']
+  amount Decimal [not null]
+  balanceAfter Decimal [not null]
+  currency String [not null]
+  method String [note: 'top_up only: cash | card | upi (CHECK).']
+  reference String [note: 'UPI or card reference (letters and digits only).']
+  drawerSessionId String
+  paymentId String
+  refundId String [unique]
+  orderId String
+  returnId String [unique, note: 'return_credit: the return settled to the wallet.']
+  sourceReturnId String [unique, note: 'slip_transfer: the exchange slip (`sales_returns.id`) moved in.']
+  idempotencyKey String
+  requestHash String
+  createdBy String
+  createdAt DateTime [default: `now()`, not null]
+  wallet customer_wallets [not null]
+  customer customers [not null]
+
+  indexes {
+    (businessId, idempotencyKey) [unique]
+  }
+
+  Note: 'RX-48: one change to a wallet (its statement line): signed `amount`,
+`balance_after` (≥ 0). A top-up names its method (and the drawer session
+for cash); a spend or a refund back names its payment; a return to the
+wallet names its return. Ids and amounts only. A top-up and a slip
+transfer enqueue the accounting outbox (`wallet_entry`).'
+}
+
+Table gift_vouchers {
+  id String [pk]
+  businessId String [not null]
+  number Int [not null, note: 'Per-business counter: `GV-0001` (formatVoucherNumber).']
+  codeHash String [not null]
+  currency String [not null]
+  faceValue Decimal [not null]
+  balance Decimal [not null]
+  status String [not null, default: 'active', note: 'VOUCHER_STATUSES (CHECK). "Used up" = active with balance 0.']
+  expiresAt DateTime
+  method String [note: 'How it was paid for: cash | card | upi (CHECK); null for a replacement.']
+  reference String
+  drawerSessionId String
+  replacedFromId String [unique, note: 'A replacement (lost code): the voucher whose balance it carries.']
+  issuedBy String [not null]
+  issuedAt DateTime [default: `now()`, not null]
+  voidedAt DateTime
+  voidedBy String
+  voidReason String [note: 'Free text, scrubbed of contact details before it is stored.']
+  voidSettlement String [note: 'VOUCHER_VOID_SETTLEMENTS (CHECK).']
+  closedAmount Decimal [note: 'The balance a void, replacement or expiry took off it.']
+  closedAt DateTime [note: 'When the voucher closed (voided, replaced or expired).']
+  idempotencyKey String
+  requestHash String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+  entries gift_voucher_entries [not null]
+
+  indexes {
+    (businessId, id) [unique]
+    (businessId, number) [unique]
+    (businessId, codeHash) [unique]
+    (businessId, idempotencyKey) [unique]
+  }
+
+  Note: 'RX-48: a gift voucher (`GV-0001`). The code is shown once at issue and
+stored only as a salted SHA-256 (`code_hash`, unique per business); no
+hint of it is kept. `balance` stays within [0, face_value] (CHECK). A
+bearer instrument: no customer is recorded. Its sale, void and expiry
+enqueue the accounting outbox (`gift_voucher`); redemptions post with the
+order they pay for.'
+}
+
+Table gift_voucher_entries {
+  id String [pk]
+  businessId String [not null]
+  voucherId String [not null]
+  kind String [not null, note: 'VOUCHER_ENTRY_KINDS (CHECK).']
+  amount Decimal [not null]
+  balanceAfter Decimal [not null]
+  paymentId String
+  refundId String [unique]
+  orderId String
+  createdBy String
+  createdAt DateTime [default: `now()`, not null]
+  voucher gift_vouchers [not null]
+  business businesses [not null]
+
+  Note: 'RX-48: one change to a gift voucher\'s balance: signed `amount`,
+`balance_after` (≥ 0). A redemption or a refund back names its payment.'
+}
+
 Enum UserRole {
   OWNER
   MANAGER
@@ -6261,3 +6385,15 @@ Ref: customer_receipt_allocations.(businessId, receiptId) > customer_receipts.(b
 Ref: customer_receipt_allocations.(businessId, customerId) > customers.(businessId, id) [delete: Restrict]
 
 Ref: customer_receipt_allocations.orderId > orders.id [delete: Restrict]
+
+Ref: customer_wallets.(businessId, customerId) - customers.(businessId, id) [delete: Restrict]
+
+Ref: wallet_entries.(businessId, walletId) > customer_wallets.(businessId, id) [delete: Cascade]
+
+Ref: wallet_entries.(businessId, customerId) > customers.(businessId, id) [delete: Restrict]
+
+Ref: gift_vouchers.businessId > businesses.id [delete: Cascade]
+
+Ref: gift_voucher_entries.(businessId, voucherId) > gift_vouchers.(businessId, id) [delete: Cascade]
+
+Ref: gift_voucher_entries.businessId > businesses.id [delete: Cascade]

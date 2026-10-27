@@ -232,6 +232,27 @@ describe('capture', () => {
         }),
       ).rejects.toMatchObject({ code: 'OUTBOX_ON_ACCOUNT_UNAVAILABLE' });
     }
+    // RX-48: store credit and gift vouchers are never captured either.
+    for (const grantId of [GRANT, 'online']) {
+      for (const payload of [
+        { orderId: o.orderId!, amount: 10, method: 'store_credit' },
+        {
+          orderId: o.orderId!,
+          amount: 10,
+          method: 'gift_voucher',
+          voucherCode: 'ABCDE-FGHJK-MNPQ7',
+        },
+      ]) {
+        await expect(
+          outbox.capture({
+            kind: 'payment.record',
+            payload: payload as never,
+            actorUserId: ACTOR,
+            grantId,
+          }),
+        ).rejects.toMatchObject({ code: 'OUTBOX_STORED_VALUE_UNAVAILABLE' });
+      }
+    }
     // …a card needs its last 4 and approval code, never a full number…
     for (const extra of [
       {},

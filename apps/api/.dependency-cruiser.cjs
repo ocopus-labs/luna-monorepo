@@ -95,6 +95,7 @@ const LAYERS = {
     'replenishment', // RX-47 reorder levels + drafts (restaurants reorder too)
     'returns', // ORD-4 line returns
     'review',
+    'stored-value', // RX-48: store credit wallets and gift vouchers
     'storefront',
     'tax',
   ],

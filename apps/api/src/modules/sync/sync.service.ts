@@ -22,6 +22,7 @@ import {
   offlineCommandShapeError,
   isOfflineRefusedCommandKind,
   offlineRefusalCode,
+  storedValueOfflineRefusal,
   offlineCommandSigningInput,
   offlineFieldsOf,
   syncReceiptSigningInput,
@@ -554,10 +555,25 @@ export class SyncService {
       typeof raw === 'object' &&
       isOfflineRefusedCommandKind((raw as { kind?: unknown }).kind)
     ) {
+      const refusal = offlineRefusalCode(
+        String((raw as { kind: string }).kind),
+      );
+      // RX-48: top-ups and voucher sales are online only.
       if (
-        offlineRefusalCode(String((raw as { kind: string }).kind)) ===
-        'ON_ACCOUNT_OFFLINE_NOT_ALLOWED'
+        refusal === 'WALLET_OFFLINE_NOT_ALLOWED' ||
+        refusal === 'VOUCHER_OFFLINE_NOT_ALLOWED'
       ) {
+        return {
+          id,
+          outcome: 'rejected',
+          code: refusal,
+          message:
+            refusal === 'WALLET_OFFLINE_NOT_ALLOWED'
+              ? 'Store credit top-ups need a connection. Take it again once this device is online.'
+              : 'Gift vouchers need a connection. Sell it again once this device is online.',
+        };
+      }
+      if (refusal === 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED') {
         return {
           id,
           outcome: 'rejected',
@@ -1612,6 +1628,8 @@ export class SyncService {
         if (dto.method === 'on_account') {
           throw SyncService.onAccountRefused();
         }
+        // RX-48: store credit and vouchers are server-held too.
+        SyncService.assertNoStoredValue([dto.method]);
         if (offline) {
           // OFF-06 (§8.1): cash, a card on a standalone terminal (last 4 +
           // approval code) or UPI on a static QR, and only a tender the
@@ -1873,6 +1891,25 @@ export class SyncService {
     });
   }
 
+  /**
+   * RX-48: a `store_credit` or `gift_voucher` tender is never taken from a
+   * synced command (balances are held by the server), offline or not.
+   */
+  private static assertNoStoredValue(methods: readonly string[]): void {
+    for (const method of methods) {
+      const code = storedValueOfflineRefusal(method);
+      if (code) {
+        throw new SyncRejection({
+          code,
+          message:
+            code === 'WALLET_OFFLINE_NOT_ALLOWED'
+              ? 'Store credit needs a connection. Take it again once this device is online.'
+              : 'Gift vouchers need a connection. Take it again once this device is online.',
+        });
+      }
+    }
+  }
+
   private static assertInstantSaleTenders(
     settle: NonNullable<SyncCreateOrderPayloadDto['settle']>,
     fields: OfflineCommandFields,
@@ -1896,6 +1933,8 @@ export class SyncService {
     if (settle.payments.some((t) => (t.method as string) === 'on_account')) {
       throw SyncService.onAccountRefused();
     }
+    // RX-48: store credit and vouchers are server-held too.
+    SyncService.assertNoStoredValue(settle.payments.map((t) => t.method));
     if (!offline) return;
     for (const t of settle.payments) {
       const method = t.method as OfflineSyncTender;

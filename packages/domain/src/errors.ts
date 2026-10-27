@@ -4057,6 +4057,128 @@ export const ERROR_CODES = {
       "QA ACC-5: emailing a customer statement needs an address: the customer has none on file and none was given (details: field).",
   },
 
+  // ── Lane T: store credit wallet and gift vouchers (RX-48) ────────────
+  WALLET_CUSTOMER_REQUIRED: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "RX-48: paying from store credit, or settling a return to the wallet, needs a customer on the bill (the wallet is theirs). Add the customer first.",
+  },
+  WALLET_NOT_FOUND: {
+    httpStatus: 404,
+    area: "payments",
+    description:
+      "RX-48: no customer with this id in this business, so no wallet to read or top up.",
+  },
+  WALLET_INSUFFICIENT: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "RX-48: the customer's wallet holds less than this payment, read under the wallet's row lock (a wallet never goes below zero). `details` = {balance, requested}.",
+  },
+  WALLET_TENDER_INVALID: {
+    httpStatus: 400,
+    area: "payments",
+    description:
+      "RX-48: a `store_credit` tender is whole paise and carries no tip, cash handed over or split share; one per sale, and taken on its own (not inside a split payment).",
+  },
+  WALLET_OFFLINE_NOT_ALLOWED: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "RX-48: store credit is held by the server, so a `store_credit` tender, a wallet top-up and a return to the wallet are online only. A sync command carrying one is `rejected`; take it again once the device is online.",
+  },
+  WALLET_TOP_UP_INVALID: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "RX-48: a wallet top-up field is wrong: the amount is between 1 and 2,00,000 in whole paise, the method is cash, card or UPI. `details` = {field}.",
+  },
+  WALLET_DRAWER_CLOSED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-48: a cash top-up or a cash voucher sale goes into the open cash drawer; open the drawer first (or take card or UPI).",
+  },
+  WALLET_CURRENCY_MISMATCH: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "RX-48: the wallet is kept in the business currency and the bill is in another one. `details` = {walletCurrency, currency}.",
+  },
+  WALLET_REFUND_TO_WALLET: {
+    httpStatus: 400,
+    area: "refunds",
+    description:
+      "RX-48: a `store_credit` payment is refunded only back onto the wallet (refund method `store_credit`), never as money, and only such a payment (or a return) can be.",
+  },
+  VOUCHER_CODE_INVALID: {
+    httpStatus: 400,
+    area: "payments",
+    description:
+      "RX-48: what was typed isn't a voucher code (15 letters and digits with a check symbol): a typo, caught before any lookup.",
+  },
+  VOUCHER_NOT_FOUND: {
+    httpStatus: 404,
+    area: "payments",
+    description:
+      "RX-48: no gift voucher of this business has that code (or id). The same answer for a code of another business.",
+  },
+  VOUCHER_EXPIRED: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "RX-48: the gift voucher's expiry has passed; it can't be spent. `details` = {expiresAt}.",
+  },
+  VOUCHER_NOT_ACTIVE: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "RX-48: the gift voucher was voided or replaced (a new code carries its balance), so it can't be spent, voided or replaced again. `details` = {status}.",
+  },
+  VOUCHER_INSUFFICIENT: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "RX-48: the gift voucher holds less than this payment, read under its row lock. `details` = {balance, requested}.",
+  },
+  VOUCHER_TENDER_INVALID: {
+    httpStatus: 400,
+    area: "payments",
+    description:
+      "RX-48: a `gift_voucher` tender names its voucher by `voucherCode` (and nothing else may), is whole paise and carries no tip, cash or split share; one per sale, and taken on its own (not inside a split payment).",
+  },
+  VOUCHER_OFFLINE_NOT_ALLOWED: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "RX-48: gift vouchers are held by the server, so a `gift_voucher` tender, selling a voucher and voiding one are online only. A sync command carrying one is `rejected`.",
+  },
+  VOUCHER_ISSUE_INVALID: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "RX-48: a voucher sale field is wrong: the value is between 1 and 2,00,000 in whole paise, the method is cash, card or UPI, the expiry is a future date within 5 years. `details` = {field}.",
+  },
+  VOUCHER_CURRENCY_MISMATCH: {
+    httpStatus: 422,
+    area: "payments",
+    description:
+      "RX-48: the voucher is in another currency than the bill. `details` = {voucherCurrency, currency}.",
+  },
+  VOUCHER_REFUND_TO_VOUCHER: {
+    httpStatus: 400,
+    area: "refunds",
+    description:
+      "RX-48: a `gift_voucher` payment is refunded only back onto its voucher (refund method `gift_voucher`), never as money, and only such a payment can be.",
+  },
+  VOUCHER_VOID_INVALID: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "RX-48: a void needs a reason and a settlement (`cash`, `card`, `upi` paid back, or `forfeit`); cash back needs an open drawer. `details` = {field}.",
+  },
+
   // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
   FRANCHISE_JOIN_CODE_INVALID: {
     httpStatus: 400,

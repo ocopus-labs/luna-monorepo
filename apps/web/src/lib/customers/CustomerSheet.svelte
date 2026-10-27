@@ -57,6 +57,7 @@
   import { handoffRequestId, type PrivacyHandoff } from './privacy-handoff';
   import CustomerLoyalty from '$lib/loyalty/CustomerLoyalty.svelte';
   import CustomerAccountSection from '$lib/receivables/CustomerAccountSection.svelte';
+  import CustomerStoreCreditSection from '$lib/stored-value/CustomerStoreCreditSection.svelte';
 
   /**
    * The customer profile (customers-brief §5.2): a 480 px right sheet over
@@ -425,6 +426,19 @@
             customerId={id}
             currency={p.currency}
             tenant={p.tenant}
+          />
+        {/if}
+
+        {#if access.storeCredit && !erased}
+          <CustomerStoreCreditSection
+            {client}
+            businessId={p.businessId}
+            customerId={id}
+            customerName={c.name}
+            currency={p.currency}
+            timezone={p.timezone}
+            canTopUp={access.storeCreditTopUp}
+            canStatement={access.storeCreditStatement}
           />
         {/if}
 

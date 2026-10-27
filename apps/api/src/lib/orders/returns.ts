@@ -293,6 +293,9 @@ export const RETURN_REFUND_METHODS = [
   'cash',
   'other',
   'exchange_credit',
+  // RX-48: no money out; the value goes to the bill's customer's store
+  // credit wallet (the credit notes are still issued). Needs a customer.
+  'store_credit',
 ] as const;
 export type ReturnRefundMethod = (typeof RETURN_REFUND_METHODS)[number];
 
@@ -351,6 +354,13 @@ export interface ReturnRefundOutcome {
    * went back as money.
    */
   creditAmount: number;
+  /**
+   * RX-48: Σ the refunds that went to a store credit wallet (`store_credit`:
+   * a return settled to the wallet, and wallet payments given back to it).
+   */
+  walletAmount?: number;
+  /** RX-48: the bill's customer's wallet balance after the return credited it. */
+  walletBalanceAfter?: number;
 }
 
 export interface ReturnRefunds {

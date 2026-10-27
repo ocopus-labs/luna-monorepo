@@ -33,6 +33,12 @@ export interface CustomersAccess {
   readonly loyalty: CustomerLoyaltyAccess;
   /** RX-31: the profile's Account section (what they owe on account; MANAGER+). */
   readonly account: boolean;
+  /** RX-48: the profile's Store credit section: balance (STAFF too). */
+  readonly storeCredit: boolean;
+  /** RX-48: top up the customer's store credit (STAFF+, they run the till). */
+  readonly storeCreditTopUp: boolean;
+  /** RX-48: the store credit statement (MANAGER+ and ACCOUNTANT). */
+  readonly storeCreditStatement: boolean;
 }
 
 export interface CustomersPage {

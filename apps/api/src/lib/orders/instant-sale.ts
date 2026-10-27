@@ -25,6 +25,8 @@ export interface InstantSaleTender {
   upiReference?: string;
   /** ORD-5: the return credit a `return_credit` tender spends. */
   returnCreditId?: string;
+  /** RX-48: the code a `gift_voucher` tender spends (never stored). */
+  voucherCode?: string;
 }
 
 /** The order DTO's `settle`. */

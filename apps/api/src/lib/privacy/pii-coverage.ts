@@ -97,6 +97,10 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
         'allocations: { select: { orderId: true, amount: true } }',
       ),
     ],
+    // RX-48: the customer's store credit and its statement (ids and amounts;
+    // no contact details). Stored value the business owes: kept, not erased.
+    CustomerWallet: [r(GUEST_EXPORT)],
+    WalletEntry: [r(GUEST_EXPORT)],
 
     EndCustomer: [r(END_CUSTOMER_EXPORT)],
     EndCustomerSession: [r(END_CUSTOMER_EXPORT)],

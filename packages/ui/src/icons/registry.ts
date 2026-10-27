@@ -148,6 +148,8 @@ export const ICON_REGISTRY = {
   team: 'users-group-rounded',
   coupons: 'ticket-sale',
   loyalty: 'medal-ribbon-star',
+  // RX-48: gift vouchers and store credit.
+  gift: 'gift',
   reviews: 'star',
   campaigns: 'letter',
   payments: 'wallet',

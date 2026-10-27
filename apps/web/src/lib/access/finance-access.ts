@@ -8,6 +8,7 @@ import type {
   GstAccess,
   PaymentsAccess,
   ReceivablesAccess,
+  StoredValueAccess,
 } from '$lib/finance/access';
 
 /**
@@ -155,6 +156,23 @@ export function booksAccess(set: UiCapabilitySet): BooksAccess {
     tallyExport: read.allowed && caps.allowed('books.tally.export'),
     canEnableFeature: caps.allowed('business.features.enable'),
     customers: read.allowed && caps.allowed('customers.list'),
+  };
+}
+
+/**
+ * RX-48: gift vouchers and store credit. Lists and the liability (MANAGER+,
+ * ACCOUNTANT) behind `storedValue.read`; selling a voucher MANAGER+ and
+ * STAFF; void and replace MANAGER+.
+ */
+export function storedValueAccess(set: UiCapabilitySet): StoredValueAccess {
+  const caps = uiCapabilities(set);
+  const read = caps.result('storedValue.read');
+  return {
+    read: read.allowed,
+    reason: read.allowed ? null : read.reason,
+    issue: caps.allowed('pos.voucherIssue'),
+    void: caps.allowed('storedValue.vouchers.void'),
+    replace: caps.allowed('storedValue.vouchers.replace'),
   };
 }
 

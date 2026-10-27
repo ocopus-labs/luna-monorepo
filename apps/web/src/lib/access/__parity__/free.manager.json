@@ -153,6 +153,19 @@
             "href": "/restaurant/spice-route/receivables"
           },
           {
+            "id": "stored-value",
+            "group": "finance",
+            "label": "Gift vouchers",
+            "path": "/stored-value",
+            "icon": "Gift",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/stored-value/summary"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/stored-value"
+          },
+          {
             "id": "exports",
             "group": "finance",
             "label": "Exports",
@@ -298,6 +311,9 @@
     "upiQr": true,
     "returnCredit": true,
     "onAccount": true,
+    "storeCredit": true,
+    "giftVoucher": true,
+    "sellVoucher": true,
     "openOrders": true,
     "addRounds": true,
     "printKot": true,
@@ -612,7 +628,10 @@
       "adjust": false,
       "generateReferral": false
     },
-    "account": true
+    "account": true,
+    "storeCredit": true,
+    "storeCreditTopUp": true,
+    "storeCreditStatement": true
   },
   "loyalty": {
     "featureOn": false,

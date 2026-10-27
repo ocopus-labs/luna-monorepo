@@ -55,7 +55,11 @@ export class InactiveGuestService {
                       AND w."customer_info"->>'phoneIndex' = c."phone_index"
                       AND w."created_at" >= ${t})
       AND NOT EXISTS (SELECT 1 FROM "appointments" a WHERE a."business_id" = c."business_id"
-                      AND a."customer_id" = c."id" AND a."created_at" >= ${t})`;
+                      AND a."customer_id" = c."id" AND a."created_at" >= ${t})
+      AND NOT EXISTS (SELECT 1 FROM "customer_wallets" sv WHERE sv."business_id" = c."business_id"
+                      AND sv."customer_id" = c."id" AND sv."balance" > 0)
+      AND NOT EXISTS (SELECT 1 FROM "wallet_entries" we WHERE we."business_id" = c."business_id"
+                      AND we."customer_id" = c."id" AND we."created_at" >= ${t})`;
   }
 
   async countDue(businessId: string, cut: Date): Promise<number> {

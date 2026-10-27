@@ -84,6 +84,22 @@ function major(minor: bigint, currency: string): number {
   return Number(fromMinorUnits(minor, currency));
 }
 
+/**
+ * RX-48: a gift voucher tender prints its number and what is left on it
+ * (`Gift voucher GV-0003, left 200.00`), store credit what is left in the
+ * wallet. Bills stay English (i18n D1). Never the voucher's code.
+ */
+function storedValueTenderLabel(
+  p: { method: string; storedValue?: { voucherNumber: string | null; leftMinor: bigint } | null },
+  currency: string,
+): string {
+  const word = printedPaymentMethod(p.method);
+  const sv = p.storedValue;
+  if (!sv) return word;
+  const left = fromMinorUnits(sv.leftMinor, currency);
+  return sv.voucherNumber ? `${word} ${sv.voucherNumber}, left ${left}` : `${word}, left ${left}`;
+}
+
 export function receiptDataFromPosReceipt(
   r: PosReceipt,
   options: ReceiptDocumentOptions = {},
@@ -119,7 +135,11 @@ export function receiptDataFromPosReceipt(
         gstSummary: r.gstSummary.map((g) => ({
           rate: g.rate,
           taxableValue: m(g.taxableValueMinor),
-          components: g.components.map((c) => ({ name: c.name, rate: c.rate, amount: m(c.amountMinor) })),
+          components: g.components.map((c) => ({
+            name: c.name,
+            rate: c.rate,
+            amount: m(c.amountMinor),
+          })),
         })),
       }),
     // QA P2-1: a split share's receipt names its share (no invoice number:
@@ -147,9 +167,12 @@ export function receiptDataFromPosReceipt(
         lineTotal: m(l.totalMinor),
         ...(l.details.length > 0 && { modifiers: l.details.join(', ') }),
         ...(localName && localName !== l.name && { localName }),
-        ...(l.lineDiscountMinor && l.lineDiscountMinor > 0n && { lineDiscount: m(l.lineDiscountMinor) }),
+        ...(l.lineDiscountMinor &&
+          l.lineDiscountMinor > 0n && { lineDiscount: m(l.lineDiscountMinor) }),
         ...(l.promotionMinor &&
-          l.promotionMinor > 0n && { promotion: { name: l.promotionName ?? '', amount: m(l.promotionMinor) } }),
+          l.promotionMinor > 0n && {
+            promotion: { name: l.promotionName ?? '', amount: m(l.promotionMinor) },
+          }),
         ...(taxInvoice && l.hsn && { hsn: l.hsn }),
         ...(taxInvoice && l.taxRate !== undefined && { taxRate: l.taxRate }),
       };
@@ -176,7 +199,7 @@ export function receiptDataFromPosReceipt(
     ...(settled.length > 0 &&
       !r.splitOf && {
         tenders: settled.map((p) => ({
-          label: printedPaymentMethod(p.method),
+          label: storedValueTenderLabel(p, c),
           amount: m(p.amountMinor),
           ...(isOnAccountMethod(p.method) && { onAccount: true }),
         })),

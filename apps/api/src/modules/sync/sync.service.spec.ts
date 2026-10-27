@@ -308,6 +308,24 @@ describe('order.create (§3.2)', () => {
     expect(env.db.payments).toHaveLength(0);
   });
 
+  it.each([
+    ['wallet.topUp', 'WALLET_OFFLINE_NOT_ALLOWED'],
+    ['voucher.issue', 'VOUCHER_OFFLINE_NOT_ALLOWED'],
+  ])(
+    'RX-48: refuses a %s command with %s, nothing stored',
+    async (kind, code) => {
+      const env = createSyncEnv();
+      const command = env.cmd(kind as never, { amount: 100, method: 'cash' });
+      const res = await env.send([command]);
+      expect(res.results[0]).toMatchObject({
+        id: command.id,
+        outcome: 'rejected',
+        code,
+      });
+      expect(env.db.payments).toHaveLength(0);
+    },
+  );
+
   it('requires the client order id and one line id per item', async () => {
     const env = createSyncEnv();
     const command = env.cmd('order.create', {

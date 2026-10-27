@@ -15,11 +15,13 @@ export function apiMoney(v: number | string | null | undefined, currency: string
 export function settlementLabel(s: string): string {
   if (s === 'exchange_credit') return m.orders_ret_settled_credit();
   if (s === 'mixed') return m.orders_ret_settled_mixed();
+  // RX-48: all of it went to the customer's store credit.
+  if (s === 'store_credit') return m.orders_ret_settled_store_credit();
   return m.orders_ret_settled_refund();
 }
 
 export function settlementTone(s: string): 'info' | 'warning' | 'neutral' {
-  if (s === 'exchange_credit') return 'info';
+  if (s === 'exchange_credit' || s === 'store_credit') return 'info';
   if (s === 'mixed') return 'warning';
   return 'neutral';
 }
@@ -36,6 +38,11 @@ export function refundMethodLabel(method: string): string {
     case 'exchange_credit':
     case 'return_credit':
       return m.orders_ret_method_credit();
+    // RX-48: the customer's store credit, or back onto a gift voucher.
+    case 'store_credit':
+      return m.pos_tender_store_credit();
+    case 'gift_voucher':
+      return m.pos_tender_gift_voucher();
     case 'other':
       return m.orders_tender_other();
     default:
@@ -47,6 +54,7 @@ export const SETTLEMENT_FILTERS: readonly (ReturnSettlement | 'all')[] = [
   'all',
   'refund',
   'exchange_credit',
+  'store_credit',
   'mixed',
 ];
 
@@ -55,6 +63,7 @@ export const REFUND_METHODS: readonly ReturnRefundMethod[] = [
   'cash',
   'other',
   'exchange_credit',
+  'store_credit',
 ];
 
 /** A short, readable form of a credit id (the full id is what pays). */

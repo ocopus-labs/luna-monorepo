@@ -93,6 +93,7 @@ import { DailySummaryModule } from './modules/daily-summary';
 import { AccountingModule } from './modules/accounting';
 import { LedgerModule } from './modules/ledger';
 import { ReceivablesModule } from './modules/receivables';
+import { StoredValueModule } from './modules/stored-value';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
 import { AccountModule } from './modules/account';
@@ -230,6 +231,7 @@ import { importsForPacks, type PackName } from './app-packs';
     AccountingModule,
     LedgerModule,
     ReceivablesModule,
+    StoredValueModule,
     PaymentCredentialsModule,
     CustomerAuthModule,
     AccountModule,

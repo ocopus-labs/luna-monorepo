@@ -39,17 +39,27 @@ function makePrisma(
 ) {
   const tx: any = {
     order: {
-      findFirst: jest.fn(async ({ where }: { where: { id: string; businessId: string } }) =>
-        orders.find((o) => o.id === where.id && where.businessId === BIZ) ?? null,
+      findFirst: jest.fn(
+        async ({ where }: { where: { id: string; businessId: string } }) =>
+          orders.find((o) => o.id === where.id && where.businessId === BIZ) ??
+          null,
       ),
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
     auditLog: { create: jest.fn(async () => ({})) },
-    $queryRaw: jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-      const o = orders.find((x) => values.includes(x.id))!;
-      const add = values[0] as string[];
-      return [{ offline_reviewed_flags: [...new Set([...o.offlineReviewedFlags, ...add])].sort() }];
-    }),
+    $queryRaw: jest.fn(
+      async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        const o = orders.find((x) => values.includes(x.id))!;
+        const add = values[0] as string[];
+        return [
+          {
+            offline_reviewed_flags: [
+              ...new Set([...o.offlineReviewedFlags, ...add]),
+            ].sort(),
+          },
+        ];
+      },
+    ),
   };
   const prisma: any = {
     order: { findMany: jest.fn(async () => orders) },
@@ -72,24 +82,28 @@ function makePrisma(
       ]),
     },
     auditLog: {
-      findMany: jest.fn(async (args: { where: { createdAt?: unknown } }) => args.where.createdAt ? later : [
-        {
-          resourceId: 'o-1',
-          details: {
-            kind: 'order.create',
-            capturedAt: '2026-10-15T09:00:00.000Z',
-            flags: ['repriced', 'not_a_flag'],
-            notes: {
-              deviceTotal: 200,
-              serverTotal: 210.004,
-              itemName: 'Masala dosa',
-              phone: '+91 98765 43210',
-              nested: { excess: 5, deeper: { x: 1 } },
-            },
-          },
-        },
-        { resourceId: 'o-1', details: { kind: 'order.kot', flags: [] } },
-      ]),
+      findMany: jest.fn(async (args: { where: { createdAt?: unknown } }) =>
+        args.where.createdAt
+          ? later
+          : [
+              {
+                resourceId: 'o-1',
+                details: {
+                  kind: 'order.create',
+                  capturedAt: '2026-10-15T09:00:00.000Z',
+                  flags: ['repriced', 'not_a_flag'],
+                  notes: {
+                    deviceTotal: 200,
+                    serverTotal: 210.004,
+                    itemName: 'Masala dosa',
+                    phone: '+91 98765 43210',
+                    nested: { excess: 5, deeper: { x: 1 } },
+                  },
+                },
+              },
+              { resourceId: 'o-1', details: { kind: 'order.kot', flags: [] } },
+            ],
+      ),
     },
     device: {
       findMany: jest.fn(async () => [
@@ -103,11 +117,19 @@ function makePrisma(
     },
     syncCommandFailure: {
       findMany: jest.fn(async () => [
-        { commandId: 'c-9', deviceId: 'dev-1', kind: 'payment.record', attempts: 3, lastAt: NOW },
+        {
+          commandId: 'c-9',
+          deviceId: 'dev-1',
+          kind: 'payment.record',
+          attempts: 3,
+          lastAt: NOW,
+        },
       ]),
     },
     businessUser: {
-      findMany: jest.fn(async () => [{ userId: 'u-staff', user: { name: 'Asha' } }]),
+      findMany: jest.fn(async () => [
+        { userId: 'u-staff', user: { name: 'Asha' } },
+      ]),
     },
     $transaction: jest.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
   };
@@ -118,7 +140,11 @@ describe('SyncReviewService', () => {
   it('lists open flagged orders, tenant-scoped, with device, actor and figures', async () => {
     const { prisma } = makePrisma([
       order(),
-      order({ id: 'o-2', offlineFlags: ['late_cash'], offlineReviewedFlags: ['late_cash'] }),
+      order({
+        id: 'o-2',
+        offlineFlags: ['late_cash'],
+        offlineReviewedFlags: ['late_cash'],
+      }),
     ]);
     const svc = new SyncReviewService(prisma as never);
     const res = await svc.list(BIZ, {}, NOW);
@@ -167,17 +193,32 @@ describe('SyncReviewService', () => {
       },
     ]);
     expect(res.devices).toEqual([
-      expect.objectContaining({ deviceId: 'dev-1', name: 'Counter 1', lastSeq: 42 }),
+      expect.objectContaining({
+        deviceId: 'dev-1',
+        name: 'Counter 1',
+        lastSeq: 42,
+      }),
     ]);
     expect(res.stuck).toEqual([
-      expect.objectContaining({ commandId: 'c-9', deviceName: 'Counter 1', attempts: 3 }),
+      expect.objectContaining({
+        commandId: 'c-9',
+        deviceName: 'Counter 1',
+        attempts: 3,
+      }),
     ]);
   });
 
   it('a flag added after an acknowledgement re-opens the order; resolved lists the rest', async () => {
     const { prisma } = makePrisma([
-      order({ offlineFlags: ['repriced', 'overpaid_offline'], offlineReviewedFlags: ['repriced'] }),
-      order({ id: 'o-2', offlineFlags: ['late_cash'], offlineReviewedFlags: ['late_cash'] }),
+      order({
+        offlineFlags: ['repriced', 'overpaid_offline'],
+        offlineReviewedFlags: ['repriced'],
+      }),
+      order({
+        id: 'o-2',
+        offlineFlags: ['late_cash'],
+        offlineReviewedFlags: ['late_cash'],
+      }),
     ]);
     const svc = new SyncReviewService(prisma as never);
     const open = await svc.list(BIZ, { status: 'open' }, NOW);
@@ -192,15 +233,30 @@ describe('SyncReviewService', () => {
   });
 
   it('acknowledges only flags the order carries, merges, audits', async () => {
-    const { prisma, tx } = makePrisma([order({ offlineReviewedFlags: ['oversold'] })]);
+    const { prisma, tx } = makePrisma([
+      order({ offlineReviewedFlags: ['oversold'] }),
+    ]);
     const svc = new SyncReviewService(prisma as never);
-    const res = await svc.resolve(BIZ, 'o-1', ['repriced', 'late_cash'], 'u-mgr');
+    const res = await svc.resolve(
+      BIZ,
+      'o-1',
+      ['repriced', 'late_cash'],
+      'u-mgr',
+    );
     expect(res.reviewedFlags).toEqual(['oversold', 'repriced']);
     expect(res.openFlags).toEqual([]);
     // Merged in SQL, scoped to the business.
     const [strings, ...values] = tx.$queryRaw.mock.calls[0]!;
-    expect((strings as unknown as string[]).join('?')).toMatch(/UPDATE "orders"[\s\S]*"business_id"/);
-    expect(values).toEqual([['repriced'], expect.any(Date), 'u-mgr', 'o-1', BIZ]);
+    expect((strings as unknown as string[]).join('?')).toMatch(
+      /UPDATE "orders"[\s\S]*"business_id"/,
+    );
+    expect(values).toEqual([
+      ['repriced'],
+      expect.any(Date),
+      'u-mgr',
+      'o-1',
+      BIZ,
+    ]);
     expect(tx.auditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         businessId: BIZ,
@@ -215,10 +271,12 @@ describe('SyncReviewService', () => {
   it("404s another business's order and an order with nothing to review", async () => {
     const { prisma, tx } = makePrisma([order({ id: 'o-3', offlineFlags: [] })]);
     const svc = new SyncReviewService(prisma as never);
-    await expect(svc.resolve('biz-other', 'o-3', ['repriced'], 'u')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    await expect(svc.resolve(BIZ, 'o-3', ['repriced'], 'u')).rejects.toMatchObject({
+    await expect(
+      svc.resolve('biz-other', 'o-3', ['repriced'], 'u'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      svc.resolve(BIZ, 'o-3', ['repriced'], 'u'),
+    ).rejects.toMatchObject({
       response: { code: 'OFFLINE_REVIEW_NOT_FOUND' },
     });
     expect(tx.$queryRaw).not.toHaveBeenCalled();
@@ -251,25 +309,44 @@ describe('SyncReviewService', () => {
       ],
       [
         // Before the acknowledgement: no effect.
-        { resourceId: 'o-1', createdAt: new Date('2026-10-15T10:59:00.000Z'), details: { flags: ['repriced'] } },
+        {
+          resourceId: 'o-1',
+          createdAt: new Date('2026-10-15T10:59:00.000Z'),
+          details: { flags: ['repriced'] },
+        },
         // After it: a second over-payment on o-1.
-        { resourceId: 'o-1', createdAt: new Date('2026-10-15T11:30:00.000Z'), details: { flags: ['overpaid_offline'] } },
-        { resourceId: 'o-2', createdAt: new Date('2026-10-15T11:30:00.000Z'), details: { flags: [] } },
+        {
+          resourceId: 'o-1',
+          createdAt: new Date('2026-10-15T11:30:00.000Z'),
+          details: { flags: ['overpaid_offline'] },
+        },
+        {
+          resourceId: 'o-2',
+          createdAt: new Date('2026-10-15T11:30:00.000Z'),
+          details: { flags: [] },
+        },
       ],
     );
     const svc = new SyncReviewService(prisma as never);
     const res = await svc.list(BIZ, {}, NOW);
-    expect(res.items.map((i) => [i.orderId, i.openFlags])).toEqual([['o-1', ['overpaid_offline']]]);
+    expect(res.items.map((i) => [i.orderId, i.openFlags])).toEqual([
+      ['o-1', ['overpaid_offline']],
+    ]);
     const laterCall = prisma.auditLog.findMany.mock.calls.find(
       (c: [{ where: { createdAt?: unknown } }]) => c[0].where.createdAt,
     )!;
-    expect(laterCall[0].where).toMatchObject({ businessId: BIZ, createdAt: { gt: reviewedAt } });
+    expect(laterCall[0].where).toMatchObject({
+      businessId: BIZ,
+      createdAt: { gt: reviewedAt },
+    });
   });
 
   it('reviewFigures keeps numbers only, bounded', () => {
     expect(reviewFigures(null)).toBeUndefined();
     expect(reviewFigures({ a: 'x' })).toBeUndefined();
-    const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`k${i}`, i]));
+    const many = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [`k${i}`, i]),
+    );
     expect(Object.keys(reviewFigures(many)!)).toHaveLength(12);
   });
 });
