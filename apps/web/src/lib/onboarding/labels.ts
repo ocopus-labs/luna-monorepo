@@ -1,4 +1,4 @@
-import type { OnboardingStepId, Weekday } from '@ocopus/domain/browser';
+import type { OnboardingStepId, Vertical, Weekday } from '@ocopus/domain/browser';
 import { uiDateLocale } from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
 
@@ -8,18 +8,19 @@ import { m } from '@ocopus/i18n/messages';
  * problems and weekday names. Call these in markup or a `$derived`.
  */
 
-const STEP_LABELS: Readonly<Record<OnboardingStepId, () => string>> = {
+const STEP_LABELS: Readonly<Record<OnboardingStepId, (vertical: Vertical) => string>> = {
   essentials: m.onboarding_step_essentials,
   features: m.onboarding_step_features,
-  catalog: m.onboarding_step_catalog,
+  // QA ONB-2: "Menu" for a restaurant, "Products" for a shop.
+  catalog: (vertical) => m.onboarding_step_catalog({ vertical }),
   tables: m.onboarding_step_tables,
   payment: m.onboarding_step_payment,
   launch: m.onboarding_step_launch,
 };
 
-/** "Essentials", "Payments & tax", … */
-export function stepLabel(id: OnboardingStepId): string {
-  return STEP_LABELS[id]();
+/** "Essentials", "Payments & tax", …; `vertical` names the catalog step. */
+export function stepLabel(id: OnboardingStepId, vertical: Vertical = 'restaurant'): string {
+  return STEP_LABELS[id](vertical);
 }
 
 /** "3 of 6 steps done" */
@@ -62,6 +63,9 @@ const TEMPLATE_LABELS: Readonly<Record<string, () => string>> = {
   bar: m.onboarding_tpl_bar,
   salon: m.onboarding_tpl_salon,
   gym: m.onboarding_tpl_gym,
+  apparel: m.onboarding_tpl_apparel,
+  footwear: m.onboarding_tpl_footwear,
+  'general-store': m.onboarding_tpl_general_store,
 };
 
 /** A menu template's name ("Bar and lounge"); `english` is the domain's label. */

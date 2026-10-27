@@ -16,6 +16,7 @@
   import { billingDate } from '$lib/billing/copy';
   import { Alert, Badge, Button, Skeleton } from '@ocopus/ui';
   import { tenantBase } from '$lib/tenant/paths';
+  import { verticalOf } from '@ocopus/domain/browser';
   import { browserStaffClient } from '$lib/session/staff';
   import HoursSheet from '../HoursSheet.svelte';
   import PalettePicker from '../PalettePicker.svelte';
@@ -173,7 +174,7 @@
               : `${base}/settings/payments`;
         return {
           id,
-          label: stepLabel(id),
+          label: stepLabel(id, verticalOf(business.type)),
           state: step.state,
           summary: step.summary,
           href,

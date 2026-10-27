@@ -20,17 +20,37 @@
    * stock item. The server checks every code against the whole catalog
    * (`catalog_codes`); a clash comes back as a 409 shown here. An item that
    * already has variants keeps its axes: only values can be added.
+   *
+   * QA CAT-1: `item = null` is the new-item form's matrix (deferred): no
+   * style code (the form has it), no price (variants take the item's), no
+   * buttons; the editor calls {@link request} once the item is created and
+   * generates with it. `count` is how many variants that would make.
    */
   interface Props {
     catalog: CatalogPage;
-    item: CatalogItem;
-    ongenerated: (result: GenerateVariantsResult) => void;
+    item: CatalogItem | null;
+    ongenerated?: (result: GenerateVariantsResult) => void;
     oncancel?: () => void;
     /** RX-40: absent = this business. A brand host never links stock (each outlet does on publish). */
     host?: CatalogHost;
+    /** Deferred mode: the form's style code (the SKU preview reads it). */
+    styleCode?: string;
+    /** Deferred mode: told how many variants the matrix would make. */
+    oncount?: (count: number) => void;
   }
 
-  let { catalog, item, ongenerated, oncancel, host }: Props = $props();
+  let {
+    catalog,
+    item,
+    ongenerated,
+    oncancel,
+    host,
+    styleCode: formStyleCode = '',
+    oncount,
+  }: Props = $props();
+  const NO_ITEM = { variants: [], variantAxes: [], styleCode: null } as const;
+  const deferred = $derived(item === null);
+  const base = $derived(item ?? NO_ITEM);
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const h = $derived(host ?? businessCatalogHost(client, queryClient, catalog));
@@ -49,7 +69,7 @@
   const MAX_VARIANTS = 200;
 
   let axisSeq = 0;
-  const initialAxes = (i: CatalogItem): AxisDraft[] =>
+  const initialAxes = (i: Pick<CatalogItem, 'variants' | 'variantAxes'>): AxisDraft[] =>
     i.variantAxes.length
       ? i.variantAxes.map((a) => ({
           key: a.key,
@@ -78,9 +98,10 @@
         ];
 
   // svelte-ignore state_referenced_locally
-  let axes = $state<AxisDraft[]>(initialAxes(item));
+  let axes = $state<AxisDraft[]>(initialAxes(item ?? NO_ITEM));
   // svelte-ignore state_referenced_locally
-  let styleCode = $state(item.styleCode ?? '');
+  let ownStyleCode = $state(item?.styleCode ?? '');
+  const styleCode = $derived(deferred ? formStyleCode : ownStyleCode);
   let pattern = $state('');
   let patternTouched = $state(false);
   let barcode = $state<'internal' | 'none'>('internal');
@@ -108,10 +129,21 @@
   );
   const defaultPattern = $derived(['{style}', ...ready.map((a) => `{${a.key}}`)].join('-'));
   const effectivePattern = $derived(patternTouched ? pattern : defaultPattern);
-  const toMake = $derived(comboCount(ready, item));
-  const total = $derived(item.variants.length + toMake);
+  const toMake = $derived(comboCount(ready, base));
+  const total = $derived(base.variants.length + toMake);
+  $effect(() => {
+    oncount?.(deferred ? toMake : 0);
+  });
   const example = $derived(previewSku(effectivePattern, styleCode, ready));
   const tokens = $derived(['{style}', ...ready.map((a) => `{${a.key}}`)].join(', '));
+
+  /** QA CAT-3: the example under an axis's values fits the axis. */
+  function valuesHint(axis: AxisDraft): string {
+    const key = axis.fixed ? axis.key : axisKey(axis.label);
+    if (key === 'size') return m.catalog_gen_axis_values_hint();
+    if (key === 'colour' || key === 'color') return m.catalog_gen_axis_values_hint_colour();
+    return m.catalog_gen_axis_values_hint_other();
+  }
 
   function addAxis() {
     if (axes.length >= MAX_AXES) return;
@@ -129,33 +161,57 @@
     return Number.isFinite(n) ? n : undefined;
   };
 
+  /** The generate body, or a problem to show; `null` when there is nothing to make. */
+  function build(): { body: GenerateVariantsRequest } | { problem: string } | null {
+    if (total > MAX_VARIANTS) return { problem: m.catalog_gen_too_many({ count: total }) };
+    const p = deferred ? undefined : amount(price);
+    const r = amount(mrp);
+    if (p !== undefined && r !== undefined && r > 0 && p > r)
+      return { problem: m.err_variant_gen_price_above_mrp() };
+    if (deferred && toMake === 0) return null;
+    const style = styleCode.trim();
+    return {
+      body: {
+        ...(item?.version !== undefined && { expectedVersion: item.version }),
+        axes: ready,
+        barcode,
+        skuPattern: effectivePattern.trim() === '' ? null : effectivePattern.trim(),
+        // A blank style code clears the item's ('' clears, absent keeps).
+        ...(!deferred && style !== (base.styleCode ?? '') && { styleCode: style }),
+        ...(p !== undefined && { price: p }),
+        ...(r !== undefined && { mrp: r }),
+        ...(stockLink && canLink && { stockLink: true }),
+      },
+    };
+  }
+
+  /**
+   * Deferred mode: the body to generate with once the item exists (it has
+   * the form's style code already); `null` when the matrix is empty. A
+   * problem is shown here and thrown, so the editor doesn't save.
+   */
+  export function request(): GenerateVariantsRequest | null {
+    failure = null;
+    const built = build();
+    if (built && 'problem' in built) {
+      failure = built.problem;
+      throw new Error(built.problem);
+    }
+    return built?.body ?? null;
+  }
+
   async function submit() {
     failure = null;
-    if (total > MAX_VARIANTS) {
-      failure = m.catalog_gen_too_many({ count: total });
-      return;
-    }
-    const p = amount(price);
-    const r = amount(mrp);
-    if (p !== undefined && r !== undefined && r > 0 && p > r) {
-      failure = m.err_variant_gen_price_above_mrp();
+    if (!item) return;
+    const built = build();
+    if (!built) return;
+    if ('problem' in built) {
+      failure = built.problem;
       return;
     }
     busy = true;
-    const style = styleCode.trim();
-    const body: GenerateVariantsRequest = {
-      expectedVersion: item.version,
-      axes: ready,
-      barcode,
-      skuPattern: effectivePattern.trim() === '' ? null : effectivePattern.trim(),
-      // A blank style code clears the item's ('' clears, absent keeps).
-      ...(style !== (item.styleCode ?? '') && { styleCode: style }),
-      ...(p !== undefined && { price: p }),
-      ...(r !== undefined && { mrp: r }),
-      ...(stockLink && canLink && { stockLink: true }),
-    };
     try {
-      ongenerated(await h.generateVariants(item.id, body));
+      ongenerated?.(await h.generateVariants(item.id, built.body));
     } catch (error) {
       failure = toPresentedError(error).message;
     } finally {
@@ -165,16 +221,20 @@
 </script>
 
 <div class="flex flex-col gap-5" data-variant-generator>
-  <div class="flex flex-col gap-1">
-    <h3 class="text-sm font-semibold text-foreground">{m.catalog_gen_title()}</h3>
-    <p class="text-sm text-muted-foreground">{m.catalog_gen_hint()}</p>
-  </div>
+  {#if deferred}
+    <p class="text-sm text-muted-foreground">{m.catalog_variants_create_hint()}</p>
+  {:else}
+    <div class="flex flex-col gap-1">
+      <h3 class="text-sm font-semibold text-foreground">{m.catalog_gen_title()}</h3>
+      <p class="text-sm text-muted-foreground">{m.catalog_gen_hint()}</p>
+    </div>
 
-  <Field.Root>
-    <Field.Label>{m.catalog_gen_style()}</Field.Label>
-    <Input bind:value={styleCode} maxlength={40} autocomplete="off" class="max-w-xs" />
-    <Field.Description>{m.catalog_gen_style_hint()}</Field.Description>
-  </Field.Root>
+    <Field.Root>
+      <Field.Label>{m.catalog_gen_style()}</Field.Label>
+      <Input bind:value={ownStyleCode} maxlength={40} autocomplete="off" class="max-w-xs" />
+      <Field.Description>{m.catalog_gen_style_hint()}</Field.Description>
+    </Field.Root>
+  {/if}
 
   {#if fixedAxes}
     <p class="text-sm text-muted-foreground">
@@ -192,7 +252,7 @@
         <Field.Root>
           <Field.Label>{m.catalog_gen_axis_values({ axis: axis.label || index + 1 })}</Field.Label>
           <Input bind:value={axes[index]!.values} maxlength={2000} autocomplete="off" />
-          <Field.Description>{m.catalog_gen_axis_values_hint()}</Field.Description>
+          <Field.Description>{valuesHint(axis)}</Field.Description>
         </Field.Root>
         {#if !fixedAxes && axes.length > 1}
           <IconButton
@@ -247,11 +307,13 @@
   </Field.Root>
 
   <div class="grid gap-4 sm:grid-cols-2">
-    <Field.Root>
-      <Field.Label>{m.catalog_gen_price()}</Field.Label>
-      <MoneyInput bind:value={price} currency={catalog.currency} />
-      <Field.Description>{m.catalog_gen_price_hint()}</Field.Description>
-    </Field.Root>
+    {#if !deferred}
+      <Field.Root>
+        <Field.Label>{m.catalog_gen_price()}</Field.Label>
+        <MoneyInput bind:value={price} currency={catalog.currency} />
+        <Field.Description>{m.catalog_gen_price_hint()}</Field.Description>
+      </Field.Root>
+    {/if}
     <Field.Root>
       <Field.Label>{m.catalog_gen_mrp()}</Field.Label>
       <MoneyInput bind:value={mrp} currency={catalog.currency} />
@@ -271,16 +333,16 @@
     <p class="text-sm font-medium text-destructive" role="alert">{failure}</p>
   {/if}
 
-  {#if toMake === 0 && ready.length > 0}
+  {#if toMake === 0 && ready.length > 0 && !deferred}
     <p class="text-sm text-muted-foreground">{m.catalog_gen_nothing()}</p>
   {/if}
 
-  <div class="flex flex-wrap gap-3">
-    <Button type="button" onclick={submit} loading={busy} disabled={toMake === 0 && !stockLink}>
-      {toMake === 0 ? m.catalog_gen_link_stock() : m.catalog_gen_submit({ count: toMake })}
-    </Button>
-    {#if oncancel}
-      <Button type="button" variant="ghost" onclick={oncancel}>{m.common_cancel()}</Button>
-    {/if}
-  </div>
+  {#if !deferred}<div class="flex flex-wrap gap-3">
+      <Button type="button" onclick={submit} loading={busy} disabled={toMake === 0 && !stockLink}>
+        {toMake === 0 ? m.catalog_gen_link_stock() : m.catalog_gen_submit({ count: toMake })}
+      </Button>
+      {#if oncancel}
+        <Button type="button" variant="ghost" onclick={oncancel}>{m.common_cancel()}</Button>
+      {/if}
+    </div>{/if}
 </div>

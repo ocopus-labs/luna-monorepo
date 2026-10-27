@@ -115,7 +115,16 @@ describe('onboarding vocabularies (PRD 02 §6)', () => {
     const truck = menuTemplatesFor('food_truck').map((t) => t.key);
     expect(truck).not.toContain('salon');
     expect(truck).not.toContain('gym');
+    expect(truck).not.toContain('apparel');
     expect(truck.length).toBeGreaterThan(3);
+  });
+
+  it('offers a shop its own templates, never a menu (QA ONB-2)', () => {
+    expect(menuTemplatesFor('retail').map((t) => t.key)).toEqual([
+      'apparel',
+      'footwear',
+      'general-store',
+    ]);
   });
 
   it('suggests 5% GST for food service', () => {

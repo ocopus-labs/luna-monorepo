@@ -152,8 +152,19 @@ export function accountGroupLabel(group: {
   return pick(group.label, ACCOUNT_GROUPS[group.id]);
 }
 
-/** A business role's name (the switcher, the user menu); `english` is the domain's. */
-export function roleName(role: string | null | undefined, english: string): string {
+/**
+ * A business role's name (the switcher, the user menu); `english` is the
+ * domain's. QA ONB-10: the owner is named by the business's vertical ("Store
+ * Owner" in a shop), so pass the business's `vertical` where there is one; a
+ * restaurant keeps the domain's "Restaurant Owner".
+ */
+export function roleName(
+  role: string | null | undefined,
+  english: string,
+  vertical?: Vertical,
+): string {
+  if (role === 'restaurant_owner' && vertical && vertical !== 'restaurant')
+    return m.shell_role_owner_of({ vertical });
   return pick(english, role ? ROLES[role] : undefined);
 }
 

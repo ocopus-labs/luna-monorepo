@@ -176,7 +176,9 @@
   const progress = $derived(steps ? stepProgress(steps) : null);
   const remaining = $derived(
     steps
-      ? steps.filter((s) => s.state !== 'done' && s.id !== 'launch').map((s) => stepLabel(s.id))
+      ? steps
+          .filter((s) => s.state !== 'done' && s.id !== 'launch')
+          .map((s) => stepLabel(s.id, vertical))
       : [],
   );
 
@@ -277,7 +279,13 @@
   const staffFigures = $derived<Figure[]>([
     { id: 'open', label: m.dash_open_now_label(), value: h ? String(h.live.openOrders) : null },
     ...(h?.live.kitchen
-      ? [{ id: 'kitchen', label: m.dash_in_kitchen(), value: String(h.live.kitchen.tickets) }]
+      ? [
+          {
+            id: 'kitchen',
+            label: m.dash_in_kitchen({ vertical }),
+            value: String(h.live.kitchen.tickets),
+          },
+        ]
       : []),
     { id: 'done', label: m.dash_completed(), value: h ? String(h.orders.completed) : null },
   ]);
@@ -368,6 +376,7 @@
           currency: cur,
           role,
           labels: access.labels,
+          vertical,
           links: access.links,
           reports: access.reports,
           onRetry: () => void home.refetch(),

@@ -26,6 +26,21 @@
   {/snippet}
 </Story>
 
+<Story name="Single, one out of stock (warning tone)">
+  {#snippet template()}
+    <OptionGroup
+      mode="single"
+      aria-label="Variant"
+      value={size}
+      onChange={(v) => (size = v)}
+      options={[
+        { value: 'm', label: 'M / Black', detail: '₹1,299.00' },
+        { value: 'l', label: 'L / Black', detail: 'Out · ₹1,299.00', tone: 'warning' },
+      ]}
+    />
+  {/snippet}
+</Story>
+
 <Story name="Multi, one off today">
   {#snippet template()}
     <OptionGroup

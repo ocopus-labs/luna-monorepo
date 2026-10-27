@@ -10,6 +10,12 @@
      * place of the label, which stays the accessible name (template colours).
      */
     swatch?: string;
+    /**
+     * `warning`: still pickable but flagged (out of stock): a dashed warning
+     * ring and the detail line in the warning colour, so it never looks the
+     * same as an available option. Say why in `detail` too (not colour alone).
+     */
+    tone?: 'warning';
   }
 </script>
 
@@ -56,7 +62,7 @@
   }: Props = $props();
 
   const chosen = (v: string) => (Array.isArray(value) ? value.includes(v) : value === v);
-  const itemClass = (on: boolean) =>
+  const itemClass = (on: boolean, tone?: 'warning') =>
     cn(
       'relative flex cursor-pointer items-center justify-center border text-foreground transition-colors outline-none select-none',
       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -66,7 +72,9 @@
         : 'min-h-14 min-w-28 flex-col items-start justify-center gap-0.5 rounded-2xl px-3.5 py-2 pr-9 text-left',
       on
         ? 'border-transparent bg-accent text-accent-foreground ring-1 ring-primary/30'
-        : 'border-transparent bg-card shadow-xs ring-1 ring-border/60 hover:shadow-sm',
+        : tone === 'warning'
+          ? 'border-dashed border-warning/60 bg-warning-soft/50 hover:bg-warning-soft'
+          : 'border-transparent bg-card shadow-xs ring-1 ring-border/60 hover:shadow-sm',
     );
 
   // Tiles fill the row instead of leaving empty columns: two options take
@@ -103,8 +111,13 @@
       <span
         class={cn(
           'text-[0.8125rem] leading-[1.125rem] tabular-nums',
-          on ? 'text-accent-foreground' : 'text-muted-foreground',
-        )}>{option.detail}</span
+          on
+            ? 'text-accent-foreground'
+            : option.tone === 'warning'
+              ? 'font-medium text-warning-soft-foreground'
+              : 'text-muted-foreground',
+        )}
+        data-tone={option.tone}>{option.detail}</span
       >
     {/if}
   {/if}
@@ -118,16 +131,13 @@
     aria-label={ariaLabel}
     aria-labelledby={ariaLabel ? undefined : labelledBy}
     aria-describedby={describedBy}
-    class={cn(
-      gridClass,
-      className,
-    )}
+    class={cn(gridClass, className)}
   >
     {#each options as option (option.value)}
       <RadioGroupPrimitive.Item
         value={option.value}
         disabled={option.disabled}
-        class={itemClass(chosen(option.value))}
+        class={itemClass(chosen(option.value), option.tone)}
         aria-label={option.detail ? `${option.label}, ${option.detail}` : undefined}
       >
         {@render body(option, chosen(option.value))}
@@ -140,10 +150,7 @@
     aria-label={ariaLabel}
     aria-labelledby={ariaLabel ? undefined : labelledBy}
     aria-describedby={describedBy}
-    class={cn(
-      gridClass,
-      className,
-    )}
+    class={cn(gridClass, className)}
   >
     {#each options as option (option.value)}
       {@const on = chosen(option.value)}
@@ -152,7 +159,7 @@
         aria-pressed={on}
         disabled={option.disabled}
         aria-label={option.detail ? `${option.label}, ${option.detail}` : undefined}
-        class={itemClass(on)}
+        class={itemClass(on, option.tone)}
         onclick={() => onChange(option.value)}
       >
         {@render body(option, on)}

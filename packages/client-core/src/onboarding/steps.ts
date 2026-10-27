@@ -16,7 +16,8 @@ import { m } from '@ocopus/i18n/messages';
 const STEP_WORDS = {
   essentials: m.onboarding_step_essentials,
   features: m.onboarding_step_features,
-  catalog: m.onboarding_step_catalog,
+  // The web names this step by vertical (`stepLabel`); this default is the restaurant's.
+  catalog: () => m.onboarding_step_catalog({ vertical: 'restaurant' }),
   tables: m.onboarding_step_tables,
   payment: m.onboarding_step_payment,
   launch: m.onboarding_step_launch,
@@ -131,7 +132,11 @@ export interface StepProgress {
 
 export function stepProgress(steps: readonly DerivedStep[]): StepProgress {
   const done = steps.filter((s) => s.state === 'done').length;
-  return { done, total: steps.length, label: m.onboarding_steps_done({ done, total: steps.length }) };
+  return {
+    done,
+    total: steps.length,
+    label: m.onboarding_steps_done({ done, total: steps.length }),
+  };
 }
 
 export interface ResumeSummary {

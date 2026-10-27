@@ -1622,7 +1622,22 @@
   "catalog_add_addon": "Add add-on",
   "catalog_add_an_item": "Add an item",
   "catalog_add_category_first": "Add a category first",
-  "catalog_add_category_first_body": "Every item sits in a category, such as Starters or Drinks.",
+  "catalog_add_category_first_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Every item sits in a category, such as Starters or Drinks.",
+        "vertical=services": "Every service sits in a category, such as Hair or Skin.",
+        "vertical=retail": "Every product sits in a category, such as Men or Footwear.",
+        "vertical=*": "Every item sits in a category, so the POS can group them."
+      }
+    }
+  ],
   "catalog_add_item": "Add item",
   "catalog_add_option": "Add option",
   "catalog_add_size": "Add size",
@@ -1779,7 +1794,22 @@
   "catalog_cat_add_station": "Add a station",
   "catalog_cat_loading_stations": "Loading stations…",
   "catalog_cat_manage_stations": "Manage stations",
-  "catalog_cat_name_hint": "Short works best on the POS: Starters, Mains, Drinks.",
+  "catalog_cat_name_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Short works best on the POS: Starters, Mains, Drinks.",
+        "vertical=services": "Short works best on the POS: Hair, Skin, Nails.",
+        "vertical=retail": "Short works best on the POS: Men, Women, Kids.",
+        "vertical=*": "Short works best on the POS: one or two words."
+      }
+    }
+  ],
   "catalog_cat_new": "New category",
   "catalog_cat_no_station": "No station",
   "catalog_cat_no_station_hint": "The all-stations kitchen screen",
@@ -2021,6 +2051,8 @@
     }
   ],
   "catalog_gate_role_title": "You can't open {label}",
+  "catalog_gen_axis_values_hint_colour": "Separate with commas, for example Black, Navy, Olive.",
+  "catalog_gen_axis_values_hint_other": "Separate with commas.",
   "catalog_gluten_free": "Gluten-free",
   "catalog_group_rule_options": [
     {
@@ -2088,7 +2120,22 @@
   "catalog_hidden": "Hidden",
   "catalog_hidden_from_pos": "Hidden from POS",
   "catalog_hsn_code": "HSN/SAC code",
-  "catalog_hsn_hint": "Restaurant service is usually 996331.",
+  "catalog_hsn_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Restaurant service is usually 996331.",
+        "vertical=services": "Services use a 6-digit SAC code that starts with 99.",
+        "vertical=retail": "Goods use their HSN code, such as 6109 for T-shirts or 6403 for leather shoes.",
+        "vertical=*": "Goods use an HSN code; services use a SAC code that starts with 99."
+      }
+    }
+  ],
   "catalog_image_size": "Image must be under 5 MB.",
   "catalog_image_type": "Choose a JPEG, PNG or WebP image.",
   "catalog_in_effect": "In effect:",
@@ -2143,8 +2190,38 @@
   "catalog_item_kitchen_prep_desc": "Always on the kitchen ticket and screen.",
   "catalog_item_kitchen_ready": "Ready to serve",
   "catalog_item_kitchen_ready_desc": "Skips the kitchen (e.g. bottled water, packaged snacks).",
-  "catalog_item_kitchen_stock": "Kitchen and stock",
-  "catalog_item_kitchen_stock_desc": "Prep time sets the kitchen's timer. A barcode lets the POS scan packaged goods.",
+  "catalog_item_kitchen_stock": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Kitchen and stock",
+        "vertical=services": "Preparation and codes",
+        "vertical=retail": "Codes",
+        "vertical=*": "Preparation and codes"
+      }
+    }
+  ],
+  "catalog_item_kitchen_stock_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Prep time sets the kitchen's timer. A barcode lets the POS scan packaged goods.",
+        "vertical=services": "Prep time is how long it takes. A barcode lets the POS scan packaged goods.",
+        "vertical=retail": "A barcode lets the POS scan the product. Every variant of a style shares its style code.",
+        "vertical=*": "Prep time is how long it takes. A barcode lets the POS scan packaged goods."
+      }
+    }
+  ],
   "catalog_item_options": "Options",
   "catalog_item_options_desc": "Choices for this item only. Prices are added to the item price.",
   "catalog_item_photo_desc": [
@@ -2172,6 +2249,8 @@
   "catalog_item_recipe_unsaved_title": "The item was added, but its recipe wasn't saved",
   "catalog_item_saved_lost": "Saved, but these weren't stored: {fields}. Try again or contact support.",
   "catalog_item_saved_toast": "{name} saved",
+  "catalog_item_variants_failed_body": "{reason} Make them again under Variants.",
+  "catalog_item_variants_failed_title": "The product was added, but its variants weren’t",
   "catalog_items_forbidden_body": "Your role in this business doesn't include them. Ask an owner if you need access.",
   "catalog_items_forbidden_title": "You can't see the items",
   "catalog_keep_editing": "Keep editing",
@@ -2348,16 +2427,93 @@
   "catalog_prep_time": "Prep time (minutes)",
   "catalog_price": "Price",
   "catalog_quantity_of": "Quantity of {name}",
-  "catalog_rec_add_ingredient": "Add ingredient",
-  "catalog_rec_add_to": "Add an ingredient to {list}",
+  "catalog_rec_add_ingredient": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add ingredient",
+        "vertical=services": "Add a product",
+        "vertical=retail": "Link a stock item",
+        "vertical=*": "Add a stock item"
+      }
+    }
+  ],
+  "catalog_rec_add_to": [
+    {
+      "declarations": [
+        "input vertical",
+        "input list"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add an ingredient to {list}",
+        "vertical=services": "Add a product to {list}",
+        "vertical=retail": "Link a stock item to {list}",
+        "vertical=*": "Add a stock item to {list}"
+      }
+    }
+  ],
   "catalog_rec_addons_hint": "What each add-on adds, on top of any size.",
   "catalog_rec_adds_nothing": "Adds nothing to stock.",
   "catalog_rec_archived": "Archived: still used here",
   "catalog_rec_by_addon": "Recipe by add-on",
   "catalog_rec_by_size": "Recipe by size",
-  "catalog_rec_desc": "What one portion takes from stock. Sales use it, and it costs the dish.",
-  "catalog_rec_empty": "No recipe. Sales of this item won't use stock and it won't go out of stock on its own.",
-  "catalog_rec_food_cost": "Food cost {amount}",
+  "catalog_rec_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "What one portion takes from stock. Sales use it, and it costs the dish.",
+        "vertical=services": "What one service uses from stock. Sales use it, and it costs the service.",
+        "vertical=retail": "The stock item one sale takes from. Sales use it, and it sets the product's cost.",
+        "vertical=*": "What one sale takes from stock. Sales use it, and it costs the item."
+      }
+    }
+  ],
+  "catalog_rec_empty": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No recipe. Sales of this item won't use stock and it won't go out of stock on its own.",
+        "vertical=services": "Nothing from stock yet. Sales of this item won't use stock and it won't go out of stock on its own.",
+        "vertical=retail": "No stock item linked. Sales of this product won't use stock and it won't go out of stock on its own.",
+        "vertical=*": "Nothing from stock yet. Sales of this item won't use stock and it won't go out of stock on its own."
+      }
+    }
+  ],
+  "catalog_rec_food_cost": [
+    {
+      "declarations": [
+        "input vertical",
+        "input amount"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Food cost {amount}",
+        "vertical=services": "Cost {amount}",
+        "vertical=retail": "Cost {amount}",
+        "vertical=*": "Cost {amount}"
+      }
+    }
+  ],
   "catalog_rec_food_cost_pct": "· {pct} % of {price}",
   "catalog_rec_for": "Recipe for {name}",
   "catalog_rec_high": "High",
@@ -2365,12 +2521,42 @@
   "catalog_rec_mode_base": "Base recipe",
   "catalog_rec_mode_replace": "Own recipe",
   "catalog_rec_mode_scale": "Scale",
-  "catalog_rec_no_match": "No ingredients match",
+  "catalog_rec_no_match": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No ingredients match",
+        "vertical=services": "No products match",
+        "vertical=retail": "No stock items match",
+        "vertical=*": "No stock items match"
+      }
+    }
+  ],
   "catalog_rec_not_tracked": "{kind} · not tracked",
   "catalog_rec_of": "Recipe of {name}",
   "catalog_rec_of_this_item": "Recipe of this item",
   "catalog_rec_on_hand": "{kind} · {qty} on hand",
-  "catalog_rec_one_portion": "One portion",
+  "catalog_rec_one_portion": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "One portion",
+        "vertical=services": "One service",
+        "vertical=retail": "One sale",
+        "vertical=*": "One sale"
+      }
+    }
+  ],
   "catalog_rec_pick_ingredient": "Pick an ingredient",
   "catalog_rec_qty_above_zero": "Enter a quantity above 0",
   "catalog_rec_save_first": "Save the item to give new sizes and add-ons their own recipes.",
@@ -2378,13 +2564,58 @@
   "catalog_rec_saved_row_fix": "The item saved, but a recipe row needs fixing.",
   "catalog_rec_scale_by": "Scale {name} by",
   "catalog_rec_scale_factor": "Enter a factor such as 1.5",
-  "catalog_rec_search_failed": "Couldn’t search ingredients. Type again to retry.",
+  "catalog_rec_search_failed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Couldn’t search ingredients. Type again to retry.",
+        "vertical=services": "Couldn’t search stock. Type again to retry.",
+        "vertical=retail": "Couldn’t search stock. Type again to retry.",
+        "vertical=*": "Couldn’t search stock. Type again to retry."
+      }
+    }
+  ],
   "catalog_rec_searching": "Searching…",
   "catalog_rec_stop_off": "It still uses stock, but never sells out on its own.",
-  "catalog_rec_stop_on": "When the stock can’t make another portion, QR and online show it sold out and the POS asks first.",
+  "catalog_rec_stop_on": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "When the stock can’t make another portion, QR and online show it sold out and the POS asks first.",
+        "vertical=services": "When the stock can’t cover another sale, QR and online show it sold out and the POS asks first.",
+        "vertical=retail": "When nothing is left in stock, online shows it sold out and the POS asks first.",
+        "vertical=*": "When the stock can’t cover another sale, QR and online show it sold out and the POS asks first."
+      }
+    }
+  ],
   "catalog_rec_stop_when_out": "Stop selling when out",
   "catalog_rec_three_decimals": "Up to 3 decimals",
-  "catalog_rec_title": "Recipe",
+  "catalog_rec_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Recipe",
+        "vertical=services": "Products used",
+        "vertical=retail": "Stock",
+        "vertical=*": "Stock used"
+      }
+    }
+  ],
   "catalog_rec_unit_for": "Unit for {name}",
   "catalog_rec_units_body": "It came from your old menu with a unit that doesn't match the ingredient. Check each row, then save.",
   "catalog_rec_units_title": "Check this recipe's units",
@@ -2484,7 +2715,22 @@
   "catalog_sold_out": "Sold out",
   "catalog_spice_hint": "Guests pick one; usually free.",
   "catalog_spice_levels": "Spice levels",
-  "catalog_start_categories_body": "Items sit in categories such as Starters or Drinks; they're also the tabs on your POS. Add one, then add items to it.",
+  "catalog_start_categories_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Items sit in categories such as Starters or Drinks; they're also the tabs on your POS. Add one, then add items to it.",
+        "vertical=services": "Services sit in categories such as Hair or Skin; they're also the tabs on your POS. Add one, then add services to it.",
+        "vertical=retail": "Products sit in categories such as Men or Footwear; they're also the tabs on your POS. Add one, then add products to it.",
+        "vertical=*": "Items sit in categories; they're also the tabs on your POS. Add one, then add items to it."
+      }
+    }
+  ],
   "catalog_start_categories_title": "Start with your categories",
   "catalog_station_prefix": "Station:",
   "catalog_tab_categories": "Categories",
@@ -2513,6 +2759,7 @@
   "catalog_variants_available": "Available",
   "catalog_variants_barcode": "Barcode",
   "catalog_variants_conflict": "Someone changed these variants. Reload and try again.",
+  "catalog_variants_create_hint": "Each size and colour becomes a variant when you add the product, with its own SKU and barcode. Leave the values empty for a product without variants.",
   "catalog_variants_hint": "Sizes, colours or other versions of this product, each with its own price, MRP, SKU and barcode.",
   "catalog_variants_mrp": "MRP",
   "catalog_variants_price": "Price",
@@ -3577,7 +3824,22 @@
   "dash_hour": "Hour",
   "dash_hour_range": "{from} to {to}",
   "dash_hours_chart_label": "{noun} by hour, {range} {comparison}",
-  "dash_in_kitchen": "In the kitchen",
+  "dash_in_kitchen": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "In the kitchen",
+        "vertical=services": "In progress",
+        "vertical=retail": "In progress",
+        "vertical=*": "In progress"
+      }
+    }
+  ],
   "dash_item_sales": "Item sales",
   "dash_last_weekday": "Last {day}",
   "dash_money_taken": "Money taken",
@@ -7205,8 +7467,38 @@
   "inv_po_toast_sent": "{number} sent",
   "inv_po_toast_sent_back": "{number} sent back to draft",
   "inv_po_variant_count": "{count} variants",
-  "inv_po_what_lead": "In the unit you buy it in: bags, cases, kg.",
-  "inv_po_what_lead_cost": "In the unit you buy it in: bags, cases, kg. A blank price uses the item’s average cost.",
+  "inv_po_what_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "In the unit you buy it in: bags, cases, kg.",
+        "vertical=services": "In the unit you buy it in: pieces, boxes, bottles.",
+        "vertical=retail": "In the unit you buy it in: pieces, boxes, packs.",
+        "vertical=*": "In the unit you buy it in: pieces, boxes, bottles."
+      }
+    }
+  ],
+  "inv_po_what_lead_cost": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "In the unit you buy it in: bags, cases, kg. A blank price uses the item’s average cost.",
+        "vertical=services": "In the unit you buy it in: pieces, boxes, bottles. A blank price uses the item’s average cost.",
+        "vertical=retail": "In the unit you buy it in: pieces, boxes, packs. A blank price uses the item’s average cost.",
+        "vertical=*": "In the unit you buy it in: pieces, boxes, bottles. A blank price uses the item’s average cost."
+      }
+    }
+  ],
   "inv_po_what_title": "What to order",
   "inv_po_who_lead": "Who it’s from and when you expect it.",
   "inv_po_who_title": "Supplier and dates",
@@ -7325,10 +7617,42 @@
   "inv_receive_delivery_note": "Delivery note (optional)",
   "inv_receive_err_nothing": "Enter what arrived for at least one line.",
   "inv_receive_err_over_max": "More than the {pct} % allowed. Raise the PO quantity first.",
-  "inv_receive_err_scale": "Enter what the scale says.",
+  "inv_receive_err_scale": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Enter what the scale says.",
+        "vertical=services": "Enter how much arrived.",
+        "vertical=retail": "Enter how many arrived.",
+        "vertical=*": "Enter how much arrived."
+      }
+    }
+  ],
   "inv_receive_exact": "Exact",
   "inv_receive_keep_open": "Keep open for the rest",
-  "inv_receive_lead": "{supplier} · Enter what the scale says. Within ±{pct} % closes the line.",
+  "inv_receive_lead": [
+    {
+      "declarations": [
+        "input vertical",
+        "input supplier",
+        "input pct"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{supplier} · Enter what the scale says. Within ±{pct} % closes the line.",
+        "vertical=services": "{supplier} · Enter what arrived. Within ±{pct} % closes the line.",
+        "vertical=retail": "{supplier} · Count what arrived. Within ±{pct} % of what’s due closes the line.",
+        "vertical=*": "{supplier} · Enter what arrived. Within ±{pct} % closes the line."
+      }
+    }
+  ],
   "inv_receive_lines": "Lines to receive",
   "inv_receive_note_placeholder": "Invoice 4471, van 2",
   "inv_receive_nothing_more": "Nothing more is coming: close short",
@@ -7367,7 +7691,23 @@
   "inv_receive_toast_full": "{number} received in full",
   "inv_receive_toast_part": "Received on {number}. The rest stays open.",
   "inv_receive_toast_replay": "That delivery was already received",
-  "inv_receive_within_rich": "{pct} · within tolerance · line will close",
+  "inv_receive_within_rich": [
+    {
+      "declarations": [
+        "input vertical",
+        "input pct"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{pct} · within tolerance · line will close",
+        "vertical=services": "{pct} · within the allowed range · line will close",
+        "vertical=retail": "{pct} · line will close",
+        "vertical=*": "{pct} · within the allowed range · line will close"
+      }
+    }
+  ],
   "inv_received_value": "Received value",
   "inv_recent_batches": "Recent batches",
   "inv_recipe": "Recipe",
@@ -7525,7 +7865,22 @@
   "inv_start_err_empty": "No stock items match that. Pick other categories or items.",
   "inv_start_err_scope": "Pick a category or style, or count items not counted lately.",
   "inv_start_err_tick": "Tick the items to count.",
-  "inv_start_lead": "The items are fixed when you start. Counting can carry on during service: each line is compared with what the records said at the moment it was counted.",
+  "inv_start_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The items are fixed when you start. Counting can carry on during service: each line is compared with what the records said at the moment it was counted.",
+        "vertical=services": "The items are fixed when you start. Counting can carry on while you’re open: each line is compared with what the records said at the moment it was counted.",
+        "vertical=retail": "The items are fixed when you start. Counting can carry on while the store is open: each line is compared with what the records said at the moment it was counted.",
+        "vertical=*": "The items are fixed when you start. Counting can carry on while you’re open: each line is compared with what the records said at the moment it was counted."
+      }
+    }
+  ],
   "inv_start_stale": "Also items not counted lately",
   "inv_start_stale_help": "Anything not counted in this many days, or never.",
   "inv_start_title": "Start a count",
@@ -7552,7 +7907,22 @@
   "inv_stock_item": "Stock item",
   "inv_stock_items": "Stock items",
   "inv_stock_items_error": "Couldn’t load stock items",
-  "inv_stock_lead": "What’s on the shelf, and what the menu takes from it.",
+  "inv_stock_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "What’s on the shelf, and what the menu takes from it.",
+        "vertical=services": "What’s on the shelf, and what your services use.",
+        "vertical=retail": "What’s on the shelf, and what each sale takes from it.",
+        "vertical=*": "What’s on the shelf, and what each sale takes from it."
+      }
+    }
+  ],
   "inv_stock_status": "Stock status",
   "inv_stock_value": "Stock value",
   "inv_stock_value_title": "On hand × average cost, items with stock.",
@@ -7580,7 +7950,22 @@
   "inv_supplier_search_error": "Couldn’t search suppliers. Type again to retry.",
   "inv_supplier_status": "Supplier status",
   "inv_supplier_what": "What they supply",
-  "inv_suppliers_empty_desc": "Add the people you buy from: the dairy, the vegetable vendor, the cash-and-carry. Purchase orders name a supplier, and you can call or email them from here.",
+  "inv_suppliers_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add the people you buy from: the dairy, the vegetable vendor, the cash-and-carry. Purchase orders name a supplier, and you can call or email them from here.",
+        "vertical=services": "Add the people you buy from: distributors, wholesalers, the cash-and-carry. Purchase orders name a supplier, and you can call or email them from here.",
+        "vertical=retail": "Add the people you buy from: the brand, the distributor, the wholesaler. Purchase orders name a supplier, and you can call or email them from here.",
+        "vertical=*": "Add the people you buy from: distributors, wholesalers, the cash-and-carry. Purchase orders name a supplier, and you can call or email them from here."
+      }
+    }
+  ],
   "inv_suppliers_forbidden_title": "You can’t open suppliers",
   "inv_suppliers_lead_short": "Who you buy from.",
   "inv_suppliers_no_match": "No supplier matches “{q}”.",
@@ -7594,7 +7979,22 @@
   "inv_tab_stock": "Stock",
   "inv_tab_suppliers": "Suppliers",
   "inv_tab_variance": "Variance",
-  "inv_tab_wastage": "Wastage",
+  "inv_tab_wastage": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Wastage",
+        "vertical=services": "Write-offs",
+        "vertical=retail": "Write-offs",
+        "vertical=*": "Write-offs"
+      }
+    }
+  ],
   "inv_terms": "Terms",
   "inv_time": "Time",
   "inv_title": "Inventory",
@@ -8659,7 +9059,22 @@
   "onboarding_cat_add_another": "Add another item",
   "onboarding_cat_add_item": "Add item",
   "onboarding_cat_add_item_label": "Add an item",
-  "onboarding_cat_add_menu": "Add this menu",
+  "onboarding_cat_add_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add this menu",
+        "vertical=services": "Add these services",
+        "vertical=retail": "Add these products",
+        "vertical=*": "Add this catalog"
+      }
+    }
+  ],
   "onboarding_cat_added": "Added {summary}",
   "onboarding_cat_added_label": "Added:",
   "onboarding_cat_categories": [
@@ -8682,15 +9097,92 @@
   "onboarding_cat_col_name": "Name",
   "onboarding_cat_col_price": "Price",
   "onboarding_cat_col_row": "Row",
+  "onboarding_cat_colours": "Colours",
+  "onboarding_cat_colours_example": "Black, Navy",
   "onboarding_cat_columns_hint": "Columns: name, price, category, description. Only name and price are required; rows without a category go into General.",
   "onboarding_cat_csv_label": "Spreadsheet import",
   "onboarding_cat_done": "done",
-  "onboarding_cat_edit_later": "You can edit items, prices and photos any time from Menu.",
-  "onboarding_cat_example_category": "Breakfast",
-  "onboarding_cat_example_item": "Masala dosa",
+  "onboarding_cat_edit_later": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "You can edit items, prices and photos any time from Menu.",
+        "vertical=services": "You can edit services, prices and photos any time from Services.",
+        "vertical=retail": "You can edit products, prices, sizes and photos any time from Products.",
+        "vertical=*": "You can edit items, prices and photos any time from Catalog."
+      }
+    }
+  ],
+  "onboarding_cat_example_category": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Breakfast",
+        "vertical=services": "Hair",
+        "vertical=retail": "Men",
+        "vertical=*": "General"
+      }
+    }
+  ],
+  "onboarding_cat_example_item": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Masala dosa",
+        "vertical=services": "Haircut",
+        "vertical=retail": "Cotton T-shirt",
+        "vertical=*": "Gift voucher"
+      }
+    }
+  ],
   "onboarding_cat_file_big": "That file is over 1 MB. Split it into smaller files.",
-  "onboarding_cat_how": "How do you want to add your menu?",
-  "onboarding_cat_import_closed": "Import is closed once your menu has items. Use “Add items by hand” for more.",
+  "onboarding_cat_how": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "How do you want to add your menu?",
+        "vertical=services": "How do you want to add your services?",
+        "vertical=retail": "How do you want to add your products?",
+        "vertical=*": "How do you want to add your catalog?"
+      }
+    }
+  ],
+  "onboarding_cat_import_closed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Import is closed once your menu has items. Use “Add items by hand” for more.",
+        "vertical=services": "Import is closed once you have services. Use “Add items by hand” for more.",
+        "vertical=retail": "Import is closed once you have products. Use “Add items by hand” for more.",
+        "vertical=*": "Import is closed once your catalog has items. Use “Add items by hand” for more."
+      }
+    }
+  ],
   "onboarding_cat_import_n": [
     {
       "declarations": [
@@ -8722,17 +9214,78 @@
       }
     }
   ],
-  "onboarding_cat_menu_added": "Menu added: {summary}",
-  "onboarding_cat_menu_off": "Turn on Menu in the features step first.",
+  "onboarding_cat_menu_added": [
+    {
+      "declarations": [
+        "input vertical",
+        "input summary"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Menu added: {summary}",
+        "vertical=services": "Services added: {summary}",
+        "vertical=retail": "Products added: {summary}",
+        "vertical=*": "Catalog added: {summary}"
+      }
+    }
+  ],
+  "onboarding_cat_menu_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Turn on Menu in the features step first.",
+        "vertical=services": "Turn on Services in the features step first.",
+        "vertical=retail": "Turn on Catalog in the features step first.",
+        "vertical=*": "Turn on Catalog in the features step first."
+      }
+    }
+  ],
   "onboarding_cat_mode_csv": "Import a spreadsheet",
   "onboarding_cat_mode_csv_desc": "Paste or upload a CSV file",
   "onboarding_cat_mode_manual": "Add items by hand",
   "onboarding_cat_mode_manual_desc": "One at a time, with prices",
   "onboarding_cat_mode_template": "Start from a template",
-  "onboarding_cat_mode_template_desc": "A sample menu you edit later",
+  "onboarding_cat_mode_template_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A sample menu you edit later",
+        "vertical=services": "A sample service list you edit later",
+        "vertical=retail": "Sample products with sizes and colours, to edit later",
+        "vertical=*": "A sample catalog you edit later"
+      }
+    }
+  ],
   "onboarding_cat_need_item": "Add at least one item, or skip this step for now.",
   "onboarding_cat_no_valid_rows": "No valid rows to import. Fix the rows marked below.",
-  "onboarding_cat_no_write": "Only an owner or manager can add menu items. You can skip this step.",
+  "onboarding_cat_no_write": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Only an owner or manager can add menu items. You can skip this step.",
+        "vertical=services": "Only an owner or manager can add services. You can skip this step.",
+        "vertical=retail": "Only an owner or manager can add products. You can skip this step.",
+        "vertical=*": "Only an owner or manager can add catalog items. You can skip this step."
+      }
+    }
+  ],
   "onboarding_cat_paste_rows": "Paste rows",
   "onboarding_cat_price_rupees": "Price (₹)",
   "onboarding_cat_ready": "{count} ready to import.",
@@ -8741,15 +9294,64 @@
   "onboarding_cat_rule_category": "Enter or pick a category.",
   "onboarding_cat_rule_name": "Enter the item name.",
   "onboarding_cat_rule_price": "Enter a price above 0, like 120 or 99.50.",
+  "onboarding_cat_sizes": "Sizes",
+  "onboarding_cat_sizes_example": "S, M, L, XL",
   "onboarding_cat_summary": "{items} in {categories}",
   "onboarding_cat_template": "Template",
   "onboarding_cat_template_desc": "{items} items in {categories} categories",
   "onboarding_cat_templates": "Templates",
-  "onboarding_cat_templates_closed": "Templates are closed once your menu has items, so nothing is added twice. Use “Add items by hand” for more.",
+  "onboarding_cat_templates_closed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Templates are closed once your menu has items, so nothing is added twice. Use “Add items by hand” for more.",
+        "vertical=services": "Templates are closed once you have services, so nothing is added twice. Use “Add items by hand” for more.",
+        "vertical=retail": "Templates are closed once you have products, so nothing is added twice. Use “Add items by hand” for more.",
+        "vertical=*": "Templates are closed once your catalog has items, so nothing is added twice. Use “Add items by hand” for more."
+      }
+    }
+  ],
   "onboarding_cat_upload_csv": "Upload a .csv file",
+  "onboarding_cat_variants_failed": "{name} was added, but its sizes and colours weren’t: {reason}",
+  "onboarding_cat_variants_hint": "Separate with commas. Each size and colour becomes a variant with its own SKU and barcode.",
   "onboarding_cat_your_categories": "Your categories",
-  "onboarding_catalog_lead": "Start with a few items so you can take an order today. You can fill in the rest later.",
-  "onboarding_catalog_title": "Add your menu",
+  "onboarding_catalog_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Start with a few items so you can take an order today. You can fill in the rest later.",
+        "vertical=services": "Start with a few services so you can bill today. You can fill in the rest later.",
+        "vertical=retail": "Start with a few products so you can make a sale today. You can fill in the rest later.",
+        "vertical=*": "Start with a few items so you can make a sale today. You can fill in the rest later."
+      }
+    }
+  ],
+  "onboarding_catalog_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add your menu",
+        "vertical=services": "Add your services",
+        "vertical=retail": "Add your products",
+        "vertical=*": "Add your catalog"
+      }
+    }
+  ],
   "onboarding_connect_gateway": "Connect a gateway",
   "onboarding_create_business": "Create business",
   "onboarding_creating": "Creating…",
@@ -8808,10 +9410,40 @@
   "onboarding_feat_copy_analytics": "See your best sellers, busy hours and takings by day",
   "onboarding_feat_copy_delivery": "Run your own deliveries, with zones, drivers and live status",
   "onboarding_feat_copy_expenses": "Record purchases and bills so you know what each day really costs",
-  "onboarding_feat_copy_inventory": "Track stock of ingredients and get warned before you run out",
+  "onboarding_feat_copy_inventory": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Track stock of ingredients and get warned before you run out",
+        "vertical=services": "Track the products you use and get warned before you run out",
+        "vertical=retail": "Track stock of every size and colour and get warned before you run out",
+        "vertical=*": "Track your stock and get warned before you run out"
+      }
+    }
+  ],
   "onboarding_feat_copy_kds": "Orders appear on a kitchen screen the moment they are placed",
   "onboarding_feat_copy_loyalty": "Reward regulars with points they can spend on their next visit",
-  "onboarding_feat_copy_menu": "Your dishes, prices and categories, shared by the till and online orders",
+  "onboarding_feat_copy_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Your dishes, prices and categories, shared by the till and online orders",
+        "vertical=services": "Your services, prices and categories, shared by the till and online bookings",
+        "vertical=retail": "Your products, prices and categories, shared by the till and your online store",
+        "vertical=*": "Your items, prices and categories, shared by the till and online orders"
+      }
+    }
+  ],
   "onboarding_feat_copy_qr_ordering": "Guests scan a code on the table and order from their phone",
   "onboarding_feat_copy_reservations": "Take bookings and hold tables for the time guests arrive",
   "onboarding_feat_copy_scheduling": "Plan shifts and see who is working when",
@@ -9001,7 +9633,22 @@
   "onboarding_sign_out": "Sign out",
   "onboarding_skip": "Skip for now",
   "onboarding_step_announce": "Step {n} of {total}: {label}",
-  "onboarding_step_catalog": "Menu",
+  "onboarding_step_catalog": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Menu",
+        "vertical=services": "Services",
+        "vertical=retail": "Products",
+        "vertical=*": "Catalog"
+      }
+    }
+  ],
   "onboarding_step_essentials": "Essentials",
   "onboarding_step_features": "Features",
   "onboarding_step_launch": "Review & launch",
@@ -9037,10 +9684,13 @@
   "onboarding_tbl_up_to": "Up to 50 now; add more from the floor plan.",
   "onboarding_tbl_whole_seats": "Enter a whole number of seats.",
   "onboarding_tbl_whole_tables": "Enter a whole number of tables.",
+  "onboarding_tpl_apparel": "Clothing store",
   "onboarding_tpl_bakery": "Bakery",
   "onboarding_tpl_bar": "Bar and lounge",
   "onboarding_tpl_cafe": "Cafe",
   "onboarding_tpl_fast_food": "Fast food",
+  "onboarding_tpl_footwear": "Footwear store",
+  "onboarding_tpl_general_store": "General store",
   "onboarding_tpl_gym": "Gym and fitness",
   "onboarding_tpl_salon": "Salon and spa",
   "onboarding_type_blurb_bar": "Drinks first, food alongside, tabs at the table",
@@ -9454,7 +10104,22 @@
   "orders_place_order": "Order",
   "orders_place_table_type": "{table} · {type}",
   "orders_previous": "Previous",
-  "orders_queue_empty": "Nothing in the kitchen right now. New orders appear here as they're sent.",
+  "orders_queue_empty": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Nothing in the kitchen right now. New orders appear here as they're sent.",
+        "vertical=services": "Nothing in progress right now. New orders appear here as they're placed.",
+        "vertical=retail": "Nothing in progress right now. New orders appear here as they're placed.",
+        "vertical=*": "Nothing in progress right now. New orders appear here as they're placed."
+      }
+    }
+  ],
   "orders_range_of": "{from}–{to} of {total}",
   "orders_range_yesterday": "Yesterday",
   "orders_ready_count": "{done}/{total} ready",
@@ -9743,7 +10408,22 @@
   "orders_source_aggregator": "Online app",
   "orders_source_appointment": "Appointment",
   "orders_source_online": "Online",
-  "orders_stat_kitchen": "In the kitchen",
+  "orders_stat_kitchen": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "In the kitchen",
+        "vertical=services": "In progress",
+        "vertical=retail": "In progress",
+        "vertical=*": "In progress"
+      }
+    }
+  ],
   "orders_stat_revenue": "Net revenue · completed orders",
   "orders_stat_review": "Review",
   "orders_stat_today": "Orders today",
@@ -10476,14 +11156,44 @@
       }
     }
   ],
-  "pos_mod_add_note": "Add a note for the kitchen",
+  "pos_mod_add_note": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add a note for the kitchen",
+        "vertical=services": "Add a note for this service",
+        "vertical=retail": "Add a note",
+        "vertical=*": "Add a note"
+      }
+    }
+  ],
   "pos_mod_addons": "Add-ons",
   "pos_mod_choices_for": "Choices for {item}",
   "pos_mod_from_price": "From {price}",
   "pos_mod_leave_out": "Leave out",
   "pos_mod_no": "No {item}",
   "pos_mod_not_today": "Not today",
-  "pos_mod_note_label": "Note for the kitchen",
+  "pos_mod_note_label": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Note for the kitchen",
+        "vertical=services": "Note for this service",
+        "vertical=retail": "Note",
+        "vertical=*": "Note"
+      }
+    }
+  ],
   "pos_mod_note_placeholder": "Less oil, extra crisp…",
   "pos_mod_out": "Out",
   "pos_mod_out_price": "Out · {price}",
@@ -13216,6 +13926,22 @@
   "shell_role_accountant": "Accountant",
   "shell_role_franchise_owner": "Franchise Owner",
   "shell_role_manager": "Manager",
+  "shell_role_owner_of": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Restaurant Owner",
+        "vertical=services": "Business Owner",
+        "vertical=retail": "Store Owner",
+        "vertical=*": "Business Owner"
+      }
+    }
+  ],
   "shell_role_restaurant_owner": "Restaurant Owner",
   "shell_role_staff": "Staff",
   "shell_skip_to_content": "Skip to content",

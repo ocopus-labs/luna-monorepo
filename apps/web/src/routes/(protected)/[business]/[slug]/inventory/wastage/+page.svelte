@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     PERIOD_PRESETS,
     chartNumber,
@@ -134,7 +135,10 @@
 </script>
 
 <svelte:head
-  ><title>{m.inv_tab_wastage()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ><title
+    >{m.inv_tab_wastage({ vertical: businessVertical() })} · {m.inv_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
   ></svelte:head
 >
 
@@ -145,7 +149,7 @@
     page={p}
     {access}
     current="wastage"
-    title={m.inv_tab_wastage()}
+    title={m.inv_tab_wastage({ vertical: businessVertical() })}
     lead={m.inv_waste_lead_short()}
   />
   {#if access.reason === 'plan'}
@@ -206,7 +210,12 @@
     >
       {#snippet loading()}
         <div class="flex flex-col gap-8">
-          <FigureStrip label={m.inv_tab_wastage()} loading {lead} figures={[]} />
+          <FigureStrip
+            label={m.inv_tab_wastage({ vertical: businessVertical() })}
+            loading
+            {lead}
+            figures={[]}
+          />
           <div class="divide-y border-y">
             {#each [0, 1, 2, 3, 4] as i (i)}
               <div class="flex items-center gap-4 py-4">

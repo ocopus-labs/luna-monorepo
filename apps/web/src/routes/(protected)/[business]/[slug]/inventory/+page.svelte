@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import { saveFile } from '$lib/files/save';
   import {
     exportInventoryCsv,
@@ -300,7 +301,12 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="stock" lead={m.inv_stock_lead()}>
+    <InventoryHeader
+      page={p}
+      {access}
+      current="stock"
+      lead={m.inv_stock_lead({ vertical: businessVertical() })}
+    >
       {#snippet actions()}
         {#if access.exportCsv}
           <Button variant="outline" class="max-sm:hidden" disabled={exporting} onclick={exportCsv}

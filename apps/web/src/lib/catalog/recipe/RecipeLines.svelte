@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import { browser } from '$app/environment';
   import {
     entryUnitsFor,
@@ -192,16 +193,18 @@
   {/if}
   {#if !readOnly}
     <Field.Root class="max-w-sm">
-      <Field.Label class="sr-only">{m.catalog_rec_add_to({ list: label })}</Field.Label>
+      <Field.Label class="sr-only"
+        >{m.catalog_rec_add_to({ vertical: businessVertical(), list: label })}</Field.Label
+      >
       <Combobox
         {options}
         bind:value={pick}
-        placeholder={m.catalog_rec_add_ingredient()}
+        placeholder={m.catalog_rec_add_ingredient({ vertical: businessVertical() })}
         emptyText={candidates.isError
-          ? m.catalog_rec_search_failed()
+          ? m.catalog_rec_search_failed({ vertical: businessVertical() })
           : candidates.isPending
             ? m.catalog_rec_searching()
-            : m.catalog_rec_no_match()}
+            : m.catalog_rec_no_match({ vertical: businessVertical() })}
         onSearch={(q) => (query = q.trim())}
         onValueChange={(v) => v && add(v)}
       />

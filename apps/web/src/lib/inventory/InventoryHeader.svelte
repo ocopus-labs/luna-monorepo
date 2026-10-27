@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import type { Snippet } from 'svelte';
   import { PageTabs, type PageTab } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
@@ -58,7 +59,7 @@
       {
         id: 'wastage' as const,
         href: `${page.tenant}/inventory/wastage`,
-        label: m.inv_tab_wastage(),
+        label: m.inv_tab_wastage({ vertical: businessVertical() }),
         show: access.wastage,
       },
       {
@@ -119,7 +120,8 @@
         id: 'prep' as const,
         href: `${page.tenant}/inventory/prep`,
         label: m.inv_tab_prep(),
-        show: access.prep,
+        // QA INV-1: a shop makes no prep (gravies, doughs); the page stays for one that has it.
+        show: access.prep && businessVertical() !== 'retail',
       },
     ]
       .filter((t) => t.show)

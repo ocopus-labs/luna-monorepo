@@ -13,14 +13,19 @@
   let { catalog }: { catalog: CatalogPage } = $props();
   const vertical = $derived(businessVertical());
 
+  const current = $derived(page.url.pathname.replace(/\/+$/, ''));
+  const modifiersHref = $derived(`${catalog.base}/modifiers`);
   const tabs = $derived(
     [
       { href: `${catalog.base}/items`, label: m.catalog_tab_items(), show: true },
       { href: `${catalog.base}/categories`, label: m.catalog_tab_categories(), show: true },
       {
-        href: `${catalog.base}/modifiers`,
+        // QA CAT-4: a shop sells sizes and colours (variants), not modifier
+        // groups; the tab stays while its page is open (a deep link).
+        href: modifiersHref,
         label: m.catalog_tab_modifiers(),
-        show: catalog.access.modifierLibrary,
+        show:
+          catalog.access.modifierLibrary && (vertical !== 'retail' || current === modifiersHref),
       },
       {
         href: `${catalog.base}/pos-layout`,
@@ -29,7 +34,6 @@
       },
     ].filter((t) => t.show),
   );
-  const current = $derived(page.url.pathname.replace(/\/+$/, ''));
 </script>
 
 <nav

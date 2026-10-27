@@ -1622,7 +1622,22 @@
   "catalog_add_addon": "ॲड-ऑन जोडा",
   "catalog_add_an_item": "आयटम जोडा",
   "catalog_add_category_first": "आधी कॅटेगरी जोडा",
-  "catalog_add_category_first_body": "प्रत्येक आयटम एखाद्या कॅटेगरीत असतो, जसे Starters किंवा Drinks.",
+  "catalog_add_category_first_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "प्रत्येक आयटम एखाद्या कॅटेगरीत असतो, जसे Starters किंवा Drinks.",
+        "vertical=services": "प्रत्येक सर्व्हिस एखाद्या कॅटेगरीत असते, जसे Hair किंवा Skin.",
+        "vertical=retail": "प्रत्येक प्रॉडक्ट एखाद्या कॅटेगरीत असतो, जसे Men किंवा Footwear.",
+        "vertical=*": "प्रत्येक आयटम एखाद्या कॅटेगरीत असतो, म्हणजे POS त्यांचे गट करू शकतो."
+      }
+    }
+  ],
   "catalog_add_item": "आयटम जोडा",
   "catalog_add_option": "पर्याय जोडा",
   "catalog_add_size": "साइझ जोडा",
@@ -1779,7 +1794,22 @@
   "catalog_cat_add_station": "स्टेशन जोडा",
   "catalog_cat_loading_stations": "स्टेशन लोड होत आहेत…",
   "catalog_cat_manage_stations": "स्टेशन व्यवस्थापित करा",
-  "catalog_cat_name_hint": "POS वर लहान नावे सर्वात चांगली: Starters, Mains, Drinks.",
+  "catalog_cat_name_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "POS वर लहान नावे सर्वात चांगली: Starters, Mains, Drinks.",
+        "vertical=services": "POS वर लहान नावे सर्वात चांगली: Hair, Skin, Nails.",
+        "vertical=retail": "POS वर लहान नावे सर्वात चांगली: Men, Women, Kids.",
+        "vertical=*": "POS वर लहान नावे सर्वात चांगली: एक किंवा दोन शब्द."
+      }
+    }
+  ],
   "catalog_cat_new": "नवीन कॅटेगरी",
   "catalog_cat_no_station": "स्टेशन नाही",
   "catalog_cat_no_station_hint": "सर्व स्टेशनची किचन स्क्रीन",
@@ -2021,6 +2051,8 @@
     }
   ],
   "catalog_gate_role_title": "तुम्ही {label} उघडू शकत नाही",
+  "catalog_gen_axis_values_hint_colour": "स्वल्पविरामाने वेगळे करा, उदा. Black, Navy, Olive.",
+  "catalog_gen_axis_values_hint_other": "स्वल्पविरामाने वेगळे करा.",
   "catalog_gluten_free": "ग्लूटेन-फ्री",
   "catalog_group_rule_options": [
     {
@@ -2088,7 +2120,22 @@
   "catalog_hidden": "लपवलेली",
   "catalog_hidden_from_pos": "POS वर लपवलेले",
   "catalog_hsn_code": "HSN/SAC कोड",
-  "catalog_hsn_hint": "रेस्टॉरंट सेवा सहसा 996331 असते.",
+  "catalog_hsn_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "रेस्टॉरंट सेवा सहसा 996331 असते.",
+        "vertical=services": "सेवांचा 6 अंकी SAC कोड 99 ने सुरू होतो.",
+        "vertical=retail": "वस्तूंचा HSN कोड टाका, जसे T-shirts साठी 6109 किंवा चामड्याच्या बुटांसाठी 6403.",
+        "vertical=*": "वस्तूंचा HSN कोड असतो; सेवांचा SAC कोड 99 ने सुरू होतो."
+      }
+    }
+  ],
   "catalog_image_size": "इमेज 5 MB पेक्षा लहान असावी.",
   "catalog_image_type": "JPEG, PNG किंवा WebP इमेज निवडा.",
   "catalog_in_effect": "लागू:",
@@ -2143,8 +2190,38 @@
   "catalog_item_kitchen_prep_desc": "नेहमी किचन तिकीट आणि स्क्रीनवर दिसतो.",
   "catalog_item_kitchen_ready": "सर्व्ह करण्यास तयार",
   "catalog_item_kitchen_ready_desc": "किचनमध्ये जात नाही (उदा. बाटलीबंद पाणी, पॅक स्नॅक्स).",
-  "catalog_item_kitchen_stock": "किचन आणि स्टॉक",
-  "catalog_item_kitchen_stock_desc": "तयारीचा वेळ किचनचा टायमर ठरवतो. बारकोडमुळे POS पॅक वस्तू स्कॅन करू शकतो.",
+  "catalog_item_kitchen_stock": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचन आणि स्टॉक",
+        "vertical=services": "तयारी आणि कोड",
+        "vertical=retail": "कोड",
+        "vertical=*": "तयारी आणि कोड"
+      }
+    }
+  ],
+  "catalog_item_kitchen_stock_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तयारीचा वेळ किचनचा टायमर ठरवतो. बारकोडमुळे POS पॅक वस्तू स्कॅन करू शकतो.",
+        "vertical=services": "तयारीचा वेळ म्हणजे किती वेळ लागतो. बारकोडमुळे POS पॅक वस्तू स्कॅन करू शकतो.",
+        "vertical=retail": "बारकोडमुळे POS प्रॉडक्ट स्कॅन करू शकतो. एका स्टाइलच्या सर्व व्हेरिएंटचा स्टाइल कोड एकच असतो.",
+        "vertical=*": "तयारीचा वेळ म्हणजे किती वेळ लागतो. बारकोडमुळे POS पॅक वस्तू स्कॅन करू शकतो."
+      }
+    }
+  ],
   "catalog_item_options": "पर्याय",
   "catalog_item_options_desc": "फक्त या आयटमचे पर्याय. त्यांची किंमत आयटमच्या किमतीत जोडली जाते.",
   "catalog_item_photo_desc": [
@@ -2172,6 +2249,8 @@
   "catalog_item_recipe_unsaved_title": "आयटम जोडला, पण त्याची रेसिपी सेव्ह झाली नाही",
   "catalog_item_saved_lost": "सेव्ह झाले, पण हे साठवले गेले नाहीत: {fields}. पुन्हा प्रयत्न करा किंवा सपोर्टशी संपर्क करा.",
   "catalog_item_saved_toast": "{name} सेव्ह झाले",
+  "catalog_item_variants_failed_body": "{reason} व्हेरिएंट विभागात ते पुन्हा बनवा.",
+  "catalog_item_variants_failed_title": "प्रॉडक्ट जोडला, पण त्याचे व्हेरिएंट तयार झाले नाहीत",
   "catalog_items_forbidden_body": "या बिझनेसमधील तुमच्या भूमिकेत हे समाविष्ट नाहीत. ॲक्सेस हवा असल्यास मालकांना विचारा.",
   "catalog_items_forbidden_title": "तुम्ही आयटम पाहू शकत नाही",
   "catalog_keep_editing": "एडिट करत राहा",
@@ -2348,16 +2427,93 @@
   "catalog_prep_time": "तयारीचा वेळ (मिनिटे)",
   "catalog_price": "किंमत",
   "catalog_quantity_of": "{name} चे प्रमाण",
-  "catalog_rec_add_ingredient": "साहित्य जोडा",
-  "catalog_rec_add_to": "{list} मध्ये साहित्य जोडा",
+  "catalog_rec_add_ingredient": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "साहित्य जोडा",
+        "vertical=services": "प्रॉडक्ट जोडा",
+        "vertical=retail": "स्टॉक आयटम जोडा",
+        "vertical=*": "स्टॉक आयटम जोडा"
+      }
+    }
+  ],
+  "catalog_rec_add_to": [
+    {
+      "declarations": [
+        "input vertical",
+        "input list"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{list} मध्ये साहित्य जोडा",
+        "vertical=services": "{list} मध्ये प्रॉडक्ट जोडा",
+        "vertical=retail": "{list} मध्ये स्टॉक आयटम जोडा",
+        "vertical=*": "{list} मध्ये स्टॉक आयटम जोडा"
+      }
+    }
+  ],
   "catalog_rec_addons_hint": "प्रत्येक ॲड-ऑन कोणत्याही साइझवर काय जोडतो.",
   "catalog_rec_adds_nothing": "स्टॉकमध्ये काहीही जोडत नाही.",
   "catalog_rec_archived": "आर्काइव्ह: इथे अजूनही वापरले जाते",
   "catalog_rec_by_addon": "ॲड-ऑननुसार रेसिपी",
   "catalog_rec_by_size": "साइझनुसार रेसिपी",
-  "catalog_rec_desc": "एका पोर्शनसाठी स्टॉकमधून काय लागते. विक्री यावरून स्टॉक कमी करते आणि डिशची किंमत ठरते.",
-  "catalog_rec_empty": "रेसिपी नाही. या आयटमच्या विक्रीने स्टॉक कमी होणार नाही आणि तो आपोआप संपणार नाही.",
-  "catalog_rec_food_cost": "फूड कॉस्ट {amount}",
+  "catalog_rec_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "एका पोर्शनसाठी स्टॉकमधून काय लागते. विक्री यावरून स्टॉक कमी करते आणि डिशची किंमत ठरते.",
+        "vertical=services": "एका सर्व्हिससाठी स्टॉकमधून काय लागते. विक्री यावरून स्टॉक कमी करते आणि सर्व्हिसची किंमत ठरते.",
+        "vertical=retail": "एका विक्रीत स्टॉकमधील कोणता आयटम कमी होतो. विक्री यावरून स्टॉक कमी करते आणि प्रॉडक्टची किंमत ठरते.",
+        "vertical=*": "एका विक्रीसाठी स्टॉकमधून काय लागते. विक्री यावरून स्टॉक कमी करते आणि आयटमची किंमत ठरते."
+      }
+    }
+  ],
+  "catalog_rec_empty": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "रेसिपी नाही. या आयटमच्या विक्रीने स्टॉक कमी होणार नाही आणि तो आपोआप संपणार नाही.",
+        "vertical=services": "अजून स्टॉकमधून काही नाही. या आयटमच्या विक्रीने स्टॉक कमी होणार नाही आणि तो आपोआप संपणार नाही.",
+        "vertical=retail": "कोणताही स्टॉक आयटम जोडलेला नाही. या प्रॉडक्टच्या विक्रीने स्टॉक कमी होणार नाही आणि तो आपोआप संपणार नाही.",
+        "vertical=*": "अजून स्टॉकमधून काही नाही. या आयटमच्या विक्रीने स्टॉक कमी होणार नाही आणि तो आपोआप संपणार नाही."
+      }
+    }
+  ],
+  "catalog_rec_food_cost": [
+    {
+      "declarations": [
+        "input vertical",
+        "input amount"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "फूड कॉस्ट {amount}",
+        "vertical=services": "खर्च {amount}",
+        "vertical=retail": "खर्च {amount}",
+        "vertical=*": "खर्च {amount}"
+      }
+    }
+  ],
   "catalog_rec_food_cost_pct": "· {price} च्या {pct} %",
   "catalog_rec_for": "{name} साठी रेसिपी",
   "catalog_rec_high": "जास्त",
@@ -2365,12 +2521,42 @@
   "catalog_rec_mode_base": "बेस रेसिपी",
   "catalog_rec_mode_replace": "स्वतःची रेसिपी",
   "catalog_rec_mode_scale": "पट करा",
-  "catalog_rec_no_match": "कोणतेही साहित्य जुळत नाही",
+  "catalog_rec_no_match": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "कोणतेही साहित्य जुळत नाही",
+        "vertical=services": "कोणतेही प्रॉडक्ट जुळत नाही",
+        "vertical=retail": "कोणताही स्टॉक आयटम जुळत नाही",
+        "vertical=*": "कोणताही स्टॉक आयटम जुळत नाही"
+      }
+    }
+  ],
   "catalog_rec_not_tracked": "{kind} · ट्रॅक नाही",
   "catalog_rec_of": "{name} ची रेसिपी",
   "catalog_rec_of_this_item": "या आयटमची रेसिपी",
   "catalog_rec_on_hand": "{kind} · {qty} उपलब्ध",
-  "catalog_rec_one_portion": "एक पोर्शन",
+  "catalog_rec_one_portion": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "एक पोर्शन",
+        "vertical=services": "एक सर्व्हिस",
+        "vertical=retail": "एक विक्री",
+        "vertical=*": "एक विक्री"
+      }
+    }
+  ],
   "catalog_rec_pick_ingredient": "साहित्य निवडा",
   "catalog_rec_qty_above_zero": "0 पेक्षा जास्त प्रमाण टाका",
   "catalog_rec_save_first": "नवीन साइझ आणि ॲड-ऑनला स्वतःची रेसिपी देण्यासाठी आयटम सेव्ह करा.",
@@ -2378,13 +2564,58 @@
   "catalog_rec_saved_row_fix": "आयटम सेव्ह झाला, पण एक रेसिपी ओळ दुरुस्त करायची आहे.",
   "catalog_rec_scale_by": "{name} इतक्या पटीने करा",
   "catalog_rec_scale_factor": "1.5 सारखा गुणक टाका",
-  "catalog_rec_search_failed": "साहित्य शोधता आले नाही. पुन्हा टाइप करा.",
+  "catalog_rec_search_failed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "साहित्य शोधता आले नाही. पुन्हा टाइप करा.",
+        "vertical=services": "स्टॉक शोधता आला नाही. पुन्हा टाइप करा.",
+        "vertical=retail": "स्टॉक शोधता आला नाही. पुन्हा टाइप करा.",
+        "vertical=*": "स्टॉक शोधता आला नाही. पुन्हा टाइप करा."
+      }
+    }
+  ],
   "catalog_rec_searching": "शोधत आहे…",
   "catalog_rec_stop_off": "हा स्टॉक वापरतो, पण कधीही आपोआप संपत नाही.",
-  "catalog_rec_stop_on": "स्टॉकमधून आणखी एक पोर्शन बनू शकत नसेल तेव्हा QR आणि ऑनलाइनवर तो संपलेला दिसतो आणि POS आधी विचारतो.",
+  "catalog_rec_stop_on": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "स्टॉकमधून आणखी एक पोर्शन बनू शकत नसेल तेव्हा QR आणि ऑनलाइनवर तो संपलेला दिसतो आणि POS आधी विचारतो.",
+        "vertical=services": "स्टॉक आणखी एका विक्रीसाठी पुरेसा नसेल तेव्हा QR आणि ऑनलाइनवर तो संपलेला दिसतो आणि POS आधी विचारतो.",
+        "vertical=retail": "स्टॉकमध्ये काहीच उरले नाही तेव्हा ऑनलाइनवर तो संपलेला दिसतो आणि POS आधी विचारतो.",
+        "vertical=*": "स्टॉक आणखी एका विक्रीसाठी पुरेसा नसेल तेव्हा QR आणि ऑनलाइनवर तो संपलेला दिसतो आणि POS आधी विचारतो."
+      }
+    }
+  ],
   "catalog_rec_stop_when_out": "संपल्यावर विक्री थांबवा",
   "catalog_rec_three_decimals": "दशांशानंतर जास्तीत जास्त 3 अंक",
-  "catalog_rec_title": "रेसिपी",
+  "catalog_rec_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "रेसिपी",
+        "vertical=services": "वापरले जाणारे प्रॉडक्ट",
+        "vertical=retail": "स्टॉक",
+        "vertical=*": "वापरला जाणारा स्टॉक"
+      }
+    }
+  ],
   "catalog_rec_unit_for": "{name} चे युनिट",
   "catalog_rec_units_body": "ही तुमच्या जुन्या मेनूमधून अशा युनिटसह आली आहे जी साहित्याशी जुळत नाही. प्रत्येक ओळ तपासा, मग सेव्ह करा.",
   "catalog_rec_units_title": "या रेसिपीची युनिट तपासा",
@@ -2484,7 +2715,22 @@
   "catalog_sold_out": "संपले",
   "catalog_spice_hint": "ग्राहक एक निवडतात; सहसा मोफत.",
   "catalog_spice_levels": "तिखटपणा",
-  "catalog_start_categories_body": "आयटम Starters किंवा Drinks सारख्या कॅटेगरीत असतात; त्याच तुमच्या POS वरील टॅबही आहेत. एक कॅटेगरी जोडा, मग तिच्यात आयटम जोडा.",
+  "catalog_start_categories_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आयटम Starters किंवा Drinks सारख्या कॅटेगरीत असतात; त्याच तुमच्या POS वरील टॅबही आहेत. एक कॅटेगरी जोडा, मग तिच्यात आयटम जोडा.",
+        "vertical=services": "सर्व्हिस Hair किंवा Skin सारख्या कॅटेगरीत असतात; त्याच तुमच्या POS वरील टॅबही आहेत. एक कॅटेगरी जोडा, मग तिच्यात सर्व्हिस जोडा.",
+        "vertical=retail": "प्रॉडक्ट Men किंवा Footwear सारख्या कॅटेगरीत असतात; त्याच तुमच्या POS वरील टॅबही आहेत. एक कॅटेगरी जोडा, मग तिच्यात प्रॉडक्ट जोडा.",
+        "vertical=*": "आयटम कॅटेगरीत असतात; त्याच तुमच्या POS वरील टॅबही आहेत. एक कॅटेगरी जोडा, मग तिच्यात आयटम जोडा."
+      }
+    }
+  ],
   "catalog_start_categories_title": "तुमच्या कॅटेगरीपासून सुरुवात करा",
   "catalog_station_prefix": "स्टेशन:",
   "catalog_tab_categories": "कॅटेगरी",
@@ -2513,6 +2759,7 @@
   "catalog_variants_available": "उपलब्ध",
   "catalog_variants_barcode": "बारकोड",
   "catalog_variants_conflict": "कोणीतरी हे व्हेरिएंट बदलले. रीलोड करून पुन्हा प्रयत्न करा.",
+  "catalog_variants_create_hint": "प्रॉडक्ट जोडताच प्रत्येक साइज आणि रंग एक व्हेरिएंट बनतो, स्वतःच्या SKU आणि बारकोडसह. व्हेरिएंट नसलेल्या प्रॉडक्टसाठी मूल्ये रिकामी ठेवा.",
   "catalog_variants_hint": "या प्रॉडक्टचे साइज, रंग किंवा इतर प्रकार, प्रत्येकाची स्वतःची किंमत, MRP, SKU आणि बारकोडसह.",
   "catalog_variants_mrp": "MRP",
   "catalog_variants_price": "किंमत",
@@ -3577,7 +3824,22 @@
   "dash_hour": "तास",
   "dash_hour_range": "{from} ते {to}",
   "dash_hours_chart_label": "तासानुसार {noun}, {range} {comparison}",
-  "dash_in_kitchen": "किचनमध्ये",
+  "dash_in_kitchen": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचनमध्ये",
+        "vertical=services": "सुरू असलेले",
+        "vertical=retail": "सुरू असलेले",
+        "vertical=*": "सुरू असलेले"
+      }
+    }
+  ],
   "dash_item_sales": "आयटम विक्री",
   "dash_last_weekday": "मागील {day}",
   "dash_money_taken": "मिळालेली रक्कम",
@@ -7205,8 +7467,38 @@
   "inv_po_toast_sent": "{number} पाठवले",
   "inv_po_toast_sent_back": "{number} ड्राफ्टमध्ये परत पाठवली",
   "inv_po_variant_count": "{count} व्हेरिएंट",
-  "inv_po_what_lead": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg.",
-  "inv_po_what_lead_cost": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg. रिकाम्या किंमतीवर आयटमची सरासरी किंमत लागेल.",
+  "inv_po_what_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg.",
+        "vertical=services": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पीस, बॉक्स, बाटल्या.",
+        "vertical=retail": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पीस, बॉक्स, पॅक.",
+        "vertical=*": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पीस, बॉक्स, बाटल्या."
+      }
+    }
+  ],
+  "inv_po_what_lead_cost": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg. रिकाम्या किंमतीवर आयटमची सरासरी किंमत लागेल.",
+        "vertical=services": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पीस, बॉक्स, बाटल्या. रिकाम्या किंमतीवर आयटमची सरासरी किंमत लागेल.",
+        "vertical=retail": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पीस, बॉक्स, पॅक. रिकाम्या किंमतीवर आयटमची सरासरी किंमत लागेल.",
+        "vertical=*": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पीस, बॉक्स, बाटल्या. रिकाम्या किंमतीवर आयटमची सरासरी किंमत लागेल."
+      }
+    }
+  ],
   "inv_po_what_title": "काय ऑर्डर करायचे",
   "inv_po_who_lead": "कोणाकडून येतो आणि कधी अपेक्षित आहे.",
   "inv_po_who_title": "सप्लायर आणि तारखा",
@@ -7325,10 +7617,42 @@
   "inv_receive_delivery_note": "डिलिव्हरी नोंद (ऐच्छिक)",
   "inv_receive_err_nothing": "किमान एका ओळीत जे आले ते भरा.",
   "inv_receive_err_over_max": "परवानगी असलेल्या {pct} % पेक्षा जास्त. आधी PO चे प्रमाण वाढवा.",
-  "inv_receive_err_scale": "काट्यावर जे दिसते ते भरा.",
+  "inv_receive_err_scale": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "काट्यावर जे दिसते ते भरा.",
+        "vertical=services": "किती आले ते भरा.",
+        "vertical=retail": "किती आले ते भरा.",
+        "vertical=*": "किती आले ते भरा."
+      }
+    }
+  ],
   "inv_receive_exact": "अचूक",
   "inv_receive_keep_open": "उरलेल्यासाठी उघडे ठेवा",
-  "inv_receive_lead": "{supplier} · काट्यावर जे दिसते ते भरा. ±{pct} % आत असल्यास ओळ बंद होईल.",
+  "inv_receive_lead": [
+    {
+      "declarations": [
+        "input vertical",
+        "input supplier",
+        "input pct"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{supplier} · काट्यावर जे दिसते ते भरा. ±{pct} % आत असल्यास ओळ बंद होईल.",
+        "vertical=services": "{supplier} · जे आले ते भरा. ±{pct} % आत असल्यास ओळ बंद होईल.",
+        "vertical=retail": "{supplier} · जे आले ते मोजा. बाकी प्रमाणाच्या ±{pct} % आत असल्यास ओळ बंद होईल.",
+        "vertical=*": "{supplier} · जे आले ते भरा. ±{pct} % आत असल्यास ओळ बंद होईल."
+      }
+    }
+  ],
   "inv_receive_lines": "घ्यायच्या ओळी",
   "inv_receive_note_placeholder": "इनव्हॉइस 4471, गाडी 2",
   "inv_receive_nothing_more": "आणखी काही येणार नाही: कमी असताना बंद करा",
@@ -7367,7 +7691,23 @@
   "inv_receive_toast_full": "{number} पूर्ण मिळाले",
   "inv_receive_toast_part": "{number} वर माल घेतला. उरलेले उघडे राहील.",
   "inv_receive_toast_replay": "ही डिलिव्हरी आधीच घेतली आहे",
-  "inv_receive_within_rich": "{pct} · मर्यादेत · ओळ बंद होईल",
+  "inv_receive_within_rich": [
+    {
+      "declarations": [
+        "input vertical",
+        "input pct"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{pct} · मर्यादेत · ओळ बंद होईल",
+        "vertical=services": "{pct} · ठरलेल्या मर्यादेत · ओळ बंद होईल",
+        "vertical=retail": "{pct} · ओळ बंद होईल",
+        "vertical=*": "{pct} · ठरलेल्या मर्यादेत · ओळ बंद होईल"
+      }
+    }
+  ],
   "inv_received_value": "मिळालेल्या मालाचे मूल्य",
   "inv_recent_batches": "अलीकडील बॅच",
   "inv_recipe": "रेसिपी",
@@ -7525,7 +7865,22 @@
   "inv_start_err_empty": "याच्याशी कोणताही स्टॉक आयटम जुळत नाही. दुसऱ्या कॅटेगरी किंवा आयटम निवडा.",
   "inv_start_err_scope": "एखादी श्रेणी किंवा स्टाइल निवडा, किंवा अलीकडे न मोजलेले आयटम मोजा.",
   "inv_start_err_tick": "मोजायचे आयटम टिक करा.",
-  "inv_start_lead": "सुरू करताच आयटम ठरतात. सर्व्हिस सुरू असतानाही मोजणी करता येते: प्रत्येक ओळ मोजली त्या क्षणीच्या रेकॉर्डशी तुलना केली जाते.",
+  "inv_start_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "सुरू करताच आयटम ठरतात. सर्व्हिस सुरू असतानाही मोजणी करता येते: प्रत्येक ओळ मोजली त्या क्षणीच्या रेकॉर्डशी तुलना केली जाते.",
+        "vertical=services": "सुरू करताच आयटम ठरतात. काम सुरू असतानाही मोजणी करता येते: प्रत्येक ओळ मोजली त्या क्षणीच्या रेकॉर्डशी तुलना केली जाते.",
+        "vertical=retail": "सुरू करताच आयटम ठरतात. स्टोअर उघडे असतानाही मोजणी करता येते: प्रत्येक ओळ मोजली त्या क्षणीच्या रेकॉर्डशी तुलना केली जाते.",
+        "vertical=*": "सुरू करताच आयटम ठरतात. काम सुरू असतानाही मोजणी करता येते: प्रत्येक ओळ मोजली त्या क्षणीच्या रेकॉर्डशी तुलना केली जाते."
+      }
+    }
+  ],
   "inv_start_stale": "अलीकडे न मोजलेले आयटमही",
   "inv_start_stale_help": "इतक्या दिवसांत न मोजलेले, किंवा कधीच न मोजलेले.",
   "inv_start_title": "मोजणी सुरू करा",
@@ -7552,7 +7907,22 @@
   "inv_stock_item": "स्टॉक आयटम",
   "inv_stock_items": "स्टॉक आयटम",
   "inv_stock_items_error": "स्टॉक आयटम लोड झाले नाहीत",
-  "inv_stock_lead": "शेल्फवर काय आहे, आणि मेनू त्यातून काय घेतो.",
+  "inv_stock_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "शेल्फवर काय आहे, आणि मेनू त्यातून काय घेतो.",
+        "vertical=services": "शेल्फवर काय आहे, आणि तुमच्या सर्व्हिसमध्ये काय वापरले जाते.",
+        "vertical=retail": "शेल्फवर काय आहे, आणि प्रत्येक विक्री त्यातून काय घेते.",
+        "vertical=*": "शेल्फवर काय आहे, आणि प्रत्येक विक्री त्यातून काय घेते."
+      }
+    }
+  ],
   "inv_stock_status": "स्टॉक स्थिती",
   "inv_stock_value": "स्टॉकचे मूल्य",
   "inv_stock_value_title": "उपलब्ध × सरासरी किंमत, स्टॉक असलेले आयटम.",
@@ -7580,7 +7950,22 @@
   "inv_supplier_search_error": "सप्लायर शोधता आले नाहीत. पुन्हा टाइप करा.",
   "inv_supplier_status": "सप्लायर स्थिती",
   "inv_supplier_what": "ते काय पुरवतात",
-  "inv_suppliers_empty_desc": "ज्यांच्याकडून तुम्ही खरेदी करता त्यांना जोडा: डेअरी, भाजीवाला, होलसेल स्टोअर. खरेदी ऑर्डरमध्ये सप्लायरचे नाव असते, आणि तुम्ही इथूनच त्यांना कॉल किंवा ईमेल करू शकता.",
+  "inv_suppliers_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ज्यांच्याकडून तुम्ही खरेदी करता त्यांना जोडा: डेअरी, भाजीवाला, होलसेल स्टोअर. खरेदी ऑर्डरमध्ये सप्लायरचे नाव असते, आणि तुम्ही इथूनच त्यांना कॉल किंवा ईमेल करू शकता.",
+        "vertical=services": "ज्यांच्याकडून तुम्ही खरेदी करता त्यांना जोडा: डिस्ट्रिब्युटर, होलसेलर, होलसेल स्टोअर. खरेदी ऑर्डरमध्ये सप्लायरचे नाव असते, आणि तुम्ही इथूनच त्यांना कॉल किंवा ईमेल करू शकता.",
+        "vertical=retail": "ज्यांच्याकडून तुम्ही खरेदी करता त्यांना जोडा: ब्रँड, डिस्ट्रिब्युटर, होलसेलर. खरेदी ऑर्डरमध्ये सप्लायरचे नाव असते, आणि तुम्ही इथूनच त्यांना कॉल किंवा ईमेल करू शकता.",
+        "vertical=*": "ज्यांच्याकडून तुम्ही खरेदी करता त्यांना जोडा: डिस्ट्रिब्युटर, होलसेलर, होलसेल स्टोअर. खरेदी ऑर्डरमध्ये सप्लायरचे नाव असते, आणि तुम्ही इथूनच त्यांना कॉल किंवा ईमेल करू शकता."
+      }
+    }
+  ],
   "inv_suppliers_forbidden_title": "तुम्ही सप्लायर उघडू शकत नाही",
   "inv_suppliers_lead_short": "तुम्ही कोणाकडून खरेदी करता.",
   "inv_suppliers_no_match": "“{q}” शी कोणताही सप्लायर जुळत नाही.",
@@ -7594,7 +7979,22 @@
   "inv_tab_stock": "स्टॉक",
   "inv_tab_suppliers": "सप्लायर",
   "inv_tab_variance": "फरक",
-  "inv_tab_wastage": "नासाडी",
+  "inv_tab_wastage": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "नासाडी",
+        "vertical=services": "राइट-ऑफ",
+        "vertical=retail": "राइट-ऑफ",
+        "vertical=*": "राइट-ऑफ"
+      }
+    }
+  ],
   "inv_terms": "अटी",
   "inv_time": "वेळ",
   "inv_title": "स्टॉक",
@@ -8659,7 +9059,22 @@
   "onboarding_cat_add_another": "आणखी एक आयटम जोडा",
   "onboarding_cat_add_item": "आयटम जोडा",
   "onboarding_cat_add_item_label": "आयटम जोडा",
-  "onboarding_cat_add_menu": "हा मेनू जोडा",
+  "onboarding_cat_add_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "हा मेनू जोडा",
+        "vertical=services": "या सर्व्हिस जोडा",
+        "vertical=retail": "हे प्रॉडक्ट जोडा",
+        "vertical=*": "हा कॅटलॉग जोडा"
+      }
+    }
+  ],
   "onboarding_cat_added": "{summary} जोडले",
   "onboarding_cat_added_label": "जोडले:",
   "onboarding_cat_categories": [
@@ -8682,15 +9097,92 @@
   "onboarding_cat_col_name": "नाव",
   "onboarding_cat_col_price": "किंमत",
   "onboarding_cat_col_row": "ओळ",
+  "onboarding_cat_colours": "रंग",
+  "onboarding_cat_colours_example": "Black, Navy",
   "onboarding_cat_columns_hint": "कॉलम: name, price, category, description. फक्त name आणि price आवश्यक आहेत; कॅटेगरी नसलेल्या ओळी General मध्ये जातात.",
   "onboarding_cat_csv_label": "स्प्रेडशीट इम्पोर्ट",
   "onboarding_cat_done": "पूर्ण",
-  "onboarding_cat_edit_later": "तुम्ही मेनूमधून कधीही आयटम, किमती आणि फोटो बदलू शकता.",
-  "onboarding_cat_example_category": "नाश्ता",
-  "onboarding_cat_example_item": "मसाला डोसा",
+  "onboarding_cat_edit_later": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुम्ही मेनूमधून कधीही आयटम, किमती आणि फोटो बदलू शकता.",
+        "vertical=services": "तुम्ही सर्व्हिस विभागातून कधीही सर्व्हिस, किमती आणि फोटो बदलू शकता.",
+        "vertical=retail": "तुम्ही प्रॉडक्ट विभागातून कधीही प्रॉडक्ट, किमती, साइज आणि फोटो बदलू शकता.",
+        "vertical=*": "तुम्ही कॅटलॉगमधून कधीही आयटम, किमती आणि फोटो बदलू शकता."
+      }
+    }
+  ],
+  "onboarding_cat_example_category": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "नाश्ता",
+        "vertical=services": "केस",
+        "vertical=retail": "पुरुष",
+        "vertical=*": "सामान्य"
+      }
+    }
+  ],
+  "onboarding_cat_example_item": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मसाला डोसा",
+        "vertical=services": "हेअरकट",
+        "vertical=retail": "कॉटन टी-शर्ट",
+        "vertical=*": "गिफ्ट व्हाउचर"
+      }
+    }
+  ],
   "onboarding_cat_file_big": "ही फाइल 1 MB पेक्षा मोठी आहे. ती लहान फाइलींमध्ये विभागा.",
-  "onboarding_cat_how": "तुम्हाला तुमचा मेनू कसा जोडायचा आहे?",
-  "onboarding_cat_import_closed": "मेनूमध्ये आयटम आल्यानंतर इम्पोर्ट बंद होते. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा.",
+  "onboarding_cat_how": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुम्हाला तुमचा मेनू कसा जोडायचा आहे?",
+        "vertical=services": "तुम्हाला तुमच्या सर्व्हिस कशा जोडायच्या आहेत?",
+        "vertical=retail": "तुम्हाला तुमचे प्रॉडक्ट कसे जोडायचे आहेत?",
+        "vertical=*": "तुम्हाला तुमचा कॅटलॉग कसा जोडायचा आहे?"
+      }
+    }
+  ],
+  "onboarding_cat_import_closed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेनूमध्ये आयटम आल्यानंतर इम्पोर्ट बंद होते. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा.",
+        "vertical=services": "सर्व्हिस जोडल्यानंतर इम्पोर्ट बंद होते. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा.",
+        "vertical=retail": "प्रॉडक्ट जोडल्यानंतर इम्पोर्ट बंद होते. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा.",
+        "vertical=*": "कॅटलॉगमध्ये आयटम आल्यानंतर इम्पोर्ट बंद होते. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा."
+      }
+    }
+  ],
   "onboarding_cat_import_n": [
     {
       "declarations": [
@@ -8722,17 +9214,78 @@
       }
     }
   ],
-  "onboarding_cat_menu_added": "मेनू जोडला: {summary}",
-  "onboarding_cat_menu_off": "आधी फीचर स्टेपमध्ये मेनू चालू करा.",
+  "onboarding_cat_menu_added": [
+    {
+      "declarations": [
+        "input vertical",
+        "input summary"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेनू जोडला: {summary}",
+        "vertical=services": "सर्व्हिस जोडल्या: {summary}",
+        "vertical=retail": "प्रॉडक्ट जोडले: {summary}",
+        "vertical=*": "कॅटलॉग जोडला: {summary}"
+      }
+    }
+  ],
+  "onboarding_cat_menu_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आधी फीचर स्टेपमध्ये मेनू चालू करा.",
+        "vertical=services": "आधी फीचर स्टेपमध्ये सर्व्हिस चालू करा.",
+        "vertical=retail": "आधी फीचर स्टेपमध्ये कॅटलॉग चालू करा.",
+        "vertical=*": "आधी फीचर स्टेपमध्ये कॅटलॉग चालू करा."
+      }
+    }
+  ],
   "onboarding_cat_mode_csv": "स्प्रेडशीट इम्पोर्ट करा",
   "onboarding_cat_mode_csv_desc": "CSV फाइल पेस्ट किंवा अपलोड करा",
   "onboarding_cat_mode_manual": "आयटम स्वतः जोडा",
   "onboarding_cat_mode_manual_desc": "एकेक करून, किमतीसह",
   "onboarding_cat_mode_template": "टेम्पलेटपासून सुरू करा",
-  "onboarding_cat_mode_template_desc": "एक नमुना मेनू जो तुम्ही नंतर बदलू शकता",
+  "onboarding_cat_mode_template_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "एक नमुना मेनू जो तुम्ही नंतर बदलू शकता",
+        "vertical=services": "सर्व्हिसची एक नमुना यादी जी तुम्ही नंतर बदलू शकता",
+        "vertical=retail": "साइज आणि रंगांसह नमुना प्रॉडक्ट, जे नंतर बदलता येतात",
+        "vertical=*": "एक नमुना कॅटलॉग जो तुम्ही नंतर बदलू शकता"
+      }
+    }
+  ],
   "onboarding_cat_need_item": "किमान एक आयटम जोडा, किंवा आत्ता ही स्टेप वगळा.",
   "onboarding_cat_no_valid_rows": "इम्पोर्टसाठी एकही योग्य ओळ नाही. खाली खूण केलेल्या ओळी दुरुस्त करा.",
-  "onboarding_cat_no_write": "मेनू आयटम फक्त मालक किंवा मॅनेजर जोडू शकतात. तुम्ही ही स्टेप वगळू शकता.",
+  "onboarding_cat_no_write": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेनू आयटम फक्त मालक किंवा मॅनेजर जोडू शकतात. तुम्ही ही स्टेप वगळू शकता.",
+        "vertical=services": "सर्व्हिस फक्त मालक किंवा मॅनेजर जोडू शकतात. तुम्ही ही स्टेप वगळू शकता.",
+        "vertical=retail": "प्रॉडक्ट फक्त मालक किंवा मॅनेजर जोडू शकतात. तुम्ही ही स्टेप वगळू शकता.",
+        "vertical=*": "कॅटलॉग आयटम फक्त मालक किंवा मॅनेजर जोडू शकतात. तुम्ही ही स्टेप वगळू शकता."
+      }
+    }
+  ],
   "onboarding_cat_paste_rows": "ओळी पेस्ट करा",
   "onboarding_cat_price_rupees": "किंमत (₹)",
   "onboarding_cat_ready": "{count} इम्पोर्टसाठी तयार.",
@@ -8741,15 +9294,64 @@
   "onboarding_cat_rule_category": "कॅटेगरी टाका किंवा निवडा.",
   "onboarding_cat_rule_name": "आयटमचे नाव टाका.",
   "onboarding_cat_rule_price": "0 पेक्षा जास्त किंमत टाका, जसे 120 किंवा 99.50.",
+  "onboarding_cat_sizes": "साइज",
+  "onboarding_cat_sizes_example": "S, M, L, XL",
   "onboarding_cat_summary": "{categories} मध्ये {items}",
   "onboarding_cat_template": "टेम्पलेट",
   "onboarding_cat_template_desc": "{categories} कॅटेगरीमध्ये {items} आयटम",
   "onboarding_cat_templates": "टेम्पलेट",
-  "onboarding_cat_templates_closed": "मेनूमध्ये आयटम आल्यानंतर टेम्पलेट बंद होतात, म्हणजे काहीही दोनदा जोडले जात नाही. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा.",
+  "onboarding_cat_templates_closed": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेनूमध्ये आयटम आल्यानंतर टेम्पलेट बंद होतात, म्हणजे काहीही दोनदा जोडले जात नाही. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा.",
+        "vertical=services": "सर्व्हिस जोडल्यानंतर टेम्पलेट बंद होतात, म्हणजे काहीही दोनदा जोडले जात नाही. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा.",
+        "vertical=retail": "प्रॉडक्ट जोडल्यानंतर टेम्पलेट बंद होतात, म्हणजे काहीही दोनदा जोडले जात नाही. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा.",
+        "vertical=*": "कॅटलॉगमध्ये आयटम आल्यानंतर टेम्पलेट बंद होतात, म्हणजे काहीही दोनदा जोडले जात नाही. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा."
+      }
+    }
+  ],
   "onboarding_cat_upload_csv": ".csv फाइल अपलोड करा",
+  "onboarding_cat_variants_failed": "{name} जोडला, पण त्याचे साइज आणि रंग तयार झाले नाहीत: {reason}",
+  "onboarding_cat_variants_hint": "स्वल्पविरामाने वेगळे करा. प्रत्येक साइज आणि रंग एक व्हेरिएंट बनेल, स्वतःच्या SKU आणि बारकोडसह.",
   "onboarding_cat_your_categories": "तुमच्या कॅटेगरी",
-  "onboarding_catalog_lead": "काही आयटमपासून सुरुवात करा म्हणजे आजच ऑर्डर घेता येईल. बाकी नंतर भरता येईल.",
-  "onboarding_catalog_title": "तुमचा मेनू जोडा",
+  "onboarding_catalog_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "काही आयटमपासून सुरुवात करा म्हणजे आजच ऑर्डर घेता येईल. बाकी नंतर भरता येईल.",
+        "vertical=services": "काही सर्व्हिसपासून सुरुवात करा म्हणजे आजच बिल करता येईल. बाकी नंतर भरता येईल.",
+        "vertical=retail": "काही प्रॉडक्टपासून सुरुवात करा म्हणजे आजच विक्री करता येईल. बाकी नंतर भरता येईल.",
+        "vertical=*": "काही आयटमपासून सुरुवात करा म्हणजे आजच विक्री करता येईल. बाकी नंतर भरता येईल."
+      }
+    }
+  ],
+  "onboarding_catalog_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुमचा मेनू जोडा",
+        "vertical=services": "तुमच्या सर्व्हिस जोडा",
+        "vertical=retail": "तुमचे प्रॉडक्ट जोडा",
+        "vertical=*": "तुमचा कॅटलॉग जोडा"
+      }
+    }
+  ],
   "onboarding_connect_gateway": "गेटवे जोडा",
   "onboarding_create_business": "बिझनेस तयार करा",
   "onboarding_creating": "तयार होत आहे…",
@@ -8808,10 +9410,40 @@
   "onboarding_feat_copy_analytics": "सर्वाधिक विकले जाणारे आयटम, गर्दीचे तास आणि रोजची कमाई पाहा",
   "onboarding_feat_copy_delivery": "तुमची डिलिव्हरी स्वतः चालवा, झोन, ड्रायव्हर आणि लाइव्ह स्टेटससह",
   "onboarding_feat_copy_expenses": "खरेदी आणि बिले नोंदवा म्हणजे दररोज खरा खर्च किती होतो ते कळेल",
-  "onboarding_feat_copy_inventory": "साहित्याचा स्टॉक ट्रॅक करा आणि संपण्यापूर्वी सूचना मिळवा",
+  "onboarding_feat_copy_inventory": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "साहित्याचा स्टॉक ट्रॅक करा आणि संपण्यापूर्वी सूचना मिळवा",
+        "vertical=services": "वापरले जाणारे प्रॉडक्ट ट्रॅक करा आणि संपण्यापूर्वी सूचना मिळवा",
+        "vertical=retail": "प्रत्येक साइज आणि रंगाचा स्टॉक ट्रॅक करा आणि संपण्यापूर्वी सूचना मिळवा",
+        "vertical=*": "तुमचा स्टॉक ट्रॅक करा आणि संपण्यापूर्वी सूचना मिळवा"
+      }
+    }
+  ],
   "onboarding_feat_copy_kds": "ऑर्डर दिल्याबरोबर किचन स्क्रीनवर दिसतात",
   "onboarding_feat_copy_loyalty": "नेहमीच्या ग्राहकांना पॉइंट द्या जे ते पुढच्या भेटीत वापरू शकतील",
-  "onboarding_feat_copy_menu": "तुमच्या डिश, किमती आणि कॅटेगरी, काउंटर आणि ऑनलाइन ऑर्डर दोन्हीसाठी",
+  "onboarding_feat_copy_menu": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुमच्या डिश, किमती आणि कॅटेगरी, काउंटर आणि ऑनलाइन ऑर्डर दोन्हीसाठी",
+        "vertical=services": "तुमच्या सर्व्हिस, किमती आणि कॅटेगरी, काउंटर आणि ऑनलाइन बुकिंग दोन्हीसाठी",
+        "vertical=retail": "तुमचे प्रॉडक्ट, किमती आणि कॅटेगरी, काउंटर आणि ऑनलाइन स्टोअर दोन्हीसाठी",
+        "vertical=*": "तुमचे आयटम, किमती आणि कॅटेगरी, काउंटर आणि ऑनलाइन ऑर्डर दोन्हीसाठी"
+      }
+    }
+  ],
   "onboarding_feat_copy_qr_ordering": "ग्राहक टेबलवरील कोड स्कॅन करून त्यांच्या फोनवरून ऑर्डर करतात",
   "onboarding_feat_copy_reservations": "बुकिंग घ्या आणि ग्राहक येण्याच्या वेळेसाठी टेबल राखून ठेवा",
   "onboarding_feat_copy_scheduling": "शिफ्टचे नियोजन करा आणि कोण कधी काम करत आहे ते पाहा",
@@ -9001,7 +9633,22 @@
   "onboarding_sign_out": "साइन आउट",
   "onboarding_skip": "आत्ता वगळा",
   "onboarding_step_announce": "{total} पैकी स्टेप {n}: {label}",
-  "onboarding_step_catalog": "मेनू",
+  "onboarding_step_catalog": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेनू",
+        "vertical=services": "सर्व्हिस",
+        "vertical=retail": "प्रॉडक्ट",
+        "vertical=*": "कॅटलॉग"
+      }
+    }
+  ],
   "onboarding_step_essentials": "आवश्यक माहिती",
   "onboarding_step_features": "फीचर",
   "onboarding_step_launch": "तपासा आणि सुरू करा",
@@ -9037,10 +9684,13 @@
   "onboarding_tbl_up_to": "आत्ता 50 पर्यंत; अधिक फ्लोअर प्लॅनमधून जोडा.",
   "onboarding_tbl_whole_seats": "सीटची पूर्ण संख्या टाका.",
   "onboarding_tbl_whole_tables": "टेबलची पूर्ण संख्या टाका.",
+  "onboarding_tpl_apparel": "कपड्यांचे दुकान",
   "onboarding_tpl_bakery": "बेकरी",
   "onboarding_tpl_bar": "बार आणि लाउंज",
   "onboarding_tpl_cafe": "कॅफे",
   "onboarding_tpl_fast_food": "फास्ट फूड",
+  "onboarding_tpl_footwear": "चप्पल-बूट दुकान",
+  "onboarding_tpl_general_store": "जनरल स्टोअर",
   "onboarding_tpl_gym": "जिम आणि फिटनेस",
   "onboarding_tpl_salon": "सलून आणि स्पा",
   "onboarding_type_blurb_bar": "आधी ड्रिंक्स, सोबत जेवण, टेबलवर खाते",
@@ -9454,7 +10104,22 @@
   "orders_place_order": "ऑर्डर",
   "orders_place_table_type": "{table} · {type}",
   "orders_previous": "मागील",
-  "orders_queue_empty": "आत्ता किचनमध्ये काही नाही. नव्या ऑर्डर पाठवल्यावर इथे दिसतील.",
+  "orders_queue_empty": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आत्ता किचनमध्ये काही नाही. नव्या ऑर्डर पाठवल्यावर इथे दिसतील.",
+        "vertical=services": "आत्ता काही सुरू नाही. नव्या ऑर्डर आल्यावर इथे दिसतील.",
+        "vertical=retail": "आत्ता काही सुरू नाही. नव्या ऑर्डर आल्यावर इथे दिसतील.",
+        "vertical=*": "आत्ता काही सुरू नाही. नव्या ऑर्डर आल्यावर इथे दिसतील."
+      }
+    }
+  ],
   "orders_range_of": "{total} पैकी {from}–{to}",
   "orders_range_yesterday": "काल",
   "orders_ready_count": "{done}/{total} तयार",
@@ -9743,7 +10408,22 @@
   "orders_source_aggregator": "ऑनलाइन ॲप",
   "orders_source_appointment": "अपॉइंटमेंट",
   "orders_source_online": "ऑनलाइन",
-  "orders_stat_kitchen": "किचनमध्ये",
+  "orders_stat_kitchen": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचनमध्ये",
+        "vertical=services": "सुरू असलेले",
+        "vertical=retail": "सुरू असलेले",
+        "vertical=*": "सुरू असलेले"
+      }
+    }
+  ],
   "orders_stat_revenue": "निव्वळ कमाई · पूर्ण ऑर्डर",
   "orders_stat_review": "तपासा",
   "orders_stat_today": "आजच्या ऑर्डर",
@@ -10476,14 +11156,44 @@
       }
     }
   ],
-  "pos_mod_add_note": "किचनसाठी नोंद जोडा",
+  "pos_mod_add_note": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचनसाठी नोंद जोडा",
+        "vertical=services": "या सर्व्हिससाठी नोंद जोडा",
+        "vertical=retail": "नोंद जोडा",
+        "vertical=*": "नोंद जोडा"
+      }
+    }
+  ],
   "pos_mod_addons": "ॲड-ऑन",
   "pos_mod_choices_for": "{item} चे पर्याय",
   "pos_mod_from_price": "{price} पासून",
   "pos_mod_leave_out": "वगळा",
   "pos_mod_no": "{item} नको",
   "pos_mod_not_today": "आज नाही",
-  "pos_mod_note_label": "किचनसाठी नोंद",
+  "pos_mod_note_label": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "किचनसाठी नोंद",
+        "vertical=services": "या सर्व्हिससाठी नोंद",
+        "vertical=retail": "नोंद",
+        "vertical=*": "नोंद"
+      }
+    }
+  ],
   "pos_mod_note_placeholder": "कमी तेल, जास्त कुरकुरीत…",
   "pos_mod_out": "संपले",
   "pos_mod_out_price": "संपले · {price}",
@@ -13188,6 +13898,22 @@
   "shell_role_accountant": "अकाउंटंट",
   "shell_role_franchise_owner": "फ्रँचायझी मालक",
   "shell_role_manager": "मॅनेजर",
+  "shell_role_owner_of": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "रेस्टॉरंट मालक",
+        "vertical=services": "व्यवसाय मालक",
+        "vertical=retail": "स्टोअर मालक",
+        "vertical=*": "व्यवसाय मालक"
+      }
+    }
+  ],
   "shell_role_restaurant_owner": "रेस्टॉरंट मालक",
   "shell_role_staff": "स्टाफ",
   "shell_skip_to_content": "मुख्य भागावर जा",

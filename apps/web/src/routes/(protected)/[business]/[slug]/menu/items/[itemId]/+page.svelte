@@ -92,6 +92,7 @@
   );
   const dropped = $derived((page.url.searchParams.get('dropped') ?? '').split(',').filter(Boolean));
   const recipeUnsaved = $derived(page.url.searchParams.get('recipe'));
+  const variantsUnsaved = $derived(page.url.searchParams.get('variants'));
 </script>
 
 <svelte:head
@@ -171,6 +172,7 @@
           knownItemIds={known.data ? new Set(known.data.items.map((i) => i.id)) : null}
           {dropped}
           {recipeUnsaved}
+          {variantsUnsaved}
         />
       {:else if categories.isError}
         <StateNotice

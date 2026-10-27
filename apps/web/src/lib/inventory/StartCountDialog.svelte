@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     ApiError,
     fetchInventoryList,
@@ -170,7 +171,8 @@
     <form class="flex flex-col gap-5" onsubmit={submit} novalidate>
       <Dialog.Header>
         <Dialog.Title>{m.inv_start_title()}</Dialog.Title>
-        <Dialog.Description>{m.inv_start_lead()}</Dialog.Description>
+        <Dialog.Description>{m.inv_start_lead({ vertical: businessVertical() })}</Dialog.Description
+        >
       </Dialog.Header>
 
       <Field.Root>

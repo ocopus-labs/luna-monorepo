@@ -304,6 +304,8 @@ export interface MenuTemplateInfo {
   readonly items: number;
   /** Service-vertical template, hidden while those verticals are deferred. */
   readonly serviceVertical: boolean;
+  /** A shop's template (styles with variants); offered to retail only. */
+  readonly retail?: boolean;
 }
 
 /**
@@ -368,6 +370,32 @@ export const MENU_TEMPLATES: readonly MenuTemplateInfo[] = [
     items: 13,
     serviceVertical: true,
   },
+  // QA ONB-2: retail templates. Their styles get size × colour variants
+  // when seeded (the API runs the RX-13 generator per style).
+  {
+    key: 'apparel',
+    label: 'Clothing store',
+    categories: 4,
+    items: 9,
+    serviceVertical: false,
+    retail: true,
+  },
+  {
+    key: 'footwear',
+    label: 'Footwear store',
+    categories: 5,
+    items: 8,
+    serviceVertical: false,
+    retail: true,
+  },
+  {
+    key: 'general-store',
+    label: 'General store',
+    categories: 4,
+    items: 14,
+    serviceVertical: false,
+    retail: true,
+  },
 ];
 
 const TEMPLATES_BY_TYPE: Readonly<Record<string, readonly string[]>> = {
@@ -376,12 +404,13 @@ const TEMPLATES_BY_TYPE: Readonly<Record<string, readonly string[]>> = {
   bar: ['bar'],
   salon: ['salon'],
   gym: ['gym'],
+  retail: ['apparel', 'footwear', 'general-store'],
 };
 
 /**
  * Templates offered for a type (ONB-FR-14). Mirrors the API's
  * `getTemplatesForBusinessType`, where unmapped types (e.g. `food_truck`)
- * get every template; service-vertical templates are dropped unless
+ * get every template but the retail ones; service-vertical templates are dropped unless
  * `includeServiceVerticals` (restaurant-only launch).
  */
 export function menuTemplatesFor(
@@ -389,7 +418,8 @@ export function menuTemplatesFor(
   options: { includeServiceVerticals?: boolean } = {},
 ): MenuTemplateInfo[] {
   const keys =
-    TEMPLATES_BY_TYPE[businessType] ?? MENU_TEMPLATES.map((t) => t.key);
+    TEMPLATES_BY_TYPE[businessType] ??
+    MENU_TEMPLATES.filter((t) => !t.retail).map((t) => t.key);
   return MENU_TEMPLATES.filter(
     (t) =>
       keys.includes(t.key) &&

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import type { OnboardingStepId } from '@ocopus/domain/browser';
+  import { verticalOf, type OnboardingStepId } from '@ocopus/domain/browser';
   import {
     STORAGE_KEYS,
     browserStorage,
@@ -73,7 +73,9 @@
   );
   const index = $derived(wizard.visible.indexOf(wizard.current));
   // The domain's English step labels, in the UI language.
-  const steps = $derived(wizard.steps.map((s) => ({ ...s, label: stepLabel(s.id) })));
+  // QA ONB-2: the catalog step and its copy are named by the business's vertical.
+  const vertical = $derived(verticalOf(wizard.business?.type ?? 'restaurant'));
+  const steps = $derived(wizard.steps.map((s) => ({ ...s, label: stepLabel(s.id, vertical) })));
   const progressLabel = $derived(stepProgressLabel(wizard.progress));
   const currentLabel = $derived(steps.find((s) => s.id === wizard.current)?.label ?? '');
   const canSkip = $derived(wizard.current === 'catalog' || wizard.current === 'tables');
@@ -81,7 +83,10 @@
   const COPY: Record<OnboardingStepId, { title: () => string; lead: () => string }> = {
     essentials: { title: m.onboarding_essentials_title, lead: m.onboarding_essentials_lead },
     features: { title: m.onboarding_features_title, lead: m.onboarding_features_lead },
-    catalog: { title: m.onboarding_catalog_title, lead: m.onboarding_catalog_lead },
+    catalog: {
+      title: () => m.onboarding_catalog_title({ vertical }),
+      lead: () => m.onboarding_catalog_lead({ vertical }),
+    },
     tables: { title: m.onboarding_tables_title, lead: m.onboarding_tables_lead },
     payment: { title: m.onboarding_payment_title, lead: m.onboarding_payment_lead },
     launch: { title: m.onboarding_launch_title, lead: m.onboarding_launch_lead },

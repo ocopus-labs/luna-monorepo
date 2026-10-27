@@ -26,7 +26,7 @@
   import { businessCatalogHost, type CatalogHost } from './host';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
-  import { businessVertical } from '$lib/i18n/vertical';
+  import { catalogVertical } from './vertical';
 
   /**
    * Create or edit a category in a side sheet (CAT-FR-30): the list stays in
@@ -50,11 +50,17 @@
   }
 
   let { catalog, open = $bindable(), category, onSaved, host }: Props = $props();
-  const vertical = $derived(businessVertical());
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   const h = $derived(host ?? businessCatalogHost(client, queryClient, catalog));
   const brand = $derived(h.kind === 'brand');
+  const vertical = $derived(catalogVertical(catalog, brand));
+  /**
+   * QA CAT-4: a shop has no kitchen, so "Ready to serve" is hidden there
+   * unless this category still sends items to the kitchen (then it can be
+   * turned off).
+   */
+  const showReady = $derived(vertical !== 'retail' || category?.requiresKitchen === true);
 
   /** `''` in the picker = no station (the all-stations kitchen screen). */
   const NO_STATION = '';
@@ -197,7 +203,7 @@
           void save();
         }}
         onfocusout={(event) =>
-          form.touch(
+          form?.touch(
             (event.target as HTMLElement).closest<HTMLElement>('[data-field]')?.dataset.field,
           )}
       >
@@ -215,7 +221,7 @@
             <Field.Label>{m.common_name()}</Field.Label>
             <Input bind:value={form.draft.name} maxlength={50} autocomplete="off" />
             {#if errors.name}<Field.Error>{errors.name}</Field.Error>{:else}<Field.Description
-                >{m.catalog_cat_name_hint()}</Field.Description
+                >{m.catalog_cat_name_hint({ vertical: vertical })}</Field.Description
               >{/if}
           </Field.Root>
           <Field.Root invalid={!!errors.description} data-field="description">
@@ -251,17 +257,21 @@
                 <Field.Description>{m.catalog_cat_show_hint()}</Field.Description>
               </div>
             </Field.Root>
-            <Field.Root orientation="horizontal" class="py-3" data-field="readyToServe">
-              <Switch
-                bind:checked={
-                  () => !form.draft.requiresKitchen, (v) => (form.draft.requiresKitchen = !v)
-                }
-              />
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label>{m.catalog_item_kitchen_ready()}</Field.Label>
-                <Field.Description>{m.catalog_cat_ready_hint()}</Field.Description>
-              </div>
-            </Field.Root>
+            {#if showReady}<Field.Root
+                orientation="horizontal"
+                class="py-3"
+                data-field="readyToServe"
+              >
+                <Switch
+                  bind:checked={
+                    () => !form.draft.requiresKitchen, (v) => (form.draft.requiresKitchen = !v)
+                  }
+                />
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <Field.Label>{m.catalog_item_kitchen_ready()}</Field.Label>
+                  <Field.Description>{m.catalog_cat_ready_hint()}</Field.Description>
+                </div>
+              </Field.Root>{/if}
           </div>
           {#if !brand && catalog.access.routeStations}
             <Field.Root data-field="station">

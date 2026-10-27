@@ -438,7 +438,7 @@
             { value: 'none', label: m.catalog_no_recipe() },
           ]}
           onValueChange={setRecipeFilter}
-          aria-label={m.catalog_rec_title()}
+          aria-label={m.catalog_rec_title({ vertical })}
           class="w-40"
         />
         {#if summary.isError}
@@ -471,7 +471,7 @@
           <StateNotice
             icon="layers"
             title={m.catalog_start_categories_title()}
-            body={m.catalog_start_categories_body()}
+            body={m.catalog_start_categories_body({ vertical: vertical })}
             href="{catalog.base}/categories?new=1"
             action={m.catalog_add_a_category()}
           />

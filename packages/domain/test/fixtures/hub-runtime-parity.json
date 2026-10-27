@@ -3797,6 +3797,296 @@
             "name": "Add-ons"
           }
         ]
+      },
+      "template:apparel": {
+        "revision": 1,
+        "items": [
+          {
+            "id": "m-apparel-1-1",
+            "name": "Cotton Crew T-shirt",
+            "price": 499,
+            "categoryId": "c-apparel-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-apparel-1-2",
+            "name": "Oxford Shirt",
+            "price": 1299,
+            "categoryId": "c-apparel-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-apparel-1-3",
+            "name": "Slim Jeans",
+            "price": 1799,
+            "categoryId": "c-apparel-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-apparel-2-1",
+            "name": "Cotton Kurta",
+            "price": 999,
+            "categoryId": "c-apparel-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-apparel-2-2",
+            "name": "Printed Dress",
+            "price": 1499,
+            "categoryId": "c-apparel-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-apparel-2-3",
+            "name": "Leggings",
+            "price": 399,
+            "categoryId": "c-apparel-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-apparel-3-1",
+            "name": "Kids T-shirt",
+            "price": 349,
+            "categoryId": "c-apparel-3",
+            "isAvailable": true
+          },
+          {
+            "id": "m-apparel-4-1",
+            "name": "Leather Belt",
+            "price": 699,
+            "categoryId": "c-apparel-4",
+            "isAvailable": true
+          },
+          {
+            "id": "m-apparel-4-2",
+            "name": "Cotton Socks (3 pairs)",
+            "price": 299,
+            "categoryId": "c-apparel-4",
+            "isAvailable": true
+          }
+        ],
+        "categories": [
+          {
+            "id": "c-apparel-1",
+            "name": "Men"
+          },
+          {
+            "id": "c-apparel-2",
+            "name": "Women"
+          },
+          {
+            "id": "c-apparel-3",
+            "name": "Kids"
+          },
+          {
+            "id": "c-apparel-4",
+            "name": "Accessories"
+          }
+        ]
+      },
+      "template:footwear": {
+        "revision": 1,
+        "items": [
+          {
+            "id": "m-footwear-1-1",
+            "name": "Leather Formal Shoes",
+            "price": 2499,
+            "categoryId": "c-footwear-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-footwear-1-2",
+            "name": "Canvas Sneakers",
+            "price": 1299,
+            "categoryId": "c-footwear-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-footwear-2-1",
+            "name": "Block Heel Sandals",
+            "price": 1199,
+            "categoryId": "c-footwear-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-footwear-2-2",
+            "name": "Ballet Flats",
+            "price": 899,
+            "categoryId": "c-footwear-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-footwear-3-1",
+            "name": "School Shoes",
+            "price": 799,
+            "categoryId": "c-footwear-3",
+            "isAvailable": true
+          },
+          {
+            "id": "m-footwear-4-1",
+            "name": "Running Shoes",
+            "price": 2299,
+            "categoryId": "c-footwear-4",
+            "isAvailable": true
+          },
+          {
+            "id": "m-footwear-5-1",
+            "name": "Shoe Polish",
+            "price": 99,
+            "categoryId": "c-footwear-5",
+            "isAvailable": true
+          },
+          {
+            "id": "m-footwear-5-2",
+            "name": "Gel Insoles",
+            "price": 199,
+            "categoryId": "c-footwear-5",
+            "isAvailable": true
+          }
+        ],
+        "categories": [
+          {
+            "id": "c-footwear-1",
+            "name": "Men"
+          },
+          {
+            "id": "c-footwear-2",
+            "name": "Women"
+          },
+          {
+            "id": "c-footwear-3",
+            "name": "Kids"
+          },
+          {
+            "id": "c-footwear-4",
+            "name": "Sports"
+          },
+          {
+            "id": "c-footwear-5",
+            "name": "Care"
+          }
+        ]
+      },
+      "template:general-store": {
+        "revision": 1,
+        "items": [
+          {
+            "id": "m-general-store-1-1",
+            "name": "Basmati Rice 1 kg",
+            "price": 149,
+            "categoryId": "c-general-store-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-1-2",
+            "name": "Wheat Atta 5 kg",
+            "price": 279,
+            "categoryId": "c-general-store-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-1-3",
+            "name": "Toor Dal 1 kg",
+            "price": 169,
+            "categoryId": "c-general-store-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-1-4",
+            "name": "Sugar 1 kg",
+            "price": 49,
+            "categoryId": "c-general-store-1",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-2-1",
+            "name": "Glucose Biscuits",
+            "price": 10,
+            "categoryId": "c-general-store-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-2-2",
+            "name": "Salted Chips",
+            "price": 20,
+            "categoryId": "c-general-store-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-2-3",
+            "name": "Instant Noodles",
+            "price": 14,
+            "categoryId": "c-general-store-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-2-4",
+            "name": "Tea 250 g",
+            "price": 140,
+            "categoryId": "c-general-store-2",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-3-1",
+            "name": "Bath Soap",
+            "price": 40,
+            "categoryId": "c-general-store-3",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-3-2",
+            "name": "Toothpaste 150 g",
+            "price": 99,
+            "categoryId": "c-general-store-3",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-3-3",
+            "name": "Shampoo 180 ml",
+            "price": 160,
+            "categoryId": "c-general-store-3",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-4-1",
+            "name": "Detergent Powder 1 kg",
+            "price": 120,
+            "categoryId": "c-general-store-4",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-4-2",
+            "name": "Dishwash Bar",
+            "price": 30,
+            "categoryId": "c-general-store-4",
+            "isAvailable": true
+          },
+          {
+            "id": "m-general-store-4-3",
+            "name": "Floor Cleaner 1 L",
+            "price": 199,
+            "categoryId": "c-general-store-4",
+            "isAvailable": true
+          }
+        ],
+        "categories": [
+          {
+            "id": "c-general-store-1",
+            "name": "Staples"
+          },
+          {
+            "id": "c-general-store-2",
+            "name": "Snacks and drinks"
+          },
+          {
+            "id": "c-general-store-3",
+            "name": "Personal care"
+          },
+          {
+            "id": "c-general-store-4",
+            "name": "Household"
+          }
+        ]
       }
     },
     "cases": [
@@ -27707,6 +27997,2294 @@
             }
           }
         ]
+      },
+      {
+        "id": "template:apparel:dine-in-flat",
+        "menu": "template:apparel",
+        "kit": "flat5sc10",
+        "orderType": "dine_in",
+        "lines": [
+          {
+            "menuItemId": "m-apparel-1-1",
+            "name": "Cotton Crew T-shirt",
+            "quantity": 1,
+            "basePrice": 499
+          },
+          {
+            "menuItemId": "m-apparel-1-2",
+            "name": "Oxford Shirt",
+            "quantity": 2,
+            "basePrice": 1299
+          },
+          {
+            "menuItemId": "m-apparel-1-3",
+            "name": "Slim Jeans",
+            "quantity": 3,
+            "basePrice": 1799
+          },
+          {
+            "menuItemId": "m-apparel-2-1",
+            "name": "Cotton Kurta",
+            "quantity": 1,
+            "basePrice": 999
+          },
+          {
+            "menuItemId": "m-apparel-2-2",
+            "name": "Printed Dress",
+            "quantity": 2,
+            "basePrice": 1499
+          },
+          {
+            "menuItemId": "m-apparel-2-3",
+            "name": "Leggings",
+            "quantity": 3,
+            "basePrice": 399
+          },
+          {
+            "menuItemId": "m-apparel-3-1",
+            "name": "Kids T-shirt",
+            "quantity": 1,
+            "basePrice": 349
+          },
+          {
+            "menuItemId": "m-apparel-4-1",
+            "name": "Leather Belt",
+            "quantity": 2,
+            "basePrice": 699
+          },
+          {
+            "menuItemId": "m-apparel-4-2",
+            "name": "Cotton Socks (3 pairs)",
+            "quantity": 3,
+            "basePrice": 299
+          }
+        ],
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-apparel-1-1",
+              "name": "Cotton Crew T-shirt",
+              "quantity": 1,
+              "basePrice": 499,
+              "modifierUnitPrice": 0,
+              "totalPrice": 499
+            },
+            {
+              "menuItemId": "m-apparel-1-2",
+              "name": "Oxford Shirt",
+              "quantity": 2,
+              "basePrice": 1299,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2598
+            },
+            {
+              "menuItemId": "m-apparel-1-3",
+              "name": "Slim Jeans",
+              "quantity": 3,
+              "basePrice": 1799,
+              "modifierUnitPrice": 0,
+              "totalPrice": 5397
+            },
+            {
+              "menuItemId": "m-apparel-2-1",
+              "name": "Cotton Kurta",
+              "quantity": 1,
+              "basePrice": 999,
+              "modifierUnitPrice": 0,
+              "totalPrice": 999
+            },
+            {
+              "menuItemId": "m-apparel-2-2",
+              "name": "Printed Dress",
+              "quantity": 2,
+              "basePrice": 1499,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2998
+            },
+            {
+              "menuItemId": "m-apparel-2-3",
+              "name": "Leggings",
+              "quantity": 3,
+              "basePrice": 399,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1197
+            },
+            {
+              "menuItemId": "m-apparel-3-1",
+              "name": "Kids T-shirt",
+              "quantity": 1,
+              "basePrice": 349,
+              "modifierUnitPrice": 0,
+              "totalPrice": 349
+            },
+            {
+              "menuItemId": "m-apparel-4-1",
+              "name": "Leather Belt",
+              "quantity": 2,
+              "basePrice": 699,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1398
+            },
+            {
+              "menuItemId": "m-apparel-4-2",
+              "name": "Cotton Socks (3 pairs)",
+              "quantity": 3,
+              "basePrice": 299,
+              "modifierUnitPrice": 0,
+              "totalPrice": 897
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-apparel-1-1",
+              "name": "Cotton Crew T-shirt",
+              "quantity": 1,
+              "basePrice": 499,
+              "totalPrice": 499,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-1-2",
+              "name": "Oxford Shirt",
+              "quantity": 2,
+              "basePrice": 1299,
+              "totalPrice": 2598,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-1-3",
+              "name": "Slim Jeans",
+              "quantity": 3,
+              "basePrice": 1799,
+              "totalPrice": 5397,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-2-1",
+              "name": "Cotton Kurta",
+              "quantity": 1,
+              "basePrice": 999,
+              "totalPrice": 999,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-2-2",
+              "name": "Printed Dress",
+              "quantity": 2,
+              "basePrice": 1499,
+              "totalPrice": 2998,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-2-3",
+              "name": "Leggings",
+              "quantity": 3,
+              "basePrice": 399,
+              "totalPrice": 1197,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-3-1",
+              "name": "Kids T-shirt",
+              "quantity": 1,
+              "basePrice": 349,
+              "totalPrice": 349,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-4-1",
+              "name": "Leather Belt",
+              "quantity": 2,
+              "basePrice": 699,
+              "totalPrice": 1398,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-4-2",
+              "name": "Cotton Socks (3 pairs)",
+              "quantity": 3,
+              "basePrice": 299,
+              "totalPrice": 897,
+              "status": "pending",
+              "taxRate": 5
+            }
+          ],
+          "pricing": {
+            "subtotal": 16332,
+            "discountAmount": 0,
+            "serviceCharge": 1633.2,
+            "serviceChargeRate": 10,
+            "taxRate": 5,
+            "taxAmount": 898.26,
+            "total": 18863.46,
+            "taxContext": {
+              "mode": "flat"
+            }
+          },
+          "balanceDue": 18863.46,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "template:apparel:takeaway-gst",
+        "menu": "template:apparel",
+        "kit": "gstIntra",
+        "orderType": "takeaway",
+        "lines": [
+          {
+            "menuItemId": "m-apparel-1-1",
+            "name": "Cotton Crew T-shirt",
+            "quantity": 1,
+            "basePrice": 499
+          },
+          {
+            "menuItemId": "m-apparel-1-2",
+            "name": "Oxford Shirt",
+            "quantity": 2,
+            "basePrice": 1299
+          },
+          {
+            "menuItemId": "m-apparel-1-3",
+            "name": "Slim Jeans",
+            "quantity": 3,
+            "basePrice": 1799
+          },
+          {
+            "menuItemId": "m-apparel-2-1",
+            "name": "Cotton Kurta",
+            "quantity": 1,
+            "basePrice": 999
+          },
+          {
+            "menuItemId": "m-apparel-2-2",
+            "name": "Printed Dress",
+            "quantity": 2,
+            "basePrice": 1499
+          },
+          {
+            "menuItemId": "m-apparel-2-3",
+            "name": "Leggings",
+            "quantity": 3,
+            "basePrice": 399
+          },
+          {
+            "menuItemId": "m-apparel-3-1",
+            "name": "Kids T-shirt",
+            "quantity": 1,
+            "basePrice": 349
+          },
+          {
+            "menuItemId": "m-apparel-4-1",
+            "name": "Leather Belt",
+            "quantity": 2,
+            "basePrice": 699
+          },
+          {
+            "menuItemId": "m-apparel-4-2",
+            "name": "Cotton Socks (3 pairs)",
+            "quantity": 3,
+            "basePrice": 299
+          }
+        ],
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-apparel-1-1",
+              "name": "Cotton Crew T-shirt",
+              "quantity": 1,
+              "basePrice": 499,
+              "modifierUnitPrice": 0,
+              "totalPrice": 499
+            },
+            {
+              "menuItemId": "m-apparel-1-2",
+              "name": "Oxford Shirt",
+              "quantity": 2,
+              "basePrice": 1299,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2598
+            },
+            {
+              "menuItemId": "m-apparel-1-3",
+              "name": "Slim Jeans",
+              "quantity": 3,
+              "basePrice": 1799,
+              "modifierUnitPrice": 0,
+              "totalPrice": 5397
+            },
+            {
+              "menuItemId": "m-apparel-2-1",
+              "name": "Cotton Kurta",
+              "quantity": 1,
+              "basePrice": 999,
+              "modifierUnitPrice": 0,
+              "totalPrice": 999
+            },
+            {
+              "menuItemId": "m-apparel-2-2",
+              "name": "Printed Dress",
+              "quantity": 2,
+              "basePrice": 1499,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2998
+            },
+            {
+              "menuItemId": "m-apparel-2-3",
+              "name": "Leggings",
+              "quantity": 3,
+              "basePrice": 399,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1197
+            },
+            {
+              "menuItemId": "m-apparel-3-1",
+              "name": "Kids T-shirt",
+              "quantity": 1,
+              "basePrice": 349,
+              "modifierUnitPrice": 0,
+              "totalPrice": 349
+            },
+            {
+              "menuItemId": "m-apparel-4-1",
+              "name": "Leather Belt",
+              "quantity": 2,
+              "basePrice": 699,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1398
+            },
+            {
+              "menuItemId": "m-apparel-4-2",
+              "name": "Cotton Socks (3 pairs)",
+              "quantity": 3,
+              "basePrice": 299,
+              "modifierUnitPrice": 0,
+              "totalPrice": 897
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-apparel-1-1",
+              "name": "Cotton Crew T-shirt",
+              "quantity": 1,
+              "basePrice": 499,
+              "totalPrice": 499,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-1-2",
+              "name": "Oxford Shirt",
+              "quantity": 2,
+              "basePrice": 1299,
+              "totalPrice": 2598,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-1-3",
+              "name": "Slim Jeans",
+              "quantity": 3,
+              "basePrice": 1799,
+              "totalPrice": 5397,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-2-1",
+              "name": "Cotton Kurta",
+              "quantity": 1,
+              "basePrice": 999,
+              "totalPrice": 999,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-2-2",
+              "name": "Printed Dress",
+              "quantity": 2,
+              "basePrice": 1499,
+              "totalPrice": 2998,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-2-3",
+              "name": "Leggings",
+              "quantity": 3,
+              "basePrice": 399,
+              "totalPrice": 1197,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-3-1",
+              "name": "Kids T-shirt",
+              "quantity": 1,
+              "basePrice": 349,
+              "totalPrice": 349,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-4-1",
+              "name": "Leather Belt",
+              "quantity": 2,
+              "basePrice": 699,
+              "totalPrice": 1398,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-apparel-4-2",
+              "name": "Cotton Socks (3 pairs)",
+              "quantity": 3,
+              "basePrice": 299,
+              "totalPrice": 897,
+              "status": "pending",
+              "taxRate": 5
+            }
+          ],
+          "pricing": {
+            "subtotal": 16332,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 816.66,
+            "total": 17148.66,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008500",
+                  "itemName": "Cotton Crew T-shirt",
+                  "taxableValue": 499,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 12.48
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 12.48
+                    }
+                  ],
+                  "totalTax": 24.96
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008501",
+                  "itemName": "Oxford Shirt",
+                  "taxableValue": 2598,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 64.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 64.95
+                    }
+                  ],
+                  "totalTax": 129.9
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008502",
+                  "itemName": "Slim Jeans",
+                  "taxableValue": 5397,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 134.93
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 134.93
+                    }
+                  ],
+                  "totalTax": 269.86
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008503",
+                  "itemName": "Cotton Kurta",
+                  "taxableValue": 999,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 24.98
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 24.98
+                    }
+                  ],
+                  "totalTax": 49.96
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008504",
+                  "itemName": "Printed Dress",
+                  "taxableValue": 2998,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 74.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 74.95
+                    }
+                  ],
+                  "totalTax": 149.9
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008505",
+                  "itemName": "Leggings",
+                  "taxableValue": 1197,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 29.93
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 29.93
+                    }
+                  ],
+                  "totalTax": 59.86
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008506",
+                  "itemName": "Kids T-shirt",
+                  "taxableValue": 349,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 8.73
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 8.73
+                    }
+                  ],
+                  "totalTax": 17.46
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008507",
+                  "itemName": "Leather Belt",
+                  "taxableValue": 1398,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 34.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 34.95
+                    }
+                  ],
+                  "totalTax": 69.9
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008508",
+                  "itemName": "Cotton Socks (3 pairs)",
+                  "taxableValue": 897,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 22.43
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 22.43
+                    }
+                  ],
+                  "totalTax": 44.86
+                }
+              ],
+              "componentTotals": {
+                "CGST": 408.33,
+                "SGST": 408.33
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 16332,
+                  "components": {
+                    "CGST": 408.33,
+                    "SGST": 408.33
+                  },
+                  "total": 816.66
+                }
+              ],
+              "totalTax": 816.66,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            }
+          },
+          "balanceDue": 17148.66,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "template:footwear:dine-in-flat",
+        "menu": "template:footwear",
+        "kit": "flat5sc10",
+        "orderType": "dine_in",
+        "lines": [
+          {
+            "menuItemId": "m-footwear-1-1",
+            "name": "Leather Formal Shoes",
+            "quantity": 1,
+            "basePrice": 2499
+          },
+          {
+            "menuItemId": "m-footwear-1-2",
+            "name": "Canvas Sneakers",
+            "quantity": 2,
+            "basePrice": 1299
+          },
+          {
+            "menuItemId": "m-footwear-2-1",
+            "name": "Block Heel Sandals",
+            "quantity": 3,
+            "basePrice": 1199
+          },
+          {
+            "menuItemId": "m-footwear-2-2",
+            "name": "Ballet Flats",
+            "quantity": 1,
+            "basePrice": 899
+          },
+          {
+            "menuItemId": "m-footwear-3-1",
+            "name": "School Shoes",
+            "quantity": 2,
+            "basePrice": 799
+          },
+          {
+            "menuItemId": "m-footwear-4-1",
+            "name": "Running Shoes",
+            "quantity": 3,
+            "basePrice": 2299
+          },
+          {
+            "menuItemId": "m-footwear-5-1",
+            "name": "Shoe Polish",
+            "quantity": 1,
+            "basePrice": 99
+          },
+          {
+            "menuItemId": "m-footwear-5-2",
+            "name": "Gel Insoles",
+            "quantity": 2,
+            "basePrice": 199
+          }
+        ],
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-footwear-1-1",
+              "name": "Leather Formal Shoes",
+              "quantity": 1,
+              "basePrice": 2499,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2499
+            },
+            {
+              "menuItemId": "m-footwear-1-2",
+              "name": "Canvas Sneakers",
+              "quantity": 2,
+              "basePrice": 1299,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2598
+            },
+            {
+              "menuItemId": "m-footwear-2-1",
+              "name": "Block Heel Sandals",
+              "quantity": 3,
+              "basePrice": 1199,
+              "modifierUnitPrice": 0,
+              "totalPrice": 3597
+            },
+            {
+              "menuItemId": "m-footwear-2-2",
+              "name": "Ballet Flats",
+              "quantity": 1,
+              "basePrice": 899,
+              "modifierUnitPrice": 0,
+              "totalPrice": 899
+            },
+            {
+              "menuItemId": "m-footwear-3-1",
+              "name": "School Shoes",
+              "quantity": 2,
+              "basePrice": 799,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1598
+            },
+            {
+              "menuItemId": "m-footwear-4-1",
+              "name": "Running Shoes",
+              "quantity": 3,
+              "basePrice": 2299,
+              "modifierUnitPrice": 0,
+              "totalPrice": 6897
+            },
+            {
+              "menuItemId": "m-footwear-5-1",
+              "name": "Shoe Polish",
+              "quantity": 1,
+              "basePrice": 99,
+              "modifierUnitPrice": 0,
+              "totalPrice": 99
+            },
+            {
+              "menuItemId": "m-footwear-5-2",
+              "name": "Gel Insoles",
+              "quantity": 2,
+              "basePrice": 199,
+              "modifierUnitPrice": 0,
+              "totalPrice": 398
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-footwear-1-1",
+              "name": "Leather Formal Shoes",
+              "quantity": 1,
+              "basePrice": 2499,
+              "totalPrice": 2499,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-1-2",
+              "name": "Canvas Sneakers",
+              "quantity": 2,
+              "basePrice": 1299,
+              "totalPrice": 2598,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-2-1",
+              "name": "Block Heel Sandals",
+              "quantity": 3,
+              "basePrice": 1199,
+              "totalPrice": 3597,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-2-2",
+              "name": "Ballet Flats",
+              "quantity": 1,
+              "basePrice": 899,
+              "totalPrice": 899,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-3-1",
+              "name": "School Shoes",
+              "quantity": 2,
+              "basePrice": 799,
+              "totalPrice": 1598,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-4-1",
+              "name": "Running Shoes",
+              "quantity": 3,
+              "basePrice": 2299,
+              "totalPrice": 6897,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-5-1",
+              "name": "Shoe Polish",
+              "quantity": 1,
+              "basePrice": 99,
+              "totalPrice": 99,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-5-2",
+              "name": "Gel Insoles",
+              "quantity": 2,
+              "basePrice": 199,
+              "totalPrice": 398,
+              "status": "pending",
+              "taxRate": 5
+            }
+          ],
+          "pricing": {
+            "subtotal": 18585,
+            "discountAmount": 0,
+            "serviceCharge": 1858.5,
+            "serviceChargeRate": 10,
+            "taxRate": 5,
+            "taxAmount": 1022.18,
+            "total": 21465.68,
+            "taxContext": {
+              "mode": "flat"
+            }
+          },
+          "balanceDue": 21465.68,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "template:footwear:takeaway-gst",
+        "menu": "template:footwear",
+        "kit": "gstIntra",
+        "orderType": "takeaway",
+        "lines": [
+          {
+            "menuItemId": "m-footwear-1-1",
+            "name": "Leather Formal Shoes",
+            "quantity": 1,
+            "basePrice": 2499
+          },
+          {
+            "menuItemId": "m-footwear-1-2",
+            "name": "Canvas Sneakers",
+            "quantity": 2,
+            "basePrice": 1299
+          },
+          {
+            "menuItemId": "m-footwear-2-1",
+            "name": "Block Heel Sandals",
+            "quantity": 3,
+            "basePrice": 1199
+          },
+          {
+            "menuItemId": "m-footwear-2-2",
+            "name": "Ballet Flats",
+            "quantity": 1,
+            "basePrice": 899
+          },
+          {
+            "menuItemId": "m-footwear-3-1",
+            "name": "School Shoes",
+            "quantity": 2,
+            "basePrice": 799
+          },
+          {
+            "menuItemId": "m-footwear-4-1",
+            "name": "Running Shoes",
+            "quantity": 3,
+            "basePrice": 2299
+          },
+          {
+            "menuItemId": "m-footwear-5-1",
+            "name": "Shoe Polish",
+            "quantity": 1,
+            "basePrice": 99
+          },
+          {
+            "menuItemId": "m-footwear-5-2",
+            "name": "Gel Insoles",
+            "quantity": 2,
+            "basePrice": 199
+          }
+        ],
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-footwear-1-1",
+              "name": "Leather Formal Shoes",
+              "quantity": 1,
+              "basePrice": 2499,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2499
+            },
+            {
+              "menuItemId": "m-footwear-1-2",
+              "name": "Canvas Sneakers",
+              "quantity": 2,
+              "basePrice": 1299,
+              "modifierUnitPrice": 0,
+              "totalPrice": 2598
+            },
+            {
+              "menuItemId": "m-footwear-2-1",
+              "name": "Block Heel Sandals",
+              "quantity": 3,
+              "basePrice": 1199,
+              "modifierUnitPrice": 0,
+              "totalPrice": 3597
+            },
+            {
+              "menuItemId": "m-footwear-2-2",
+              "name": "Ballet Flats",
+              "quantity": 1,
+              "basePrice": 899,
+              "modifierUnitPrice": 0,
+              "totalPrice": 899
+            },
+            {
+              "menuItemId": "m-footwear-3-1",
+              "name": "School Shoes",
+              "quantity": 2,
+              "basePrice": 799,
+              "modifierUnitPrice": 0,
+              "totalPrice": 1598
+            },
+            {
+              "menuItemId": "m-footwear-4-1",
+              "name": "Running Shoes",
+              "quantity": 3,
+              "basePrice": 2299,
+              "modifierUnitPrice": 0,
+              "totalPrice": 6897
+            },
+            {
+              "menuItemId": "m-footwear-5-1",
+              "name": "Shoe Polish",
+              "quantity": 1,
+              "basePrice": 99,
+              "modifierUnitPrice": 0,
+              "totalPrice": 99
+            },
+            {
+              "menuItemId": "m-footwear-5-2",
+              "name": "Gel Insoles",
+              "quantity": 2,
+              "basePrice": 199,
+              "modifierUnitPrice": 0,
+              "totalPrice": 398
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-footwear-1-1",
+              "name": "Leather Formal Shoes",
+              "quantity": 1,
+              "basePrice": 2499,
+              "totalPrice": 2499,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-1-2",
+              "name": "Canvas Sneakers",
+              "quantity": 2,
+              "basePrice": 1299,
+              "totalPrice": 2598,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-2-1",
+              "name": "Block Heel Sandals",
+              "quantity": 3,
+              "basePrice": 1199,
+              "totalPrice": 3597,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-2-2",
+              "name": "Ballet Flats",
+              "quantity": 1,
+              "basePrice": 899,
+              "totalPrice": 899,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-3-1",
+              "name": "School Shoes",
+              "quantity": 2,
+              "basePrice": 799,
+              "totalPrice": 1598,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-4-1",
+              "name": "Running Shoes",
+              "quantity": 3,
+              "basePrice": 2299,
+              "totalPrice": 6897,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-5-1",
+              "name": "Shoe Polish",
+              "quantity": 1,
+              "basePrice": 99,
+              "totalPrice": 99,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-footwear-5-2",
+              "name": "Gel Insoles",
+              "quantity": 2,
+              "basePrice": 199,
+              "totalPrice": 398,
+              "status": "pending",
+              "taxRate": 5
+            }
+          ],
+          "pricing": {
+            "subtotal": 18585,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 929.3,
+            "total": 19514.3,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008700",
+                  "itemName": "Leather Formal Shoes",
+                  "taxableValue": 2499,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 62.48
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 62.48
+                    }
+                  ],
+                  "totalTax": 124.96
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008701",
+                  "itemName": "Canvas Sneakers",
+                  "taxableValue": 2598,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 64.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 64.95
+                    }
+                  ],
+                  "totalTax": 129.9
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008702",
+                  "itemName": "Block Heel Sandals",
+                  "taxableValue": 3597,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 89.93
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 89.93
+                    }
+                  ],
+                  "totalTax": 179.86
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008703",
+                  "itemName": "Ballet Flats",
+                  "taxableValue": 899,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 22.48
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 22.48
+                    }
+                  ],
+                  "totalTax": 44.96
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008704",
+                  "itemName": "School Shoes",
+                  "taxableValue": 1598,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 39.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 39.95
+                    }
+                  ],
+                  "totalTax": 79.9
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008705",
+                  "itemName": "Running Shoes",
+                  "taxableValue": 6897,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 172.43
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 172.43
+                    }
+                  ],
+                  "totalTax": 344.86
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008706",
+                  "itemName": "Shoe Polish",
+                  "taxableValue": 99,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 2.48
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 2.48
+                    }
+                  ],
+                  "totalTax": 4.96
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008707",
+                  "itemName": "Gel Insoles",
+                  "taxableValue": 398,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 9.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 9.95
+                    }
+                  ],
+                  "totalTax": 19.9
+                }
+              ],
+              "componentTotals": {
+                "CGST": 464.65,
+                "SGST": 464.65
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 18585,
+                  "components": {
+                    "CGST": 464.65,
+                    "SGST": 464.65
+                  },
+                  "total": 929.3
+                }
+              ],
+              "totalTax": 929.3,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            }
+          },
+          "balanceDue": 19514.3,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "template:general-store:dine-in-flat",
+        "menu": "template:general-store",
+        "kit": "flat5sc10",
+        "orderType": "dine_in",
+        "lines": [
+          {
+            "menuItemId": "m-general-store-1-1",
+            "name": "Basmati Rice 1 kg",
+            "quantity": 1,
+            "basePrice": 149
+          },
+          {
+            "menuItemId": "m-general-store-1-2",
+            "name": "Wheat Atta 5 kg",
+            "quantity": 2,
+            "basePrice": 279
+          },
+          {
+            "menuItemId": "m-general-store-1-3",
+            "name": "Toor Dal 1 kg",
+            "quantity": 3,
+            "basePrice": 169
+          },
+          {
+            "menuItemId": "m-general-store-1-4",
+            "name": "Sugar 1 kg",
+            "quantity": 1,
+            "basePrice": 49
+          },
+          {
+            "menuItemId": "m-general-store-2-1",
+            "name": "Glucose Biscuits",
+            "quantity": 2,
+            "basePrice": 10
+          },
+          {
+            "menuItemId": "m-general-store-2-2",
+            "name": "Salted Chips",
+            "quantity": 3,
+            "basePrice": 20
+          },
+          {
+            "menuItemId": "m-general-store-2-3",
+            "name": "Instant Noodles",
+            "quantity": 1,
+            "basePrice": 14
+          },
+          {
+            "menuItemId": "m-general-store-2-4",
+            "name": "Tea 250 g",
+            "quantity": 2,
+            "basePrice": 140
+          },
+          {
+            "menuItemId": "m-general-store-3-1",
+            "name": "Bath Soap",
+            "quantity": 3,
+            "basePrice": 40
+          },
+          {
+            "menuItemId": "m-general-store-3-2",
+            "name": "Toothpaste 150 g",
+            "quantity": 1,
+            "basePrice": 99
+          },
+          {
+            "menuItemId": "m-general-store-3-3",
+            "name": "Shampoo 180 ml",
+            "quantity": 2,
+            "basePrice": 160
+          },
+          {
+            "menuItemId": "m-general-store-4-1",
+            "name": "Detergent Powder 1 kg",
+            "quantity": 3,
+            "basePrice": 120
+          },
+          {
+            "menuItemId": "m-general-store-4-2",
+            "name": "Dishwash Bar",
+            "quantity": 1,
+            "basePrice": 30
+          },
+          {
+            "menuItemId": "m-general-store-4-3",
+            "name": "Floor Cleaner 1 L",
+            "quantity": 2,
+            "basePrice": 199
+          }
+        ],
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-general-store-1-1",
+              "name": "Basmati Rice 1 kg",
+              "quantity": 1,
+              "basePrice": 149,
+              "modifierUnitPrice": 0,
+              "totalPrice": 149
+            },
+            {
+              "menuItemId": "m-general-store-1-2",
+              "name": "Wheat Atta 5 kg",
+              "quantity": 2,
+              "basePrice": 279,
+              "modifierUnitPrice": 0,
+              "totalPrice": 558
+            },
+            {
+              "menuItemId": "m-general-store-1-3",
+              "name": "Toor Dal 1 kg",
+              "quantity": 3,
+              "basePrice": 169,
+              "modifierUnitPrice": 0,
+              "totalPrice": 507
+            },
+            {
+              "menuItemId": "m-general-store-1-4",
+              "name": "Sugar 1 kg",
+              "quantity": 1,
+              "basePrice": 49,
+              "modifierUnitPrice": 0,
+              "totalPrice": 49
+            },
+            {
+              "menuItemId": "m-general-store-2-1",
+              "name": "Glucose Biscuits",
+              "quantity": 2,
+              "basePrice": 10,
+              "modifierUnitPrice": 0,
+              "totalPrice": 20
+            },
+            {
+              "menuItemId": "m-general-store-2-2",
+              "name": "Salted Chips",
+              "quantity": 3,
+              "basePrice": 20,
+              "modifierUnitPrice": 0,
+              "totalPrice": 60
+            },
+            {
+              "menuItemId": "m-general-store-2-3",
+              "name": "Instant Noodles",
+              "quantity": 1,
+              "basePrice": 14,
+              "modifierUnitPrice": 0,
+              "totalPrice": 14
+            },
+            {
+              "menuItemId": "m-general-store-2-4",
+              "name": "Tea 250 g",
+              "quantity": 2,
+              "basePrice": 140,
+              "modifierUnitPrice": 0,
+              "totalPrice": 280
+            },
+            {
+              "menuItemId": "m-general-store-3-1",
+              "name": "Bath Soap",
+              "quantity": 3,
+              "basePrice": 40,
+              "modifierUnitPrice": 0,
+              "totalPrice": 120
+            },
+            {
+              "menuItemId": "m-general-store-3-2",
+              "name": "Toothpaste 150 g",
+              "quantity": 1,
+              "basePrice": 99,
+              "modifierUnitPrice": 0,
+              "totalPrice": 99
+            },
+            {
+              "menuItemId": "m-general-store-3-3",
+              "name": "Shampoo 180 ml",
+              "quantity": 2,
+              "basePrice": 160,
+              "modifierUnitPrice": 0,
+              "totalPrice": 320
+            },
+            {
+              "menuItemId": "m-general-store-4-1",
+              "name": "Detergent Powder 1 kg",
+              "quantity": 3,
+              "basePrice": 120,
+              "modifierUnitPrice": 0,
+              "totalPrice": 360
+            },
+            {
+              "menuItemId": "m-general-store-4-2",
+              "name": "Dishwash Bar",
+              "quantity": 1,
+              "basePrice": 30,
+              "modifierUnitPrice": 0,
+              "totalPrice": 30
+            },
+            {
+              "menuItemId": "m-general-store-4-3",
+              "name": "Floor Cleaner 1 L",
+              "quantity": 2,
+              "basePrice": 199,
+              "modifierUnitPrice": 0,
+              "totalPrice": 398
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-general-store-1-1",
+              "name": "Basmati Rice 1 kg",
+              "quantity": 1,
+              "basePrice": 149,
+              "totalPrice": 149,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-1-2",
+              "name": "Wheat Atta 5 kg",
+              "quantity": 2,
+              "basePrice": 279,
+              "totalPrice": 558,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-1-3",
+              "name": "Toor Dal 1 kg",
+              "quantity": 3,
+              "basePrice": 169,
+              "totalPrice": 507,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-1-4",
+              "name": "Sugar 1 kg",
+              "quantity": 1,
+              "basePrice": 49,
+              "totalPrice": 49,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-2-1",
+              "name": "Glucose Biscuits",
+              "quantity": 2,
+              "basePrice": 10,
+              "totalPrice": 20,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-2-2",
+              "name": "Salted Chips",
+              "quantity": 3,
+              "basePrice": 20,
+              "totalPrice": 60,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-2-3",
+              "name": "Instant Noodles",
+              "quantity": 1,
+              "basePrice": 14,
+              "totalPrice": 14,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-2-4",
+              "name": "Tea 250 g",
+              "quantity": 2,
+              "basePrice": 140,
+              "totalPrice": 280,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-3-1",
+              "name": "Bath Soap",
+              "quantity": 3,
+              "basePrice": 40,
+              "totalPrice": 120,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-3-2",
+              "name": "Toothpaste 150 g",
+              "quantity": 1,
+              "basePrice": 99,
+              "totalPrice": 99,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-3-3",
+              "name": "Shampoo 180 ml",
+              "quantity": 2,
+              "basePrice": 160,
+              "totalPrice": 320,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-4-1",
+              "name": "Detergent Powder 1 kg",
+              "quantity": 3,
+              "basePrice": 120,
+              "totalPrice": 360,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-4-2",
+              "name": "Dishwash Bar",
+              "quantity": 1,
+              "basePrice": 30,
+              "totalPrice": 30,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-4-3",
+              "name": "Floor Cleaner 1 L",
+              "quantity": 2,
+              "basePrice": 199,
+              "totalPrice": 398,
+              "status": "pending",
+              "taxRate": 5
+            }
+          ],
+          "pricing": {
+            "subtotal": 2964,
+            "discountAmount": 0,
+            "serviceCharge": 296.4,
+            "serviceChargeRate": 10,
+            "taxRate": 5,
+            "taxAmount": 163.02,
+            "total": 3423.42,
+            "taxContext": {
+              "mode": "flat"
+            }
+          },
+          "balanceDue": 3423.42,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
+      },
+      {
+        "id": "template:general-store:takeaway-gst",
+        "menu": "template:general-store",
+        "kit": "gstIntra",
+        "orderType": "takeaway",
+        "lines": [
+          {
+            "menuItemId": "m-general-store-1-1",
+            "name": "Basmati Rice 1 kg",
+            "quantity": 1,
+            "basePrice": 149
+          },
+          {
+            "menuItemId": "m-general-store-1-2",
+            "name": "Wheat Atta 5 kg",
+            "quantity": 2,
+            "basePrice": 279
+          },
+          {
+            "menuItemId": "m-general-store-1-3",
+            "name": "Toor Dal 1 kg",
+            "quantity": 3,
+            "basePrice": 169
+          },
+          {
+            "menuItemId": "m-general-store-1-4",
+            "name": "Sugar 1 kg",
+            "quantity": 1,
+            "basePrice": 49
+          },
+          {
+            "menuItemId": "m-general-store-2-1",
+            "name": "Glucose Biscuits",
+            "quantity": 2,
+            "basePrice": 10
+          },
+          {
+            "menuItemId": "m-general-store-2-2",
+            "name": "Salted Chips",
+            "quantity": 3,
+            "basePrice": 20
+          },
+          {
+            "menuItemId": "m-general-store-2-3",
+            "name": "Instant Noodles",
+            "quantity": 1,
+            "basePrice": 14
+          },
+          {
+            "menuItemId": "m-general-store-2-4",
+            "name": "Tea 250 g",
+            "quantity": 2,
+            "basePrice": 140
+          },
+          {
+            "menuItemId": "m-general-store-3-1",
+            "name": "Bath Soap",
+            "quantity": 3,
+            "basePrice": 40
+          },
+          {
+            "menuItemId": "m-general-store-3-2",
+            "name": "Toothpaste 150 g",
+            "quantity": 1,
+            "basePrice": 99
+          },
+          {
+            "menuItemId": "m-general-store-3-3",
+            "name": "Shampoo 180 ml",
+            "quantity": 2,
+            "basePrice": 160
+          },
+          {
+            "menuItemId": "m-general-store-4-1",
+            "name": "Detergent Powder 1 kg",
+            "quantity": 3,
+            "basePrice": 120
+          },
+          {
+            "menuItemId": "m-general-store-4-2",
+            "name": "Dishwash Bar",
+            "quantity": 1,
+            "basePrice": 30
+          },
+          {
+            "menuItemId": "m-general-store-4-3",
+            "name": "Floor Cleaner 1 L",
+            "quantity": 2,
+            "basePrice": 199
+          }
+        ],
+        "api": {
+          "lines": [
+            {
+              "menuItemId": "m-general-store-1-1",
+              "name": "Basmati Rice 1 kg",
+              "quantity": 1,
+              "basePrice": 149,
+              "modifierUnitPrice": 0,
+              "totalPrice": 149
+            },
+            {
+              "menuItemId": "m-general-store-1-2",
+              "name": "Wheat Atta 5 kg",
+              "quantity": 2,
+              "basePrice": 279,
+              "modifierUnitPrice": 0,
+              "totalPrice": 558
+            },
+            {
+              "menuItemId": "m-general-store-1-3",
+              "name": "Toor Dal 1 kg",
+              "quantity": 3,
+              "basePrice": 169,
+              "modifierUnitPrice": 0,
+              "totalPrice": 507
+            },
+            {
+              "menuItemId": "m-general-store-1-4",
+              "name": "Sugar 1 kg",
+              "quantity": 1,
+              "basePrice": 49,
+              "modifierUnitPrice": 0,
+              "totalPrice": 49
+            },
+            {
+              "menuItemId": "m-general-store-2-1",
+              "name": "Glucose Biscuits",
+              "quantity": 2,
+              "basePrice": 10,
+              "modifierUnitPrice": 0,
+              "totalPrice": 20
+            },
+            {
+              "menuItemId": "m-general-store-2-2",
+              "name": "Salted Chips",
+              "quantity": 3,
+              "basePrice": 20,
+              "modifierUnitPrice": 0,
+              "totalPrice": 60
+            },
+            {
+              "menuItemId": "m-general-store-2-3",
+              "name": "Instant Noodles",
+              "quantity": 1,
+              "basePrice": 14,
+              "modifierUnitPrice": 0,
+              "totalPrice": 14
+            },
+            {
+              "menuItemId": "m-general-store-2-4",
+              "name": "Tea 250 g",
+              "quantity": 2,
+              "basePrice": 140,
+              "modifierUnitPrice": 0,
+              "totalPrice": 280
+            },
+            {
+              "menuItemId": "m-general-store-3-1",
+              "name": "Bath Soap",
+              "quantity": 3,
+              "basePrice": 40,
+              "modifierUnitPrice": 0,
+              "totalPrice": 120
+            },
+            {
+              "menuItemId": "m-general-store-3-2",
+              "name": "Toothpaste 150 g",
+              "quantity": 1,
+              "basePrice": 99,
+              "modifierUnitPrice": 0,
+              "totalPrice": 99
+            },
+            {
+              "menuItemId": "m-general-store-3-3",
+              "name": "Shampoo 180 ml",
+              "quantity": 2,
+              "basePrice": 160,
+              "modifierUnitPrice": 0,
+              "totalPrice": 320
+            },
+            {
+              "menuItemId": "m-general-store-4-1",
+              "name": "Detergent Powder 1 kg",
+              "quantity": 3,
+              "basePrice": 120,
+              "modifierUnitPrice": 0,
+              "totalPrice": 360
+            },
+            {
+              "menuItemId": "m-general-store-4-2",
+              "name": "Dishwash Bar",
+              "quantity": 1,
+              "basePrice": 30,
+              "modifierUnitPrice": 0,
+              "totalPrice": 30
+            },
+            {
+              "menuItemId": "m-general-store-4-3",
+              "name": "Floor Cleaner 1 L",
+              "quantity": 2,
+              "basePrice": 199,
+              "modifierUnitPrice": 0,
+              "totalPrice": 398
+            }
+          ]
+        },
+        "reducer": {
+          "status": "active",
+          "items": [
+            {
+              "menuItemId": "m-general-store-1-1",
+              "name": "Basmati Rice 1 kg",
+              "quantity": 1,
+              "basePrice": 149,
+              "totalPrice": 149,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-1-2",
+              "name": "Wheat Atta 5 kg",
+              "quantity": 2,
+              "basePrice": 279,
+              "totalPrice": 558,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-1-3",
+              "name": "Toor Dal 1 kg",
+              "quantity": 3,
+              "basePrice": 169,
+              "totalPrice": 507,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-1-4",
+              "name": "Sugar 1 kg",
+              "quantity": 1,
+              "basePrice": 49,
+              "totalPrice": 49,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-2-1",
+              "name": "Glucose Biscuits",
+              "quantity": 2,
+              "basePrice": 10,
+              "totalPrice": 20,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-2-2",
+              "name": "Salted Chips",
+              "quantity": 3,
+              "basePrice": 20,
+              "totalPrice": 60,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-2-3",
+              "name": "Instant Noodles",
+              "quantity": 1,
+              "basePrice": 14,
+              "totalPrice": 14,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-2-4",
+              "name": "Tea 250 g",
+              "quantity": 2,
+              "basePrice": 140,
+              "totalPrice": 280,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-3-1",
+              "name": "Bath Soap",
+              "quantity": 3,
+              "basePrice": 40,
+              "totalPrice": 120,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-3-2",
+              "name": "Toothpaste 150 g",
+              "quantity": 1,
+              "basePrice": 99,
+              "totalPrice": 99,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-3-3",
+              "name": "Shampoo 180 ml",
+              "quantity": 2,
+              "basePrice": 160,
+              "totalPrice": 320,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-4-1",
+              "name": "Detergent Powder 1 kg",
+              "quantity": 3,
+              "basePrice": 120,
+              "totalPrice": 360,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-4-2",
+              "name": "Dishwash Bar",
+              "quantity": 1,
+              "basePrice": 30,
+              "totalPrice": 30,
+              "status": "pending",
+              "taxRate": 5
+            },
+            {
+              "menuItemId": "m-general-store-4-3",
+              "name": "Floor Cleaner 1 L",
+              "quantity": 2,
+              "basePrice": 199,
+              "totalPrice": 398,
+              "status": "pending",
+              "taxRate": 5
+            }
+          ],
+          "pricing": {
+            "subtotal": 2964,
+            "discountAmount": 0,
+            "serviceCharge": 0,
+            "taxRate": 5,
+            "taxAmount": 148.24,
+            "total": 3112.24,
+            "taxBreakdown": {
+              "regime": "gst_india",
+              "items": [
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008900",
+                  "itemName": "Basmati Rice 1 kg",
+                  "taxableValue": 149,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 3.73
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 3.73
+                    }
+                  ],
+                  "totalTax": 7.46
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008901",
+                  "itemName": "Wheat Atta 5 kg",
+                  "taxableValue": 558,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 13.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 13.95
+                    }
+                  ],
+                  "totalTax": 27.9
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008902",
+                  "itemName": "Toor Dal 1 kg",
+                  "taxableValue": 507,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 12.68
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 12.68
+                    }
+                  ],
+                  "totalTax": 25.36
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008903",
+                  "itemName": "Sugar 1 kg",
+                  "taxableValue": 49,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 1.23
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 1.23
+                    }
+                  ],
+                  "totalTax": 2.46
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008904",
+                  "itemName": "Glucose Biscuits",
+                  "taxableValue": 20,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 0.5
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 0.5
+                    }
+                  ],
+                  "totalTax": 1
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008905",
+                  "itemName": "Salted Chips",
+                  "taxableValue": 60,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 1.5
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 1.5
+                    }
+                  ],
+                  "totalTax": 3
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008906",
+                  "itemName": "Instant Noodles",
+                  "taxableValue": 14,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 0.35
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 0.35
+                    }
+                  ],
+                  "totalTax": 0.7
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008907",
+                  "itemName": "Tea 250 g",
+                  "taxableValue": 280,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 7
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 7
+                    }
+                  ],
+                  "totalTax": 14
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008908",
+                  "itemName": "Bath Soap",
+                  "taxableValue": 120,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 3
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 3
+                    }
+                  ],
+                  "totalTax": 6
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008909",
+                  "itemName": "Toothpaste 150 g",
+                  "taxableValue": 99,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 2.48
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 2.48
+                    }
+                  ],
+                  "totalTax": 4.96
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008910",
+                  "itemName": "Shampoo 180 ml",
+                  "taxableValue": 320,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 8
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 8
+                    }
+                  ],
+                  "totalTax": 16
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008911",
+                  "itemName": "Detergent Powder 1 kg",
+                  "taxableValue": 360,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 9
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 9
+                    }
+                  ],
+                  "totalTax": 18
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008912",
+                  "itemName": "Dishwash Bar",
+                  "taxableValue": 30,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 0.75
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 0.75
+                    }
+                  ],
+                  "totalTax": 1.5
+                },
+                {
+                  "itemId": "0192f3a1-7c00-7abc-8def-d10000008913",
+                  "itemName": "Floor Cleaner 1 L",
+                  "taxableValue": 398,
+                  "taxRate": 5,
+                  "components": [
+                    {
+                      "name": "CGST",
+                      "rate": 2.5,
+                      "amount": 9.95
+                    },
+                    {
+                      "name": "SGST",
+                      "rate": 2.5,
+                      "amount": 9.95
+                    }
+                  ],
+                  "totalTax": 19.9
+                }
+              ],
+              "componentTotals": {
+                "CGST": 74.12,
+                "SGST": 74.12
+              },
+              "rateSummary": [
+                {
+                  "rate": 5,
+                  "taxableValue": 2964,
+                  "components": {
+                    "CGST": 74.12,
+                    "SGST": 74.12
+                  },
+                  "total": 148.24
+                }
+              ],
+              "totalTax": 148.24,
+              "metadata": {
+                "isInterState": false,
+                "placeOfSupply": "27",
+                "businessState": "27"
+              }
+            },
+            "taxContext": {
+              "mode": "regime",
+              "regime": "gst_india",
+              "regionCode": "27"
+            }
+          },
+          "balanceDue": 3112.24,
+          "paymentStatus": "pending"
+        },
+        "hub": "same-as-reducer"
       }
     ]
   }

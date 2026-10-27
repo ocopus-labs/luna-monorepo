@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     invalidateTransfers,
     qtyForWire,
@@ -105,7 +106,7 @@
   const rowProblem = (r: Row): string | null => {
     for (const v of [r.good, r.damaged]) {
       if (v.trim() && (toMilli(v.trim()) === null || (toMilli(v.trim()) ?? 0n) < 0n))
-        return m.inv_receive_err_scale();
+        return m.inv_receive_err_scale({ vertical: businessVertical() });
     }
     return null;
   };

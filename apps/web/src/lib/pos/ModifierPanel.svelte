@@ -93,6 +93,7 @@
       label: o.name,
       detail: detail(o),
       disabled: !o.isAvailable || (full && !picked.includes(o.id)),
+      ...(o.isAvailable && optionOut(o.id) && { tone: 'warning' as const }),
     }));
 
   const variants = $derived(item.variants ?? []);
@@ -106,6 +107,8 @@
           ? m.pos_mod_out_price({ price: fm(v.priceMinor) })
           : fm(v.priceMinor),
       disabled: !v.isAvailable,
+      // QA CAT-5: out of stock still sells (the till confirms) but must look it.
+      ...(v.isAvailable && optionOut(v.id) && { tone: 'warning' as const }),
     })),
   );
 
@@ -388,7 +391,7 @@
       <section class="py-3" data-group="note">
         {#if noteOpen}
           <Field.Root invalid={tried && !!errors.notes}>
-            <Field.Label>{m.pos_mod_note_label()}</Field.Label>
+            <Field.Label>{m.pos_mod_note_label({ vertical: vertical })}</Field.Label>
             <Textarea
               bind:ref={noteRef}
               rows={2}
@@ -409,7 +412,7 @@
               noteRef?.focus();
             }}
           >
-            <Icon name="plus" />{m.pos_mod_add_note()}
+            <Icon name="plus" />{m.pos_mod_add_note({ vertical: vertical })}
           </Button>
         {/if}
       </section>

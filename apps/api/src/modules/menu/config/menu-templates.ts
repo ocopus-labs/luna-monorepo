@@ -18,6 +18,24 @@ export interface TemplateItem {
    * to go and put durations on before anything can be scheduled.
    */
   durationMinutes?: number;
+  /** HSN/SAC code (retail templates: goods carry their HSN on the invoice). */
+  taxCode?: string;
+  /**
+   * QA ONB-2 (retail): the style's size × colour matrix, made with the RX-13
+   * generator after the items are written: a SKU per variant from the
+   * default pattern, an in-store EAN-13 each and, with Inventory on, a stock
+   * item each. The variants inherit the item's price; `mrp` is the printed
+   * MRP of every variant.
+   */
+  variants?: TemplateVariants;
+}
+
+export interface TemplateVariants {
+  /** Shared by the style's variants; the SKU pattern starts with it. */
+  styleCode: string;
+  /** 1–2 axes, colour first (the grid's rows), size last (its columns). */
+  axes: { key: string; label: string; values: string[] }[];
+  mrp?: number;
 }
 
 export interface TemplateCategory {
@@ -30,6 +48,40 @@ export interface MenuTemplate {
   label: string;
   categories: TemplateCategory[];
 }
+
+/**
+ * A retail style: colours down, sizes across (either may be empty), sold at
+ * its MRP. The HSN codes are the usual chapter headings for the goods (61
+ * knitted / 62 woven apparel, 64 footwear, …); the shop checks them, and the
+ * GST rate stays the business's own until it sets one per item.
+ */
+function retailStyle(
+  name: string,
+  description: string,
+  price: number,
+  taxCode: string,
+  styleCode: string,
+  colours: string[],
+  sizes: string[],
+): TemplateItem {
+  const axes = [
+    ...(colours.length
+      ? [{ key: 'colour', label: 'Colour', values: colours }]
+      : []),
+    ...(sizes.length ? [{ key: 'size', label: 'Size', values: sizes }] : []),
+  ];
+  return {
+    name,
+    description,
+    price,
+    taxCode,
+    ...(axes.length ? { variants: { styleCode, axes, mrp: price } } : {}),
+  };
+}
+
+const ADULT_SIZES = ['S', 'M', 'L', 'XL'];
+const MEN_SHOES = ['6', '7', '8', '9', '10'];
+const WOMEN_SHOES = ['3', '4', '5', '6', '7'];
 
 export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
   indian: {
@@ -1535,7 +1587,315 @@ export const MENU_TEMPLATES: Record<string, MenuTemplate> = {
       },
     ],
   },
+  // ── Retail (QA ONB-2) ────────────────────────────────────────────────
+  apparel: {
+    label: 'Clothing store',
+    categories: [
+      {
+        name: 'Men',
+        description: 'Shirts, T-shirts and jeans',
+        items: [
+          retailStyle(
+            'Cotton Crew T-shirt',
+            'Round neck, 100% cotton',
+            499,
+            '6109',
+            'TEE-CREW',
+            ['Black', 'White', 'Navy'],
+            ADULT_SIZES,
+          ),
+          retailStyle(
+            'Oxford Shirt',
+            'Button-down collar, full sleeves',
+            1299,
+            '6205',
+            'OXF-SHIRT',
+            ['White', 'Sky Blue'],
+            ADULT_SIZES,
+          ),
+          retailStyle(
+            'Slim Jeans',
+            'Stretch denim, mid rise',
+            1799,
+            '6203',
+            'JEAN-SLIM',
+            ['Indigo', 'Black'],
+            ['30', '32', '34', '36'],
+          ),
+        ],
+      },
+      {
+        name: 'Women',
+        description: 'Kurtas, dresses and leggings',
+        items: [
+          retailStyle(
+            'Cotton Kurta',
+            'Straight cut, three-quarter sleeves',
+            999,
+            '6204',
+            'KURTA-COT',
+            ['Maroon', 'Mustard', 'Teal'],
+            ADULT_SIZES,
+          ),
+          retailStyle(
+            'Printed Dress',
+            'A-line, knee length',
+            1499,
+            '6204',
+            'DRESS-PRT',
+            ['Navy', 'Rust'],
+            ['S', 'M', 'L'],
+          ),
+          retailStyle(
+            'Leggings',
+            'Ankle length, cotton lycra',
+            399,
+            '6104',
+            'LEG-ANK',
+            ['Black', 'Navy', 'Maroon'],
+            ADULT_SIZES,
+          ),
+        ],
+      },
+      {
+        name: 'Kids',
+        description: 'Everyday wear for kids',
+        items: [
+          retailStyle(
+            'Kids T-shirt',
+            'Soft cotton, printed',
+            349,
+            '6109',
+            'KIDS-TEE',
+            ['Red', 'Yellow', 'Blue'],
+            ['2-3Y', '4-5Y', '6-7Y'],
+          ),
+        ],
+      },
+      {
+        name: 'Accessories',
+        description: 'Belts and socks',
+        items: [
+          retailStyle(
+            'Leather Belt',
+            'Genuine leather, pin buckle',
+            699,
+            '4203',
+            'BELT-LTH',
+            ['Black', 'Brown'],
+            ['32', '34', '36', '38'],
+          ),
+          retailStyle(
+            'Cotton Socks (3 pairs)',
+            'Ankle length, free size',
+            299,
+            '6115',
+            'SOCK-3P',
+            ['Black', 'Grey'],
+            [],
+          ),
+        ],
+      },
+    ],
+  },
+  footwear: {
+    label: 'Footwear store',
+    categories: [
+      {
+        name: 'Men',
+        description: 'Formal and casual shoes',
+        items: [
+          retailStyle(
+            'Leather Formal Shoes',
+            'Derby, leather upper',
+            2499,
+            '6403',
+            'FRM-DERBY',
+            ['Black', 'Brown'],
+            MEN_SHOES,
+          ),
+          retailStyle(
+            'Canvas Sneakers',
+            'Lace-up, rubber sole',
+            1299,
+            '6404',
+            'SNK-CNV',
+            ['White', 'Navy'],
+            MEN_SHOES,
+          ),
+        ],
+      },
+      {
+        name: 'Women',
+        description: 'Sandals and flats',
+        items: [
+          retailStyle(
+            'Block Heel Sandals',
+            'Ankle strap, 2 inch heel',
+            1199,
+            '6402',
+            'SND-BLK',
+            ['Black', 'Tan'],
+            WOMEN_SHOES,
+          ),
+          retailStyle(
+            'Ballet Flats',
+            'Cushioned insole',
+            899,
+            '6402',
+            'FLT-BAL',
+            ['Black', 'Beige'],
+            WOMEN_SHOES,
+          ),
+        ],
+      },
+      {
+        name: 'Kids',
+        description: 'School and play',
+        items: [
+          retailStyle(
+            'School Shoes',
+            'Velcro strap, non-marking sole',
+            799,
+            '6402',
+            'SCH-VEL',
+            ['Black'],
+            ['10C', '11C', '12C', '13C', '1'],
+          ),
+        ],
+      },
+      {
+        name: 'Sports',
+        description: 'Running and training',
+        items: [
+          retailStyle(
+            'Running Shoes',
+            'Mesh upper, EVA sole',
+            2299,
+            '6404',
+            'RUN-MSH',
+            ['Black', 'Blue'],
+            MEN_SHOES,
+          ),
+        ],
+      },
+      {
+        name: 'Care',
+        description: 'Polish and insoles',
+        items: [
+          retailStyle(
+            'Shoe Polish',
+            'Black, 40 g',
+            99,
+            '3405',
+            'POLISH',
+            [],
+            [],
+          ),
+          retailStyle(
+            'Gel Insoles',
+            'Cut to fit',
+            199,
+            '6406',
+            'INSOLE-GEL',
+            [],
+            ['S', 'M', 'L'],
+          ),
+        ],
+      },
+    ],
+  },
+  'general-store': {
+    label: 'General store',
+    categories: [
+      {
+        name: 'Staples',
+        description: 'Rice, atta, dal and sugar',
+        items: [
+          retailStyle(
+            'Basmati Rice 1 kg',
+            'Long grain',
+            149,
+            '1006',
+            '',
+            [],
+            [],
+          ),
+          retailStyle(
+            'Wheat Atta 5 kg',
+            'Chakki fresh',
+            279,
+            '1101',
+            '',
+            [],
+            [],
+          ),
+          retailStyle('Toor Dal 1 kg', 'Unpolished', 169, '0713', '', [], []),
+          retailStyle('Sugar 1 kg', 'Refined', 49, '1701', '', [], []),
+        ],
+      },
+      {
+        name: 'Snacks and drinks',
+        description: 'Biscuits, chips, noodles and tea',
+        items: [
+          retailStyle('Glucose Biscuits', 'Pack of 1', 10, '1905', '', [], []),
+          retailStyle('Salted Chips', 'Small pack', 20, '2005', '', [], []),
+          retailStyle('Instant Noodles', 'Single pack', 14, '1902', '', [], []),
+          retailStyle('Tea 250 g', 'Assam blend', 140, '0902', '', [], []),
+        ],
+      },
+      {
+        name: 'Personal care',
+        description: 'Soap, toothpaste and shampoo',
+        items: [
+          retailStyle('Bath Soap', '100 g bar', 40, '3401', '', [], []),
+          retailStyle('Toothpaste 150 g', 'Fluoride', 99, '3306', '', [], []),
+          retailStyle(
+            'Shampoo 180 ml',
+            'Everyday care',
+            160,
+            '3305',
+            '',
+            [],
+            [],
+          ),
+        ],
+      },
+      {
+        name: 'Household',
+        description: 'Cleaning and laundry',
+        items: [
+          retailStyle(
+            'Detergent Powder 1 kg',
+            'For machine and hand wash',
+            120,
+            '3402',
+            '',
+            [],
+            [],
+          ),
+          retailStyle('Dishwash Bar', '200 g', 30, '3402', '', [], []),
+          retailStyle(
+            'Floor Cleaner 1 L',
+            'Pine fragrance',
+            199,
+            '3402',
+            '',
+            [],
+            [],
+          ),
+        ],
+      },
+    ],
+  },
 };
+
+/** QA ONB-2: the retail templates (a shop's only). */
+export const RETAIL_TEMPLATE_KEYS: readonly string[] = [
+  'apparel',
+  'footwear',
+  'general-store',
+];
 
 /** Get available template keys for a business type */
 export function getTemplatesForBusinessType(businessType: string): string[] {
@@ -1552,7 +1912,13 @@ export function getTemplatesForBusinessType(businessType: string): string[] {
       return ['gym'];
     case 'bakery':
       return ['bakery'];
+    case 'retail':
+      return [...RETAIL_TEMPLATE_KEYS];
     default:
-      return Object.keys(MENU_TEMPLATES);
+      // Unmapped types (food truck) get every food and service template;
+      // the retail ones (variants, HSN) are a shop's only.
+      return Object.keys(MENU_TEMPLATES).filter(
+        (k) => !RETAIL_TEMPLATE_KEYS.includes(k),
+      );
   }
 }
