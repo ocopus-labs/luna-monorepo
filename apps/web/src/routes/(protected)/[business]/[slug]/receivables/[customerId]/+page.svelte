@@ -1,7 +1,9 @@
 <script lang="ts">
   import {
+    emailReceivableStatement,
     fetchCustomerReceivable,
     fetchReceivableStatement,
+    fetchReceivableStatementPdf,
     formatDateKey,
     formatMoney,
     invalidateReceivables,
@@ -14,6 +16,7 @@
   import {
     Alert,
     Button,
+    Dialog,
     Field,
     Icon,
     Input,
@@ -21,6 +24,7 @@
     Skeleton,
     StatStrip,
     Table,
+    Textarea,
     cn,
     toast,
     type Stat,
@@ -39,6 +43,7 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
+  import { saveFile } from '$lib/files/save';
   import type { PageProps } from './$types';
 
   /**
@@ -122,6 +127,78 @@
     enabled: !!p && !!access?.statement,
   }));
   const statementSection = $derived(toSectionState(statement));
+
+  // ── Statement PDF, share, email (QA ACC-5; as the supplier statement) ──
+  let pdfBusy = $state(false);
+  let pdfError = $state<string | null>(null);
+  const fileName = (name: string) =>
+    `Statement-${name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'customer'}.pdf`;
+  async function pdfFile(name: string): Promise<File> {
+    const blob = await fetchReceivableStatementPdf(client, p!.businessId, customerId, range);
+    return new File([blob], fileName(name), { type: 'application/pdf' });
+  }
+  async function downloadPdf(name: string) {
+    if (!p || pdfBusy) return;
+    pdfBusy = true;
+    pdfError = null;
+    try {
+      const file = await pdfFile(name);
+      await saveFile(file, file.name);
+    } catch (e) {
+      pdfError = toPresentedError(e).message;
+    } finally {
+      pdfBusy = false;
+    }
+  }
+  /** The device's share sheet with the PDF (phones, tablets); else a download. */
+  async function share(name: string) {
+    if (!p || pdfBusy) return;
+    pdfBusy = true;
+    pdfError = null;
+    try {
+      const file = await pdfFile(name);
+      if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: m.finance_recv_statement_heading(),
+          text: m.inv_pay_share_text({ business: p.businessName }),
+        });
+      } else {
+        await saveFile(file, file.name);
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) {
+        pdfError = toPresentedError(e).message;
+      }
+    } finally {
+      pdfBusy = false;
+    }
+  }
+  let emailing = $state(false);
+  let emailTo = $state('');
+  let emailNote = $state('');
+  let emailBusy = $state(false);
+  let emailError = $state<string | null>(null);
+  async function sendEmail(event?: SubmitEvent) {
+    event?.preventDefault();
+    if (!p || emailBusy) return;
+    emailBusy = true;
+    emailError = null;
+    try {
+      const res = await emailReceivableStatement(client, p.businessId, customerId, {
+        ...(emailTo.trim() ? { email: emailTo.trim() } : {}),
+        ...(emailNote.trim() ? { message: emailNote.trim() } : {}),
+        ...range,
+      });
+      toast.success(m.inv_pay_toast_emailed({ to: res.sentTo }));
+      emailing = false;
+      emailNote = '';
+    } catch (e) {
+      emailError = toPresentedError(e).message;
+    } finally {
+      emailBusy = false;
+    }
+  }
 
   let receiveOpen = $state(false);
   const backHref = $derived(p ? `${p.tenant}/receivables` : '');
@@ -264,9 +341,37 @@
 
     {#if access.statement}
       <section class="flex flex-col gap-4 border-t pt-6" aria-labelledby="statement">
-        <h2 id="statement" class="text-base font-semibold text-foreground">
-          {m.finance_recv_statement_heading()}
-        </h2>
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 id="statement" class="text-base font-semibold text-foreground">
+            {m.finance_recv_statement_heading()}
+          </h2>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="touch"
+              loading={pdfBusy}
+              disabled={!r}
+              onclick={() => downloadPdf(r?.name ?? '')}
+              >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_pay_pdf()}</Button
+            >
+            <Button
+              variant="outline"
+              size="touch"
+              disabled={pdfBusy || !r}
+              onclick={() => share(r?.name ?? '')}
+              ><Icon name="share" size={16} />{m.inv_pay_share()}</Button
+            >
+            <Button
+              variant="outline"
+              size="touch"
+              disabled={!r}
+              onclick={() => {
+                emailError = null;
+                emailing = true;
+              }}><Icon name="mail" size={16} />{m.inv_pay_email()}</Button
+            >
+          </div>
+        </div>
         <div class="flex flex-wrap items-end gap-3">
           <Field.Root class="w-44">
             <Field.Label>{m.finance_recv_from()}</Field.Label>
@@ -277,6 +382,7 @@
             <Input type="date" bind:value={to} class="h-11" />
           </Field.Root>
         </div>
+        {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
         <SectionView
           state={statementSection}
           noun={m.finance_recv_statement_heading()}
@@ -351,6 +457,36 @@
       </section>
     {/if}
   </div>
+
+  {#if access.statement}
+    <Dialog.Root bind:open={emailing}>
+      <Dialog.Content class="max-w-lg">
+        <Dialog.Header>
+          <Dialog.Title>{m.inv_pay_email_title()}</Dialog.Title>
+          <Dialog.Description>{m.finance_recv_email_desc()}</Dialog.Description>
+        </Dialog.Header>
+        <form class="flex flex-col gap-4" onsubmit={sendEmail} novalidate>
+          <Field.Root>
+            <Field.Label>{m.inv_po_email_to()}</Field.Label>
+            <Input type="email" bind:value={emailTo} autocomplete="off" maxlength={200} />
+            <Field.Description>{m.finance_recv_email_to_help()}</Field.Description>
+          </Field.Root>
+          <Field.Root>
+            <Field.Label>{m.inv_po_email_note()}</Field.Label>
+            <Textarea bind:value={emailNote} rows={3} maxlength={500} />
+          </Field.Root>
+          {#if emailError}<Alert tone="destructive">{emailError}</Alert>{/if}
+          <Dialog.Footer>
+            <Button variant="outline" onclick={() => (emailing = false)}>{m.common_cancel()}</Button
+            >
+            <Button type="submit" loading={emailBusy}
+              >{#if !emailBusy}<Icon name="mail" size={16} />{/if}{m.inv_po_email_send()}</Button
+            >
+          </Dialog.Footer>
+        </form>
+      </Dialog.Content>
+    </Dialog.Root>
+  {/if}
 
   {#if access.receive && r}
     <ReceivePaymentDialog

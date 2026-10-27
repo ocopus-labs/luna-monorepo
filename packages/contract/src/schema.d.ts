@@ -9112,6 +9112,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/statement/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** QA ACC-5: email the statement PDF to the customer (bookkeeping roles). */
+        post: operations["ReceivablesController_emailStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/statement/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** QA ACC-5: the statement as a PDF (name and GSTIN only). */
+        get: operations["ReceivablesController_statementPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/receivables/receipts": {
         parameters: {
             query?: never;
@@ -19889,6 +19923,11 @@ export interface components {
             customer: components["schemas"]["CustomerRecordDto"];
             message?: string;
         };
+        CustomerStatementEmailResponseDto: {
+            message: string;
+            /** @description Masked. */
+            sentTo: string;
+        };
         CustomerStatsDto: {
             active: number;
             emailSubscribers: number;
@@ -20820,6 +20859,16 @@ export interface components {
         };
         EligibleRecipientMembersResponseDto: {
             members: components["schemas"]["EligibleRecipientMemberDto"][];
+        };
+        EmailCustomerStatementDto: {
+            /**
+             * Format: email
+             * @description Another address than the customer's on file.
+             */
+            email?: string;
+            from?: string;
+            message?: string;
+            to?: string;
         };
         EmailPurchaseOrderDto: {
             /** @description A short note above the order in the email. */
@@ -27140,7 +27189,7 @@ export interface components {
             itcSgst: string;
             lines: components["schemas"]["PurchaseBillLineDto"][];
             /** @enum {string} */
-            matchStatus: "mismatch" | "matched";
+            matchStatus: "matched" | "mismatch";
             note: string | null;
             number: number;
             placeOfSupply: string | null;
@@ -27238,7 +27287,7 @@ export interface components {
             itcSgst: string;
             lines: components["schemas"]["PurchaseBillLineDto"][];
             /** @enum {string} */
-            matchStatus: "mismatch" | "matched";
+            matchStatus: "matched" | "mismatch";
             roundOff: string;
             sgstAmount: string;
             /** @enum {string} */
@@ -29214,6 +29263,13 @@ export interface components {
             active: boolean;
             /** @description First name only, as the receipt prints it. */
             firstName: string;
+            /** @description QA POS-8: the full name, so the till can tell two people apart. */
+            name: string;
+            /**
+             * @description QA POS-8: sells at the till (owner, manager, staff). The accountant and
+             *     an HQ owner are listed for the orders filter and reports only.
+             */
+            sells: boolean;
             /** @description The member's user id (what `salesStaffId` / `items[].soldBy` take). */
             userId: string;
         };
@@ -36320,7 +36376,7 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "attempts" | "processedAt";
                 provider?: "dodo" | "razorpay" | "stripe";
-                status?: "failed" | "needs_attention" | "processed" | "processing" | "ignored" | "stale";
+                status?: "failed" | "stale" | "needs_attention" | "processed" | "processing" | "ignored";
                 /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
                 eventType?: string;
                 businessId?: string;
@@ -48799,6 +48855,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReceivableStatementDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_emailStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCustomerStatementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerStatementEmailResponseDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_statementPdf: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };

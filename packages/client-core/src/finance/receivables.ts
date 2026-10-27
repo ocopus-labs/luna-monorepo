@@ -106,6 +106,44 @@ export async function fetchReceivableStatement(
   );
 }
 
+/** QA ACC-5: the customer's statement as a PDF (name and GSTIN only). */
+export async function fetchReceivableStatementPdf(
+  client: PolicyClient,
+  businessId: string,
+  customerId: string,
+  range: ReceivableRange = {},
+): Promise<Blob> {
+  const result = await client.api.GET(
+    '/api/v1/business/{businessId}/receivables/customers/{customerId}/statement/pdf',
+    {
+      params: {
+        path: { businessId, customerId },
+        query: {
+          ...(range.from ? { from: range.from } : {}),
+          ...(range.to ? { to: range.to } : {}),
+        },
+      },
+      parseAs: 'blob',
+    },
+  );
+  return (await unwrap(result as never)) as Blob;
+}
+
+/** QA ACC-5: email the statement PDF (the address on file, or `email`). */
+export async function emailReceivableStatement(
+  client: PolicyClient,
+  businessId: string,
+  customerId: string,
+  body: { email?: string; message?: string; from?: string; to?: string },
+): Promise<{ message: string; sentTo: string }> {
+  return unwrap(
+    client.api.POST(
+      '/api/v1/business/{businessId}/receivables/customers/{customerId}/statement/email',
+      { params: { path: { businessId, customerId } }, body },
+    ),
+  );
+}
+
 export async function fetchCustomerReceipts(
   client: PolicyClient,
   businessId: string,

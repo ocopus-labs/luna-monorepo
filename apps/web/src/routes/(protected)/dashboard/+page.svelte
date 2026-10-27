@@ -111,7 +111,8 @@
     lead={isEmpty ? m.account_home_lead_empty() : m.account_home_lead()}
   >
     {#snippet actions()}
-      {#if !isEmpty && businesses}
+      <!-- QA DSH-7: owners start businesses; a manager or cashier gets a quiet link below. -->
+      {#if !isEmpty && businesses && ownsBusiness}
         <Button href="/business/setup" variant="outline"
           ><Icon name="plus" /> {m.account_home_new_business()}</Button
         >
@@ -313,6 +314,14 @@
       {m.hq_home_start_prompt()}
       <a href="/franchise/new" class="font-medium text-foreground underline underline-offset-4"
         >{m.hq_home_start_link()}</a
+      >
+    </p>
+  {/if}
+  {#if !isEmpty && businesses && businesses.length > 0 && !ownsBusiness}
+    <p class="text-sm text-muted-foreground">
+      {m.account_home_own_prompt()}
+      <a href="/business/setup" class="font-medium text-foreground underline underline-offset-4"
+        >{m.account_home_own_link()}</a
       >
     </p>
   {/if}

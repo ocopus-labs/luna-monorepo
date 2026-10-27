@@ -225,7 +225,12 @@
       <Alert tone="warning">{m.finance_expense_conflict()}</Alert>
     {/if}
     {#if canAdd && noCategories}
-      <Alert tone="info">{m.finance_expense_no_categories()}</Alert>
+      <!-- QA STF-1: only someone who can add categories is told to; staff are told who can. -->
+      <Alert tone="info"
+        >{access.categories
+          ? m.finance_expense_no_categories()
+          : m.finance_expense_no_categories_staff()}</Alert
+      >
     {/if}
 
     {@render children()}

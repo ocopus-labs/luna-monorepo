@@ -4050,6 +4050,12 @@ export const ERROR_CODES = {
     description:
       "RX-31: a statement range needs `from` ≤ `to` as real `YYYY-MM-DD` dates.",
   },
+  RECEIVABLE_STATEMENT_EMAIL_REQUIRED: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "QA ACC-5: emailing a customer statement needs an address: the customer has none on file and none was given (details: field).",
+  },
 
   // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
   FRANCHISE_JOIN_CODE_INVALID: {

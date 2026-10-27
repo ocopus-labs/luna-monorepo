@@ -9,6 +9,11 @@
   import { signOutEverywhere } from '$lib/session/staff';
   import { toggleTheme } from '$lib/shell/theme';
   import { currentInstallAction, startInstall } from '$lib/pwa/install.svelte';
+  import {
+    chooseLanguage,
+    currentLanguageChoice,
+    languageOptions,
+  } from '$lib/account/language.svelte';
 
   interface Props {
     user: { name: string; email: string; image?: string | null };
@@ -37,6 +42,14 @@
       return;
     }
     void signOut();
+  }
+
+  // QA I18N-2: the language, one tap from anywhere (also in Account › Language).
+  const languages = $derived(languageOptions());
+  async function pickLanguage(value: string) {
+    if (value === currentLanguageChoice()) return;
+    const failure = await chooseLanguage(value, queryClient);
+    if (failure) toast.error(failure);
   }
 
   async function signOut() {
@@ -129,6 +142,17 @@
           {/if}
         </DropdownMenu.Item>
       {/if}
+    </DropdownMenu.Group>
+    <DropdownMenu.Separator />
+    <DropdownMenu.Group>
+      <DropdownMenu.GroupHeading>{m.lang_label()}</DropdownMenu.GroupHeading>
+      <DropdownMenu.RadioGroup value={currentLanguageChoice()} onValueChange={pickLanguage}>
+        {#each languages as option (option.value)}
+          <DropdownMenu.RadioItem value={option.value}>
+            <span lang={option.lang}>{option.label}</span>
+          </DropdownMenu.RadioItem>
+        {/each}
+      </DropdownMenu.RadioGroup>
     </DropdownMenu.Group>
     <DropdownMenu.Separator />
     <DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={askSignOut}>

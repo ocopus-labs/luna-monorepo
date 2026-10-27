@@ -17,8 +17,8 @@ export const IS_SPA = KIT_TARGET === 'spa';
 export const DISTRIBUTION: Distribution = parseDistribution(__OCOPUS_DISTRIBUTION__);
 
 /**
- * Where a signed-in person lands with nowhere else to go: the account
- * dashboard on the web; in the app, `/start`, which opens this device's mode
- * (NAT-04).
+ * Where a signed-in person lands with nowhere else to go: `/start`. In the
+ * app it opens this device's mode (NAT-04); on the web the account
+ * dashboard, or the one business a non-owner works at (QA DSH-7).
  */
-export const APP_HOME = IS_SPA ? '/start' : '/dashboard';
+export const APP_HOME = '/start';

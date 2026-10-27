@@ -125,7 +125,10 @@
           const out = [
             {
               label: valueLabel,
-              value: `${d.display.value}${open && i === last ? ', so far' : ''}`,
+              value:
+                open && i === last
+                  ? m.ui_chart_so_far({ value: d.display.value })
+                  : d.display.value,
               swatch: c,
             },
           ];
@@ -173,7 +176,7 @@
           ? [
               {
                 ...line,
-                name: `${valueLabel}, so far`,
+                name: m.ui_chart_so_far({ value: valueLabel }),
                 data: rows.map((d, i) => (i >= last - 1 ? d.value : null)),
                 lineStyle: { color: c, width: 1.75, type: [4, 3] },
                 areaStyle: { color: t.dots(c) },
@@ -193,11 +196,9 @@
   const point = $derived(at === null ? null : (data[at] ?? null));
   const readout = $derived.by(() => {
     if (!point) return '';
-    const open = tail && at === data.length - 1 ? ', so far' : '';
-    const parts = [
-      `${point.longLabel ?? point.label}`,
-      `${valueLabel} ${point.display.value}${open}`,
-    ];
+    const open = tail && at === data.length - 1;
+    const value = open ? m.ui_chart_so_far({ value: point.display.value }) : point.display.value;
+    const parts = [`${point.longLabel ?? point.label}`, `${valueLabel} ${value}`];
     if (hasGhost && point.display.ghost) parts.push(`${ghostLabel} ${point.display.ghost}`);
     return parts.join(' · ');
   });
@@ -277,7 +278,11 @@
         {#each data as d, i (d.id)}
           <tr>
             <th scope="row">{d.longLabel ?? d.label}</th>
-            <td>{d.display.value}{tail && i === data.length - 1 ? ', so far' : ''}</td>
+            <td
+              >{tail && i === data.length - 1
+                ? m.ui_chart_so_far({ value: d.display.value })
+                : d.display.value}</td
+            >
             {#if hasGhost}<td>{d.display.ghost ?? ''}</td>{/if}
           </tr>
         {/each}

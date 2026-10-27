@@ -33,6 +33,7 @@
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
+  import GstNav from '$lib/finance/gst/GstNav.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
@@ -123,10 +124,7 @@
     exporting = true;
     try {
       const out = await exportEwayBillBulk(client, p.businessId, { from, to, includeExported });
-      await saveFile(
-        new Blob([ewayBillFileText(out)], { type: 'application/json' }),
-        out.fileName,
-      );
+      await saveFile(new Blob([ewayBillFileText(out)], { type: 'application/json' }), out.fileName);
       toast.success(m.finance_eway_exported({ count: out.documentCount }), {
         description:
           out.remaining > 0 ? m.finance_eway_exported_more({ count: out.remaining }) : undefined,
@@ -144,10 +142,7 @@
     exportingPartB = true;
     try {
       const out = await exportEwayBillPartB(client, p.businessId);
-      await saveFile(
-        new Blob([ewayBillFileText(out)], { type: 'application/json' }),
-        out.fileName,
-      );
+      await saveFile(new Blob([ewayBillFileText(out)], { type: 'application/json' }), out.fileName);
       toast.success(m.finance_eway_partb_exported({ count: out.documentCount }));
       refresh();
     } catch (e) {
@@ -250,6 +245,7 @@
         </p>
       {/if}
     </header>
+    <GstNav tenant={p.tenant} {access} current="eway" class="-mt-4" />
 
     {#if view?.einvoicing}
       <Alert tone="info">
@@ -466,7 +462,9 @@
                     >
                   {/if}
                   <span class="text-xs text-muted-foreground"
-                    >{doc.interState ? m.finance_eway_inter_state() : m.finance_eway_intra_state()}</span
+                    >{doc.interState
+                      ? m.finance_eway_inter_state()
+                      : m.finance_eway_intra_state()}</span
                   >
                 </span>
                 <span class="text-xs text-muted-foreground tabular-nums">
@@ -520,7 +518,9 @@
                 <Badge tone={ewayStatusTone(doc.status)}>{ewayStatusLabel(doc.status)}</Badge>
                 {#if access.ewayBill.transport && editable(doc)}
                   <Button variant="ghost" size="sm" onclick={() => openTransport(doc)}
-                    >{doc.ewbNo ? m.finance_eway_change_vehicle() : m.finance_eway_transport_action()}</Button
+                    >{doc.ewbNo
+                      ? m.finance_eway_change_vehicle()
+                      : m.finance_eway_transport_action()}</Button
                   >
                 {/if}
                 {#if access.ewayBill.cancel && doc.cancellable && doc.documentId}

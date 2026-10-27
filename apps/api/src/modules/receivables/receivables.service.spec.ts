@@ -5,6 +5,7 @@ process.env.FIELD_ENCRYPTION_KEY = randomBytes(32).toString('hex');
 
 jest.mock('src/modules/prisma', () => ({ PrismaService: class {} }));
 jest.mock('src/modules/cash-drawer', () => ({ CashDrawerService: class {} }));
+jest.mock('src/modules/mail', () => ({ MailService: class {} }));
 
 import { Prisma } from '@prisma/client';
 import { USER_ROLES } from '@ocopus/domain';
@@ -161,7 +162,12 @@ function setup() {
   const drawers = {
     recordTransaction: jest.fn().mockResolvedValue(true),
   };
-  const service = new ReceivablesService(prisma, drawers as never);
+  const service = new ReceivablesService(
+    prisma,
+    drawers as never,
+    {} as never,
+    {} as never,
+  );
   return {
     service,
     prisma,
@@ -442,5 +448,72 @@ describe('RX-31 customer statement', () => {
     await expect(
       env.service.statement(B, C, { from: '2026-11-01', to: '2026-10-01' }),
     ).rejects.toMatchObject({ response: { code: 'RECEIVABLE_RANGE_INVALID' } });
+  });
+});
+
+describe('QA ACC-5 customer statement PDF and email', () => {
+  function withStatement() {
+    const env = setup();
+    env.prisma.customer.findFirst = jest.fn(({ select }: any) =>
+      Promise.resolve(
+        select.email
+          ? { email: encryptField('kavya@example.test') }
+          : { id: C, name: 'Kavya Stores', taxId: null },
+      ),
+    );
+    env.prisma.$queryRaw = jest.fn().mockResolvedValue([]);
+    env.prisma.customerReceipt.findMany = jest.fn().mockResolvedValue([]);
+    env.prisma.business.findUnique = jest.fn().mockResolvedValue({
+      name: 'Trendz Andheri',
+      address: null,
+      settings: {},
+      timezone: 'Asia/Kolkata',
+      currency: 'INR',
+    });
+    env.prisma.auditLog = { create: jest.fn().mockResolvedValue({}) };
+    const pdf = { render: jest.fn().mockResolvedValue(Buffer.from('%PDF')) };
+    const mail = { send: jest.fn().mockResolvedValue(undefined) };
+    const service = new ReceivablesService(
+      env.prisma,
+      env.drawers as never,
+      pdf as never,
+      mail as never,
+    );
+    return { ...env, service, pdf, mail };
+  }
+
+  it('renders the statement as a PDF named after the customer', async () => {
+    const env = withStatement();
+    const out = await env.service.statementPdf(B, C, { to: '2026-10-31' });
+    expect(out.filename).toBe('Statement-Kavya-Stores-2026-10-31.pdf');
+    const doc = env.pdf.render.mock.calls[0][0];
+    expect(JSON.stringify(doc)).toContain('STATEMENT OF ACCOUNT');
+    expect(JSON.stringify(doc)).not.toContain('kavya@example.test');
+  });
+
+  it('emails the address on file, masks it in the reply and audits flags only', async () => {
+    const env = withStatement();
+    const res = await env.service.emailStatement(B, C, {}, MGR);
+    expect(env.mail.send.mock.calls[0][0].to).toBe('kavya@example.test');
+    expect(res.sentTo).not.toContain('kavya@example.test');
+    const audit = env.prisma.auditLog.create.mock.calls[0][0].data;
+    expect(audit.details).toMatchObject({
+      action: 'statement_emailed',
+      toCustomerOnFile: true,
+    });
+    expect(JSON.stringify(audit)).not.toContain('kavya');
+  });
+
+  it('asks for an address when the customer has none on file', async () => {
+    const env = withStatement();
+    env.prisma.customer.findFirst = jest
+      .fn()
+      .mockResolvedValue({ email: null });
+    await expect(
+      env.service.emailStatement(B, C, {}, MGR),
+    ).rejects.toMatchObject({
+      response: { code: 'RECEIVABLE_STATEMENT_EMAIL_REQUIRED' },
+    });
+    expect(env.mail.send).not.toHaveBeenCalled();
   });
 });

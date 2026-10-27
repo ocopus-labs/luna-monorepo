@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsEmail,
   IsIn,
   IsInt,
   IsNumber,
@@ -176,6 +177,28 @@ export class ReceivableStatementQueryDto {
   to?: string;
 }
 
+/** QA ACC-5: email a customer's statement (PDF attached). */
+export class EmailCustomerStatementDto {
+  /** Another address than the customer's on file. */
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(200)
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  message?: string;
+
+  @IsOptional()
+  @Matches(DATE)
+  from?: string;
+
+  @IsOptional()
+  @Matches(DATE)
+  to?: string;
+}
+
 export class CustomerReceiptListQueryDto {
   @IsOptional()
   @IsString()
@@ -318,6 +341,12 @@ export class ReceivableStatementDto {
   totalDebit: string;
   totalCredit: string;
   closing: string;
+}
+
+export class CustomerStatementEmailResponseDto {
+  message: string;
+  /** Masked. */
+  sentTo: string;
 }
 
 export class CustomerReceiptAllocationDto {

@@ -7,6 +7,7 @@ import {
   type PosKot,
   type PosReceipt,
 } from '@ocopus/client-core';
+import { m } from '@ocopus/i18n/messages';
 import { ORDER_TYPE_LABELS } from '$lib/pos/access';
 import { devicePrinting } from './device-printing.svelte';
 
@@ -50,7 +51,10 @@ export async function printKotOnDevice(
     fallback: items.length ? { ...kot, items } : null,
     printed: out.printed,
     problem: out.failures.length
-      ? `Couldn't reach ${out.failures.map((f) => f.printer).join(', ')}. ${failureMessage(out.failures[0]!.error)}`
+      ? m.print_till_unreachable({
+          printers: out.failures.map((f) => f.printer).join(', '),
+          reason: failureMessage(out.failures[0]!.error),
+        })
       : null,
   };
 }

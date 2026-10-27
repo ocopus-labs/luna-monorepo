@@ -1930,6 +1930,8 @@ d(
       const receivables = new ReceivablesService(
         prisma,
         new CashDrawerService(prisma),
+        new PdfService(),
+        { send: async () => undefined } as never,
       );
       const customer = await prisma.customer.create({
         data: {

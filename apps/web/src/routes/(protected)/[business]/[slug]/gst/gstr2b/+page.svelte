@@ -43,6 +43,7 @@
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
+  import GstNav from '$lib/finance/gst/GstNav.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
@@ -335,6 +336,7 @@
         {/if}
       </div>
     </header>
+    <GstNav tenant={p.tenant} {access} current="gstr2b" {month} class="-mt-4" />
 
     {#if imported}
       <Alert tone={imported.skippedCount > 0 ? 'warning' : 'success'}>

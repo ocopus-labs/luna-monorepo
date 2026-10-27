@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -19,6 +20,7 @@ import {
   formatCustomerReceiptNumber,
   payableAgeingBucket,
   redactFreeText,
+  registeredGstinOf,
   type CustomerReceiptCashDestination,
   type CustomerReceiptMethod,
 } from '@ocopus/domain';
@@ -29,6 +31,8 @@ import {
   isValidTimeZone,
 } from 'src/lib/common/utils/date.util';
 import { decryptCustomerPii } from 'src/lib/crypto/customer-pii';
+import { PdfService } from 'src/lib/common/services/pdf.service';
+import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import { dec, ZERO, type Decimal } from 'src/lib/inventory';
 import {
   amountOf,
@@ -52,7 +56,10 @@ import {
   type ReceivableSummary,
 } from 'src/lib/receivables';
 import { CashDrawerService } from 'src/modules/cash-drawer';
+import { MailService } from 'src/modules/mail';
 import { PrismaService } from 'src/modules/prisma';
+import { addressLinesOf } from 'src/modules/purchase-order';
+import { customerStatementPdfDoc } from './customer-statement-pdf';
 import type {
   ApplyCustomerReceiptDto,
   CreateCustomerReceiptDto,
@@ -118,7 +125,9 @@ const METHOD_LABELS: Record<string, string> = {
  * its key; the same key with another body is a 409.
  *
  * Personal data: receipts hold ids and amounts; the customer's name is read
- * for a response and their GSTIN decrypted only to render a statement.
+ * for a response and their GSTIN decrypted only to render a statement. Their
+ * email is decrypted only to send the statement (QA ACC-5); it is never
+ * returned unmasked, logged or audited.
  */
 @Injectable()
 export class ReceivablesService {
@@ -127,6 +136,8 @@ export class ReceivablesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly drawers: CashDrawerService,
+    private readonly pdf: PdfService,
+    private readonly mail: MailService,
   ) {}
 
   // ── Credit terms ─────────────────────────────────────────────────────
@@ -520,6 +531,125 @@ export class ReceivablesService {
       totalCredit: money(st.totalCredit),
       closing: money(st.closing),
     };
+  }
+
+  /**
+   * QA ACC-5: the statement as a PDF (the supplier statement's twin). The
+   * customer by name and, for a registered buyer, GSTIN; never their phone,
+   * email or address.
+   */
+  async statementPdf(
+    businessId: string,
+    customerId: string,
+    range: { from?: string; to?: string },
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const statement = await this.statement(businessId, customerId, range);
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { name: true, address: true, settings: true, timezone: true },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+    const gstin = registeredGstinOf(business.settings);
+    const now = new Date();
+    const buffer = await this.pdf.render(
+      customerStatementPdfDoc({
+        statement,
+        business: {
+          name: business.name,
+          addressLines: addressLinesOf(business.address),
+          gstin,
+          stateCode: gstin ? gstin.slice(0, 2) : null,
+        },
+        renderedAt: now,
+        asOf: formatDateOnlyInTz(now, tzOf(business.timezone)),
+      }),
+    );
+    const slug =
+      statement.customer.name
+        .replace(/[^A-Za-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'customer';
+    return { buffer, filename: `Statement-${slug}-${statement.to}.pdf` };
+  }
+
+  /**
+   * QA ACC-5: email the statement PDF to the customer (their address on file,
+   * decrypted only for this send, or one typed in). Audited with flags only;
+   * the response masks the address.
+   */
+  async emailStatement(
+    businessId: string,
+    customerId: string,
+    input: { email?: string; message?: string; from?: string; to?: string },
+    actor: ReceivableActor,
+  ): Promise<{ sentTo: string }> {
+    const typed = input.email?.trim() || null;
+    let to = typed;
+    if (!to) {
+      const c = await this.prisma.customer.findFirst({
+        where: { id: customerId, businessId },
+        select: { email: true },
+      });
+      if (!c) throw customerNotFound();
+      to = decryptCustomerPii({ email: c.email }).email?.trim() || null;
+    }
+    if (!to) {
+      throw new UnprocessableEntityException({
+        code: 'RECEIVABLE_STATEMENT_EMAIL_REQUIRED',
+        message: 'This customer has no email on file. Enter one to send it to.',
+        details: { field: 'email' },
+      });
+    }
+    const { buffer, filename } = await this.statementPdf(
+      businessId,
+      customerId,
+      { from: input.from, to: input.to },
+    );
+    const business = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { name: true },
+    });
+    const from = business?.name ?? 'Your supplier';
+    const note = input.message?.trim();
+    try {
+      await this.mail.send({
+        to,
+        fromName: from,
+        subject: `Statement of account from ${from}`,
+        text: `${note ? `${note}\n\n` : ''}Please find your statement of account attached. Tell us of any difference.\n\n${from}`,
+        html: `${note ? `<p>${escapeHtml(note)}</p>` : ''}<p>Please find your statement of account attached. Tell us of any difference.</p><p>${escapeHtml(from)}</p>`,
+        attachments: [
+          { filename, content: buffer, contentType: 'application/pdf' },
+        ],
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Customer statement email failed: ${err instanceof Error ? err.name : 'error'}`,
+      );
+      throw new BadGatewayException({
+        code: 'PO_EMAIL_FAILED',
+        message:
+          'The email couldn’t be sent just now. Try again, or download the PDF and send it yourself.',
+      });
+    }
+    await this.prisma.auditLog.create({
+      data: {
+        businessId,
+        userId: actor.userId,
+        action: 'UPDATE',
+        resource: 'customer',
+        resourceId: customerId,
+        details: {
+          action: 'statement_emailed',
+          toCustomerOnFile: !typed,
+          withNote: !!note,
+          from: input.from ?? null,
+          to: input.to ?? null,
+        } as object,
+        ipAddress: actor.context?.ipAddress,
+        userAgent: actor.context?.userAgent,
+      },
+    });
+    return { sentTo: maskEmail(to) };
   }
 
   // ── Receipts ─────────────────────────────────────────────────────────
@@ -1098,6 +1228,9 @@ function checkRange(from: string | null, to: string): void {
     });
   }
 }
+
+const escapeHtml = (v: string) =>
+  v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function customerNotFound() {
   return new NotFoundException({

@@ -16,6 +16,7 @@
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
+  import GstNav from '$lib/finance/gst/GstNav.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
@@ -117,7 +118,11 @@
     action={m.finance_einvoice_back_to_gst()}
   />
 {:else if !access.registered}
-  <StateNotice icon="tax" title={m.finance_gst_unregistered()} body={m.finance_gst_unregistered_body()} />
+  <StateNotice
+    icon="tax"
+    title={m.finance_gst_unregistered()}
+    body={m.finance_gst_unregistered_body()}
+  />
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -176,6 +181,7 @@
         </Button>
       </div>
     </header>
+    <GstNav tenant={p.tenant} {access} current="gstr1" {month} class="-mt-4" />
 
     {#if summary.isError && !summary.data}
       <ErrorState
@@ -262,7 +268,9 @@
                 </span>
                 <span class="flex gap-6 tabular-nums">
                   <span class="flex flex-col items-end">
-                    <span class="text-xs text-muted-foreground">{m.finance_gst_taxable_value()}</span>
+                    <span class="text-xs text-muted-foreground"
+                      >{m.finance_gst_taxable_value()}</span
+                    >
                     <span class="text-foreground">{amt(sec.taxableValue)}</span>
                   </span>
                   <span class="flex flex-col items-end">
@@ -311,7 +319,9 @@
                       })}</span
                     >
                     {#if d.missing > 0}
-                      <span class="text-xs text-warning">{m.finance_gstr1_docs_missing({ count: d.missing })}</span>
+                      <span class="text-xs text-warning"
+                        >{m.finance_gstr1_docs_missing({ count: d.missing })}</span
+                      >
                     {/if}
                   </span>
                 </li>

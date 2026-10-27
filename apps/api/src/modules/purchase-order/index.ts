@@ -25,7 +25,16 @@ export {
   payableSummary,
   planAllocations,
 } from './vendor-payment-core';
-export { supplierStatementPdfDoc } from './supplier-statement-pdf';
+export {
+  supplierStatementPdfDoc,
+  statementMoney,
+} from './supplier-statement-pdf';
+export {
+  addressLinesOf,
+  printedDate,
+  stateLine,
+  type PurchaseOrderPdfParty,
+} from './purchase-order-pdf';
 export {
   computeBill,
   splitVariance,

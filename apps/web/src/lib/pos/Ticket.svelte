@@ -283,6 +283,8 @@
       ? (salespeople?.find((s) => s.userId === userId)?.firstName ?? m.pos_salesperson_unknown())
       : null;
   const salesperson = $derived(sellerName(cart.salesStaffId));
+  /** QA POS-8: the pickers offer only who sells (full names); lookups use everyone. */
+  const sellers = $derived((salespeople ?? []).filter((s) => s.sells));
   /** A line's discount as typed: "15%" or "₹200.00". */
   const lineDiscountLabel = (line: CartLine) =>
     line.discount
@@ -392,7 +394,11 @@
       !value && 'text-muted-foreground',
       icon === 'customer' && !value && cart.orderType === 'dine_in'
         ? 'flex-1 @max-[24rem]:w-12 @max-[24rem]:flex-none @max-[24rem]:justify-center'
-        : 'flex-1',
+        : icon === 'customer'
+          ? // QA POS-6: on a narrow ticket the customer wraps to its own row
+            // rather than shrinking to "Custo…".
+            'min-w-30 flex-1'
+          : 'flex-1',
     )}
     disabled={readOnly || !!round}
     aria-label={aria}
@@ -507,7 +513,7 @@
       </div>
     </div>
 
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
       {#if round}
         <p class="flex h-12 items-center gap-2 text-sm text-muted-foreground">
           <Icon name="tables" size={20} />
@@ -600,7 +606,7 @@
                   {...props}
                   variant="outline"
                   class={cn(
-                    'h-12 min-w-0 flex-1 justify-start gap-1.5 rounded-xl px-2.5 text-sm shadow-none',
+                    'h-12 min-w-30 flex-1 justify-start gap-1.5 rounded-xl px-2.5 text-sm shadow-none',
                     !salesperson && 'text-muted-foreground',
                   )}
                   disabled={readOnly}
@@ -623,9 +629,9 @@
                 <DropdownMenu.RadioItem value="" class="min-h-12"
                   >{m.pos_salesperson_none()}</DropdownMenu.RadioItem
                 >
-                {#each salespeople ?? [] as s (s.userId)}
+                {#each sellers as s (s.userId)}
                   <DropdownMenu.RadioItem value={s.userId} class="min-h-12"
-                    >{s.firstName}</DropdownMenu.RadioItem
+                    >{s.name}</DropdownMenu.RadioItem
                   >
                 {/each}
               </DropdownMenu.RadioGroup>
@@ -754,7 +760,8 @@
                         : '—'}
                   </span>
                 </span>
-                {#if !isSelected && v.item}
+                <!-- QA POS-6: the variant and choices stay in view when the line is open. -->
+                {#if v.item}
                   {@const picks = choiceLabels(v.item, line)}
                   {#if picks.length || line.notes}
                     <span
@@ -762,7 +769,7 @@
                     >
                       {[...picks, ...(line.notes ? [`“${line.notes}”`] : [])].join(' · ')}
                     </span>
-                  {:else if line.quantity > 1 && v.menuAmountMinor !== null}
+                  {:else if !isSelected && line.quantity > 1 && v.menuAmountMinor !== null}
                     <span
                       class="text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums"
                     >
@@ -932,9 +939,9 @@
                             <DropdownMenu.RadioItem value="" class="min-h-12"
                               >{m.pos_line_sold_by_sale()}</DropdownMenu.RadioItem
                             >
-                            {#each salespeople as s (s.userId)}
+                            {#each sellers as s (s.userId)}
                               <DropdownMenu.RadioItem value={s.userId} class="min-h-12"
-                                >{s.firstName}</DropdownMenu.RadioItem
+                                >{s.name}</DropdownMenu.RadioItem
                               >
                             {/each}
                           </DropdownMenu.RadioGroup>

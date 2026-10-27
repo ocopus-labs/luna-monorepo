@@ -32,6 +32,7 @@
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
+  import GstNav from '$lib/finance/gst/GstNav.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
@@ -112,7 +113,9 @@
       );
       toast.success(m.finance_einvoice_exported({ count: out.documentCount }), {
         description:
-          out.remaining > 0 ? m.finance_einvoice_exported_more({ count: out.remaining }) : undefined,
+          out.remaining > 0
+            ? m.finance_einvoice_exported_more({ count: out.remaining })
+            : undefined,
       });
       refresh();
     } catch (e) {
@@ -194,6 +197,7 @@
         </p>
       {/if}
     </header>
+    <GstNav tenant={p.tenant} {access} current="einvoice" class="-mt-4" />
 
     <ol class="grid gap-4 text-sm sm:grid-cols-3">
       <li class="flex flex-col gap-1 border-t pt-3">
@@ -261,7 +265,12 @@
       {/if}
       <div class="flex flex-wrap items-center gap-3">
         {#if access.einvoice.export}
-          <Button onclick={downloadBulk} disabled={exporting || !view || view.counts.ready + (includeExported ? view.counts.exported : 0) === 0}>
+          <Button
+            onclick={downloadBulk}
+            disabled={exporting ||
+              !view ||
+              view.counts.ready + (includeExported ? view.counts.exported : 0) === 0}
+          >
             <Icon name="download" size={16} />{exporting
               ? m.finance_einvoice_exporting()
               : m.finance_einvoice_download()}
@@ -392,7 +401,9 @@
                 {/if}
               </div>
               <div class="flex items-center gap-2">
-                <Badge tone={einvoiceStatusTone(doc.status)}>{einvoiceStatusLabel(doc.status)}</Badge>
+                <Badge tone={einvoiceStatusTone(doc.status)}
+                  >{einvoiceStatusLabel(doc.status)}</Badge
+                >
                 {#if access.einvoice.cancel && doc.status === 'generated' && doc.documentId}
                   <Button
                     variant="ghost"

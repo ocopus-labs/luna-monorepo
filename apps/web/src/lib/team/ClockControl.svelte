@@ -34,6 +34,11 @@
     timezone: string;
     access: ClockAccess;
     variant?: 'rail' | 'bar' | 'till';
+    /**
+     * QA POS-6: the till's top bar on a narrow menu side (tablet portrait):
+     * Clock in as its icon, on shift as the time only, so search keeps room.
+     */
+    compact?: boolean;
     /** Managers see attendance on the Team page; staff get their last shifts here. */
     showRecent?: boolean;
     class?: string;
@@ -44,6 +49,7 @@
     timezone,
     access,
     variant = 'rail',
+    compact = false,
     showRecent = true,
     class: className,
   }: Props = $props();
@@ -142,9 +148,7 @@
       open = false;
       notes = '';
       toast.success(m.team_clock_out_toast({ duration: formatDuration(done.durationMins) }), {
-        description: done.autoClosed
-          ? m.team_clock_out_capped()
-          : undefined,
+        description: done.autoClosed ? m.team_clock_out_capped() : undefined,
       });
       void queryClient.invalidateQueries({ queryKey: teamKeys.clock(businessId) });
       void queryClient.invalidateQueries({ queryKey: teamKeys.onDuty(businessId) });
@@ -186,12 +190,7 @@
         <span data-rail-text>{m.team_clock_unavailable()}</span>
       </Button>
     {:else if !online && !shift}
-      <Button
-        variant="outline"
-        class={pill}
-        disabled
-        title={m.team_clock_in_offline_hint()}
-      >
+      <Button variant="outline" class={pill} disabled title={m.team_clock_in_offline_hint()}>
         <Icon name="wifi-off" size={16} />
         <span data-rail-text>{m.team_clock_in_offline()}</span>
       </Button>
@@ -201,10 +200,10 @@
         class={pill}
         loading={busy}
         onclick={doClockIn}
-        aria-label={variant === 'bar' ? m.team_clock_in() : undefined}
+        aria-label={variant === 'bar' || compact ? m.team_clock_in() : undefined}
       >
         <Icon name="clock-in" size={big ? 20 : 16} class="text-primary" />
-        <span data-rail-text class={cn(variant === 'bar' && 'max-sm:sr-only')}
+        <span data-rail-text class={cn(variant === 'bar' && 'max-sm:sr-only', compact && 'sr-only')}
           >{busy ? m.team_clock_clocking_in() : m.team_clock_in()}</span
         >
       </Button>
@@ -225,7 +224,8 @@
                 <span class="relative size-2.5 rounded-full bg-primary-ink"></span>
               </span>
               <span data-rail-text class="text-foreground">
-                <span class={cn(variant === 'bar' && 'max-sm:hidden')}>{m.team_clock_on_shift()}&nbsp;</span
+                <span class={cn(variant === 'bar' && 'max-sm:hidden', compact && 'hidden')}
+                  >{m.team_clock_on_shift()}&nbsp;</span
                 >{elapsed}
               </span>
             </Button>
@@ -287,7 +287,9 @@
           </form>
           {#if showRecent && access.history}
             <div class="border-t px-5 py-4">
-              <h3 class="text-[0.8125rem] font-medium text-muted-foreground">{m.team_clock_last_five()}</h3>
+              <h3 class="text-[0.8125rem] font-medium text-muted-foreground">
+                {m.team_clock_last_five()}
+              </h3>
               {#if recent.isPending}
                 <div class="mt-3 flex flex-col gap-2.5">
                   {#each [0, 1, 2] as i (i)}<Skeleton class="h-4 w-full" />{/each}

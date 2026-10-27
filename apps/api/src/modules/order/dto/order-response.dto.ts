@@ -190,6 +190,13 @@ export class SalespersonDto {
   userId: string;
   /** First name only, as the receipt prints it. */
   firstName: string;
+  /** QA POS-8: the full name, so the till can tell two people apart. */
+  name: string;
+  /**
+   * QA POS-8: sells at the till (owner, manager, staff). The accountant and
+   * an HQ owner are listed for the orders filter and reports only.
+   */
+  sells: boolean;
   /**
    * On the team today. The till offers only active members; the orders
    * filter and reports also name former ones (suspended or removed).

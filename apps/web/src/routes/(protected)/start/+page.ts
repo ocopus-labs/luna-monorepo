@@ -1,9 +1,11 @@
 import { redirect } from '@sveltejs/kit';
 import {
+  fetchBrands,
   fetchBusinessContextWithCapabilities,
   fetchBusinesses,
   fetchUiCapabilities,
 } from '@ocopus/client-core';
+import { singleBusinessLanding } from '$lib/account/landing';
 import { landingPath, modeAvailability } from '$lib/device/mode';
 import { deviceProfile, type DeviceBusiness } from '$lib/device/profile.svelte';
 import { loadApi } from '$lib/load/api';
@@ -24,7 +26,9 @@ import type { PageLoad } from './$types';
  *   mode; with several and none remembered, the business list.
  *
  * A mode the role can't use opens the business home instead. The web app
- * has no modes: `/start` is the account dashboard there.
+ * has no modes: `/start` (where sign-in lands) is the account dashboard
+ * there, except for someone who works at exactly one business they don't
+ * own (QA DSH-7), who opens it directly.
  */
 export const load: PageLoad = async (event) => {
   // The app's cold start: the likely screen's code loads while we ask.
@@ -51,7 +55,15 @@ export const load: PageLoad = async (event) => {
     // The business home has nothing saved to show; the till does.
     redirect(307, path.endsWith('/dashboard') ? `${base}/pos` : path);
   }
-  if (!IS_SPA) redirect(307, '/dashboard');
+  if (!IS_SPA) {
+    const api = loadApi(event);
+    const [list, brands] = await Promise.all([
+      fetchBusinesses(api.staff).catch(() => null),
+      fetchBrands(api.staff).catch(() => null),
+    ]);
+    const only = singleBusinessLanding(list, brands, user.id);
+    redirect(307, only ? `${tenantBase(only.type, only.slug)}/dashboard` : '/dashboard');
+  }
   deviceProfile.load(user.id);
   const shared = deviceProfile.shared;
   const personal = deviceProfile.personal;

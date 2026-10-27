@@ -356,6 +356,16 @@ interface SalespersonMember {
   rate: CommissionRate | null;
 }
 
+/**
+ * QA POS-8: the roles the till offers as a salesperson. Not the accountant,
+ * nor the brand's HQ owner (on every company outlet's team).
+ */
+const SELLING_ROLES: ReadonlySet<string> = new Set([
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.STAFF,
+]);
+
 /** RX-20: the salespeople on an order (user ids), checked against the team. */
 interface SalespeopleOnOrder {
   salesStaffId: string | null;
@@ -1019,13 +1029,20 @@ export class OrderService {
    * Former members stay listed so past sales keep their seller's name.
    */
   async getSalespeople(businessId: string): Promise<{
-    salespeople: { userId: string; firstName: string; active: boolean }[];
+    salespeople: {
+      userId: string;
+      firstName: string;
+      name: string;
+      sells: boolean;
+      active: boolean;
+    }[];
   }> {
     const rows = await this.prisma.businessUser.findMany({
       where: { businessId },
       select: {
         userId: true,
         status: true,
+        role: true,
         user: { select: { name: true } },
       },
       orderBy: { joinedAt: 'asc' },
@@ -1035,6 +1052,10 @@ export class OrderService {
       salespeople: rows.map((r) => ({
         userId: r.userId,
         firstName: firstNameOf(r.user?.name),
+        // QA POS-8: the till tells two Rahuls apart, and offers only the
+        // people who sell (not the accountant or the brand's HQ owner).
+        name: r.user?.name?.trim() || firstNameOf(r.user?.name),
+        sells: SELLING_ROLES.has(r.role),
         active: r.status === 'active',
       })),
     };

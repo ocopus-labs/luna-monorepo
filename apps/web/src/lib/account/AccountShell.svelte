@@ -43,15 +43,6 @@
   const appName = publicEnv().PUBLIC_APP_NAME;
 
   const activeHref = $derived(activeAccountHref(page.url.pathname));
-  const navGroups = $derived(accountNav(user.role, IS_SPA));
-  const bottom = $derived(
-    bottomNavItems().map((item) => ({
-      href: item.href,
-      label: accountItemShort(item),
-      icon: item.icon,
-      active: item.href === activeHref,
-    })),
-  );
   const pending = $derived(effectiveDeletion(deletion));
   const onBilling = $derived(activeHref === '/dashboard/billing');
   const onPrivacy = $derived(activeHref === '/dashboard/privacy');
@@ -63,6 +54,18 @@
     queryFn: () => fetchAccountBilling(browserStaffClient()),
     staleTime: 30_000,
   }));
+  // QA DSH-7: Billing only for someone who owns a business (the list is
+  // the businesses they own). Until it loads, or if it fails, keep it.
+  const ownsBusiness = $derived(billing.data ? billing.data.businesses.length > 0 : true);
+  const navGroups = $derived(accountNav(user.role, IS_SPA, ownsBusiness));
+  const bottom = $derived(
+    bottomNavItems(ownsBusiness).map((item) => ({
+      href: item.href,
+      label: accountItemShort(item),
+      icon: item.icon,
+      active: item.href === activeHref,
+    })),
+  );
   const planCard = $derived.by(() => {
     if (onBilling) return null;
     const rows = billing.data?.businesses ?? [];

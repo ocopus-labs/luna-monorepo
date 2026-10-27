@@ -258,6 +258,7 @@ export const ERROR_HANDLERS = {
   RECEIVABLE_ALLOCATION_INVALID: { kind: 'validation' },
   RECEIVABLE_OVER_ALLOCATED: { kind: 'validation' },
   RECEIVABLE_RANGE_INVALID: { kind: 'inline', message: m.err_receivable_range_invalid },
+  RECEIVABLE_STATEMENT_EMAIL_REQUIRED: { kind: 'validation' },
   EINVOICE_RANGE_INVALID: { kind: 'inline', message: m.err_einvoice_range_invalid },
   EINVOICE_NOTHING_TO_EXPORT: { kind: 'conflict', message: m.err_einvoice_nothing_to_export },
   EINVOICE_IMPORT_UNREADABLE: { kind: 'inline', message: m.err_einvoice_import_unreadable },
