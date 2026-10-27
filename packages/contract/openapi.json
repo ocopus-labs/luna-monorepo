@@ -16495,6 +16495,22 @@
         ],
         "type": "object"
       },
+      "CustomerStatementEmailResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "sentTo": {
+            "description": "Masked.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "sentTo"
+        ],
+        "type": "object"
+      },
       "CustomerStatsDto": {
         "properties": {
           "active": {
@@ -19746,6 +19762,27 @@
         "required": [
           "members"
         ],
+        "type": "object"
+      },
+      "EmailCustomerStatementDto": {
+        "properties": {
+          "email": {
+            "description": "Another address than the customer's on file.",
+            "format": "email",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "EmailPurchaseOrderDto": {
@@ -41283,8 +41320,8 @@
           },
           "matchStatus": {
             "enum": [
-              "mismatch",
-              "matched"
+              "matched",
+              "mismatch"
             ],
             "type": "string"
           },
@@ -41699,8 +41736,8 @@
           },
           "matchStatus": {
             "enum": [
-              "mismatch",
-              "matched"
+              "matched",
+              "mismatch"
             ],
             "type": "string"
           },
@@ -48678,6 +48715,14 @@
             "description": "First name only, as the receipt prints it.",
             "type": "string"
           },
+          "name": {
+            "description": "QA POS-8: the full name, so the till can tell two people apart.",
+            "type": "string"
+          },
+          "sells": {
+            "description": "QA POS-8: sells at the till (owner, manager, staff). The accountant and\nan HQ owner are listed for the orders filter and reports only.",
+            "type": "boolean"
+          },
           "userId": {
             "description": "The member's user id (what `salesStaffId` / `items[].soldBy` take).",
             "type": "string"
@@ -48686,6 +48731,8 @@
         "required": [
           "userId",
           "firstName",
+          "name",
+          "sells",
           "active"
         ],
         "type": "object"
@@ -67835,11 +67882,11 @@
             "schema": {
               "enum": [
                 "failed",
+                "stale",
                 "needs_attention",
                 "processed",
                 "processing",
-                "ignored",
-                "stale"
+                "ignored"
               ],
               "type": "string"
             }
@@ -90261,6 +90308,111 @@
             "description": ""
           }
         },
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/statement/email": {
+      "post": {
+        "operationId": "ReceivablesController_emailStatement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCustomerStatementDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerStatementEmailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "QA ACC-5: email the statement PDF to the customer (bookkeeping roles).",
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/customers/{customerId}/statement/pdf": {
+      "get": {
+        "operationId": "ReceivablesController_statementPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "QA ACC-5: the statement as a PDF (name and GSTIN only).",
         "tags": [
           "Receivables"
         ]

@@ -31,7 +31,12 @@ export const ACCOUNT_NAV: readonly AccountNavGroup[] = [
     items: [
       { href: '/dashboard/settings', label: 'Profile', icon: 'profile' },
       { href: '/dashboard/security', label: 'Security', icon: 'security' },
-      { href: '/dashboard/notifications', label: 'Notifications', icon: 'bell' },
+      {
+        href: '/dashboard/notifications',
+        label: 'Notifications',
+        short: 'Alerts',
+        icon: 'bell',
+      },
       { href: '/dashboard/privacy', label: 'Privacy and data', short: 'Privacy', icon: 'privacy' },
     ],
   },
@@ -60,11 +65,17 @@ export const DEVICE_NAV_GROUP: AccountNavGroup = {
   ],
 };
 
+/**
+ * The account nav. `ownsBusiness: false` (QA DSH-7: a manager or cashier who
+ * owns no business) drops Billing: there is no plan of theirs to pay.
+ */
 export function accountNav(
   role: string | null | undefined,
   app = false,
+  ownsBusiness = true,
 ): readonly AccountNavGroup[] {
-  const groups = app ? [...ACCOUNT_NAV, DEVICE_NAV_GROUP] : ACCOUNT_NAV;
+  const base = ownsBusiness ? ACCOUNT_NAV : ACCOUNT_NAV.filter((g) => g.id !== 'billing');
+  const groups = app ? [...base, DEVICE_NAV_GROUP] : base;
   return role === 'super_admin' ? [...groups, ADMIN_NAV_GROUP] : groups;
 }
 
@@ -73,6 +84,13 @@ export const ACCOUNT_BOTTOM_NAV: readonly string[] = [
   '/dashboard',
   '/dashboard/billing',
   '/dashboard/settings',
+];
+
+/** The same for someone who owns no business: Notifications instead of Billing. */
+const STAFF_BOTTOM_NAV: readonly string[] = [
+  '/dashboard',
+  '/dashboard/settings',
+  '/dashboard/notifications',
 ];
 
 const ALL = [...ACCOUNT_NAV, DEVICE_NAV_GROUP].flatMap((g) => g.items);
@@ -90,6 +108,7 @@ export function activeAccountHref(pathname: string): string | null {
   return match[0]?.href ?? null;
 }
 
-export function bottomNavItems(): AccountNavItem[] {
-  return ACCOUNT_BOTTOM_NAV.flatMap((href) => ALL.filter((i) => i.href === href));
+export function bottomNavItems(ownsBusiness = true): AccountNavItem[] {
+  const slots = ownsBusiness ? ACCOUNT_BOTTOM_NAV : STAFF_BOTTOM_NAV;
+  return slots.flatMap((href) => ALL.filter((i) => i.href === href));
 }

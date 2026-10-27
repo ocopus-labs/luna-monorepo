@@ -3440,6 +3440,11 @@ export const zCustomerRecordResponseDto = z.object({
     message: z.string().optional()
 });
 
+export const zCustomerStatementEmailResponseDto = z.object({
+    message: z.string(),
+    sentTo: z.string()
+});
+
 export const zCustomerStatsDto = z.object({
     active: z.number(),
     emailSubscribers: z.number(),
@@ -4368,6 +4373,13 @@ export const zEligibleRecipientMemberDto = z.object({
 
 export const zEligibleRecipientMembersResponseDto = z.object({
     members: z.array(zEligibleRecipientMemberDto)
+});
+
+export const zEmailCustomerStatementDto = z.object({
+    email: z.email().max(200).optional(),
+    from: z.string().optional(),
+    message: z.string().max(500).optional(),
+    to: z.string().optional()
 });
 
 export const zEmailPurchaseOrderDto = z.object({
@@ -10559,7 +10571,7 @@ export const zPurchaseBillDto = z.object({
     itcIgst: z.string(),
     itcSgst: z.string(),
     lines: z.array(zPurchaseBillLineDto),
-    matchStatus: z.enum(['mismatch', 'matched']),
+    matchStatus: z.enum(['matched', 'mismatch']),
     note: z.string().nullable(),
     number: z.number(),
     placeOfSupply: z.string().nullable(),
@@ -10632,7 +10644,7 @@ export const zPurchaseBillPreviewDto = z.object({
     itcIgst: z.string(),
     itcSgst: z.string(),
     lines: z.array(zPurchaseBillLineDto),
-    matchStatus: z.enum(['mismatch', 'matched']),
+    matchStatus: z.enum(['matched', 'mismatch']),
     roundOff: z.string(),
     sgstAmount: z.string(),
     supplyType: z.enum(['intra', 'inter']),
@@ -12853,6 +12865,8 @@ export const zSalespersonCommissionDto = z.object({
 export const zSalespersonDto = z.object({
     active: z.boolean(),
     firstName: z.string(),
+    name: z.string(),
+    sells: z.boolean(),
     userId: z.string()
 });
 
@@ -18283,11 +18297,11 @@ export const zAdminControllerGetWebhookEventsQuery = z.object({
     ]).optional(),
     status: z.enum([
         'failed',
+        'stale',
         'needs_attention',
         'processed',
         'processing',
-        'ignored',
-        'stale'
+        'ignored'
     ]).optional(),
     eventType: z.string().optional(),
     businessId: z.string().optional(),
@@ -22828,6 +22842,27 @@ export const zReceivablesControllerStatementQuery = z.object({
 });
 
 export const zReceivablesControllerStatementResponse = zReceivableStatementDto;
+
+export const zReceivablesControllerEmailStatementBody = zEmailCustomerStatementDto;
+
+export const zReceivablesControllerEmailStatementPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zReceivablesControllerEmailStatementResponse = zCustomerStatementEmailResponseDto;
+
+export const zReceivablesControllerStatementPdfPath = z.object({
+    businessId: z.string(),
+    customerId: z.string()
+});
+
+export const zReceivablesControllerStatementPdfQuery = z.object({
+    from: z.string().optional(),
+    to: z.string().optional()
+});
+
+export const zReceivablesControllerStatementPdfResponse = z.string();
 
 export const zReceivablesControllerListReceiptsPath = z.object({
     businessId: z.string()

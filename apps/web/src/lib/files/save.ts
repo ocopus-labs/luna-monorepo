@@ -1,5 +1,6 @@
 import { downloadFileName, detectRuntime, toPresentedError } from '@ocopus/client-core';
 import { toApiError } from '@ocopus/contract';
+import { m } from '@ocopus/i18n/messages';
 import { toast } from '@ocopus/ui';
 import { IS_SPA } from '$lib/platform';
 import { apiFetch, browserApiBase, usesBearer } from '$lib/session/transport';
@@ -49,7 +50,8 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
   if (inAndroidApp()) {
     const native = await import('$lib/native/capacitor');
     const saved = await native.saveNativeFile(blob, filename);
-    if (saved.location === 'downloads') toast.success(`Saved ${saved.filename} to Downloads`);
+    if (saved.location === 'downloads')
+      toast.success(m.common_saved_to_downloads({ file: saved.filename }));
     return;
   }
   if (inDesktopApp()) {
@@ -57,7 +59,7 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
     // app asks where, through its own save dialog (TAURI-04).
     const native = await import('$lib/native/tauri');
     const saved = await native.saveNativeFile(blob, filename);
-    if (saved.saved) toast.success(`Saved ${saved.filename ?? filename}`);
+    if (saved.saved) toast.success(m.common_saved_file({ file: saved.filename ?? filename }));
     return;
   }
   const url = URL.createObjectURL(blob);

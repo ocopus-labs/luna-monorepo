@@ -25,6 +25,7 @@
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
+  import GstNav from '$lib/finance/gst/GstNav.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
@@ -123,14 +124,6 @@
   const settingsHref = $derived(p ? `${p.tenant}/settings/tax` : null);
   // RX-24: the bulk e-invoice screen (MANAGER+ and ACCOUNTANT, `einvoice` on).
   const einvoiceHref = $derived(p && access?.einvoice.read ? `${p.tenant}/gst/einvoice` : null);
-  // RX-25: the e-way bill screen (MANAGER+ and ACCOUNTANT, `einvoice` on).
-  const ewayBillHref = $derived(p && access?.ewayBill.read ? `${p.tenant}/gst/eway-bill` : null);
-  // RX-26: GSTR-1 per GSTIN (the GST report roles; never plan-gated).
-  const gstr1Href = $derived(p && access?.gstr1 ? `${p.tenant}/gst/gstr1` : null);
-  // RX-27: GSTR-3B + ITC register per GSTIN (same roles; never plan-gated).
-  const gstr3bHref = $derived(p && access?.gstr3b ? `${p.tenant}/gst/gstr3b` : null);
-  // RX-50: GSTR-2B import + ITC reconciliation (same roles; never plan-gated).
-  const gstr2bHref = $derived(p && access?.gstr2b ? `${p.tenant}/gst/gstr2b` : null);
 </script>
 
 <!-- i18n-ignore-start -->
@@ -207,31 +200,6 @@
             class="sm:hidden"><Icon name="settings" size={16} /></Button
           >
         {/if}
-        {#if gstr1Href}
-          <Button href={gstr1Href} variant="ghost"
-            ><Icon name="exports" size={16} />{m.finance_gstr1_open()}</Button
-          >
-        {/if}
-        {#if gstr3bHref}
-          <Button href={gstr3bHref} variant="ghost"
-            ><Icon name="exports" size={16} />{m.finance_gstr3b_open()}</Button
-          >
-        {/if}
-        {#if gstr2bHref}
-          <Button href={gstr2bHref} variant="ghost"
-            ><Icon name="exports" size={16} />{m.finance_gstr2b_open()}</Button
-          >
-        {/if}
-        {#if einvoiceHref}
-          <Button href={einvoiceHref} variant="ghost"
-            ><Icon name="exports" size={16} />{m.finance_einvoice_open_files()}</Button
-          >
-        {/if}
-        {#if ewayBillHref}
-          <Button href={ewayBillHref} variant="ghost"
-            ><Icon name="exports" size={16} />{m.finance_eway_open_files()}</Button
-          >
-        {/if}
         {#if access.exportCsv && exportHref}
           <Button href={exportHref} download variant="outline" class="max-sm:hidden"
             ><Icon name="download" size={16} />{m.finance_export_csv()}</Button
@@ -249,6 +217,7 @@
         {/if}
       </div>
     </header>
+    <GstNav tenant={p.tenant} {access} current="summary" {month} class="-mt-4" />
 
     {#if showDeadlines && d && p}
       <EinvoiceDeadlines

@@ -647,6 +647,9 @@
     return (offlineOutbox.claims?.staff ?? []).map((s) => ({
       userId: s.uid,
       firstName: firstNameOf(s.name),
+      name: s.name || firstNameOf(s.name),
+      // QA POS-8: an HQ owner in the grant doesn't sell at this till.
+      sells: s.role !== 'franchise_owner',
       active: true,
     }));
   });
@@ -3303,6 +3306,7 @@
             access={clock}
             showRecent={clock.history}
             variant="till"
+            compact={!desk.current}
           />
         {/if}
         {#if outboxOn}

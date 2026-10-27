@@ -76,7 +76,10 @@ const ACCOUNT_ITEMS: Readonly<Record<string, { label: Message; short?: Message }
   '/dashboard': { label: m.shell_account_businesses, short: m.common_home },
   '/dashboard/settings': { label: m.shell_account_profile },
   '/dashboard/security': { label: m.shell_account_security },
-  '/dashboard/notifications': { label: m.shell_account_notifications },
+  '/dashboard/notifications': {
+    label: m.shell_account_notifications,
+    short: m.shell_account_notifications_short,
+  },
   '/dashboard/privacy': { label: m.shell_account_privacy, short: m.shell_account_privacy_short },
   '/dashboard/billing': { label: m.shell_account_billing, short: m.shell_account_billing_short },
   '/dashboard/device': { label: m.shell_account_device, short: m.shell_account_device_short },

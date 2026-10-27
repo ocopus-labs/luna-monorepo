@@ -66,9 +66,9 @@
   import { METHOD_TONES } from '$lib/finance/format';
   import {
     resourceCount,
+    resourceCountWord,
     resourceNoun,
     resourceNounOne,
-    resourceWord,
   } from '$lib/analytics/labels';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -1017,7 +1017,7 @@
                 aria-label={m.dash_chart_show()}
                 value={heatMode}
                 options={[
-                  { value: 'orders', label: resourceWord(ordersWord) },
+                  { value: 'orders', label: resourceCountWord(ordersWord) },
                   { value: 'sales', label: m.dash_sales() },
                 ]}
                 onValueChange={(v) => (heatMode = v === 'sales' ? 'sales' : 'orders')}
@@ -1065,7 +1065,7 @@
             {:else if heatView && heatShow === 'table'}
               <Table.Root
                 caption={m.dash_an_weekday_hour({
-                  noun: heatMode === 'sales' ? m.dash_sales() : resourceWord(ordersWord),
+                  noun: heatMode === 'sales' ? m.dash_sales() : resourceCountWord(ordersWord),
                   range: rangeLabel,
                 })}
               >
@@ -1098,7 +1098,7 @@
             {:else if heatView}
               <Heatmap
                 label={m.dash_an_weekday_hour({
-                  noun: heatMode === 'sales' ? m.dash_sales() : resourceWord(ordersWord),
+                  noun: heatMode === 'sales' ? m.dash_sales() : resourceCountWord(ordersWord),
                   range: rangeLabel,
                 })}
                 rows={heatView.rows}

@@ -63,7 +63,13 @@
   } from '@ocopus/ui/charts';
   import { useHomeLive } from '$lib/analytics/live.svelte';
   import OutletsStrip from '$lib/analytics/OutletsStrip.svelte';
-  import { resourceNoun, resourceNounOne, resourceWord } from '$lib/analytics/labels';
+  import {
+    resourceCount,
+    resourceCountWord,
+    resourceNoun,
+    resourceNounOne,
+    resourceWord,
+  } from '$lib/analytics/labels';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { nowRows } from '$lib/analytics/now';
   import { orderStatus, placeLabel, shortNumber, sourceLabel } from '$lib/orders/format';
@@ -169,7 +175,9 @@
   });
   const progress = $derived(steps ? stepProgress(steps) : null);
   const remaining = $derived(
-    steps ? steps.filter((s) => s.state !== 'done' && s.id !== 'launch').map((s) => stepLabel(s.id)) : [],
+    steps
+      ? steps.filter((s) => s.state !== 'done' && s.id !== 'launch').map((s) => stepLabel(s.id))
+      : [],
   );
 
   // ── Range ─────────────────────────────────────────────────────────────
@@ -290,7 +298,8 @@
       const b = h.hours.buckets[hour];
       const ob = o?.hours[hour];
       const future = h.hours.currentHour !== null && hour > h.hours.currentHour;
-      const orders = (n: number) => m.dash_orders_count({ count: n });
+      // QA I18N-1: the business's own word (a shop counts bills).
+      const orders = (n: number) => resourceCount(n, access?.labels.orders ?? 'Orders');
       return {
         id: `h-${hour}`,
         label: hourLabel(hour),
@@ -614,7 +623,9 @@
             >
           {/if}
           {#if access.links.menu}
-            <Button variant="ghost" href="{base}/menu/items">{m.dash_open_menu({ vertical })}</Button>
+            <Button variant="ghost" href="{base}/menu/items"
+              >{m.dash_open_menu({ vertical })}</Button
+            >
           {/if}
         </div>
         <div class="flex h-40 items-end gap-2 border-b pb-px" aria-hidden="true">
@@ -700,7 +711,7 @@
               <div class="flex flex-col gap-0.5">
                 <h2 id="hours-title" class="text-base font-semibold tracking-tight">
                   {m.dash_by_hour({
-                    noun: showSales ? m.dash_sales() : resourceWord(access.labels.orders),
+                    noun: showSales ? m.dash_sales() : resourceCountWord(access.labels.orders),
                   })}
                 </h2>
                 <p class="text-[0.8125rem] leading-5 text-muted-foreground">
@@ -712,7 +723,7 @@
                   aria-label={m.dash_chart_show()}
                   value={chartMode}
                   options={[
-                    { value: 'orders', label: resourceWord(access.labels.orders) },
+                    { value: 'orders', label: resourceCountWord(access.labels.orders) },
                     { value: 'sales', label: m.dash_sales() },
                   ]}
                   onValueChange={(v) => (chartMode = v === 'sales' ? 'sales' : 'orders')}
@@ -726,7 +737,10 @@
             {:else}
               <ComparisonBars
                 label={m.dash_hours_chart_label({
-                  noun: chartMode === 'sales' ? m.dash_sales() : resourceWord(access.labels.orders),
+                  noun:
+                    chartMode === 'sales'
+                      ? m.dash_sales()
+                      : resourceCountWord(access.labels.orders),
                   range: rangeLabel,
                   comparison: cmpWords,
                 })}

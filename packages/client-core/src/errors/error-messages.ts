@@ -451,6 +451,7 @@ export const ERROR_MESSAGES = {
   RECEIVABLE_ALLOCATION_INVALID: m.err_receivable_allocation_invalid,
   RECEIVABLE_OVER_ALLOCATED: m.err_receivable_over_allocated,
   RECEIVABLE_RANGE_INVALID: m.err_receivable_range_invalid,
+  RECEIVABLE_STATEMENT_EMAIL_REQUIRED: m.err_receivable_statement_email_required,
   EINVOICE_RANGE_INVALID: m.err_einvoice_range_invalid,
   EINVOICE_NOTHING_TO_EXPORT: m.err_einvoice_nothing_to_export,
   EINVOICE_IMPORT_UNREADABLE: m.err_einvoice_import_unreadable,

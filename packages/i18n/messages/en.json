@@ -84,6 +84,8 @@
   "account_home_outline_launch": "Check what is left and open your business",
   "account_home_outline_payment": "Payment methods, UPI and GST",
   "account_home_outline_tables": "Create your tables in one go",
+  "account_home_own_link": "Set it up",
+  "account_home_own_prompt": "Running a business of your own?",
   "account_home_page_title": "Businesses · {app}",
   "account_home_setup_in_progress": "Setup in progress",
   "account_home_setup_label": "{name} setup",
@@ -2597,6 +2599,8 @@
   "common_remove": "Remove",
   "common_retry": "Retry",
   "common_save": "Save",
+  "common_saved_file": "Saved {file}",
+  "common_saved_to_downloads": "Saved {file} to Downloads",
   "common_saving": "Saving…",
   "common_send": "Send",
   "common_today": "Today",
@@ -3689,21 +3693,6 @@
   ],
   "dash_open_now": "{count} open now",
   "dash_open_now_label": "Open now",
-  "dash_orders_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} order",
-        "countPlural=other": "{count} orders"
-      }
-    }
-  ],
   "dash_orders_label": [
     {
       "declarations": [
@@ -3967,8 +3956,11 @@
   "dash_reports": "Reports",
   "dash_res_appointment": "Appointment",
   "dash_res_appointments": "Appointments",
+  "dash_res_bills": "Bills",
   "dash_res_order": "Order",
   "dash_res_orders": "Orders",
+  "dash_res_sale": "Sale",
+  "dash_res_sales": "Sales",
   "dash_res_tables": "Tables",
   "dash_sales": "Sales",
   "dash_sales_range": "Sales, {range}",
@@ -5643,6 +5635,7 @@
   "finance_expense_manager_added": "A manager added this, so an owner approves it.",
   "finance_expense_mark_paid": "Mark paid",
   "finance_expense_no_categories": "Add a category first (⋯ → Categories), then expenses can be filed under it.",
+  "finance_expense_no_categories_staff": "Expenses are filed under categories, and there are none yet. Ask a manager or the owner to add them.",
   "finance_expense_open_receipt": "Open receipt",
   "finance_expense_owner_approves_manager": "An owner approves expenses a manager adds.",
   "finance_expense_repeating": "Repeating",
@@ -5864,6 +5857,10 @@
   "finance_gst_ledger_caption": "Invoices, credit notes and net tax",
   "finance_gst_line": "Line",
   "finance_gst_loading": "Loading the GST return…",
+  "finance_gst_nav_einvoice": "E-invoices",
+  "finance_gst_nav_gstr2b": "GSTR-2B",
+  "finance_gst_nav_label": "GST pages",
+  "finance_gst_nav_summary": "Summary",
   "finance_gst_net": "Net",
   "finance_gst_net_of_cn": "Net of credit notes",
   "finance_gst_net_payable": "Net GST payable",
@@ -5943,6 +5940,7 @@
   "finance_recv_customers": "Customers",
   "finance_recv_as_of": "As of {date}",
   "finance_recv_search": "Search customers",
+  "finance_recv_share_text": "Statement of account from {business}",
   "finance_recv_filter": "Show",
   "finance_recv_filter_all": "Everyone",
   "finance_recv_filter_owing": "Owing",
@@ -5962,6 +5960,12 @@
   "finance_recv_terms_heading": "Credit terms",
   "finance_recv_limit_hint": "Most this customer may owe. Leave it empty to turn credit off.",
   "finance_recv_days_label": "Credit days",
+  "finance_recv_email_desc": "The PDF goes to the customer for the dates shown. It names them and their GSTIN only.",
+  "finance_recv_email_note": "Note (optional)",
+  "finance_recv_email_send": "Send email",
+  "finance_recv_email_title": "Email the statement",
+  "finance_recv_email_to": "Send to",
+  "finance_recv_email_to_help": "Leave empty to use the customer’s email on file.",
   "finance_recv_days_hint": "Days after a sale that its bill falls due.",
   "finance_recv_save": "Save terms",
   "finance_recv_saved": "Credit terms saved",
@@ -5977,6 +5981,7 @@
   "finance_recv_gstin": "GSTIN {gstin}",
   "finance_recv_from": "From",
   "finance_recv_to": "To",
+  "finance_recv_toast_emailed": "Statement emailed to {to}",
   "finance_recv_brought_forward": "Brought forward",
   "finance_recv_closing": "Closing balance",
   "finance_recv_kind_invoice": "Bill on account",
@@ -10969,6 +10974,7 @@
   "print_setup_language_description": "Kitchen tickets print in this language. Order and table numbers stay in 0–9.",
   "print_setup_language_device": "This device’s language ({language})",
   "print_setup_language_label": "Ticket language",
+  "print_till_unreachable": "Couldn't reach {printers}. {reason}",
   "print_without": "No {item}",
   "privacy_channel_admin": "Logged by staff",
   "privacy_channel_email": "Email",
@@ -13176,6 +13182,7 @@
   "shell_account_nav": "Account",
   "shell_account_nav_all": "Account, all pages",
   "shell_account_notifications": "Notifications",
+  "shell_account_notifications_short": "Alerts",
   "shell_account_privacy": "Privacy and data",
   "shell_account_privacy_short": "Privacy",
   "shell_account_profile": "Profile",
@@ -16098,6 +16105,7 @@
   "ui_cc_tolerance_within_long": "Within tolerance",
   "ui_chart_period": "Period",
   "ui_chart_series_pending": "{label}, pending",
+  "ui_chart_so_far": "{value}, so far",
   "ui_chart_unavailable": "Chart unavailable",
   "ui_chip_items": [
     {
@@ -18345,6 +18353,7 @@
   "err_receivable_allocation_invalid": "That doesn't match this customer's bills. Check the amounts.",
   "err_receivable_over_allocated": "That is more than the bill still owes. Lower the amount.",
   "err_receivable_range_invalid": "Pick a start date on or before the end date.",
+  "err_receivable_statement_email_required": "This customer has no email on file. Enter one to send it to.",
   "err_ledger_posting_pending": "Some documents are still being posted to the books. Try again in a minute.",
   "pos_hints_label": "Offers you’re close to",
   "pos_hint_bxgy_free": "Add {count} more to get {get} free",

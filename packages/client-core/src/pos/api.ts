@@ -428,6 +428,10 @@ export function reservedTableBooking(
 export interface PosSalesperson {
   readonly userId: string;
   readonly firstName: string;
+  /** QA POS-8: the full name (the till's picker). */
+  readonly name: string;
+  /** QA POS-8: offered at the till (not the accountant or an HQ owner). */
+  readonly sells: boolean;
   /** On the team today (the till offers only these; reports name former members too). */
   readonly active: boolean;
 }
@@ -443,6 +447,8 @@ export async function fetchSalespeople(
   return (raw.salespeople ?? []).map((s) => ({
     userId: s.userId,
     firstName: s.firstName,
+    name: s.name || s.firstName,
+    sells: s.sells !== false,
     active: s.active !== false,
   }));
 }

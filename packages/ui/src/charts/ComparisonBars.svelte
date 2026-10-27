@@ -92,7 +92,7 @@
           return tooltipHtml(d.longLabel ?? d.label, [
             {
               label: valueName,
-              value: `${d.display.value}${d.pending ? ', so far' : ''}`,
+              value: d.pending ? m.ui_chart_so_far({ value: d.display.value }) : d.display.value,
               swatch: c,
             },
             { label: ghostName, value: d.display.ghost, swatch: c, hatched: true },
@@ -131,7 +131,7 @@
   const bar = $derived(at === null ? null : (data[at] ?? null));
   const readout = $derived(
     bar
-      ? `${bar.longLabel ?? bar.label} · ${valueLabel} ${bar.display.value}${bar.pending ? ', so far' : ''} · ${ghostLabel} ${bar.display.ghost}`
+      ? `${bar.longLabel ?? bar.label} · ${valueLabel} ${bar.pending ? m.ui_chart_so_far({ value: bar.display.value }) : bar.display.value} · ${ghostLabel} ${bar.display.ghost}`
       : '',
   );
   function onKeydown(e: KeyboardEvent) {
@@ -211,7 +211,7 @@
         {#each data as d (d.id)}
           <tr>
             <th scope="row">{d.longLabel ?? d.label}</th>
-            <td>{d.display.value}{d.pending ? ', so far' : ''}</td>
+            <td>{d.pending ? m.ui_chart_so_far({ value: d.display.value }) : d.display.value}</td>
             <td>{d.display.ghost}</td>
           </tr>
         {/each}

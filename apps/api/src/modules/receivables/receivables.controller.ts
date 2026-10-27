@@ -10,13 +10,20 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiProduces,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
   ActorThrottle,
+  AllowClosingBusiness,
   BusinessRoles,
   clampPagination,
   Sanitize,
@@ -37,6 +44,8 @@ import {
   CustomerReceiptListResponseDto,
   CustomerReceiptResponseDto,
   CustomerReceivableDetailDto,
+  CustomerStatementEmailResponseDto,
+  EmailCustomerStatementDto,
   ReceivableStatementDto,
   ReceivableStatementQueryDto,
   ReceivablesQueryDto,
@@ -191,6 +200,55 @@ export class ReceivablesController {
     @Query() query: ReceivableStatementQueryDto,
   ): Promise<ReceivableStatementDto> {
     return this.receivables.statement(businessId, customerId, query);
+  }
+
+  /** QA ACC-5: the statement as a PDF (name and GSTIN only). */
+  @Get('customers/:customerId/statement/pdf')
+  @AllowClosingBusiness()
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  async statementPdf(
+    @Param('businessId') businessId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Query() query: ReceivableStatementQueryDto,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.receivables.statementPdf(
+      businessId,
+      customerId,
+      query,
+    );
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': buffer.length.toString(),
+      'Cache-Control': 'private, no-store',
+    });
+    return res.send(buffer);
+  }
+
+  /** QA ACC-5: email the statement PDF to the customer (bookkeeping roles). */
+  @Post('customers/:customerId/statement/email')
+  @BusinessRoles(...MANAGERS, USER_ROLES.ACCOUNTANT)
+  @ApiCreatedResponse({ type: CustomerStatementEmailResponseDto })
+  async emailStatement(
+    @Param('businessId') businessId: string,
+    @Param('customerId', ParseUUIDPipe) customerId: string,
+    @Body() dto: EmailCustomerStatementDto,
+    @Session() session: UserSession,
+    @Req() req: ReqLike,
+  ): Promise<CustomerStatementEmailResponseDto> {
+    const { sentTo } = await this.receivables.emailStatement(
+      businessId,
+      customerId,
+      dto,
+      actorOf(session, req),
+    );
+    return { message: `Emailed to ${sentTo}`, sentTo };
   }
 
   /** A customer's credit terms (null limit = no credit). */
