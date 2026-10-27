@@ -23,6 +23,7 @@ import {
   sweepGuestPush,
   sweepBookingTrackers,
   sweepCatalogLeftovers,
+  sweepAlterationDetails,
   sweepGuestReviews,
   sweepNotificationLogs,
   sweepOrderGuestContacts,
@@ -145,6 +146,8 @@ export class RetentionService implements OnModuleInit {
         return sweepBookingTrackers(db, now, opts);
       case 'catalog-leftovers':
         return sweepCatalogLeftovers(db, now, opts);
+      case 'alteration-details':
+        return sweepAlterationDetails(db, now, opts);
     }
   }
 }

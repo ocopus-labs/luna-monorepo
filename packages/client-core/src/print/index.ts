@@ -110,3 +110,5 @@ export {
   type LabelPresetId,
   type SheetLayoutId,
 } from '@ocopus/print';
+/** RX-49: the alteration slip's data (laid out by `@ocopus/print`). */
+export type { AlterationSlipData } from '@ocopus/print';

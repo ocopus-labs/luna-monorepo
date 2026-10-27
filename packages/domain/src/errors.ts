@@ -4228,6 +4228,56 @@ export const ERROR_CODES = {
       "RX-48: a void needs a reason and a settlement (`cash`, `card`, `upi` paid back, or `forfeit`); cash back needs an open drawer. `details` = {field}.",
   },
 
+  // ── Lane T: alterations (RX-49) ─────────────────────────────────────
+  ALTERATION_NOT_FOUND: {
+    httpStatus: 404,
+    area: "orders",
+    description:
+      "RX-49: no alteration ticket of this business has that id. The same answer for another business's ticket.",
+  },
+  ALTERATION_INVALID: {
+    httpStatus: 422,
+    area: "orders",
+    description:
+      "RX-49: the ticket can't be saved as sent: no work picked, `other` without a description, a due date in the past or more than 180 days ahead, both or neither of a tailor member and an outside tailor's name, a tailor who isn't an active team member, or too many measurements. `details` = {field}.",
+  },
+  ALTERATION_LINE_INVALID: {
+    httpStatus: 422,
+    area: "orders",
+    description:
+      "RX-49: the garment line isn't a line of that order (or was cancelled), or the order is cancelled, refunded or another business's. `details` = {field: 'orderItemId' | 'orderId'}.",
+  },
+  ALTERATION_CHARGE_INVALID: {
+    httpStatus: 422,
+    area: "orders",
+    description:
+      "RX-49: the charge isn't usable: a `line` charge must be another, live line of the same order whose item is a tailoring/repair service (SAC 9987/9988) not already charged on another ticket; a `separate` charge must name an available service item of the catalog. `details` = {field}.",
+  },
+  ALTERATION_STATUS_INVALID: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-49: the ticket can't move from its status to the one asked (collected and cancelled are final; collect only a ready ticket). `details` = {status, to}.",
+  },
+  ALTERATION_BALANCE_DUE: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-49: the alteration charge is still unpaid, so the garment can't be marked collected; take the payment on the charge's bill first (the normal payment flow). `details` = {orderId, balanceDue}.",
+  },
+  ALTERATION_CHARGE_VOID: {
+    httpStatus: 409,
+    area: "orders",
+    description:
+      "RX-49: the ticket's charge no longer stands (its service line was cancelled or returned, or its bill cancelled or refunded), so the garment can't be marked collected; a manager may hand it back with `waiveCharge: true` (audited `alteration.charge_waived`). `details` = {orderId}.",
+  },
+  ALTERATION_OFFLINE_NOT_ALLOWED: {
+    httpStatus: 422,
+    area: "orders",
+    description:
+      "RX-49: alteration tickets are online only (a ticket number, a separate bill and a customer notice come from the server). A sync command `alteration.create` is `rejected`; add the ticket once the device is online.",
+  },
+
   // ── Lane B: franchise HQ (RX-35) ────────────────────────────────────
   FRANCHISE_JOIN_CODE_INVALID: {
     httpStatus: 400,

@@ -141,6 +141,8 @@ export const GUEST_CHANNEL_FLAGS = {
   bookingSms: 'BOOKING_SMS_ENABLE',
   /** WhatsApp utility templates to guests (CX-L3). */
   whatsappGuest: 'WHATSAPP_GUEST_ENABLE',
+  /** "Your alteration is ready" texts (RX-49). */
+  alterationSms: 'ALTERATION_SMS_ENABLE',
 } as const;
 export type GuestChannelFlag = keyof typeof GUEST_CHANNEL_FLAGS;
 
@@ -154,6 +156,7 @@ export const GUEST_SMS_TEMPLATES = {
   booking_requested: { flag: 'bookingSms', env: 'SMS_DLT_TEMPLATE_BOOKING_REQUESTED' },
   booking_confirmed: { flag: 'bookingSms', env: 'SMS_DLT_TEMPLATE_BOOKING_CONFIRMED' },
   booking_cancelled: { flag: 'bookingSms', env: 'SMS_DLT_TEMPLATE_BOOKING_CANCELLED' },
+  alteration_ready: { flag: 'alterationSms', env: 'SMS_DLT_TEMPLATE_ALTERATION_READY' },
 } as const satisfies Record<string, { flag: GuestChannelFlag; env: string }>;
 export type GuestSmsTemplateKey = keyof typeof GUEST_SMS_TEMPLATES;
 
@@ -174,6 +177,8 @@ export const GUEST_WHATSAPP_TEMPLATES = {
     env: 'WHATSAPP_TEMPLATE_GUEST_BOOKING_CONFIRMED',
     params: ['business', 'when', 'partySize', 'bookingUrl'],
   },
+  // RX-49: the garment left for alteration is ready to collect.
+  alteration_ready: { env: 'WHATSAPP_TEMPLATE_GUEST_ALTERATION_READY', params: ['business', 'ticketNumber'] },
 } as const satisfies Record<string, { env: string; params: readonly string[] }>;
 export type GuestWhatsappTemplateKey = keyof typeof GUEST_WHATSAPP_TEMPLATES;
 

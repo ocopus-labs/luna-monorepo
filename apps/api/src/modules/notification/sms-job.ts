@@ -13,7 +13,8 @@ export type SmsTemplateKey =
   | 'rider_link'
   | 'booking_requested'
   | 'booking_confirmed'
-  | 'booking_cancelled';
+  | 'booking_cancelled'
+  | 'alteration_ready';
 
 export interface SmsJobRefs {
   /** `order_status`: the order and the status the text is about. */
@@ -23,6 +24,8 @@ export interface SmsJobRefs {
   readonly reservationId?: string;
   /** `rider_link`: the delivery. */
   readonly deliveryId?: string;
+  /** `alteration_ready` (RX-49): the alteration ticket. */
+  readonly ticketId?: string;
 }
 
 export interface SmsJobData {

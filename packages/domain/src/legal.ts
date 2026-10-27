@@ -417,6 +417,8 @@ export const NON_PROVIDER_ENV: readonly string[] = [
   // Guest channels waiting on DLT registration, off by default (CX10).
   'RIDER_SMS_ENABLE',
   'BOOKING_SMS_ENABLE',
+  // RX-49: alteration-ready texts, off until the DLT template is registered.
+  'ALTERATION_SMS_ENABLE',
   // Our own retention sweeps (compliance PR-3).
   'RETENTION_',
   'SECURITY_CONTACT_EMAIL',

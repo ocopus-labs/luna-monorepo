@@ -112,6 +112,12 @@ export const RETENTION = {
    * `CATALOG_JSON_DROP_MIGRATION`): the `catalog-leftovers` sweep.
    */
   catalogBackfillLeftoverDays: 30,
+  /**
+   * Alteration tickets (RX-49): the measurements and notes (sealed) are
+   * cleared this long after the garment was collected or the ticket
+   * cancelled; the ticket itself (work, dates, ids) stays with the sale.
+   */
+  alterationDetailDays: YEAR_DAYS,
 } as const;
 
 /** The retention sweeps the API runs (`RetentionService`), by id. */
@@ -132,6 +138,7 @@ export const RETENTION_SWEEPS = [
   'guest-push',
   'booking-trackers',
   'catalog-leftovers',
+  'alteration-details',
 ] as const;
 export type RetentionSweepId = (typeof RETENTION_SWEEPS)[number];
 
@@ -293,6 +300,14 @@ export const RETENTION_POLICY: readonly RetentionPolicyRow[] = [
     data: 'Menu fields left over from the move to the new catalog storage (audit only)',
     rule: `Deleted ${retentionTerm(R.catalogBackfillLeftoverDays)} after the old menu storage is removed`,
     enforcedBy: sweep('catalog-leftovers'),
+  },
+  {
+    // RX-49: a customer's measurements and the staff's notes on a tailoring
+    // ticket (sealed). A customer's erasure clears them at once.
+    id: 'alteration-details',
+    data: 'Alteration measurements and notes (sealed)',
+    rule: `Cleared ${retentionTerm(R.alterationDetailDays)} after the garment is collected or the ticket cancelled (or after its due date, if never collected)`,
+    enforcedBy: sweep('alteration-details'),
   },
   {
     id: 'platform-invoices',

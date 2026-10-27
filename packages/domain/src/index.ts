@@ -11,6 +11,7 @@ export * from './floor-plan';
 export * from './payments';
 export * from './receivables';
 export * from './stored-value';
+export * from './alterations';
 export * from './statuses';
 export * from './misc';
 export * from './legal';

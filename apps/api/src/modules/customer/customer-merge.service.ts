@@ -477,6 +477,11 @@ export class CustomerMergeService {
       where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },
     });
+    // RX-49: the duplicate's alteration tickets follow it.
+    await tx.alterationTicket.updateMany({
+      where: { businessId, customerId: dRow.id },
+      data: { customerId: sRow.id },
+    });
     const recipients = await tx.campaignRecipient.updateMany({
       where: { customerId: dRow.id, campaign: { businessId } },
       data: { customerId: sRow.id },

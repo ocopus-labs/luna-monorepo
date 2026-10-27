@@ -608,10 +608,13 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Alterations' },
     description: 'Tailoring tickets with a tailor, due date and status',
     icon: 'Ruler',
-    routes: [],
+    routes: ['/alterations'],
     sidebarGroup: 'operations',
+    // §8 tiers: Growth, beside promotions and purchasing.
     minimumTier: 'GROWTH',
-    backed: false,
+    // RX-49 shipped the tickets, the board (Operations › Alterations), the
+    // till and order-detail entry points and the ready notice.
+    backed: true,
   },
 ];
 

@@ -21,6 +21,7 @@
   import SplitReceipts from '$lib/payment/SplitReceipts.svelte';
   import { aggregatorPayee } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
+  import AlterationDialog from '$lib/alterations/AlterationDialog.svelte';
   import { m } from '@ocopus/i18n/messages';
 
   /**
@@ -44,6 +45,12 @@
     showKeys: boolean;
     onPrintKot: () => void;
     onNewOrder: () => void;
+    /** RX-49: "Add alteration" (STAFF+, `alterations` on, online). */
+    canAlter?: boolean;
+    /** RX-49: the catalog's alteration services, for the charge. */
+    serviceItems?: readonly { id: string; name: string; priceLabel: string }[];
+    tenant?: string;
+    businessName?: string;
   }
 
   let {
@@ -58,7 +65,12 @@
     showKeys,
     onPrintKot,
     onNewOrder,
+    canAlter = false,
+    serviceItems = [],
+    tenant = '',
+    businessName = '',
   }: Props = $props();
+  let alterOpen = $state(false);
 
   const client = browserStaffClient();
   const fmt = (minor: bigint) => money(minor, order.currency);
@@ -213,6 +225,17 @@
               <Icon name="mail" size={20} />{m.pos_success_email()}
             </Button>
           {/if}
+          {#if canAlter}
+            <!-- RX-49: take a garment from this sale in for alteration. -->
+            <Button
+              variant="secondary"
+              class="h-14 rounded-2xl"
+              onclick={() => (alterOpen = true)}
+              data-till-add-alteration
+            >
+              <Icon name="alterations" size={20} />{m.orders_alt_add()}
+            </Button>
+          {/if}
           {#if canPrintKot}
             <Button
               variant="secondary"
@@ -284,6 +307,19 @@
 >
   {#if receipt}<ReceiptDocument {receipt} {timezone} bind:ref={printRef} />{/if}
 </div>
+
+{#if canAlter}
+  <AlterationDialog
+    bind:open={alterOpen}
+    {client}
+    {businessId}
+    {businessName}
+    {timezone}
+    {tenant}
+    order={{ id: order.id, customerId: order.customerId ?? null, lines: order.lines }}
+    {serviceItems}
+  />
+{/if}
 
 <Sheet.Root open={viewOpen} onOpenChange={(o) => (viewOpen = o)}>
   <Sheet.Content side="right" class="w-[min(24rem,100%-2rem)]">

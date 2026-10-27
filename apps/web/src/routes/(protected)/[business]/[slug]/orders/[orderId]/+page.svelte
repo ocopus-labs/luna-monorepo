@@ -73,6 +73,8 @@
   import { einvoiceStatusLabel, einvoiceStatusTone } from '$lib/finance/gst/einvoice-labels';
   import { ewayStatusLabel, ewayStatusTone } from '$lib/finance/gst/eway-bill-labels';
   import OrderReturnsSection from '$lib/returns/OrderReturnsSection.svelte';
+  import OrderAlterationsSection from '$lib/alterations/OrderAlterationsSection.svelte';
+  import { alterationServiceItems } from '$lib/alterations/format';
   import { describeActivity } from '$lib/orders/activity';
   import { classifyWrite } from '$lib/orders/errors';
   import {
@@ -943,6 +945,32 @@
             canCreate={access.returns}
             canSell={access.tillSale}
             onChanged={refresh}
+          />
+        {/if}
+
+        {#if access.alterationsRead}
+          <!-- RX-49: the garments from this bill in for alteration. -->
+          <OrderAlterationsSection
+            {client}
+            businessId={o.businessId}
+            businessName={o.businessName}
+            timezone={o.timezone}
+            tenant={o.tenant}
+            order={{
+              id: order.id,
+              status: order.status,
+              customerId: order.customerId ?? null,
+              lines: order.lines.map((l) => ({
+                id: l.id,
+                name: l.name,
+                menuItemId: l.menuItemId,
+                cancelled: l.status === 'cancelled',
+              })),
+            }}
+            serviceItems={alterationServiceItems(menuQ.data?.items ?? [], (minor) =>
+              money(minor, o.currency),
+            )}
+            canCreate={access.alterationsCreate}
           />
         {/if}
 

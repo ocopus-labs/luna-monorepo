@@ -84,6 +84,8 @@ export const ICON_REGISTRY = {
   note: 'notes',
   card: 'card-transfer',
   split: 'scissors',
+  // RX-49: Operations › Alterations (tailoring tickets).
+  alterations: 'ruler',
   takeaway: 'bag-4',
   favourite: 'star',
   time: 'clock-circle',

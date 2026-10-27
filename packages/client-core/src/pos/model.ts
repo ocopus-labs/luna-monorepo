@@ -103,6 +103,8 @@ export interface PosItem {
   /** RX-19: the item's own SKU and style code (shop search); absent/null = none. */
   readonly sku?: string | null;
   readonly styleCode?: string | null;
+  /** RX-49: the HSN/SAC code (an alteration service is SAC 9987/9988); absent/null = none. */
+  readonly taxCode?: string | null;
   readonly sizes: readonly PosOption[];
   readonly spiceLevels: readonly PosOption[];
   readonly addOns: readonly PosOption[];
@@ -238,6 +240,7 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
       barcode: item.barcode,
       sku: item.sku,
       styleCode: item.styleCode ?? null,
+      taxCode: item.taxCode ?? null,
       sizes: item.modifiers.sizes.map((o) => option(o, currency)),
       spiceLevels: item.modifiers.spiceLevels.map((o) => option(o, currency)),
       addOns: item.modifiers.addOns.map((o) => option(o, currency)),
@@ -595,6 +598,9 @@ export interface PosOrderLine {
   readonly cancelled: boolean;
   /** Skips the kitchen (bottled water): never on a KOT. */
   readonly readyToServe: boolean;
+  /** RX-49: the line's id and catalog item, for an alteration ticket on it. */
+  readonly id?: string;
+  readonly menuItemId?: string | null;
 }
 
 /** The order has something for the kitchen to make (a live line that isn't ready to serve). */
@@ -706,6 +712,8 @@ export function parsePosOrder(raw: unknown): PosOrder {
         notes: sn(m.specialInstructions) ?? sn(li.specialInstructions),
         cancelled: li.status === 'cancelled',
         readyToServe: li.readyToServe === true,
+        ...(typeof li.id === 'string' && { id: li.id }),
+        ...(typeof li.menuItemId === 'string' && { menuItemId: li.menuItemId }),
       },
     ];
   });

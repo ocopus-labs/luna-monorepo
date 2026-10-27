@@ -311,8 +311,10 @@ describe('order.create (§3.2)', () => {
   it.each([
     ['wallet.topUp', 'WALLET_OFFLINE_NOT_ALLOWED'],
     ['voucher.issue', 'VOUCHER_OFFLINE_NOT_ALLOWED'],
+    // RX-49: alteration tickets are online only too.
+    ['alteration.create', 'ALTERATION_OFFLINE_NOT_ALLOWED'],
   ])(
-    'RX-48: refuses a %s command with %s, nothing stored',
+    'RX-48/49: refuses a %s command with %s, nothing stored',
     async (kind, code) => {
       const env = createSyncEnv();
       const command = env.cmd(kind as never, { amount: 100, method: 'cash' });
