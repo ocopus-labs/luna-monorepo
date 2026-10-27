@@ -44,22 +44,13 @@ import {
   OrderGateway,
   OrderService,
   buildOrderReceipt,
-  type OrderItem,
   type OrderPricing,
-  type OrderTimestamps,
-  type OrderAuditEntry,
 } from 'src/modules/order';
 import { UpiService } from 'src/modules/payment';
 import { DodoService, UsageTrackingService } from 'src/modules/subscription';
-import {
-  TaxService,
-  priceOrder,
-  toPricingLines,
-  validateRegistrationNumber,
-} from 'src/modules/tax';
+import { TaxService, priceOrder, toPricingLines } from 'src/modules/tax';
 import type { Prisma } from '@prisma/client';
 import { assertTableQrToken } from 'src/lib/tables';
-import { v4 as uuidv4 } from 'uuid';
 import type { OrderingSettings } from './interfaces';
 import {
   DEFAULT_ORDERING_SETTINGS,
@@ -73,25 +64,16 @@ import type {
 import {
   assertBusinessPubliclyUsable,
   assertSameRequest,
-  generateOrderNumber,
-  generatePaymentNumber,
   idempotencyKeyReused,
   isUniqueViolation,
-  requestFingerprint,
 } from 'src/lib/common';
+import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
 import {
-  findOrCreateCustomerByPhone,
-  openContact,
-  sealContact,
-} from 'src/lib/crypto';
-import {
-  closedSelfReportIdempotencyKey,
   gatewayPaymentInFlight,
   markPaymentStarted,
   selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { loadGuestMenu, qrMenuCategories } from './public-menu';
-import { isGuestFacingUrl } from 'src/lib/common/utils/frontend-url.util';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import { storeTimeZone } from 'src/lib/common/utils/store-hours.util';
 import { currentSessionScope } from 'src/lib/tables/table-release.util';
@@ -106,7 +88,6 @@ import {
   resolveDisplaySettings,
   reviewEligibility,
   isPayAtDoorMethod,
-  SELF_REPORT_PAYMENT_METHODS,
   settingsVersionOf,
 } from '@ocopus/domain';
 import { StockAvailabilityService } from 'src/modules/inventory';
@@ -138,6 +119,7 @@ import {
   qrPhoneHash,
   resolveQrDevice,
   type QrDevice,
+  type QrRiskFlag,
 } from 'src/lib/qr-abuse';
 import {
   assertNotBlockedOrPaused,
@@ -152,6 +134,74 @@ import {
   tableNotSeated,
 } from './qr-order-guard';
 import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
+import {
+  mintQrPlaceStamp,
+  publicPlacedOrder,
+  qrCreateAuditLog,
+  qrOrderCreateData,
+  qrOrderingOf,
+  qrPlaceFingerprint,
+  qrRoundMayAutoAccept,
+  type QrOrderWrite,
+  type QrPlaceResponse,
+  type QrTableGuard,
+} from './qr-place-order';
+import {
+  assertSelfReportOffered,
+  recordSelfReport,
+  selfReportAmountDue,
+  selfReportMethodOf,
+} from './guest-self-report';
+import {
+  assertDodoOrderOpen,
+  assertGuestReturnUrl,
+  assertOrderOfBusiness,
+  assertQrAmount,
+  dodoCheckoutRequest,
+  upiQrForOrder,
+} from './guest-payment-start';
+import {
+  publicInvoiceOf,
+  publicSellerOf,
+  type PublicInvoice,
+  type PublicInvoiceSource,
+  type PublicSeller,
+  type PublicSellerSource,
+} from './public-seller';
+
+/** A business's order, as the guest routes act on it. */
+interface GuestOrderRef {
+  businessId: string;
+  orderId: string;
+}
+
+/** Where a retried QR place looks for the order it already placed (BE-01). */
+interface QrReplayKey {
+  businessId: string;
+  idempotencyKey: string | undefined;
+  fingerprint: string | null;
+}
+
+/** One QR place after the replay check (see `placeNewQrOrder`). */
+interface QrPlaceContext {
+  restaurant: {
+    id: string;
+    settings: unknown;
+    currency: string;
+    address: unknown;
+  };
+  ordering: OrderingSettings;
+  dto: CustomerPlaceOrderDto;
+  device: QrDevice;
+  /** The phone's burst slot; a place that fails gives it back (QA P2-11). */
+  phoneHold: { release?: () => void };
+  fingerprint: string | null;
+}
+
+/** A QR order row as the place writes and returns it (table included). */
+type PlacedQrOrder = Prisma.OrderGetPayload<{
+  include: typeof ORDER_TABLE_INCLUDE;
+}>;
 
 /** A device id for a request that brought none (tests, internal calls). */
 const mintDevice = (): QrDevice => resolveQrDevice(undefined, undefined);
@@ -174,17 +224,6 @@ export interface PublicTableState {
   /** QR ordering is paused on this table until staff resume it (BE-OO-29). */
   paused: boolean;
 }
-
-/**
- * Methods a customer may self-report: UPI and bank transfer only (Q5). Cash is
- * paid at the counter and recorded by staff; cards and wallets always go
- * through a gateway. "bank_transfer" is stored as the order payment method
- * `net_banking`, which is what POS calls it.
- */
-const SELF_REPORT_METHODS: readonly string[] = SELF_REPORT_PAYMENT_METHODS;
-const SELF_REPORT_ALIASES: Readonly<Record<string, string>> = {
-  bank_transfer: 'net_banking',
-};
 
 // Tracker retention lives in src/lib (CX4: the account list uses it too).
 export {
@@ -210,14 +249,40 @@ export function assertSelfOrderAvailable(
 ): void {
   if (!ordering.selfOrderEnabled) throw selfOrderDisabled();
   if (businessFeatureGranted(access, 'qr-ordering')) return;
-  if (
-    opts.allowDuringGrace &&
-    (access.enabledFeatures ?? []).includes('qr-ordering') &&
-    businessInFeatureGrace(access, opts.now)
-  ) {
-    return;
-  }
+  if (opts.allowDuringGrace && qrOrderingInGrace(access, opts.now)) return;
   throw selfOrderDisabled();
+}
+
+/** Still switched on, inside the plan's read-only grace window. */
+function qrOrderingInGrace(access: GuestFeatureState, now?: Date): boolean {
+  if (!(access.enabledFeatures ?? []).includes('qr-ordering')) return false;
+  return businessInFeatureGrace(access, now);
+}
+
+/** Whether a table's QR token opens it (a rotated or stripped one doesn't). */
+function qrTokenMatches(qrToken: string | null, tableToken?: string): boolean {
+  try {
+    assertTableQrToken(qrToken, tableToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The info sheet's hours (GC2), only once the owner has set up Guest pages
+ * with hours shown: an untouched business's payload is unchanged.
+ */
+function guestBusinessHours(
+  storefront: { configured: boolean; showHours: boolean },
+  settings: Record<string, unknown> | null,
+): Record<string, unknown> | undefined {
+  if (!storefront.configured || !storefront.showHours) return undefined;
+  const hours = settings?.businessHours;
+  if (!hours || typeof hours !== 'object') return undefined;
+  return Object.keys(hours).length > 0
+    ? (hours as Record<string, unknown>)
+    : undefined;
 }
 
 @Injectable()
@@ -372,10 +437,7 @@ export class CustomerOrderService {
     assertBusinessPubliclyUsable(restaurant?.status);
 
     const settings = restaurant.settings as Record<string, unknown>;
-    const ordering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(settings?.ordering as Partial<OrderingSettings>),
-    };
+    const ordering = qrOrderingOf(settings);
 
     const access = await this.featureAccess(restaurant.id);
     assertSelfOrderAvailable(ordering, access, { allowDuringGrace: true });
@@ -386,60 +448,13 @@ export class CustomerOrderService {
     // UPI prepay needs a configured VPA; only the flag is public.
     const upi = await this.upi.getUpiSettings(restaurant.id).catch(() => null);
 
-    let table: PublicTableState | undefined;
-    if (tableNumber) {
-      const row = await this.prisma.table.findUnique({
-        where: {
-          businessId_tableNumber: {
-            businessId: restaurant.id,
-            tableNumber,
-          },
-        },
-        select: { id: true, qrToken: true, status: true, qrPausedAt: true },
-      });
-      // One "invalid" for a missing table and a stale token, so the check
-      // doesn't tell an anonymous caller which table numbers exist.
-      let status: 'ok' | 'invalid' = row ? 'ok' : 'invalid';
-      if (row) {
-        try {
-          assertTableQrToken(row.qrToken, tableToken);
-        } catch {
-          status = 'invalid';
-        }
-      }
-      table = {
-        tableNumber,
-        status,
-        seated: false,
-        pinRequired: false,
-        paused: false,
-      };
-      // BE-OO-25/26/29, only for a valid QR: so the page can say "ask staff
-      // to seat you" or ask for the PIN before the diner builds a cart.
-      if (row && status === 'ok') {
-        // `seated` answers "can this table order without staff seating it
-        // first": always yes with the gate off (BE-OO-25 default), so older
-        // pages that read it don't block a diner.
-        const seated =
-          !ordering.qrRequireSeated ||
-          (await isTableSeated(this.prisma, restaurant.id, row));
-        const deviceHash = qrAbuseHash('device', (device ?? mintDevice()).id);
-        table = {
+    const table = tableNumber
+      ? await this.publicTableState(restaurant.id, ordering, {
           tableNumber,
-          status,
-          seated,
-          pinRequired:
-            ordering.qrTablePin &&
-            (await pinStillRequired(
-              this.prisma,
-              restaurant.id,
-              row.id,
-              deviceHash,
-            )),
-          paused: !!row.qrPausedAt,
-        };
-      }
-    }
+          tableToken,
+          device,
+        })
+      : undefined;
 
     // Guest page look and links (GC1), from the row above: no extra query.
     const storefront = publicStorefront(
@@ -450,15 +465,7 @@ export class CustomerOrderService {
     );
     // The info sheet's hours (GC2), only once the owner has set up Guest
     // pages with hours shown: an untouched business's payload is unchanged.
-    const hours = settings?.businessHours;
-    const businessHours =
-      storefront.configured &&
-      storefront.showHours &&
-      hours &&
-      typeof hours === 'object' &&
-      Object.keys(hours).length > 0
-        ? (hours as Record<string, unknown>)
-        : undefined;
+    const businessHours = guestBusinessHours(storefront, settings);
 
     return {
       ...(table && { table }),
@@ -485,6 +492,50 @@ export class CustomerOrderService {
     };
   }
 
+  /**
+   * Whether the QR's table can take an order now (BE-OO-18). One "invalid"
+   * for a missing table and a stale token, so the check doesn't tell an
+   * anonymous caller which table numbers exist. BE-OO-25/26/29, only for a
+   * valid QR: so the page can say "ask staff to seat you" or ask for the PIN
+   * before the diner builds a cart.
+   */
+  private async publicTableState(
+    businessId: string,
+    ordering: OrderingSettings,
+    qr: { tableNumber: string; tableToken?: string; device?: QrDevice },
+  ): Promise<PublicTableState> {
+    const { tableNumber } = qr;
+    const row = await this.prisma.table.findUnique({
+      where: { businessId_tableNumber: { businessId, tableNumber } },
+      select: { id: true, qrToken: true, status: true, qrPausedAt: true },
+    });
+    if (!row || !qrTokenMatches(row.qrToken, qr.tableToken)) {
+      return {
+        tableNumber,
+        status: 'invalid',
+        seated: false,
+        pinRequired: false,
+        paused: false,
+      };
+    }
+    // `seated` answers "can this table order without staff seating it
+    // first": always yes with the gate off (BE-OO-25 default), so older
+    // pages that read it don't block a diner.
+    const seated =
+      !ordering.qrRequireSeated ||
+      (await isTableSeated(this.prisma, businessId, row));
+    const deviceHash = qrAbuseHash('device', (qr.device ?? mintDevice()).id);
+    return {
+      tableNumber,
+      status: 'ok',
+      seated,
+      pinRequired:
+        ordering.qrTablePin &&
+        (await pinStillRequired(this.prisma, businessId, row.id, deviceHash)),
+      paused: !!row.qrPausedAt,
+    };
+  }
+
   async getPublicMenu(slug: string) {
     const restaurant = await this.prisma.business.findUnique({
       where: { slug },
@@ -494,11 +545,7 @@ export class CustomerOrderService {
     // Suspended / deleted businesses are closed to the public (M4).
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    const settings = restaurant.settings as Record<string, unknown>;
-    const ordering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(settings?.ordering as Partial<OrderingSettings>),
-    };
+    const ordering = qrOrderingOf(restaurant.settings);
 
     assertSelfOrderAvailable(
       ordering,
@@ -540,11 +587,7 @@ export class CustomerOrderService {
       },
     });
     assertBusinessPubliclyUsable(restaurant?.status);
-    const settings = restaurant.settings as Record<string, unknown>;
-    const ordering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(settings?.ordering as Partial<OrderingSettings>),
-    };
+    const ordering = qrOrderingOf(restaurant.settings);
     assertSelfOrderAvailable(
       ordering,
       await this.featureAccess(restaurant.id),
@@ -553,40 +596,12 @@ export class CustomerOrderService {
       },
     );
 
-    const menuJson = await loadCustomerMenu(
-      this.prisma,
-      restaurant.id,
-      cartItemIds(dto.items),
-    );
-    const { orderItems, menuItemMap } = resolveCartItems(
-      menuJson,
-      dto.items,
-      this.logger,
-    );
-    // Out by stock: QR blocks it (409 ITEM_OUT_OF_STOCK, D5).
-    await assertCartStock(
-      this.stockGate,
-      restaurant.id,
-      'qr',
-      orderItems,
-      menuItemMap,
-    );
-    const taxContext = await applyCartTax(
-      { taxService: this.taxService, logger: this.logger },
-      restaurant,
-      orderItems,
-      menuItemMap,
-    );
-    // QA P0-4: a QR table order is dine-in, so it takes the business's
-    // service charge exactly as a POS dine-in order does.
-    const pricing: OrderPricing = priceOrder({
-      lines: toPricingLines(orderItems),
-      ...cartServiceCharge(restaurant.settings, 'dine_in'),
-      tax: taxContext,
-    });
+    // The same resolution and pricing the place runs (BE-02).
+    const cart = await this.resolveQrCart(restaurant.id, dto.items);
+    const pricing = await this.priceQrCart(restaurant, cart);
     return {
       currency: restaurant.currency || 'INR',
-      lines: quoteLines(orderItems),
+      lines: quoteLines(cart.orderItems),
       pricing,
     };
   }
@@ -599,7 +614,7 @@ export class CustomerOrderService {
     slug: string,
     dto: CustomerPlaceOrderDto,
     device: QrDevice = mintDevice(),
-  ) {
+  ): Promise<QrPlaceResponse> {
     // The phone's burst slot is held from the check; a place that fails gives
     // it back (QA P2-11).
     const phoneHold: { release?: () => void } = {};
@@ -611,6 +626,13 @@ export class CustomerOrderService {
     }
   }
 
+  /**
+   * A QR place as named steps (CH-2): business + toggle → idempotent replay
+   * → plan check → phone slot → table and anti-abuse guard → cart (menu
+   * prices, stock) → customer → price → insert (or the race winner's
+   * replay) → after commit (caps, socket, auto-accept, push). Every read and
+   * write runs in the same order as before the split.
+   */
   private async doPlaceCustomerOrder(
     slug: string,
     dto: CustomerPlaceOrderDto,
@@ -632,37 +654,19 @@ export class CustomerOrderService {
 
     // Suspended / deleted businesses are closed to the public (M4).
     assertBusinessPubliclyUsable(restaurant?.status);
-
-    const settings = restaurant.settings as Record<string, unknown>;
-    const ordering = {
-      ...DEFAULT_ORDERING_SETTINGS,
-      ...(settings?.ordering as Partial<OrderingSettings>),
-    };
-
+    const ordering = qrOrderingOf(restaurant.settings);
     // The owner's toggle first; the plan check comes after the replay below.
     if (!ordering.selfOrderEnabled) throw selfOrderDisabled();
 
     // Idempotent retry (BE-01), before the per-phone cooldown that the first
     // attempt armed.
-    const idempotencyKey = dto.idempotencyKey;
-    // The cart, not the hints: a retry may re-read the location or carry the
-    // PIN, and neither should reach the stored fingerprint (PII review).
-    const fingerprinted: Record<string, unknown> = { ...dto };
-    delete fingerprinted.location;
-    delete fingerprinted.tablePin;
-    // The UI language isn't the order: a retry after a switch replays.
-    delete fingerprinted.locale;
-    const fingerprint = idempotencyKey
-      ? requestFingerprint(fingerprinted)
-      : null;
-    if (idempotencyKey) {
-      const replay = await this.findQrOrderReplay(
-        restaurant.id,
-        idempotencyKey,
-        fingerprint!,
-      );
-      if (replay) return replay;
-    }
+    const fingerprint = qrPlaceFingerprint(dto);
+    const replay = await this.findQrOrderReplay({
+      businessId: restaurant.id,
+      idempotencyKey: dto.idempotencyKey,
+      fingerprint,
+    });
+    if (replay) return replay;
 
     // A new order is a write: refused once the plan no longer grants
     // `qr-ordering`, grace included (pricing v3 §3.2). After the replay, so
@@ -675,79 +679,32 @@ export class CustomerOrderService {
       dto.customerPhone,
     );
 
-    // Validate table exists
-    const table = await this.prisma.table.findUnique({
-      where: {
-        businessId_tableNumber: {
-          businessId: restaurant.id,
-          tableNumber: dto.tableNumber,
-        },
-      },
+    return this.placeNewQrOrder({
+      restaurant,
+      ordering,
+      dto,
+      device,
+      phoneHold,
+      fingerprint,
     });
+  }
 
-    if (!table) {
-      throw new NotFoundException(`Table ${dto.tableNumber} not found`);
-    }
-
-    // A rotated (or stripped) QR code no longer opens the table (Q57).
-    assertTableQrToken(table.qrToken, dto.tableToken);
-
-    // ── QR anti-abuse (BE-OO-25..29): the QR itself is not a secret ──
-    const qrStore = getQrCounterStore();
-    const deviceHash = qrAbuseHash('device', device.id);
-    const phoneHash = qrPhoneHash(dto.customerPhone);
-    await assertNotBlockedOrPaused(this.prisma, {
-      businessId: restaurant.id,
-      table,
-      deviceHash,
-      phoneHash,
-    });
-    // BE-OO-25: with the gate on an unseated table is refused; with it off
-    // (the default) the order goes through and staff see `tableNotSeated`.
-    const seated = await isTableSeated(this.prisma, restaurant.id, table);
-    if (ordering.qrRequireSeated && !seated) {
-      throw tableNotSeated();
-    }
-    if (ordering.qrTablePin) {
-      await assertTablePin(this.prisma, qrStore, {
-        businessId: restaurant.id,
-        tableId: table.id,
-        deviceHash,
-        tablePin: dto.tablePin,
-      });
-    }
-    await assertQrLimits(this.prisma, qrStore, {
-      businessId: restaurant.id,
-      tableId: table.id,
-      deviceHash,
-      phoneHash,
-    });
-    // QA P2-10: staff already accepted this table's party, so a later
-    // round goes straight to the kitchen (the caps above still applied).
-    const acceptedParty =
-      ordering.qrSkipApprovalAfterAccept &&
-      (await tableHasAcceptedParty(this.prisma, restaurant.id, table));
-
+  /**
+   * A new QR order once the replay and plan checks passed: table and
+   * anti-abuse guard → cart (menu prices, stock) → customer → price → risk
+   * hints → insert (or the race winner's replay) → after commit.
+   */
+  private async placeNewQrOrder(ctx: QrPlaceContext) {
+    const { restaurant, dto, device } = ctx;
+    const guard = await this.guardQrTable(
+      restaurant.id,
+      ctx.ordering,
+      dto,
+      device,
+    );
     // ── Server-side price validation ──
     // The same resolution the QR quote runs: menu prices, never the client's.
-    const menuJson = await loadCustomerMenu(
-      this.prisma,
-      restaurant.id,
-      cartItemIds(dto.items),
-    );
-    const { orderItems, menuItemMap } = resolveCartItems(
-      menuJson,
-      dto.items,
-      this.logger,
-    );
-    // Out by stock: QR blocks it (409 ITEM_OUT_OF_STOCK, D5).
-    await assertCartStock(
-      this.stockGate,
-      restaurant.id,
-      'qr',
-      orderItems,
-      menuItemMap,
-    );
+    const cart = await this.resolveQrCart(restaurant.id, dto.items);
 
     // Find or create the per-restaurant Customer by phone: E.164, the blind
     // index, and a P2002 re-read on a concurrent create (BE-CUS-12, -17).
@@ -757,216 +714,285 @@ export class CustomerOrderService {
       name: dto.customerName,
       createdBy: 'customer_self_order',
     });
-
-    const orderNumber = generateOrderNumber();
-    const now = new Date().toISOString();
-    const trackingToken = uuidv4();
-
-    // Per-line tax rate, then one pricing pass shared with the quote and POS.
-    const taxContext = await applyCartTax(
-      { taxService: this.taxService, logger: this.logger },
-      restaurant,
-      orderItems,
-      menuItemMap,
-    );
-    // QA P0-4: a QR table order is dine-in, so it takes the business's
-    // service charge exactly as a POS dine-in order does.
-    const pricing: OrderPricing = priceOrder({
-      lines: toPricingLines(orderItems),
-      ...cartServiceCharge(restaurant.settings, 'dine_in'),
-      tax: taxContext,
-    });
+    const stamp = mintQrPlaceStamp();
+    const pricing = await this.priceQrCart(restaurant, cart);
 
     // BE-OO-28 hints for staff (never block). Table QR is pay-at-the-end:
     // nothing gates placing or accepting on payment (qr-ordering-simple-brief).
     const riskFlags = await computeQrRiskFlags(this.prisma, {
       businessId: restaurant.id,
-      table,
-      deviceHash,
+      table: guard.table,
+      deviceHash: guard.deviceHash,
       deviceMinted: device.minted,
       location: dto.location,
       businessAddress: restaurant.address,
-      seated,
+      seated: guard.seated,
     });
 
-    const timestamps: OrderTimestamps = { placedAt: now };
-    const auditTrail: OrderAuditEntry[] = [
+    const placed = await this.insertQrOrderOrReplay(
       {
-        action: 'order.create',
-        performedBy: 'customer',
-        performedAt: now,
-        details: {
-          orderType: 'dine_in',
-          orderSource: 'customer_qr',
-          itemCount: orderItems.length,
-          // The guest is the order's customer (customerId); their name is
-          // not copied into the trail (compliance PR-1).
-        },
+        businessId: restaurant.id,
+        currency: restaurant.currency,
+        dto,
+        fingerprint: ctx.fingerprint,
+        customerId: customer.id,
+        tableId: guard.table.id,
+        stamp,
+        orderItems: cart.orderItems,
+        pricing,
+        deviceHash: guard.deviceHash,
+        riskFlags,
       },
-    ];
+      ctx.phoneHold,
+    );
+    if ('replay' in placed) return placed.replay;
 
-    let order: Prisma.OrderGetPayload<{ include: typeof ORDER_TABLE_INCLUDE }>;
-    try {
-      order = await this.prisma.$transaction(async (tx) => {
-        const daily = await assignDailyNumber(tx, restaurant.id);
-        const created = await tx.order.create({
-          data: {
-            orderNumber,
-            dailyNumber: daily.dailyNumber,
-            businessDay: daily.businessDay,
-            businessId: restaurant.id,
-            currency: restaurant.currency,
-            idempotencyKey: idempotencyKey ?? null,
-            idempotencyHash: fingerprint,
-            customerId: customer.id,
-            tableId: table.id,
-            tableNumber: dto.tableNumber,
-            staffId: null,
-            staffName: null,
-            orderSource: 'customer_qr',
-            orderType: 'dine_in',
-            // The indexed column the track routes look up; the JSON copy
-            // stays for older readers.
-            trackingToken,
-            // Phone sealed at rest (compliance PR-2).
-            customerInfo: sealContact(
-              {
-                name: dto.customerName,
-                phone: dto.customerPhone,
-                trackingToken,
-                // i18n PR 4: the checkout language (not PII), for later
-                // messages; absent from older clients.
-                ...(dto.locale && { locale: dto.locale }),
-              },
-              { untrusted: true },
-            ) as object,
-            items: orderItems as unknown as object[],
-            pricing: pricing as unknown as object,
-            discountsApplied: [],
-            paymentStatus: 'pending',
-            balanceDue: pricing.total,
-            status: 'pending_approval',
-            priority: 'normal',
-            timestamps: timestamps as unknown as object,
-            auditTrail: auditTrail as unknown as object[],
-            qrDeviceHash: deviceHash,
-            riskFlags,
-            // BE-QR-01: the column stays until a later drop; never true now.
-            prepayRequired: false,
-          },
-          include: ORDER_TABLE_INCLUDE,
-        });
-
-        await tx.auditLog.create({
-          data: {
-            businessId: restaurant.id,
-            userId: null,
-            action: 'order.create',
-            resource: 'order',
-            resourceId: created.id,
-            details: {
-              orderNumber,
-              orderSource: 'customer_qr',
-              // An id, never the guest's name: audit rows outlive customer
-              // erasure (compliance PR-1).
-              customerId: customer.id,
-              tableNumber: dto.tableNumber,
-              total: pricing.total,
-            } as object,
-          },
-        });
-
-        // Count it against the plan, last in the transaction (BE-PA-08/20): the
-        // limit is checked and the usage row incremented atomically, and a
-        // rolled-back order un-counts itself.
-        await consumeOrderQuota(tx, restaurant.id, { channel: 'online' });
-
-        return created;
-      });
-    } catch (error) {
-      if (idempotencyKey && isUniqueViolation(error)) {
-        const replay = await this.findQrOrderReplay(
-          restaurant.id,
-          idempotencyKey,
-          fingerprint!,
-        );
-        if (replay) {
-          // The winner holds this phone's slot; this request's goes back.
-          phoneHold.release?.();
-          phoneHold.release = undefined;
-          return replay;
-        }
-      }
-      throw error;
-    }
-
-    // The order is written: its burst slot stays counted whatever follows.
-    phoneHold.release = undefined;
-    // BE-OO-27: the order counts against its device and phone caps.
-    await countQrOrder(qrStore, {
-      businessId: restaurant.id,
-      deviceHash,
-      phoneHash,
+    const order = await this.afterQrOrderPlaced(placed.order, {
+      guard,
+      riskFlags,
+      phoneHold: ctx.phoneHold,
     });
-
-    // Emit WebSocket event — POS sees the order immediately
-    this.orderGateway.emitOrderCreated(restaurant.id, order);
-    // QA P2-10: a later round from an accepted table is accepted at once,
-    // through the same accept as staff use (stock, events, KOT), unless
-    // staff rejected this device lately. If that fails (staff decided it in
-    // the meantime, or the table can't take it) it waits for staff instead.
-    let autoAccepted = false;
-    if (
-      acceptedParty &&
-      this.orderService &&
-      !riskFlags.includes('repeatRejectedDevice')
-    ) {
-      try {
-        const accepted = await this.orderService.autoAcceptQrRound(
-          restaurant.id,
-          order.id,
-        );
-        if (accepted?.order) {
-          order = accepted.order as typeof order;
-          autoAccepted = true;
-        }
-      } catch (err) {
-        this.logger.warn(
-          `Auto-accept of QR round ${order.id} failed: ${(err as Error).message}`,
-        );
-      }
-    }
-    // Push E1/E2 to whoever can accept it (after commit; never throws).
-    if (!autoAccepted) {
-      emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
-    }
-
     return {
-      order: {
-        id: order.id,
-        orderNumber: order.orderNumber,
-        dailyNumber: order.dailyNumber ?? null,
-        status: order.status,
-        paymentStatus: order.paymentStatus,
-        items: publicOrderItems(order.items),
-        pricing: publicOrderPricing(order.pricing),
-        tableNumber: order.tableNumber,
-        createdAt: order.createdAt,
-      },
-      trackingToken,
+      order: publicPlacedOrder(order),
+      trackingToken: stamp.trackingToken,
     };
   }
 
   /**
-   * The response for a QR order an earlier request placed with this
-   * idempotency key, or null. A key reused with a different body, or one that
-   * belongs to an order from another channel, is a 409.
+   * The table behind the QR and the anti-abuse checks (BE-OO-25..29): the
+   * QR itself is not a secret. 404 for an unknown table; a rotated (or
+   * stripped) QR no longer opens it (Q57); then block/pause, the seated
+   * gate, the optional table PIN and the device/phone/table caps.
    */
-  private async findQrOrderReplay(
+  private async guardQrTable(
     businessId: string,
-    idempotencyKey: string,
-    fingerprint: string,
+    ordering: OrderingSettings,
+    dto: CustomerPlaceOrderDto,
+    device: QrDevice,
+  ): Promise<QrTableGuard> {
+    const table = await this.prisma.table.findUnique({
+      where: {
+        businessId_tableNumber: { businessId, tableNumber: dto.tableNumber },
+      },
+    });
+    if (!table) {
+      throw new NotFoundException(`Table ${dto.tableNumber} not found`);
+    }
+    assertTableQrToken(table.qrToken, dto.tableToken);
+
+    const qrStore = getQrCounterStore();
+    const deviceHash = qrAbuseHash('device', device.id);
+    const phoneHash = qrPhoneHash(dto.customerPhone);
+    const ids = { businessId, deviceHash, phoneHash };
+    await assertNotBlockedOrPaused(this.prisma, { ...ids, table });
+    const seated = await this.assertSeatedAndPin(ordering, {
+      businessId,
+      table,
+      qrStore,
+      deviceHash,
+      tablePin: dto.tablePin,
+    });
+    await assertQrLimits(this.prisma, qrStore, { ...ids, tableId: table.id });
+    // QA P2-10: staff already accepted this table's party, so a later
+    // round goes straight to the kitchen (the caps above still applied).
+    const acceptedParty =
+      ordering.qrSkipApprovalAfterAccept &&
+      (await tableHasAcceptedParty(this.prisma, businessId, table));
+    return { ...ids, table, qrStore, seated, acceptedParty };
+  }
+
+  /**
+   * BE-OO-25: with the gate on an unseated table is refused; with it off
+   * (the default) the order goes through and staff see `tableNotSeated`.
+   * BE-OO-26: with the table PIN on, this device must have entered it.
+   * Returns whether the table is seated (for the risk hints).
+   */
+  private async assertSeatedAndPin(
+    ordering: OrderingSettings,
+    p: {
+      businessId: string;
+      table: QrTableGuard['table'];
+      qrStore: QrTableGuard['qrStore'];
+      deviceHash: string;
+      tablePin: string | undefined;
+    },
+  ): Promise<boolean> {
+    const { table } = p;
+    const seated = await isTableSeated(this.prisma, p.businessId, table);
+    if (ordering.qrRequireSeated && !seated) {
+      throw tableNotSeated();
+    }
+    if (ordering.qrTablePin) {
+      await assertTablePin(this.prisma, p.qrStore, {
+        businessId: p.businessId,
+        tableId: table.id,
+        deviceHash: p.deviceHash,
+        tablePin: p.tablePin,
+      });
+    }
+    return seated;
+  }
+
+  /**
+   * The QR cart resolved against the menu (prices, options), shared by the
+   * quote and the place. Out by stock: QR blocks it (409 ITEM_OUT_OF_STOCK,
+   * D5).
+   */
+  private async resolveQrCart(
+    businessId: string,
+    items: CustomerQuoteDto['items'],
+  ): Promise<ReturnType<typeof resolveCartItems>> {
+    const menuJson = await loadCustomerMenu(
+      this.prisma,
+      businessId,
+      cartItemIds(items),
+    );
+    const cart = resolveCartItems(menuJson, items, this.logger);
+    await assertCartStock(
+      this.stockGate,
+      businessId,
+      'qr',
+      cart.orderItems,
+      cart.menuItemMap,
+    );
+    return cart;
+  }
+
+  /**
+   * Per-line tax rate, then one pricing pass shared with the quote and POS.
+   * QA P0-4: a QR table order is dine-in, so it takes the business's service
+   * charge exactly as a POS dine-in order does.
+   */
+  private async priceQrCart(
+    restaurant: { id: string; settings: unknown },
+    cart: ReturnType<typeof resolveCartItems>,
+  ): Promise<OrderPricing> {
+    const taxContext = await applyCartTax(
+      { taxService: this.taxService, logger: this.logger },
+      restaurant,
+      cart.orderItems,
+      cart.menuItemMap,
+    );
+    return priceOrder({
+      lines: toPricingLines(cart.orderItems),
+      ...cartServiceCharge(restaurant.settings, 'dine_in'),
+      tax: taxContext,
+    });
+  }
+
+  /**
+   * The order transaction: the row, its audit row and the plan's order
+   * quota (last, BE-PA-08/20: the limit is checked and the usage row
+   * incremented atomically, and a rolled-back order un-counts itself). A
+   * concurrent retry with the same key that won the insert is answered with
+   * its replay, and this request's phone slot goes back.
+   */
+  private async insertQrOrderOrReplay(
+    write: QrOrderWrite,
+    phoneHold: { release?: () => void },
   ) {
+    try {
+      const order = await this.prisma.$transaction(async (tx) => {
+        const daily = await assignDailyNumber(tx, write.businessId);
+        const created = await tx.order.create({
+          data: qrOrderCreateData(write, daily),
+          include: ORDER_TABLE_INCLUDE,
+        });
+        await tx.auditLog.create({ data: qrCreateAuditLog(write, created.id) });
+        await consumeOrderQuota(tx, write.businessId, { channel: 'online' });
+        return created;
+      });
+      return { order };
+    } catch (error) {
+      const replay = isUniqueViolation(error)
+        ? await this.findQrOrderReplay({
+            businessId: write.businessId,
+            idempotencyKey: write.dto.idempotencyKey,
+            fingerprint: write.fingerprint,
+          })
+        : null;
+      if (!replay) throw error;
+      // The winner holds this phone's slot; this request's goes back.
+      phoneHold.release?.();
+      phoneHold.release = undefined;
+      return { replay };
+    }
+  }
+
+  /**
+   * After commit: the burst slot stays counted, the order counts against its
+   * device and phone caps (BE-OO-27), POS sees it at once, and a later round
+   * from an accepted table may be accepted straight away (QA P2-10); else
+   * whoever can accept it is pushed (E1/E2).
+   */
+  private async afterQrOrderPlaced(
+    order: PlacedQrOrder,
+    p: {
+      guard: QrTableGuard;
+      riskFlags: QrRiskFlag[];
+      phoneHold: { release?: () => void };
+    },
+  ): Promise<PlacedQrOrder> {
+    const { guard } = p;
+    p.phoneHold.release = undefined;
+    await countQrOrder(guard.qrStore, {
+      businessId: guard.businessId,
+      deviceHash: guard.deviceHash,
+      phoneHash: guard.phoneHash,
+    });
+    this.orderGateway.emitOrderCreated(guard.businessId, order);
+    const accepted = qrRoundMayAutoAccept(
+      guard.acceptedParty,
+      !!this.orderService,
+      p.riskFlags,
+    )
+      ? await this.tryAutoAcceptQrRound({
+          businessId: guard.businessId,
+          orderId: order.id,
+        })
+      : null;
+    // Push E1/E2 to whoever can accept it (after commit; never throws).
+    if (!accepted) {
+      emitOrderAwaitingApproval(this.events, guard.businessId, order.id);
+    }
+    return accepted ?? order;
+  }
+
+  /**
+   * The same accept as staff use (stock, events, KOT). If that fails (staff
+   * decided it in the meantime, or the table can't take it) the round waits
+   * for staff instead: null.
+   */
+  private async tryAutoAcceptQrRound({
+    businessId,
+    orderId,
+  }: GuestOrderRef): Promise<PlacedQrOrder | null> {
+    try {
+      const accepted = await this.orderService.autoAcceptQrRound(
+        businessId,
+        orderId,
+      );
+      return accepted?.order ? accepted.order : null;
+    } catch (err) {
+      this.logger.warn(
+        `Auto-accept of QR round ${orderId} failed: ${(err as Error).message}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * The response for a QR order an earlier request placed with this
+   * idempotency key, or null (also with no key). A key reused with a
+   * different body, or one that belongs to an order from another channel,
+   * is a 409.
+   */
+  private async findQrOrderReplay({
+    businessId,
+    idempotencyKey,
+    fingerprint,
+  }: QrReplayKey) {
+    if (!idempotencyKey) return null;
     const order = await this.prisma.order.findUnique({
       where: { businessId_idempotencyKey: { businessId, idempotencyKey } },
     });
@@ -975,17 +1001,7 @@ export class CustomerOrderService {
     assertSameRequest(order.idempotencyHash, fingerprint);
     const info = (order.customerInfo ?? {}) as { trackingToken?: string };
     return {
-      order: {
-        id: order.id,
-        orderNumber: order.orderNumber,
-        dailyNumber: order.dailyNumber ?? null,
-        status: order.status,
-        paymentStatus: order.paymentStatus,
-        items: publicOrderItems(order.items),
-        pricing: publicOrderPricing(order.pricing),
-        tableNumber: order.tableNumber,
-        createdAt: order.createdAt,
-      },
+      order: publicPlacedOrder(order),
       // The column the track routes resolve; the JSON copy only for an order
       // placed before the column existed and not yet backfilled.
       trackingToken: (order.trackingToken ?? info.trackingToken) as string,
@@ -1473,34 +1489,10 @@ export class CustomerOrderService {
    * operator invoices it). Shown for any invoiced order with a link.
    */
   static publicInvoice(
-    order: {
-      invoiceNumber: string | null;
-      invoicedAt: Date | null;
-      suppliedAt: Date | null;
-      taxRegime?: string | null;
-    },
-    business: { address?: unknown; businessInfo?: unknown; settings?: unknown },
-  ): {
-    number: string;
-    invoicedAt: string;
-    suppliedAt: string | null;
-    legalName: string | null;
-    gstin: string | null;
-    address: string | null;
-  } | null {
-    // An app order (s.9(5)) never takes a number from this series.
-    if (
-      !order.invoiceNumber ||
-      !order.invoicedAt ||
-      order.taxRegime === 'ecom_9_5'
-    )
-      return null;
-    return {
-      number: order.invoiceNumber,
-      invoicedAt: order.invoicedAt.toISOString(),
-      suppliedAt: order.suppliedAt?.toISOString() ?? null,
-      ...CustomerOrderService.publicSeller(business),
-    };
+    order: PublicInvoiceSource,
+    business: PublicSellerSource,
+  ): PublicInvoice | null {
+    return publicInvoiceOf(order, business);
   }
 
   /**
@@ -1508,42 +1500,8 @@ export class CustomerOrderService {
    * safe for a public page: the GSTIN only when it is one (a sole
    * proprietor's `taxId` may be a personal PAN).
    */
-  static publicSeller(business: {
-    address?: unknown;
-    businessInfo?: unknown;
-    settings?: unknown;
-  }): {
-    legalName: string | null;
-    gstin: string | null;
-    address: string | null;
-  } {
-    const str = (v: unknown) =>
-      typeof v === 'string' && v.trim() ? v.trim() : null;
-    // The registration the invoice was issued under (Settings › Tax), else
-    // the older business-info field the receipt also falls back to.
-    const tax = ((business.settings ?? {}) as { tax?: Record<string, unknown> })
-      .tax;
-    const info = (business.businessInfo ?? null) as {
-      gstin?: unknown;
-      taxId?: unknown;
-    } | null;
-    // Only a value that is a GSTIN: a sole proprietor's `taxId` may be a
-    // personal PAN, which must not reach a public page.
-    const asGstin = (v: unknown) => {
-      const s = str(v)?.toUpperCase() ?? null;
-      return s && validateRegistrationNumber('gst_india', s).valid ? s : null;
-    };
-    const gstin =
-      asGstin(tax?.registrationNumber) ??
-      asGstin(info?.gstin) ??
-      asGstin(info?.taxId);
-    const a = (business.address ?? null) as Record<string, unknown> | null;
-    const address = a
-      ? [a.street, a.city, a.state, a.zip ?? a.postalCode]
-          .filter((v): v is string => typeof v === 'string' && !!v.trim())
-          .join(', ') || null
-      : null;
-    return { legalName: str(tax?.legalName), gstin, address };
+  static publicSeller(business: PublicSellerSource): PublicSeller {
+    return publicSellerOf(business);
   }
 
   /**
@@ -1765,162 +1723,39 @@ export class CustomerOrderService {
     dto: { amount: number; method: string; transactionReference?: string },
   ) {
     const order = await this.orderForToken(trackingToken);
-
-    // BE-QR-03: a table-QR order is paid at the end; staff record that
-    // payment, so the guest's "I've paid" claim isn't offered there. Reports
-    // already open on QR orders stay confirmable by staff.
-    // OFF-05a: a till order's link (printed on a provisional bill) is for
-    // the invoice; it's paid at the counter.
-    if (order.orderSource === 'customer_qr' || order.orderSource === 'pos') {
-      throw new ConflictException({
-        code: 'SELF_REPORT_NOT_AVAILABLE',
-        message:
-          'Pay by UPI or at the counter. The restaurant marks your bill paid.',
-      });
-    }
-
-    const raw = String(dto.method || '').toLowerCase();
-    const method = SELF_REPORT_ALIASES[raw] ?? raw;
-    if (!SELF_REPORT_METHODS.includes(method)) {
-      throw new BadRequestException(
-        'Payment method must be UPI or bank transfer',
-      );
-    }
-
-    if (order.paymentStatus === 'paid') {
-      throw new BadRequestException('Order is already paid');
-    }
-    if (order.status === 'cancelled') {
-      throw new BadRequestException('Order has been cancelled');
-    }
-
-    // What the customer owes now (a partly paid order owes less than total).
-    const balanceDue = Number(order.balanceDue);
-    if (!(balanceDue > 0)) {
-      throw new BadRequestException('Nothing is due on this order');
-    }
-    // Tolerance for rounding in what the customer typed.
-    if (Math.abs(dto.amount - balanceDue) > 1) {
-      this.logger.warn(
-        `Payment amount mismatch for order ${order.orderNumber}: submitted=${dto.amount}, expected=${balanceDue}`,
-      );
-      throw new BadRequestException(
-        'Payment amount does not match the amount due',
-      );
-    }
-
-    const idempotencyKey = selfReportIdempotencyKey(order.id);
-    const reportFields = {
-      method,
-      gatewayTransactionId: dto.transactionReference?.trim() || null,
-      // Server-side balance, not the client amount.
-      amount: balanceDue,
-    };
-
-    // Includes soft-deleted rows: a deleted report still holds the unique key.
-    const findHolder = () =>
-      this.prisma.payment.findFirst({
-        where: {
-          businessId: order.businessId,
-          orderId: order.id,
-          idempotencyKey,
-        },
-      });
-
-    const reuseOrFree = async (holder: {
-      id: string;
-      status: string;
-      deletedAt: Date | null;
-    }) => {
-      if (holder.deletedAt === null && holder.status === 'pending') {
-        const updated = await this.prisma.payment.updateMany({
-          where: {
-            id: holder.id,
-            businessId: order.businessId,
-            status: 'pending',
-            deletedAt: null,
-          },
-          data: reportFields,
-        });
-        if (updated.count !== 1) {
-          throw new ConflictException(
-            'Your payment report was just processed. Refresh to see the latest status.',
-          );
-        }
-        return this.prisma.payment.findFirst({
-          where: { id: holder.id, businessId: order.businessId },
-        });
-      }
-      if (holder.deletedAt === null) {
-        // Confirmed (or otherwise settled) — not something a customer edits.
-        throw new BadRequestException(
-          'A payment for this order has already been recorded',
-        );
-      }
-      // Soft-deleted by staff: move it off the live key, then report afresh.
-      await this.prisma.payment.updateMany({
-        where: { id: holder.id, businessId: order.businessId },
-        data: { idempotencyKey: closedSelfReportIdempotencyKey(order.id) },
-      });
-      return null;
-    };
-
-    const create = () =>
-      this.prisma.payment.create({
-        data: {
-          businessId: order.businessId,
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          paymentNumber: generatePaymentNumber(),
-          currency: order.currency,
-          ...reportFields,
-          status: 'pending',
-          idempotencyKey,
-          customerInfo: {
-            // Online orders only now (BE-QR-03); was always 'customer_qr'.
-            source: order.orderSource ?? 'online',
-            selfReported: true,
-            trackingToken,
-          },
-          taxDetails: {},
-          processedBy: null,
-          processedAt: null,
-        },
-      });
-
-    let payment: Awaited<ReturnType<typeof create>> | null = null;
-    const holder = await findHolder();
-    if (holder) payment = await reuseOrFree(holder);
-    if (!payment) {
-      try {
-        payment = await create();
-      } catch (error) {
-        // Concurrent duplicate submission lost the unique race.
-        if ((error as { code?: string })?.code !== 'P2002') throw error;
-        const raced = await findHolder();
-        if (!raced) throw error;
-        payment = await reuseOrFree(raced);
-        if (!payment) {
-          throw new ConflictException(
-            'Please try submitting your payment again.',
-          );
-        }
-      }
-    }
-
-    // BE-ORD-03: the report is committed; staff screens showing this order
-    // refetch it (the order row itself is unchanged by a self-report).
-    try {
-      this.orderGateway.emitOrderUpdated(order.businessId, order);
-    } catch (err) {
-      this.logger.warn(`WebSocket emit failed for self-report: ${err}`);
-    }
-
+    // BE-QR-03 / OFF-05a: table-QR and till orders are paid with staff.
+    assertSelfReportOffered(order);
+    const method = selfReportMethodOf(dto.method);
+    // Server-side balance, not the client amount.
+    const amount = selfReportAmountDue(order, dto.amount, this.logger);
+    const payment = await recordSelfReport(this.prisma, {
+      order,
+      trackingToken,
+      fields: {
+        method,
+        gatewayTransactionId: dto.transactionReference?.trim() || null,
+        amount,
+      },
+    });
+    this.emitSelfReported(order);
     return {
       payment,
       status: 'pending_verification' as const,
       message: 'Payment submitted. It will be confirmed by staff shortly.',
     };
+  }
+
+  /**
+   * BE-ORD-03: the report is committed; staff screens showing this order
+   * refetch it (the order row itself is unchanged by a self-report). A
+   * socket failure never fails the report.
+   */
+  private emitSelfReported(order: { businessId: string }): void {
+    try {
+      this.orderGateway.emitOrderUpdated(order.businessId, order);
+    } catch (err) {
+      this.logger.warn(`WebSocket emit failed for self-report: ${err}`);
+    }
   }
 
   /**
@@ -1942,40 +1777,39 @@ export class CustomerOrderService {
     // Suspended / deleted businesses are closed to the public (M4).
     assertBusinessPubliclyUsable(restaurant?.status);
 
-    let qrAmount = amount;
-    let qrNote = note;
-    if (trackingToken) {
-      // Ownership before retention: another business's token is a 404 here,
-      // never that business's expired-link body.
-      const order = await this.findOrderForToken(trackingToken);
-      if (order.businessId !== restaurant.id) {
-        throw new NotFoundException('Order not found');
-      }
-      await this.assertTrackingLive(order, new Date());
-      if (order.status === 'cancelled') {
-        throw new BadRequestException('This order was cancelled');
-      }
-      // OFF-05a: a till order's link is for its invoice; it's paid at the
-      // counter (a till may hold offline cash for it not synced yet).
-      if (order.orderSource === 'pos') {
-        throw new ConflictException({
-          code: 'SELF_REPORT_NOT_AVAILABLE',
-          message: 'Pay at the counter. The restaurant marks your bill paid.',
-        });
-      }
-      assertQrOrderPayable(order);
-      qrAmount = Math.round(Number(order.balanceDue) * 100) / 100;
-      if (!(qrAmount > 0)) {
-        throw new BadRequestException('Nothing is due on this order');
-      }
-      qrNote = note ?? `Order ${order.dailyNumber ?? order.orderNumber}`;
-    }
-    if (!(Number(qrAmount) > 0)) {
-      throw new BadRequestException(
-        'An amount or a tracking token is required',
-      );
-    }
-    return this.upi.generatePaymentQr(restaurant.id, Number(qrAmount), qrNote);
+    const qr = trackingToken
+      ? await this.upiQrForToken({
+          businessId: restaurant.id,
+          trackingToken,
+          note,
+        })
+      : { amount, note };
+    assertQrAmount(qr.amount);
+    return this.upi.generatePaymentQr(
+      restaurant.id,
+      Number(qr.amount),
+      qr.note,
+    );
+  }
+
+  /**
+   * The amount and note for a QR drawn for a placed order. Ownership before
+   * retention: another business's token is a 404 here, never that
+   * business's expired-link body.
+   */
+  private async upiQrForToken({
+    businessId,
+    trackingToken,
+    note,
+  }: {
+    businessId: string;
+    trackingToken: string;
+    note: string | undefined;
+  }): Promise<{ amount: number; note: string }> {
+    const order = await this.findOrderForToken(trackingToken);
+    assertOrderOfBusiness(order, businessId);
+    await this.assertTrackingLive(order, new Date());
+    return upiQrForOrder(order, note);
   }
 
   /**
@@ -1983,63 +1817,23 @@ export class CustomerOrderService {
    * Returns { checkoutUrl, sessionId } or null if Dodo not configured.
    */
   async createDodoPaymentSession(trackingToken: string, returnUrl: string) {
-    // The gateway sends the customer back here: it must be our own frontend
-    // or guest origin (PR D1), never an arbitrary site (CUS-29, open redirect).
-    if (!isGuestFacingUrl(returnUrl)) {
-      throw new BadRequestException({
-        code: 'INVALID_RETURN_URL',
-        message: 'The return address must be on this site.',
-      });
-    }
+    assertGuestReturnUrl(returnUrl);
     if (!this.dodoService.isOrderPaymentConfigured()) {
       return null;
     }
 
     const order = await this.orderForToken(trackingToken);
-
-    if (
-      ['paid', 'partially_refunded', 'refunded'].includes(order.paymentStatus)
-    ) {
-      throw new BadRequestException('Order is already paid');
-    }
-    if (order.status === 'cancelled') {
-      throw new BadRequestException('This order was cancelled');
-    }
+    assertDodoOrderOpen(order);
     // OFF-05a: a till order's link is for its invoice; it's paid at the
     // counter (a till may hold offline cash for it not synced yet).
     if (order.orderSource === 'pos') return null;
     assertQrOrderPayable(order);
 
-    const customerInfo = openContact(order.customerInfo) as Record<
-      string,
-      string
-    >;
-    // Charge what is still due — not the order total, which would overcharge
-    // an order that is already partly paid.
-    const amountDue = Math.round(Number(order.balanceDue) * 100) / 100;
-    if (!(amountDue > 0)) {
-      throw new BadRequestException('Order has no payable amount');
-    }
-
-    // Dodo expects amount in smallest currency unit (paise for INR)
-    const amountInSmallestUnit = Math.round(amountDue * 100);
+    const request = dodoCheckoutRequest(order, { trackingToken, returnUrl });
     // A payment is starting (see markPaymentStarted).
     await markPaymentStarted(this.prisma, order.businessId, order.id, 'dodo');
-
     try {
-      const result = await this.dodoService.createOrderPaymentCheckout({
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        trackingToken,
-        businessId: order.businessId,
-        amountInSmallestUnit,
-        currency: order.currency || 'INR',
-        customerName: customerInfo.name || 'Customer',
-        customerPhone: customerInfo.phone || '',
-        returnUrl,
-      });
-
-      return result;
+      return await this.dodoService.createOrderPaymentCheckout(request);
     } catch (error) {
       this.logger.error(
         `Dodo checkout creation failed: ${error.message}`,
