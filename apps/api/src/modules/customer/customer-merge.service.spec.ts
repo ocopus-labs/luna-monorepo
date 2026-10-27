@@ -105,6 +105,8 @@ function makeMocks(w: World = {}) {
       updateMany: jest.fn().mockResolvedValue({ count: 4 }),
     },
     appointment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    // RX-48: the duplicate has no store credit wallet.
+    customerWallet: { findFirst: jest.fn().mockResolvedValue(null) },
     // RX-31: receipts follow the bills to the survivor.
     customerReceipt: {
       findMany: jest.fn().mockResolvedValue(w.receipts ?? []),
@@ -403,7 +405,9 @@ describe('CustomerMergeService.merge', () => {
     });
 
     it('RX-31: receipts and their allocations follow the bills; the receipts re-post (accounting touch)', async () => {
-      const { service, tx } = makeMocks({ receipts: [{ id: 'cr-2' }, { id: 'cr-1' }] });
+      const { service, tx } = makeMocks({
+        receipts: [{ id: 'cr-2' }, { id: 'cr-1' }],
+      });
       await service.merge('r-1', dto(), MANAGER);
       expect(tx.customerReceipt.updateMany).toHaveBeenCalledWith({
         where: { businessId: 'r-1', customerId: D },

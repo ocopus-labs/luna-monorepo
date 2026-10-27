@@ -83,6 +83,12 @@
      * for the lookup field (`ANDH2627/000123`); null = the generic example.
      */
     invoiceExample?: string | null;
+    /**
+     * RX-48: offer "To store credit" (default on: anyone who makes returns
+     * may settle one to the wallet): the value goes to the bill's
+     * customer's wallet (the server needs a customer on the bill).
+     */
+    storeCredit?: boolean;
     onDone?: (result: CreateReturnResult) => void;
   }
   let {
@@ -98,6 +104,7 @@
     canScan = false,
     onStartExchange = null,
     invoiceExample = null,
+    storeCredit = true,
     onDone,
   }: Props = $props();
   const queryClient = useQueryClient();
@@ -262,7 +269,16 @@
         ] as TenderOption[])
       : []),
     { value: 'exchange_credit', label: m.orders_ret_to_credit(), icon: 'transfer' },
+    // RX-48: the bill's customer's wallet (hidden when the server says the
+    // bill has no customer; it refuses one without anyway).
+    ...(storeCredit && (bill as { hasCustomer?: boolean } | null)?.hasCustomer !== false
+      ? ([
+          { value: 'store_credit', label: m.orders_ret_to_store_credit(), icon: 'payments' },
+        ] as TenderOption[])
+      : []),
   ]);
+  /** No money goes back: credit (a slip) or the customer's store credit. */
+  const toCredit = $derived(method === 'exchange_credit' || method === 'store_credit');
 
   function toggle(lineId: string, max: number, on: boolean) {
     picked = { ...picked, [lineId]: on ? max : 0 };
@@ -357,13 +373,15 @@
 
   const total = $derived(quoted ? apiMoney(quoted.totalValue, currency) : '');
   const confirmTitle = $derived(
-    method === 'exchange_credit'
-      ? m.orders_ret_title_credit({ amount: total })
-      : method === 'cash'
-        ? m.orders_ret_title_cash({ amount: total })
-        : method === 'other'
-          ? m.orders_ret_title_other({ amount: total })
-          : m.orders_ret_title_original({ amount: total }),
+    method === 'store_credit'
+      ? m.orders_ret_title_store_credit({ amount: total })
+      : method === 'exchange_credit'
+        ? m.orders_ret_title_credit({ amount: total })
+        : method === 'cash'
+          ? m.orders_ret_title_cash({ amount: total })
+          : method === 'other'
+            ? m.orders_ret_title_other({ amount: total })
+            : m.orders_ret_title_original({ amount: total }),
   );
   const creditNotes = $derived(
     (result?.salesReturn.refunds ?? [])
@@ -614,6 +632,8 @@
                 {m.orders_ret_hint_cash()}
               {:else if method === 'other'}
                 {m.orders_ret_hint_other()}
+              {:else if method === 'store_credit'}
+                {m.orders_ret_hint_store_credit()}
               {:else}
                 {m.orders_ret_hint_credit()}
               {/if}
@@ -643,9 +663,7 @@
             data-return-preview
           >
             <span class="text-sm text-muted-foreground">
-              {method === 'exchange_credit'
-                ? m.orders_ret_preview_credit()
-                : m.orders_ret_preview_refund()}
+              {toCredit ? m.orders_ret_preview_credit() : m.orders_ret_preview_refund()}
             </span>
             {#if lines.length === 0}
               <span class="text-sm text-muted-foreground">{m.orders_ret_pick_lines()}</span>
@@ -707,11 +725,13 @@
         <Dialog.Description>
           {unknown
             ? m.orders_ret_checking_body()
-            : method === 'exchange_credit'
-              ? m.orders_ret_next_credit()
-              : method === 'cash'
-                ? m.orders_ret_next_cash({ amount: total })
-                : m.orders_ret_next_refund()}
+            : method === 'store_credit'
+              ? m.orders_ret_next_store_credit()
+              : method === 'exchange_credit'
+                ? m.orders_ret_next_credit()
+                : method === 'cash'
+                  ? m.orders_ret_next_cash({ amount: total })
+                  : m.orders_ret_next_refund()}
         </Dialog.Description>
       </Dialog.Header>
       {#if unknown}
@@ -751,7 +771,7 @@
           >{m.common_back()}</Button
         >
         <Button
-          variant={method === 'exchange_credit' ? 'primary' : 'destructive'}
+          variant={toCredit ? 'primary' : 'destructive'}
           size="touch"
           disabled={busy}
           aria-busy={busy}
@@ -759,7 +779,7 @@
           data-return-confirm
         >
           {#if busy}<Spinner class="size-4" label="" />{m.orders_ret_recording()}
-          {:else}{method === 'exchange_credit'
+          {:else}{toCredit
               ? m.orders_ret_confirm_credit({ amount: total })
               : m.orders_ret_confirm_refund({ amount: total })}{/if}
         </Button>
@@ -802,6 +822,14 @@
               </li>
             {/each}
           </ul>
+        {/if}
+        {#if result.walletBalanceAfter !== undefined}
+          <p class="text-sm text-foreground tabular-nums" data-return-wallet>
+            {m.orders_ret_wallet_done({
+              amount: apiMoney(result.walletAmount ?? 0, r.currency),
+              balance: apiMoney(result.walletBalanceAfter, r.currency),
+            })}
+          </p>
         {/if}
         {#if result.drawerWarning}
           <Alert tone="warning" title={m.orders_ret_drawer_warning()} />

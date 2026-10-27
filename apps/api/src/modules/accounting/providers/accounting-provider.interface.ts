@@ -14,11 +14,22 @@ export const RETURN_CREDIT_LEDGER = 'Return Credit';
 export const ON_ACCOUNT_LEDGER = 'Sundry Debtors';
 
 /**
+ * RX-48: store credit spent (or refunded back to the wallet) and gift
+ * vouchers redeemed (or refunded back onto one) move the liability, never
+ * Cash or Bank. Names match the RX-28 chart heads.
+ */
+export const STORE_CREDIT_LEDGER = 'Customer wallets (store credit)';
+export const GIFT_VOUCHER_LEDGER = 'Gift vouchers outstanding';
+
+/**
  * The money ledger a payment or refund posts to: the return-credit liability
  * for the non-money methods (ORD-5), otherwise `moneyLedger`.
  */
 export function ledgerForMethod(method: string, moneyLedger: string): string {
   if (method === 'on_account') return ON_ACCOUNT_LEDGER;
+  // RX-48: stored value is held in its own liability ledger.
+  if (method === 'store_credit') return STORE_CREDIT_LEDGER;
+  if (method === 'gift_voucher') return GIFT_VOUCHER_LEDGER;
   return isNonMoneyMethod(method) ? RETURN_CREDIT_LEDGER : moneyLedger;
 }
 

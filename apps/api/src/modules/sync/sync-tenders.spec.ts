@@ -283,7 +283,9 @@ describe('OFF-06 — offline tenders (offline-write-brief §8.1, §8.2)', () => 
   it('ORD-5: a payment with return credit is refused from a synced command', async () => {
     const env = createSyncEnv();
     const { orderId } = await placed(env);
-    const res = await env.send([pay(env, orderId, 84, 'return_credit' as never)]);
+    const res = await env.send([
+      pay(env, orderId, 84, 'return_credit' as never),
+    ]);
     expect(res.results[0]).toMatchObject({
       outcome: 'rejected',
       code: 'OFFLINE_RETURN_CREDIT_NOT_ALLOWED',
@@ -298,6 +300,26 @@ describe('OFF-06 — offline tenders (offline-write-brief §8.1, §8.2)', () => 
     expect(res.results[0]).toMatchObject({
       outcome: 'rejected',
       code: 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED',
+    });
+    expect(env.db.payments).toHaveLength(0);
+  });
+
+  it('RX-48: store credit and gift vouchers are refused from a synced command (server-held)', async () => {
+    const env = createSyncEnv();
+    const { orderId } = await placed(env);
+    const wallet = await env.send([
+      pay(env, orderId, 84, 'store_credit' as never),
+    ]);
+    expect(wallet.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'WALLET_OFFLINE_NOT_ALLOWED',
+    });
+    const voucher = await env.send([
+      { ...pay(env, orderId, 84, 'gift_voucher' as never) },
+    ]);
+    expect(voucher.results[0]).toMatchObject({
+      outcome: 'rejected',
+      code: 'VOUCHER_OFFLINE_NOT_ALLOWED',
     });
     expect(env.db.payments).toHaveLength(0);
   });

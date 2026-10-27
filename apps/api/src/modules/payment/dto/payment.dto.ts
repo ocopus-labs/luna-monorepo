@@ -169,6 +169,21 @@ export class CreatePaymentDto {
   @MaxLength(64)
   returnCreditId?: string;
 
+  /**
+   * RX-48: with method `gift_voucher`, the voucher's code as printed (15
+   * letters and digits; dashes and spaces are ignored). Required for that
+   * method and refused with any other. Never stored: the payment records the
+   * voucher's id. Spent under the voucher's lock: at most its balance (the
+   * rest stays on it); 409 `VOUCHER_INSUFFICIENT` / `VOUCHER_EXPIRED` /
+   * `VOUCHER_NOT_ACTIVE`, 404 `VOUCHER_NOT_FOUND`, 400 `VOUCHER_CODE_INVALID`.
+   * Method `store_credit` takes no reference: it spends the bill's
+   * customer's wallet. Online only.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  voucherCode?: string;
+
   @IsString()
   idempotencyKey: string;
 

@@ -11,12 +11,7 @@ import { m } from '@ocopus/i18n/messages';
  */
 
 export type BooksTab =
-  | 'day-book'
-  | 'accounts'
-  | 'trial-balance'
-  | 'profit-and-loss'
-  | 'period-lock'
-  | 'tally';
+  'day-book' | 'accounts' | 'trial-balance' | 'profit-and-loss' | 'period-lock' | 'tally';
 
 /** Where an entry's document opens (a sale's order, an expense), or null. */
 export function documentHref(
@@ -62,6 +57,10 @@ const TEMPLATE: Record<string, () => string> = {
   stock_in_transit: m.finance_books_acct_stock_in_transit,
   'tax.input': m.finance_books_acct_tax_input,
   return_credit_liability: m.finance_books_acct_return_credit,
+  // RX-48: stored value.
+  wallet_liability: m.finance_books_acct_wallet_liability,
+  gift_voucher_liability: m.finance_books_acct_gift_voucher_liability,
+  voucher_breakage: m.finance_books_acct_voucher_breakage,
   tips_payable: m.finance_books_acct_tips_payable,
   expenses_payable: m.finance_books_acct_expenses_payable,
   delivery_charges: m.finance_books_acct_delivery_charges,
@@ -183,6 +182,8 @@ const DOC_TYPES: Record<AccountingDocType, () => string> = {
   goods_receipt: m.finance_books_doc_goods_receipt,
   stock_movement: m.finance_books_doc_stock_movement,
   supplier_opening: m.finance_books_doc_supplier_opening,
+  wallet_entry: m.finance_books_doc_wallet_entry,
+  gift_voucher: m.finance_books_doc_gift_voucher,
 };
 
 export function docTypeLabel(type: string): string {
@@ -206,6 +207,9 @@ export const DAY_BOOK_DOC_TYPES: readonly AccountingDocType[] = [
   'transfer_invoice',
   'stock_adjustment',
   'stock_movement',
+  // RX-48: store credit top-ups and gift vouchers.
+  'wallet_entry',
+  'gift_voucher',
 ];
 
 export function presetLabel(p: BooksPreset): string {

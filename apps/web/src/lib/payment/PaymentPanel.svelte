@@ -18,6 +18,8 @@
     recordReturnCreditPayment,
     recordOnAccountPayment,
     invalidateReceivables,
+    recordStoredValuePayment,
+    invalidateStoredValue,
     recordSplitPayment,
     toApiAmount,
     callNumber,
@@ -65,6 +67,8 @@
   import { offlineState } from '$lib/offline/status.svelte';
   import ReturnCreditTender from '$lib/returns/ReturnCreditTender.svelte';
   import OnAccountTender from '$lib/receivables/OnAccountTender.svelte';
+  import StoreCreditTender from '$lib/stored-value/StoreCreditTender.svelte';
+  import GiftVoucherTender from '$lib/stored-value/GiftVoucherTender.svelte';
 
   /**
    * Taking payment, in the menu's place (pos-redesign-brief §8). It always
@@ -106,6 +110,16 @@
      * the bill's customer (null asks for one).
      */
     onAccount?: { customer: { id: string; name: string } | null } | null;
+    /**
+     * RX-48: offer "Store credit" (the bill's customer's wallet) and "Gift
+     * voucher" as payments (online only).
+     */
+    storedValue?: {
+      customer: { id: string; name: string } | null;
+      wallet: boolean;
+      voucher: boolean;
+      timeZone?: string;
+    } | null;
   }
 
   let {
@@ -127,6 +141,7 @@
     initialCreditId = null,
     onReturnCreditUsed,
     onAccount = null,
+    storedValue = null,
   }: Props = $props();
 
   const client = browserStaffClient();
@@ -503,6 +518,41 @@
     });
   }
 
+  /**
+   * RX-48: store credit or a gift voucher as its own payment on this bill,
+   * up to what is due; the server checks the balance again under its lock
+   * and what is left stays there. One key per attempt, resent on a retry.
+   */
+  let storedValueRound = $state(0);
+  async function payWithStoredValue(
+    spend:
+      | { method: 'store_credit'; amountMinor: bigint }
+      | { method: 'gift_voucher'; amountMinor: bigint; code: string },
+  ) {
+    if (busy || countdown.active || blocked || spend.amountMinor <= 0n) return;
+    const k = key(`${spend.method}|${order.id}|${spend.amountMinor}`);
+    await settle(async () => {
+      const amount = toApiAmount(spend.amountMinor, currency);
+      await recordStoredValuePayment(
+        client,
+        businessId,
+        spend.method === 'store_credit'
+          ? { method: 'store_credit', orderId: order.id, amount, idempotencyKey: k }
+          : {
+              method: 'gift_voucher',
+              orderId: order.id,
+              amount,
+              voucherCode: spend.code,
+              idempotencyKey: k,
+            },
+      );
+      track('pos_payment_completed', { method: spend.method });
+      void invalidateStoredValue(queryClient, businessId);
+      storedValueRound += 1;
+      finish(await fetchPosOrder(client, businessId, order.id), null);
+    });
+  }
+
   function payLater() {
     if (busy) return;
     countdown.stop();
@@ -678,6 +728,38 @@
                 {busy}
                 onApply={(c) => void payWithCredit(c)}
               />
+            {/key}
+          {/if}
+          {#if storedValue && !splitOpen && method !== 'split'}
+            {#key storedValueRound}
+              {#if storedValue.wallet}
+                <StoreCreditTender
+                  {businessId}
+                  {currency}
+                  customer={storedValue.customer}
+                  dueMinor={balance}
+                  offline={offlineState.active}
+                  {busy}
+                  onApply={(w) =>
+                    void payWithStoredValue({ method: 'store_credit', amountMinor: w.amountMinor })}
+                />
+              {/if}
+              {#if storedValue.voucher}
+                <GiftVoucherTender
+                  {businessId}
+                  {currency}
+                  timeZone={storedValue.timeZone}
+                  dueMinor={balance}
+                  offline={offlineState.active}
+                  {busy}
+                  onApply={(v) =>
+                    void payWithStoredValue({
+                      method: 'gift_voucher',
+                      amountMinor: v.amountMinor,
+                      code: v.code,
+                    })}
+                />
+              {/if}
             {/key}
           {/if}
           {#if onAccount && !splitOpen && method !== 'split'}

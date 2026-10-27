@@ -41,11 +41,20 @@ export const ACCOUNTING_DOC_TYPES = [
   'goods_receipt',
   'stock_movement',
   'supplier_opening',
+  // RX-48 (lane T writes, lane E's projector posts): stored value. A wallet
+  // entry that moves money into the wallet outside an order (doc id =
+  // `wallet_entries.id`: a top-up is Dr cash/UPI/card, Cr Customer wallets;
+  // an exchange slip moved into a wallet is Dr Return credit, Cr Customer
+  // wallets) and a gift voucher (doc id = `gift_vouchers.id`: its sale, a
+  // paid-back or forfeited void and its expiry). Spends, refunds and returns
+  // to the wallet post with the order they belong to.
+  'wallet_entry',
+  'gift_voucher',
 ] as const;
 export type AccountingDocType = (typeof ACCOUNTING_DOC_TYPES)[number];
 
 /** The lane that writes each document (and owns its enqueue call). */
-export const ACCOUNTING_DOC_TYPE_LANE: Readonly<Record<AccountingDocType, 'A' | 'S' | 'E'>> = {
+export const ACCOUNTING_DOC_TYPE_LANE: Readonly<Record<AccountingDocType, 'A' | 'S' | 'E' | 'T'>> = {
   sales_invoice: 'E',
   sales_payment: 'E',
   credit_note: 'E',
@@ -62,6 +71,8 @@ export const ACCOUNTING_DOC_TYPE_LANE: Readonly<Record<AccountingDocType, 'A' | 
   goods_receipt: 'A',
   stock_movement: 'S',
   supplier_opening: 'A',
+  wallet_entry: 'T',
+  gift_voucher: 'T',
 };
 
 export function isAccountingDocType(value: unknown): value is AccountingDocType {

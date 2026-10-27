@@ -126,6 +126,19 @@ export interface BooksAccess {
   readonly customers: boolean;
 }
 
+/** RX-48: Finance › Gift vouchers & store credit. */
+export interface StoredValueAccess {
+  /** MANAGER+ and ACCOUNTANT: vouchers, wallets, the liability. */
+  readonly read: boolean;
+  readonly reason: CapabilityReason | null;
+  /** Sell a voucher (MANAGER+ and STAFF; not the accountant). */
+  readonly issue: boolean;
+  /** MANAGER+: cancel a voucher (paid back or forfeited). */
+  readonly void: boolean;
+  /** MANAGER+: a new code for a lost one. */
+  readonly replace: boolean;
+}
+
 /** RX-31: receivables on account (Finance › Receivables, a customer's account). */
 export interface ReceivablesAccess {
   /** MANAGER+ and ACCOUNTANT: who owes what, ageing, a customer's account. */

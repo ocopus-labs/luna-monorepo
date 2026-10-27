@@ -117,6 +117,13 @@ export const UI_CAPABILITIES = {
   // RX-31: the till's "On account" tender (STAFF too: whether a bill fits,
   // never the room left).
   'pos.onAccount': op('receivables/customers/:customerId/credit-check', 'GET', POS),
+  // RX-48: the till's "Store credit" (the customer's balance) and "Gift
+  // voucher" (a balance by code) tenders, a top-up and selling a voucher
+  // (STAFF too: they run the till).
+  'pos.storeCredit': op('stored-value/wallets/:customerId', 'GET', POS),
+  'pos.voucherCheck': op('stored-value/vouchers/check', 'POST', POS),
+  'pos.walletTopUp': op('stored-value/wallets/:customerId/top-ups', 'POST', POS),
+  'pos.voucherIssue': op('stored-value/vouchers', 'POST', POS),
   /** The till may record sales through the offline outbox (OFF-04, offline-write-brief §3.6). */
   'pos.offlineSync': op('sync/commands', 'POST', POS),
   /** Stock states on tiles and menus (D24). */
@@ -311,6 +318,14 @@ export const UI_CAPABILITIES = {
   'receivables.statement': op('receivables/customers/:customerId/statement'),
   'receivables.credit.set': op('receivables/customers/:customerId/credit', 'PATCH'),
   'receivables.receipts.create': op('receivables/receipts', 'POST'),
+  /**
+   * RX-48: gift vouchers and store credit (lists, statements, liability:
+   * MANAGER+ and ACCOUNTANT; void and replace MANAGER+). STAFF never see totals.
+   */
+  'storedValue.read': op('stored-value/summary'),
+  'storedValue.statement': op('stored-value/wallets/:customerId/statement'),
+  'storedValue.vouchers.void': op('stored-value/vouchers/:voucherId/void', 'POST'),
+  'storedValue.vouchers.replace': op('stored-value/vouchers/:voucherId/replace', 'POST'),
   'exports.accounting': op('accounting/exports'),
   'exports.generate': op('accounting/export', 'POST'),
   'exports.expenses': gate('expenses/export', 'GET', ['expenses']),

@@ -31,5 +31,8 @@ export function customersAccess(set: UiCapabilitySet): CustomersAccess {
     duplicates: allowed('customers.duplicates'),
     loyalty: customerLoyaltyAccess(set),
     account: allowed('receivables.read'),
+    storeCredit: allowed('pos.storeCredit'),
+    storeCreditTopUp: allowed('pos.walletTopUp'),
+    storeCreditStatement: allowed('storedValue.statement'),
   };
 }

@@ -777,7 +777,9 @@ describe('ORD-3 instant sale — offline (order.create with embedded payments)',
 
   it('RX-31: a sale put on account is refused from a synced command', async () => {
     const env = createSyncEnv({ invoicing: true });
-    const sale = offlineSale(env, [{ method: 'on_account', amount: 84 } as never]);
+    const sale = offlineSale(env, [
+      { method: 'on_account', amount: 84 } as never,
+    ]);
     const res = await env.send([sale.command]);
     expect(res.results[0]).toMatchObject({
       outcome: 'rejected',
@@ -785,6 +787,27 @@ describe('ORD-3 instant sale — offline (order.create with embedded payments)',
     });
     expect(env.db.orders).toHaveLength(0);
     expect(env.db.payments).toHaveLength(0);
+  });
+
+  it('RX-48: a sale paid with store credit or a gift voucher is refused from a synced command', async () => {
+    for (const [tender, code] of [
+      [{ method: 'store_credit', amount: 84 }, 'WALLET_OFFLINE_NOT_ALLOWED'],
+      [
+        {
+          method: 'gift_voucher',
+          amount: 84,
+          voucherCode: 'ABCDE-FGHJK-MNPQR',
+        },
+        'VOUCHER_OFFLINE_NOT_ALLOWED',
+      ],
+    ] as const) {
+      const env = createSyncEnv({ invoicing: true });
+      const sale = offlineSale(env, [tender as never]);
+      const res = await env.send([sale.command]);
+      expect(res.results[0]).toMatchObject({ outcome: 'rejected', code });
+      expect(env.db.orders).toHaveLength(0);
+      expect(env.db.payments).toHaveLength(0);
+    }
   });
 
   it('ORD-5: a sale spending return credit is refused from a synced command (credits are server-held)', async () => {

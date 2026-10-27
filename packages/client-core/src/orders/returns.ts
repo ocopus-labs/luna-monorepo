@@ -19,7 +19,7 @@ export type ReturnCredit = Schema<'ReturnCreditResponseDto'>;
 /** The server's value for lines about to be returned (the return sheet's preview). */
 export type ReturnQuote = Schema<'ReturnQuoteResponseDto'>;
 /** How a return was settled: money back, return credit, or both. */
-export type ReturnSettlement = 'refund' | 'exchange_credit' | 'mixed';
+export type ReturnSettlement = 'refund' | 'exchange_credit' | 'mixed' | 'store_credit';
 
 export interface ReturnLineInput {
   readonly orderLineId: string;

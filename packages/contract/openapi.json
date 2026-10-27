@@ -10586,6 +10586,18 @@
         ],
         "type": "object"
       },
+      "CheckVoucherDto": {
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
       "CheckoutConfirmDto": {
         "properties": {
           "razorpayPaymentId": {
@@ -13470,12 +13482,14 @@
               "razorpay",
               "upi",
               "card",
+              "wallet",
               "return_credit",
+              "gift_voucher",
               "cash",
               "aggregator",
               "stripe",
-              "wallet",
               "on_account",
+              "store_credit",
               "net_banking"
             ],
             "type": "string"
@@ -13503,6 +13517,11 @@
           },
           "transactionReference": {
             "maxLength": 255,
+            "type": "string"
+          },
+          "voucherCode": {
+            "description": "RX-48: with method `gift_voucher`, the voucher's code as printed (15\nletters and digits; dashes and spaces are ignored). Required for that\nmethod and refused with any other. Never stored: the payment records the\nvoucher's id. Spent under the voucher's lock: at most its balance (the\nrest stays on it); 409 `VOUCHER_INSUFFICIENT` / `VOUCHER_EXPIRED` /\n`VOUCHER_NOT_ACTIVE`, 404 `VOUCHER_NOT_FOUND`, 400 `VOUCHER_CODE_INVALID`.\nMethod `store_credit` takes no reference: it spends the bill's\ncustomer's wallet. Online only.",
+            "maxLength": 40,
             "type": "string"
           }
         },
@@ -14149,6 +14168,7 @@
             "enum": [
               "other",
               "cash",
+              "store_credit",
               "original",
               "exchange_credit"
             ],
@@ -14211,6 +14231,13 @@
           },
           "salesReturn": {
             "$ref": "#/components/schemas/SalesReturnDto"
+          },
+          "walletAmount": {
+            "description": "RX-48: what went to the customer's store credit wallet (a return settled\n`store_credit`, or wallet payments given back to it), and the bill's\ncustomer's wallet balance after it (when this return credited it).",
+            "type": "number"
+          },
+          "walletBalanceAfter": {
+            "type": "number"
           }
         },
         "required": [
@@ -29459,12 +29486,14 @@
               "razorpay",
               "upi",
               "card",
+              "wallet",
               "return_credit",
+              "gift_voucher",
               "cash",
               "aggregator",
               "stripe",
-              "wallet",
               "on_account",
+              "store_credit",
               "net_banking"
             ],
             "type": "string"
@@ -29486,6 +29515,11 @@
           },
           "upiReference": {
             "description": "OFF-06, offline sync only: a UPI payment's 12-digit UTR or its last 4.",
+            "type": "string"
+          },
+          "voucherCode": {
+            "description": "RX-48: with method `gift_voucher`, the voucher's code as printed. Never\nstored; online only; at most the voucher's balance. `store_credit`\nspends the bill's customer's wallet and takes no reference.",
+            "maxLength": 40,
             "type": "string"
           }
         },
@@ -30211,6 +30245,64 @@
         "required": [
           "email",
           "role"
+        ],
+        "type": "object"
+      },
+      "IssueVoucherDto": {
+        "properties": {
+          "amount": {
+            "description": "The voucher's value: 1 to 2,00,000, whole paise.",
+            "maximum": 200000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "expiresOn": {
+            "description": "Last day it can be spent (business calendar, `YYYY-MM-DD`; it expires at\nthe end of that day). Leave out for no expiry. Within 5 years.",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "maxLength": 100,
+            "minLength": 8,
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "upi",
+              "card",
+              "cash"
+            ],
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "method",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "IssuedVoucherDto": {
+        "properties": {
+          "code": {
+            "description": "`ABCDE-FGHJK-MNPQ7`. Not stored; absent on an idempotent replay.",
+            "type": "string"
+          },
+          "drawerRecorded": {
+            "type": "boolean"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "voucher": {
+            "$ref": "#/components/schemas/VoucherDto"
+          }
+        },
+        "required": [
+          "voucher"
         ],
         "type": "object"
       },
@@ -36931,6 +37023,14 @@
           "status": {
             "type": "string"
           },
+          "storedValue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderReceiptStoredValueDto"
+              }
+            ],
+            "description": "RX-48: the wallet or voucher this payment spent and what it left."
+          },
           "tipAmount": {
             "type": "number"
           },
@@ -37043,6 +37143,27 @@
         },
         "required": [
           "receipt"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptStoredValueDto": {
+        "properties": {
+          "balanceAfter": {
+            "description": "What is left on the wallet or voucher after this payment.",
+            "type": "number"
+          },
+          "kind": {
+            "description": "`wallet` (store credit) or `voucher` (gift voucher).",
+            "type": "string"
+          },
+          "voucherNumber": {
+            "description": "`GV-0003` for a voucher.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "balanceAfter"
         ],
         "type": "object"
       },
@@ -38809,12 +38930,14 @@
               "razorpay",
               "upi",
               "card",
+              "wallet",
               "return_credit",
+              "gift_voucher",
               "cash",
               "aggregator",
               "stripe",
-              "wallet",
               "on_account",
+              "store_credit",
               "net_banking"
             ],
             "type": "string"
@@ -40781,12 +40904,14 @@
               "razorpay",
               "upi",
               "card",
+              "wallet",
               "return_credit",
+              "gift_voucher",
               "cash",
               "aggregator",
               "stripe",
-              "wallet",
               "on_account",
+              "store_credit",
               "net_banking"
             ],
             "type": "string"
@@ -45673,6 +45798,19 @@
         ],
         "type": "object"
       },
+      "ReplaceVoucherDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "ReplenishmentDraftFailedDto": {
         "properties": {
           "code": {
@@ -47619,6 +47757,10 @@
           "currency": {
             "type": "string"
           },
+          "hasCustomer": {
+            "description": "RX-48: the bill has a customer (a return to store credit is possible).",
+            "type": "boolean"
+          },
           "invoiceNumber": {
             "nullable": true,
             "type": "string"
@@ -47666,6 +47808,7 @@
           "paymentStatus",
           "currency",
           "returnable",
+          "hasCustomer",
           "lines",
           "payments",
           "refundable"
@@ -51320,12 +51463,14 @@
               "razorpay",
               "upi",
               "card",
+              "wallet",
               "return_credit",
+              "gift_voucher",
               "cash",
               "aggregator",
               "stripe",
-              "wallet",
               "on_account",
+              "store_credit",
               "net_banking"
             ],
             "type": "string"
@@ -52822,6 +52967,38 @@
         "required": [
           "success",
           "restored"
+        ],
+        "type": "object"
+      },
+      "StoredValueSummaryDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "totalLiability": {
+            "description": "Total of both: the liability the books hold.",
+            "type": "string"
+          },
+          "voucherLiability": {
+            "type": "string"
+          },
+          "vouchersOutstanding": {
+            "type": "number"
+          },
+          "walletLiability": {
+            "type": "string"
+          },
+          "walletsWithBalance": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "walletLiability",
+          "walletsWithBalance",
+          "voucherLiability",
+          "vouchersOutstanding",
+          "totalLiability"
         ],
         "type": "object"
       },
@@ -62528,6 +62705,294 @@
         ],
         "type": "object"
       },
+      "VoidVoucherDto": {
+        "properties": {
+          "reason": {
+            "description": "Why (required; contact details are removed before it is stored).",
+            "maxLength": 300,
+            "minLength": 3,
+            "type": "string"
+          },
+          "settlement": {
+            "description": "`cash` back out of the drawer, `card`/`upi` back outside the app, or `forfeit`.",
+            "enum": [
+              "upi",
+              "card",
+              "cash",
+              "forfeit"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "settlement",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "VoucherCheckDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "spendable": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "currency",
+          "balance",
+          "status",
+          "spendable",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "VoucherDetailDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "closedAmount": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherEntryDto"
+            },
+            "type": "array"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "faceValue": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "method": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "description": "`GV-0001`.",
+            "type": "string"
+          },
+          "replacedFromNumber": {
+            "description": "The voucher this one replaced (a lost code).",
+            "nullable": true,
+            "type": "string"
+          },
+          "spendable": {
+            "description": "Spendable now (active, not expired, has a balance).",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "VOUCHER_STATUSES, plus `used` (active, nothing left) and the derived expiry.",
+            "type": "string"
+          },
+          "voidReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "voidSettlement": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "currency",
+          "faceValue",
+          "balance",
+          "status",
+          "spendable",
+          "expiresAt",
+          "method",
+          "issuedAt",
+          "replacedFromNumber",
+          "closedAt",
+          "closedAmount",
+          "voidSettlement",
+          "voidReason",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "VoucherDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "closedAmount": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "faceValue": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "method": {
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "description": "`GV-0001`.",
+            "type": "string"
+          },
+          "replacedFromNumber": {
+            "description": "The voucher this one replaced (a lost code).",
+            "nullable": true,
+            "type": "string"
+          },
+          "spendable": {
+            "description": "Spendable now (active, not expired, has a balance).",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "VOUCHER_STATUSES, plus `used` (active, nothing left) and the derived expiry.",
+            "type": "string"
+          },
+          "voidSettlement": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "currency",
+          "faceValue",
+          "balance",
+          "status",
+          "spendable",
+          "expiresAt",
+          "method",
+          "issuedAt",
+          "replacedFromNumber",
+          "closedAt",
+          "closedAmount",
+          "voidSettlement"
+        ],
+        "type": "object"
+      },
+      "VoucherEntryDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "balanceAfter": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "amount",
+          "balanceAfter",
+          "orderId",
+          "orderNumber",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "VoucherListResponseDto": {
+        "properties": {
+          "awaitingExpiry": {
+            "description": "Active vouchers past their expiry the sweep hasn't closed yet.",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "liability": {
+            "description": "Σ balances of active, unexpired vouchers: what the business owes.",
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "vouchers": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "vouchers",
+          "total",
+          "currency",
+          "liability",
+          "awaitingExpiry"
+        ],
+        "type": "object"
+      },
       "WaitlistTrackBusinessDto": {
         "properties": {
           "logo": {
@@ -62620,6 +63085,231 @@
           "joinedAt",
           "notifiedAt",
           "seatedAt"
+        ],
+        "type": "object"
+      },
+      "WalletBalanceDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "exists": {
+            "description": "The customer has a wallet (false: never topped up or credited).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customerId",
+          "exists",
+          "currency",
+          "balance"
+        ],
+        "type": "object"
+      },
+      "WalletEntryDto": {
+        "properties": {
+          "amount": {
+            "description": "Signed: + in, − out.",
+            "type": "string"
+          },
+          "balanceAfter": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "method": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "description": "The bill's number, when the entry belongs to one.",
+            "nullable": true,
+            "type": "string"
+          },
+          "returnId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "amount",
+          "balanceAfter",
+          "method",
+          "orderId",
+          "orderNumber",
+          "invoiceNumber",
+          "returnId",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "WalletListItemDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "customerName": {
+            "description": "The customer's name for the row (from the encrypted customer; never stored here).",
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "customerName",
+          "balance",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "WalletListResponseDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "liability": {
+            "description": "Σ balances: what the business owes in store credit.",
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "wallets": {
+            "items": {
+              "$ref": "#/components/schemas/WalletListItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "wallets",
+          "total",
+          "currency",
+          "liability"
+        ],
+        "type": "object"
+      },
+      "WalletStatementDto": {
+        "properties": {
+          "balance": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/WalletEntryDto"
+            },
+            "type": "array"
+          },
+          "exists": {
+            "description": "The customer has a wallet (false: never topped up or credited).",
+            "type": "boolean"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "customerId",
+          "exists",
+          "currency",
+          "balance",
+          "entries",
+          "total"
+        ],
+        "type": "object"
+      },
+      "WalletTopUpDto": {
+        "properties": {
+          "amount": {
+            "description": "1 to 2,00,000 (STORED_VALUE_MAX_AMOUNT), whole paise.",
+            "maximum": 200000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID), resent unchanged on every retry: a retry\nreturns the top-up the first request recorded, never a second one.",
+            "maxLength": 100,
+            "minLength": 8,
+            "type": "string"
+          },
+          "method": {
+            "description": "Cash goes into the open drawer (it must be open); card and UPI don't.",
+            "enum": [
+              "upi",
+              "card",
+              "cash"
+            ],
+            "type": "string"
+          },
+          "reference": {
+            "description": "Card slip or UPI reference (letters, digits, `/`, `-`).",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "method",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "WalletTopUpResponseDto": {
+        "properties": {
+          "drawerRecorded": {
+            "description": "Cash and no drawer open is refused, so this is false only for card/UPI.",
+            "type": "boolean"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/WalletEntryDto"
+          },
+          "idempotentReplay": {
+            "type": "boolean"
+          },
+          "wallet": {
+            "$ref": "#/components/schemas/WalletBalanceDto"
+          }
+        },
+        "required": [
+          "wallet",
+          "entry"
         ],
         "type": "object"
       },
@@ -80089,7 +80779,9 @@
                 "stock_adjustment",
                 "goods_receipt",
                 "stock_movement",
-                "supplier_opening"
+                "supplier_opening",
+                "wallet_entry",
+                "gift_voucher"
               ],
               "type": "string"
             }
@@ -80193,7 +80885,9 @@
                 "stock_adjustment",
                 "goods_receipt",
                 "stock_movement",
-                "supplier_opening"
+                "supplier_opening",
+                "wallet_entry",
+                "gift_voucher"
               ],
               "type": "string"
             }
@@ -87246,12 +87940,14 @@
                 "razorpay",
                 "upi",
                 "card",
+                "wallet",
                 "return_credit",
+                "gift_voucher",
                 "cash",
                 "aggregator",
                 "stripe",
-                "wallet",
                 "on_account",
+                "store_credit",
                 "net_banking"
               ],
               "type": "string"
@@ -87400,12 +88096,14 @@
                 "razorpay",
                 "upi",
                 "card",
+                "wallet",
                 "return_credit",
+                "gift_voucher",
                 "cash",
                 "aggregator",
                 "stripe",
-                "wallet",
                 "on_account",
+                "store_credit",
                 "net_banking"
               ],
               "type": "string"
@@ -92010,6 +92708,7 @@
             "schema": {
               "enum": [
                 "refund",
+                "store_credit",
                 "exchange_credit",
                 "mixed"
               ],
@@ -93781,6 +94480,518 @@
         },
         "tags": [
           "AggregatorSettings"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/summary": {
+      "get": {
+        "operationId": "StoredValueController_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredValueSummaryDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/vouchers": {
+      "get": {
+        "operationId": "StoredValueController_listVouchers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "replaced",
+                "voided"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`GV-0012` or `12`.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StoredValue"
+        ]
+      },
+      "post": {
+        "operationId": "StoredValueController_issueVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueVoucherDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedVoucherDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Sell a voucher (the till runs it): the code is in this response only.",
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/vouchers/check": {
+      "post": {
+        "operationId": "StoredValueController_checkVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckVoucherDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherCheckDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A voucher's balance by its code (the till, before taking it).",
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/vouchers/{voucherId}": {
+      "get": {
+        "operationId": "StoredValueController_voucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "voucherId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDetailDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/vouchers/{voucherId}/replace": {
+      "post": {
+        "operationId": "StoredValueController_replaceVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "voucherId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceVoucherDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedVoucherDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A new code for a lost one (MANAGER+; the old code stops working).",
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/vouchers/{voucherId}/void": {
+      "post": {
+        "operationId": "StoredValueController_voidVoucher",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "voucherId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidVoucherDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/wallets": {
+      "get": {
+        "operationId": "StoredValueController_listWallets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/wallets/{customerId}": {
+      "get": {
+        "operationId": "StoredValueController_wallet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletBalanceDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The till's view: one customer's balance (STAFF too; no statement).",
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/wallets/{customerId}/statement": {
+      "get": {
+        "operationId": "StoredValueController_statement",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletStatementDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "StoredValue"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/stored-value/wallets/{customerId}/top-ups": {
+      "post": {
+        "operationId": "StoredValueController_topUp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletTopUpDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletTopUpResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Money in at the counter (they run the till): cash into the open drawer.",
+        "tags": [
+          "StoredValue"
         ]
       }
     },

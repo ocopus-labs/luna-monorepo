@@ -283,6 +283,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
     route: biz('receivables'),
   },
   {
+    // RX-48: Finance › Gift vouchers & store credit (vouchers sold, wallets,
+    // what the business owes in stored value). MANAGER+ and the accountant.
+    id: 'stored-value',
+    group: 'finance',
+    label: 'Gift vouchers',
+    path: '/stored-value',
+    icon: 'Gift',
+    route: biz('stored-value/summary'),
+  },
+  {
     // RX-30: Finance › Books (day book, ledgers, trial balance, P&L, period
     // lock). MANAGER+ and the accountant; STAFF never (money).
     id: 'books',

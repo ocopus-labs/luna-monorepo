@@ -62,6 +62,12 @@
 //     owner-approval threshold only the owner posts; posting moves stock by
 //     the variance with a reason per line and enqueues one
 //     `stock_adjustment` accounting row in the same transaction.
+// 19. RX-48 stored value: a ₹3,000 gift voucher sold by UPI (no invoice, no
+//     GST) pays ₹2,000 of a jacket, cash the rest; the jacket comes back to
+//     the customer's store credit wallet (credit note issued, nothing out of
+//     the drawer), and the wallet pays the next jacket in full. The books
+//     balance; the voucher liability is the ₹1,000 left; no tax line on any
+//     stored-value entry.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -109,6 +115,7 @@ import { goldenServices, type GoldenServices } from './helpers/golden-services';
 import { countQueries, describeStatements } from './helpers/query-count';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
 import { PromotionService } from 'src/modules/promotion';
+import { StoredValueService } from 'src/modules/stored-value';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -1974,6 +1981,124 @@ ${describeStatements(m.statements)}`,
       await expect(
         report.getSalespeople(businessId, { from: day, to: day }, 'staff'),
       ).rejects.toThrow();
+    });
+
+    it('19. RX-48: a gift voucher sold by UPI pays a jacket in part; the jacket comes back to the customer’s store credit, which pays the next one; books balance with no GST on the voucher', async () => {
+      const sv = new StoredValueService(prisma, s.drawers);
+      const STAFF = { userId: staffId, role: 'staff' };
+      const shopper = await prisma.customer.create({
+        data: {
+          businessId,
+          name: `Meera ${run}`,
+          createdBy: ownerId,
+          ...buildEncryptedCustomerPii({
+            phone: '+919800012345',
+            email: null,
+            address: null,
+            taxId: null,
+          }),
+        } as never,
+      });
+      // A ₹3,000 voucher sold by UPI: no invoice, no GST, money in UPI.
+      const issued = await sv.issueVoucher(
+        businessId,
+        {
+          amount: 3000,
+          method: 'upi',
+          reference: '445566778899',
+          idempotencyKey: `golden-r-${run}-gv`,
+        },
+        STAFF,
+      );
+      money += 3000;
+      expect(issued.voucher.number).toBe('GV-0001');
+      const invoicesBefore = await prisma.order.count({
+        where: { businessId, invoiceNumber: { not: null } },
+      });
+      // IND-L (₹2,625): ₹2,000 from the voucher + ₹625 cash, at the till.
+      const sale = await sell(
+        ['IND-L'],
+        [
+          { method: 'gift_voucher', amount: 2000, voucherCode: issued.code },
+          { method: 'cash', amount: 625 },
+        ],
+        { customerId: shopper.id },
+      );
+      cash += 625;
+      money += 625;
+      withinBudget('POST orders instant sale (gift_voucher + cash)', 60, last);
+      expect(sale.invoiceNumber).toBeTruthy();
+      expect(
+        await prisma.order.count({
+          where: { businessId, invoiceNumber: { not: null } },
+        }),
+      ).toBe(invoicesBefore + 1);
+      expect(
+        (await sv.checkVoucher(businessId, { code: issued.code! })).balance,
+      ).toBe('1000.00');
+      // The jacket back to the customer's store credit (a credit note; the
+      // voucher part and the cash part both go to the wallet).
+      const ret = await returns.createReturn(
+        businessId,
+        ownerId,
+        {
+          orderId: sale.id,
+          lines: [
+            { orderLineId: lineFor(sale, 'IND-L'), qty: 1, restock: true },
+          ],
+          refundMethod: 'store_credit',
+          idempotencyKey: `golden-r-${run}-ret-wallet`,
+        } as never,
+        undefined,
+        { role: 'restaurant_owner' },
+      );
+      expect(ret.salesReturn.settlement).toBe('store_credit');
+      expect(ret.walletAmount).toBe(2625);
+      expect(ret.walletBalanceAfter).toBe(2625);
+      expect(
+        (await sv.checkVoucher(businessId, { code: issued.code! })).balance,
+      ).toBe('1000.00');
+      // The wallet pays IND-L again in full.
+      const again = await sell(
+        ['IND-L'],
+        [{ method: 'store_credit', amount: 2625 }],
+        { customerId: shopper.id },
+      );
+      expect(again.paymentStatus).toBe('paid');
+      expect((await sv.walletBalance(businessId, shopper.id)).balance).toBe(
+        '0.00',
+      );
+      // The drawer holds only real cash.
+      expect((await drawer()).expectedAmount).toBeCloseTo(OPENING + cash, 2);
+      // Books: balanced; the voucher liability = its balance; no tax line on
+      // the voucher's own entries.
+      const projector = new LedgerProjector(prisma);
+      for (let i = 0; i < 10; i++) {
+        const t = await projector.drain(500, { businessId });
+        if (t.units === 0) break;
+      }
+      const tb = await new LedgerService(prisma).trialBalance(businessId, {
+        asOf: new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(
+          new Date(Date.now() + 86_400_000),
+        ),
+      });
+      expect(tb.balanced).toBe(true);
+      const liability = (code: string) => {
+        const r = tb.rows.find((x) => x.account.code === code);
+        return r ? Math.round((r.credit - r.debit) * 100) / 100 : 0;
+      };
+      // ₹1,000 still on the voucher; the wallet took the whole return
+      // (its voucher and cash parts alike) and the next sale spent it.
+      expect(liability('gift_voucher_liability')).toBe(1000);
+      expect(liability('wallet_liability')).toBe(0);
+      const taxed = await prisma.journalLine.count({
+        where: {
+          businessId,
+          account: { code: { startsWith: 'tax.' } },
+          entry: { sourceType: { in: ['gift_voucher', 'wallet_entry'] } },
+        },
+      });
+      expect(taxed).toBe(0);
     });
   },
 );

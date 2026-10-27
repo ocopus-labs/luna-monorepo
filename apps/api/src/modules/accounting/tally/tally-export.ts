@@ -8,6 +8,7 @@ import {
   defaultHsnFor,
   formatGoodsReceiptNumber,
   formatVendorPaymentNumber,
+  formatVoucherNumber,
   registeredGstinOf,
 } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
@@ -355,6 +356,28 @@ export class TallyJournalExport {
               ? r.payment.order.invoiceNumber
               : null,
         });
+    }
+    // RX-48: a gift voucher's sale, void and expiry are numbered by the
+    // voucher (`GV-0001`, `GV-0001/X` for its close; the close entry's
+    // source id is `<voucherId>:<status>`).
+    const voucherSources = idsOf('gift_voucher');
+    if (voucherSources.length) {
+      const vouchers = await this.prisma.giftVoucher.findMany({
+        where: {
+          businessId,
+          id: { in: [...new Set(voucherSources.map((s) => s.split(':')[0]))] },
+        },
+        select: { id: true, number: true },
+      });
+      const numberOf = new Map(vouchers.map((v) => [v.id, v.number]));
+      for (const sourceId of voucherSources) {
+        const [id, closed] = sourceId.split(':');
+        const n = numberOf.get(id);
+        if (n === undefined) continue;
+        put(['gift_voucher'], sourceId, {
+          number: `${formatVoucherNumber(n)}${closed ? '/X' : ''}`,
+        });
+      }
     }
     const billIds = idsOf('purchase_bill');
     if (billIds.length) {

@@ -21,6 +21,9 @@
     instantSaleSettle,
     returnCreditTender,
     onAccountTender,
+    invalidateStoredValue,
+    storedValueTenders,
+    type StoredValueSpendDraft,
     invalidateReceivables,
     offlineSaleTenders,
     saleChangeMinor,
@@ -182,6 +185,7 @@
   import TillNavSheet from './TillNavSheet.svelte';
   import CameraScanSheet from './scan/CameraScanSheet.svelte';
   import ReturnSheet from '$lib/returns/ReturnSheet.svelte';
+  import IssueVoucherDialog from '$lib/stored-value/IssueVoucherDialog.svelte';
   import { clockLabel } from '$lib/settings/notifications/present';
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
@@ -316,6 +320,8 @@
   const posLayout = $derived(posLayoutFor(page.businessType));
   let cameraOpen = $state(false);
   let returnOpen = $state(false);
+  /** RX-48: "Sell gift voucher" from the till's menu (online only). */
+  let voucherSaleOpen = $state(false);
   const stock = usePosStock(
     () => businessId,
     () => stockOn,
@@ -1670,6 +1676,7 @@
       lateCash: boolean;
       credit?: { creditId: string; amountMinor: bigint } | null;
       onAccountMinor?: bigint;
+      storedValue?: StoredValueSpendDraft;
     },
   ) {
     const sale = counterPay;
@@ -1689,10 +1696,13 @@
         return {
           ...createBody(cart, menu!, k, { tableNumber: null, managerApprovalToken: approvalToken }),
           settle: withReturnCredit(
-            opts.onAccountMinor && opts.onAccountMinor > 0n
-              ? // RX-31: what is due goes on the customer's account (online only).
-                { payments: [onAccountTender(toApiAmount(opts.onAccountMinor, currency))] }
-              : instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
+            withStoredValue(
+              opts.onAccountMinor && opts.onAccountMinor > 0n
+                ? // RX-31: what is due goes on the customer's account (online only).
+                  { payments: [onAccountTender(toApiAmount(opts.onAccountMinor, currency))] }
+                : instantSaleSettle(rows, currency, { lateCash: opts.lateCash }),
+              opts.storedValue ?? null,
+            ),
             opts.credit ?? null,
           ),
         };
@@ -1732,6 +1742,8 @@
       if (sent.some((p) => p.method === 'return_credit')) exchangeCredit = null;
       if (sent.some((p) => p.method === 'on_account'))
         void invalidateReceivables(queryClient, businessId);
+      if (sent.some((p) => p.method === 'store_credit' || p.method === 'gift_voucher'))
+        void invalidateStoredValue(queryClient, businessId);
       counterPay = null;
       payingFromCart = true;
       paid(result.order, hasCash ? minorFromApi(result.change, currency) : null);
@@ -1802,6 +1814,16 @@
     } finally {
       counterBusy = false;
     }
+  }
+
+  /** RX-48: store credit and a gift voucher go before the other tenders; the server re-checks each. */
+  function withStoredValue(
+    settle: InstantSaleBody['settle'],
+    draft: StoredValueSpendDraft | null,
+  ): InstantSaleBody['settle'] {
+    const first = storedValueTenders(draft, (minor) => toApiAmount(minor, currency));
+    if (first.length === 0) return settle;
+    return { ...settle, payments: [...first, ...settle.payments] };
   }
 
   /** ORD-5: the return credit goes first, as its own tender; the server re-checks its balance. */
@@ -3023,6 +3045,22 @@
                 : null,
             }
           : null}
+        storedValue={access.storeCredit || access.giftVoucher
+          ? {
+              wallet: access.storeCredit,
+              voucher: access.giftVoucher,
+              timeZone: page.timezone,
+              customer: paying.customerId
+                ? {
+                    id: paying.customerId,
+                    name:
+                      customer && customer.id === paying.customerId
+                        ? shortName(customer.name)
+                        : m.pay_on_account_this_customer(),
+                  }
+                : null,
+            }
+          : null}
       />
     {/key}
   {:else if panel === 'counter-pay' && counterPay}
@@ -3058,6 +3096,17 @@
       initialCreditId={exchangeCredit}
       onAccount={access.onAccount && counterPay.mode === 'online'
         ? {
+            customer:
+              customer && register.cart.customerId
+                ? { id: register.cart.customerId, name: shortName(customer.name) }
+                : null,
+          }
+        : null}
+      storedValue={access.storeCredit || access.giftVoucher
+        ? {
+            wallet: access.storeCredit,
+            voucher: access.giftVoucher,
+            timeZone: page.timezone,
             customer:
               customer && register.cart.customerId
                 ? { id: register.cart.customerId, name: shortName(customer.name) }
@@ -3606,6 +3655,20 @@
     onStartExchange={access.returnCredit ? startExchange : null}
   />
 {/if}
+{#if access.sellVoucher}
+  <IssueVoucherDialog
+    bind:open={voucherSaleOpen}
+    {client}
+    {businessId}
+    businessName={page.businessName}
+    {currency}
+    timezone={page.timezone}
+    onIssued={(r) => {
+      if (r.voucher.method === 'cash') void cashTendered();
+      void invalidateStoredValue(queryClient, businessId);
+    }}
+  />
+{/if}
 
 <TillNavSheet
   open={navOpen}
@@ -3657,6 +3720,16 @@
                 label: m.pos_rail_return(),
                 icon: 'refund' as const,
                 onSelect: () => (returnOpen = true),
+              },
+            ]
+          : []),
+        ...(access.sellVoucher && !readOnly && !netOffline
+          ? [
+              {
+                id: 'sell-voucher',
+                label: m.finance_sv_issue_button(),
+                icon: 'gift' as const,
+                onSelect: () => (voucherSaleOpen = true),
               },
             ]
           : []),

@@ -102,6 +102,8 @@ model Business {
   journalLines            JournalLine[]
   ledgerPeriodLock        LedgerPeriodLock?
   returnCreditRedemptions ReturnCreditRedemption[]
+  giftVouchers            GiftVoucher[]
+  giftVoucherEntries      GiftVoucherEntry[]
   stockTransactions       StockTransaction[]
   recipes                 Recipe[]
   reservations            Reservation[]
@@ -1428,6 +1430,8 @@ model Customer {
   consentEvents      CustomerConsentEvent[]
   receipts           CustomerReceipt[]
   receiptAllocations CustomerReceiptAllocation[]
+  wallet             CustomerWallet?
+  walletEntries      WalletEntry[]
 
   // No unique over `phone`: it is AES-GCM ciphertext with a random IV, so a
   // unique there never matches two encryptions of one number. Dedup is
@@ -7049,4 +7053,146 @@ model CustomerReceiptAllocation {
   @@index([businessId, orderId])
   @@index([businessId, customerId])
   @@map("customer_receipt_allocations")
+}
+
+// ── Lane T: store credit wallet and gift vouchers (RX-48) ──────────────
+
+/// RX-48: a customer's store credit (one per customer of the business). The
+/// per-business `Customer` is referenced by id only: no copy of their
+/// details. `balance` never goes below zero (CHECK); every change is one
+/// `wallet_entries` row written under this row's lock (`FOR UPDATE`).
+model CustomerWallet {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  customerId String   @map("customer_id")
+  /// The business currency when the wallet was opened.
+  currency   String
+  balance    Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer Customer      @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: Restrict)
+  entries  WalletEntry[]
+
+  @@unique([businessId, customerId])
+  @@unique([businessId, id])
+  @@map("customer_wallets")
+}
+
+/// RX-48: one change to a wallet (its statement line): signed `amount`,
+/// `balance_after` (≥ 0). A top-up names its method (and the drawer session
+/// for cash); a spend or a refund back names its payment; a return to the
+/// wallet names its return. Ids and amounts only. A top-up and a slip
+/// transfer enqueue the accounting outbox (`wallet_entry`).
+model WalletEntry {
+  id              String   @id @default(uuid())
+  businessId      String   @map("business_id")
+  walletId        String   @map("wallet_id")
+  customerId      String   @map("customer_id")
+  /// WALLET_ENTRY_KINDS (CHECK).
+  kind            String
+  amount          Decimal  @db.Decimal(14, 2)
+  balanceAfter    Decimal  @map("balance_after") @db.Decimal(14, 2)
+  currency        String
+  /// top_up only: cash | card | upi (CHECK).
+  method          String?
+  /// UPI or card reference (letters and digits only).
+  reference       String?
+  drawerSessionId String?  @map("drawer_session_id")
+  paymentId       String?  @map("payment_id")
+  refundId        String?  @unique @map("refund_id")
+  orderId         String?  @map("order_id")
+  /// return_credit: the return settled to the wallet.
+  returnId        String?  @unique @map("return_id")
+  /// slip_transfer: the exchange slip (`sales_returns.id`) moved in.
+  sourceReturnId  String?  @unique @map("source_return_id")
+  idempotencyKey  String?  @map("idempotency_key")
+  requestHash     String?  @map("request_hash")
+  createdBy       String?  @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  wallet   CustomerWallet @relation(fields: [businessId, walletId], references: [businessId, id], onDelete: Cascade)
+  customer Customer       @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: Restrict)
+
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, walletId, createdAt(sort: Desc)])
+  @@index([businessId, customerId])
+  @@index([businessId, paymentId])
+  @@map("wallet_entries")
+}
+
+/// RX-48: a gift voucher (`GV-0001`). The code is shown once at issue and
+/// stored only as a salted SHA-256 (`code_hash`, unique per business); no
+/// hint of it is kept. `balance` stays within [0, face_value] (CHECK). A
+/// bearer instrument: no customer is recorded. Its sale, void and expiry
+/// enqueue the accounting outbox (`gift_voucher`); redemptions post with the
+/// order they pay for.
+model GiftVoucher {
+  id              String    @id @default(uuid())
+  businessId      String    @map("business_id")
+  /// Per-business counter: `GV-0001` (formatVoucherNumber).
+  number          Int
+  codeHash        String    @map("code_hash")
+  currency        String
+  faceValue       Decimal   @map("face_value") @db.Decimal(14, 2)
+  balance         Decimal   @db.Decimal(14, 2)
+  /// VOUCHER_STATUSES (CHECK). "Used up" = active with balance 0.
+  status          String    @default("active")
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz(3)
+  /// How it was paid for: cash | card | upi (CHECK); null for a replacement.
+  method          String?
+  reference       String?
+  drawerSessionId String?   @map("drawer_session_id")
+  /// A replacement (lost code): the voucher whose balance it carries.
+  replacedFromId  String?   @unique @map("replaced_from_id")
+  issuedBy        String    @map("issued_by")
+  issuedAt        DateTime  @default(now()) @map("issued_at") @db.Timestamptz(3)
+  voidedAt        DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidedBy        String?   @map("voided_by")
+  /// Free text, scrubbed of contact details before it is stored.
+  voidReason      String?   @map("void_reason")
+  /// VOUCHER_VOID_SETTLEMENTS (CHECK).
+  voidSettlement  String?   @map("void_settlement")
+  /// The balance a void, replacement or expiry took off it.
+  closedAmount    Decimal?  @map("closed_amount") @db.Decimal(14, 2)
+  /// When the voucher closed (voided, replaced or expired).
+  closedAt        DateTime? @map("closed_at") @db.Timestamptz(3)
+  idempotencyKey  String?   @map("idempotency_key")
+  requestHash     String?   @map("request_hash")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  entries  GiftVoucherEntry[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, number])
+  @@unique([businessId, codeHash])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, status, expiresAt])
+  @@map("gift_vouchers")
+}
+
+/// RX-48: one change to a gift voucher's balance: signed `amount`,
+/// `balance_after` (≥ 0). A redemption or a refund back names its payment.
+model GiftVoucherEntry {
+  id           String   @id @default(uuid())
+  businessId   String   @map("business_id")
+  voucherId    String   @map("voucher_id")
+  /// VOUCHER_ENTRY_KINDS (CHECK).
+  kind         String
+  amount       Decimal  @db.Decimal(14, 2)
+  balanceAfter Decimal  @map("balance_after") @db.Decimal(14, 2)
+  paymentId    String?  @map("payment_id")
+  refundId     String?  @unique @map("refund_id")
+  orderId      String?  @map("order_id")
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  voucher  GiftVoucher @relation(fields: [businessId, voucherId], references: [businessId, id], onDelete: Cascade)
+  business Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, voucherId, createdAt])
+  @@index([businessId, paymentId])
+  @@map("gift_voucher_entries")
 }

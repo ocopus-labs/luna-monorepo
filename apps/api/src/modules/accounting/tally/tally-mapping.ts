@@ -327,6 +327,9 @@ const PREFIX: Record<string, string> = {
   supplier_opening: 'OPN',
   transfer_challan: 'TRF',
   transfer_invoice: 'TRF',
+  // RX-48: a store credit top-up (or slip moved in) and a gift voucher.
+  wallet_entry: 'SC',
+  gift_voucher: 'GV',
 };
 const shortId = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperCase();
 

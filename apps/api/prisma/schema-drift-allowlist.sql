@@ -73,3 +73,16 @@ DROP INDEX "orders_business_id_sales_staff_id_created_at_idx";
 -- posted purchase bills (rx05_purchase_bills). Prisma 7 has no syntax for a
 -- partial unique index.
 DROP INDEX "purchase_bills_supplier_invoice_key";
+
+-- One wallet spend and one voucher redemption per payment
+-- (rx48_stored_value). Prisma 7 has no syntax for a partial unique index.
+DROP INDEX "wallet_entries_one_spend_per_payment";
+
+DROP INDEX "gift_voucher_entries_one_redeem_per_payment";
+
+-- The voucher expiry sweep's partial index (rx48_stored_value).
+DROP INDEX "gift_vouchers_active_expiry_idx";
+
+-- A replacement voucher's same-business FK to the one it replaced
+-- (rx48_stored_value); the model has no relation field for it.
+ALTER TABLE "gift_vouchers" DROP CONSTRAINT "gift_vouchers_replaced_from_fkey";

@@ -26,6 +26,8 @@ const ICONS: Record<string, IconName> = {
   FileDown: 'exports',
   // RX-31: Finance › Receivables.
   HandCoins: 'receipts',
+  // RX-48: Finance › Gift vouchers.
+  Gift: 'gift',
   Hourglass: 'waiting',
   LayoutDashboard: 'dashboard',
   Megaphone: 'campaigns',

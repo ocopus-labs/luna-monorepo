@@ -102,6 +102,11 @@
 //     supplier's credit note for D000001 imports; PB-0001 matches by
 //     number, D000001 by amount; every other bill and debit note counted
 //     this month is listed as not in the statement.
+// 27. RX-48: a UPI store credit top-up and a card gift voucher sale post as
+//     liabilities with no output tax (Circular 243/37/2024-GST); the voucher
+//     expires unused and its balance becomes unclaimed income; the trial
+//     balance balances; Tally gets the liability and income heads and the
+//     GV-numbered vouchers.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -153,6 +158,7 @@ import {
 } from 'src/modules/ledger';
 import { AccountingService } from 'src/modules/accounting';
 import { ReceivablesService } from 'src/modules/receivables';
+import { StoredValueService } from 'src/modules/stored-value';
 import { buildEncryptedCustomerPii } from 'src/lib/crypto/customer-pii';
 import {
   recomputeSalesDay,
@@ -2291,6 +2297,132 @@ d(
         posted - 1 + notes - 1,
       );
       expect(s.totals.find((t) => t.status === 'matched')!.count).toBe(2);
+    });
+
+    it('27. RX-48 stored value in the books: a UPI top-up and a card voucher sale are liabilities (no GST), the voucher expires to unclaimed income, TB balances, Tally maps the heads', async () => {
+      const tz = 'Asia/Kolkata';
+      const sv = new StoredValueService(prisma, new CashDrawerService(prisma));
+      const STAFF = { userId: ownerId, role: USER_ROLES.STAFF };
+      const buyer = await prisma.customer.create({
+        data: {
+          businessId,
+          name: `Rohan ${run}`,
+          createdBy: ownerId,
+          ...buildEncryptedCustomerPii({
+            phone: '+919811122233',
+            email: null,
+            address: null,
+            taxId: null,
+          }),
+        } as never,
+      });
+      await sv.topUp(
+        businessId,
+        buyer.id,
+        {
+          amount: 1500,
+          method: 'upi',
+          reference: '667788990011',
+          idempotencyKey: `golden-erp-${run}-sv-top`,
+        },
+        STAFF,
+      );
+      const gv = await sv.issueVoucher(
+        businessId,
+        {
+          amount: 800,
+          method: 'card',
+          expiresOn: formatDateOnlyInTz(new Date(), tz),
+          idempotencyKey: `golden-erp-${run}-sv-gv`,
+        },
+        STAFF,
+      );
+      // It runs out unused: the sweep closes it at its expiry.
+      await prisma.giftVoucher.updateMany({
+        where: { id: gv.voucher.id, businessId },
+        data: { expiresAt: new Date(Date.now() - 60_000) },
+      });
+      expect(await sv.expireOne(businessId, gv.voucher.id)).toBe(true);
+      const projector = new LedgerProjector(prisma);
+      for (let i = 0; i < 10; i++) {
+        const t = await projector.drain(500, {
+          businessId,
+          onError: (k, e) => {
+            throw new Error(
+              `${k}: ${e instanceof Error ? e.message : 'unknown'}`,
+            );
+          },
+        });
+        if (t.units === 0) break;
+      }
+      const asOf = formatDateOnlyInTz(new Date(Date.now() + 86_400_000), tz);
+      const tb = await new LedgerService(prisma).trialBalance(businessId, {
+        asOf,
+      });
+      expect(tb.balanced).toBe(true);
+      const credit = (code: string) => {
+        const r = tb.rows.find((x) => x.account.code === code);
+        return r ? Math.round((r.credit - r.debit) * 100) / 100 : 0;
+      };
+      expect(credit('wallet_liability')).toBe(1500);
+      expect(credit('gift_voucher_liability')).toBe(0);
+      expect(credit('voucher_breakage')).toBe(800);
+      const taxed = await prisma.journalLine.count({
+        where: {
+          businessId,
+          account: { code: { startsWith: 'tax.' } },
+          entry: { sourceType: { in: ['wallet_entry', 'gift_voucher'] } },
+        },
+      });
+      expect(taxed).toBe(0);
+      const sum = await sv.summary(businessId);
+      expect(sum).toMatchObject({
+        walletLiability: '1500.00',
+        voucherLiability: '0.00',
+        totalLiability: '1500.00',
+      });
+      // Tally: the heads under their groups; the top-up is a Receipt, the
+      // sale a Receipt, the expiry a Journal numbered after the voucher.
+      const accounting = new AccountingService(prisma);
+      const made = await accounting.createExport(
+        businessId,
+        'tally',
+        '2026-01-01',
+        asOf,
+        { userId: ownerId },
+        { planChecked: true },
+      );
+      const xml = (
+        await accounting.downloadExport(
+          businessId,
+          made.id,
+          { userId: ownerId },
+          { provider: 'tally' },
+        )
+      ).buffer.toString('utf-8');
+      const doc = parseXml(xml);
+      const parentOf = (name: string) =>
+        childText(
+          all(doc, 'LEDGER').find((l) => l.attrs.NAME === name)!,
+          'PARENT',
+        );
+      expect(parentOf('Customer wallets (store credit)')).toBe(
+        'Current Liabilities',
+      );
+      expect(parentOf('Unclaimed gift vouchers')).toBe('Indirect Incomes');
+      const vouchers = all(doc, 'VOUCHER');
+      const byNumber = (n: string) =>
+        vouchers.find((v) => childText(v, 'VOUCHERNUMBER') === n);
+      expect(byNumber('GV-0001')?.attrs.VCHTYPE).toBe('Receipt');
+      expect(byNumber('GV-0001/X')?.attrs.VCHTYPE).toBe('Journal');
+      expect(
+        vouchers.some(
+          (v) =>
+            v.attrs.VCHTYPE === 'Receipt' &&
+            (childText(v, 'VOUCHERNUMBER') ?? '').startsWith('SC-'),
+        ),
+      ).toBe(true);
+      expect(xml).not.toContain('9811122233');
     });
   },
 );

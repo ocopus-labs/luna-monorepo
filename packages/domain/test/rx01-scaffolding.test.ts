@@ -102,6 +102,8 @@ describe('RX-01 enum snapshot', () => {
         "goods_receipt",
         "stock_movement",
         "supplier_opening",
+        "wallet_entry",
+        "gift_voucher",
       ]
     `);
     expect(Object.keys(ACCOUNTING_DOC_TYPE_LANE).sort()).toEqual([...ACCOUNTING_DOC_TYPES].sort());
@@ -295,6 +297,26 @@ describe('RX-01 error-code lane blocks', () => {
         "T:RETAIL_TILL_STAFF_REFUND_METHOD",
         "T:RETAIL_TILL_STAFF_RETURN_LIMIT",
         "T:SALESPERSON_INVALID",
+        "T:VOUCHER_CODE_INVALID",
+        "T:VOUCHER_CURRENCY_MISMATCH",
+        "T:VOUCHER_EXPIRED",
+        "T:VOUCHER_INSUFFICIENT",
+        "T:VOUCHER_ISSUE_INVALID",
+        "T:VOUCHER_NOT_ACTIVE",
+        "T:VOUCHER_NOT_FOUND",
+        "T:VOUCHER_OFFLINE_NOT_ALLOWED",
+        "T:VOUCHER_REFUND_TO_VOUCHER",
+        "T:VOUCHER_TENDER_INVALID",
+        "T:VOUCHER_VOID_INVALID",
+        "T:WALLET_CURRENCY_MISMATCH",
+        "T:WALLET_CUSTOMER_REQUIRED",
+        "T:WALLET_DRAWER_CLOSED",
+        "T:WALLET_INSUFFICIENT",
+        "T:WALLET_NOT_FOUND",
+        "T:WALLET_OFFLINE_NOT_ALLOWED",
+        "T:WALLET_REFUND_TO_WALLET",
+        "T:WALLET_TENDER_INVALID",
+        "T:WALLET_TOP_UP_INVALID",
       ]
     `);
   });

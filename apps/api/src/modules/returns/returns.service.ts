@@ -60,6 +60,8 @@ const UNCAPPED_RETURN_ROLES: ReadonlySet<string> = new Set([
 const STAFF_REFUND_METHODS: ReadonlySet<string> = new Set([
   'original',
   'exchange_credit',
+  // RX-48: the customer's own store credit, as exchange credit is.
+  'store_credit',
 ]);
 
 /** Order payment states a return can be made from (money was taken). */
@@ -131,6 +133,8 @@ const ORDER_FOR_RETURN_SELECT = {
   pricing: true,
   // RX-20: only a sale that named a salesperson can have commission to reverse.
   salesStaffId: true,
+  // RX-48: a return to the store credit wallet needs the bill's customer.
+  customerId: true,
 } as const;
 
 const money = (v: unknown) => Number(v ?? 0).toFixed(2);
@@ -176,8 +180,13 @@ export class ReturnsService {
    * (a bill partly paid with return credit, returned to its original
    * payments: the credit part comes back as credit, the rest as money).
    */
-  static settlementOf(credit: number, total: number): string {
+  static settlementOf(credit: number, total: number, wallet = 0): string {
+    // RX-48: `store_credit` when all of it went to the wallet.
+    if (wallet > 0 && !(credit > 0)) {
+      return wallet + 0.001 >= total ? 'store_credit' : 'mixed';
+    }
     if (!(credit > 0)) return 'refund';
+    if (wallet > 0) return 'mixed';
     return credit + 0.001 >= total ? 'exchange_credit' : 'mixed';
   }
 
@@ -598,7 +607,11 @@ export class ReturnsService {
             id: returnId,
             businessId,
             orderId: order.id,
-            settlement: ReturnsService.settlementOf(credit, priced.total),
+            settlement: ReturnsService.settlementOf(
+              credit,
+              priced.total,
+              refunds.walletAmount ?? 0,
+            ),
             ...(credit > 0 && { creditAmount: credit, creditBalance: credit }),
             currency: order.currency,
             taxableValue: priced.taxable,
@@ -696,6 +709,12 @@ export class ReturnsService {
           paidBy: outcome.refunds.cashForNonCash,
         },
       }),
+      ...((outcome.refunds.walletAmount ?? 0) > 0 && {
+        walletAmount: outcome.refunds.walletAmount,
+      }),
+      ...(outcome.refunds.walletBalanceAfter !== undefined && {
+        walletBalanceAfter: outcome.refunds.walletBalanceAfter,
+      }),
     };
   }
 
@@ -768,6 +787,7 @@ export class ReturnsService {
       paymentStatus: order.paymentStatus,
       currency: order.currency,
       returnable: ReturnsService.isReturnable(order),
+      hasCustomer: !!order.customerId,
       lines,
       payments: held,
       refundable: roundMoney(held.reduce((s, p) => s + p.refundable, 0)),

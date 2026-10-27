@@ -58,8 +58,12 @@ import {
 } from 'src/lib/common';
 import {
   FINANCE_EXPORT_MAX_ROWS,
+  GIFT_VOUCHER_TENDER,
   OFFLINE_SYNC_TENDERS,
   ON_ACCOUNT_TENDER,
+  STORE_CREDIT_TENDER,
+  formatVoucherNumber,
+  isStoredValueTender,
   RECEIVED_PAYMENT_STATUSES,
   computeSplitShare,
   offlineTenderCapCheck,
@@ -104,6 +108,21 @@ import {
   restoreReturnCreditTx,
 } from 'src/lib/orders/return-credit';
 import { isValidTimeZone } from 'src/lib/common/utils/date.util';
+import {
+  assertStoredValueTenderShape,
+  creditRefundToWalletTx,
+  creditReturnToWalletTx,
+  walletCustomerRequired,
+  walletOwnerOf,
+  withoutVoucherCodes,
+  lockVoucher,
+  lockWallet,
+  redeemVoucherTx,
+  restoreVoucherTx,
+  restoreWalletTx,
+  spendWalletTx,
+  voucherHashOf,
+} from 'src/lib/stored-value';
 import {
   assertOnAccountTenderShape,
   chargeOnAccountTx,
@@ -282,6 +301,16 @@ export interface DeliveryCollectionInput {
 }
 
 /** What one payment's transaction body recorded (`applyPaymentTx`). */
+/** RX-48: what a stored-value payment spent (ids, never a voucher code). */
+export type StoredValueSpend =
+  | { kind: 'wallet'; walletId: string; balanceAfter: number }
+  | {
+      kind: 'voucher';
+      voucherId: string;
+      voucherNumber: string;
+      balanceAfter: number;
+    };
+
 export interface PaymentTxOutcome {
   payment: Payment;
   orderNumber: string;
@@ -667,7 +696,10 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     // serial retries; the DB unique constraint on (businessId,
     // idempotencyKey) is the authoritative guard against concurrent sends —
     // see the try/catch around the transaction.
-    const fingerprint = paymentFingerprint(dto);
+    // RX-48: never a plain hash of a voucher code in the fingerprint.
+    const fingerprint = paymentFingerprint(
+      withoutVoucherCodes(businessId, dto),
+    );
     const existingPayment = await this.prisma.payment.findFirst({
       where: {
         businessId,
@@ -725,6 +757,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     PaymentService.assertManualMethod(dto.method);
     PaymentService.assertCreditTender(dto, offline);
     PaymentService.assertOnAccountTender(dto, offline);
+    // RX-48: store credit and vouchers are server-held, whole paise, no tip.
+    assertStoredValueTenderShape(dto, offline);
 
     // QA P0-5: the tip rides beside the payment, never in `amount`.
     const tip = tipFromRequest(dto.tipAmount);
@@ -1187,10 +1221,30 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         message: 'Take one return credit per sale.',
       });
     }
+    // RX-48: one wallet spend and one voucher per sale (each is locked once,
+    // before any tender, in a fixed order).
+    for (const [method, code] of [
+      [STORE_CREDIT_TENDER, 'WALLET_TENDER_INVALID'],
+      [GIFT_VOUCHER_TENDER, 'VOUCHER_TENDER_INVALID'],
+    ] as const) {
+      if (
+        settle.payments.filter((t) => (t.method as string) === method).length >
+        1
+      ) {
+        throw new BadRequestException({
+          code,
+          message:
+            method === STORE_CREDIT_TENDER
+              ? 'Take store credit once per sale.'
+              : 'Take one gift voucher per sale.',
+        });
+      }
+    }
     for (const t of settle.payments) {
       PaymentService.assertManualMethod(t.method);
       PaymentService.assertCreditTender(t, offline);
       PaymentService.assertOnAccountTender(t, offline);
+      assertStoredValueTenderShape(t, offline);
       if (
         t.method === 'cash' &&
         t.cashReceived !== undefined &&
@@ -1269,6 +1323,11 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         await lockCustomerForCredit(tx, businessId, o.customerId);
       }
     }
+    // RX-48: lock the wallet and the voucher before any tender too (a cash
+    // tender locks the drawer; a top-up or voucher sale locks the wallet or
+    // voucher, then the drawer), so the two never deadlock. The tender's own
+    // lock below is then a no-op re-lock in this transaction.
+    await this.preLockStoredValueTx(tx, businessId, orderId, settle.payments);
     for (const [i, t] of settle.payments.entries()) {
       const dto: CreatePaymentDto = {
         orderId,
@@ -1281,6 +1340,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
           transactionReference: t.transactionReference,
         }),
         ...(t.returnCreditId && { returnCreditId: t.returnCreditId }),
+        ...(t.voucherCode && { voucherCode: t.voucherCode }),
         ...(settle.lateCash !== undefined && { lateCash: settle.lateCash }),
       };
       const tip = tipFromRequest(t.tipAmount);
@@ -1303,7 +1363,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         dto,
         context,
         offline,
-        fingerprint: paymentFingerprint(dto),
+        fingerprint: paymentFingerprint(withoutVoucherCodes(businessId, dto)),
         paymentNumber: generatePaymentNumber(),
         change: tenderChange,
         tip,
@@ -1512,9 +1572,28 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         role: context?.actorRole ?? null,
       });
     }
+    // RX-48: spend store credit or a gift voucher under its row lock, in this
+    // transaction (after the order's lock): refused here rolls the payment
+    // back. Server-held, so never from a synced command. The payment's id is
+    // minted first so the spend entry names it.
+    let storedValue: StoredValueSpend | null = null;
+    let storedValuePaymentId: string | undefined;
+    if (isStoredValueTender(dto.method)) {
+      assertStoredValueTenderShape(dto, offline);
+      storedValuePaymentId = randomUUID();
+      storedValue = await this.spendStoredValueTx(tx, {
+        businessId,
+        staffId,
+        dto,
+        paymentId: storedValuePaymentId,
+        customerId: order.customerId,
+        currency: order.currency,
+      });
+    }
     const tender = offlineMoney ? a.tender : undefined;
     const payment = await tx.payment.create({
       data: {
+        ...(storedValuePaymentId && { id: storedValuePaymentId }),
         ...(verification && { verification }),
         ...(offline && {
           ...(a.paymentId && { id: a.paymentId }),
@@ -1577,6 +1656,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
           ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
           // ORD-5: the return credit this payment spent.
           ...(dto.returnCreditId && { returnCreditId: dto.returnCreditId }),
+          // RX-48: the wallet or voucher this payment spent (ids and the
+          // balance left; never the voucher's code).
+          ...(storedValue && { storedValue: storedValue as unknown as object }),
           // QA P2-1: the share this payment covers (its own receipt).
           ...(split && { split: split as unknown as object }),
         },
@@ -1697,6 +1779,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
             returnCreditId: dto.returnCreditId,
             creditBalanceAfter,
           }),
+          // RX-48: ids and the balance left only.
+          ...(storedValue && { storedValue }),
           // RX-31: ids only (the customer, never their details).
           ...(onAccount && {
             onAccount: true,
@@ -2080,6 +2164,135 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   }
 
   /**
+   * RX-48: an instant sale's wallet and voucher locks, taken before any
+   * tender (order → customer → wallet → voucher → drawer). Nothing is
+   * checked here: each tender checks its balance under the same lock.
+   */
+  private async preLockStoredValueTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    orderId: string,
+    tenders: ReadonlyArray<{ method: string; voucherCode?: string }>,
+  ): Promise<void> {
+    if (tenders.some((t) => t.method === STORE_CREDIT_TENDER)) {
+      const o = await tx.order.findFirst({
+        where: { id: orderId, businessId },
+        select: { customerId: true, currency: true },
+      });
+      if (o?.customerId) {
+        await lockWallet(tx, {
+          businessId,
+          customerId: o.customerId,
+          currency: o.currency,
+          open: false,
+        });
+      }
+    }
+    const voucher = tenders.find((t) => t.method === GIFT_VOUCHER_TENDER);
+    if (voucher?.voucherCode) {
+      await lockVoucher(tx, businessId, {
+        codeHash: voucherHashOf(businessId, voucher.voucherCode),
+      });
+    }
+  }
+
+  /** RX-48: spend the wallet or voucher a payment names (in its transaction). */
+  private async spendStoredValueTx(
+    tx: Prisma.TransactionClient,
+    p: {
+      businessId: string;
+      staffId: string;
+      dto: CreatePaymentDto;
+      paymentId: string;
+      customerId: string | null;
+      currency: string;
+    },
+  ): Promise<StoredValueSpend> {
+    if ((p.dto.method as string) === STORE_CREDIT_TENDER) {
+      const spent = await spendWalletTx(tx, {
+        businessId: p.businessId,
+        customerId: p.customerId,
+        paymentId: p.paymentId,
+        orderId: p.dto.orderId,
+        amount: p.dto.amount,
+        currency: p.currency,
+        staffId: p.staffId,
+      });
+      return {
+        kind: 'wallet',
+        walletId: spent.walletId,
+        balanceAfter: spent.balanceAfter,
+      };
+    }
+    const redeemed = await redeemVoucherTx(tx, {
+      businessId: p.businessId,
+      voucherCode: p.dto.voucherCode ?? '',
+      paymentId: p.paymentId,
+      orderId: p.dto.orderId,
+      amount: p.dto.amount,
+      currency: p.currency,
+      staffId: p.staffId,
+    });
+    return {
+      kind: 'voucher',
+      voucherId: redeemed.voucherId,
+      voucherNumber: formatVoucherNumber(redeemed.number),
+      balanceAfter: redeemed.balanceAfter,
+    };
+  }
+
+  /**
+   * RX-48: stored value is never turned into money. A `store_credit`
+   * payment is refunded only back onto the wallet and a `gift_voucher`
+   * payment onto its voucher; and only such a payment can be refunded that
+   * way.
+   */
+  static assertStoredValueRefund(
+    paymentMethod: string,
+    refundMethod: string,
+  ): void {
+    const wallet = STORE_CREDIT_TENDER as string;
+    const voucher = GIFT_VOUCHER_TENDER as string;
+    if (paymentMethod === wallet && refundMethod !== wallet) {
+      throw new BadRequestException({
+        code: 'WALLET_REFUND_TO_WALLET',
+        message:
+          'This was paid with store credit. Refund it back to the customer’s store credit.',
+      });
+    }
+    // A voucher payment goes back onto its voucher, or (a voucher closed or
+    // past its expiry since) to the bill's customer's store credit.
+    if (
+      paymentMethod === voucher &&
+      refundMethod !== voucher &&
+      refundMethod !== wallet
+    ) {
+      throw new BadRequestException({
+        code: 'VOUCHER_REFUND_TO_VOUCHER',
+        message:
+          'This was paid with a gift voucher. Refund it back onto the voucher, or to the customer’s store credit.',
+      });
+    }
+    if (paymentMethod !== voucher && refundMethod === voucher) {
+      throw new BadRequestException({
+        code: 'VOUCHER_REFUND_TO_VOUCHER',
+        message: 'Only a gift voucher payment is refunded onto a voucher.',
+      });
+    }
+    if (
+      paymentMethod !== wallet &&
+      paymentMethod !== voucher &&
+      refundMethod === wallet
+    ) {
+      throw new BadRequestException({
+        code: 'WALLET_REFUND_TO_WALLET',
+        message:
+          'Only a store credit or gift voucher payment is refunded to store credit. Make a return to the wallet instead.',
+      });
+    }
+  }
+
+  /**
    * AG-02: money paid to the app goes back through the app (the app refunds
    * its customer and pays the restaurant less), so a refund of an
    * `aggregator` payment is method `aggregator`, never cash out of the
@@ -2257,6 +2470,19 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
           code: 'RETURN_CREDIT_TENDER_INVALID',
           message:
             'Take return credit as its own payment, then split the rest.',
+        });
+      }
+      // RX-48: stored value is spent one payment at a time too.
+      if ((p.method as string) === STORE_CREDIT_TENDER) {
+        throw new BadRequestException({
+          code: 'WALLET_TENDER_INVALID',
+          message: 'Take store credit as its own payment, then split the rest.',
+        });
+      }
+      if ((p.method as string) === GIFT_VOUCHER_TENDER) {
+        throw new BadRequestException({
+          code: 'VOUCHER_TENDER_INVALID',
+          message: 'Take the voucher as its own payment, then split the rest.',
         });
       }
       if (p.amount < 0.01) {
@@ -2545,6 +2771,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     if (gateway !== 'razorpay' && gateway !== 'stripe') return null;
     if (!payment.gatewayPaymentId) return null;
     if (refundMethod === 'cash' || refundMethod === 'other') return null;
+    // RX-48: credit to the wallet or back onto a voucher never reaches a gateway.
+    if (isStoredValueTender(refundMethod)) return null;
     return gateway;
   }
 
@@ -2874,6 +3102,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     ) {
       throw PaymentService.creditRefundAsCredit();
     }
+    // RX-48: store credit and vouchers go back where they came from.
+    PaymentService.assertStoredValueRefund(target.method, dto.refundMethod);
     // QA P2-13: card / UPI money handed back in cash leaves the drawer for a
     // sale that never put cash in it. Allowed (refunds are MANAGER+), with a
     // reason on record, and the response warns.
@@ -3001,6 +3231,42 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
             businessId,
             paymentId,
             amount: dto.amount,
+          });
+        }
+        // RX-48: back onto the wallet or voucher it was spent from.
+        if ((payment.method as string) === STORE_CREDIT_TENDER) {
+          await restoreWalletTx(tx, {
+            businessId,
+            paymentId,
+            refundId: entry.id,
+            orderId: payment.orderId,
+            amount: dto.amount,
+            staffId,
+          });
+        } else if (
+          (payment.method as string) === GIFT_VOUCHER_TENDER &&
+          (dto.refundMethod as string) === STORE_CREDIT_TENDER
+        ) {
+          // The voucher can't take it back (closed or expired): the bill's
+          // customer's store credit does.
+          await creditRefundToWalletTx(tx, {
+            businessId,
+            customerId: payment.order.customerId,
+            paymentId,
+            refundId: entry.id,
+            orderId: payment.orderId,
+            amount: dto.amount,
+            currency: payment.order.currency,
+            staffId,
+          });
+        } else if ((payment.method as string) === GIFT_VOUCHER_TENDER) {
+          await restoreVoucherTx(tx, {
+            businessId,
+            paymentId,
+            refundId: entry.id,
+            orderId: payment.orderId,
+            amount: dto.amount,
+            staffId,
           });
         }
         // Return to stock in the same transaction (BE-INV-19).
@@ -3165,9 +3431,13 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     // ORD-5: a payment made with return credit can only give credit back.
     // Back in cash or another way, money payments go first, so credit is
     // only reached (and refused) when they can't cover the return.
+    // RX-48: so is stored value (wallet, voucher).
     const creditPaid = new Set(
       payments
-        .filter((p) => p.method === RETURN_CREDIT_TENDER)
+        .filter(
+          (p) =>
+            p.method === RETURN_CREDIT_TENDER || isStoredValueTender(p.method),
+        )
         .map((p) => p.id),
     );
     // RX-31: what was put on the customer's account goes back first (the
@@ -3208,7 +3478,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
               others.filter((p) => !viaGateway.has(p.id)),
               others.filter((p) => viaGateway.has(p.id)),
             )
-          : req.refundMethod === EXCHANGE_CREDIT_METHOD
+          : req.refundMethod === EXCHANGE_CREDIT_METHOD ||
+              (req.refundMethod as string) === STORE_CREDIT_TENDER
             ? allocateReturnRefund(restAmount, others)
             : allocateReturnRefundPreferring(
                 restAmount,
@@ -3276,6 +3547,21 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     let drawerRecorded: boolean | undefined;
     let orderPaymentStatus = order.paymentStatus;
     let creditAmount = 0;
+    // RX-48: Σ money payments settled to the bill's customer's wallet.
+    let walletAmount = 0;
+    if (
+      (req.refundMethod as string) === STORE_CREDIT_TENDER &&
+      plan.some((p) => (p.payment.method as string) !== STORE_CREDIT_TENDER)
+    ) {
+      // A return to the wallet needs the bill's customer (checked before any
+      // refund is written; the credit below checks again).
+      const o = await tx.order.findFirst({
+        where: { id: orderId, businessId },
+        select: { customerId: true },
+      });
+      if (!o?.customerId) throw walletCustomerRequired();
+    }
+    await this.preLockReturnStoredValueTx(tx, businessId, orderId, plan);
     // QA-F1 (RCP-5, CGST s.34 / Rule 53): one return is one GST credit note,
     // however many payments it is refunded over. The first refund carries
     // the note (the whole return's value, taxable value and tax, and the one
@@ -3358,6 +3644,32 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       if (step.method === EXCHANGE_CREDIT_METHOD) {
         creditAmount = roundMoney(creditAmount + step.amount);
       }
+      // RX-48: a wallet payment goes back to the wallet it came from, a
+      // voucher payment onto its voucher; any other payment settled to the
+      // wallet is added up and credited to the bill's customer below.
+      if ((step.method as string) === STORE_CREDIT_TENDER) {
+        if ((payment.method as string) === STORE_CREDIT_TENDER) {
+          await restoreWalletTx(tx, {
+            businessId,
+            paymentId: payment.id,
+            refundId: entry.id,
+            orderId,
+            amount: step.amount,
+            staffId: req.staffId,
+          });
+        } else {
+          walletAmount = roundMoney(walletAmount + step.amount);
+        }
+      } else if ((step.method as string) === GIFT_VOUCHER_TENDER) {
+        await restoreVoucherTx(tx, {
+          businessId,
+          paymentId: payment.id,
+          refundId: entry.id,
+          orderId,
+          amount: step.amount,
+          staffId: req.staffId,
+        });
+      }
       orderPaymentStatus = applied.state.paymentStatus;
       refunds.push({
         refundId: entry.id,
@@ -3367,6 +3679,26 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         creditNoteNumber: applied.creditNote?.number ?? null,
         creditNoteFinancialYear: applied.creditNote?.financialYear ?? null,
       });
+    }
+
+    // RX-48: the part settled to the wallet, credited to the bill's customer
+    // as one statement line naming the return.
+    let walletBalanceAfter: number | undefined;
+    if (walletAmount > 0.004) {
+      const o = await tx.order.findFirst({
+        where: { id: orderId, businessId },
+        select: { customerId: true, currency: true },
+      });
+      const credited = await creditReturnToWalletTx(tx, {
+        businessId,
+        customerId: o?.customerId ?? null,
+        returnId: req.returnId,
+        orderId,
+        amount: walletAmount,
+        currency: o?.currency ?? '',
+        staffId: req.staffId,
+      });
+      walletBalanceAfter = credited.balanceAfter;
     }
 
     // Back on the shelf, keyed by the return: lines with no stock item, or
@@ -3394,7 +3726,78 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         plan.find((p) => p.cashForNonCash)?.payment.method ?? null,
       stockStates,
       creditAmount,
+      walletAmount: roundMoney(
+        plan
+          .filter((p) => (p.method as string) === STORE_CREDIT_TENDER)
+          .reduce((s, p) => s + p.amount, 0),
+      ),
+      ...(walletBalanceAfter !== undefined && { walletBalanceAfter }),
     };
+  }
+
+  /**
+   * RX-48: a return's wallet and voucher locks, taken before its first
+   * refund (a cash refund locks the drawer; a top-up or a voucher sale
+   * locks the wallet or voucher, then the drawer), in a fixed order.
+   */
+  private async preLockReturnStoredValueTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    orderId: string,
+    plan: ReadonlyArray<{
+      method: string;
+      payment: { id: string; method: string };
+    }>,
+  ): Promise<void> {
+    const walletSteps = plan.filter((p) => p.method === STORE_CREDIT_TENDER);
+    const voucherSteps = plan.filter((p) => p.method === GIFT_VOUCHER_TENDER);
+    if (!walletSteps.length && !voucherSteps.length) return;
+    const paymentIds = [...walletSteps, ...voucherSteps]
+      .filter((p) => isStoredValueTender(p.payment.method))
+      .map((p) => p.payment.id);
+    // customer id → open the wallet (a new credit lands there) in this currency.
+    const customers = new Map<string, string | null>();
+    if (walletSteps.some((p) => p.payment.method !== STORE_CREDIT_TENDER)) {
+      const o = await tx.order.findFirst({
+        where: { id: orderId, businessId },
+        select: { customerId: true, currency: true },
+      });
+      if (o?.customerId) {
+        customers.set(
+          await walletOwnerOf(tx, businessId, o.customerId),
+          o.currency,
+        );
+      }
+    }
+    const vouchers = new Set<string>();
+    if (paymentIds.length) {
+      const walletSpends = await tx.walletEntry.findMany({
+        where: { businessId, paymentId: { in: paymentIds }, kind: 'spend' },
+        select: { customerId: true, currency: true },
+      });
+      const voucherSpends = await tx.giftVoucherEntry.findMany({
+        where: { businessId, paymentId: { in: paymentIds }, kind: 'redeem' },
+        select: { voucherId: true },
+      });
+      for (const w of walletSpends) {
+        // A refund lands on the customer a merged spender was merged into.
+        const owner = await walletOwnerOf(tx, businessId, w.customerId);
+        if (!customers.has(owner)) customers.set(owner, w.currency);
+      }
+      for (const v of voucherSpends) vouchers.add(v.voucherId);
+    }
+    for (const customerId of [...customers.keys()].sort()) {
+      const openIn = customers.get(customerId);
+      await lockWallet(tx, {
+        businessId,
+        customerId,
+        currency: openIn ?? '',
+        open: !!openIn,
+      });
+    }
+    for (const id of [...vouchers].sort()) {
+      await lockVoucher(tx, businessId, { id });
+    }
   }
 
   /**
@@ -3412,7 +3815,21 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     // RX-31: what was put on account goes back onto the account, whatever
     // the return asked for (no money came in for it).
     if (paymentMethod === ON_ACCOUNT_TENDER) return ON_ACCOUNT_TENDER;
+    // RX-48: store credit always goes back to the wallet it came from; a
+    // return settled to the wallet credits every other payment there too.
+    if (paymentMethod === STORE_CREDIT_TENDER) return STORE_CREDIT_TENDER;
+    if (refundMethod === STORE_CREDIT_TENDER) return STORE_CREDIT_TENDER;
     if (refundMethod === EXCHANGE_CREDIT_METHOD) return EXCHANGE_CREDIT_METHOD;
+    // RX-48: a voucher payment goes back onto its voucher (`original`), or as
+    // credit (above); never as money.
+    if (paymentMethod === GIFT_VOUCHER_TENDER) {
+      if (refundMethod === 'original') return GIFT_VOUCHER_TENDER;
+      throw new BadRequestException({
+        code: 'VOUCHER_REFUND_TO_VOUCHER',
+        message:
+          'Part of this bill was paid with a gift voucher. Give it back to the voucher (original payment), to the customer’s store credit, or as exchange credit.',
+      });
+    }
     if (paymentMethod === RETURN_CREDIT_TENDER) {
       if (refundMethod === 'original') return EXCHANGE_CREDIT_METHOD;
       throw PaymentService.creditRefundAsCredit();

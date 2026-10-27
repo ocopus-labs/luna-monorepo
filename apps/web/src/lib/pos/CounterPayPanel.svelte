@@ -12,6 +12,7 @@
     toPresentedError,
     type ManualTender,
     type SaleTenderDraft,
+    type StoredValueSpendDraft,
   } from '@ocopus/client-core';
   import {
     CARD_APPROVAL_CODE_PATTERN,
@@ -41,6 +42,8 @@
   import { browserStaffClient } from '$lib/session/staff';
   import ReturnCreditTender from '$lib/returns/ReturnCreditTender.svelte';
   import OnAccountTender from '$lib/receivables/OnAccountTender.svelte';
+  import StoreCreditTender from '$lib/stored-value/StoreCreditTender.svelte';
+  import GiftVoucherTender from '$lib/stored-value/GiftVoucherTender.svelte';
   import { money } from './money';
   import { tenderLabel, tenderOptions, type TenderChoice } from './tenders';
 
@@ -100,6 +103,16 @@
      * the bill's customer (null asks for one).
      */
     onAccount?: { customer: { id: string; name: string } | null } | null;
+    /**
+     * RX-48: offer "Store credit" (the bill's customer's wallet) and "Gift
+     * voucher" (online only). Each is sent with the sale as its own tender.
+     */
+    storedValue?: {
+      customer: { id: string; name: string } | null;
+      wallet: boolean;
+      voucher: boolean;
+      timeZone?: string;
+    } | null;
     onSubmit: (
       rows: SaleTenderDraft[],
       opts: {
@@ -107,6 +120,8 @@
         credit: { creditId: string; amountMinor: bigint } | null;
         /** RX-31: what is still due goes on the customer's account. */
         onAccountMinor?: bigint;
+        /** RX-48: what the wallet and a gift voucher pay. */
+        storedValue?: StoredValueSpendDraft;
       },
     ) => void;
     onBack: () => void;
@@ -139,6 +154,7 @@
     returnCredit = false,
     initialCreditId = null,
     onAccount = null,
+    storedValue = null,
   }: Props = $props();
 
   // ── Return credit (ORD-5) ──────────────────────────────────────────────
@@ -147,12 +163,39 @@
   const creditMinor = $derived(
     credit ? (credit.balanceMinor < billMinor ? credit.balanceMinor : billMinor) : 0n,
   );
-  /** The credit is a tender of its own: one part fewer for a split. */
+  // ── Store credit and gift vouchers (RX-48) ─────────────────────────────
+  let walletBalance = $state<bigint | null>(null);
+  let voucher = $state.raw<{ code: string; number: string; amountMinor: bigint } | null>(null);
+  /** The wallet pays its balance, at most what the credit leaves. */
+  const walletMinor = $derived.by(() => {
+    if (walletBalance === null) return 0n;
+    const left = billMinor - creditMinor;
+    return walletBalance < left ? walletBalance : left > 0n ? left : 0n;
+  });
+  /** The voucher pays what the cashier took, at most what is left. */
+  const voucherMinor = $derived.by(() => {
+    if (!voucher) return 0n;
+    const left = billMinor - creditMinor - walletMinor;
+    return voucher.amountMinor < left ? voucher.amountMinor : left > 0n ? left : 0n;
+  });
+  /** Credit, wallet and voucher already settle part (or all) of the bill. */
+  const prepaidMinor = $derived(creditMinor + walletMinor + voucherMinor);
+  /** Each is a tender of its own: fewer parts left for a split. */
   const maxParts = $derived(
-    creditMinor > 0n ? INSTANT_SALE_MAX_TENDERS - 1 : INSTANT_SALE_MAX_TENDERS,
+    INSTANT_SALE_MAX_TENDERS -
+      (creditMinor > 0n ? 1 : 0) -
+      (walletMinor > 0n ? 1 : 0) -
+      (voucherMinor > 0n ? 1 : 0),
   );
   /** What is left to pay with the other tenders. */
-  const totalMinor = $derived(billMinor - creditMinor);
+  const totalMinor = $derived(billMinor - prepaidMinor);
+  /** Credit / stored value covers the whole bill: nothing else is tendered. */
+  const prepaidCovers = $derived(prepaidMinor > 0n && totalMinor === 0n);
+  const storedValueDraft = $derived<StoredValueSpendDraft>({
+    walletMinor,
+    voucher:
+      voucher && voucherMinor > 0n ? { code: voucher.code, amountMinor: voucherMinor } : null,
+  });
 
   const client = browserStaffClient();
   const fmt = (minor: bigint) => money(minor, currency);
@@ -244,7 +287,7 @@
   /** What would be sent, as the tender drafts client-core checks. */
   const drafts = $derived.by((): SaleTenderDraft[] => {
     // The credit covers the whole bill: nothing else is tendered.
-    if (credit && totalMinor === 0n) return [];
+    if (prepaidCovers) return [];
     if (method === 'split') {
       return rows.map((r) => ({
         method: r.method,
@@ -272,9 +315,7 @@
   const problems = $derived(saleTenderProblems(drafts, totalMinor, mode));
   const assigned = $derived(drafts.reduce((s, d) => s + (d.amountMinor ?? 0n), 0n));
   /** QA-F2 (POS-4): the split's parts don't add up to the bill: nothing to record yet. */
-  const splitUnbalanced = $derived(
-    method === 'split' && !(credit && totalMinor === 0n) && assigned !== totalMinor,
-  );
+  const splitUnbalanced = $derived(method === 'split' && !prepaidCovers && assigned !== totalMinor);
   const change = $derived(
     method === 'cash' && tenderedMinor !== null ? changeDue(tenderedMinor, totalMinor) : null,
   );
@@ -387,7 +428,7 @@
   }
 
   function pay(opts: { lateCash?: boolean } = {}) {
-    const creditCovers = !!credit && totalMinor === 0n;
+    const creditCovers = prepaidCovers;
     if (busy || wentThrough || (tenders.length === 0 && !creditCovers)) return;
     if (method === 'cash' && tenderedMinor !== null && tenderedMinor < totalMinor) {
       localError = m.pay_cash_short({ amount: fmt(totalMinor) });
@@ -407,6 +448,7 @@
       lateCash: opts.lateCash === true,
       credit:
         credit && creditMinor > 0n ? { creditId: credit.creditId, amountMinor: creditMinor } : null,
+      storedValue: storedValueDraft,
     });
   }
 
@@ -456,7 +498,7 @@
 
   const shownError = $derived(localError ?? error);
   const primaryLabel = $derived(
-    credit && totalMinor === 0n
+    prepaidCovers
       ? m.pay_credit_record({ amount: fmt(billMinor) })
       : mismatch
         ? m.pay_counter_confirm({ amount: fmt(totalMinor) })
@@ -512,9 +554,9 @@
           >
             {fmt(totalMinor)}
           </span>
-          {#if creditMinor > 0n}
+          {#if prepaidMinor > 0n}
             <span class="text-sm text-muted-foreground tabular-nums"
-              >{m.pay_credit_bill_less({ bill: fmt(billMinor), credit: fmt(creditMinor) })}</span
+              >{m.pay_credit_bill_less({ bill: fmt(billMinor), credit: fmt(prepaidMinor) })}</span
             >
           {/if}
         </div>
@@ -548,6 +590,40 @@
           />
         {/if}
 
+        {#if storedValue?.wallet}
+          <StoreCreditTender
+            {businessId}
+            {currency}
+            customer={storedValue.customer}
+            dueMinor={billMinor - creditMinor}
+            offline={mode === 'offline'}
+            applied={walletBalance !== null ? walletMinor : null}
+            disabled={locked}
+            onApply={(w) => {
+              walletBalance = w.balanceMinor;
+              localError = null;
+            }}
+            onRemove={() => (walletBalance = null)}
+          />
+        {/if}
+
+        {#if storedValue?.voucher}
+          <GiftVoucherTender
+            {businessId}
+            {currency}
+            timeZone={storedValue.timeZone}
+            dueMinor={billMinor - creditMinor - walletMinor}
+            offline={mode === 'offline'}
+            applied={voucher ? { ...voucher, amountMinor: voucherMinor } : null}
+            disabled={locked}
+            onApply={(v) => {
+              voucher = v;
+              localError = null;
+            }}
+            onRemove={() => (voucher = null)}
+          />
+        {/if}
+
         {#if onAccount && totalMinor > 0n}
           <OnAccountTender
             {businessId}
@@ -565,11 +641,12 @@
                     ? { creditId: credit.creditId, amountMinor: creditMinor }
                     : null,
                 onAccountMinor: due,
+                storedValue: storedValueDraft,
               })}
           />
         {/if}
 
-        {#if credit && totalMinor === 0n}
+        {#if prepaidCovers}
           <p class="text-sm text-muted-foreground" data-credit-covers>{m.pay_credit_covers()}</p>
         {:else if tenders.length === 0}
           <Alert tone="warning" role="status"
@@ -973,7 +1050,7 @@
         <Button
           class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
           disabled={busy ||
-            (tenders.length === 0 && !(credit && totalMinor === 0n)) ||
+            (tenders.length === 0 && !prepaidCovers) ||
             blockedByCap ||
             splitUnbalanced}
           onclick={() => pay()}
