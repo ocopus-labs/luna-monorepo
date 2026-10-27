@@ -23,6 +23,7 @@
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { csvErrorText, templateLabel } from '../labels';
+  import { styleFromName } from '$lib/catalog/variant-matrix';
 
   /**
    * Step 3, the menu (PRD 02 §5.4, ONB-FR-14..17): a template, a spreadsheet
@@ -192,6 +193,8 @@
             ...(created.version !== undefined && { expectedVersion: created.version }),
             axes,
             barcode: 'internal',
+            // The default SKU pattern starts with the style code.
+            styleCode: styleFromName(name),
           });
         } catch (error) {
           // The item is saved; its variants can be made again in Products.

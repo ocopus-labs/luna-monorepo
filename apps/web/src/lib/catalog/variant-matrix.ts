@@ -59,6 +59,16 @@ export function skuToken(value: string): string {
     .replace(/[^A-Z0-9]/g, '');
 }
 
+/**
+ * QA CAT-1/ONB-2: a style code from the item's name when none was typed, so
+ * the default SKU pattern (`{style}-{colour}-{size}`) works for a new
+ * product made with its sizes and colours ("Linen Shirt" → `LINENSHIRT`).
+ * Empty when the name has no Latin letters or digits.
+ */
+export function styleFromName(name: string): string {
+  return skuToken(name).slice(0, 12);
+}
+
 /** The first SKU the pattern would make (a preview; `null` when it can't). */
 export function previewSku(
   pattern: string,

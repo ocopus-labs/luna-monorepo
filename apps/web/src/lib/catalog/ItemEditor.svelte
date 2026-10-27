@@ -54,6 +54,7 @@
   import VariantsSection from './VariantsSection.svelte';
   import VariantGenerator from './VariantGenerator.svelte';
   import { catalogVertical } from './vertical';
+  import { styleFromName } from './variant-matrix';
 
   /**
    * The item editor (PRD 08 §5.3), one page for create and edit: settings-style
@@ -344,7 +345,11 @@
         } catch {
           return; // The matrix shows its problem; nothing is saved yet.
         }
-        const body = createItemBody(draft, flags);
+        // The default SKU pattern starts with the style code: a new product
+        // made with its sizes and colours gets one from its name if none was
+        // typed (the field shows it once saved).
+        const style = variantBody && !draft.styleCode?.trim() ? styleFromName(draft.name) : '';
+        const body = createItemBody(style ? { ...draft, styleCode: style } : draft, flags);
         const saved = await h.createItem(body);
         if (!brand) track('menu_item_created');
         await h.settle([saved]);
@@ -672,7 +677,7 @@
           {catalog}
           host={h}
           item={null}
-          styleCode={d.styleCode ?? ''}
+          styleCode={d.styleCode?.trim() || styleFromName(d.name)}
         />
       </SettingsSection>
     {/if}

@@ -9,6 +9,7 @@ import {
   firstAboveMrp,
   layoutOf,
   previewSku,
+  styleFromName,
   rowKeyOf,
   splitValues,
 } from './variant-matrix';
@@ -97,5 +98,19 @@ describe('variant matrix (RX-13)', () => {
     expect(firstAboveMrp(item, high)?.id).toBe('d');
     const lowMrp = cells.map((c) => (c.id === 'b' ? { ...c, mrp: '1000' } : c));
     expect(firstAboveMrp(item, lowMrp)?.id).toBe('b');
+  });
+});
+
+describe('styleFromName (QA CAT-1 / ONB-2)', () => {
+  it('makes a SKU-safe style code from the name for the default pattern', () => {
+    expect(styleFromName('Linen Shirt')).toBe('LINENSHIRT');
+    expect(styleFromName('Cotton Socks (3 pairs)')).toBe('COTTONSOCKS3');
+    expect(
+      previewSku('{style}-{size}', styleFromName('Kurta'), [{ key: 'size', values: ['M'] }]),
+    ).toBe('KURTA-M');
+  });
+
+  it('is empty for a name with no Latin letters or digits', () => {
+    expect(styleFromName('मसाला')).toBe('');
   });
 });
