@@ -41,21 +41,25 @@ function deliveryFeeOutcome(input: OnlineCartPricingInput): {
   waived: boolean;
   freeAboveApplied: boolean;
 } {
-  const { orderItems, delivery, couponResult } = input;
+  const { delivery, couponResult } = input;
   // A free-delivery coupon waives the zone fee; the fee is a pricing line
   // computed here, never settled out of band (BE-24).
   const waived = couponResult?.freeDelivery === true;
-  // CX5: "free delivery above ₹X", on the items after the coupon.
-  const itemsAfterCoupon =
-    orderItems.reduce((sum, item) => sum + item.totalPrice, 0) -
-    (couponResult?.discountAmount ?? 0);
   const freeAboveApplied =
-    !!delivery &&
-    delivery.fee > 0 &&
-    !waived &&
-    freeDeliveryApplies(input.freeAbove ?? null, roundMoney(itemsAfterCoupon));
+    !!delivery && delivery.fee > 0 && !waived && freeAboveReached(input);
   const fee = delivery && !waived && !freeAboveApplied ? delivery.fee : 0;
   return { fee, waived, freeAboveApplied };
+}
+
+/** CX5: "free delivery above ₹X", on the items after the coupon. */
+function freeAboveReached(input: OnlineCartPricingInput): boolean {
+  const itemsAfterCoupon =
+    input.orderItems.reduce((sum, item) => sum + item.totalPrice, 0) -
+    (input.couponResult?.discountAmount ?? 0);
+  return freeDeliveryApplies(
+    input.freeAbove ?? null,
+    roundMoney(itemsAfterCoupon),
+  );
 }
 
 /** The coupon's amount as a fixed order discount, when it has one. */

@@ -144,38 +144,59 @@ const coupon = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function world(
-  opts: {
-    delivery?: Record<string, unknown>;
-    couponResult?: unknown;
-    couponError?: unknown;
-    charge?: Record<string, unknown>;
-  } = {},
-) {
+type WorldOpts = {
+  delivery?: Record<string, unknown>;
+  couponResult?: unknown;
+  couponError?: unknown;
+  charge?: Record<string, unknown>;
+};
+
+/** An open store taking takeaway and delivery, cash only. */
+const businessRow = (delivery: Record<string, unknown> = {}) => ({
+  id: 'r-1',
+  name: 'Shop',
+  status: 'active',
+  currency: 'INR',
+  timezone: 'Asia/Kolkata',
+  address: null,
+  enabledFeatures: [],
+  settings: {
+    ordering: {
+      onlineOrdering: {
+        enabled: true,
+        acceptsTakeaway: true,
+        acceptsDelivery: true,
+        acceptedPaymentMethods: ['cash'],
+        estimatedPrepTime: 25,
+        delivery: { codNeedsVerifiedPhone: false, ...delivery },
+      },
+    },
+  },
+});
+
+/** The delivery pack port: one band fee for every pin. */
+const fakeDelivery = (over?: Record<string, unknown>) => ({
+  getZones: jest.fn().mockResolvedValue([]),
+  resolveCharge: jest.fn().mockResolvedValue(charge(over)),
+  createPending: jest.fn().mockResolvedValue({}),
+  etaWindow: jest.fn(() => ({
+    from: new Date('2026-10-07T10:00:00.000Z'),
+    to: new Date('2026-10-07T10:15:00.000Z'),
+  })),
+});
+
+const fakeCoupons = (opts: WorldOpts) => ({
+  validateAndCompute: opts.couponError
+    ? jest.fn().mockRejectedValue(opts.couponError)
+    : jest.fn().mockResolvedValue(opts.couponResult ?? coupon()),
+  recordRedemption: jest.fn().mockResolvedValue(undefined),
+});
+
+function world(opts: WorldOpts = {}) {
   const { store, insertOrder } = createFakeOrderStore(
     withStaleCatalogReads({
       business: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: 'r-1',
-          name: 'Shop',
-          status: 'active',
-          currency: 'INR',
-          timezone: 'Asia/Kolkata',
-          address: null,
-          enabledFeatures: [],
-          settings: {
-            ordering: {
-              onlineOrdering: {
-                enabled: true,
-                acceptsTakeaway: true,
-                acceptsDelivery: true,
-                acceptedPaymentMethods: ['cash'],
-                estimatedPrepTime: 25,
-                delivery: { codNeedsVerifiedPhone: false, ...opts.delivery },
-              },
-            },
-          },
-        }),
+        findUnique: jest.fn().mockResolvedValue(businessRow(opts.delivery)),
       },
       catalogHead: {
         findFirst: jest.fn().mockResolvedValue({
@@ -191,21 +212,8 @@ function world(
   );
   const gateway = { emitOrderCreated: jest.fn() };
   const tax = { getSettings: jest.fn().mockResolvedValue({ enabled: false }) };
-  const delivery = {
-    getZones: jest.fn().mockResolvedValue([]),
-    resolveCharge: jest.fn().mockResolvedValue(charge(opts.charge)),
-    createPending: jest.fn().mockResolvedValue({}),
-    etaWindow: jest.fn(() => ({
-      from: new Date('2026-10-07T10:00:00.000Z'),
-      to: new Date('2026-10-07T10:15:00.000Z'),
-    })),
-  };
-  const couponService = {
-    validateAndCompute: opts.couponError
-      ? jest.fn().mockRejectedValue(opts.couponError)
-      : jest.fn().mockResolvedValue(opts.couponResult ?? coupon()),
-    recordRedemption: jest.fn().mockResolvedValue(undefined),
-  };
+  const delivery = fakeDelivery(opts.charge);
+  const couponService = fakeCoupons(opts);
   const events = { emit: jest.fn() };
   const online = new OnlineOrderService(
     store.client,
@@ -258,11 +266,15 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('CH-1 checkout: totals, order row and side effects', () => {
-  it('prices coupon then delivery fee and writes the order, delivery row and redemption in one transaction', async () => {
-    const { store, online, delivery, couponService, gateway } = world();
+  /** The default delivery checkout with a ₹20 coupon and a ₹40 band fee. */
+  async function placeDefault() {
+    const w = world();
+    const result = await w.online.checkout('shop', body());
+    return { ...w, result, row: w.store.orders[0] };
+  }
 
-    const result = await online.checkout('shop', body());
-
+  it('prices the coupon on the server subtotal and the fee for the pin', async () => {
+    const { store, delivery, couponService } = await placeDefault();
     // Coupon is computed on the server subtotal (2 × 100).
     expect(couponService.validateAndCompute).toHaveBeenCalledWith(
       'r-1',
@@ -283,7 +295,10 @@ describe('CH-1 checkout: totals, order row and side effects', () => {
       null,
     );
     expect(store.orders).toHaveLength(1);
-    const row = store.orders[0];
+  });
+
+  it('writes the order row with coupon, fee and trail', async () => {
+    const { row, result } = await placeDefault();
     expect(row).toMatchObject({
       orderNumber: 'ORD-CH1',
       dailyNumber: 7,
@@ -338,7 +353,11 @@ describe('CH-1 checkout: totals, order row and side effects', () => {
     });
     expect(row.auditTrail[0].details).not.toHaveProperty('freeDeliveryAbove');
     expect(row.trackingToken).toBe(result.trackingToken);
+  });
 
+  it('writes the delivery row, redemption, audit row and quota in the transaction', async () => {
+    const { store, row, delivery, couponService, gateway } =
+      await placeDefault();
     expect(delivery.createPending).toHaveBeenCalledWith(store.client, {
       businessId: 'r-1',
       orderId: row.id,
@@ -384,7 +403,10 @@ describe('CH-1 checkout: totals, order row and side effects', () => {
       channel: 'online',
     });
     expect(gateway.emitOrderCreated).toHaveBeenCalledTimes(1);
+  });
 
+  it('answers with the public order, prep time and coupon', async () => {
+    const { row, result } = await placeDefault();
     expect(result).toMatchObject({
       order: {
         id: row.id,

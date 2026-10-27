@@ -115,6 +115,7 @@ import {
 import { CouponService, type CouponResult } from 'src/modules/coupon';
 import {
   checkoutIdentity,
+  couponIdentity,
   customerOrdersWhere,
   hasVerifiedPhone,
 } from './online-order-identity';
@@ -1730,11 +1731,10 @@ export class OnlineOrderService {
   }> {
     const { dto, endCustomer } = q;
     if (!dto.couponCode?.trim()) return { couponResult: null, coupon: null };
-    const identity = checkoutIdentity(
+    const { endCustomerId, accountUnverified } = couponIdentity(
       endCustomer,
       q.onlineConfig.authEnabled === true,
     );
-    const endCustomerId = identity?.id as string | undefined;
     try {
       const couponResult = await this.couponService.validateAndCompute(
         q.businessId,
@@ -1744,7 +1744,7 @@ export class OnlineOrderService {
           orderType: dto.orderType,
           endCustomerId,
           isFirstOrder: await this.isFirstOrderFor(q.businessId, endCustomerId),
-          accountUnverified: !!endCustomer?.id && !identity,
+          accountUnverified,
         },
       );
       return {

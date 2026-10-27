@@ -41,6 +41,22 @@ export function checkoutIdentity(
 }
 
 /**
+ * QA-6: the identity a coupon is keyed on before checkout (quote), the same
+ * one the checkout will use: the account id when it counts as an identity,
+ * and whether a session came along that doesn't (an unverified account).
+ */
+export function couponIdentity(
+  endCustomer: Record<string, unknown> | undefined,
+  signInRequired: boolean,
+): { endCustomerId: string | undefined; accountUnverified: boolean } {
+  const identity = checkoutIdentity(endCustomer, signInRequired);
+  return {
+    endCustomerId: identity?.id as string | undefined,
+    accountUnverified: !!endCustomer?.id && !identity,
+  };
+}
+
+/**
  * A customer's earlier orders at a business, as the first-order rules count
  * them.
  *
