@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber, requestFingerprint } from 'src/lib/common';
 import type { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import { openText, sealContact, sealText } from 'src/lib/crypto';
+import { orderCurrency, roundMoney } from 'src/lib/payments';
 import type { GuestDeliveryCharge } from 'src/lib/packs/guest-delivery.port';
 import type { CouponResult } from 'src/modules/coupon';
 import type {
@@ -439,6 +440,30 @@ export function checkoutResponse(
 
 // ── Gateway preconditions (Stripe intent, Razorpay order) ───────────────
 
+/**
+ * CH-1b: the payment statuses an online payment may start from. A partially
+ * paid order (staff took some cash, a split) is payable for what is left.
+ * Both gateways use this one rule.
+ */
+export const ONLINE_PAYABLE_STATUSES = ['pending', 'partial'] as const;
+
+/**
+ * The order a guest may start paying: this business's, not deleted, with
+ * money still due. One lookup for every gateway (CH-1b; Razorpay used to
+ * skip `deletedAt` and `partial`).
+ */
+export function payableOrderWhere(
+  businessId: string,
+  orderId: string,
+): Prisma.OrderWhereInput {
+  return {
+    id: orderId,
+    businessId,
+    deletedAt: null,
+    paymentStatus: { in: [...ONLINE_PAYABLE_STATUSES] },
+  };
+}
+
 /** The order fields a payment start reads. */
 type PayableOrder = Parameters<typeof assertQrOrderPayable>[0];
 
@@ -472,7 +497,35 @@ export function assertClientAmountMatches(
   serverTotal: number,
   clientAmount: number,
 ): void {
-  if (Math.abs(serverTotal - clientAmount) > 0.01) {
+  if (!(Math.abs(serverTotal - clientAmount) <= 0.01)) {
     throw new BadRequestException('Amount mismatch');
   }
+}
+
+/** What a gateway is asked to charge, in major units. */
+export interface OnlineCharge {
+  amount: number;
+  currency: string;
+}
+
+/**
+ * CH-1b: what an online payment charges, for every gateway. The amount is
+ * what is still owed (`balanceDue`, rounded to the paisa), so a partly paid
+ * order is charged the remainder and settlement (which applies at most the
+ * balance) never sees a planned overpayment. The currency is the order's
+ * (`orderCurrency`: stamped from the business at checkout), the same value
+ * settlement checks the capture against: never the client's. A client
+ * amount, when sent, must match (a stale screen gets "Amount mismatch"
+ * instead of a different charge); a client currency is ignored.
+ */
+export function onlineChargeOf(
+  order: { balanceDue: unknown; currency?: string | null },
+  clientAmount?: unknown,
+): OnlineCharge {
+  const amount = roundMoney(Number(order.balanceDue ?? 0));
+  assertPayableAmount(amount);
+  if (clientAmount !== undefined && clientAmount !== null) {
+    assertClientAmountMatches(amount, Number(clientAmount));
+  }
+  return { amount, currency: orderCurrency(order.currency) };
 }

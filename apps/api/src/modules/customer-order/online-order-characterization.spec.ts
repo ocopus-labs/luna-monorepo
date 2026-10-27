@@ -4,7 +4,9 @@ import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing
 // fee, free-delivery rules, the order row and its in-transaction side
 // effects, the replay response, the gateway preconditions of the Stripe
 // intent and the Razorpay order, the quote's coupon and delivery lines).
-// Written before the refactor and kept green through it.
+// Written before the refactor and kept green through it. CH-1b changed
+// some on purpose (each marked `CH-1b`): one payable-order rule and charge
+// for both gateways, the quote's COD count on the checkout's record.
 // BND-3b: the services import these barrels; keep them to the names used.
 jest.mock('src/modules/order', () =>
   require('../../../test/helpers/customer-order-barrels').orderBarrel(),
@@ -66,6 +68,9 @@ jest.mock('src/lib/crypto', () => ({
   ...jest.requireActual('src/lib/crypto/contact-seal'),
   buildEncryptedCustomerPii: () => ({ phone: 'enc' }),
   customerPhoneIndex: () => 'idx',
+  resolveCustomerPhone: (p: string | null) =>
+    p ? { e164: p, index: `idx:${p}`, last4: p.slice(-4) } : null,
+  customerPhoneWhere: (r: { index: string }) => ({ phoneIndex: r.index }),
   findOrCreateCustomerByPhone: jest.requireActual('src/lib/crypto/customer-pii')
     .findOrCreateCustomerByPhone,
 }));
@@ -583,15 +588,25 @@ describe('CH-1 quote: coupon and delivery lines', () => {
     expect(q.cod).toMatchObject({ available: true, reason: null });
   });
 
-  it('COD first-order for a signed-in guest counts settled orders of the linked record', async () => {
+  it('CH-1b: COD first-order counts settled orders of the record the checkout keys on (by the account phone)', async () => {
     const { store, online } = world({ delivery: { firstOrderPrepaid: true } });
     const q = await online.quote(
       'shop',
       body({ couponCode: undefined }) as never,
-      { id: 'ec-1' },
+      {
+        id: 'ec-1',
+        phoneNumber: '+919800000001',
+        phoneNumberVerified: true,
+      },
     );
+    // Was: the record linked to the session (`endCustomerId`), which the
+    // checkout never uses; checkout keys on the phone.
     expect(store.client.customer.findFirst).toHaveBeenCalledWith({
-      where: { businessId: 'r-1', endCustomerId: 'ec-1' },
+      where: {
+        businessId: 'r-1',
+        phoneIndex: 'idx:+919800000001',
+        status: { in: ['active', 'inactive'] },
+      },
       select: { id: true },
     });
     expect(store.client.order.count).toHaveBeenCalledWith({
@@ -603,6 +618,50 @@ describe('CH-1 quote: coupon and delivery lines', () => {
       },
     });
     // No settled order yet (the fake counts 0): a first order, so no COD.
+    expect(q.cod.available).toBe(false);
+  });
+
+  it('CH-1b: an unverified account with sign-in off is a guest for COD: checked at place, as checkout does', async () => {
+    const { store, online } = world({ delivery: { firstOrderPrepaid: true } });
+    const q = await online.quote(
+      'shop',
+      body({ couponCode: undefined }) as never,
+      { id: 'ec-1' },
+    );
+    // Was: counted the session's linked record and refused COD; checkout
+    // (checkoutIdentity) would count the typed phone's record instead.
+    expect(store.client.customer.findFirst).not.toHaveBeenCalled();
+    expect(q.cod).toMatchObject({ available: true, reason: null });
+  });
+
+  it('CH-1b: with sign-in at checkout on, an account with an unverified phone is still keyed on that phone (as the linker does)', async () => {
+    const { store, online } = world({ delivery: { firstOrderPrepaid: true } });
+    const row = businessRow({ firstOrderPrepaid: true });
+    (
+      row.settings.ordering.onlineOrdering as Record<string, unknown>
+    ).authEnabled = true;
+    store.client.business.findUnique.mockResolvedValue(row);
+    await online.quote('shop', body({ couponCode: undefined }) as never, {
+      id: 'ec-1',
+      phoneNumber: '+919800000002',
+      phoneNumberVerified: false,
+    });
+    expect(store.client.customer.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ phoneIndex: 'idx:+919800000002' }),
+      }),
+    );
+  });
+
+  it('CH-1b: an account with no record here yet is a first order', async () => {
+    const { store, online } = world({ delivery: { firstOrderPrepaid: true } });
+    store.client.customer.findFirst.mockResolvedValueOnce(null);
+    const q = await online.quote(
+      'shop',
+      body({ couponCode: undefined }) as never,
+      { id: 'ec-1', phoneNumber: '+919800000009', phoneNumberVerified: true },
+    );
+    expect(store.client.order.count).not.toHaveBeenCalled();
     expect(q.cod.available).toBe(false);
   });
 
@@ -623,6 +682,140 @@ describe('CH-1 quote: coupon and delivery lines', () => {
       reason: 'Coupon expired',
     });
     expect(q.pricing.total).toBe(240);
+  });
+});
+
+describe('CH-1b coupon first-order: the quote and the preview count the record checkout keys on', () => {
+  const verified = {
+    id: 'ec-1',
+    phoneNumber: '+919800000001',
+    phoneNumberVerified: true,
+  };
+  const byPhone = {
+    where: {
+      businessId: 'r-1',
+      phoneIndex: 'idx:+919800000001',
+      status: { in: ['active', 'inactive'] },
+    },
+    select: { id: true },
+  };
+  const liveOrdersOf = {
+    where: {
+      businessId: 'r-1',
+      customerId: 'cust-1',
+      deletedAt: null,
+      status: { notIn: ['cancelled'] },
+    },
+  };
+
+  it('quote: a verified account counts the live orders of its phone’s record (was the record linked to the session)', async () => {
+    const { store, online, couponService } = world();
+    store.client.order.count.mockResolvedValue(2);
+    await online.quote('shop', body() as never, verified);
+    expect(store.client.customer.findFirst).toHaveBeenCalledWith(byPhone);
+    expect(store.client.order.count).toHaveBeenCalledWith(liveOrdersOf);
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'save20',
+      expect.objectContaining({ endCustomerId: 'ec-1', isFirstOrder: false }),
+    );
+  });
+
+  it('quote: no record for the phone yet is a first order', async () => {
+    const { store, online, couponService } = world();
+    store.client.customer.findFirst.mockResolvedValueOnce(null);
+    await online.quote('shop', body() as never, verified);
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'save20',
+      expect.objectContaining({ isFirstOrder: true }),
+    );
+  });
+
+  it('quote: an account with no phone (sign-in on) is checked at place, as checkout keys on the typed phone', async () => {
+    const { store, online, couponService } = world();
+    const row = businessRow();
+    (
+      row.settings.ordering.onlineOrdering as Record<string, unknown>
+    ).authEnabled = true;
+    store.client.business.findUnique.mockResolvedValue(row);
+    await online.quote('shop', body() as never, {
+      id: 'ec-g',
+      phoneNumber: null,
+      phoneNumberVerified: false,
+    });
+    expect(store.client.customer.findFirst).not.toHaveBeenCalled();
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'save20',
+      expect.objectContaining({
+        endCustomerId: 'ec-g',
+        isFirstOrder: undefined,
+      }),
+    );
+  });
+
+  it('preview: the same phone-keyed record and count', async () => {
+    const { store, online, couponService } = world();
+    await online.previewCoupon(
+      'shop',
+      { code: 'SAVE20', subtotal: 200, orderType: 'delivery' },
+      verified,
+    );
+    expect(store.client.customer.findFirst).toHaveBeenCalledWith(byPhone);
+    expect(store.client.order.count).toHaveBeenCalledWith(liveOrdersOf);
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'SAVE20',
+      expect.objectContaining({ endCustomerId: 'ec-1', isFirstOrder: true }),
+    );
+  });
+});
+
+describe('CH-1b subtotal: exact money, one rounded value for every rule', () => {
+  /** ₹0.10 + ₹0.70: a float sum is 0.7999999999999999. */
+  function centsWorld() {
+    const w = world();
+    const row = businessRow();
+    (
+      row.settings.ordering.onlineOrdering as Record<string, unknown>
+    ).minOrderAmount = 0.8;
+    w.store.client.business.findUnique.mockResolvedValue(row);
+    w.store.client.catalogHead.findFirst.mockResolvedValue({
+      categories: {
+        items: [
+          { ...MENU_ITEM, id: 'm-1', name: 'Mint', price: 0.1 },
+          { ...MENU_ITEM, id: 'm-2', name: 'Toffee', price: 0.7 },
+        ],
+      },
+    });
+    return w;
+  }
+  const centsCart = (over: Record<string, unknown> = {}) =>
+    body({
+      items: [
+        { menuItemId: 'm-1', name: 'Mint', quantity: 1, basePrice: 0.1 },
+        { menuItemId: 'm-2', name: 'Toffee', quantity: 1, basePrice: 0.7 },
+      ],
+      orderType: 'takeaway',
+      deliveryAddress: undefined,
+      deliveryLocation: undefined,
+      couponCode: undefined,
+      ...over,
+    });
+
+  it('the quote: ₹0.10 + ₹0.70 meets a ₹0.80 minimum (was BELOW_MINIMUM_ORDER on the float sum)', async () => {
+    const { online } = centsWorld();
+    const q = await online.quote('shop', centsCart() as never);
+    expect(q.blockers.map((b) => b.code)).not.toContain('BELOW_MINIMUM_ORDER');
+    expect(q.pricing.subtotal).toBe(0.8);
+  });
+
+  it('the checkout places the same cart (was a 400 below the minimum)', async () => {
+    const { online, store } = centsWorld();
+    const r = await online.checkout('shop', centsCart() as never);
+    expect(r.order.pricing.subtotal).toBe(0.8);
+    expect(store.orders).toHaveLength(1);
   });
 });
 
@@ -649,7 +842,7 @@ function lockedTx() {
 
 function gatewayService(
   order: Record<string, unknown> | null,
-  extra: { credential?: unknown } = {},
+  extra: { credential?: unknown; business?: Record<string, unknown> } = {},
 ) {
   const locked = lockedTx();
   const findFirst = jest.fn().mockResolvedValue(order);
@@ -657,7 +850,9 @@ function gatewayService(
     business: {
       findUnique: jest
         .fn()
-        .mockResolvedValue({ id: 'r-1', status: 'active', settings: {} }),
+        .mockResolvedValue(
+          extra.business ?? { id: 'r-1', status: 'active', currency: 'INR' },
+        ),
     },
     order: { findFirst },
     $transaction: locked.$transaction,
@@ -744,7 +939,7 @@ describe('CH-1 gateway preconditions: Stripe intent', () => {
     }
   });
 
-  it('charges the rounded balance in INR when the order has no currency', async () => {
+  it('charges the rounded balance in INR when the order has no currency (what settlement checks)', async () => {
     const { service, stripe } = gatewayService(
       payable({ balanceDue: 99.999, currency: null }),
     );
@@ -766,6 +961,20 @@ describe('CH-1 gateway preconditions: Stripe intent', () => {
       currency: 'INR',
     });
   });
+
+  it('CH-1b: the order currency wins over the business and the client (outlet changed currency since)', async () => {
+    const { service, stripe } = gatewayService(payable({ currency: 'INR' }), {
+      business: { id: 'r-1', status: 'active', currency: 'AED' },
+    });
+    await service.createOnlineStripeIntent('cafe', {
+      orderId: 'o-1',
+      currency: 'USD',
+    });
+    expect(stripe.createPaymentIntentForBusiness).toHaveBeenCalledWith(
+      'r-1',
+      expect.objectContaining({ currency: 'INR', amount: 25050 }),
+    );
+  });
 });
 
 describe('CH-1 gateway preconditions: Razorpay order', () => {
@@ -775,12 +984,39 @@ describe('CH-1 gateway preconditions: Razorpay order', () => {
     currency,
   });
 
-  it('looks the order up by business and pending payment status', async () => {
+  it('CH-1b: looks the order up like Stripe: by business, live and still owing (was pending only, deleted included)', async () => {
     const { service, findFirst } = gatewayService(payable());
     await service.createOnlineRazorpayOrder('cafe', dto());
     expect(findFirst).toHaveBeenCalledWith({
-      where: { id: 'o-1', businessId: 'r-1', paymentStatus: 'pending' },
+      where: {
+        id: 'o-1',
+        businessId: 'r-1',
+        deletedAt: null,
+        paymentStatus: { in: ['pending', 'partial'] },
+      },
     });
+  });
+
+  it('CH-1b: a partly paid order is charged the balance due, not the order total', async () => {
+    const { service, razorpay } = gatewayService(
+      payable({ paymentStatus: 'partial', balanceDue: 100.25 }),
+    );
+    await service.createOnlineRazorpayOrder('cafe', dto(100.25));
+    expect(razorpay.createOrderForBusiness).toHaveBeenCalledWith(
+      'r-1',
+      expect.objectContaining({ amount: 100.25, currency: 'INR' }),
+    );
+  });
+
+  it('CH-1b: a client still showing the order total for a partly paid order gets Amount mismatch', async () => {
+    const w = gatewayService(
+      payable({ paymentStatus: 'partial', balanceDue: 100.25 }),
+    );
+    await expect(
+      w.service.createOnlineRazorpayOrder('cafe', dto(250.5)),
+    ).rejects.toThrow('Amount mismatch');
+    expect(w.razorpay.createOrderForBusiness).not.toHaveBeenCalled();
+    expect(w.locked.writes).toHaveLength(0);
   });
 
   it('creates the Razorpay order for the server total and marks the payment started', async () => {
@@ -806,20 +1042,55 @@ describe('CH-1 gateway preconditions: Razorpay order', () => {
     });
   });
 
-  it('falls back to the client currency only when the order has none', async () => {
-    const { service, razorpay } = gatewayService(payable({ currency: null }));
-    await service.createOnlineRazorpayOrder('cafe', dto(250.5, 'INR'));
+  it('CH-1b: never the client currency: INR (what settlement checks) when the order has none (was the client one)', async () => {
+    const { service, razorpay } = gatewayService(payable({ currency: '' }), {
+      business: { id: 'r-1', status: 'active', currency: 'AED' },
+    });
+    await service.createOnlineRazorpayOrder('cafe', dto(250.5, 'USD'));
     expect(razorpay.createOrderForBusiness).toHaveBeenCalledWith(
       'r-1',
       expect.objectContaining({ currency: 'INR' }),
     );
   });
 
-  it('refuses a cancelled order, a zero total and a stale amount, before any gateway call', async () => {
+  it('CH-1b: the order currency wins over the business and the client', async () => {
+    const { service, razorpay } = gatewayService(payable({ currency: 'INR' }), {
+      business: { id: 'r-1', status: 'active', currency: 'AED' },
+    });
+    await service.createOnlineRazorpayOrder('cafe', dto(250.5, 'USD'));
+    expect(razorpay.createOrderForBusiness).toHaveBeenCalledWith(
+      'r-1',
+      expect.objectContaining({ currency: 'INR', amount: 250.5 }),
+    );
+  });
+
+  it('CH-1b: a client amount sent as a string is still checked (and a non-number is a mismatch)', async () => {
+    for (const amount of ['250.0', 'abc']) {
+      const w = gatewayService(payable());
+      await expect(
+        w.service.createOnlineRazorpayOrder('cafe', {
+          orderId: 'o-1',
+          amount: amount as unknown as number,
+          currency: 'INR',
+        }),
+      ).rejects.toThrow('Amount mismatch');
+      expect(w.razorpay.createOrderForBusiness).not.toHaveBeenCalled();
+    }
+    const ok = gatewayService(payable());
+    await ok.service.createOnlineRazorpayOrder('cafe', {
+      orderId: 'o-1',
+      amount: '250.50' as unknown as number,
+      currency: 'INR',
+    });
+    expect(ok.razorpay.createOrderForBusiness).toHaveBeenCalled();
+  });
+
+  it('refuses a cancelled order, nothing due and a stale amount, before any gateway call', async () => {
+    // CH-1b: "nothing due" is the balance (was `pricing.total`).
     const cases: Array<[Record<string, unknown>, number, string]> = [
       [{ status: 'cancelled' }, 250.5, 'This order was cancelled'],
-      [{ pricing: { total: 0 } }, 0, 'Order has no payable amount'],
-      [{ pricing: null }, 0, 'Order has no payable amount'],
+      [{ balanceDue: 0 }, 0, 'Order has no payable amount'],
+      [{ balanceDue: null }, 0, 'Order has no payable amount'],
       [{}, 250.0, 'Amount mismatch'],
     ];
     for (const [over, amount, message] of cases) {
@@ -845,7 +1116,7 @@ describe('CH-1 gateway preconditions: Razorpay order', () => {
     expect(w.razorpay.createOrderForBusiness).not.toHaveBeenCalled();
   });
 
-  it('404s an order that is not this business’s pending order', async () => {
+  it('404s an order that is not this business’s payable order (a soft-deleted one never matches the lookup)', async () => {
     const w = gatewayService(null);
     await expect(
       w.service.createOnlineRazorpayOrder('cafe', dto()),

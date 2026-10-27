@@ -51,6 +51,7 @@ import {
   CONTACT_RESTAURANT_MESSAGE,
   markPaymentStarted,
   recordUnappliedCaptureAlert,
+  sumMoney,
 } from 'src/lib/payments';
 import {
   storeOpenState,
@@ -100,7 +101,11 @@ import {
   idempotencyKeyReused,
   isUniqueViolation,
 } from 'src/lib/common';
-import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
+import {
+  customerPhoneWhere,
+  findOrCreateCustomerByPhone,
+  resolveCustomerPhone,
+} from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
 import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
 import type {
@@ -134,17 +139,17 @@ import {
 } from './online-cart-price';
 import {
   assertCheckoutMethodAccepted,
-  assertClientAmountMatches,
   assertDeliveryAddress,
   assertOrderOpenForPayment,
-  assertPayableAmount,
   checkoutAuditLog,
   checkoutWriteOf,
   checkoutFingerprint,
   checkoutResponse,
   couponSummaryOf,
   newCheckoutStamp,
+  onlineChargeOf,
   onlineOrderData,
+  payableOrderWhere,
   pendingDeliveryOf,
   redemptionOf,
   storedCouponSummary,
@@ -387,32 +392,10 @@ export class OnlineOrderService {
       orderItems,
       menuItemMap,
     );
-    const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
+    // CH-1b: exact and rounded once, so the minimum order, the delivery
+    // band, the coupon and the quote all see the same paisa.
+    const subtotal = sumMoney(orderItems.map((item) => item.totalPrice));
     return { orderItems, menuItemMap, subtotal };
-  }
-
-  /**
-   * Whether this end customer has no earlier orders here (undefined for a
-   * guest, whose phone isn't known until checkout), keyed on the
-   * per-restaurant Customer linked to the account; unlinked counts as a first
-   * order. `settledOnly` is the COD first-order-prepaid count, else the
-   * firstOrderOnly coupon count (`customerOrdersWhere`).
-   */
-  private async isFirstOrderFor(
-    businessId: string,
-    endCustomerId: string | undefined,
-    opts: { settledOnly?: boolean } = {},
-  ): Promise<boolean | undefined> {
-    if (!endCustomerId) return undefined;
-    const linked = await this.prisma.customer.findFirst({
-      where: { businessId, endCustomerId },
-      select: { id: true },
-    });
-    if (!linked) return true;
-    const earlier = await this.prisma.order.count({
-      where: customerOrdersWhere(businessId, linked.id, opts),
-    });
-    return earlier === 0;
   }
 
   /**
@@ -709,11 +692,37 @@ export class OnlineOrderService {
   }
 
   /**
+   * The order an online payment starts on and what it charges (CH-1b): one
+   * rule for Stripe and Razorpay. This business's live order with money due
+   * (`pending` or `partial`), not cancelled, QR-accepted; charged its
+   * balance due in its own currency, never the client's (CUS-04). A client
+   * amount, when sent, must match.
+   */
+  private async payableOnlineOrder(
+    slug: string,
+    dto: { orderId: string; amount?: number },
+  ) {
+    const restaurant = await this.loadPublicBusiness(slug, {
+      status: true,
+      id: true,
+    });
+    // Pricing v3 §3.1: not plan-gated on purpose. The order exists (placed
+    // while the plan allowed it); refusing its payment would only strand a
+    // guest's order. New orders are gated at quote and checkout.
+    const order = assertOrderOpenForPayment(
+      await this.prisma.order.findFirst({
+        where: payableOrderWhere(restaurant.id, dto.orderId),
+      }),
+    );
+    const charge = onlineChargeOf(order, dto.amount);
+    return { restaurant, order, charge };
+  }
+
+  /**
    * Create a Stripe PaymentIntent for an online order on the business's own
-   * Stripe account. The amount and currency are the SERVER's — the order's
-   * balance due and currency — never the client's (CUS-04). The intent's
-   * metadata (orderId, businessId, source) is what the Stripe webhook binds
-   * the payment back to (CUS-05).
+   * Stripe account, for the server's charge (`payableOnlineOrder`). The
+   * intent's metadata (orderId, businessId, source) is what the Stripe
+   * webhook binds the payment back to (CUS-05).
    */
   async createOnlineStripeIntent(
     slug: string,
@@ -724,29 +733,11 @@ export class OnlineOrderService {
       customerEmail?: string;
     },
   ) {
-    const restaurant = await this.loadPublicBusiness(slug, {
-      status: true,
-      id: true,
-      settings: true,
-    });
-    // Pricing v3 §3.1: not plan-gated on purpose. The order exists (placed
-    // while the plan allowed it); refusing its payment would only strand a
-    // guest's order. New orders are gated at quote and checkout.
-
-    // Verify the order belongs to this business and still has money due
-    const order = assertOrderOpenForPayment(
-      await this.prisma.order.findFirst({
-        where: {
-          id: dto.orderId,
-          businessId: restaurant.id,
-          deletedAt: null,
-          paymentStatus: { in: ['pending', 'partial'] },
-        },
-      }),
+    const { restaurant, order, charge } = await this.payableOnlineOrder(
+      slug,
+      dto,
     );
-    const amount = roundMoney(Number(order.balanceDue));
-    assertPayableAmount(amount);
-    const currency = order.currency || 'INR';
+    const { amount, currency } = charge;
     await this.startGatewayPayment(restaurant.id, order.id, 'stripe');
 
     // Create payment intent via per-business Stripe credentials
@@ -769,48 +760,31 @@ export class OnlineOrderService {
     };
   }
 
+  /**
+   * Create a Razorpay order for an online order on the business's own
+   * account, for the server's charge (`payableOnlineOrder`). Verify and the
+   * webhook bind the payment back through `notes.orderId` and settle it
+   * under the order lock (RazorpaySettlementService).
+   */
   async createOnlineRazorpayOrder(
     slug: string,
     dto: { orderId: string; amount: number; currency: string },
   ) {
-    const restaurant = await this.loadPublicBusiness(slug, {
-      status: true,
-      id: true,
-      settings: true,
-    });
-    // Pricing v3 §3.1: not plan-gated, like the Stripe intent (an existing
-    // order is always payable).
-
-    // Verify the order belongs to this business and is still pending
-    const order = assertOrderOpenForPayment(
-      await this.prisma.order.findFirst({
-        where: {
-          id: dto.orderId,
-          businessId: restaurant.id,
-          paymentStatus: 'pending',
-        },
-      }),
+    const { restaurant, order, charge } = await this.payableOnlineOrder(
+      slug,
+      dto,
     );
-
-    // The server total is what gets charged. dto.amount is only checked so a
-    // client showing a stale price gets an error instead of a surprise.
-    const pricing = order.pricing as { total?: number } | null;
-    const serverTotal = Number(pricing?.total || 0);
-    assertPayableAmount(serverTotal);
-    assertClientAmountMatches(serverTotal, dto.amount);
     await this.startGatewayPayment(restaurant.id, order.id, 'razorpay');
 
-    // Create Razorpay order via per-business credentials.
     // RazorpayService.createOrderForBusiness converts to paise internally
     // (amount * 100), so pass the raw currency-unit amount here.
     const rzpOrder = await this.razorpayService.createOrderForBusiness(
       restaurant.id,
       {
-        amount: serverTotal,
-        // Server-side currency: verify compares against order.currency.
-        currency: order.currency || dto.currency,
+        amount: charge.amount,
+        currency: charge.currency,
         receipt: order.orderNumber,
-        notes: { source: 'online_order', slug, orderId: dto.orderId },
+        notes: { source: 'online_order', slug, orderId: order.id },
       },
     );
 
@@ -1593,6 +1567,7 @@ export class OnlineOrderService {
       dto,
       deliveryRules,
       endCustomer,
+      signInRequired: onlineConfig.authEnabled === true,
       total: priced.pricing.total,
     });
 
@@ -1628,6 +1603,7 @@ export class OnlineOrderService {
     dto: OnlineQuoteDto;
     deliveryRules: DeliverySettings;
     endCustomer: Record<string, unknown> | undefined;
+    signInRequired: boolean;
     total: number;
   }) {
     const { dto, deliveryRules } = q;
@@ -1638,11 +1614,7 @@ export class OnlineOrderService {
       verifiedPhone: hasVerifiedPhone(q.endCustomer, null),
       isFirstOrder:
         isDelivery && deliveryRules.firstOrderPrepaid
-          ? await this.isFirstOrderFor(
-              q.businessId,
-              q.endCustomer?.id as string | undefined,
-              { settledOnly: true },
-            )
+          ? await this.isFirstCheckoutOrder(q, { settledOnly: true })
           : undefined,
     });
     return {
@@ -1650,6 +1622,47 @@ export class OnlineOrderService {
       reason: codBlocked ? COD_REFUSAL_CODES[codBlocked] : null,
       codCap: isDelivery ? deliveryRules.codCap : null,
     };
+  }
+
+  /**
+   * CH-1b: "has this guest ordered here before?" on the record the checkout
+   * will key on, so the quote, the coupon preview and the checkout agree.
+   * Checkout counts the per-business guest record found by phone: the
+   * identity's own phone (`checkoutIdentity`, then the linker's lookup),
+   * else the typed one. Before checkout there is no typed phone, so this
+   * reads (never writes) the identity's record by its phone; a guest, an
+   * unverified account with sign-in off or an account without a phone is
+   * undefined ("checked at place"). No record yet is a first order.
+   * `settledOnly` is the COD first-order-prepaid count, else the
+   * firstOrderOnly coupon count (`customerOrdersWhere`, the same rows
+   * checkout and CouponService.recordRedemption count).
+   */
+  private async isFirstCheckoutOrder(
+    q: {
+      businessId: string;
+      endCustomer: Record<string, unknown> | undefined;
+      signInRequired: boolean;
+    },
+    opts: { settledOnly?: boolean } = {},
+  ): Promise<boolean | undefined> {
+    const identity = checkoutIdentity(q.endCustomer, q.signInRequired);
+    const phone = resolveCustomerPhone(
+      typeof identity?.phoneNumber === 'string' ? identity.phoneNumber : null,
+    );
+    if (!phone) return undefined;
+    const record = await this.prisma.customer.findFirst({
+      where: {
+        businessId: q.businessId,
+        ...customerPhoneWhere(phone),
+        status: { in: ['active', 'inactive'] },
+      },
+      select: { id: true },
+    });
+    if (!record) return true;
+    const earlier = await this.prisma.order.count({
+      where: customerOrdersWhere(q.businessId, record.id, opts),
+    });
+    return earlier === 0;
   }
 
   /** The quote's delivery line with its first arrival window, or null. */
@@ -1731,9 +1744,10 @@ export class OnlineOrderService {
   }> {
     const { dto, endCustomer } = q;
     if (!dto.couponCode?.trim()) return { couponResult: null, coupon: null };
+    const signInRequired = q.onlineConfig.authEnabled === true;
     const { endCustomerId, accountUnverified } = couponIdentity(
       endCustomer,
-      q.onlineConfig.authEnabled === true,
+      signInRequired,
     );
     try {
       const couponResult = await this.couponService.validateAndCompute(
@@ -1743,7 +1757,11 @@ export class OnlineOrderService {
           subtotal: q.subtotal,
           orderType: dto.orderType,
           endCustomerId,
-          isFirstOrder: await this.isFirstOrderFor(q.businessId, endCustomerId),
+          isFirstOrder: await this.isFirstCheckoutOrder({
+            businessId: q.businessId,
+            endCustomer,
+            signInRequired,
+          }),
           accountUnverified,
         },
       );
@@ -1789,17 +1807,16 @@ export class OnlineOrderService {
     const settings = (restaurant.settings ?? {}) as {
       ordering?: { onlineOrdering?: { authEnabled?: unknown } };
     };
-    const identity = checkoutIdentity(
-      endCustomer,
-      settings.ordering?.onlineOrdering?.authEnabled === true,
-    );
+    const signInRequired =
+      settings.ordering?.onlineOrdering?.authEnabled === true;
+    const identity = checkoutIdentity(endCustomer, signInRequired);
     const endCustomerId = identity?.id as string | undefined;
-    // Prior orders are keyed on the per-restaurant Customer linked to the end
-    // customer; unlinked counts as a first order.
-    const isFirstOrder = await this.isFirstOrderFor(
-      restaurant.id,
-      endCustomerId,
-    );
+    // CH-1b: prior orders on the record the checkout keys on (by phone).
+    const isFirstOrder = await this.isFirstCheckoutOrder({
+      businessId: restaurant.id,
+      endCustomer,
+      signInRequired,
+    });
 
     const result = await this.couponService.validateAndCompute(
       restaurant.id,

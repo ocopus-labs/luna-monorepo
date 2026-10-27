@@ -366,7 +366,7 @@ describe('pricing v3 §3.1: paying for an existing online order is never plan-ga
 });
 
 describe('CUS-04: online Stripe intent is created for the server amount', () => {
-  it('ignores the client amount/currency and charges the order balance in the order currency', async () => {
+  it('ignores the client currency and charges the order balance in the order currency', async () => {
     const stripe = {
       createPaymentIntentForBusiness: jest
         .fn()
@@ -395,7 +395,7 @@ describe('CUS-04: online Stripe intent is created for the server amount', () => 
 
     const result = await service.createOnlineStripeIntent('cafe', {
       orderId: 'o-1',
-      amount: 1,
+      amount: 2000,
       currency: 'USD',
     });
 
@@ -412,6 +412,35 @@ describe('CUS-04: online Stripe intent is created for the server amount', () => 
       where: { id: 'o-1', businessId: 'r-1' },
       data: { timestamps: { paymentStartedVia: 'stripe' } },
     });
+  });
+
+  it('CH-1b: a client amount that is not the balance is refused before any charge (was ignored)', async () => {
+    const stripe = { createPaymentIntentForBusiness: jest.fn() };
+    const locked = lockedTx();
+    const service = onlineService(
+      {
+        business: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        order: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'o-1',
+            status: 'pending_approval',
+            paymentStatus: 'pending',
+            balanceDue: 2000,
+            currency: 'INR',
+            pricing: { total: 2000 },
+          }),
+        },
+        $transaction: locked.$transaction,
+      },
+      { stripe },
+    );
+    await expect(
+      service.createOnlineStripeIntent('cafe', { orderId: 'o-1', amount: 1 }),
+    ).rejects.toThrow('Amount mismatch');
+    expect(stripe.createPaymentIntentForBusiness).not.toHaveBeenCalled();
+    expect(locked.writes).toHaveLength(0);
   });
 
   it('7c: a business without its own Stripe keys gets PAYMENTS_UNAVAILABLE ("contact the restaurant")', async () => {

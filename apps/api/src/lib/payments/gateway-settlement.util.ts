@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   lockOrderForPayment,
+  orderCurrency,
   roundMoney,
   supersedePendingSelfReport,
 } from './order-payment.util';
@@ -142,7 +143,7 @@ export async function settleGatewayPayment(
 
       const balanceDue = Number(fresh.balanceDue);
       const sameCurrency =
-        String(fresh.currency || 'INR').toUpperCase() === currency;
+        orderCurrency(fresh.currency).toUpperCase() === currency;
       // paid / partially_refunded / refunded orders have nothing left to pay
       // (a refund never re-opens a balance).
       const settledStatuses = ['paid', 'partially_refunded', 'refunded'];

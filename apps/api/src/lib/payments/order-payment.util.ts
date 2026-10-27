@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 /**
  * Shared money-path helpers for anything that applies money to an order.
@@ -11,6 +11,32 @@ export { SETTLED_PAYMENT_STATUSES } from '@ocopus/domain';
 /** Round to 2 dp to keep Decimal(10,2) arithmetic free of float dust. */
 export function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+/**
+ * The currency an order is charged and settled in (CH-1b): the one stamped
+ * on the order at checkout (the business's currency then; the column is
+ * NOT NULL, default INR). Starting a payment and settling it both read it
+ * through here, so a charge can never be created in a currency settlement
+ * would then refuse as a mismatch. Never a client's currency.
+ */
+export function orderCurrency(currency: string | null | undefined): string {
+  return currency || 'INR';
+}
+
+/**
+ * Σ of money amounts in exact decimal arithmetic, rounded half-up to the
+ * paisa (CH-1b). A float `reduce` can land a hair off the paisa
+ * (0.1 + 0.2), so a rule comparing the raw sum (a minimum order) and one
+ * comparing its rounded copy could disagree on the same cart. Negative
+ * amounts subtract (a coupon off the items).
+ */
+export function sumMoney(values: readonly number[]): number {
+  const total = values.reduce<Prisma.Decimal>(
+    (sum, v) => sum.plus(new Prisma.Decimal(String(Number(v) || 0))),
+    new Prisma.Decimal(0),
+  );
+  return total.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 }
 
 type RawQueryClient = Pick<Prisma.TransactionClient, '$queryRawUnsafe'>;

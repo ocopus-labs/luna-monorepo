@@ -141,6 +141,21 @@ export async function createRazorpayOrder(
   return { razorpayOrderId: r.orderId ?? '', amount: Number(r.amount ?? 0), currency: r.currency ?? 'INR' };
 }
 
+/**
+ * CH-1b: the amount a guest's online payment is started for, which the API
+ * checks against the order's balance due. A freshly placed order owes its
+ * total; an idempotent replay (a retry of a checkout already placed) may
+ * have been partly paid since (staff took some cash), so its balance is
+ * read back from the tracker instead of trusting the placed total.
+ */
+export async function payableAfterPlace(
+  c: PolicyClient,
+  placed: Pick<PlacedOrder, 'trackingToken' | 'total' | 'replay'>,
+): Promise<number> {
+  if (!placed.replay) return placed.total;
+  return (await fetchTrackedOrder(c, placed.trackingToken)).balanceDue;
+}
+
 export async function verifyRazorpay(
   c: PolicyClient,
   slug: string,
