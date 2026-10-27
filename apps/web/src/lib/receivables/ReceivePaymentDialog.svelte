@@ -19,6 +19,7 @@
     MoneyInput,
     SegmentedControl,
     Select,
+    Switch,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { receiptMethodLabel, receiptMethodOptions } from './format';
@@ -28,7 +29,10 @@
    * allocates it to the oldest bills first (what is left stays as an
    * advance) and checks every amount; cash may go into the till's open
    * drawer or cash in hand. One key per attempt, resent on a retry. Online
-   * only (a receipt is never captured offline).
+   * only (a receipt is never captured offline). RX-31b: it may be dated
+   * back (never past the business's today; a closed month is refused by
+   * the server with PERIOD_CLOSED) and kept as an advance (no allocation)
+   * to apply to bills later.
    */
   interface Props {
     open: boolean;
@@ -39,6 +43,8 @@
     currency: string;
     /** QA-F3: offer "into the drawer" (not to the accountant). */
     drawer?: boolean;
+    /** The business's today (`YYYY-MM-DD`, from the server): the latest date allowed. */
+    today?: string;
     onRecorded: (result: CustomerReceiptResult) => void;
   }
   let {
@@ -49,6 +55,7 @@
     customerName,
     currency,
     drawer = true,
+    today,
     onRecorded,
   }: Props = $props();
 
@@ -56,6 +63,8 @@
   let method = $state<CustomerReceiptMethod>('upi');
   let into = $state<CustomerReceiptCashDestination>('cash_in_hand');
   let reference = $state('');
+  let receivedOn = $state('');
+  let advance = $state(false);
   let busy = $state(false);
   let touched = $state(false);
   let error = $state<string | null>(null);
@@ -67,6 +76,8 @@
       method = 'upi';
       into = 'cash_in_hand';
       reference = '';
+      receivedOn = '';
+      advance = false;
       touched = false;
       error = null;
       attemptKey = crypto.randomUUID();
@@ -82,11 +93,13 @@
   });
   const invalid = $derived(minor === null || minor <= 0n);
   const needsRef = $derived(method === 'cheque' && !reference.trim());
+  const intoDrawer = $derived(method === 'cash' && drawer && into === 'cash_drawer');
+  const futureDate = $derived(!!receivedOn && !!today && receivedOn > today);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     touched = true;
-    if (invalid || needsRef || busy) return;
+    if (invalid || needsRef || futureDate || busy) return;
     busy = true;
     error = null;
     try {
@@ -96,6 +109,9 @@
         method,
         ...(method === 'cash' ? { receivedInto: into } : {}),
         ...(reference.trim() ? { reference: reference.trim() } : {}),
+        // Drawer cash is always today: a date picked before is not sent.
+        ...(receivedOn && !intoDrawer ? { receivedOn } : {}),
+        ...(advance ? { allocations: [] } : {}),
         idempotencyKey: attemptKey,
       });
       open = false;
@@ -145,6 +161,31 @@
       <Field.Root invalid={touched && needsRef}>
         <Field.Label>{m.finance_recv_reference()}</Field.Label>
         <Input bind:value={reference} maxlength={64} autocomplete="off" class="h-12" />
+      </Field.Root>
+      <Field.Root invalid={touched && futureDate} disabled={intoDrawer}>
+        <Field.Label>{m.finance_recv_received_on()}</Field.Label>
+        <Input
+          type="date"
+          value={intoDrawer ? '' : receivedOn}
+          oninput={(e) => (receivedOn = e.currentTarget.value)}
+          max={today}
+          class="h-12"
+        />
+        <Field.Description
+          >{intoDrawer
+            ? m.finance_recv_received_on_drawer()
+            : m.finance_recv_received_on_help()}</Field.Description
+        >
+        <Field.Error
+          message={touched && futureDate ? m.finance_recv_received_on_future() : undefined}
+        />
+      </Field.Root>
+      <Field.Root orientation="horizontal" class="items-start justify-between gap-4">
+        <div class="flex flex-col gap-1">
+          <Field.Label>{m.finance_recv_keep_advance()}</Field.Label>
+          <Field.Description>{m.finance_recv_keep_advance_help()}</Field.Description>
+        </div>
+        <Switch bind:checked={advance} />
       </Field.Root>
       {#if error}<Alert tone="destructive" role="alert">{error}</Alert>{/if}
       <Dialog.Footer>

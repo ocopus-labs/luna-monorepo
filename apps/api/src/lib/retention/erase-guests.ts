@@ -100,8 +100,7 @@ export async function eraseGuestsForRetention(
     gstinsKept: 0,
   };
   if ('customerIds' in scope && scope.customerIds.length === 0) return empty;
-  if ('businessIds' in scope && scope.businessIds.length === 0)
-    return empty;
+  if ('businessIds' in scope && scope.businessIds.length === 0) return empty;
 
   const invoiceCutoff = invoiceTermCutoff(now);
   const inScope = scopeSql(scope);
@@ -173,6 +172,18 @@ export async function eraseGuestsForRetention(
           }
         : { businessId: { in: scope.businessIds }, type: 'adjust' },
     data: { description: 'Adjusted' },
+  });
+  // RX-31/31b: a receipt's note and a void's reason are free text that may
+  // name them (same as the DSR erase); the receipt itself is an accounting
+  // record and stays. The reason is required while voided, so it is
+  // replaced, never emptied.
+  await tx.customerReceipt.updateMany({
+    where: customerWhere,
+    data: { note: null },
+  });
+  await tx.customerReceipt.updateMany({
+    where: { ...customerWhere, voidedAt: { not: null } },
+    data: { voidReason: 'Removed on erasure' },
   });
 
   const customers = await eraseCustomerPii(tx, scope, null);

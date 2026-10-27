@@ -135,11 +135,17 @@
   />
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <header class="flex flex-col gap-1">
-      <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-        {m.finance_recv_title()}
-      </h1>
-      <p class="text-[0.875rem] leading-6 text-muted-foreground">{m.finance_recv_lead()}</p>
+    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div class="flex flex-col gap-1">
+        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
+          {m.finance_recv_title()}
+        </h1>
+        <p class="text-[0.875rem] leading-6 text-muted-foreground">{m.finance_recv_lead()}</p>
+      </div>
+      <!-- RX-31b: Finance › Receivables › Receipts -->
+      <Button variant="outline" href={`${p.tenant}/receivables/receipts`} data-receipts-link
+        ><Icon name="receipts" size={16} />{m.finance_recv_receipts_title()}</Button
+      >
     </header>
 
     {#if totals}

@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1092,
+  "routeCount": 1094,
   "routes": [
     {
       "method": "GET",
@@ -17966,6 +17966,59 @@
         "restaurant_owner",
         "manager",
         "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/receivables/receipts/:receiptId/pdf",
+      "routePath": "/business/:businessId/receivables/receipts/:receiptId/pdf",
+      "controller": "ReceivablesController",
+      "handler": "receiptPdf",
+      "file": "src/modules/receivables/receivables.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/receivables/receipts/:receiptId/void",
+      "routePath": "/business/:businessId/receivables/receipts/:receiptId/void",
+      "controller": "ReceivablesController",
+      "handler": "voidReceipt",
+      "file": "src/modules/receivables/receivables.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,

@@ -16,6 +16,8 @@ import {
   canManageReceivables,
   canRecordReceivableReceipts,
   canSeeReceivables,
+  canVoidCustomerReceipt,
+  CUSTOMER_RECEIPT_VOID_REASON_MAX,
   checkGstin,
   formatCustomerReceiptNumber,
   payableAgeingBucket,
@@ -23,8 +25,13 @@ import {
   registeredGstinOf,
   type CustomerReceiptCashDestination,
   type CustomerReceiptMethod,
+  type CustomerReceiptStatus,
 } from '@ocopus/domain';
-import { assertBooksOpen, enqueueAccounting } from 'src/lib/accounting';
+import {
+  assertBooksOpen,
+  enqueueAccounting,
+  touchAccounting,
+} from 'src/lib/accounting';
 import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
 import {
   formatDateOnlyInTz,
@@ -62,6 +69,7 @@ import { MailService } from 'src/modules/mail';
 import { PrismaService } from 'src/modules/prisma';
 import { addressLinesOf } from 'src/modules/purchase-order';
 import { customerStatementPdfDoc } from './customer-statement-pdf';
+import { customerReceiptPdfDoc } from './customer-receipt-pdf';
 import type {
   ApplyCustomerReceiptDto,
   CreateCustomerReceiptDto,
@@ -391,7 +399,7 @@ export class ReceivablesService {
     >`SELECT "id", "number", "received_on", "amount", "allocated_amount"
         FROM "customer_receipts"
        WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
-         AND "allocated_amount" < "amount"
+         AND "allocated_amount" < "amount" AND "voided_at" IS NULL
        ORDER BY "received_on", "number"`;
     return {
       receivable: this.receivableDto(c, s, currency),
@@ -463,8 +471,9 @@ export class ReceivablesService {
         where: { businessId, customerId, currency },
         select: { id: true, amount: true, asOf: true, createdAt: true },
       }),
+      // RX-31b: a voided receipt was never money received (the books reverse it).
       this.prisma.customerReceipt.findMany({
-        where: { businessId, customerId },
+        where: { businessId, customerId, voidedAt: null },
         select: {
           id: true,
           number: true,
@@ -677,11 +686,43 @@ export class ReceivablesService {
 
   async listReceipts(
     businessId: string,
-    options: { customerId?: string; limit: number; offset: number },
+    options: {
+      customerId?: string;
+      from?: string;
+      to?: string;
+      method?: CustomerReceiptMethod;
+      status?: CustomerReceiptStatus;
+      advance?: boolean;
+      limit: number;
+      offset: number;
+    },
   ): Promise<{ receipts: CustomerReceiptDto[]; total: number }> {
+    if (options.from || options.to) {
+      checkRange(options.from ?? null, options.to ?? options.from ?? '');
+    }
     const where: Prisma.CustomerReceiptWhereInput = {
       businessId,
       ...(options.customerId && { customerId: options.customerId }),
+      ...(options.method && { method: options.method }),
+      ...((options.from || options.to) && {
+        receivedOn: {
+          ...(options.from && {
+            gte: new Date(`${options.from}T00:00:00.000Z`),
+          }),
+          ...(options.to && { lte: new Date(`${options.to}T00:00:00.000Z`) }),
+        },
+      }),
+      // "Advance left" wins over a status: a voided receipt has no advance.
+      ...(!options.advance &&
+        options.status === 'active' && { voidedAt: null }),
+      ...(!options.advance &&
+        options.status === 'voided' && { voidedAt: { not: null } }),
+      ...(options.advance && {
+        voidedAt: null,
+        allocatedAmount: {
+          lt: this.prisma.customerReceipt.fields.amount,
+        },
+      }),
     };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.customerReceipt.findMany({
@@ -693,7 +734,8 @@ export class ReceivablesService {
       }),
       this.prisma.customerReceipt.count({ where }),
     ]);
-    return { receipts: rows.map((r) => this.receiptView(r)), total };
+    const names = await this.voiderNames(rows);
+    return { receipts: rows.map((r) => this.receiptView(r, names)), total };
   }
 
   async findReceipt(
@@ -705,7 +747,7 @@ export class ReceivablesService {
       include: RECEIPT_INCLUDE,
     });
     if (!row) throw receiptNotFound();
-    return this.receiptView(row);
+    return this.receiptView(row, await this.voiderNames([row]));
   }
 
   async createReceipt(
@@ -887,8 +929,12 @@ export class ReceivablesService {
     const replayed = await this.prisma.$transaction(async (tx) => {
       await lockCustomerForCredit(tx, businessId, head.customerId);
       const [locked] = await tx.$queryRaw<
-        Array<{ amount: Prisma.Decimal; allocated_amount: Prisma.Decimal }>
-      >`SELECT "amount", "allocated_amount" FROM "customer_receipts"
+        Array<{
+          amount: Prisma.Decimal;
+          allocated_amount: Prisma.Decimal;
+          voided_at: Date | null;
+        }>
+      >`SELECT "amount", "allocated_amount", "voided_at" FROM "customer_receipts"
          WHERE "business_id" = ${businessId} AND "id" = ${receiptId} FOR UPDATE`;
       if (!locked) throw receiptNotFound();
       if (idempotencyKey) {
@@ -901,6 +947,9 @@ export class ReceivablesService {
           return true;
         }
       }
+      // RX-31b: a voided receipt has no advance to apply (a replay above
+      // still answers with what that apply did).
+      if (locked.voided_at) throw alreadyVoided(locked.voided_at);
       const left = dec(locked.amount).sub(dec(locked.allocated_amount));
       if (left.lte(0)) throw nothingToApply();
       const open = await this.openInvoices(
@@ -945,6 +994,228 @@ export class ReceivablesService {
     });
     const receipt = await this.findReceipt(businessId, receiptId);
     return replayed ? { receipt, idempotentReplay: true } : { receipt };
+  }
+
+  // ── Void a receipt (RX-31b) ──────────────────────────────────────────
+
+  /**
+   * Void a receipt entered by mistake (MANAGER+, reason required). One
+   * transaction, in the order every receipt writer locks: the customer's row
+   * `FOR UPDATE` (every on-account charge, refund, receipt and allocation of
+   * the customer serialises there), the receipt row `FOR UPDATE` (already
+   * voided = 409 `CUSTOMER_RECEIPT_ALREADY_VOIDED`, nothing written), the
+   * customer's opening balance row (when the receipt paid it), then, for
+   * drawer cash, the open drawer session (the order `createReceipt` takes
+   * them in). Then:
+   *
+   * - its allocations stop counting: every read of what an invoice was paid
+   *   (`loadReceivableInvoices`, the on-account payment delete guard) skips a
+   *   voided receipt's allocations, so those bills owe again; the rows stay
+   *   as history;
+   * - the opening balance's `paid` gives back exactly what this receipt's
+   *   stored allocations put there (summed from the rows, never from the
+   *   request); a counter that would go below zero is an invariant break
+   *   (500, rolled back), never clamped;
+   * - its advance is gone with it (a voided receipt is never an advance);
+   * - drawer cash comes back out as a `payout` of the **same** open session;
+   *   if that session has closed its count is final and the void is refused
+   *   (409 `CUSTOMER_RECEIPT_VOID_DRAWER_CLOSED`);
+   * - the receipt is marked voided (who, when, why; the row stays);
+   * - its `customer_receipt` outbox row re-armed (lane E, `touchAccounting`):
+   *   the projector finds it voided,
+   *   wants no entry and reverses the posted one (beside it while its period
+   *   is open, on the first open day when it is locked: the RX-28 rule);
+   * - an audit row (ids and amounts; the reason stays on the receipt).
+   *
+   * Nothing later depends on a receipt in a way a void can't undo, except
+   * the closed drawer session: invoices it paid only owe again, a refund
+   * onto the account after it is unaffected (it lowered the charge, not the
+   * allocation), a merge moved it with its customer, and a closed month only
+   * moves the reversal to the first open day.
+   */
+  async voidReceipt(
+    businessId: string,
+    receiptId: string,
+    reason: string | undefined,
+    actor: ReceivableActor,
+  ): Promise<{ receipt: CustomerReceiptDto }> {
+    if (actor.role != null && !canVoidCustomerReceipt(actor.role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Only a manager can void a customer’s receipt.',
+        details: { required: 'manager' },
+      });
+    }
+    const why = reason?.trim()
+      ? redactFreeText(reason.trim())
+          .slice(0, CUSTOMER_RECEIPT_VOID_REASON_MAX)
+          .trim()
+      : '';
+    if (!why) {
+      throw new UnprocessableEntityException({
+        code: 'CUSTOMER_RECEIPT_VOID_REASON_REQUIRED',
+        message: 'Say why this receipt is being voided.',
+        details: { field: 'reason' },
+      });
+    }
+    const head = await this.prisma.customerReceipt.findFirst({
+      where: { id: receiptId, businessId },
+      select: { id: true, customerId: true },
+    });
+    if (!head) throw receiptNotFound();
+
+    await this.prisma.$transaction(async (tx) => {
+      // A merge moves receipts under the customers' locks: lock the owner
+      // read first, then re-check it under the receipt's own row lock.
+      let customerId = head.customerId;
+      await lockCustomerForCredit(tx, businessId, customerId);
+      const [r] = await tx.$queryRaw<
+        Array<{
+          number: number;
+          customer_id: string;
+          amount: Prisma.Decimal;
+          received_into: string | null;
+          drawer_session_id: string | null;
+          voided_at: Date | null;
+        }>
+      >`SELECT "number", "customer_id", "amount", "received_into",
+               "drawer_session_id", "voided_at"
+          FROM "customer_receipts"
+         WHERE "business_id" = ${businessId} AND "id" = ${receiptId} FOR UPDATE`;
+      if (!r) throw receiptNotFound();
+      if (r.customer_id !== customerId) {
+        customerId = r.customer_id;
+        await lockCustomerForCredit(tx, businessId, customerId);
+      }
+      if (r.voided_at) throw alreadyVoided(r.voided_at);
+
+      const allocations = await tx.customerReceiptAllocation.findMany({
+        where: { businessId, receiptId },
+        select: { target: true, orderId: true, amount: true },
+      });
+      const release = receiptReleaseOf(allocations);
+      const number = formatCustomerReceiptNumber(r.number);
+      const amount = dec(r.amount);
+      const fromDrawer = r.received_into === 'cash_drawer';
+      if (release.opening.gt(0)) {
+        const x = release.opening.toFixed(2);
+        const n = await tx.$executeRaw`UPDATE "customer_opening_balances" SET
+            "paid" = "paid" - ${x}::numeric, "updated_at" = now()
+          WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
+            AND "paid" >= ${x}::numeric`;
+        if (n !== 1) throw voidInvariant(receiptId);
+      }
+      if (fromDrawer) {
+        const open = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "cash_drawer_sessions"
+           WHERE "business_id" = ${businessId} AND "status" = 'open'
+           ORDER BY "opened_at" DESC LIMIT 1 FOR UPDATE`;
+        if (!open[0] || open[0].id !== r.drawer_session_id) {
+          throw voidDrawerClosed();
+        }
+      }
+      if (fromDrawer) {
+        const recorded = await this.drawers.recordTransaction(
+          businessId,
+          {
+            id: randomUUID(),
+            type: 'payout',
+            amount: Number(amount.toFixed(2)),
+            description: `Customer receipt ${number} voided`,
+            customerReceiptId: receiptId,
+            performedBy: actor.userId,
+            performedAt: new Date().toISOString(),
+          },
+          tx,
+        );
+        if (!recorded) throw voidDrawerClosed();
+      }
+      const marked = await tx.customerReceipt.updateMany({
+        where: { id: receiptId, businessId, voidedAt: null },
+        data: {
+          voidedAt: new Date(),
+          voidedBy: actor.userId,
+          voidReason: why,
+        },
+      });
+      if (marked.count !== 1) throw voidInvariant(receiptId);
+      // Lane E: re-arm the receipt's outbox row; the projector reads it as
+      // it is now (voided) and reverses the posting.
+      await touchAccounting(tx, {
+        businessId,
+        docType: 'customer_receipt',
+        docIds: [receiptId],
+      });
+      await tx.auditLog.create({
+        data: {
+          businessId,
+          userId: actor.userId,
+          action: 'customer_receipt.void',
+          resource: 'customer_receipt',
+          resourceId: receiptId,
+          details: {
+            receiptNumber: number,
+            customerId,
+            amount: amount.toFixed(2),
+            released: release.total.toFixed(2),
+            invoices: release.invoices,
+            opening: release.opening.toFixed(2),
+            ...(fromDrawer &&
+              r.drawer_session_id && { drawerSessionId: r.drawer_session_id }),
+          },
+          ipAddress: actor.context?.ipAddress,
+          userAgent: actor.context?.userAgent,
+        },
+      });
+    });
+    const receipt = await this.findReceipt(businessId, receiptId);
+    this.logger.log(
+      `Customer receipt ${receipt.receiptNumber} voided for ${businessId}`,
+    );
+    return { receipt };
+  }
+
+  /**
+   * RX-31b: one receipt as a printable PDF (the customer by name and, for a
+   * registered buyer, GSTIN; never their phone, email or address). A voided
+   * receipt prints marked VOID.
+   */
+  async receiptPdf(
+    businessId: string,
+    receiptId: string,
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const receipt = await this.findReceipt(businessId, receiptId);
+    const [business, c] = await Promise.all([
+      this.prisma.business.findUnique({
+        where: { id: businessId },
+        select: { name: true, address: true, settings: true },
+      }),
+      this.prisma.customer.findFirst({
+        where: { id: receipt.customerId, businessId },
+        select: { taxId: true },
+      }),
+    ]);
+    if (!business) throw new NotFoundException('Business not found');
+    const gstin = registeredGstinOf(business.settings);
+    // Decrypted here, for this PDF only: a registered buyer's GSTIN.
+    const gst = checkGstin(
+      decryptCustomerPii({ taxId: c?.taxId ?? null }).taxId,
+    );
+    const buffer = await this.pdf.render(
+      customerReceiptPdfDoc({
+        receipt,
+        customerGstin: gst.valid ? gst.gstin : null,
+        methodLabel: METHOD_LABELS[receipt.method] ?? receipt.method,
+        business: {
+          name: business.name,
+          addressLines: addressLinesOf(business.address),
+          gstin,
+          stateCode: gstin ? gstin.slice(0, 2) : null,
+        },
+        renderedAt: new Date(),
+      }),
+    );
+    return { buffer, filename: `Receipt-${receipt.receiptNumber}.pdf` };
   }
 
   // ── Internals ────────────────────────────────────────────────────────
@@ -1129,7 +1400,8 @@ export class ReceivablesService {
     // `paid` (under the customer's row lock, never past the amount).
     for (const a of plan.allocations) {
       if (a.orderId !== RECEIVABLE_OPENING_ID) continue;
-      const updated = await tx.$executeRaw`UPDATE "customer_opening_balances" SET
+      const updated =
+        await tx.$executeRaw`UPDATE "customer_opening_balances" SET
           "paid" = "paid" + ${a.amount.toFixed(2)}::numeric, "updated_at" = now()
         WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
           AND "paid" + ${a.amount.toFixed(2)}::numeric <= "amount"`;
@@ -1205,7 +1477,25 @@ export class ReceivablesService {
     };
   }
 
-  private receiptView(r: LoadedReceipt): CustomerReceiptDto {
+  /** Display names of who voided these receipts (ids only are stored). */
+  private async voiderNames(
+    rows: ReadonlyArray<{ voidedBy: string | null }>,
+  ): Promise<Map<string, string | null>> {
+    const ids = [
+      ...new Set(rows.map((r) => r.voidedBy).filter((v): v is string => !!v)),
+    ];
+    if (!ids.length) return new Map();
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    return new Map(users.map((u) => [u.id, u.name]));
+  }
+
+  private receiptView(
+    r: LoadedReceipt,
+    names: ReadonlyMap<string, string | null> = new Map(),
+  ): CustomerReceiptDto {
     const amount = dec(r.amount);
     const allocated = dec(r.allocatedAmount);
     return {
@@ -1220,7 +1510,8 @@ export class ReceivablesService {
       reference: r.reference,
       amount: money(amount),
       allocatedAmount: money(allocated),
-      unallocatedAmount: money(amount.sub(allocated)),
+      // A voided receipt leaves no advance.
+      unallocatedAmount: money(r.voidedAt ? ZERO : amount.sub(allocated)),
       currency: r.currency,
       note: r.note,
       allocations: r.allocations.map((a) => ({
@@ -1233,8 +1524,58 @@ export class ReceivablesService {
         createdAt: a.createdAt.toISOString(),
       })),
       createdAt: r.createdAt.toISOString(),
+      status: r.voidedAt ? 'voided' : 'active',
+      voidedAt: r.voidedAt?.toISOString() ?? null,
+      voidedByName: r.voidedBy ? (names.get(r.voidedBy) ?? null) : null,
+      voidReason: r.voidReason,
     };
   }
+}
+
+/**
+ * RX-31b: what a receipt's stored allocations put on invoices and on the
+ * customer's opening balance (what a void gives back).
+ */
+export function receiptReleaseOf(
+  allocations: ReadonlyArray<{
+    target: string;
+    orderId: string | null;
+    amount: Decimal | string | number;
+  }>,
+): { invoices: number; opening: Decimal; total: Decimal } {
+  const orders = new Set<string>();
+  let opening: Decimal = ZERO;
+  let total: Decimal = ZERO;
+  for (const a of allocations) {
+    const x = dec(a.amount);
+    total = total.add(x);
+    if (a.target === 'opening' || !a.orderId) opening = opening.add(x);
+    else orders.add(a.orderId);
+  }
+  return { invoices: orders.size, opening, total };
+}
+
+function alreadyVoided(at: Date) {
+  return new ConflictException({
+    code: 'CUSTOMER_RECEIPT_ALREADY_VOIDED',
+    message: 'This receipt is already voided.',
+    details: { voidedAt: at.toISOString() },
+  });
+}
+
+function voidDrawerClosed() {
+  return new ConflictException({
+    code: 'CUSTOMER_RECEIPT_VOID_DRAWER_CLOSED',
+    message:
+      'This cash went into a drawer session that has since closed, so the receipt can’t be voided. Record the cash going back instead.',
+  });
+}
+
+/** A counter can't give back what it never got: a bug, never clamped. */
+function voidInvariant(receiptId: string) {
+  return new Error(
+    `CUSTOMER_RECEIPT_VOID_INVARIANT: receipt ${receiptId} allocations don't match the counters`,
+  );
 }
 
 function ageingDto(b: ReceivableBuckets): ReceivableAgeingDto {

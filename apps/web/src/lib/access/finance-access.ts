@@ -200,5 +200,8 @@ export function receivablesAccess(set: UiCapabilitySet): ReceivablesAccess {
     // QA-F3: cash into the till's drawer only for those who run the drawer
     // (the accountant records office cash).
     drawerCash: caps.allowed('drawer.open'),
+    // RX-31b: the receipts list (bookkeeping roles) and voiding one (MANAGER+).
+    receipts: caps.allowed('receivables.receipts.list'),
+    voidReceipt: caps.allowed('receivables.receipts.void'),
   };
 }

@@ -18,9 +18,11 @@ import {
 import {
   CUSTOMER_RECEIPT_CASH_DESTINATIONS,
   CUSTOMER_RECEIPT_METHODS,
+  CUSTOMER_RECEIPT_STATUSES,
   PAYABLE_AGEING_BUCKETS,
   type CustomerReceiptCashDestination,
   type CustomerReceiptMethod,
+  type CustomerReceiptStatus,
 } from '@ocopus/domain';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -199,11 +201,46 @@ export class EmailCustomerStatementDto {
   to?: string;
 }
 
+/**
+ * RX-31b: void a receipt entered by mistake. The reason is kept on the
+ * receipt (scrubbed of contact details) and never in the audit row.
+ */
+export class VoidCustomerReceiptDto {
+  @IsString()
+  @MaxLength(500) // CUSTOMER_RECEIPT_VOID_REASON_MAX (a literal for the OpenAPI spec)
+  reason: string;
+}
+
 export class CustomerReceiptListQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(64)
   customerId?: string;
+
+  /** RX-31b: received on or after this business date. */
+  @IsOptional()
+  @Matches(DATE)
+  from?: string;
+
+  /** RX-31b: received on or before this business date. */
+  @IsOptional()
+  @Matches(DATE)
+  to?: string;
+
+  /** RX-31b: one method. */
+  @IsOptional()
+  @IsIn(CUSTOMER_RECEIPT_METHODS)
+  method?: CustomerReceiptMethod;
+
+  /** RX-31b: `active` (not voided) or `voided`; omit for both. */
+  @IsOptional()
+  @IsIn(CUSTOMER_RECEIPT_STATUSES)
+  status?: CustomerReceiptStatus;
+
+  /** RX-31b: only receipts with an advance left (unallocated, not voided). */
+  @IsOptional()
+  @IsIn(['1', 'true'])
+  advance?: string;
 
   @IsOptional()
   @Type(() => Number)
@@ -376,8 +413,18 @@ export class CustomerReceiptDto {
   unallocatedAmount: string;
   currency: string;
   note: string | null;
+  /**
+   * As recorded. On a voided receipt these allocations no longer count: the
+   * bills (and the opening balance) owe their amounts again.
+   */
   allocations: CustomerReceiptAllocationDto[];
   createdAt: string;
+  /** RX-31b: `voided` once voided (the row stays). */
+  status: CustomerReceiptStatus;
+  voidedAt: string | null;
+  /** The voiding staff member's display name (looked up, never copied). */
+  voidedByName: string | null;
+  voidReason: string | null;
 }
 
 export class CustomerReceiptResponseDto {

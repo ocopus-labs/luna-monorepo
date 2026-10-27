@@ -10,7 +10,8 @@ import { buildLines, dec, paisa, type DesiredEntry } from '../journal-math';
  *
  * Which invoices it settles is the sub-ledger's business (allocations): the
  * books post the receipt whole, as the payables side does (RX-29 vendor
- * payment). Applying an advance later posts nothing. Ids only: the party is
+ * payment). Applying an advance later posts nothing; a voided receipt
+ * (RX-31b) wants no entry, so the projector reverses its posting. Ids only: the party is
  * the customer's id, never their name or contact details.
  */
 
@@ -22,6 +23,8 @@ export interface CustomerReceiptSnapshot {
   method: string;
   amount: unknown;
   currency: string;
+  /** RX-31b: a voided receipt wants no entry (its posting is reversed). */
+  voidedAt?: Date | null;
 }
 
 /** The money head a receipt lands in, by `CUSTOMER_RECEIPT_METHODS`. */
@@ -45,7 +48,7 @@ export function projectCustomerReceipt(
   r: CustomerReceiptSnapshot | null,
   ctx: { currency: string },
 ): DesiredEntry[] {
-  if (!r) return [];
+  if (!r || r.voidedAt) return [];
   // A customer's Debtors balance is kept in the business currency (their
   // invoices are in it): another currency refuses to post and backs off.
   if (r.currency && r.currency !== ctx.currency) {

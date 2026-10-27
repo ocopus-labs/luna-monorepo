@@ -120,7 +120,7 @@ Product sign-offs asked for in PRs: HQ stock is a current snapshot, not clipped 
 ## 8. Known gaps that matter on day one
 
 - Accountants can't open *GST › E-invoice* / *E-way bills* (API allows owners and managers only), though the plan has the accountant uploading. Change the roles or have a manager upload.
-- Receivables: no UI to apply a customer advance, no receipts list or detail, no receipt void, statement on screen only (no PDF), *Receive payment* is always dated today (API accepts a date).
+- Receivables: closed by QA-F11 (statement PDF/email) and RX-31b (receipts list and detail, receipt PDF, void with reason, backdated receipts in open months, keep as an advance and apply it later). Still open: an advance can only be applied oldest-bill-first from the web (the API takes named bills), and a cash receipt whose drawer session has closed can't be voided (record the cash going back instead).
 - No commission screens (API only, #327). A split-off order loses its salesperson.
 - Brand-wide catalog edits make every member outlet resync its whole menu (`changes = NULL`, #341/#358).
 - Transfer output tax / ITC isn't in GSTR-3B or the GST summary yet (#349); transfer loaders cap at 2,000 documents per outlet per month without a warning.

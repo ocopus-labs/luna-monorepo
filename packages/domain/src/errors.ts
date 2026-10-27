@@ -4135,6 +4135,23 @@ export const ERROR_CODES = {
     description:
       "RX-31: a receipt into the cash drawer needs an open drawer session; open the drawer or record it into cash in hand.",
   },
+  CUSTOMER_RECEIPT_ALREADY_VOIDED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-31b: the customer receipt is already voided (voiding it again changes nothing, and a voided receipt has no advance to apply; details: voidedAt).",
+  },
+  CUSTOMER_RECEIPT_VOID_REASON_REQUIRED: {
+    httpStatus: 422,
+    area: "finance",
+    description: "RX-31b: voiding a customer receipt needs a reason (details: field).",
+  },
+  CUSTOMER_RECEIPT_VOID_DRAWER_CLOSED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-31b: the receipt's cash went into a cash drawer session that has since closed (its count is final), so it can't be voided; record the cash going back another way.",
+  },
   RECEIVABLE_ALLOCATION_INVALID: {
     httpStatus: 422,
     area: "finance",

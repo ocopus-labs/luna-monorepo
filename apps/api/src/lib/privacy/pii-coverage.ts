@@ -87,9 +87,10 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     WaitlistEntry: [r(GUEST_EXPORT)],
     Delivery: [r(GUEST_EXPORT)],
     ReceiptDelivery: [r(GUEST_EXPORT)],
-    // RX-31: payments against the customer's account (ids and amounts; no
-    // contact details). Accounting records: kept for the statutory term, so
-    // not erased (the customer's PII lives only on the encrypted Customer row).
+    // RX-31: payments against the customer's account (ids, amounts and
+    // scrubbed free text: the note, RX-31b's void reason). Accounting records:
+    // kept for the statutory term, so not erased (the customer's PII lives
+    // only on the encrypted Customer row).
     CustomerReceipt: [r(GUEST_EXPORT)],
     CustomerReceiptAllocation: [
       r(
@@ -120,8 +121,12 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
   };
 
 export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
-  // RX-31: the receipt's free-text note is cleared at a customer's erase.
-  CustomerReceipt: [r(GUEST_ERASE, '.customerReceipt.updateMany')],
+  // RX-31: the receipt's free-text note (and RX-31b's void reason) is
+  // cleared at a customer's erase, the inactive-guest sweep and offboarding.
+  CustomerReceipt: [
+    r(GUEST_ERASE, '.customerReceipt.updateMany'),
+    r('lib/retention/erase-guests.ts', '.customerReceipt.updateMany'),
+  ],
   // RX-49: measurements and notes cleared at the erase and a year after
   // collection (the ticket itself stays with the sale, by ids).
   AlterationTicket: [

@@ -9563,6 +9563,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/receivables/receipts/{receiptId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** RX-31b: one receipt as a PDF (customer name and GSTIN only). */
+        get: operations["ReceivablesController_receiptPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/receivables/receipts/{receiptId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * RX-31b: void a receipt entered by mistake (MANAGER+, reason required).
+         *     Its bills owe again, its advance is gone, drawer cash comes back out of
+         *     the same open session and the books reverse it. Voiding twice is a 409.
+         */
+        post: operations["ReceivablesController_voidReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/replenishment/drafts": {
         parameters: {
             query?: never;
@@ -20895,6 +20933,10 @@ export interface components {
         };
         CustomerReceiptDto: {
             allocatedAmount: string;
+            /**
+             * @description As recorded. On a voided receipt these allocations no longer count: the
+             *     bills (and the opening balance) owe their amounts again.
+             */
             allocations: components["schemas"]["CustomerReceiptAllocationDto"][];
             amount: string;
             createdAt: string;
@@ -20910,7 +20952,16 @@ export interface components {
             receivedInto: "cash_drawer" | "cash_in_hand" | null;
             receivedOn: string;
             reference: string | null;
+            /**
+             * @description RX-31b: `voided` once voided (the row stays).
+             * @enum {string}
+             */
+            status: "active" | "voided";
             unallocatedAmount: string;
+            voidReason: string | null;
+            voidedAt: string | null;
+            /** @description The voiding staff member's display name (looked up, never copied). */
+            voidedByName: string | null;
         };
         CustomerReceiptListResponseDto: {
             receipts: components["schemas"]["CustomerReceiptDto"][];
@@ -35326,6 +35377,9 @@ export interface components {
             privateCount: number;
             publicCount: number;
             repliedCount: number;
+        };
+        VoidCustomerReceiptDto: {
+            reason: string;
         };
         VoidVendorPaymentDto: {
             reason: string;
@@ -51874,6 +51928,16 @@ export interface operations {
         parameters: {
             query?: {
                 customerId?: string;
+                /** @description RX-31b: received on or after this business date. */
+                from?: string;
+                /** @description RX-31b: received on or before this business date. */
+                to?: string;
+                /** @description RX-31b: one method. */
+                method?: "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+                /** @description RX-31b: `active` (not voided) or `voided`; omit for both. */
+                status?: "active" | "voided";
+                /** @description RX-31b: only receipts with an advance left (unallocated, not voided). */
+                advance?: string;
                 limit?: number;
                 offset?: number;
             };
@@ -51955,6 +52019,54 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ApplyCustomerReceiptDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerReceiptResponseDto"];
+                };
+            };
+        };
+    };
+    ReceivablesController_receiptPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                receiptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    ReceivablesController_voidReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                receiptId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidCustomerReceiptDto"];
             };
         };
         responses: {

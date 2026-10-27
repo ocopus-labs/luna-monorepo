@@ -5400,8 +5400,13 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         if (order.customerId) {
           await lockCustomerForCredit(tx, businessId, order.customerId);
         }
+        // RX-31b: a voided receipt's allocations no longer hold the bill.
         const allocated = await tx.customerReceiptAllocation.count({
-          where: { businessId, orderId: payment.orderId },
+          where: {
+            businessId,
+            orderId: payment.orderId,
+            receipt: { voidedAt: null },
+          },
         });
         if (allocated > 0) {
           throw new ConflictException({
