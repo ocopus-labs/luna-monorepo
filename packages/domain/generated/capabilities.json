@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1055,
+  "routeCount": 1063,
   "routes": [
     {
       "method": "GET",
@@ -4081,6 +4081,238 @@
         "franchise_owner",
         "restaurant_owner",
         "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/retail/abc",
+      "routePath": "/business/:businessId/analytics/retail/abc",
+      "controller": "RetailReportsController",
+      "handler": "abc",
+      "file": "src/modules/analytics/retail-reports.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/retail/ageing",
+      "routePath": "/business/:businessId/analytics/retail/ageing",
+      "controller": "RetailReportsController",
+      "handler": "ageing",
+      "file": "src/modules/analytics/retail-reports.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/retail/export",
+      "routePath": "/business/:businessId/analytics/retail/export",
+      "controller": "RetailReportsController",
+      "handler": "export",
+      "file": "src/modules/analytics/retail-reports.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/retail/gmroi",
+      "routePath": "/business/:businessId/analytics/retail/gmroi",
+      "controller": "RetailReportsController",
+      "handler": "gmroi",
+      "file": "src/modules/analytics/retail-reports.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/retail/options",
+      "routePath": "/business/:businessId/analytics/retail/options",
+      "controller": "RetailReportsController",
+      "handler": "options",
+      "file": "src/modules/analytics/retail-reports.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/retail/sell-through",
+      "routePath": "/business/:businessId/analytics/retail/sell-through",
+      "controller": "RetailReportsController",
+      "handler": "sellThrough",
+      "file": "src/modules/analytics/retail-reports.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/retail/size-curve",
+      "routePath": "/business/:businessId/analytics/retail/size-curve",
+      "controller": "RetailReportsController",
+      "handler": "sizeCurve",
+      "file": "src/modules/analytics/retail-reports.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/retail/valuation",
+      "routePath": "/business/:businessId/analytics/retail/valuation",
+      "controller": "RetailReportsController",
+      "handler": "valuation",
+      "file": "src/modules/analytics/retail-reports.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
