@@ -2504,6 +2504,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/analytics/retail/abc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ABC classes by net revenue or margin (thresholds `a`, `b`). */
+        get: operations["RetailReportsController_abc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/retail/ageing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** On-hand by age bucket from FIFO receipt layers. */
+        get: operations["RetailReportsController_ageing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/retail/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One report as CSV (every row, no cap); audited. */
+        get: operations["RetailReportsController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/retail/gmroi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gross margin ÷ average inventory at cost, by category or style. */
+        get: operations["RetailReportsController_gmroi"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/retail/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categories, collections (seasons) and sized styles for the filters. */
+        get: operations["RetailReportsController_options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/retail/sell-through": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sold ÷ (opening + received) for the range, by style/category/variant. */
+        get: operations["RetailReportsController_sellThrough"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/retail/size-curve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Units sold vs on hand per size, for a style, a category or all. */
+        get: operations["RetailReportsController_sizeCurve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/retail/valuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stock at WAC by category/style/variant, with the books parity check. */
+        get: operations["RetailReportsController_valuation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/analytics/sales": {
         parameters: {
             query?: never;
@@ -29120,6 +29256,213 @@ export interface components {
             /** @description Why the platform restored it (kept in the platform audit row). */
             note?: string;
         };
+        RetailAbcClassDto: {
+            /** @enum {string} */
+            abc: "A" | "B" | "C";
+            count: number;
+            share: number;
+            value: number;
+        };
+        RetailAbcCurrencyDto: {
+            classes: components["schemas"]["RetailAbcClassDto"][];
+            /** @description Rows before the cap. */
+            count: number;
+            currency: string;
+            rows: components["schemas"]["RetailAbcRowDto"][];
+            total: number;
+        };
+        RetailAbcResponseDto: {
+            /** @description Revenue: one bucket per currency; margin: the business currency only. */
+            currencies: components["schemas"]["RetailAbcCurrencyDto"][];
+            /** @enum {string} */
+            measure: "margin" | "revenue";
+            range: components["schemas"]["AnalyticsRangeDto"];
+            thresholds: components["schemas"]["RetailAbcThresholdsDto"];
+        };
+        RetailAbcRowDto: {
+            /** @enum {string} */
+            abc: "A" | "B" | "C";
+            /** @description Style code (styles) or SKU (variants); null otherwise. */
+            code: string | null;
+            cumulative: number;
+            /** @description Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock. */
+            key: string;
+            /** @description False for stock not linked to a catalog style (counted under its own stock category / SKU). */
+            linked: boolean;
+            name: string;
+            rank: number;
+            share: number;
+            units: number;
+            value: number;
+        };
+        RetailAbcThresholdsDto: {
+            a: number;
+            b: number;
+            c: number;
+        };
+        RetailAgeingResponseDto: {
+            /** @description Bucket keys: `0-30`, `31-60`, …, `366+`. */
+            buckets: string[];
+            edges: number[];
+            rows: components["schemas"]["RetailAgeingRowDto"][];
+            total: components["schemas"]["RetailAgeingRowDto"];
+        };
+        RetailAgeingRowDto: {
+            /** @description Units per bucket, `buckets` order. */
+            bucketQty: number[];
+            /** @description Value per bucket at WAC, `buckets` order. */
+            bucketValue: number[];
+            /** @description Style code (styles) or SKU (variants); null otherwise. */
+            code: string | null;
+            /** @description Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock. */
+            key: string;
+            /** @description False for stock not linked to a catalog style (counted under its own stock category / SKU). */
+            linked: boolean;
+            name: string;
+            /** @description Age of the oldest unit with a receipt date, days. */
+            oldestDays: number | null;
+            onHand: number;
+            /** @description Units older than every receipt on record. */
+            unknownQty: number;
+            unknownValue: number;
+            value: number;
+        };
+        RetailGmroiResponseDto: {
+            count: number;
+            days: number;
+            /** @description Sales in other currencies, left out (stock is valued in the business currency). */
+            otherCurrencies: string[];
+            range: components["schemas"]["AnalyticsRangeDto"];
+            rows: components["schemas"]["RetailGmroiRowDto"][];
+            total: components["schemas"]["RetailGmroiRowDto"];
+        };
+        RetailGmroiRowDto: {
+            /** @description (opening + closing) ÷ 2. */
+            averageInventory: number;
+            closingValue: number;
+            /** @description Style code (styles) or SKU (variants); null otherwise. */
+            code: string | null;
+            /** @description Cost of sales at WAC (stock ledger). */
+            cogs: number;
+            /** @description margin ÷ average inventory for the period, 4 dp. */
+            gmroi: number | null;
+            /** @description The period GMROI × 365 ÷ days. */
+            gmroiAnnualised: number | null;
+            /** @description Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock. */
+            key: string;
+            /** @description False for stock not linked to a catalog style (counted under its own stock category / SKU). */
+            linked: boolean;
+            margin: number;
+            marginPct: number | null;
+            name: string;
+            openingValue: number;
+            /** @description Net sales (line value − line discounts, excl. tax), business currency. */
+            revenue: number;
+        };
+        RetailOptionDto: {
+            id: string;
+            name: string;
+        };
+        RetailOptionsResponseDto: {
+            categories: components["schemas"]["RetailOptionDto"][];
+            /** @description Catalog groups, used as collections / seasons. */
+            collections: components["schemas"]["RetailOptionDto"][];
+            /** @description Live styles with variants on the size axis. */
+            styles: components["schemas"]["RetailStyleOptionDto"][];
+        };
+        RetailSellThroughResponseDto: {
+            /** @description Rows before the cap. */
+            count: number;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            rows: components["schemas"]["RetailSellThroughRowDto"][];
+            total: components["schemas"]["RetailSellThroughRowDto"];
+        };
+        RetailSellThroughRowDto: {
+            /** @description On hand at the end of the period. */
+            closing: number;
+            /** @description Style code (styles) or SKU (variants); null otherwise. */
+            code: string | null;
+            /** @description Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock. */
+            key: string;
+            /** @description False for stock not linked to a catalog style (counted under its own stock category / SKU). */
+            linked: boolean;
+            name: string;
+            /** @description On hand at the start of the period (an item below zero counts as 0). */
+            opening: number;
+            received: number;
+            /** @description sold ÷ (opening + received), 4 dp; null when nothing was available. */
+            sellThrough: number | null;
+            /** @description Sold less voids and restocked returns. */
+            sold: number;
+        };
+        RetailSizeCurveResponseDto: {
+            asOf: string;
+            axis: string;
+            category: components["schemas"]["RetailOptionDto"] | null;
+            /** @description The style or category the curve is for (null = every sized style). */
+            item: components["schemas"]["RetailOptionDto"] | null;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            rows: components["schemas"]["RetailSizeRowDto"][];
+            totalOnHand: number;
+            totalSold: number;
+            unsizedOnHand: number;
+            /** @description Units sold / on hand of variants without a value on the axis. */
+            unsizedSold: number;
+        };
+        RetailSizeRowDto: {
+            /** @description stockShare − soldShare, percentage points: above 0 = more stock than sales. */
+            gapPts: number | null;
+            onHand: number;
+            size: string;
+            sold: number;
+            soldShare: number | null;
+            stockShare: number | null;
+        };
+        RetailStyleOptionDto: {
+            categoryId: string;
+            id: string;
+            name: string;
+            styleCode: string | null;
+        };
+        RetailValuationParityDto: {
+            /** @description Books "Stock in hand" balance through today; null when the books aren't kept. */
+            books: number | null;
+            /** @description stockLedger − books; null without books. Non-zero while documents wait for the projector. */
+            booksDifference: number | null;
+            /** @description True when the filters cover every stock item (parity is only meaningful then). */
+            complete: boolean;
+            /** @description valuation − stockLedger (per-row rounding of WAC; negative stock valued at 0). */
+            ledgerDifference: number;
+            /** @description Accounting documents not yet projected into the books. */
+            pendingDocuments: number;
+            /** @description Σ stock ledger movement values (perpetual stock value). */
+            stockLedger: number;
+            /** @description Σ row values: the valuation at WAC. */
+            valuation: number;
+        };
+        RetailValuationResponseDto: {
+            parity: components["schemas"]["RetailValuationParityDto"];
+            rows: components["schemas"]["RetailValuationRowDto"][];
+            totalItems: number;
+            totalOnHand: number;
+            totalValue: number;
+        };
+        RetailValuationRowDto: {
+            /** @description Style code (styles) or SKU (variants); null otherwise. */
+            code: string | null;
+            /** @description Stock items in the row. */
+            items: number;
+            /** @description Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock. */
+            key: string;
+            /** @description False for stock not linked to a catalog style (counted under its own stock category / SKU). */
+            linked: boolean;
+            name: string;
+            /** @description Items below zero on hand (valued at 0). */
+            negativeItems: number;
+            onHand: number;
+            /** @description Σ round(max(on hand, 0) × WAC, 2). */
+            value: number;
+        };
         RetryDeliveryDto: {
             driverId: string;
         };
@@ -38099,6 +38442,389 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedReportRunResponseDto"];
+                };
+            };
+        };
+    };
+    RetailReportsController_abc: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description Rows per category, style or variant (default depends on the report). */
+                by?: "category" | "style" | "variant";
+                /** @description One catalog category id. */
+                category?: string;
+                /** @description One collection (catalog group) id: the season filter. */
+                collection?: string;
+                /** @description One style (catalog item id): the size curve's style. */
+                item?: string;
+                /** @description Variant axis key for the size curve (default `size`). */
+                axis?: string;
+                /** @description Ageing bucket edges in days, ascending (default `30,60,90,180,365`). */
+                edges?: string;
+                /** @description ABC measure: net revenue (default) or gross margin. */
+                measure?: "margin" | "revenue";
+                /** @description ABC: cumulative % that is class A (default 80). */
+                a?: string;
+                /** @description ABC: the next % that is class B (default 15). */
+                b?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailAbcResponseDto"];
+                };
+            };
+        };
+    };
+    RetailReportsController_ageing: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description Rows per category, style or variant (default depends on the report). */
+                by?: "category" | "style" | "variant";
+                /** @description One catalog category id. */
+                category?: string;
+                /** @description One collection (catalog group) id: the season filter. */
+                collection?: string;
+                /** @description One style (catalog item id): the size curve's style. */
+                item?: string;
+                /** @description Variant axis key for the size curve (default `size`). */
+                axis?: string;
+                /** @description Ageing bucket edges in days, ascending (default `30,60,90,180,365`). */
+                edges?: string;
+                /** @description ABC measure: net revenue (default) or gross margin. */
+                measure?: "margin" | "revenue";
+                /** @description ABC: cumulative % that is class A (default 80). */
+                a?: string;
+                /** @description ABC: the next % that is class B (default 15). */
+                b?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailAgeingResponseDto"];
+                };
+            };
+        };
+    };
+    RetailReportsController_export: {
+        parameters: {
+            query: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description Rows per category, style or variant (default depends on the report). */
+                by?: "category" | "style" | "variant";
+                /** @description One catalog category id. */
+                category?: string;
+                /** @description One collection (catalog group) id: the season filter. */
+                collection?: string;
+                /** @description One style (catalog item id): the size curve's style. */
+                item?: string;
+                /** @description Variant axis key for the size curve (default `size`). */
+                axis?: string;
+                /** @description Ageing bucket edges in days, ascending (default `30,60,90,180,365`). */
+                edges?: string;
+                /** @description ABC measure: net revenue (default) or gross margin. */
+                measure?: "margin" | "revenue";
+                /** @description ABC: cumulative % that is class A (default 80). */
+                a?: string;
+                /** @description ABC: the next % that is class B (default 15). */
+                b?: string;
+                report: "valuation" | "size-curve" | "sell-through" | "ageing" | "abc" | "gmroi";
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RetailReportsController_gmroi: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description Rows per category, style or variant (default depends on the report). */
+                by?: "category" | "style" | "variant";
+                /** @description One catalog category id. */
+                category?: string;
+                /** @description One collection (catalog group) id: the season filter. */
+                collection?: string;
+                /** @description One style (catalog item id): the size curve's style. */
+                item?: string;
+                /** @description Variant axis key for the size curve (default `size`). */
+                axis?: string;
+                /** @description Ageing bucket edges in days, ascending (default `30,60,90,180,365`). */
+                edges?: string;
+                /** @description ABC measure: net revenue (default) or gross margin. */
+                measure?: "margin" | "revenue";
+                /** @description ABC: cumulative % that is class A (default 80). */
+                a?: string;
+                /** @description ABC: the next % that is class B (default 15). */
+                b?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailGmroiResponseDto"];
+                };
+            };
+        };
+    };
+    RetailReportsController_options: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description Rows per category, style or variant (default depends on the report). */
+                by?: "category" | "style" | "variant";
+                /** @description One catalog category id. */
+                category?: string;
+                /** @description One collection (catalog group) id: the season filter. */
+                collection?: string;
+                /** @description One style (catalog item id): the size curve's style. */
+                item?: string;
+                /** @description Variant axis key for the size curve (default `size`). */
+                axis?: string;
+                /** @description Ageing bucket edges in days, ascending (default `30,60,90,180,365`). */
+                edges?: string;
+                /** @description ABC measure: net revenue (default) or gross margin. */
+                measure?: "margin" | "revenue";
+                /** @description ABC: cumulative % that is class A (default 80). */
+                a?: string;
+                /** @description ABC: the next % that is class B (default 15). */
+                b?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailOptionsResponseDto"];
+                };
+            };
+        };
+    };
+    RetailReportsController_sellThrough: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description Rows per category, style or variant (default depends on the report). */
+                by?: "category" | "style" | "variant";
+                /** @description One catalog category id. */
+                category?: string;
+                /** @description One collection (catalog group) id: the season filter. */
+                collection?: string;
+                /** @description One style (catalog item id): the size curve's style. */
+                item?: string;
+                /** @description Variant axis key for the size curve (default `size`). */
+                axis?: string;
+                /** @description Ageing bucket edges in days, ascending (default `30,60,90,180,365`). */
+                edges?: string;
+                /** @description ABC measure: net revenue (default) or gross margin. */
+                measure?: "margin" | "revenue";
+                /** @description ABC: cumulative % that is class A (default 80). */
+                a?: string;
+                /** @description ABC: the next % that is class B (default 15). */
+                b?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailSellThroughResponseDto"];
+                };
+            };
+        };
+    };
+    RetailReportsController_sizeCurve: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description Rows per category, style or variant (default depends on the report). */
+                by?: "category" | "style" | "variant";
+                /** @description One catalog category id. */
+                category?: string;
+                /** @description One collection (catalog group) id: the season filter. */
+                collection?: string;
+                /** @description One style (catalog item id): the size curve's style. */
+                item?: string;
+                /** @description Variant axis key for the size curve (default `size`). */
+                axis?: string;
+                /** @description Ageing bucket edges in days, ascending (default `30,60,90,180,365`). */
+                edges?: string;
+                /** @description ABC measure: net revenue (default) or gross margin. */
+                measure?: "margin" | "revenue";
+                /** @description ABC: cumulative % that is class A (default 80). */
+                a?: string;
+                /** @description ABC: the next % that is class B (default 15). */
+                b?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailSizeCurveResponseDto"];
+                };
+            };
+        };
+    };
+    RetailReportsController_valuation: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /** @description Rows per category, style or variant (default depends on the report). */
+                by?: "category" | "style" | "variant";
+                /** @description One catalog category id. */
+                category?: string;
+                /** @description One collection (catalog group) id: the season filter. */
+                collection?: string;
+                /** @description One style (catalog item id): the size curve's style. */
+                item?: string;
+                /** @description Variant axis key for the size curve (default `size`). */
+                axis?: string;
+                /** @description Ageing bucket edges in days, ascending (default `30,60,90,180,365`). */
+                edges?: string;
+                /** @description ABC measure: net revenue (default) or gross margin. */
+                measure?: "margin" | "revenue";
+                /** @description ABC: cumulative % that is class A (default 80). */
+                a?: string;
+                /** @description ABC: the next % that is class B (default 15). */
+                b?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailValuationResponseDto"];
                 };
             };
         };

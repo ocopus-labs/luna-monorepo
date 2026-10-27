@@ -14,6 +14,8 @@ import { ReportBuilderService } from './reports/report-builder.service';
 import { ReportsService } from './reports/reports.service';
 import { SalesRollupService } from './sales-rollup.service';
 import { SalespeopleService } from './salespeople.service';
+import { RetailReportsController } from './retail-reports.controller';
+import { RetailReportsService } from './retail-reports.service';
 import { PredictionController } from './predictions/prediction.controller';
 import { PredictionService } from './predictions/prediction.service';
 import { PrismaModule } from 'src/modules/prisma';
@@ -41,6 +43,7 @@ import { TeamModule } from 'src/modules/team';
     AnalyticsController,
     ReportBuilderController,
     PredictionController,
+    RetailReportsController,
   ],
   providers: [
     AnalyticsService,
@@ -53,6 +56,7 @@ import { TeamModule } from 'src/modules/team';
     ReportsService,
     SalesRollupService,
     SalespeopleService,
+    RetailReportsService,
     PredictionService,
     // ORD-2: the table pack's figures (registered by TableModule).
     {

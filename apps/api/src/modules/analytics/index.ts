@@ -11,6 +11,8 @@ export { ReportBuilderController } from './reports/report-builder.controller';
 export { ReportsService } from './reports/reports.service';
 export { SalesRollupService } from './sales-rollup.service';
 export { SalespeopleService } from './salespeople.service';
+export { RetailReportsService } from './retail-reports.service';
+export { RetailReportsController } from './retail-reports.controller';
 export { PredictionService } from './predictions/prediction.service';
 export { PredictionController } from './predictions/prediction.controller';
 export * from './dto';
