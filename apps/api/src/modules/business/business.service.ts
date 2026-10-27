@@ -6,8 +6,8 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
-  ForbiddenException,
   ConflictException,
+  ForbiddenException,
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -18,14 +18,13 @@ import {
 } from 'src/lib/common/utils/business-settings.util';
 import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
-import { CATALOG_CHANGE_SCOPES } from '@ocopus/domain';
+import { CATALOG_CHANGE_SCOPES, RETENTION } from '@ocopus/domain';
 import { CatalogRepository } from 'src/modules/catalog';
 import {
   BUSINESS_CREATED_EVENT,
   BusinessCreatedEvent,
   emitUsageEvent,
 } from 'src/lib/events/usage.events';
-import { normaliseBusinessHoursInput } from 'src/lib/common/utils/business-hours.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { PrismaService } from 'src/modules/prisma';
@@ -35,48 +34,16 @@ import {
   UpdateBusinessDto,
   UpdateBusinessSettingsDto,
 } from './dto';
-import {
-  USER_ROLES,
-  getEffectivePermissions,
-  getRolePermissions,
-} from 'src/lib/auth/roles.constants';
+import { getEffectivePermissions } from 'src/lib/auth/roles.constants';
 import {
   Business,
   BusinessContext,
   BusinessListItem,
   BusinessPlanSummary,
-  BusinessWithUsers,
 } from './interfaces';
-import {
-  getCoreFeatures,
-  getDefaultFeatures,
-  getAvailableFeatures,
-  getFeatureBySlug,
-  getFeatureTypeConfig,
-  isValidFeature,
-  getDependents,
-  getDependencies,
-  planSlugToTier,
-  tierAtLeast,
-  tierRank,
-  FREE_PICK_SLUGS,
-} from './config/feature-registry';
-import {
-  BUSINESS_SETTINGS_FIELD_SECTIONS,
-  INDIAN_PINCODE_PATTERN,
-  LABEL_SETTINGS_LIMITS,
-  businessTimeZoneFor,
-  DEFAULT_FINANCIAL_YEAR_START,
-  RETENTION,
-  defaultFinancialYearStart,
-  defaultPricesIncludeTax,
-  isWarehouse,
-  resolveBusinessPalette,
-  type BusinessSettingsField,
-  type SettingsSection,
-} from '@ocopus/domain';
+import { getFeatureTypeConfig } from './config/feature-registry';
+import type { SettingsSection } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
-import { initialOnboardingState } from 'src/modules/onboarding';
 import { SubscriptionService } from 'src/modules/subscription';
 import { loadEndingGrants, resolveEntitlement } from 'src/lib/billing';
 import {
@@ -89,31 +56,79 @@ import {
   loadCachedMembership,
   resolveBusinessMembership,
 } from 'src/lib/common';
+import {
+  assertNoWarehouseBoard,
+  settingsColumns,
+  uploadLogoIfData,
+  withPalette,
+} from './business-records';
+import {
+  auditBusinessCreated,
+  cancelOwnerDeletion,
+  createOwnerMembership,
+  creatableBusinessKind,
+  newBusinessData,
+  seedExpenseCategories,
+  type FranchiseCreateContext,
+} from './business-create';
+import {
+  assertExpectedVersionScope,
+  assertSectionVersions,
+  isIdentityChange,
+  mergeSettingsChanges,
+  nestedSettingsUpdate,
+  readCatalogBefore,
+  updateColumns,
+} from './business-update-steps';
+import {
+  assertDistinctSwap,
+  featureLabel,
+  featuresView,
+  isFreePlan,
+  planDisable,
+  planEnable,
+  planSwap,
+  revalidatedFeatures,
+  typeChangePreview,
+  type FeatureState,
+} from './business-feature-rules';
+import { billingSummary } from './business-billing-summary';
+import { prepareSettingsChanges } from './business-settings-changes';
 
-/** The business with `settings.palette` filled in (default `luna`). */
-export function withPalette<T extends { settings: unknown }>(business: T): T {
-  const settings = (business.settings ?? {}) as Record<string, unknown>;
-  return {
-    ...business,
-    settings: {
-      ...settings,
-      palette: resolveBusinessPalette(settings.palette),
-    },
-  };
+// Public helpers that used to live here; their importers keep this path.
+export { withPalette } from './business-records';
+export { prepareSettingsChanges } from './business-settings-changes';
+
+/** The caller and the business a feature change acts on. */
+interface BusinessActor {
+  businessId: string;
+  userId: string;
 }
 
-/** RX-08: a warehouse has no public order board (no guest surface). */
-function assertNoWarehouseBoard(
-  businessKind: string | null | undefined,
-  display: { publicBoard?: unknown } | undefined,
-): void {
-  if (isWarehouse(businessKind) && display?.publicBoard === true) {
-    throw new ConflictException({
-      code: 'WAREHOUSE_NO_SALES',
-      message: 'This business is a warehouse, so it has no public order board.',
-    });
-  }
+/** One feature switched by a caller. */
+interface FeatureToggle extends BusinessActor {
+  featureSlug: string;
 }
+
+/** One feature change's plan and its audit row. */
+interface FeatureChange {
+  enabledFeatures: string[];
+  disabled: string[];
+  action: string;
+  details: Record<string, unknown>;
+}
+
+/** What an update writes, worked out before the transaction. */
+interface UpdatePlan {
+  id: string;
+  dto: UpdateBusinessDto;
+  updateData: Record<string, unknown>;
+  touchesIdentity: boolean;
+  nestedSections: SettingsSection[];
+}
+
+/** The locked row's feature state (`slug` busts the context cache). */
+type LockedFeatureRow = FeatureState & { businessKind: string; slug: string };
 
 @Injectable()
 export class BusinessService {
@@ -145,8 +160,9 @@ export class BusinessService {
     before: { currency: string; franchiseId: string | null } | null,
     after: { id: string; currency: string; franchiseId: string | null },
   ): Promise<number | undefined> {
-    if (!this.catalog || !before || !after.franchiseId) return undefined;
-    if (before.currency === after.currency) return undefined;
+    if (!this.catalog || !isMemberCurrencyChange(before, after)) {
+      return undefined;
+    }
     return this.catalog.bumpRevisionInTx(tx, after.id);
   }
 
@@ -169,289 +185,67 @@ export class BusinessService {
    * orphaned standalone business that only a toast told anyone about. Passing
    * the context here makes it atomic: either the location exists under the
    * franchise or it doesn't exist at all.
+   *
+   * Steps: validate the kind → slug → logo → one transaction (row, owner,
+   * plan, audit, defaults, the caller's `inTx`) → post-commit hooks.
    */
   async create(
     dto: CreateBusinessDto,
     ownerId: string,
-    franchiseContext?: {
-      franchiseId: string;
-      configSource?: string;
-      /**
-       * QA ONB-4: the brand's own prices-include-GST choice, read from its
-       * existing outlets (`FranchiseService.createBusiness`), so a new outlet
-       * prices the shared brand catalog like its siblings. Absent = the
-       * type's default (`defaultPricesIncludeTax`).
-       */
-      pricesIncludeTax?: boolean;
-      /**
-       * RX-35: writes that must commit with the new outlet (the franchise
-       * audit row), run last inside the create transaction.
-       */
-      inTx?: (
-        tx: Prisma.TransactionClient,
-        business: Business,
-      ) => Promise<void>;
-    },
+    franchiseContext?: FranchiseCreateContext,
   ): Promise<Business> {
-    // RX-08: a warehouse belongs to the brand it supplies, so only the
-    // franchise create path makes one.
-    const businessKind = dto.businessKind ?? 'store';
-    if (isWarehouse(businessKind) && !franchiseContext) {
-      throw new BadRequestException({
-        code: 'WAREHOUSE_NEEDS_FRANCHISE',
-        message:
-          'A warehouse is created from your franchise, so it belongs to the brand it supplies.',
-      });
-    }
-
+    const businessKind = creatableBusinessKind(dto, franchiseContext);
     // No location limit (D6): every business pays for its own plan. The
     // abuse cap is the once-per-owner trial (startBusinessPlan below).
     const slug = await this.generateSlug(dto.name);
-
-    // Upload logo to Cloudinary if it's base64 data. Upload failures propagate:
-    // silently dropping the logo returned 200 while the image vanished, which
-    // is indistinguishable from a rendering bug on the client.
-    let logoUrl = dto.logo;
-    if (logoUrl?.startsWith('data:')) {
-      const uploadResult = await this.cloudinaryService.uploadImage(
-        logoUrl,
-        'business-logos',
-      );
-      logoUrl = uploadResult.url;
-    }
-
-    // FY boundaries and invoice numbers are read in this zone: an Indian
-    // business sent the UTC default would start its financial year at 05:30
-    // IST, so it gets Asia/Kolkata. Other countries keep what they sent.
-    const timezone =
-      businessTimeZoneFor(dto.settings.timezone, {
-        country: dto.address.country,
-        currency: dto.settings.currency,
-      }) ?? dto.settings.timezone;
-    // Invoices and credit notes number per financial year. In India that is
-    // April to March, so an Indian business starts on April; stored here so
-    // the series doesn't move if the address changes later. Everyone else
-    // keeps today's default (the calendar year, not stored).
-    const fyStart = defaultFinancialYearStart({
-      country: dto.address.country,
-      currency: dto.settings.currency,
+    const logoUrl = await uploadLogoIfData(this.cloudinaryService, dto.logo);
+    const data = newBusinessData({
+      dto,
+      ownerId,
+      slug,
+      businessKind,
+      logoUrl,
+      franchiseContext,
     });
-    // QA ONB-4: a retail shop sells at the printed MRP, which includes GST,
-    // so a new retail business starts with tax-inclusive prices (the owner
-    // confirms or changes it in setup's Payments step). Only new rows: an
-    // existing business keeps whatever it stored. A brand outlet follows its
-    // brand (one catalog, one price convention).
-    const pricesIncludeTax =
-      franchiseContext?.pricesIncludeTax ?? defaultPricesIncludeTax(dto.type);
-    const initialTax = {
-      ...(fyStart !== DEFAULT_FINANCIAL_YEAR_START
-        ? { financialYearStart: fyStart }
-        : {}),
-      ...(pricesIncludeTax ? { pricesIncludeTax: true } : {}),
-    };
 
     const business = await this.prisma.$transaction(async (tx) => {
-      const defaultFeatures = getDefaultFeatures(
-        dto.type || 'restaurant',
-        businessKind,
-      );
-      const biz = await tx.business.create({
-        data: {
-          name: dto.name,
-          slug,
-          type: dto.type,
-          businessKind,
-          logo: logoUrl,
-          description: dto.description,
-          ownerId,
-          enabledFeatures: defaultFeatures,
-          // Setup starts server-side: essentials done, resume at features.
-          onboardingState: initialOnboardingState(
-            defaultFeatures,
-          ) as Prisma.InputJsonValue,
-          address: {
-            street: dto.address.street,
-            city: dto.address.city || '',
-            state: dto.address.state || '',
-            country: dto.address.country,
-            postalCode: dto.address.postalCode || '',
-            coordinates:
-              dto.address.lat && dto.address.lng
-                ? { lat: dto.address.lat, lng: dto.address.lng }
-                : null,
-          },
-          contact: {
-            email: dto.contact.email,
-            phone: dto.contact.phone,
-            website: dto.contact.website || null,
-          },
-          businessInfo: {
-            type: dto.type,
-            subType: dto.subType || null,
-          },
-          settings: {
-            timezone,
-            currency: dto.settings.currency,
-            taxRate: dto.settings.taxRate || '0',
-            ...(Object.keys(initialTax).length ? { tax: initialTax } : {}),
-            // The DTO accepts these; before this they passed validation and were
-            // then dropped here, so onboarding collected hours/payment methods
-            // that never reached the row.
-            ...(dto.settings.businessHours
-              ? { businessHours: dto.settings.businessHours }
-              : {}),
-            ...(dto.settings.serviceCharge != null
-              ? { serviceCharge: dto.settings.serviceCharge }
-              : {}),
-            ...(dto.settings.palette ? { palette: dto.settings.palette } : {}),
-            ...(dto.settings.paymentMethods
-              ? { paymentMethods: dto.settings.paymentMethods }
-              : {}),
-          },
-          // Mirrored into real columns: analytics and cross-tenant aggregation
-          // need to read these in a query, which a JSON blob can't support.
-          // The blob above stays for backward compat -- the columns are the
-          // source of truth. Keep the two in sync on every write path.
-          currency: dto.settings.currency,
-          timezone,
-          status: 'active',
-          // Atomic franchise link -- see the note on this method.
-          ...(franchiseContext
-            ? {
-                franchiseId: franchiseContext.franchiseId,
-                configSource: franchiseContext.configSource ?? 'hybrid',
-                // LOC-1 (franchise-plan F2 subset): created by the HQ, so a
-                // company outlet with manager access, joined now.
-                franchiseRelation: 'company',
-                hqAccess: 'manager',
-                franchiseJoinedAt: new Date(),
-              }
-            : {}),
-        },
-      });
-
-      // Creating a business cancels a pending account deletion (BE-12, Q69):
-      // an owner can't be anonymised, and the wizard told them so.
-      await tx.user.updateMany({
-        where: { id: ownerId, deletionRequestedAt: { not: null } },
-        data: { deletionRequestedAt: null },
-      });
-
-      // Create BusinessUser record with owner role
-      await tx.businessUser.create({
-        data: {
-          businessId: biz.id,
-          userId: ownerId,
-          role: USER_ROLES.RESTAURANT_OWNER,
-          status: 'active',
-          permissions: getRolePermissions(USER_ROLES.RESTAURANT_OWNER),
-        },
-      });
-
+      const biz = await tx.business.create({ data });
+      await cancelOwnerDeletion(tx, ownerId);
+      await createOwnerMembership(tx, biz.id, ownerId);
       // The business's first plan row: the owner's one trial, or Free
       // (platform-admin brief §3.5, pa25).
       const plan = await this.subscriptionService.startBusinessPlan(tx, {
         businessId: biz.id,
         ownerId,
       });
-
-      // Create audit log
-      await tx.auditLog.create({
-        data: {
-          businessId: biz.id,
-          userId: ownerId,
-          action: 'business.create',
-          resource: 'business',
-          resourceId: biz.id,
-          details: {
-            businessName: biz.name,
-            businessType: biz.type,
-            ...(isWarehouse(businessKind) && { businessKind }),
-            plan: plan.kind,
-            ...(franchiseContext
-              ? { franchiseId: franchiseContext.franchiseId }
-              : {}),
-          },
-        },
+      await auditBusinessCreated(tx, {
+        business: biz,
+        ownerId,
+        businessKind,
+        planKind: plan.kind,
+        franchiseContext,
       });
-
-      // Seed default expense categories
-      const defaultCategories = [
-        {
-          name: 'Rent & Lease',
-          color: '#ef4444',
-          description: 'Rent, lease payments, and property costs',
-        },
-        {
-          name: 'Utilities',
-          color: '#f97316',
-          description: 'Electricity, water, gas, internet, phone',
-        },
-        {
-          name: 'Supplies',
-          color: '#22c55e',
-          description: 'Office and operational supplies',
-        },
-        {
-          name: 'Salaries & Wages',
-          color: '#6366f1',
-          description: 'Employee salaries, wages, and benefits',
-        },
-        {
-          name: 'Food & Ingredients',
-          color: '#eab308',
-          description: 'Raw materials and ingredients',
-        },
-        {
-          name: 'Maintenance',
-          color: '#06b6d4',
-          description: 'Equipment repair and maintenance',
-        },
-        {
-          name: 'Marketing',
-          color: '#a855f7',
-          description: 'Advertising, promotions, and marketing',
-        },
-        {
-          name: 'Transport',
-          color: '#64748b',
-          description: 'Delivery, fuel, and transportation costs',
-        },
-        {
-          name: 'Taxes & Licenses',
-          color: '#ec4899',
-          description: 'Government taxes, permits, and licenses',
-        },
-        {
-          name: 'Miscellaneous',
-          color: '#14b8a6',
-          description: 'Other uncategorized expenses',
-        },
-      ];
-
-      await tx.expenseCategory.createMany({
-        data: defaultCategories.map((cat) => ({
-          businessId: biz.id,
-          ...cat,
-        })),
-      });
-
+      await seedExpenseCategories(tx, biz.id);
       await franchiseContext?.inTx?.(tx, biz);
-
       return biz;
     });
 
+    await this.afterCreate(business, ownerId);
+    return business;
+  }
+
+  /** After commit: the owner's switcher list and usage statistics. */
+  private async afterCreate(business: Business, ownerId: string) {
     this.logger.log(
       `Business created: ${business.name} (${business.id}) by user ${ownerId}`,
     );
     await this.cacheManager.del(accessCacheKeys.userBusinesses(ownerId));
-    // After commit: business-level usage statistics (PostHog plan §1.7).
+    // Business-level usage statistics (PostHog plan §1.7).
     emitUsageEvent(
       this.eventEmitter,
       BUSINESS_CREATED_EVENT,
       new BusinessCreatedEvent(business.id, business.type),
     );
-    return business;
   }
 
   async findById(id: string): Promise<Business | null> {
@@ -562,72 +356,9 @@ export class BusinessService {
     userId: string,
   ): Promise<Business> {
     const existing = await this.findByIdOrFail(id);
-    const oldType = existing.type;
-
-    const updateData: Record<string, unknown> = {};
-
-    if (dto.name) updateData.name = dto.name;
-    if (dto.type) updateData.type = dto.type;
-    if (dto.description !== undefined) updateData.description = dto.description;
-    if (dto.logo) {
-      if (dto.logo.startsWith('data:')) {
-        const uploadResult = await this.cloudinaryService.uploadImage(
-          dto.logo,
-          'business-logos',
-        );
-        updateData.logo = uploadResult.url;
-      } else {
-        updateData.logo = dto.logo;
-      }
-    }
-    // `status` is deliberately absent: it is platform-admin state (suspension,
-    // deletion) and is rejected by UpdateBusinessDto (IDT-03).
-
-    if (dto.address) {
-      // India-only launch (Q71): an Indian address carries a 6-digit pincode.
-      if (
-        dto.address.country?.toUpperCase() === 'IN' &&
-        dto.address.postalCode &&
-        !INDIAN_PINCODE_PATTERN.test(dto.address.postalCode)
-      ) {
-        throw new BadRequestException(
-          'Enter a 6-digit pincode (for example 400001).',
-        );
-      }
-      updateData.address = {
-        street: dto.address.street,
-        city: dto.address.city || '',
-        state: dto.address.state || '',
-        country: dto.address.country,
-        postalCode: dto.address.postalCode || '',
-        coordinates:
-          dto.address.lat && dto.address.lng
-            ? { lat: dto.address.lat, lng: dto.address.lng }
-            : null,
-      };
-    }
-
-    if (dto.contact) {
-      updateData.contact = {
-        email: dto.contact.email,
-        phone: dto.contact.phone,
-        website: dto.contact.website || null,
-      };
-    }
-
-    // Identity = what the General › Identity form edits. A type change or a
-    // nested settings write from older callers isn't identity.
-    const touchesIdentity =
-      dto.name !== undefined ||
-      dto.description !== undefined ||
-      dto.address !== undefined ||
-      dto.contact !== undefined;
-    if (dto.expectedVersion !== undefined && !touchesIdentity) {
-      throw new BadRequestException(
-        'expectedVersion applies to identity fields (name, description, address, contact).',
-      );
-    }
-
+    const updateData = await updateColumns(this.cloudinaryService, dto);
+    const touchesIdentity = isIdentityChange(dto);
+    assertExpectedVersionScope(dto, touchesIdentity);
     // A nested `settings` write gets the same checks and version bumps as
     // `PATCH …/settings` (BE-SET-06), without a version check of its own.
     const nestedSections = dto.settings
@@ -636,67 +367,22 @@ export class BusinessService {
         )
       : [];
 
-    let catalogRevision: number | undefined;
-    const business = await this.prisma.$transaction(async (tx) => {
-      // Always under the row lock: identity is versioned in the settings
-      // blob (BE-SET-02), and a nested settings write merges into the blob
-      // as committed, so a parallel save of another section isn't lost.
-      let currentSettings = await readSettingsForUpdate(tx, id);
-      const before = dto.settings
-        ? await tx.business.findUnique({
-            where: { id },
-            select: { currency: true, franchiseId: true, businessKind: true },
-          })
-        : null;
-      assertNoWarehouseBoard(
-        before?.businessKind,
-        (dto.settings as { display?: { publicBoard?: unknown } } | undefined)
-          ?.display,
-      );
-      if (touchesIdentity) {
-        assertSettingsVersion(currentSettings, 'identity', dto.expectedVersion);
-        currentSettings = bumpSettingsVersions(currentSettings, ['identity']);
-        updateData.settings = currentSettings;
-      }
-
-      if (dto.settings) {
-        const mergedSettings = bumpSettingsVersions(
-          {
-            ...currentSettings,
-            ...dto.settings,
-            taxRate: dto.settings.taxRate || currentSettings.taxRate || '0',
-          },
+    const { row: business, catalogRevision } = await this.prisma.$transaction(
+      (tx) =>
+        this.writeUpdateInTx(tx, {
+          id,
+          dto,
+          updateData,
+          touchesIdentity,
           nestedSections,
-        );
-        updateData.settings = mergedSettings;
-
-        // Mirror onto the real columns. Read from the MERGED result, not
-        // `dto.settings` -- a partial update that omits currency must leave
-        // the column alone rather than overwrite it with undefined.
-        if (typeof mergedSettings.currency === 'string') {
-          updateData.currency = mergedSettings.currency;
-        }
-        if (typeof mergedSettings.timezone === 'string') {
-          updateData.timezone = mergedSettings.timezone;
-        }
-      }
-
-      const row = await tx.business.update({
-        where: { id },
-        data: updateData,
-      });
-      catalogRevision = await this.bumpCatalogOnCurrencyChange(tx, before, row);
-      return row;
-    });
+        }),
+    );
     this.emitCatalogBump(id, catalogRevision);
-
-    // Re-validate features when business type changes
-    if (dto.type && dto.type !== oldType) {
-      await this.revalidateFeaturesForType(id, dto.type);
-      // The guard enforces `biz-features`; without this the old type's
-      // feature set stayed enforced for up to five minutes (IDT-28).
-      await this.invalidateFeatureCache(id);
-    }
+    await this.revalidateOnTypeChange({
+      id,
+      oldType: existing.type,
+      newType: dto.type,
+    });
 
     await this.auditLogService.create(
       id,
@@ -719,6 +405,67 @@ export class BusinessService {
     return business;
   }
 
+  /**
+   * The update's writes. Always under the row lock: identity is versioned in
+   * the settings blob (BE-SET-02), and a nested settings write merges into
+   * the blob as committed, so a parallel save of another section isn't lost.
+   */
+  private async writeUpdateInTx(
+    tx: Prisma.TransactionClient,
+    plan: UpdatePlan,
+  ) {
+    const { id, dto, updateData } = plan;
+    let currentSettings = await readSettingsForUpdate(tx, id);
+    const before = dto.settings ? await readCatalogBefore(tx, id) : null;
+    assertNoWarehouseBoard(
+      before?.businessKind,
+      (dto.settings as { display?: { publicBoard?: unknown } } | undefined)
+        ?.display,
+    );
+    if (plan.touchesIdentity) {
+      assertSettingsVersion(currentSettings, 'identity', dto.expectedVersion);
+      currentSettings = bumpSettingsVersions(currentSettings, ['identity']);
+      updateData.settings = currentSettings;
+    }
+    if (dto.settings) {
+      Object.assign(
+        updateData,
+        nestedSettingsUpdate(
+          currentSettings,
+          dto.settings,
+          plan.nestedSections,
+        ),
+      );
+    }
+
+    const row = await tx.business.update({
+      where: { id },
+      data: updateData,
+    });
+    const catalogRevision = await this.bumpCatalogOnCurrencyChange(
+      tx,
+      before,
+      row,
+    );
+    return { row, catalogRevision };
+  }
+
+  /**
+   * Re-validate features when the business type changes. The guard enforces
+   * `biz-features`; without the bust the old type's feature set stayed
+   * enforced for up to five minutes (IDT-28).
+   */
+  private async revalidateOnTypeChange(change: {
+    id: string;
+    oldType: string;
+    newType: string | undefined;
+  }) {
+    const { id, oldType, newType } = change;
+    if (!newType || newType === oldType) return;
+    await this.revalidateFeaturesForType(id, newType);
+    await this.invalidateFeatureCache(id);
+  }
+
   async updateSettings(
     id: string,
     dto: UpdateBusinessSettingsDto,
@@ -728,79 +475,36 @@ export class BusinessService {
     const sections = prepareSettingsChanges(changes);
 
     // Merge under the business row lock (business-settings.util).
-    let catalogRevision: number | undefined;
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const currentSettings = await readSettingsForUpdate(tx, id);
-      const before = await tx.business.findUnique({
-        where: { id },
-        select: { currency: true, franchiseId: true, businessKind: true },
-      });
-      assertNoWarehouseBoard(before?.businessKind, changes.display);
-      for (const section of new Set(sections)) {
-        assertSettingsVersion(
-          currentSettings,
-          section,
-          (
-            expectedVersions as Record<string, number | undefined> | undefined
-          )?.[section],
+    const { row: updated, catalogRevision } = await this.prisma.$transaction(
+      async (tx) => {
+        const currentSettings = await readSettingsForUpdate(tx, id);
+        const before = await readCatalogBefore(tx, id);
+        assertNoWarehouseBoard(before?.businessKind, changes.display);
+        assertSectionVersions(currentSettings, sections, expectedVersions);
+        const updatedSettings = bumpSettingsVersions(
+          mergeSettingsChanges(currentSettings, changes),
+          sections,
         );
-      }
-
-      const merged: Record<string, unknown> = {
-        ...currentSettings,
-        ...changes,
-      };
-      // `display` is merged key by key: a save of the switch alone must not
-      // reset the ready window (BE-PUB-01).
-      if (changes.display !== undefined) {
-        const before = (currentSettings as Record<string, unknown>).display;
-        merged.display = {
-          ...(before && typeof before === 'object' ? before : {}),
-          ...Object.fromEntries(
-            Object.entries(changes.display).filter(([, v]) => v !== undefined),
+        // This endpoint can change currency/timezone without going through
+        // `update()`, so it needs the same column mirroring or the columns
+        // drift silently away from the blob.
+        const row = await tx.business.update({
+          where: { id },
+          data: {
+            settings: updatedSettings,
+            ...settingsColumns(updatedSettings),
+          },
+        });
+        return {
+          row,
+          catalogRevision: await this.bumpCatalogOnCurrencyChange(
+            tx,
+            before,
+            row,
           ),
         };
-      }
-      // RX-14: `labels` too; the size chart is replaced whole.
-      if (changes.labels !== undefined) {
-        const before = (currentSettings as Record<string, unknown>).labels;
-        merged.labels = {
-          ...(before && typeof before === 'object' ? before : {}),
-          ...Object.fromEntries(
-            Object.entries(changes.labels).filter(([, v]) => v !== undefined),
-          ),
-        };
-      }
-      // `privacy` too: clearing the phone must not drop the email.
-      if (changes.privacy !== undefined) {
-        const before = (currentSettings as Record<string, unknown>).privacy;
-        merged.privacy = {
-          ...(before && typeof before === 'object' ? before : {}),
-          ...Object.fromEntries(
-            Object.entries(changes.privacy).filter(([, v]) => v !== undefined),
-          ),
-        };
-      }
-      const updatedSettings = bumpSettingsVersions(merged, sections);
-
-      // This endpoint can change currency/timezone without going through
-      // `update()`, so it needs the same column mirroring or the columns
-      // drift silently away from the blob.
-      const row = await tx.business.update({
-        where: { id },
-        data: {
-          settings: updatedSettings,
-          ...(typeof updatedSettings.currency === 'string'
-            ? { currency: updatedSettings.currency }
-            : {}),
-          ...(typeof updatedSettings.timezone === 'string'
-            ? { timezone: updatedSettings.timezone }
-            : {}),
-        },
-      });
-      catalogRevision = await this.bumpCatalogOnCurrencyChange(tx, before, row);
-      return row;
-    });
+      },
+    );
     this.emitCatalogBump(id, catalogRevision);
 
     await this.auditLogService.create(
@@ -1011,13 +715,7 @@ export class BusinessService {
     userId: string,
     businessId: string,
   ): Promise<{ business: Business; role: string } | null> {
-    const business = await this.prisma.business.findUnique({
-      where: { id: businessId },
-    });
-    if (!business) return null;
-
-    const role = await this.roleIn(userId, business.id);
-    return role ? { business, role } : null;
+    return this.findWithAccess(userId, { id: businessId });
   }
 
   /**
@@ -1028,9 +726,14 @@ export class BusinessService {
     userId: string,
     slug: string,
   ): Promise<{ business: Business; role: string } | null> {
-    const business = await this.prisma.business.findUnique({
-      where: { slug },
-    });
+    return this.findWithAccess(userId, { slug });
+  }
+
+  private async findWithAccess(
+    userId: string,
+    where: { id: string } | { slug: string },
+  ): Promise<{ business: Business; role: string } | null> {
+    const business = await this.prisma.business.findUnique({ where });
     if (!business) return null;
 
     const role = await this.roleIn(userId, business.id);
@@ -1063,56 +766,10 @@ export class BusinessService {
     // `b3`: `billing` carries the feature grants (pricing v3 §2.2).
     // `b4`: `billing` carries `endingGrants` (pricing v3 P3 notice).
     const cacheKey = `biz-ctx:b4:${userId}:${slug}:v${version}`;
-    let base = await this.cacheManager.get<{
-      business: Business;
-      billing: BusinessPlanSummary;
-    }>(cacheKey);
-
-    if (!base) {
-      const business = await this.prisma.business.findUnique({
-        where: { slug },
-      });
-      if (!business) return null;
-
-      // This business's plan (per business, brief §3.1). The context
-      // generation is bumped by every billing change (invalidateBusinessBilling).
-      const now = new Date();
-      const entitlement = await resolveEntitlement(
-        this.prisma,
-        business.id,
-        now,
-      );
-      // Pricing v3 P3: the grandfather / comp grants that end, for the
-      // owner's notice (one more read, only when the business has grants).
-      const endingGrants = entitlement.grants.length
-        ? await loadEndingGrants(this.prisma, business.id, now)
-        : [];
-      const billing: BusinessPlanSummary = {
-        planSlug: entitlement.plan.slug,
-        planName: entitlement.plan.displayName,
-        tier: entitlement.tier,
-        entitled: entitlement.entitled,
-        status: entitlement.status,
-        source: entitlement.source,
-        currentPeriodEnd: entitlement.periodEnd,
-        cancelAtPeriodEnd: entitlement.cancelAtPeriodEnd,
-        trialEndsAt: entitlement.trialEndsAt,
-        compUntil: entitlement.compUntil,
-        pastDueEndsAt: entitlement.pastDueEndsAt,
-        pendingPlanName: entitlement.pendingPlan?.displayName ?? null,
-        pendingPlanEffectiveAt: entitlement.pendingPlanEffectiveAt,
-        grants: entitlement.grants,
-        grantedTier: entitlement.grantedTier,
-        grantsValidUntil: entitlement.grantsValidUntil,
-        endingGrants,
-        graceExpiresAt:
-          business.featureGraceExpiresAt &&
-          business.featureGraceExpiresAt > new Date()
-            ? business.featureGraceExpiresAt
-            : null,
-      };
-      base = { business, billing };
-    }
+    const base =
+      (await this.cacheManager.get<ContextBase>(cacheKey)) ??
+      (await this.loadContextBase(slug));
+    if (!base) return null;
 
     const membership = await loadCachedMembership(
       this.cacheManager,
@@ -1139,6 +796,32 @@ export class BusinessService {
     };
   }
 
+  /** The cacheable part of the context: the row and its plan. */
+  private async loadContextBase(slug: string): Promise<ContextBase | null> {
+    const business = await this.prisma.business.findUnique({
+      where: { slug },
+    });
+    if (!business) return null;
+
+    // This business's plan (per business, brief §3.1). The context
+    // generation is bumped by every billing change (invalidateBusinessBilling).
+    const now = new Date();
+    const entitlement = await resolveEntitlement(this.prisma, business.id, now);
+    // Pricing v3 P3: the grandfather / comp grants that end, for the
+    // owner's notice (one more read, only when the business has grants).
+    const endingGrants = entitlement.grants.length
+      ? await loadEndingGrants(this.prisma, business.id, now)
+      : [];
+    return {
+      business,
+      billing: billingSummary(
+        entitlement,
+        endingGrants,
+        business.featureGraceExpiresAt,
+      ),
+    };
+  }
+
   async checkUserAccess(userId: string, businessId: string): Promise<boolean> {
     return !!(await resolveBusinessMembership(this.prisma, userId, businessId));
   }
@@ -1147,12 +830,7 @@ export class BusinessService {
     userId: string,
     businessId: string,
   ): Promise<string | null> {
-    const membership = await resolveBusinessMembership(
-      this.prisma,
-      userId,
-      businessId,
-    );
-    return membership?.role ?? null;
+    return this.roleIn(userId, businessId);
   }
 
   /**
@@ -1258,54 +936,8 @@ export class BusinessService {
 
     if (!business) throw new NotFoundException('Business not found');
 
-    const { planSlug, tier, grants } = await this.getBusinessTier(businessId);
-    const typeConfig = getFeatureTypeConfig(
-      business.type,
-      business.businessKind,
-    );
-    const coreFeatures = typeConfig.coreFeatures;
-    const availableFeatures = getAvailableFeatures(
-      tier,
-      business.type,
-      grants,
-      business.businessKind,
-    );
-    // Slots are the Free plan's module picks (plans v2): only `freePick`
-    // features count, and only on FREE. Paid plans have no slot limit.
-    const free = tierRank(tier) === 0;
-    const extraSlots = free ? typeConfig.freeExtraSlots : 999;
-    const enabledExtras = business.enabledFeatures.filter((f) =>
-      free ? FREE_PICK_SLUGS.includes(f) : !coreFeatures.includes(f),
-    );
-
-    const graceActive = business.featureGraceExpiresAt
-      ? business.featureGraceExpiresAt > new Date()
-      : false;
-
-    return {
-      enabledFeatures: business.enabledFeatures,
-      coreFeatures,
-      graceExpiresAt: business.featureGraceExpiresAt?.toISOString() || null,
-      graceActive,
-      availableFeatures: availableFeatures.map((f) => ({
-        slug: f.slug,
-        label: f.labels[business.type] || f.labels.default,
-        description: f.description,
-        icon: f.icon,
-        minimumTier: f.minimumTier,
-        freePick: !!f.freePick && free,
-        dependsOn: f.dependsOn || [],
-        isCore: coreFeatures.includes(f.slug),
-        isEnabled: business.enabledFeatures.includes(f.slug),
-      })),
-      extraSlots,
-      extraSlotsUsed: enabledExtras.length,
-      extraSlotsRemaining: Math.max(0, extraSlots - enabledExtras.length),
-      tier,
-      // Pricing v3 §2.2: feature grants (a tier grant is already in `tier`).
-      grants,
-      businessType: business.type,
-    };
+    const plan = await this.getBusinessTier(businessId);
+    return featuresView(business, plan);
   }
 
   /**
@@ -1315,36 +947,10 @@ export class BusinessService {
    * Every change is audit-logged, and every refusal carries a code.
    */
   async enableFeature(businessId: string, userId: string, featureSlug: string) {
-    const { tier, grants } = await this.getBusinessTier(businessId);
-    const result = await this.prisma.$transaction(async (tx) => {
-      const business = await this.lockFeatureRow(tx, businessId);
-      const toEnable = this.planEnable(business, featureSlug, tier, grants);
-      const enabledFeatures = [...business.enabledFeatures, ...toEnable];
-      await tx.business.update({
-        where: { id: businessId },
-        data: { enabledFeatures },
-      });
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId,
-          action: 'business.feature_enabled',
-          resource: 'business',
-          resourceId: businessId,
-          details: { feature: featureSlug, enabled: toEnable },
-        },
-      });
-      return { business, enabledFeatures, toEnable };
-    });
-
-    await this.afterFeatureChange(businessId, result.business.slug);
-    const label = this.featureLabel(featureSlug, result.business.type);
-    return {
-      message: `Feature "${label}" enabled`,
-      enabledFeatures: result.enabledFeatures,
-      enabled: result.toEnable,
-      disabled: [] as string[],
-    };
+    const plan = await this.getBusinessTier(businessId);
+    return this.toggleFeature({ businessId, userId, featureSlug }, (row) =>
+      planEnable(row, featureSlug, plan),
+    );
   }
 
   async disableFeature(
@@ -1352,39 +958,43 @@ export class BusinessService {
     userId: string,
     featureSlug: string,
   ) {
-    const result = await this.prisma.$transaction(async (tx) => {
-      const business = await this.lockFeatureRow(tx, businessId);
-      const toDisable = this.planDisable(business, featureSlug);
-      const enabledFeatures = business.enabledFeatures.filter(
-        (f) => !toDisable.includes(f),
-      );
-      await tx.business.update({
-        where: { id: businessId },
-        data: { enabledFeatures },
-      });
-      if (toDisable.includes('campaigns')) {
-        await pauseCampaignsForFeatureOff(tx, businessId);
-      }
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId,
-          action: 'business.feature_disabled',
-          resource: 'business',
-          resourceId: businessId,
-          details: { feature: featureSlug, disabled: toDisable },
-        },
-      });
-      return { business, enabledFeatures, toDisable };
-    });
+    return this.toggleFeature({ businessId, userId, featureSlug }, null);
+  }
 
-    await this.afterFeatureChange(businessId, result.business.slug);
-    const label = this.featureLabel(featureSlug, result.business.type);
+  /**
+   * One feature on (`planOn` decides what turns on with it) or, with no
+   * `planOn`, off with its enabled dependents.
+   */
+  private async toggleFeature(
+    toggle: FeatureToggle,
+    planOn: ((row: LockedFeatureRow) => string[]) | null,
+  ) {
+    const { featureSlug, ...actor } = toggle;
+    const on = planOn !== null;
+    const { business, changed, enabledFeatures } = await this.changeFeatures(
+      actor,
+      (row) => {
+        const slugs = planOn ? planOn(row) : planDisable(row, featureSlug);
+        return {
+          changed: slugs,
+          enabledFeatures: on
+            ? [...row.enabledFeatures, ...slugs]
+            : row.enabledFeatures.filter((f) => !slugs.includes(f)),
+          disabled: on ? [] : slugs,
+          action: on ? 'business.feature_enabled' : 'business.feature_disabled',
+          details: {
+            feature: featureSlug,
+            [on ? 'enabled' : 'disabled']: slugs,
+          },
+        };
+      },
+    );
+    const label = featureLabel(featureSlug, business);
     return {
-      message: `Feature "${label}" disabled`,
-      enabledFeatures: result.enabledFeatures,
-      enabled: [] as string[],
-      disabled: result.toDisable,
+      message: `Feature "${label}" ${on ? 'enabled' : 'disabled'}`,
+      enabledFeatures,
+      enabled: on ? changed : ([] as string[]),
+      disabled: on ? ([] as string[]) : changed,
     };
   }
 
@@ -1400,85 +1010,74 @@ export class BusinessService {
     disableSlug: string,
     enableSlug: string,
   ) {
-    if (disableSlug === enableSlug) {
-      throw new BadRequestException({
-        code: 'FEATURE_SWAP_INVALID',
-        message: 'Choose two different features to swap.',
-        details: { reason: 'same_feature' },
+    const swapSlugs = { disableSlug, enableSlug };
+    assertDistinctSwap(swapSlugs);
+    const plan = await this.getBusinessTier(businessId);
+    const { business, toDisable, toEnable, enabledFeatures } =
+      await this.changeFeatures({ businessId, userId }, (row) => {
+        const swap = planSwap(row, swapSlugs, plan);
+        return {
+          toDisable: swap.toDisable,
+          toEnable: swap.toEnable,
+          enabledFeatures: [...swap.remaining, ...swap.toEnable],
+          disabled: swap.toDisable,
+          action: 'business.feature_swapped',
+          details: { disabled: swap.toDisable, enabled: swap.toEnable },
+        };
       });
-    }
-    const { tier, grants } = await this.getBusinessTier(businessId);
+    return {
+      message: `Swapped "${featureLabel(disableSlug, business)}" for "${featureLabel(enableSlug, business)}"`,
+      enabledFeatures,
+      enabled: toEnable,
+      disabled: toDisable,
+    };
+  }
+
+  /**
+   * The feature-change transaction: lock the row, plan the change, write the
+   * new set, pause campaigns if they went off, audit through `tx`; then bust
+   * both feature caches.
+   */
+  private async changeFeatures<T extends FeatureChange>(
+    actor: BusinessActor,
+    planChange: (row: LockedFeatureRow) => T,
+  ): Promise<T & { business: LockedFeatureRow }> {
+    const { businessId, userId } = actor;
     const result = await this.prisma.$transaction(async (tx) => {
       const business = await this.lockFeatureRow(tx, businessId);
-      const core = getFeatureTypeConfig(
-        business.type,
-        business.businessKind,
-      ).coreFeatures;
-      if (core.includes(disableSlug) || core.includes(enableSlug)) {
-        throw new BadRequestException({
-          code: 'FEATURE_SWAP_INVALID',
-          message: 'Core features are always on; only extras can be swapped.',
-          details: { reason: 'core_feature' },
-        });
-      }
-      const toDisable = this.planDisable(business, disableSlug);
-      if (getDependencies(enableSlug).some((d) => toDisable.includes(d))) {
-        throw new BadRequestException({
-          code: 'FEATURE_SWAP_INVALID',
-          message: `"${this.featureLabel(enableSlug, business.type)}" needs a feature this swap turns off.`,
-          details: { reason: 'dependency_removed' },
-        });
-      }
-      const remaining = business.enabledFeatures.filter(
-        (f) => !toDisable.includes(f),
-      );
-      const toEnable = this.planEnable(
-        { ...business, enabledFeatures: remaining },
-        enableSlug,
-        tier,
-        grants,
-      );
-      const enabledFeatures = [...remaining, ...toEnable];
+      const change = planChange(business);
       await tx.business.update({
         where: { id: businessId },
-        data: { enabledFeatures },
+        data: { enabledFeatures: change.enabledFeatures },
       });
-      if (toDisable.includes('campaigns')) {
+      if (change.disabled.includes('campaigns')) {
         await pauseCampaignsForFeatureOff(tx, businessId);
       }
       await tx.auditLog.create({
         data: {
           businessId,
           userId,
-          action: 'business.feature_swapped',
+          action: change.action,
           resource: 'business',
           resourceId: businessId,
-          details: { disabled: toDisable, enabled: toEnable },
+          details: change.details as Prisma.InputJsonValue,
         },
       });
-      return { business, enabledFeatures, toDisable, toEnable };
+      return { ...change, business };
     });
 
-    await this.afterFeatureChange(businessId, result.business.slug);
-    const type = result.business.type;
-    return {
-      message: `Swapped "${this.featureLabel(disableSlug, type)}" for "${this.featureLabel(enableSlug, type)}"`,
-      enabledFeatures: result.enabledFeatures,
-      enabled: result.toEnable,
-      disabled: result.toDisable,
-    };
+    await this.afterFeatureChange({
+      id: businessId,
+      slug: result.business.slug,
+    });
+    return result;
   }
 
   /** Lock the business row and read its feature state. */
   private async lockFeatureRow(
     tx: Prisma.TransactionClient,
     businessId: string,
-  ): Promise<{
-    enabledFeatures: string[];
-    type: string;
-    businessKind: string;
-    slug: string;
-  }> {
+  ): Promise<LockedFeatureRow> {
     await tx.$queryRawUnsafe(
       'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
       businessId,
@@ -1497,143 +1096,13 @@ export class BusinessService {
     return business;
   }
 
-  /** What enabling `featureSlug` turns on (it and its missing dependencies); throws a coded refusal. */
-  private planEnable(
-    business: {
-      enabledFeatures: string[];
-      type: string;
-      businessKind?: string;
-    },
-    featureSlug: string,
-    tier: string,
-    grants: readonly string[] = [],
-  ): string[] {
-    if (!isValidFeature(featureSlug)) {
-      throw new BadRequestException({
-        code: 'FEATURE_UNKNOWN',
-        message: `Unknown feature: ${featureSlug}`,
-      });
-    }
-    const typeConfig = getFeatureTypeConfig(
-      business.type,
-      business.businessKind,
-    );
-    const allTypeFeatures = [
-      ...typeConfig.coreFeatures,
-      ...typeConfig.availableFeatures,
-    ];
-    // An unbuilt feature (`backed: false`, e.g. the RX-01 retail-ERP slugs
-    // before their lane ships) can't be switched on: nothing answers it yet.
-    if (
-      !allTypeFeatures.includes(featureSlug) ||
-      getFeatureBySlug(featureSlug)?.backed === false
-    ) {
-      throw new BadRequestException({
-        code: 'FEATURE_UNAVAILABLE_FOR_TYPE',
-        message: `Feature "${featureSlug}" is not available for ${business.type} businesses`,
-        details: { feature: featureSlug, businessType: business.type },
-      });
-    }
-    if (business.enabledFeatures.includes(featureSlug)) {
-      throw new BadRequestException({
-        code: 'FEATURE_ALREADY_ENABLED',
-        message: `Feature "${featureSlug}" is already enabled`,
-      });
-    }
-
-    const toEnable = [featureSlug];
-    for (const dep of getDependencies(featureSlug)) {
-      if (!business.enabledFeatures.includes(dep)) toEnable.push(dep);
-    }
-    // A dependency can need a higher plan than the feature itself. On FREE a
-    // pick is allowed by tier; the pick count is checked below.
-    const free = tierRank(tier) === 0;
-    for (const slug of toEnable) {
-      const f = getFeatureBySlug(slug);
-      if (
-        !tierAtLeast(tier, f.minimumTier) &&
-        !(free && f.freePick) &&
-        !grants.includes(slug)
-      ) {
-        throw new ForbiddenException({
-          code: 'PLAN_FEATURE_REQUIRED',
-          message: `Feature "${f.labels.default}" requires ${f.minimumTier} plan`,
-          details: { feature: slug, minimumTier: f.minimumTier },
-        });
-      }
-    }
-
-    // Free picks (plans v2): on FREE at most `freeExtraSlots` (2) of the
-    // `freePick` modules. Free-tier extras (tables, menu, team) and every
-    // paid plan are unlimited.
-    if (!free) return toEnable;
-    const isPick = (f: string) => FREE_PICK_SLUGS.includes(f);
-    const enabledExtras = business.enabledFeatures.filter(isPick);
-    const newExtras = toEnable.filter(isPick);
-    const extraSlots = typeConfig.freeExtraSlots;
-    if (enabledExtras.length + newExtras.length > extraSlots) {
-      throw new ForbiddenException({
-        code: 'FEATURE_SLOTS_EXHAUSTED',
-        message: `The Free plan includes ${extraSlots} of coupons, reservations and expenses. Switch one off, or upgrade to Starter for all three.`,
-        details: {
-          needed: enabledExtras.length + newExtras.length,
-          available: extraSlots,
-        },
-      });
-    }
-    return toEnable;
-  }
-
-  /** What disabling `featureSlug` turns off (it and its enabled dependents); throws a coded refusal. */
-  private planDisable(
-    business: {
-      enabledFeatures: string[];
-      type: string;
-      businessKind?: string;
-    },
-    featureSlug: string,
-  ): string[] {
-    if (!isValidFeature(featureSlug)) {
-      throw new BadRequestException({
-        code: 'FEATURE_UNKNOWN',
-        message: `Unknown feature: ${featureSlug}`,
-      });
-    }
-    if (
-      getCoreFeatures(business.type, business.businessKind).includes(
-        featureSlug,
-      )
-    ) {
-      throw new BadRequestException({
-        code: 'FEATURE_CORE',
-        message: `Cannot disable core feature "${featureSlug}" for this business type`,
-      });
-    }
-    if (!business.enabledFeatures.includes(featureSlug)) {
-      throw new BadRequestException({
-        code: 'FEATURE_NOT_ENABLED',
-        message: `Feature "${featureSlug}" is not enabled`,
-      });
-    }
-    const toDisable = [featureSlug];
-    for (const dep of getDependents(featureSlug)) {
-      if (business.enabledFeatures.includes(dep)) toDisable.push(dep);
-    }
-    return toDisable;
-  }
-
-  private featureLabel(slug: string, type: string): string {
-    const feature = getFeatureBySlug(slug);
-    return feature?.labels[type] || feature?.labels.default || slug;
-  }
-
   /**
    * Both caches, not just one. `biz-features` is what the backend guard
    * reads; `biz-ctx` is what the web route guard and nav read.
    */
-  private async afterFeatureChange(businessId: string, slug: string) {
-    await this.invalidateFeatureCache(businessId);
-    await this.invalidateBusinessCaches(slug);
+  private async afterFeatureChange(business: { id: string; slug: string }) {
+    await this.invalidateFeatureCache(business.id);
+    await this.invalidateBusinessCaches(business.slug);
   }
 
   /**
@@ -1645,40 +1114,13 @@ export class BusinessService {
       select: { enabledFeatures: true, type: true, businessKind: true },
     });
     if (!business) throw new NotFoundException('Business not found');
-
-    const newConfig = getFeatureTypeConfig(newType, business.businessKind);
-    const allValidSlugs = new Set([
-      ...newConfig.coreFeatures,
-      ...newConfig.availableFeatures,
-    ]);
-
-    const willBeDisabled = business.enabledFeatures.filter(
-      (slug) => !allValidSlugs.has(slug),
-    );
-    const willBeAdded = newConfig.coreFeatures.filter(
-      (slug) => !business.enabledFeatures.includes(slug),
-    );
-
-    return {
-      currentType: business.type,
-      newType,
-      willBeDisabled: willBeDisabled.map((slug) => ({
-        slug,
-        label: getFeatureBySlug(slug)?.labels.default || slug,
-      })),
-      willBeAdded: willBeAdded.map((slug) => ({
-        slug,
-        label: getFeatureBySlug(slug)?.labels.default || slug,
-      })),
-      newSlotLimit: newConfig.freeExtraSlots,
-    };
+    return typeChangePreview(business, newType);
   }
 
   /**
-   * Re-validate enabledFeatures when business type changes.
-   * - Force-enable new type's core features
-   * - Remove features not in new type's available set
-   * - Keep extras within new slot limit (oldest-enabled first)
+   * Re-validate enabledFeatures when business type changes
+   * (`revalidatedFeatures`: new core on, unavailable off, Free picks kept
+   * oldest first).
    */
   private async revalidateFeaturesForType(businessId: string, newType: string) {
     const business = await this.prisma.business.findFirst({
@@ -1688,108 +1130,31 @@ export class BusinessService {
     if (!business) return;
 
     const newConfig = getFeatureTypeConfig(newType, business.businessKind);
-    const allValidSlugs = new Set([
-      ...newConfig.coreFeatures,
-      ...newConfig.availableFeatures,
-    ]);
-
-    // Start with core features for the new type
-    const newEnabled = new Set(newConfig.coreFeatures);
-
-    // Keep currently enabled features that are still valid for the new type
-    const keptExtras: string[] = [];
-    for (const slug of business.enabledFeatures) {
-      if (newConfig.coreFeatures.includes(slug)) continue; // already added
-      if (allValidSlugs.has(slug)) {
-        keptExtras.push(slug);
-      }
-    }
-
-    // Respect the Free picks: on FREE keep the first `freeExtraSlots` picks
-    // (oldest first); other extras the type offers stay.
-    const { tier } = await this.getBusinessTier(businessId);
-    const free = tierRank(tier) === 0;
-    let picks = 0;
-    for (const slug of keptExtras) {
-      if (free && FREE_PICK_SLUGS.includes(slug)) {
-        if (picks >= newConfig.freeExtraSlots) continue;
-        picks++;
-      }
-      newEnabled.add(slug);
-    }
-
+    const plan = await this.getBusinessTier(businessId);
     await this.prisma.business.update({
       where: { id: businessId },
-      data: { enabledFeatures: Array.from(newEnabled) },
+      data: {
+        enabledFeatures: revalidatedFeatures({
+          enabledFeatures: business.enabledFeatures,
+          newConfig,
+          free: isFreePlan(plan),
+        }),
+      },
     });
   }
 }
 
-/** Object keys a plain-record read would trip over (`chart[k] = v`). */
-const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-/** RX-14: `labels.sizeChart` is `{ size: measurement }` within the limits. */
-function assertSizeChart(chart: unknown): void {
-  const L = LABEL_SETTINGS_LIMITS;
-  const entries =
-    chart && typeof chart === 'object' && !Array.isArray(chart)
-      ? Object.entries(chart as Record<string, unknown>)
-      : null;
-  const ok =
-    entries !== null &&
-    entries.length <= L.sizeChartEntries &&
-    entries.every(
-      ([k, v]) =>
-        k.trim() !== '' &&
-        k.length <= L.sizeKey &&
-        !RESERVED_KEYS.has(k) &&
-        typeof v === 'string' &&
-        v.trim() !== '' &&
-        v.length <= L.sizeValue,
-    );
-  if (!ok) {
-    throw new BadRequestException({
-      code: 'LABEL_SIZE_CHART_INVALID',
-      message: `The size chart takes up to ${L.sizeChartEntries} sizes, each with a measurement of up to ${L.sizeValue} characters.`,
-    });
-  }
+/** The context's cached part (`getBusinessContext`). */
+interface ContextBase {
+  business: Business;
+  billing: BusinessPlanSummary;
 }
 
-/**
- * Check a settings change set and return the sections it touches (BE-SET-02,
- * -06). Hours are an open record on the DTOs, so they are checked here (a
- * malformed week is a coded 400) and rewritten with `Monday`…`Sunday` keys.
- * Mutates `changes.businessHours` in place.
- */
-export function prepareSettingsChanges(
-  changes: Record<string, unknown>,
-): SettingsSection[] {
-  if (changes.businessHours !== undefined) {
-    const result = normaliseBusinessHoursInput(changes.businessHours);
-    if (result.ok === false) {
-      const checked = result as { day: string | null; reason: string };
-      throw new BadRequestException({
-        code: 'BUSINESS_HOURS_INVALID',
-        message:
-          checked.reason === 'same_open_close'
-            ? `${checked.day}: opening and closing times are the same.`
-            : checked.reason === 'invalid_time'
-              ? `${checked.day}: enter both times as HH:MM (24-hour).`
-              : checked.reason === 'unknown_day'
-                ? `"${checked.day}" is not a day of the week.`
-                : 'Business hours must be an object keyed by weekday.',
-        details: { day: checked.day, reason: checked.reason },
-      });
-    }
-    changes.businessHours = (result as { hours: unknown }).hours;
-  }
-  // RX-14: the size chart is an open record on the DTO, checked here.
-  const labels = changes.labels as { sizeChart?: unknown } | undefined;
-  if (labels?.sizeChart !== undefined) assertSizeChart(labels.sizeChart);
-  const sections = (Object.keys(changes) as BusinessSettingsField[])
-    .filter(
-      (k) => k in BUSINESS_SETTINGS_FIELD_SECTIONS && changes[k] !== undefined,
-    )
-    .map((k) => BUSINESS_SETTINGS_FIELD_SECTIONS[k] as SettingsSection);
-  return [...new Set(sections)];
+/** A franchise member whose currency moved (LOC-1). */
+function isMemberCurrencyChange(
+  before: { currency: string } | null,
+  after: { currency: string; franchiseId: string | null },
+): boolean {
+  if (!before || !after.franchiseId) return false;
+  return before.currency !== after.currency;
 }
