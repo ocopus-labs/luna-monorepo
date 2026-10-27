@@ -27,7 +27,11 @@ import {
   type CustomerReceiptMethod,
   type CustomerReceiptStatus,
 } from '@ocopus/domain';
-import { assertBooksOpen, enqueueAccounting } from 'src/lib/accounting';
+import {
+  assertBooksOpen,
+  enqueueAccounting,
+  touchAccounting,
+} from 'src/lib/accounting';
 import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
 import {
   formatDateOnlyInTz,
@@ -1001,7 +1005,8 @@ export class ReceivablesService {
    * the customer serialises there), the receipt row `FOR UPDATE` (already
    * voided = 409 `CUSTOMER_RECEIPT_ALREADY_VOIDED`, nothing written), the
    * customer's opening balance row (when the receipt paid it), then, for
-   * drawer cash, the open drawer session. Then:
+   * drawer cash, the open drawer session (the order `createReceipt` takes
+   * them in). Then:
    *
    * - its allocations stop counting: every read of what an invoice was paid
    *   (`loadReceivableInvoices`, the on-account payment delete guard) skips a
@@ -1016,7 +1021,8 @@ export class ReceivablesService {
    *   if that session has closed its count is final and the void is refused
    *   (409 `CUSTOMER_RECEIPT_VOID_DRAWER_CLOSED`);
    * - the receipt is marked voided (who, when, why; the row stays);
-   * - outbox `customer_receipt` version 2: the projector finds it voided,
+   * - its `customer_receipt` outbox row re-armed (lane E, `touchAccounting`):
+   *   the projector finds it voided,
    *   wants no entry and reverses the posted one (beside it while its period
    *   is open, on the first open day when it is locked: the RX-28 rule);
    * - an audit row (ids and amounts; the reason stays on the receipt).
@@ -1091,6 +1097,14 @@ export class ReceivablesService {
       const number = formatCustomerReceiptNumber(r.number);
       const amount = dec(r.amount);
       const fromDrawer = r.received_into === 'cash_drawer';
+      if (release.opening.gt(0)) {
+        const x = release.opening.toFixed(2);
+        const n = await tx.$executeRaw`UPDATE "customer_opening_balances" SET
+            "paid" = "paid" - ${x}::numeric, "updated_at" = now()
+          WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
+            AND "paid" >= ${x}::numeric`;
+        if (n !== 1) throw voidInvariant(receiptId);
+      }
       if (fromDrawer) {
         const open = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT "id" FROM "cash_drawer_sessions"
@@ -1099,14 +1113,6 @@ export class ReceivablesService {
         if (!open[0] || open[0].id !== r.drawer_session_id) {
           throw voidDrawerClosed();
         }
-      }
-      if (release.opening.gt(0)) {
-        const x = release.opening.toFixed(2);
-        const n = await tx.$executeRaw`UPDATE "customer_opening_balances" SET
-            "paid" = "paid" - ${x}::numeric, "updated_at" = now()
-          WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
-            AND "paid" >= ${x}::numeric`;
-        if (n !== 1) throw voidInvariant(receiptId);
       }
       if (fromDrawer) {
         const recorded = await this.drawers.recordTransaction(
@@ -1133,12 +1139,12 @@ export class ReceivablesService {
         },
       });
       if (marked.count !== 1) throw voidInvariant(receiptId);
-      // Version 2: the void. The projector reads the receipt as it is now.
-      await enqueueAccounting(tx, {
+      // Lane E: re-arm the receipt's outbox row; the projector reads it as
+      // it is now (voided) and reverses the posting.
+      await touchAccounting(tx, {
         businessId,
         docType: 'customer_receipt',
-        docId: receiptId,
-        version: 2,
+        docIds: [receiptId],
       });
       await tx.auditLog.create({
         data: {

@@ -125,6 +125,11 @@ function setup(
     }
     if (sql.includes('FROM customer_opening_balances'))
       return Promise.resolve([]);
+    if (sql.includes('INSERT INTO accounting_outbox')) {
+      const v = q.values as unknown[];
+      outbox.push({ docType: v[1], docIds: v[2] });
+      return Promise.resolve(1);
+    }
     if (sql.includes('UPDATE "customer_receipts"')) {
       log.push('receipt:allocated');
       return Promise.resolve(1);
@@ -246,7 +251,7 @@ function setup(
 }
 
 describe('RX-31b void a customer receipt', () => {
-  it('locks customer → receipt → (opening) → drawer; gives back exactly what its allocations put there; marks it; outbox v2; audit ids only', async () => {
+  it('locks customer → receipt → (opening) → drawer; gives back exactly what its allocations put there; marks it; outbox re-armed; audit ids only', async () => {
     const env = setup({
       receipt: { received_into: 'cash_drawer', drawer_session_id: 'd-open' },
     });
@@ -260,8 +265,8 @@ describe('RX-31b void a customer receipt', () => {
       'lock:customer',
       'lock:receipt',
       'read:allocations',
-      'lock:drawer',
       'opening:release',
+      'lock:drawer',
       'receipt:void',
     ]);
     // The opening balance's paid share went back (400 of 400).
@@ -282,14 +287,8 @@ describe('RX-31b void a customer receipt', () => {
       voidReason: 'Entered against the wrong customer',
     });
     expect(env.marks[0].voidedAt).toBeInstanceOf(Date);
-    expect(env.outbox).toEqual([
-      {
-        businessId: B,
-        docType: 'customer_receipt',
-        docId: R,
-        version: 2,
-      },
-    ]);
+    // Lane E: the receipt's outbox row is re-armed (one statement).
+    expect(env.outbox).toEqual([{ docType: 'customer_receipt', docIds: [R] }]);
     expect(env.audits).toHaveLength(1);
     expect(env.audits[0]).toMatchObject({
       businessId: B,
@@ -392,7 +391,8 @@ describe('RX-31b void a customer receipt', () => {
       ).rejects.toMatchObject({
         response: { code: 'CUSTOMER_RECEIPT_VOID_DRAWER_CLOSED' },
       });
-      expect(env.log).not.toContain('opening:release');
+      // (the opening release ran inside the transaction that rolls back)
+      expect(env.marks).toEqual([]);
       expect(env.drawers.recordTransaction).not.toHaveBeenCalled();
       expect(env.outbox).toEqual([]);
     }
@@ -441,6 +441,21 @@ describe('RX-31b void a customer receipt', () => {
     expect(env.drawers.recordTransaction).toHaveBeenCalledTimes(1);
     expect(env.outbox).toHaveLength(1);
     expect(env.openingPaid()).toBe(0);
+  });
+
+  it('a receipt moved by a merge meanwhile: the survivor is locked too and its opening share released', async () => {
+    const env = setup({ receipt: { customer_id: 'c-survivor' } });
+    await env.service.voidReceipt(B, R, 'mistake', MGR);
+    expect(env.log.slice(0, 3)).toEqual([
+      'lock:customer',
+      'lock:receipt',
+      'lock:customer',
+    ]);
+    const upd = env.tx.$executeRaw.mock.calls.find((c: any) =>
+      sqlOf(c[0]).includes('UPDATE "customer_opening_balances"'),
+    );
+    expect(upd.slice(1)).toEqual(expect.arrayContaining([B, 'c-survivor']));
+    expect(env.audits[0].details.customerId).toBe('c-survivor');
   });
 
   it('a voided receipt has no advance to apply (409)', async () => {
