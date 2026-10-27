@@ -200,7 +200,7 @@ describe('RETURN_REFUNDS: refundReturnTx', () => {
       ],
     });
 
-  it('spreads the value over the payments, largest first: one refund and one credit note each', async () => {
+  it('spreads the value over the payments, largest first: one refund each, ONE credit note for the return (QA-F1 RCP-5)', async () => {
     const { db, service, drawer } = twoPayments();
     const out = await db.client.$transaction((tx: any) =>
       service.refundReturnTx(tx, returnReq({ amount: 70 })),
@@ -209,12 +209,18 @@ describe('RETURN_REFUNDS: refundReturnTx', () => {
       ['p-cash', 60, 'cash'],
       ['p-upi', 10, 'upi'],
     ]);
+    // One return, one note: the first refund carries it, the other none.
     expect(out.refunds.map((r) => r.creditNoteNumber)).toEqual([
       expect.stringMatching(/^INV\d{4}\/C000001$/),
-      expect.stringMatching(/^INV\d{4}\/C000002$/),
+      null,
     ]);
-    // All credit note: no surplus or overpayment part.
-    expect(db.refunds.map((r) => Number(r.creditNoteAmount))).toEqual([60, 10]);
+    // The note is the whole return's value; one number off the series.
+    expect(db.refunds.map((r) => Number(r.creditNoteAmount))).toEqual([70, 0]);
+    expect(db.noteCounters.map((c) => c.lastNumber)).toEqual([1]);
+    // The payments' refund entries say the same (Σ credited = the return).
+    expect(
+      db.payments.map((p) => p.refunds.map((e: any) => e.creditNoteAmount)),
+    ).toEqual([[70], [0]]);
     expect(drawer.recordTransaction).toHaveBeenCalledTimes(1);
     expect(drawer.recordTransaction.mock.calls[0][1]).toMatchObject({
       type: 'refund',
@@ -333,7 +339,7 @@ describe('RETURN_REFUNDS: refundReturnTx', () => {
     expect(db.noteCounters.every((c) => c.lastNumber === 0)).toBe(true);
   });
 
-  it('B1: the credit notes carry the returned lines’ own taxable value and tax, split over the payments', async () => {
+  it('B1: the one credit note carries the returned lines’ own taxable value and tax (QA-F1 RCP-5)', async () => {
     const { db, service } = twoPayments();
     // A 5 % shirt returned from a bill that also had an 18 % jacket: 66.67 + 3.33.
     await db.client.$transaction((tx: any) =>
@@ -347,12 +353,126 @@ describe('RETURN_REFUNDS: refundReturnTx', () => {
       Number(r.creditNoteTaxable),
       Number(r.creditNoteTax),
     ]);
-    // 60 / 70 and 10 / 70 of each; the last takes the remainder.
+    // The whole return on the note's refund; the other refund only settles.
     expect(rows).toEqual([
-      [60, 57.15, 2.85],
-      [10, 9.52, 0.48],
+      [60, 66.67, 3.33],
+      [10, 0, 0],
     ]);
     expect(rows.reduce((s, r) => s + r[2], 0)).toBeCloseTo(3.33, 2);
+  });
+
+  it('QA-F1 RCP-5: a split-tender return as exchange credit is one note, numbered once; the next return takes the next number', async () => {
+    // The QA case: ₹1,000 cash + ₹619.10 card, returned whole as credit.
+    const { db, service } = setup({
+      orders: [
+        order({
+          pricing: {
+            subtotal: 1541.9,
+            taxRate: 5,
+            taxAmount: 77.2,
+            total: 1619.1,
+          },
+        }),
+      ],
+      payments: [
+        payment({ id: 'p-cash', amount: 1000, method: 'cash' }),
+        payment({
+          id: 'p-card',
+          paymentNumber: 'PAY-2',
+          amount: 619.1,
+          method: 'card',
+        }),
+      ],
+    });
+    const out = await db.client.$transaction((tx: any) =>
+      service.refundReturnTx(
+        tx,
+        returnReq({
+          amount: 1619.1,
+          taxable: 1541.9,
+          tax: 77.2,
+          refundMethod: 'exchange_credit',
+          order: {
+            ...order({ pricing: { total: 1619.1 } }),
+            invoicedAt: null,
+          },
+        }),
+      ),
+    );
+    expect(out.creditAmount).toBe(1619.1);
+    expect(out.refunds.map((r) => r.method)).toEqual([
+      'exchange_credit',
+      'exchange_credit',
+    ]);
+    const numbered = out.refunds.filter((r) => r.creditNoteNumber);
+    expect(numbered).toHaveLength(1);
+    expect(
+      db.refunds.map((r) => [
+        Number(r.amount),
+        Number(r.creditNoteAmount),
+        Number(r.creditNoteTaxable),
+        Number(r.creditNoteTax),
+      ]),
+    ).toEqual([
+      [1000, 1619.1, 1541.9, 77.2],
+      [619.1, 0, 0, 0],
+    ]);
+    expect(db.noteCounters.map((c) => c.lastNumber)).toEqual([1]);
+  });
+
+  it('QA-F1 RCP-5: on an invoice already partly credited, the one note is capped and its split scaled; the other refund stays 0', async () => {
+    // A ₹100 invoice with ₹50 credited earlier (a note on the cash payment):
+    // a ₹70 split-tender return can only credit the ₹50 left.
+    const { db, service } = setup({
+      payments: [
+        payment({
+          id: 'p-cash',
+          amount: 60,
+          refunds: [{ id: 'old', amount: 0, creditNoteAmount: 50 }],
+        }),
+        payment({
+          id: 'p-upi',
+          paymentNumber: 'PAY-2',
+          amount: 40,
+          method: 'upi',
+        }),
+      ],
+    });
+    await db.client.$transaction((tx: any) =>
+      service.refundReturnTx(
+        tx,
+        returnReq({ amount: 70, taxable: 66.67, tax: 3.33 }),
+      ),
+    );
+    expect(
+      db.refunds.map((r) => [
+        Number(r.creditNoteAmount),
+        Number(r.creditNoteTaxable),
+        Number(r.creditNoteTax),
+        r.creditNoteNumber ? 'numbered' : null,
+      ]),
+    ).toEqual([
+      // 50 / 70 of the returned lines' tax, rounded first.
+      [50, 47.62, 2.38, 'numbered'],
+      [0, 0, 0, null],
+    ]);
+  });
+
+  it('QA-F1 RCP-5: the series stays gapless across returns (one number each)', async () => {
+    const { db, service } = twoPayments();
+    const first = await db.client.$transaction((tx: any) =>
+      service.refundReturnTx(tx, returnReq({ amount: 70, returnId: 'ret-1' })),
+    );
+    const second = await db.client.$transaction((tx: any) =>
+      service.refundReturnTx(tx, returnReq({ amount: 30, returnId: 'ret-2' })),
+    );
+    const numbers = [...first.refunds, ...second.refunds]
+      .map((r) => r.creditNoteNumber)
+      .filter(Boolean);
+    expect(numbers).toEqual([
+      expect.stringMatching(/\/C000001$/),
+      expect.stringMatching(/\/C000002$/),
+    ]);
   });
 
   it('S2: an `original` return spends the in-transaction payments before a gateway one', async () => {

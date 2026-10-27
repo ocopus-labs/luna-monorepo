@@ -117,6 +117,8 @@ beforeAll(async () => {
       settlement_info jsonb, refunds jsonb[] NOT NULL DEFAULT '{}', verification text);
     CREATE TABLE refunds (id text PRIMARY KEY, business_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_taxable numeric(10,2), credit_note_tax numeric(10,2));
+    CREATE TABLE sales_returns (id text PRIMARY KEY, business_id text NOT NULL, order_id text NOT NULL,
+      refund_ids text[] NOT NULL DEFAULT '{}');
   `);
   await createCatalogTables(db);
   await seedCatalog(db, R, { categories: [{ id: 'cat-main', name: 'Mains' }] });
@@ -318,6 +320,67 @@ describe('figures', () => {
       ['2026-10-12', 0, 100],
     ]);
     expect(r.totals.netSales).toBe(1100);
+  });
+
+  it('QA-F1 RCP-5: a split-tender return’s one credit note is spread over its refunds by what each gave back', async () => {
+    // September: ₹1,000 = ₹700 cash + ₹300 card, returned whole. The one
+    // note (₹1,000) sits on the cash refund; the card refund carries none.
+    await order('sep-ret', '2026-09-05 12:00', 1000, {
+      payments: [
+        ['cash', 700],
+        ['card', 300],
+      ],
+    });
+    await db.query(
+      `INSERT INTO refunds (id, business_id, payment_id, status, amount, credit_note_amount, refunded_at)
+       VALUES ('rf-sep-a', $1, 'pay-sep-ret-0', 'completed', 700, 1000, $2),
+              ('rf-sep-b', $1, 'pay-sep-ret-1', 'completed', 300, 0, $2)`,
+      [R, ist('2026-09-06 10:00')],
+    );
+    await db.query(
+      `INSERT INTO sales_returns VALUES ('ret-sep', $1, 'sep-ret', ARRAY['rf-sep-a','rf-sep-b'])`,
+      [R],
+    );
+    const sep = { from: '2026-09-01', to: '2026-09-30' };
+    const r = await service.executeQuery(
+      R,
+      query({
+        dimensions: ['paymentMethod'],
+        metrics: ['grossSales', 'refunds', 'netSales'],
+        filters: sep,
+      }),
+      NOW,
+    );
+    const by = Object.fromEntries(r.rows.map((x) => [x.keys[0], x.metrics]));
+    expect(by.cash).toMatchObject({
+      grossSales: 700,
+      refunds: 700,
+      netSales: 0,
+    });
+    expect(by.card).toMatchObject({
+      grossSales: 300,
+      refunds: 300,
+      netSales: 0,
+    });
+    expect(r.totals).toMatchObject({ refunds: 1000, netSales: 0 });
+    // Filtered to card: the returned bill nets to nothing.
+    const card = await service.executeQuery(
+      R,
+      query({
+        dimensions: ['date'],
+        metrics: ['netSales'],
+        filters: { ...sep, paymentMethod: 'card' },
+      }),
+      NOW,
+    );
+    expect(card.totals.netSales).toBe(0);
+    // Unsplit, the month is the same note once.
+    const all = await service.executeQuery(
+      R,
+      query({ metrics: ['refunds', 'netSales'], filters: sep }),
+      NOW,
+    );
+    expect(all.totals).toMatchObject({ refunds: 1000, netSales: 0 });
   });
 
   it('by payment method, a split bill is divided by what each payment paid', async () => {

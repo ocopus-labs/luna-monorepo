@@ -450,8 +450,10 @@ export class Gstr1Service {
         },
       });
       for (const ret of returns) {
-        // Split tenders: one note per refund, each with the whole return's
-        // lines; the first one in the period carries the units.
+        // Split tenders: since QA-F1 (RCP-5) one note per return, on its
+        // first refund (the others carry no note). Older returns had one
+        // note per refund, each with the whole return's lines; the first one
+        // in the period carries the units.
         const mine = ret.refundIds.filter((id) => lineReturnIds.includes(id));
         mine.forEach((id, i) => {
           returned.set(id, ret.lines);

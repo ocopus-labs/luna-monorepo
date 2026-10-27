@@ -1,6 +1,7 @@
 import { m } from '@ocopus/i18n/messages';
 import {
   isAggregatorChannel,
+  isOnAccountMethod,
   type AggregatorChannel,
   type OrderTaxRegime,
 } from '@ocopus/domain/browser';
@@ -636,6 +637,8 @@ export interface PosOrder {
   readonly taxRegime: OrderTaxRegime;
   /** RX-31: the bill's customer (an id only), for "On account". */
   readonly customerId?: string | null;
+  /** QA-F1 (RCP-3): RX-31's on-account due date (`YYYY-MM-DD`), when the order carries one. */
+  readonly dueDate?: string | null;
 }
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -727,7 +730,22 @@ export function parsePosOrder(raw: unknown): PosOrder {
     externalOrderId: isAggregatorChannel(r.channel) ? sn(r.externalOrderId) : null,
     taxRegime: r.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular',
     customerId: sn(r.customerId),
+    dueDate: sn(r.dueDate)?.slice(0, 10) ?? null,
   };
+}
+
+/**
+ * QA-F1 (RCP-3): what of the bill was put on the customer's account (RX-31),
+ * in minor units; `0n` when none. Such a bill is settled but not paid: the
+ * till says "On account", never "Paid".
+ */
+export function onAccountMinor(order: Pick<PosOrder, 'payments'>): bigint {
+  return order.payments
+    .filter(
+      (p) =>
+        isOnAccountMethod(p.method) && p.status !== 'failed' && p.status !== 'cancelled',
+    )
+    .reduce((sum, p) => sum + p.amountMinor, 0n);
 }
 
 export interface PosTable {

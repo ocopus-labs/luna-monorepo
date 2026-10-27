@@ -514,7 +514,7 @@ describe('an exchange_credit return', () => {
     jest.useRealTimers();
   });
 
-  it('issues one GST credit note per payment, no money out, the value as credit', async () => {
+  it('issues ONE GST credit note for the return (QA-F1 RCP-5), no money out, the value as credit', async () => {
     const { db, service, drawerSpy } = setup({
       orders: [paidOrder()],
       payments: [
@@ -534,11 +534,11 @@ describe('an exchange_credit return', () => {
         ['p-upi', 10, 'exchange_credit'],
       ],
     );
-    // GST-correct: each note numbered in the credit-note series and
-    // carrying the returned goods' own taxable value and tax.
+    // GST-correct: one return, one note, numbered in the credit-note series
+    // and carrying the returned goods' own taxable value and tax.
     expect(out.refunds.map((r) => r.creditNoteNumber)).toEqual([
       'INV2627/C000001',
-      'INV2627/C000002',
+      null,
     ]);
     const rows = db.refunds.map((r) => [
       r.method,
@@ -547,8 +547,8 @@ describe('an exchange_credit return', () => {
       Number(r.creditNoteTax),
     ]);
     expect(rows).toEqual([
-      ['exchange_credit', 60, 57.15, 2.85],
-      ['exchange_credit', 10, 9.52, 0.48],
+      ['exchange_credit', 70, 66.67, 3.33],
+      ['exchange_credit', 0, 0, 0],
     ]);
     expect(out.orderPaymentStatus).toBe('partially_refunded');
   });

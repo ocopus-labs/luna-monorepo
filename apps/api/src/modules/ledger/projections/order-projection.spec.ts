@@ -307,6 +307,68 @@ describe('projectOrder (RX-28)', () => {
     expect(bal(b, 'tax.output.sgst.2.5')).toBe('25.00');
   });
 
+  it('QA-F1 RCP-5: a split-tender return books its one note on the first refund; the other settles Debtors; each voucher balances', () => {
+    // 1050 back (1000 + 50 GST at 5 %): 700 to the cash payment, carrying the
+    // note, 350 to the card payment, carrying none.
+    const o = order({
+      payments: [
+        payment({
+          id: 'p1',
+          amount: 2000,
+          refundRecords: [
+            refund({
+              id: 'r1',
+              amount: 700,
+              method: 'cash',
+              creditNoteAmount: 1050,
+              creditNoteTaxable: 1000,
+              creditNoteTax: 50,
+            }),
+          ],
+        }),
+        payment({
+          id: 'p2',
+          paymentNumber: 'PAY-2',
+          amount: 1290,
+          method: 'card',
+          refundRecords: [
+            refund({
+              id: 'r2',
+              amount: 350,
+              method: 'card',
+              creditNoteAmount: 0,
+              creditNoteNumber: null,
+              creditNoteTaxable: 0,
+              creditNoteTax: 0,
+            }),
+          ],
+        }),
+      ],
+      returns: [
+        {
+          id: 'ret1',
+          refundIds: ['r1', 'r2'],
+          lines: [{ taxRate: 5, taxableValue: 1000, taxValue: 50 }],
+        },
+      ],
+    });
+    const refunds = projectOrder(o, TZ).filter(
+      (e) => e.sourceType === 'refund',
+    );
+    expect(refunds.map((e) => e.sourceId)).toEqual(['r1', 'r2']);
+    refunds.forEach(expectBalanced);
+    const [first, second] = refunds;
+    // The note: sales returns + output tax on the first voucher only.
+    expect(bal(balances([first]), 'sales_returns.gst.5')).toBe('1000.00');
+    expect(sumPrefix(balances([second]), 'sales_returns')).toBe('0.00');
+    expect(sumPrefix(balances([second]), 'tax.output')).toBe('0.00');
+    // Debtors carries the card's share between the two, netting to zero.
+    expect(bal(balances([first]), 'debtors')).toBe('-350.00');
+    expect(bal(balances([second]), 'debtors')).toBe('350.00');
+    expect(bal(balances(refunds), 'debtors')).toBe('0.00');
+    expect(bal(balances(refunds), 'cash')).toBe('-700.00');
+  });
+
   it('an exchange credits the Return Credit liability; spending it debits it (ORD-5)', () => {
     const old = order({
       payments: [

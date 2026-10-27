@@ -1,12 +1,14 @@
 <script lang="ts">
   import {
-    TENDER_LABELS,
     callNumber,
     formatDateTime,
     formatPoints,
+    percent,
+    receiptDueDate,
     receiptInvoiceDates,
     type PosReceipt,
   } from '@ocopus/client-core';
+  import { isOnAccountMethod, printedPaymentMethod } from '@ocopus/domain/browser';
   import { Img } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import { ORDER_TYPE_LABELS } from './access';
@@ -25,10 +27,24 @@
   }: { receipt: PosReceipt; timezone: string; ref?: HTMLElement | null } = $props();
 
   const m = (minor: bigint) => money(minor, receipt.currency);
-  const method = (code: string) =>
-    code === 'aggregator'
-      ? 'Paid to the app'
-      : (TENDER_LABELS[code as keyof typeof TENDER_LABELS] ?? code);
+  // QA-F1 (RCP-2): the tender's printed word, never the stored code.
+  const method = (code: string) => printedPaymentMethod(code);
+  // QA-F1 (RCP-1): the whole bill is the GST document; a split share isn't.
+  const title = $derived(
+    receipt.splitOf
+      ? null
+      : receipt.documentKind === 'tax_invoice'
+        ? 'Tax invoice'
+        : receipt.documentKind === 'bill_of_supply'
+          ? 'Bill of supply'
+          : null,
+  );
+  const taxInvoice = $derived(!receipt.splitOf && receipt.documentKind === 'tax_invoice');
+  const gstSummary = $derived(taxInvoice ? (receipt.gstSummary ?? []) : []);
+  const taxLine = (hsn: string | undefined, rate: number | undefined) =>
+    [hsn ? `HSN ${hsn}` : null, rate !== undefined ? `GST ${percent(rate)}` : null]
+      .filter(Boolean)
+      .join(' · ');
   const invoiceDates = $derived(receiptInvoiceDates(receipt, timezone));
   const payments = $derived(
     receipt.payments.filter((p) => p.status === 'completed' || p.status === 'partially_refunded'),
@@ -60,6 +76,14 @@
     {#if receipt.business.gstin}<p class="text-xs text-muted-foreground">
         GSTIN {receipt.business.gstin}
       </p>{/if}
+    {#if title}
+      <p
+        class="pt-1 text-xs font-semibold tracking-wide text-foreground uppercase"
+        data-receipt-title
+      >
+        {title}
+      </p>
+    {/if}
     <p class="pt-2 text-lg font-semibold text-foreground tabular-nums">
       Order {callNumber(receipt)}
     </p>
@@ -107,6 +131,29 @@
         {#if line.quantity > 1}<span class="text-xs text-muted-foreground tabular-nums"
             >{m(line.unitMinor)} each</span
           >{/if}
+        {#if line.promotionMinor && line.promotionMinor > 0n}
+          <!-- RX-21: the scheme on the line; the subtotal is net of it. -->
+          <div class="flex justify-between gap-3 text-xs text-muted-foreground">
+            <span>{line.promotionName || 'Offer'}</span>
+            <span class="tabular-nums">−{m(line.promotionMinor)}</span>
+          </div>
+        {/if}
+        {#if line.lineDiscountMinor && line.lineDiscountMinor > 0n}
+          <!-- QA-F1 (RCP-4): the line's own discount; the subtotal is net of it. -->
+          <div
+            class="flex justify-between gap-3 text-xs text-muted-foreground"
+            data-receipt-line-discount
+          >
+            <span>Line discount</span>
+            <span class="tabular-nums">−{m(line.lineDiscountMinor)}</span>
+          </div>
+        {/if}
+        {#if taxInvoice && (line.hsn || line.taxRate !== undefined)}
+          <!-- QA-F1 (RCP-1, CGST Rule 46): HSN/SAC and the GST rate charged. -->
+          <span class="text-xs text-muted-foreground tabular-nums" data-receipt-hsn
+            >{taxLine(line.hsn, line.taxRate)}</span
+          >
+        {/if}
       </li>
     {/each}
   </ul>
@@ -166,7 +213,26 @@
       <dd class="tabular-nums" data-receipt-total>{m(receipt.totalMinor)}</dd>
     </div>
   </dl>
-  {#if receipt.taxInclusive && !receipt.taxNote}
+  {#if gstSummary.length && !receipt.taxNote}
+    <!-- QA-F1 (RCP-1, CGST Rule 46): taxable value and each head's rate and amount, per rate. -->
+    <dl class="flex flex-col gap-1 border-t border-dashed pt-3 text-xs" data-receipt-gst-summary>
+      <div class="text-muted-foreground">
+        {receipt.taxInclusive ? 'Prices include GST' : 'GST summary'}
+      </div>
+      {#each gstSummary as g (g.rate)}
+        <div class="flex justify-between">
+          <dt class="text-muted-foreground">Taxable @ {percent(g.rate)}</dt>
+          <dd class="tabular-nums">{m(g.taxableValueMinor)}</dd>
+        </div>
+        {#each g.components as c (c.name)}
+          <div class="flex justify-between pl-3">
+            <dt class="text-muted-foreground">{c.name} {percent(c.rate)}</dt>
+            <dd class="tabular-nums">{m(c.amountMinor)}</dd>
+          </div>
+        {/each}
+      {/each}
+    </dl>
+  {:else if receipt.taxInclusive && !receipt.taxNote}
     <!-- TAX-2: the GST inside the prices (CGST Rule 46: taxable value, then each head). -->
     <dl class="flex flex-col gap-1 border-t border-dashed pt-3 text-xs" data-receipt-tax-inclusive>
       <div class="text-muted-foreground">Prices include GST</div>
@@ -187,7 +253,9 @@
       {#each payments as p (p.id)}
         <div class="flex justify-between">
           <dt class="text-muted-foreground">
-            {method(p.method)}{p.reference ? ` · ${p.reference}` : ''}
+            {isOnAccountMethod(p.method)
+              ? method(p.method)
+              : `Paid by ${method(p.method)}`}{p.reference ? ` · ${p.reference}` : ''}
           </dt>
           <dd class="tabular-nums">{m(p.amountMinor)}</dd>
         </div>
@@ -205,6 +273,12 @@
         {/if}
       {/each}
     </dl>
+  {/if}
+  {#if receipt.dueDate && !receipt.splitOf}
+    <!-- QA-F1 (RCP-3): put on the customer's account, not paid. -->
+    <p class="text-sm font-semibold text-foreground" data-receipt-due>
+      On account, due {receiptDueDate(receipt.dueDate)}
+    </p>
   {/if}
   <p class="pt-1 text-center text-xs text-muted-foreground">Thank you</p>
   {#if receipt.invoiceBarcode && !receipt.splitOf}

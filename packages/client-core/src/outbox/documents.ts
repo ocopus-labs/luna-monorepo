@@ -200,7 +200,7 @@ export function provisionalBillData(order: LocalOrder, opts: ProvisionalBillOpti
     })(),
     discounts,
     total: p.total,
-    paymentMethod: order.amountPaid > 0 ? 'cash' : 'unpaid',
+    paymentMethod: order.amountPaid > 0 ? 'Cash' : 'unpaid',
     amountPaid: order.amountPaid,
     ...(order.balanceDue > 0 && { balanceDue: order.balanceDue }),
     timestamp: opts.printedAt,

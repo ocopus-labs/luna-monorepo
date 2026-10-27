@@ -91,6 +91,8 @@
     payingLabel: string | null;
     /** The order is settled: the ticket shows a Paid stamp. */
     paid?: boolean;
+    /** QA-F1 (RCP-3): the settled bill went on the customer's account: the stamp says so, not "Paid". */
+    paidOnAccount?: boolean;
     /** The placed order's number, once it exists (paying or paid). */
     orderNumber?: string | null;
     busy: boolean;
@@ -173,6 +175,7 @@
     placed = false,
     payingLabel,
     paid = false,
+    paidOnAccount = false,
     orderNumber = null,
     busy,
     blockedReason,
@@ -434,7 +437,9 @@
         {#if count > 0}<span class="sr-only">{m.pos_ticket_count_sr({ count })}</span>{/if}
       </h2>
       <div class="flex shrink-0 items-center gap-1">
-        {#if paid}
+        {#if paid && paidOnAccount}
+          <Badge tone="warning">{m.pos_ticket_on_account_stamp()}</Badge>
+        {:else if paid}
           <Badge tone="success">{m.pos_success_paid()}</Badge>
         {:else if round}
           <Badge tone="primary" class="font-mono">#{shortOrderNumber(round.orderNumber)}</Badge>
@@ -958,10 +963,17 @@
         class="pointer-events-none absolute inset-0 flex items-center justify-center"
         aria-hidden="true"
       >
-        <span
-          class="-rotate-12 rounded-2xl border-[3px] border-success/70 px-6 py-2 text-3xl font-black tracking-[0.2em] text-success/80 uppercase"
-          >{m.pos_success_paid()}</span
-        >
+        {#if paidOnAccount}
+          <span
+            class="-rotate-12 rounded-2xl border-[3px] border-warning/70 px-6 py-2 text-3xl font-black tracking-[0.2em] text-warning uppercase"
+            data-stamp="on-account">{m.pos_ticket_on_account_stamp()}</span
+          >
+        {:else}
+          <span
+            class="-rotate-12 rounded-2xl border-[3px] border-success/70 px-6 py-2 text-3xl font-black tracking-[0.2em] text-success/80 uppercase"
+            >{m.pos_success_paid()}</span
+          >
+        {/if}
       </div>
     {:else if payingLabel}
       <!-- The order exists now: the ticket is its read-only reference. -->

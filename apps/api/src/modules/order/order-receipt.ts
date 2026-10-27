@@ -19,7 +19,10 @@ import {
   type PaymentLike,
 } from 'src/lib/payments';
 import {
+  defaultHsnFor,
   isAggregatorChannel,
+  isOnAccountMethod,
+  registeredGstinOf,
   section95BillLine,
   type AggregatorChannel,
   type OrderTaxRegime,
@@ -63,7 +66,33 @@ export interface OrderReceiptLine {
   promotionName?: string;
   /** RX-21: what schemes took off `totalPrice`. Absent = none. */
   promotionAmount?: number;
+  /**
+   * QA-F1 (RCP-1, CGST Rule 46): the line's HSN/SAC (its own, else the
+   * business type's default) on a tax invoice. Absent otherwise.
+   */
+  hsn?: string;
+  /** QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
+  taxRate?: number;
 }
+
+/** QA-F1 (RCP-1): one GST rate on a tax invoice (CGST Rule 46). */
+export interface OrderReceiptGstRate {
+  /** The total GST rate, percent (5, 12, 18…). */
+  rate: number;
+  taxableValue: number;
+  /** Each head at this rate: CGST 2.5 + SGST 2.5, or IGST 5, cess. */
+  components: { name: string; rate: number; amount: number }[];
+  tax: number;
+}
+
+/**
+ * QA-F1 (RCP-1): what the document is. `tax_invoice`: a GST-registered
+ * seller's invoiced sale (CGST Act s.31, Rule 46); `bill_of_supply`: a
+ * composition dealer's (s.31(3)(c), Rule 49: no tax shown); null: not a GST
+ * document (no registration, not invoiced yet, or an app order whose GST the
+ * operator pays under s.9(5)).
+ */
+export type OrderReceiptDocumentKind = 'tax_invoice' | 'bill_of_supply';
 
 export interface OrderReceiptPayment {
   id: string;
@@ -109,6 +138,13 @@ export interface OrderReceipt {
      * lookup (`posLayoutFor(type).invoiceBarcode`: retail), else absent.
      */
     invoiceBarcode?: string;
+    /** QA-F1 (RCP-1): the document's kind (its printed title); null = no GST document. */
+    documentKind: OrderReceiptDocumentKind | null;
+    /**
+     * QA-F1 (RCP-3): when the bill was put on the customer's account
+     * (RX-31), the date it is due (`YYYY-MM-DD`); null otherwise.
+     */
+    dueDate: string | null;
     orderType: string;
     status: string;
     paymentStatus: string;
@@ -164,6 +200,12 @@ export interface OrderReceipt {
      * on top. Null when every price excluded the tax.
      */
     taxInclusive: InclusiveTaxSummary | null;
+    /**
+     * QA-F1 (RCP-1, CGST Rule 46): on a tax invoice, the taxable value and
+     * each head's rate and amount, per GST rate, from the stored breakdown.
+     * Empty otherwise.
+     */
+    gstSummary: OrderReceiptGstRate[];
     total: number;
   };
   payments: OrderReceiptPayment[];
@@ -195,6 +237,8 @@ interface ReceiptOrderRow {
   channel?: string | null;
   externalOrderId?: string | null;
   taxRegime?: string | null;
+  /** RX-31: the on-account due date (`@db.Date`). */
+  dueDate?: Date | string | null;
   items: unknown;
   pricing: unknown;
   discountsApplied?: unknown;
@@ -221,6 +265,92 @@ interface ReceiptBusinessRow {
   address?: unknown;
   contact?: unknown;
   businessInfo?: unknown;
+  /** QA-F1 (RCP-1): `settings.tax` holds the GST registration (Settings › Tax). */
+  settings?: unknown;
+}
+
+/**
+ * QA-F1 (RCP-1): the GSTIN line the bill prints (`gstin`), and the GST
+ * registration that makes it a GST document (`registered`: Settings › Tax,
+ * `gst_india`, a valid GSTIN; only it decides "Tax invoice" / "Bill of
+ * supply"). The older, unvalidated business-info field still prints as the
+ * GSTIN line when Settings › Tax has none, but never makes a tax invoice.
+ */
+export function receiptGstRegistration(business: ReceiptBusinessRow): {
+  gstin: string | null;
+  registered: string | null;
+  composition: boolean;
+} {
+  const info = (business.businessInfo ?? null) as {
+    gstin?: string;
+    taxId?: string;
+  } | null;
+  const tax = ((business.settings ?? null) as { tax?: unknown } | null)?.tax as
+    { gstConfig?: { compositionScheme?: unknown } } | undefined;
+  // Settings › Tax (validated, `gst_india`) first; the older business-info
+  // field only when no registration was saved there.
+  const registered = registeredGstinOf(business.settings);
+  return {
+    gstin: registered ?? (info?.gstin || info?.taxId || null),
+    registered,
+    composition: !!registered && tax?.gstConfig?.compositionScheme === true,
+  };
+}
+
+/**
+ * QA-F1 (RCP-1): the bill's GST lines per rate from the stored breakdown
+ * (`pricing.taxBreakdown.items`, one per line plus a taxed delivery fee):
+ * the taxable value at each rate and each head with its own rate. Nothing
+ * is recomputed from rates: amounts are summed as stored.
+ */
+export function gstRateSummary(pricing: OrderPricing): OrderReceiptGstRate[] {
+  const items = pricing.taxBreakdown?.items ?? [];
+  const byRate = new Map<
+    number,
+    {
+      taxable: number;
+      tax: number;
+      heads: Map<string, { rate: number; amount: number }>;
+    }
+  >();
+  for (const item of items) {
+    const rate = Number(item.taxRate) || 0;
+    const acc = byRate.get(rate) ?? {
+      taxable: 0,
+      tax: 0,
+      heads: new Map<string, { rate: number; amount: number }>(),
+    };
+    acc.taxable += Number(item.taxableValue) || 0;
+    acc.tax += Number(item.totalTax) || 0;
+    for (const c of item.components ?? []) {
+      const head = acc.heads.get(c.name) ?? {
+        rate: Number(c.rate) || 0,
+        amount: 0,
+      };
+      head.amount += Number(c.amount) || 0;
+      acc.heads.set(c.name, head);
+    }
+    byRate.set(rate, acc);
+  }
+  return [...byRate.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([rate, acc]) => ({
+      rate,
+      taxableValue: roundMoney(acc.taxable),
+      components: [...acc.heads.entries()].map(([name, h]) => ({
+        name,
+        rate: h.rate,
+        amount: roundMoney(h.amount),
+      })),
+      tax: roundMoney(acc.tax),
+    }));
+}
+
+/** `YYYY-MM-DD` of a `@db.Date` value (stored as UTC midnight). */
+function dateOnly(v: Date | string | null | undefined): string | null {
+  if (!v) return null;
+  const d = v instanceof Date ? v : new Date(v);
+  return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 }
 
 const num = (v: unknown): number | undefined => {
@@ -247,10 +377,7 @@ export function buildOrderReceipt(
     postalCode?: string;
   } | null;
   const contact = (business.contact ?? null) as { phone?: string } | null;
-  const info = (business.businessInfo ?? null) as {
-    gstin?: string;
-    taxId?: string;
-  } | null;
+  const registration = receiptGstRegistration(business);
 
   // Money actually received (completed, partly or fully refunded): a declined
   // card or an abandoned gateway attempt is not part of the bill.
@@ -265,6 +392,19 @@ export function buildOrderReceipt(
   const channel = isAggregatorChannel(order.channel) ? order.channel : null;
   const taxRegime: OrderTaxRegime =
     order.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular';
+  // QA-F1 (RCP-1): a GST document once invoiced, by a registered seller, and
+  // not an s.9(5) app order (the operator pays that GST; no tax invoice).
+  const documentKind: OrderReceiptDocumentKind | null =
+    order.invoiceNumber && registration.registered && taxRegime === 'regular'
+      ? registration.composition
+        ? 'bill_of_supply'
+        : 'tax_invoice'
+      : null;
+  const taxInvoice = documentKind === 'tax_invoice';
+  const lineTax = new Map(
+    (pricing.taxBreakdown?.items ?? []).map((t) => [t.itemId, t]),
+  );
+  const fallbackHsn = defaultHsnFor(business.type);
 
   const receiptPayments: OrderReceiptPayment[] = live.map((p) => {
     const r = (p.receipt ?? {}) as Record<string, unknown>;
@@ -307,9 +447,7 @@ export function buildOrderReceipt(
           .join(', '),
       }),
       ...(contact?.phone && { phone: contact.phone }),
-      ...((info?.gstin || info?.taxId) && {
-        gstin: info?.gstin || info?.taxId,
-      }),
+      ...(registration.gstin && { gstin: registration.gstin }),
     },
     order: {
       id: order.id,
@@ -323,6 +461,10 @@ export function buildOrderReceipt(
         isCode128B(order.invoiceNumber) && {
           invoiceBarcode: order.invoiceNumber,
         }),
+      documentKind,
+      dueDate: live.some((p) => isOnAccountMethod(p.method))
+        ? dateOnly(order.dueDate)
+        : null,
       orderType: order.orderType,
       status: order.status,
       paymentStatus: order.paymentStatus,
@@ -367,6 +509,15 @@ export function buildOrderReceipt(
             i.promotions[0].name,
           promotionAmount: linePromotionAmount(i),
         }),
+        ...(taxInvoice &&
+          (() => {
+            const t = lineTax.get(i.id);
+            const hsn = t?.taxCode?.trim() || fallbackHsn;
+            return {
+              ...(hsn && { hsn }),
+              ...(t && { taxRate: Number(t.taxRate) || 0 }),
+            };
+          })()),
       };
     }),
     discounts: ((order.discountsApplied ?? []) as OrderDiscount[]).map((d) => ({
@@ -399,6 +550,7 @@ export function buildOrderReceipt(
       ),
       taxNote: taxRegime === 'ecom_9_5' ? section95BillLine(channel) : null,
       taxInclusive: inclusiveTaxSummary(pricing),
+      gstSummary: taxInvoice ? gstRateSummary(pricing) : [],
       total: roundMoney(Number(pricing.total) || 0),
     },
     payments: receiptPayments,

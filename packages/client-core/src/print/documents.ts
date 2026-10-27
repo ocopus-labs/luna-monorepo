@@ -1,5 +1,12 @@
 import type { LunaLocale } from '@ocopus/i18n';
-import { receiptInvoiceDates, type KotData, type ReceiptData } from '@ocopus/print';
+import { isOnAccountMethod, printedPaymentMethod } from '@ocopus/domain/browser';
+import {
+  receiptDocumentTitle,
+  receiptDueDate,
+  receiptInvoiceDates,
+  type KotData,
+  type ReceiptData,
+} from '@ocopus/print';
 import { currencyMinorDigits, fromMinorUnits } from '../format/money';
 import type { PosKot, PosReceipt } from '../pos/documents';
 import { callNumber } from '../pos/till';
@@ -87,7 +94,10 @@ export function receiptDataFromPosReceipt(
   const c = r.currency;
   const m = (v: bigint) => major(v, c);
   const settled = r.payments.filter((p) => p.status !== 'failed' && p.status !== 'cancelled');
-  const methods = [...new Set(settled.map((p) => p.method))];
+  const methods = [...new Set(settled.map((p) => printedPaymentMethod(p.method)))];
+  // QA-F1 (RCP-1): only the whole bill is the tax invoice (a split share isn't).
+  const documentTitle = r.splitOf ? undefined : receiptDocumentTitle(r.documentKind);
+  const taxInvoice = !r.splitOf && r.documentKind === 'tax_invoice';
   const change = settled.reduce((s, p) => s + (p.changeMinor ?? 0n), 0n);
   const discounts = r.discounts.map((d) => ({ label: d.label, amount: m(d.amountMinor) }));
   if (r.pointsDiscountMinor > 0n) {
@@ -103,6 +113,15 @@ export function receiptDataFromPosReceipt(
     ...(r.business.address && { businessAddress: r.business.address }),
     ...(r.business.phone && { businessPhone: r.business.phone }),
     ...(r.business.gstin && { gstin: r.business.gstin }),
+    ...(documentTitle && { documentTitle }),
+    ...(taxInvoice &&
+      r.gstSummary?.length && {
+        gstSummary: r.gstSummary.map((g) => ({
+          rate: g.rate,
+          taxableValue: m(g.taxableValueMinor),
+          components: g.components.map((c) => ({ name: c.name, rate: c.rate, amount: m(c.amountMinor) })),
+        })),
+      }),
     // QA P2-1: a split share's receipt names its share (no invoice number:
     // the tax invoice is the whole bill).
     receiptNumber: r.splitOf
@@ -131,6 +150,8 @@ export function receiptDataFromPosReceipt(
         ...(l.lineDiscountMinor && l.lineDiscountMinor > 0n && { lineDiscount: m(l.lineDiscountMinor) }),
         ...(l.promotionMinor &&
           l.promotionMinor > 0n && { promotion: { name: l.promotionName ?? '', amount: m(l.promotionMinor) } }),
+        ...(taxInvoice && l.hsn && { hsn: l.hsn }),
+        ...(taxInvoice && l.taxRate !== undefined && { taxRate: l.taxRate }),
       };
     }),
     subtotal: m(r.subtotalMinor),
@@ -150,6 +171,17 @@ export function receiptDataFromPosReceipt(
     total: m(r.totalMinor),
     paymentMethod: methods.length ? methods.join(' + ') : 'unpaid',
     amountPaid: m(r.paidMinor),
+    // QA-F1 (RCP-2/3): each tender by its printed word; a bill put on the
+    // customer's account says so (with its due date), never "Paid".
+    ...(settled.length > 0 &&
+      !r.splitOf && {
+        tenders: settled.map((p) => ({
+          label: printedPaymentMethod(p.method),
+          amount: m(p.amountMinor),
+          ...(isOnAccountMethod(p.method) && { onAccount: true }),
+        })),
+      }),
+    ...(r.dueDate && !r.splitOf && { dueDate: receiptDueDate(r.dueDate) }),
     ...(change > 0n && { change: m(change) }),
     ...(r.tipsMinor > 0n && { tips: m(r.tipsMinor) }),
     ...(r.balanceDueMinor > 0n && { balanceDue: m(r.balanceDueMinor) }),

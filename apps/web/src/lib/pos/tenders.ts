@@ -40,5 +40,10 @@ export function tenderLabel(t: TenderChoice | string): string {
   if (t === 'return_credit' || t === 'exchange_credit') return m.pos_tender_return_credit();
   // RX-31: put on the customer's account.
   if (t === 'on_account') return m.pos_tender_on_account();
+  // QA-F1 (RCP-2): every stored method has words; none shows as its code.
+  if (t === 'net_banking') return m.finance_method_net_banking();
+  if (t === 'razorpay' || t === 'stripe') return m.pos_tender_online();
+  if (t === 'other') return m.finance_method_other();
+  if (t === 'original') return m.pos_tender_original();
   return TENDER_WORDS[t as ManualTender]?.() ?? t;
 }

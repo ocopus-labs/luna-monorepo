@@ -76,6 +76,7 @@
     readTileDensity,
     setFavorite,
     callNumber,
+    onAccountMinor,
     shortOrderNumber,
     inventoryKeys,
     tileDensity,
@@ -2596,7 +2597,9 @@
       ? m.pay_counter_ticket_locked()
       : paying
         ? panel === 'success'
-          ? m.pos_paid_order({ number: callNumber(paying) })
+          ? onAccountMinor(paying) > 0n
+            ? m.pos_on_account_order({ number: callNumber(paying) })
+            : m.pos_paid_order({ number: callNumber(paying) })
           : m.pos_paying_order({ number: callNumber(paying) })
         : payingLocal
           ? m.pos_paying_order({ number: localOrderLabel(payingLocal) })
@@ -2918,6 +2921,7 @@
       placed={register.placed}
       {payingLabel}
       paid={panel === 'success' && !!paying}
+      paidOnAccount={panel === 'success' && !!paying && onAccountMinor(paying) > 0n}
       orderNumber={paying?.orderNumber ?? null}
       busy={creating}
       {blockedReason}
