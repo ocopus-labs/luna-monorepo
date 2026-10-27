@@ -14,7 +14,6 @@ import {
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
-import { assertQrOrderPayable } from './qr-order-guard';
 import { projectPublicMenu } from './public-menu';
 import {
   Inject,
@@ -25,8 +24,6 @@ import {
   BadRequestException,
   ConflictException,
   ServiceUnavailableException,
-  UnprocessableEntityException,
-  ForbiddenException,
 } from '@nestjs/common';
 import {
   assertSettingsVersion,
@@ -41,16 +38,9 @@ import {
 } from 'src/lib/packs/guest-delivery.port';
 import { emitDeliveryUpdated } from 'src/lib/events/delivery.events';
 import { emitGuestOrderPlaced } from 'src/lib/events/guest.events';
-import { normalizePhone } from 'src/lib/common/utils/phone.util';
-import {
-  OrderGateway,
-  type OrderItem,
-  type OrderPricing,
-  type OrderTimestamps,
-  type OrderAuditEntry,
-} from 'src/modules/order';
+import { OrderGateway } from 'src/modules/order';
 import { DodoService, UsageTrackingService } from 'src/modules/subscription';
-import { TaxService, priceOrder, toPricingLines } from 'src/modules/tax';
+import { TaxService } from 'src/modules/tax';
 import { PaymentCredentialsService } from 'src/modules/payment-credentials';
 import {
   RazorpayService,
@@ -66,22 +56,15 @@ import {
   storeOpenState,
   type StoreOpenState,
 } from 'src/lib/common/utils/store-hours.util';
-import {
-  normaliseBusinessHoursInput,
-  type BusinessHours,
-} from 'src/lib/common/utils/business-hours.util';
+import type { BusinessHours } from 'src/lib/common/utils/business-hours.util';
 import { StockAvailabilityService } from 'src/modules/inventory';
 import {
-  applyCartTax,
-  cartServiceCharge,
   assertCartStock,
-  publicOrderDiscounts,
-  publicOrderItems,
-  publicOrderPricing,
   loadCustomerMenu,
   cartItemIds,
   quoteLines,
   resolveCartItems,
+  type CartLineInput,
 } from './customer-cart-pricing';
 import {
   PAY_AT_DOOR_METHODS,
@@ -90,7 +73,6 @@ import {
   deliveryBlockerFrom,
   deliveryClosedBlocker,
   deliverySettingsFrom,
-  exceptionMessage,
   onlineOrderingConfigOf,
   onlineOrderingDisabled,
   orderTypeBlocker,
@@ -105,34 +87,22 @@ import {
   codRefusal,
   freeDeliveryApplies,
   haversineKm,
-  isCheckoutMethodAccepted,
   storefrontMapPoint,
   type DeliverySettings,
   resolveBusinessPalette,
   settingsVersionOf,
   type BusinessGateway,
 } from '@ocopus/domain';
-import { v4 as uuidv4 } from 'uuid';
 import { PhoneBurstLimiter } from 'src/lib/qr-abuse';
 import {
   assertBusinessPubliclyUsable,
   assertSameRequest,
-  generateOrderNumber,
   idempotencyKeyReused,
   isUniqueViolation,
-  requestFingerprint,
 } from 'src/lib/common';
-import {
-  findOrCreateCustomerByPhone,
-  sealContact,
-  sealText,
-  openText,
-} from 'src/lib/crypto';
+import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
-import {
-  DEFAULT_ORDERING_SETTINGS,
-  DEFAULT_ONLINE_ORDERING_CONFIG,
-} from './interfaces';
+import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
 import type {
   OnlineOrderCheckoutDto,
   OnlineQuoteDto,
@@ -143,95 +113,148 @@ import {
   type EndCustomerSummary,
 } from 'src/modules/customer-auth';
 import { CouponService, type CouponResult } from 'src/modules/coupon';
+import {
+  checkoutIdentity,
+  couponIdentity,
+  customerOrdersWhere,
+  hasVerifiedPhone,
+} from './online-order-identity';
+import {
+  assertOnlineOrderingConfig,
+  assertPhoneVerificationOff,
+  nextOnlineOrderingConfig,
+  saveNeedsGatewayReadiness,
+  type GatewayReadiness,
+  type OnlineOrderingSettingsPatch,
+} from './online-ordering-settings';
+import {
+  priceOnlineCart as priceOnlineCartWith,
+  type OnlineCartPrice,
+  type OnlineCartPricingInput,
+} from './online-cart-price';
+import {
+  assertCheckoutMethodAccepted,
+  assertClientAmountMatches,
+  assertDeliveryAddress,
+  assertOrderOpenForPayment,
+  assertPayableAmount,
+  checkoutAuditLog,
+  checkoutWriteOf,
+  checkoutFingerprint,
+  checkoutResponse,
+  couponSummaryOf,
+  newCheckoutStamp,
+  onlineOrderData,
+  pendingDeliveryOf,
+  redemptionOf,
+  storedCouponSummary,
+  type CheckoutParty,
+  type CheckoutRequest,
+  type CheckoutWrite,
+} from './online-checkout';
+import {
+  appliedQuoteCoupon,
+  isCouponRefusal,
+  quoteDeliveryLine,
+  refusedQuoteCoupon,
+  type QuoteCoupon,
+} from './online-quote';
 
-/**
- * CX5 (plan §4.12): a signed-in account whose phone is verified and, when a
- * checkout phone is given, is that phone (canonical E.164). A typed number
- * alone never counts as verified.
- */
-export function hasVerifiedPhone(
-  endCustomer: Record<string, unknown> | undefined,
-  checkoutPhone: string | null,
-): boolean {
-  if (!endCustomer || endCustomer.phoneNumberVerified !== true) return false;
-  const own = normalizePhone(
-    typeof endCustomer.phoneNumber === 'string'
-      ? endCustomer.phoneNumber
-      : null,
-  );
-  if (!own) return false;
-  return checkoutPhone === null || normalizePhone(checkoutPhone) === own;
+// The pure rules moved out in CH-1; their importers keep this path.
+export { checkoutIdentity, hasVerifiedPhone } from './online-order-identity';
+export {
+  assertOnlineOrderingConfig,
+  mergeDeliverySettings,
+} from './online-ordering-settings';
+
+/** The business columns checkout reads. */
+const CHECKOUT_BUSINESS_SELECT = {
+  status: true,
+  id: true,
+  name: true,
+  settings: true,
+  currency: true,
+  timezone: true,
+  // CX5: the outlet pin distance bands are measured from.
+  address: true,
+  enabledFeatures: true,
+} satisfies Prisma.BusinessSelect;
+
+/** The business columns the quote reads (checkout's, without the name). */
+const QUOTE_BUSINESS_SELECT = {
+  status: true,
+  id: true,
+  settings: true,
+  currency: true,
+  timezone: true,
+  // CX5: the outlet pin distance bands are measured from.
+  address: true,
+  enabledFeatures: true,
+} satisfies Prisma.BusinessSelect;
+
+/** The business columns the delivery check reads. */
+const DELIVERY_CHECK_BUSINESS_SELECT = {
+  status: true,
+  id: true,
+  settings: true,
+  timezone: true,
+  address: true,
+  currency: true,
+  enabledFeatures: true,
+} satisfies Prisma.BusinessSelect;
+
+/** The business row an online flow works with (`name` only on checkout). */
+type OnlineStoreBusiness = Omit<
+  Prisma.BusinessGetPayload<{ select: typeof CHECKOUT_BUSINESS_SELECT }>,
+  'name'
+> & { name?: string };
+
+/** A public business, its plan access and its guest-facing online config. */
+interface OnlineStore {
+  restaurant: OnlineStoreBusiness;
+  access: GuestFeatureState;
+  onlineConfig: OnlineOrderingConfig;
 }
 
 /**
- * QA-6 P1-3: the account a coupon and the per-business guest record may be
- * keyed on. With sign-in at checkout on, the session is required and linked
- * as before (CX4). With it off, any valid session places the order *for the
- * account* (`orders.end_customer_id`), but only an account whose own phone is
- * OTP-verified is an identity here: the guest record is linked by that
- * verified number and identity-gated coupons (first order, per customer)
- * count it. An unverified account (a Google sign-in) is a guest for those, so
- * a throwaway account never claims a typed number's record, its points or a
- * fresh first-order coupon.
+ * One checkout as it moves through its steps: the request, the business it
+ * is for, the owner's delivery rules and the idempotency key's fingerprint.
  */
-export function checkoutIdentity(
-  endCustomer: Record<string, unknown> | undefined,
-  signInRequired: boolean,
-): Record<string, unknown> | undefined {
-  if (!endCustomer || typeof endCustomer.id !== 'string') return undefined;
-  if (signInRequired) return endCustomer;
-  return hasVerifiedPhone(endCustomer, null) ? endCustomer : undefined;
+interface CheckoutContext extends CheckoutRequest, OnlineStore {
+  deliveryRules: DeliverySettings;
+  idempotencyKey: string | undefined;
+  fingerprint: string | null;
 }
 
-/**
- * CX5: a partial delivery-settings save over what is stored. Delivery hours
- * are checked like business hours (BE-SET-06) and stored normalised; `null`
- * clears them (= the business hours).
- */
-export function mergeDeliverySettings(
-  stored: unknown,
-  patch: object,
-): Partial<DeliverySettings> {
-  const base =
-    stored && typeof stored === 'object'
-      ? { ...(stored as Record<string, unknown>) }
-      : {};
-  const next: Record<string, unknown> = { ...base };
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === undefined) continue;
-    if (key === 'codFor' && value && typeof value === 'object') {
-      next.codFor = {
-        ...((base.codFor as Record<string, unknown>) ?? {}),
-        ...Object.fromEntries(
-          Object.entries(value).filter(([, v]) => v !== undefined),
-        ),
-      };
-    } else if (key === 'windows') {
-      if (value === null) {
-        next.windows = null;
-      } else {
-        const checked = normaliseBusinessHoursInput(value);
-        if (checked.ok === false) {
-          const bad = checked as { day: string | null; reason: string };
-          throw new BadRequestException({
-            code: 'ONLINE_ORDERING_INVALID',
-            message:
-              'Check the delivery hours: each day needs an opening and a closing time.',
-            details: {
-              reason: 'delivery_hours',
-              day: bad.day,
-              problem: bad.reason,
-            },
-          });
-        }
-        next.windows = (checked as { hours: Record<string, unknown> }).hours;
-      }
-    } else {
-      next[key] = value;
-    }
-  }
-  return next as Partial<DeliverySettings>;
+/** A resolved, stock-checked cart (the same resolution quote and checkout run). */
+interface ResolvedCart {
+  orderItems: OnlineCartPricingInput['orderItems'];
+  menuItemMap: OnlineCartPricingInput['menuItemMap'];
+  subtotal: number;
 }
+
+/** What a checkout transaction produced: the order, or the race winner's replay. */
+type PlacedCheckout =
+  | { order: Prisma.OrderGetPayload<object>; replay?: undefined }
+  | { order?: undefined; replay: CheckoutReplay };
+
+type CheckoutReplay = Awaited<
+  ReturnType<OnlineOrderService['findCheckoutReplay']>
+>;
+
+const roundMoney = (n: number) => Math.round(n * 100) / 100;
+
+const isBusinessGateway = (method: string): method is BusinessGateway =>
+  (BUSINESS_GATEWAYS as readonly string[]).includes(method);
+
+/** CX5: the first-order-prepaid rule can refuse this pay-at-door delivery. */
+const firstOrderPrepaidApplies = (
+  dto: Pick<OnlineOrderCheckoutDto, 'orderType' | 'paymentMethod'>,
+  rules: DeliverySettings,
+) =>
+  PAY_AT_DOOR_METHODS.includes(dto.paymentMethod) &&
+  dto.orderType === 'delivery' &&
+  rules.firstOrderPrepaid;
 
 @Injectable()
 export class OnlineOrderService {
@@ -281,66 +304,15 @@ export class OnlineOrderService {
   }
 
   /**
-   * Tax and one pricing pass over resolved lines: discount, then tax on the
-   * discounted value, then the delivery fee (shared with POS,
-   * tax/utils/order-pricing.ts). The quote and the checkout both price here,
-   * so what the customer is shown is what they are charged (BE-02, G2).
+   * Tax and one pricing pass over resolved lines (`online-cart-price.ts`).
+   * The quote and the checkout both price here, so what the customer is
+   * shown is what they are charged (BE-02, G2).
    */
-  private async priceOnlineCart(
-    restaurant: { id: string; settings: unknown },
-    orderItems: OrderItem[],
-    menuItemMap: Map<string, any>,
-    delivery: DeliveryCharge | null,
-    couponResult: CouponResult | null,
-    freeAbove: number | null = null,
-  ): Promise<{
-    pricing: OrderPricing;
-    deliveryFeeWaived: boolean;
-    freeDeliveryApplied: boolean;
-  }> {
-    const taxContext = await applyCartTax(
+  private priceOnlineCart(input: OnlineCartPricingInput) {
+    return priceOnlineCartWith(
       { taxService: this.taxService, logger: this.logger },
-      restaurant,
-      orderItems,
-      menuItemMap,
+      input,
     );
-    // A free-delivery coupon waives the zone fee; the fee is a pricing line
-    // computed here, never settled out of band (BE-24).
-    const deliveryFeeWaived = couponResult?.freeDelivery === true;
-    // CX5: "free delivery above ₹X", on the items after the coupon.
-    const itemsAfterCoupon =
-      orderItems.reduce((sum, item) => sum + item.totalPrice, 0) -
-      (couponResult?.discountAmount ?? 0);
-    const freeDeliveryApplied =
-      !!delivery &&
-      delivery.fee > 0 &&
-      !deliveryFeeWaived &&
-      freeDeliveryApplies(freeAbove, Math.round(itemsAfterCoupon * 100) / 100);
-    const deliveryFee =
-      delivery && !deliveryFeeWaived && !freeDeliveryApplied ? delivery.fee : 0;
-    const pricing: OrderPricing = priceOrder({
-      lines: toPricingLines(orderItems),
-      ...(couponResult?.discountAmount
-        ? {
-            discount: {
-              type: 'fixed' as const,
-              value: couponResult.discountAmount,
-            },
-          }
-        : {}),
-      ...(deliveryFee > 0 && { deliveryFee }),
-      // CX5 (plan §4.13): the business's own delivery is part of a composite
-      // supply; its fee is taxed at the principal (restaurant) rate.
-      ...(delivery && { deliveryFeeTaxed: true }),
-      // QA P0-4: online takeaway / delivery never carries the service
-      // charge; the rule lives in `priceOrder` (dine-in only).
-      ...cartServiceCharge(restaurant.settings, 'online'),
-      tax: taxContext,
-    });
-    // The coupon's terms ride on the order, so a staff edit re-prices the
-    // coupon instead of keeping a stale amount (BE-CUS-28).
-    if (couponResult) pricing.coupon = couponResult.terms;
-    return { pricing, deliveryFeeWaived, freeDeliveryApplied };
   }
 
   private getOnlineOrderingConfig(
@@ -368,6 +340,104 @@ export class OnlineOrderService {
       config.acceptsDelivery = false;
     }
     return config;
+  }
+
+  /**
+   * A public business by slug with its plan access and online config, for
+   * the guest flows that need online ordering on (quote, checkout, delivery
+   * check). Suspended / deleted businesses are closed to the public (M4).
+   */
+  private async loadOnlineStore(
+    slug: string,
+    select: Prisma.BusinessSelect,
+  ): Promise<OnlineStore> {
+    const restaurant = (await this.prisma.business.findUnique({
+      where: { slug },
+      select,
+    })) as OnlineStoreBusiness;
+    assertBusinessPubliclyUsable(restaurant?.status);
+    const access = await this.featureAccess(restaurant.id);
+    const onlineConfig = this.publicOnlineConfig(restaurant, access);
+    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+    return { restaurant, access, onlineConfig };
+  }
+
+  /**
+   * The cart priced from the server's menu (never the client's prices), and
+   * refused when a line is out of stock (409 ITEM_OUT_OF_STOCK, D5).
+   */
+  private async resolveCart(
+    businessId: string,
+    items: readonly CartLineInput[],
+  ): Promise<ResolvedCart> {
+    const menuJson = await loadCustomerMenu(
+      this.prisma,
+      businessId,
+      cartItemIds(items),
+    );
+    const { orderItems, menuItemMap } = resolveCartItems(
+      menuJson,
+      items,
+      this.logger,
+    );
+    await assertCartStock(
+      this.stockGate,
+      businessId,
+      'online',
+      orderItems,
+      menuItemMap,
+    );
+    const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
+    return { orderItems, menuItemMap, subtotal };
+  }
+
+  /**
+   * Whether this end customer has no earlier orders here (undefined for a
+   * guest, whose phone isn't known until checkout), keyed on the
+   * per-restaurant Customer linked to the account; unlinked counts as a first
+   * order. `settledOnly` is the COD first-order-prepaid count, else the
+   * firstOrderOnly coupon count (`customerOrdersWhere`).
+   */
+  private async isFirstOrderFor(
+    businessId: string,
+    endCustomerId: string | undefined,
+    opts: { settledOnly?: boolean } = {},
+  ): Promise<boolean | undefined> {
+    if (!endCustomerId) return undefined;
+    const linked = await this.prisma.customer.findFirst({
+      where: { businessId, endCustomerId },
+      select: { id: true },
+    });
+    if (!linked) return true;
+    const earlier = await this.prisma.order.count({
+      where: customerOrdersWhere(businessId, linked.id, opts),
+    });
+    return earlier === 0;
+  }
+
+  /**
+   * "Has this customer ordered before?" for firstOrderOnly coupons. Must match
+   * CouponService.recordRedemption, which counts non-cancelled, non-deleted
+   * orders — otherwise a preview could accept what checkout then refuses.
+   */
+  static priorOrdersWhere(
+    businessId: string,
+    customerId: string,
+  ): Prisma.OrderWhereInput {
+    return customerOrdersWhere(businessId, customerId);
+  }
+
+  /**
+   * CX5 (plan §4.12): "first order must be prepaid" counts only orders the
+   * guest actually paid or received, so an abandoned unpaid order doesn't
+   * unlock cash on delivery. (Coupons' first-order rule keeps
+   * `priorOrdersWhere`.)
+   */
+  static settledOrdersWhere(
+    businessId: string,
+    customerId: string,
+  ): Prisma.OrderWhereInput {
+    return customerOrdersWhere(businessId, customerId, { settledOnly: true });
   }
 
   // ==================== Public Endpoints ====================
@@ -585,24 +655,23 @@ export class OnlineOrderService {
     };
   }
 
-  /**
-   * "Has this customer ordered before?" for firstOrderOnly coupons. Must match
-   * CouponService.recordRedemption, which counts non-cancelled, non-deleted
-   * orders — otherwise a preview could accept what checkout then refuses.
-   */
-  static priorOrdersWhere(
-    businessId: string,
-    customerId: string,
-  ): Prisma.OrderWhereInput {
-    return {
-      businessId,
-      customerId,
-      deletedAt: null,
-      status: { notIn: ['cancelled'] },
-    };
-  }
-
   // ==================== Online Payment Intent ====================
+
+  /**
+   * A public business by slug for the payment routes. Suspended / deleted
+   * businesses are closed to the public (M4).
+   */
+  private async loadPublicBusiness(
+    slug: string,
+    select: Prisma.BusinessSelect,
+  ): Promise<{ id: string; status: string }> {
+    const restaurant = (await this.prisma.business.findUnique({
+      where: { slug },
+      select,
+    })) as { id: string; status: string };
+    assertBusinessPubliclyUsable(restaurant?.status);
+    return restaurant;
+  }
 
   /**
    * The business must have its own keys for the gateway (no platform
@@ -626,6 +695,20 @@ export class OnlineOrderService {
   }
 
   /**
+   * The shared last precondition of a gateway payment start: the business's
+   * own keys, then the start recorded under the order lock so neither a
+   * customer cancel nor the unpaid-order sweep can cancel under it.
+   */
+  private async startGatewayPayment(
+    businessId: string,
+    orderId: string,
+    provider: 'stripe' | 'razorpay',
+  ): Promise<void> {
+    await this.assertGatewayAvailable(businessId, provider);
+    await markPaymentStarted(this.prisma, businessId, orderId, provider);
+  }
+
+  /**
    * Create a Stripe PaymentIntent for an online order on the business's own
    * Stripe account. The amount and currency are the SERVER's — the order's
    * balance due and currency — never the client's (CUS-04). The intent's
@@ -641,39 +724,30 @@ export class OnlineOrderService {
       customerEmail?: string;
     },
   ) {
-    const restaurant = await this.prisma.business.findUnique({
-      where: { slug },
-      select: { status: true, id: true, settings: true },
+    const restaurant = await this.loadPublicBusiness(slug, {
+      status: true,
+      id: true,
+      settings: true,
     });
-    assertBusinessPubliclyUsable(restaurant?.status);
     // Pricing v3 §3.1: not plan-gated on purpose. The order exists (placed
     // while the plan allowed it); refusing its payment would only strand a
     // guest's order. New orders are gated at quote and checkout.
 
     // Verify the order belongs to this business and still has money due
-    const order = await this.prisma.order.findFirst({
-      where: {
-        id: dto.orderId,
-        businessId: restaurant.id,
-        deletedAt: null,
-        paymentStatus: { in: ['pending', 'partial'] },
-      },
-    });
-    if (!order) throw new NotFoundException('Order not found or already paid');
-
-    if (order.status === 'cancelled') {
-      throw new BadRequestException('This order was cancelled');
-    }
-    assertQrOrderPayable(order);
-    const amount = Math.round(Number(order.balanceDue) * 100) / 100;
-    if (!(amount > 0)) {
-      throw new BadRequestException('Order has no payable amount');
-    }
+    const order = assertOrderOpenForPayment(
+      await this.prisma.order.findFirst({
+        where: {
+          id: dto.orderId,
+          businessId: restaurant.id,
+          deletedAt: null,
+          paymentStatus: { in: ['pending', 'partial'] },
+        },
+      }),
+    );
+    const amount = roundMoney(Number(order.balanceDue));
+    assertPayableAmount(amount);
     const currency = order.currency || 'INR';
-    await this.assertGatewayAvailable(restaurant.id, 'stripe');
-    // A payment is starting: recorded under the order lock so neither a
-    // customer cancel nor the unpaid-order sweep can cancel under it.
-    await markPaymentStarted(this.prisma, restaurant.id, order.id, 'stripe');
+    await this.startGatewayPayment(restaurant.id, order.id, 'stripe');
 
     // Create payment intent via per-business Stripe credentials
     const result = await this.stripeGateway.createPaymentIntentForBusiness(
@@ -699,42 +773,32 @@ export class OnlineOrderService {
     slug: string,
     dto: { orderId: string; amount: number; currency: string },
   ) {
-    const restaurant = await this.prisma.business.findUnique({
-      where: { slug },
-      select: { status: true, id: true, settings: true },
+    const restaurant = await this.loadPublicBusiness(slug, {
+      status: true,
+      id: true,
+      settings: true,
     });
-    assertBusinessPubliclyUsable(restaurant?.status);
     // Pricing v3 §3.1: not plan-gated, like the Stripe intent (an existing
     // order is always payable).
 
     // Verify the order belongs to this business and is still pending
-    const order = await this.prisma.order.findFirst({
-      where: {
-        id: dto.orderId,
-        businessId: restaurant.id,
-        paymentStatus: 'pending',
-      },
-    });
-    if (!order) throw new NotFoundException('Order not found or already paid');
-    if (order.status === 'cancelled') {
-      throw new BadRequestException('This order was cancelled');
-    }
-    assertQrOrderPayable(order);
+    const order = assertOrderOpenForPayment(
+      await this.prisma.order.findFirst({
+        where: {
+          id: dto.orderId,
+          businessId: restaurant.id,
+          paymentStatus: 'pending',
+        },
+      }),
+    );
 
     // The server total is what gets charged. dto.amount is only checked so a
     // client showing a stale price gets an error instead of a surprise.
     const pricing = order.pricing as { total?: number } | null;
     const serverTotal = Number(pricing?.total || 0);
-    if (!(serverTotal > 0)) {
-      throw new BadRequestException('Order has no payable amount');
-    }
-    if (Math.abs(serverTotal - dto.amount) > 0.01) {
-      throw new BadRequestException('Amount mismatch');
-    }
-
-    await this.assertGatewayAvailable(restaurant.id, 'razorpay');
-    // A payment is starting (see markPaymentStarted).
-    await markPaymentStarted(this.prisma, restaurant.id, order.id, 'razorpay');
+    assertPayableAmount(serverTotal);
+    assertClientAmountMatches(serverTotal, dto.amount);
+    await this.startGatewayPayment(restaurant.id, order.id, 'razorpay');
 
     // Create Razorpay order via per-business credentials.
     // RazorpayService.createOrderForBusiness converts to paise internally
@@ -777,11 +841,10 @@ export class OnlineOrderService {
       razorpay_signature: string;
     },
   ) {
-    const restaurant = await this.prisma.business.findUnique({
-      where: { slug },
-      select: { status: true, id: true },
+    const restaurant = await this.loadPublicBusiness(slug, {
+      status: true,
+      id: true,
     });
-    assertBusinessPubliclyUsable(restaurant?.status);
 
     const order = await this.prisma.order.findFirst({
       where: { id: dto.orderId, businessId: restaurant.id, deletedAt: null },
@@ -799,31 +862,12 @@ export class OnlineOrderService {
           razorpay_signature: dto.razorpay_signature,
         },
       );
-
     if (!verified) {
-      // A failed check because the business's Razorpay keys were removed
-      // mid-checkout is not a bad signature: the customer may have been
-      // charged on an account we can no longer read. Say so and raise it.
-      const cred = await this.paymentCredentialsService
-        .getCredential(restaurant.id, 'razorpay')
-        .catch(() => null);
-      if (!cred?.secretKey) {
-        this.logger.error(
-          `UNAPPLIED CAPTURE?: Razorpay payment ${dto.razorpay_payment_id} for order ${order.id} could not be verified because the business has no Razorpay credentials any more.`,
-        );
-        await recordUnappliedCaptureAlert(this.prisma, {
-          businessId: restaurant.id,
-          gateway: 'razorpay',
-          gatewayPaymentId: dto.razorpay_payment_id,
-          orderId: order.id,
-          reason: 'credentials_missing',
-        });
-        throw new ConflictException({
-          code: 'PAYMENT_NOT_APPLIED',
-          message: CONTACT_RESTAURANT_MESSAGE,
-        });
-      }
-      throw new BadRequestException('Invalid payment signature');
+      throw await this.unverifiedRazorpayError(
+        restaurant.id,
+        order.id,
+        dto.razorpay_payment_id,
+      );
     }
 
     return this.razorpaySettlement.settle(restaurant.id, {
@@ -831,6 +875,39 @@ export class OnlineOrderService {
       razorpayPaymentId: dto.razorpay_payment_id,
       expectedOrderId: order.id,
       source: 'verify',
+    });
+  }
+
+  /**
+   * Why a Razorpay signature didn't verify. A failed check because the
+   * business's Razorpay keys were removed mid-checkout is not a bad
+   * signature: the customer may have been charged on an account we can no
+   * longer read. Say so and raise it (a persisted alert).
+   */
+  private async unverifiedRazorpayError(
+    businessId: string,
+    orderId: string,
+    razorpayPaymentId: string,
+  ): Promise<Error> {
+    const cred = await this.paymentCredentialsService
+      .getCredential(businessId, 'razorpay')
+      .catch(() => null);
+    if (cred?.secretKey) {
+      return new BadRequestException('Invalid payment signature');
+    }
+    this.logger.error(
+      `UNAPPLIED CAPTURE?: Razorpay payment ${razorpayPaymentId} for order ${orderId} could not be verified because the business has no Razorpay credentials any more.`,
+    );
+    await recordUnappliedCaptureAlert(this.prisma, {
+      businessId,
+      gateway: 'razorpay',
+      gatewayPaymentId: razorpayPaymentId,
+      orderId,
+      reason: 'credentials_missing',
+    });
+    return new ConflictException({
+      code: 'PAYMENT_NOT_APPLIED',
+      message: CONTACT_RESTAURANT_MESSAGE,
     });
   }
 
@@ -867,479 +944,413 @@ export class OnlineOrderService {
     // it back (QA P2-11).
     const phoneHold: { release?: () => void } = {};
     try {
-      return await this.doCheckout(slug, dto, endCustomer, phoneHold, opts);
+      return await this.doCheckout({
+        slug,
+        dto,
+        endCustomer,
+        phoneHold,
+        opts,
+      });
     } catch (err) {
       phoneHold.release?.();
       throw err;
     }
   }
 
-  private async doCheckout(
-    slug: string,
-    dto: OnlineOrderCheckoutDto,
-    endCustomer: Record<string, unknown> | undefined,
-    phoneHold: { release?: () => void },
-    opts: { optionalSession?: boolean; signInOptional?: boolean } = {},
-  ) {
-    const restaurant = await this.prisma.business.findUnique({
-      where: { slug },
-      select: {
-        status: true,
-        id: true,
-        name: true,
-        settings: true,
-        currency: true,
-        timezone: true,
-        // CX5: the outlet pin distance bands are measured from.
-        address: true,
-        enabledFeatures: true,
-      },
-    });
-
-    // Suspended / deleted businesses are closed to the public (M4).
-    assertBusinessPubliclyUsable(restaurant?.status);
-
-    const access = await this.featureAccess(restaurant.id);
-    const onlineConfig = this.publicOnlineConfig(restaurant, access);
-
-    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+  /**
+   * The checkout pipeline. Each step is a named method below; the order of
+   * the steps (and so of every read and refusal) is the contract:
+   * load the store → replay a known key → is it open (plan, hours, type,
+   * address) → payment method and gateway → hold the phone's slot → price
+   * the cart from the server's menu → delivery fee and early COD rules →
+   * the guest record → coupon → one pricing pass → COD on the total → one
+   * transaction (order, delivery row, redemption, audit, quota) → notify.
+   */
+  private async doCheckout(req: CheckoutRequest) {
+    const store = await this.loadOnlineStore(
+      req.slug,
+      CHECKOUT_BUSINESS_SELECT,
+    );
+    const ctx: CheckoutContext = {
+      ...req,
+      ...store,
+      deliveryRules: deliverySettingsFrom(store.onlineConfig),
+      idempotencyKey: req.dto.idempotencyKey,
+      fingerprint: checkoutFingerprint(req),
+    };
 
     // Idempotent retry (BE-01), before the per-phone cooldown and the order
     // limit: a retry of a checkout that went through must return that order,
     // not trip the spam guard the first attempt armed.
-    const idempotencyKey = dto.idempotencyKey;
-    const fingerprint = idempotencyKey
-      ? requestFingerprint({
-          // The UI language isn't the order: a retry after a switch replays.
-          ...withoutLocale(dto),
-          // With sign-in at checkout off the account is a bonus, not part of
-          // the request (CX4): a session that expired or appeared between
-          // attempts must not turn a retry into a second order.
-          endCustomerId:
-            opts.signInOptional || opts.optionalSession
-              ? null
-              : (endCustomer?.id ?? null),
-        })
-      : null;
-    if (idempotencyKey) {
-      const replay = await this.findCheckoutReplay(
-        restaurant.id,
-        idempotencyKey,
-        fingerprint!,
-        onlineConfig.estimatedPrepTime,
-      );
-      if (replay) return replay;
-    }
+    const replay = await this.replayCheckout(ctx);
+    if (replay) return replay;
 
-    // Pricing v3 §3.1: no new online order without `online-ordering` (plan
-    // or grant, toggle on), grace included: a new order is a write. After
-    // the replay, so a retry of an order already placed still returns it;
-    // before any pricing, stock or customer work.
-    assertBusinessFeatureGranted(access, 'online-ordering');
-
-    // Closed stores take no orders (BE-24, ONL-FR-09). Checked after the
-    // replay: a retry of an order placed just before closing returns it.
-    const store = this.storeState(restaurant);
-    if (!store.isOpen) throw storeClosed(store);
-
-    // Validate order type
-    const typeBlock = orderTypeBlocker(onlineConfig, dto.orderType);
-    if (typeBlock) throw new BadRequestException(typeBlock);
-    // CX5: the owner's delivery hours, when set (pickup may still be open).
-    const deliveryRules = deliverySettingsFrom(onlineConfig);
-    if (dto.orderType === 'delivery') {
-      const closed = deliveryClosedBlocker(deliveryRules, restaurant.timezone);
-      if (closed) throw new BadRequestException(closed);
-    }
-
-    // Delivery requires an address
-    if (dto.orderType === 'delivery' && !dto.deliveryAddress) {
-      throw new BadRequestException(
-        'Delivery address is required for delivery orders',
-      );
-    }
-
-    // Validate payment method. The owner's `online` covers the business's
-    // own gateway the storefront pays through (`razorpay`).
-    if (
-      !isCheckoutMethodAccepted(
-        onlineConfig.acceptedPaymentMethods,
-        dto.paymentMethod,
-      )
-    ) {
-      throw new BadRequestException({
-        code: 'PAYMENT_METHOD_NOT_ACCEPTED',
-        message: `Payment method "${dto.paymentMethod}" is not accepted. Accepted: ${onlineConfig.acceptedPaymentMethods.join(', ')}`,
-        details: { accepted: onlineConfig.acceptedPaymentMethods },
-      });
-    }
-    // Only the business's own connected gateway takes online payment (no
-    // platform fallback, BE-RZP-20): refuse before an unpayable order exists.
-    if ((BUSINESS_GATEWAYS as readonly string[]).includes(dto.paymentMethod)) {
-      await this.assertGatewayAvailable(
-        restaurant.id,
-        dto.paymentMethod as BusinessGateway,
-      );
-    }
-
+    this.assertCheckoutOpen(ctx);
+    await this.assertCheckoutPayment(ctx);
     // Per-phone spam protection
-    phoneHold.release = this.phoneBurst.reserve(
-      restaurant.id,
-      dto.customerPhone,
+    ctx.phoneHold.release = this.phoneBurst.reserve(
+      ctx.restaurant.id,
+      ctx.dto.customerPhone,
     );
 
     // Server-side price validation: the same resolution the quote runs.
-    const menuJson = await loadCustomerMenu(
-      this.prisma,
-      restaurant.id,
-      cartItemIds(dto.items),
-    );
-    const { orderItems, menuItemMap } = resolveCartItems(
-      menuJson,
-      dto.items,
-      this.logger,
-    );
-    // Out by stock: the storefront blocks it (409 ITEM_OUT_OF_STOCK, D5).
-    await assertCartStock(
-      this.stockGate,
-      restaurant.id,
-      'online',
-      orderItems,
-      menuItemMap,
-    );
+    const cart = await this.resolveCart(ctx.restaurant.id, ctx.dto.items);
+    const stamp = newCheckoutStamp();
+    const delivery = await this.resolveCheckoutDelivery(ctx, cart.subtotal);
+    this.assertCodBeforeTotal(ctx);
+    const party = await this.resolveCheckoutParty(ctx);
+    const couponResult = await this.checkoutCoupon(ctx, party, cart.subtotal);
 
-    const orderNumber = generateOrderNumber();
-    const now = new Date().toISOString();
-    const trackingToken = uuidv4();
+    // Per-line tax rate, then one pricing pass shared with the quote and POS.
+    const priced = await this.priceOnlineCart({
+      restaurant: ctx.restaurant,
+      orderItems: cart.orderItems,
+      menuItemMap: cart.menuItemMap,
+      delivery,
+      couponResult,
+      freeAbove: ctx.deliveryRules.freeAbove,
+    });
+    await this.assertCodOnTotal(ctx, party, priced.pricing.total);
 
-    // Validate minimum order amount
-    const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
+    const write = checkoutWriteOf(ctx, {
+      stamp,
+      party,
+      orderItems: cart.orderItems,
+      priced,
+      delivery,
+      couponResult,
+    });
+    const placed = await this.placeCheckoutOrder(ctx, write);
+    if (placed.replay) return placed.replay;
 
-    // Delivery: the zone fee for the pin, server-side (BE-24). Checked before
-    // the customer record is touched, so an out-of-zone order writes nothing.
+    // The order is written: its burst slot stays counted whatever follows.
+    ctx.phoneHold.release = undefined;
+    this.announceCheckoutOrder(ctx.restaurant.id, placed.order, ctx.dto);
+    return checkoutResponse(
+      placed.order,
+      stamp.trackingToken,
+      ctx.onlineConfig.estimatedPrepTime,
+      couponSummaryOf(couponResult),
+    );
+  }
+
+  /** The order an earlier send of this idempotency key placed, or null. */
+  private replayCheckout(ctx: CheckoutContext) {
+    if (!ctx.idempotencyKey) return Promise.resolve(null);
+    return this.findCheckoutReplay(
+      ctx.restaurant.id,
+      ctx.idempotencyKey,
+      // A key always has a fingerprint (checkoutFingerprint).
+      ctx.fingerprint!,
+      ctx.onlineConfig.estimatedPrepTime,
+    );
+  }
+
+  /**
+   * Can this store take this order now? Checked after the replay, so a retry
+   * of an order placed just before a downgrade or closing still returns it,
+   * and before any pricing, stock or customer work.
+   */
+  private assertCheckoutOpen(ctx: CheckoutContext): void {
+    const { dto } = ctx;
+    // Pricing v3 §3.1: no new online order without `online-ordering` (plan
+    // or grant, toggle on), grace included: a new order is a write.
+    assertBusinessFeatureGranted(ctx.access, 'online-ordering');
+    // Closed stores take no orders (BE-24, ONL-FR-09).
+    const store = this.storeState(ctx.restaurant);
+    if (!store.isOpen) throw storeClosed(store);
+    const typeBlock = orderTypeBlocker(ctx.onlineConfig, dto.orderType);
+    if (typeBlock) throw new BadRequestException(typeBlock);
+    // CX5: the owner's delivery hours, when set (pickup may still be open).
+    if (dto.orderType === 'delivery') {
+      const closed = deliveryClosedBlocker(
+        ctx.deliveryRules,
+        ctx.restaurant.timezone,
+      );
+      if (closed) throw new BadRequestException(closed);
+    }
+    assertDeliveryAddress(dto);
+  }
+
+  /**
+   * The payment method is one the owner accepts, and a gateway method has
+   * the business's own connected keys (no platform fallback, BE-RZP-20):
+   * refused before an unpayable order exists.
+   */
+  private async assertCheckoutPayment(ctx: CheckoutContext): Promise<void> {
+    const method = ctx.dto.paymentMethod;
+    assertCheckoutMethodAccepted(
+      ctx.onlineConfig.acceptedPaymentMethods,
+      method,
+    );
+    if (isBusinessGateway(method)) {
+      await this.assertGatewayAvailable(ctx.restaurant.id, method);
+    }
+  }
+
+  /**
+   * Delivery: the zone fee for the pin, server-side (BE-24). Checked before
+   * the customer record is touched, so an out-of-zone order writes nothing;
+   * then the minimum order.
+   */
+  private async resolveCheckoutDelivery(
+    ctx: CheckoutContext,
+    subtotal: number,
+  ): Promise<DeliveryCharge | null> {
     const delivery =
-      dto.orderType === 'delivery'
+      ctx.dto.orderType === 'delivery'
         ? await this.delivery.resolveCharge(
             this.prisma,
-            restaurant.id,
-            dto.deliveryLocation,
-            Math.round(subtotal * 100) / 100,
-            restaurant.address,
+            ctx.restaurant.id,
+            ctx.dto.deliveryLocation,
+            roundMoney(subtotal),
+            ctx.restaurant.address,
           )
         : null;
-    const minBlock = belowMinimumBlocker(onlineConfig.minOrderAmount, subtotal);
+    const minBlock = belowMinimumBlocker(
+      ctx.onlineConfig.minOrderAmount,
+      subtotal,
+    );
     if (minBlock) throw new BadRequestException(minBlock);
-    // CX5: COD switched off or needing a verified phone is known before the
-    // total, so it refuses before the customer record is touched.
-    const codEarly = codRefusalError(deliveryRules, dto.paymentMethod, {
-      orderType: dto.orderType,
+    return delivery;
+  }
+
+  /**
+   * CX5: COD switched off or needing a verified phone is known before the
+   * total, so it refuses before the customer record is touched (on the
+   * session as it came, before the identity rules).
+   */
+  private assertCodBeforeTotal(ctx: CheckoutContext): void {
+    const codEarly = codRefusalError(ctx.deliveryRules, ctx.dto.paymentMethod, {
+      orderType: ctx.dto.orderType,
       total: 0,
-      verifiedPhone: hasVerifiedPhone(endCustomer, dto.customerPhone),
+      verifiedPhone: hasVerifiedPhone(ctx.endCustomer, ctx.dto.customerPhone),
       isFirstOrder: undefined,
     });
     if (codEarly) throw codEarly;
+  }
 
-    // QA-6 P1-3: the account that placed it, whenever a valid session came
-    // along (sign-in at checkout on or off, verified phone or not): the order
-    // shows in that account's orders, hub, reviews and reorder.
+  /**
+   * Who the order is for. QA-6 P1-3: the account that placed it, whenever a
+   * valid session came along (sign-in at checkout on or off, verified phone
+   * or not): the order shows in that account's orders, hub, reviews and
+   * reorder. With sign-in off only a verified-phone account links the guest
+   * record and counts for coupons (checkoutIdentity); an unverified one
+   * orders as a guest for those, exactly as signed out. Resolved before
+   * pricing so coupon eligibility (first-order, per-customer limit) can be
+   * evaluated against the persisted customer identity.
+   */
+  private async resolveCheckoutParty(
+    ctx: CheckoutContext,
+  ): Promise<CheckoutParty> {
+    const { dto, endCustomer, opts } = ctx;
     const placedById =
       typeof endCustomer?.id === 'string' ? endCustomer.id : undefined;
-    // With sign-in off only a verified-phone account links the guest record
-    // and counts for coupons (checkoutIdentity); an unverified one orders as
-    // a guest for those, exactly as signed out.
     const signedInUnverified =
       !!placedById &&
       !!opts.signInOptional &&
       !checkoutIdentity(endCustomer, false);
-    endCustomer = checkoutIdentity(endCustomer, !opts.signInOptional);
-
-    // Find or create customer by phone; if a verified end-customer session is
-    // present, use the linker so loyalty/order history stitches together.
-    // Resolved before pricing so coupon eligibility (first-order, per-customer
-    // limit) can be evaluated against the persisted customer identity.
-    let linked: { id: string } | null = null;
-    if (endCustomer) {
-      try {
-        linked = await this.customerLinker.findOrLinkCustomer({
-          businessId: restaurant.id,
-          endCustomer: endCustomer as unknown as EndCustomerSummary,
-          // Google sign-in carries no phone number, so the one typed at checkout
-          // is the only identifier available unless OTP verification is on.
-          contactPhone: dto.customerPhone,
-        });
-      } catch (err) {
-        // Sign-in at checkout is off (CX4): the session was a bonus, never a
-        // requirement, so an account that can't be linked here orders as a
-        // guest, exactly as it would have signed out.
-        if (!(opts.optionalSession && err instanceof ConflictException)) {
-          throw err;
-        }
-        this.logger.log(
-          {
-            event: 'checkout.optional_session_unlinked',
-            businessId: restaurant.id,
-            endCustomerId: endCustomer.id,
-          },
-          'Signed-in checkout placed as a guest order: account not linkable',
-        );
-        endCustomer = undefined;
-      }
-    }
+    const { linked, identity } = await this.linkCheckoutAccount(
+      ctx,
+      checkoutIdentity(endCustomer, !opts.signInOptional),
+    );
     // Match the encrypted-PII lookup/write contract used everywhere else, so
     // anonymous online orders don't create plaintext, unindexed duplicates.
     // Both branches key off the canonical form, which is what gets written.
     const customer: { id: string } =
       linked ??
       (await findOrCreateCustomerByPhone(this.prisma, {
-        businessId: restaurant.id,
+        businessId: ctx.restaurant.id,
         phone: dto.customerPhone,
         name: dto.customerName,
         createdBy: 'online_order',
         email: dto.customerEmail || null,
       }));
+    return { customer, identity, placedById, signedInUnverified };
+  }
 
-    // Validate + apply a coupon (server-authoritative). Discount is computed
-    // from the server-side subtotal — never a client-supplied amount — so it
-    // survives the anti-tamper check against the payment amount.
-    let couponResult: CouponResult | null = null;
-    if (dto.couponCode?.trim()) {
-      // Same rule as CouponService.recordRedemption (under its lock): only the
-      // customer's other live orders count — cancelled or deleted ones don't.
-      const priorOrders = await this.prisma.order.count({
-        where: OnlineOrderService.priorOrdersWhere(restaurant.id, customer.id),
+  /**
+   * With a verified end-customer session, the linker finds or links the
+   * guest record so loyalty and order history stitch together.
+   */
+  private async linkCheckoutAccount(
+    ctx: CheckoutContext,
+    identity: Record<string, unknown> | undefined,
+  ): Promise<{
+    linked: { id: string } | null;
+    identity: Record<string, unknown> | undefined;
+  }> {
+    if (!identity) return { linked: null, identity };
+    try {
+      const linked = await this.customerLinker.findOrLinkCustomer({
+        businessId: ctx.restaurant.id,
+        endCustomer: identity as unknown as EndCustomerSummary,
+        // Google sign-in carries no phone number, so the one typed at checkout
+        // is the only identifier available unless OTP verification is on.
+        contactPhone: ctx.dto.customerPhone,
       });
-      couponResult = await this.couponService.validateAndCompute(
-        restaurant.id,
-        dto.couponCode,
+      return { linked, identity };
+    } catch (err) {
+      // Sign-in at checkout is off (CX4): the session was a bonus, never a
+      // requirement, so an account that can't be linked here orders as a
+      // guest, exactly as it would have signed out.
+      if (!(ctx.opts.optionalSession && err instanceof ConflictException)) {
+        throw err;
+      }
+      this.logger.log(
         {
-          subtotal,
-          orderType: dto.orderType,
-          endCustomerId: endCustomer?.id as string | undefined,
-          isFirstOrder: priorOrders === 0,
-          accountUnverified: signedInUnverified,
+          event: 'checkout.optional_session_unlinked',
+          businessId: ctx.restaurant.id,
+          endCustomerId: identity.id,
         },
+        'Signed-in checkout placed as a guest order: account not linkable',
       );
+      return { linked: null, identity: undefined };
     }
+  }
 
-    // Per-line tax rate, then one pricing pass shared with the quote and POS.
-    const { pricing, deliveryFeeWaived, freeDeliveryApplied } =
-      await this.priceOnlineCart(
-        restaurant,
-        orderItems,
-        menuItemMap,
-        delivery,
-        couponResult,
-        deliveryRules.freeAbove,
-      );
+  /**
+   * Validate + apply a coupon (server-authoritative). The discount is
+   * computed from the server-side subtotal — never a client-supplied amount —
+   * so it survives the anti-tamper check against the payment amount.
+   */
+  private async checkoutCoupon(
+    ctx: CheckoutContext,
+    party: CheckoutParty,
+    subtotal: number,
+  ): Promise<CouponResult | null> {
+    if (!ctx.dto.couponCode?.trim()) return null;
+    // Same rule as CouponService.recordRedemption (under its lock): only the
+    // customer's other live orders count — cancelled or deleted ones don't.
+    const priorOrders = await this.prisma.order.count({
+      where: customerOrdersWhere(ctx.restaurant.id, party.customer.id),
+    });
+    return this.couponService.validateAndCompute(
+      ctx.restaurant.id,
+      ctx.dto.couponCode,
+      {
+        subtotal,
+        orderType: ctx.dto.orderType,
+        endCustomerId: party.identity?.id as string | undefined,
+        isFirstOrder: priorOrders === 0,
+        accountUnverified: party.signedInUnverified,
+      },
+    );
+  }
 
-    // CX5: cash on delivery / pickup rules (plan §4.12), on the server's
-    // total. The first-order count runs only when that rule can refuse.
-    const firstOrderMatters =
-      PAY_AT_DOOR_METHODS.includes(dto.paymentMethod) &&
-      dto.orderType === 'delivery' &&
-      deliveryRules.firstOrderPrepaid;
-    const codError = codRefusalError(deliveryRules, dto.paymentMethod, {
+  /**
+   * CX5: cash on delivery / pickup rules (plan §4.12), on the server's
+   * total. The first-order count runs only when that rule can refuse.
+   */
+  private async assertCodOnTotal(
+    ctx: CheckoutContext,
+    party: CheckoutParty,
+    total: number,
+  ): Promise<void> {
+    const { dto } = ctx;
+    const codError = codRefusalError(ctx.deliveryRules, dto.paymentMethod, {
       orderType: dto.orderType,
-      total: pricing.total,
-      verifiedPhone: hasVerifiedPhone(endCustomer, dto.customerPhone),
-      isFirstOrder: firstOrderMatters
+      total,
+      verifiedPhone: hasVerifiedPhone(party.identity, dto.customerPhone),
+      isFirstOrder: firstOrderPrepaidApplies(dto, ctx.deliveryRules)
         ? (await this.prisma.order.count({
-            where: OnlineOrderService.settledOrdersWhere(
-              restaurant.id,
-              customer.id,
-            ),
+            where: customerOrdersWhere(ctx.restaurant.id, party.customer.id, {
+              settledOnly: true,
+            }),
           })) === 0
         : undefined,
     });
     if (codError) throw codError;
+  }
 
-    const discountsApplied = couponResult
-      ? [
-          {
-            id: uuidv4(),
-            code: couponResult.coupon.code,
-            couponId: couponResult.coupon.id,
-            type: couponResult.freeDelivery
-              ? 'free_delivery'
-              : couponResult.coupon.discountType,
-            amount: couponResult.discountAmount,
-            freeDelivery: couponResult.freeDelivery,
-          },
-        ]
-      : [];
-
-    const timestamps: OrderTimestamps = { placedAt: now };
-    const auditTrail: OrderAuditEntry[] = [
-      {
-        action: 'order.create',
-        performedBy: 'customer',
-        performedAt: now,
-        details: {
-          orderType: dto.orderType,
-          orderSource: 'online',
-          orderChannel: 'online',
-          itemCount: orderItems.length,
-          // No guest name or address in the trail (compliance PR-1): the
-          // order's customer and delivery address hold them.
-          paymentMethod: dto.paymentMethod,
-          ...(dto.deliveryAddress && { hasDeliveryAddress: true }),
-          ...(couponResult && {
-            couponCode: couponResult.coupon.code,
-            discountAmount: couponResult.discountAmount,
-            deliveryFeeWaived,
-          }),
-          ...(freeDeliveryApplied && { freeDeliveryAbove: true }),
-        },
-      },
-    ];
-
-    let order: Prisma.OrderGetPayload<object>;
+  /**
+   * The order transaction. A concurrent send of the same key that won makes
+   * this one roll back (coupon redemption included); its order is returned.
+   */
+  private async placeCheckoutOrder(
+    ctx: CheckoutContext,
+    write: CheckoutWrite,
+  ): Promise<PlacedCheckout> {
     try {
-      order = await this.prisma.$transaction(async (tx) => {
-        const daily = await assignDailyNumber(tx, restaurant.id);
-        const created = await tx.order.create({
-          data: {
-            orderNumber,
-            dailyNumber: daily.dailyNumber,
-            businessDay: daily.businessDay,
-            businessId: restaurant.id,
-            currency: restaurant.currency,
-            idempotencyKey: idempotencyKey ?? null,
-            idempotencyHash: fingerprint,
-            customerId: customer.id,
-            // QA-6 P1-3: the placing account, never used to link `customer`.
-            endCustomerId: placedById ?? null,
-            tableId: null,
-            tableNumber: null,
-            staffId: null,
-            staffName: null,
-            orderSource: 'online',
-            orderType: dto.orderType,
-            orderChannel: 'online',
-            deliveryAddress: sealText(dto.deliveryAddress || null, {
-              untrusted: true,
-            }),
-            deliveryNotes: dto.deliveryNotes || null,
-            // The indexed column the track routes look up; the JSON copy
-            // stays for older readers.
-            trackingToken,
-            // Phone and email sealed at rest (compliance PR-2); the
-            // JSON-path keys (trackingToken, paymentMethod) stay readable.
-            customerInfo: sealContact(
-              {
-                name: dto.customerName,
-                phone: dto.customerPhone,
-                email: dto.customerEmail || null,
-                trackingToken,
-                paymentMethod: dto.paymentMethod,
-                // The account that placed it: only that account sees the
-                // tracking token in its history (the per-restaurant Customer
-                // may be shared through an unverified phone).
-                endCustomerId: placedById ?? null,
-                // i18n PR 4: the checkout language (not PII).
-                ...(dto.locale && { locale: dto.locale }),
-              },
-              { untrusted: true },
-            ) as object,
-            items: orderItems as unknown as object[],
-            pricing: pricing as unknown as object,
-            discountsApplied,
-            paymentStatus: 'pending',
-            balanceDue: pricing.total,
-            status: 'pending_approval',
-            priority: 'normal',
-            timestamps: timestamps as unknown as object,
-            auditTrail: auditTrail as unknown as object[],
-          },
-        });
-
-        // The order's one delivery row, pending, in this transaction
-        // (BE-DLV-01, BE-14), with the customer and the fee charged (CUS-16).
-        if (dto.orderType === 'delivery') {
-          await this.delivery.createPending(tx, {
-            businessId: restaurant.id,
-            orderId: created.id,
-            customerName: dto.customerName,
-            customerPhone: dto.customerPhone,
-            customerAddress: dto.deliveryAddress ?? '',
-            deliveryFee: pricing.deliveryFee ?? 0,
-            feeTax: pricing.deliveryFeeTax ?? 0,
-            notes: dto.deliveryNotes,
-            zoneId: delivery?.zoneId,
-            bandId: delivery?.bandId,
-            estimatedMinutes: delivery?.estimatedMinutes,
-            location: dto.deliveryLocation,
-            prepMinutes: onlineConfig.estimatedPrepTime,
-          });
-        }
-
-        // Record the redemption inside the same transaction so the usage counter
-        // and the order commit atomically (money-path invariant).
-        if (couponResult) {
-          await this.couponService.recordRedemption(tx, {
-            couponId: couponResult.coupon.id,
-            businessId: restaurant.id,
-            customerId: customer.id,
-            channel: 'online',
-            endCustomerId: (endCustomer?.id as string | undefined) ?? null,
-            orderId: created.id,
-            discountAmount: couponResult.discountAmount,
-          });
-        }
-
-        await tx.auditLog.create({
-          data: {
-            businessId: restaurant.id,
-            userId: null,
-            action: 'order.create',
-            resource: 'order',
-            resourceId: created.id,
-            details: {
-              orderNumber,
-              orderSource: 'online',
-              orderChannel: 'online',
-              orderType: dto.orderType,
-              // An id, never the guest's name (compliance PR-1).
-              customerId: customer.id,
-              total: pricing.total,
-            } as object,
-          },
-        });
-
-        // Count it against the plan, last in the transaction (BE-PA-08/20): the
-        // limit is checked and the usage row incremented atomically, and a
-        // rolled-back order un-counts itself.
-        await consumeOrderQuota(tx, restaurant.id, { channel: 'online' });
-
-        return created;
-      });
+      const order = await this.prisma.$transaction((tx) =>
+        this.writeCheckoutOrder(tx, write),
+      );
+      return { order };
     } catch (error) {
-      // A concurrent send of the same key won: everything above (coupon
-      // redemption included) rolled back; return the winner's order.
-      if (idempotencyKey && isUniqueViolation(error)) {
-        const replay = await this.findCheckoutReplay(
-          restaurant.id,
-          idempotencyKey,
-          fingerprint!,
-          onlineConfig.estimatedPrepTime,
-        );
-        if (replay) {
-          // The winner holds this phone's slot; this request's goes back.
-          phoneHold.release?.();
-          phoneHold.release = undefined;
-          return replay;
-        }
-      }
+      const replay = await this.replayAfterLostRace(ctx, error);
+      if (replay) return { replay };
       throw error;
     }
+  }
 
-    // The order is written: its burst slot stays counted whatever follows.
-    phoneHold.release = undefined;
+  /** The race winner's order for a unique violation on the key, else null. */
+  private async replayAfterLostRace(
+    ctx: CheckoutContext,
+    error: unknown,
+  ): Promise<CheckoutReplay | null> {
+    if (!ctx.idempotencyKey || !isUniqueViolation(error)) return null;
+    const replay = await this.replayCheckout(ctx);
+    if (replay) {
+      // The winner holds this phone's slot; this request's goes back.
+      ctx.phoneHold.release?.();
+      ctx.phoneHold.release = undefined;
+    }
+    return replay;
+  }
+
+  /**
+   * Everything a checkout writes, in one transaction: the order with its
+   * daily number, its pending delivery row, the coupon redemption, the audit
+   * row and the plan's order count.
+   */
+  private async writeCheckoutOrder(
+    tx: Prisma.TransactionClient,
+    write: CheckoutWrite,
+  ) {
+    const daily = await assignDailyNumber(tx, write.businessId);
+    const created = await tx.order.create({
+      data: onlineOrderData(write, daily),
+    });
+
+    // The order's one delivery row, pending, in this transaction
+    // (BE-DLV-01, BE-14), with the customer and the fee charged (CUS-16).
+    if (write.dto.orderType === 'delivery') {
+      await this.delivery.createPending(
+        tx,
+        pendingDeliveryOf(write, created.id),
+      );
+    }
+
+    // Record the redemption inside the same transaction so the usage counter
+    // and the order commit atomically (money-path invariant).
+    if (write.couponResult) {
+      await this.couponService.recordRedemption(
+        tx,
+        redemptionOf(write, created.id),
+      );
+    }
+
+    await tx.auditLog.create({ data: checkoutAuditLog(write, created.id) });
+
+    // Count it against the plan, last in the transaction (BE-PA-08/20): the
+    // limit is checked and the usage row incremented atomically, and a
+    // rolled-back order un-counts itself.
+    await consumeOrderQuota(tx, write.businessId, { channel: 'online' });
+
+    return created;
+  }
+
+  /** After commit: the till, the delivery board, the manager push, the guest email. */
+  private announceCheckoutOrder(
+    businessId: string,
+    order: Prisma.OrderGetPayload<object>,
+    dto: OnlineOrderCheckoutDto,
+  ): void {
     // Emit WebSocket event so POS sees the order immediately
-    this.orderGateway.emitOrderCreated(restaurant.id, order);
+    this.orderGateway.emitOrderCreated(businessId, order);
     // BE-DLV-02: the delivery board hears its new pending ticket.
     if (dto.orderType === 'delivery') {
-      emitDeliveryUpdated(this.events, restaurant.id, {
+      emitDeliveryUpdated(this.events, businessId, {
         deliveryId: null,
         orderId: order.id,
         status: 'pending',
@@ -1348,39 +1359,12 @@ export class OnlineOrderService {
     }
     // Push E2 (an online order needs a manager); after commit, never throws.
     if (order.status === 'pending_approval') {
-      emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
+      emitOrderAwaitingApproval(this.events, businessId, order.id);
     }
     // CX10: the guest's "order sent" email with the receipt link (after
     // commit, never throws; the listener queues it, the worker checks the
     // guest's switches and verified email).
-    emitGuestOrderPlaced(this.events, restaurant.id, order.id);
-
-    return {
-      order: {
-        id: order.id,
-        orderNumber: order.orderNumber,
-        dailyNumber: order.dailyNumber ?? null,
-        status: order.status,
-        paymentStatus: order.paymentStatus,
-        items: publicOrderItems(order.items),
-        pricing: publicOrderPricing(order.pricing),
-        discountsApplied: publicOrderDiscounts(order.discountsApplied),
-        orderType: order.orderType,
-        orderChannel: order.orderChannel,
-        deliveryAddress: openText(order.deliveryAddress),
-        deliveryNotes: order.deliveryNotes,
-        createdAt: order.createdAt,
-      },
-      trackingToken,
-      estimatedPrepTime: onlineConfig.estimatedPrepTime,
-      ...(couponResult && {
-        coupon: {
-          code: couponResult.coupon.code,
-          discountAmount: couponResult.discountAmount,
-          freeDelivery: couponResult.freeDelivery,
-        },
-      }),
-    };
+    emitGuestOrderPlaced(this.events, businessId, order.id);
   }
 
   /**
@@ -1406,42 +1390,15 @@ export class OnlineOrderService {
     assertSameRequest(order.idempotencyHash, fingerprint);
 
     const info = (order.customerInfo ?? {}) as { trackingToken?: string };
-    const coupon = (
-      (order.discountsApplied ?? []) as unknown as Array<{
-        code?: string;
-        couponId?: string;
-        amount?: number;
-        freeDelivery?: boolean;
-      }>
-    ).find((d) => d.couponId);
-
     return {
-      order: {
-        id: order.id,
-        orderNumber: order.orderNumber,
-        dailyNumber: order.dailyNumber ?? null,
-        status: order.status,
-        paymentStatus: order.paymentStatus,
-        items: publicOrderItems(order.items),
-        pricing: publicOrderPricing(order.pricing),
-        discountsApplied: publicOrderDiscounts(order.discountsApplied),
-        orderType: order.orderType,
-        orderChannel: order.orderChannel,
-        deliveryAddress: openText(order.deliveryAddress),
-        deliveryNotes: order.deliveryNotes,
-        createdAt: order.createdAt,
-      },
-      // The column the track routes resolve; the JSON copy only for an order
-      // placed before the column existed and not yet backfilled.
-      trackingToken: (order.trackingToken ?? info.trackingToken) as string,
-      estimatedPrepTime,
-      ...(coupon && {
-        coupon: {
-          code: coupon.code as string,
-          discountAmount: Number(coupon.amount ?? 0),
-          freeDelivery: coupon.freeDelivery === true,
-        },
-      }),
+      ...checkoutResponse(
+        order,
+        // The column the track routes resolve; the JSON copy only for an
+        // order placed before the column existed and not yet backfilled.
+        (order.trackingToken ?? info.trackingToken) as string,
+        estimatedPrepTime,
+        storedCouponSummary(order.discountsApplied),
+      ),
       idempotentReplay: true as const,
     };
   }
@@ -1463,22 +1420,10 @@ export class OnlineOrderService {
     dto: { lat: number; lng: number; subtotal?: number },
     now: Date = new Date(),
   ) {
-    const restaurant = await this.prisma.business.findUnique({
-      where: { slug },
-      select: {
-        status: true,
-        id: true,
-        settings: true,
-        timezone: true,
-        address: true,
-        currency: true,
-        enabledFeatures: true,
-      },
-    });
-    assertBusinessPubliclyUsable(restaurant?.status);
-    const access = await this.featureAccess(restaurant.id);
-    const onlineConfig = this.publicOnlineConfig(restaurant, access);
-    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+    const { restaurant, access, onlineConfig } = await this.loadOnlineStore(
+      slug,
+      DELIVERY_CHECK_BUSINESS_SELECT,
+    );
     assertBusinessFeatureGranted(access, 'online-ordering');
     const rules = deliverySettingsFrom(onlineConfig);
     const outlet = storefrontMapPoint(restaurant.address);
@@ -1601,24 +1546,10 @@ export class OnlineOrderService {
     dto: OnlineQuoteDto,
     endCustomer?: Record<string, unknown>,
   ) {
-    const restaurant = await this.prisma.business.findUnique({
-      where: { slug },
-      select: {
-        status: true,
-        id: true,
-        settings: true,
-        currency: true,
-        timezone: true,
-        // CX5: the outlet pin distance bands are measured from.
-        address: true,
-        enabledFeatures: true,
-      },
-    });
-    assertBusinessPubliclyUsable(restaurant?.status);
-
-    const access = await this.featureAccess(restaurant.id);
-    const onlineConfig = this.publicOnlineConfig(restaurant, access);
-    if (!onlineConfig.enabled) throw onlineOrderingDisabled();
+    const { restaurant, access, onlineConfig } = await this.loadOnlineStore(
+      slug,
+      QUOTE_BUSINESS_SELECT,
+    );
     // Pricing v3 §3.1: no price for an order the outlet can't take (the
     // same rule as checkout; nothing the client sends changes it).
     assertBusinessFeatureGranted(access, 'online-ordering');
@@ -1630,192 +1561,52 @@ export class OnlineOrderService {
     const typeBlock = orderTypeBlocker(onlineConfig, dto.orderType);
     if (typeBlock) blockers.push(typeBlock);
 
-    const menuJson = await loadCustomerMenu(
-      this.prisma,
-      restaurant.id,
-      cartItemIds(dto.items),
+    const cart = await this.resolveCart(restaurant.id, dto.items);
+    const delivery = await this.quoteDelivery(
+      { dto, restaurant, deliveryRules, subtotal: cart.subtotal },
+      blockers,
     );
-    const { orderItems, menuItemMap } = resolveCartItems(
-      menuJson,
-      dto.items,
-      this.logger,
+    const minBlock = belowMinimumBlocker(
+      onlineConfig.minOrderAmount,
+      cart.subtotal,
     );
-    // Out by stock: the storefront blocks it (409 ITEM_OUT_OF_STOCK, D5).
-    await assertCartStock(
-      this.stockGate,
-      restaurant.id,
-      'online',
-      orderItems,
-      menuItemMap,
-    );
-    const subtotal = orderItems.reduce((sum, item) => sum + item.totalPrice, 0);
-
-    let delivery: DeliveryCharge | null = null;
-    if (dto.orderType === 'delivery') {
-      // CX5: outside the owner's delivery hours.
-      const closed = deliveryClosedBlocker(deliveryRules, restaurant.timezone);
-      if (closed) blockers.push(closed);
-      try {
-        delivery = await this.delivery.resolveCharge(
-          this.prisma,
-          restaurant.id,
-          dto.deliveryLocation,
-          Math.round(subtotal * 100) / 100,
-          restaurant.address,
-        );
-      } catch (error) {
-        const blocker = deliveryBlockerFrom(error);
-        if (!blocker) throw error;
-        blockers.push(blocker);
-        // Below the zone minimum: the pin is fine, so the fee is still known
-        // and belongs in the quote the customer sees.
-        if (blocker.code === 'DELIVERY_BELOW_MINIMUM') {
-          delivery = await this.delivery.resolveCharge(
-            this.prisma,
-            restaurant.id,
-            dto.deliveryLocation,
-            null,
-            restaurant.address,
-          );
-        }
-      }
-    }
-    const minBlock = belowMinimumBlocker(onlineConfig.minOrderAmount, subtotal);
     if (minBlock) blockers.push(minBlock);
 
-    let couponResult: CouponResult | null = null;
-    let coupon:
-      | {
-          code: string;
-          applied: true;
-          description: string | null;
-          discountAmount: number;
-          freeDelivery: boolean;
-          checkedAtPlace: boolean;
-        }
-      | { code: string; applied: false; reason: string }
-      | null = null;
-    if (dto.couponCode?.trim()) {
-      // QA-6: the same identity the checkout will key the coupon on.
-      const identity = checkoutIdentity(
-        endCustomer,
-        onlineConfig.authEnabled === true,
-      );
-      const endCustomerId = identity?.id as string | undefined;
-      try {
-        couponResult = await this.couponService.validateAndCompute(
-          restaurant.id,
-          dto.couponCode,
-          {
-            subtotal,
-            orderType: dto.orderType,
-            endCustomerId,
-            isFirstOrder: await this.isFirstOrderFor(
-              restaurant.id,
-              endCustomerId,
-            ),
-            accountUnverified: !!endCustomer?.id && !identity,
-          },
-        );
-        coupon = {
-          code: couponResult.coupon.code,
-          applied: true,
-          description: couponResult.coupon.description ?? null,
-          discountAmount: couponResult.discountAmount,
-          freeDelivery: couponResult.freeDelivery,
-          // A guest's first-order / per-customer limits are only known from
-          // the phone at checkout, which may still refuse the code.
-          checkedAtPlace:
-            !endCustomerId &&
-            (couponResult.coupon.firstOrderOnly === true ||
-              couponResult.coupon.perCustomerLimit != null),
-        };
-      } catch (error) {
-        // A refused code (or coupons switched off, FEATURE_DISABLED) is a
-        // quote line, not a failed quote.
-        if (
-          !(error instanceof BadRequestException) &&
-          !(error instanceof UnprocessableEntityException) &&
-          !(error instanceof ForbiddenException)
-        ) {
-          throw error;
-        }
-        coupon = {
-          code: dto.couponCode.trim().toUpperCase(),
-          applied: false,
-          reason: exceptionMessage(error),
-        };
-      }
-    }
-
-    const { pricing, freeDeliveryApplied } = await this.priceOnlineCart(
+    const { couponResult, coupon } = await this.quoteCoupon({
+      businessId: restaurant.id,
+      dto,
+      onlineConfig,
+      endCustomer,
+      subtotal: cart.subtotal,
+    });
+    const priced = await this.priceOnlineCart({
       restaurant,
-      orderItems,
-      menuItemMap,
+      orderItems: cart.orderItems,
+      menuItemMap: cart.menuItemMap,
       delivery,
       couponResult,
-      deliveryRules.freeAbove,
-    );
-
-    // CX5 (plan §4.12): whether "pay on delivery / pickup" is open for this
-    // cart, so the page can explain before Place. A guest's first-order
-    // status is only known from the phone at checkout.
-    const signedInId = endCustomer?.id as string | undefined;
-    const codBlocked = codRefusal(deliveryRules, {
-      orderType: dto.orderType,
-      total: pricing.total,
-      verifiedPhone: hasVerifiedPhone(endCustomer, null),
-      isFirstOrder:
-        dto.orderType === 'delivery' && deliveryRules.firstOrderPrepaid
-          ? await this.isFirstSettledOrderFor(restaurant.id, signedInId)
-          : undefined,
+      freeAbove: deliveryRules.freeAbove,
     });
-    const eta =
-      delivery && delivery.estimatedMinutes
-        ? this.delivery.etaWindow(
-            new Date(),
-            onlineConfig.estimatedPrepTime,
-            delivery.estimatedMinutes,
-          )
-        : null;
+
+    const cod = await this.quoteCod({
+      businessId: restaurant.id,
+      dto,
+      deliveryRules,
+      endCustomer,
+      total: priced.pricing.total,
+    });
 
     return {
       currency: restaurant.currency || 'INR',
       orderType: dto.orderType,
-      lines: quoteLines(orderItems),
-      pricing,
+      lines: quoteLines(cart.orderItems),
+      pricing: priced.pricing,
       coupon,
-      delivery: delivery
-        ? {
-            zoneId: delivery.zoneId,
-            zoneName: delivery.zoneName,
-            // CX5: what priced it (zone wins over band) and how far it is.
-            source: delivery.source,
-            bandId: delivery.bandId,
-            bandMaxKm: delivery.bandMaxKm,
-            distanceKm:
-              delivery.distanceKm !== null
-                ? Math.round(delivery.distanceKm * 10) / 10
-                : null,
-            // The matched fee before any waiver; the charged one (and its
-            // GST) is `pricing.deliveryFee` / `pricing.deliveryFeeTax`.
-            fee: delivery.fee,
-            feeWaived: couponResult?.freeDelivery === true,
-            freeAboveApplied: freeDeliveryApplied,
-            freeAbove: deliveryRules.freeAbove,
-            feeTax: pricing.deliveryFeeTax ?? 0,
-            feeTaxRate: pricing.deliveryFeeTaxRate ?? 0,
-            estimatedMinutes: delivery.estimatedMinutes,
-            etaFrom: eta?.from.toISOString() ?? null,
-            etaTo: eta?.to.toISOString() ?? null,
-            minOrderAmount: delivery.minOrderAmount,
-          }
-        : null,
-      cod: {
-        available: codBlocked === null,
-        reason: codBlocked ? COD_REFUSAL_CODES[codBlocked] : null,
-        codCap: dto.orderType === 'delivery' ? deliveryRules.codCap : null,
-      },
+      delivery: this.quoteDeliveryAnswer(delivery, couponResult, priced, {
+        deliveryRules,
+        prepMinutes: onlineConfig.estimatedPrepTime,
+      }),
+      cod,
       minOrderAmount: onlineConfig.minOrderAmount,
       store: {
         isOpen: store.isOpen,
@@ -1828,59 +1619,145 @@ export class OnlineOrderService {
   }
 
   /**
-   * CX5 (plan §4.12): "first order must be prepaid" counts only orders the
-   * guest actually paid or received, so an abandoned unpaid order doesn't
-   * unlock cash on delivery. (Coupons' first-order rule keeps
-   * `priorOrdersWhere`.)
+   * CX5 (plan §4.12): whether "pay on delivery / pickup" is open for this
+   * cart, so the page can explain before Place. A guest's first-order
+   * status is only known from the phone at checkout.
    */
-  static settledOrdersWhere(
-    businessId: string,
-    customerId: string,
-  ): Prisma.OrderWhereInput {
+  private async quoteCod(q: {
+    businessId: string;
+    dto: OnlineQuoteDto;
+    deliveryRules: DeliverySettings;
+    endCustomer: Record<string, unknown> | undefined;
+    total: number;
+  }) {
+    const { dto, deliveryRules } = q;
+    const isDelivery = dto.orderType === 'delivery';
+    const codBlocked = codRefusal(deliveryRules, {
+      orderType: dto.orderType,
+      total: q.total,
+      verifiedPhone: hasVerifiedPhone(q.endCustomer, null),
+      isFirstOrder:
+        isDelivery && deliveryRules.firstOrderPrepaid
+          ? await this.isFirstOrderFor(
+              q.businessId,
+              q.endCustomer?.id as string | undefined,
+              { settledOnly: true },
+            )
+          : undefined,
+    });
     return {
-      businessId,
-      customerId,
-      deletedAt: null,
-      OR: [{ paymentStatus: 'paid' }, { status: 'completed' }],
+      available: codBlocked === null,
+      reason: codBlocked ? COD_REFUSAL_CODES[codBlocked] : null,
+      codCap: isDelivery ? deliveryRules.codCap : null,
     };
   }
 
-  /** The quote's view of {@link settledOrdersWhere} for a signed-in guest. */
-  private async isFirstSettledOrderFor(
-    businessId: string,
-    endCustomerId: string | undefined,
-  ): Promise<boolean | undefined> {
-    if (!endCustomerId) return undefined;
-    const linked = await this.prisma.customer.findFirst({
-      where: { businessId, endCustomerId },
-      select: { id: true },
+  /** The quote's delivery line with its first arrival window, or null. */
+  private quoteDeliveryAnswer(
+    delivery: DeliveryCharge | null,
+    couponResult: CouponResult | null,
+    priced: Pick<OnlineCartPrice, 'pricing' | 'freeDeliveryApplied'>,
+    context: { deliveryRules: DeliverySettings; prepMinutes: number },
+  ) {
+    if (!delivery) return null;
+    const eta = delivery.estimatedMinutes
+      ? this.delivery.etaWindow(
+          new Date(),
+          context.prepMinutes,
+          delivery.estimatedMinutes,
+        )
+      : null;
+    return quoteDeliveryLine(delivery, couponResult, priced, {
+      deliveryRules: context.deliveryRules,
+      eta,
     });
-    if (!linked) return true;
-    const settled = await this.prisma.order.count({
-      where: OnlineOrderService.settledOrdersWhere(businessId, linked.id),
-    });
-    return settled === 0;
   }
 
   /**
-   * First-order status for a signed-in customer (firstOrderOnly coupons),
-   * keyed on the per-restaurant Customer linked to the end customer; unknown
-   * (undefined) for guests, whose phone isn't known until checkout.
+   * The quote's delivery charge. Outside the owner's delivery hours or an
+   * unservable pin is a blocker, not a failure. Below the zone minimum the
+   * pin is fine, so the fee is still known and belongs in the quote.
    */
-  private async isFirstOrderFor(
-    businessId: string,
-    endCustomerId: string | undefined,
-  ): Promise<boolean | undefined> {
-    if (!endCustomerId) return undefined;
-    const linked = await this.prisma.customer.findFirst({
-      where: { businessId, endCustomerId },
-      select: { id: true },
-    });
-    if (!linked) return true;
-    const priorOrders = await this.prisma.order.count({
-      where: OnlineOrderService.priorOrdersWhere(businessId, linked.id),
-    });
-    return priorOrders === 0;
+  private async quoteDelivery(
+    q: {
+      dto: OnlineQuoteDto;
+      restaurant: OnlineStoreBusiness;
+      deliveryRules: DeliverySettings;
+      subtotal: number;
+    },
+    blockers: OrderBlocker[],
+  ): Promise<DeliveryCharge | null> {
+    if (q.dto.orderType !== 'delivery') return null;
+    const { restaurant } = q;
+    // CX5: outside the owner's delivery hours.
+    const closed = deliveryClosedBlocker(q.deliveryRules, restaurant.timezone);
+    if (closed) blockers.push(closed);
+    try {
+      return await this.delivery.resolveCharge(
+        this.prisma,
+        restaurant.id,
+        q.dto.deliveryLocation,
+        roundMoney(q.subtotal),
+        restaurant.address,
+      );
+    } catch (error) {
+      const blocker = deliveryBlockerFrom(error);
+      if (!blocker) throw error;
+      blockers.push(blocker);
+      if (blocker.code !== 'DELIVERY_BELOW_MINIMUM') return null;
+      return this.delivery.resolveCharge(
+        this.prisma,
+        restaurant.id,
+        q.dto.deliveryLocation,
+        null,
+        restaurant.address,
+      );
+    }
+  }
+
+  /**
+   * The quote's coupon: applied, or refused as a line (the rest is priced
+   * without it). Keyed on the same identity the checkout will use (QA-6).
+   */
+  private async quoteCoupon(q: {
+    businessId: string;
+    dto: OnlineQuoteDto;
+    onlineConfig: OnlineOrderingConfig;
+    endCustomer: Record<string, unknown> | undefined;
+    subtotal: number;
+  }): Promise<{
+    couponResult: CouponResult | null;
+    coupon: QuoteCoupon | null;
+  }> {
+    const { dto, endCustomer } = q;
+    if (!dto.couponCode?.trim()) return { couponResult: null, coupon: null };
+    const { endCustomerId, accountUnverified } = couponIdentity(
+      endCustomer,
+      q.onlineConfig.authEnabled === true,
+    );
+    try {
+      const couponResult = await this.couponService.validateAndCompute(
+        q.businessId,
+        dto.couponCode,
+        {
+          subtotal: q.subtotal,
+          orderType: dto.orderType,
+          endCustomerId,
+          isFirstOrder: await this.isFirstOrderFor(q.businessId, endCustomerId),
+          accountUnverified,
+        },
+      );
+      return {
+        couponResult,
+        coupon: appliedQuoteCoupon(couponResult, endCustomerId),
+      };
+    } catch (error) {
+      if (!isCouponRefusal(error)) throw error;
+      return {
+        couponResult: null,
+        coupon: refusedQuoteCoupon(dto.couponCode, error),
+      };
+    }
   }
 
   // ==================== Coupon Preview ====================
@@ -1975,86 +1852,22 @@ export class OnlineOrderService {
     userId: string,
   ): Promise<OnlineOrderingConfig & { version: number }> {
     const { expectedVersion, ...dto } = input;
-    if (dto.requirePhoneVerification === true) {
-      throw new BadRequestException({
-        code: 'ONLINE_ORDERING_INVALID',
-        message:
-          'Phone verification is not available yet. Customers sign in with Google or check out as guests.',
-        details: { reason: 'phone_verification_unavailable' },
-      });
-    }
-    // `online` is offered only with a gateway that settles (SET-FR-41,
-    // BE-SET-04). Checked when the store is switched on or its methods
-    // change; a stored `online` whose gateway broke later doesn't block
-    // unrelated saves (the settings page warns about it instead).
-    const readiness =
-      dto.enabled === true || dto.acceptedPaymentMethods !== undefined
-        ? await this.paymentCredentialsService.getReadiness(businessId)
-        : null;
+    assertPhoneVerificationOff(dto);
+    const readiness = saveNeedsGatewayReadiness(dto)
+      ? await this.paymentCredentialsService.getReadiness(businessId)
+      : null;
     // Read-modify-write under the business row lock (business-settings.util):
     // the QR ordering screen writes the same `ordering` key.
     return this.prisma
-      .$transaction(async (tx) => {
-        const existingSettings = await readSettingsForUpdate(tx, businessId);
-        const existingOrdering = {
-          ...DEFAULT_ORDERING_SETTINGS,
-          ...(existingSettings?.ordering as Partial<OrderingSettings>),
-        };
-
-        assertSettingsVersion(
-          existingSettings,
-          'onlineOrdering',
+      .$transaction((tx) =>
+        this.saveOnlineOrderingSettings(tx, {
+          businessId,
+          userId,
+          dto,
           expectedVersion,
-        );
-        const storedOnline = (existingOrdering.onlineOrdering ||
-          {}) as Partial<OnlineOrderingConfig>;
-        const newOnlineConfig: OnlineOrderingConfig = {
-          ...DEFAULT_ONLINE_ORDERING_CONFIG,
-          ...storedOnline,
-          ...dto,
-          // CX5: delivery rules merge key by key over what is stored.
-          ...(dto.delivery && {
-            delivery: mergeDeliverySettings(
-              storedOnline.delivery,
-              dto.delivery,
-            ),
-          }),
-        };
-        assertOnlineOrderingConfig(newOnlineConfig, readiness);
-
-        // The QR keys are written back as stored, never as defaults: a
-        // persisted default (BE-OO-25 `qrRequireSeated`) would outlive a
-        // default change.
-        const nextSettings = bumpSettingsVersions(
-          {
-            ...existingSettings,
-            ordering: {
-              ...(existingSettings?.ordering as Partial<OrderingSettings>),
-              onlineOrdering: newOnlineConfig,
-            },
-          },
-          ['onlineOrdering'],
-        );
-        await tx.business.update({
-          where: { id: businessId },
-          data: { settings: nextSettings as object },
-        });
-
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId,
-            action: 'online_ordering.settings_updated',
-            resource: 'ordering',
-            details: { changes: dto } as object,
-          },
-        });
-        return {
-          ...newOnlineConfig,
-          delivery: deliverySettingsFrom(newOnlineConfig),
-          version: settingsVersionOf(nextSettings, 'onlineOrdering'),
-        };
-      })
+          readiness,
+        }),
+      )
       .then((saved) => {
         // After commit: other devices reload (BE-READ-03).
         emitSettingsChanged(
@@ -2066,55 +1879,65 @@ export class OnlineOrderService {
         return saved;
       });
   }
-}
 
-/**
- * The rules a saved storefront config must meet (BE-SET-06): an enabled store
- * takes at least one order type and one payment method, and `online` needs a
- * ready gateway when `readiness` was evaluated for this save.
- */
-export function assertOnlineOrderingConfig(
-  config: OnlineOrderingConfig,
-  readiness: { ready: boolean; status: string } | null,
-): void {
-  if (config.enabled) {
-    if (!config.acceptsTakeaway && !config.acceptsDelivery) {
-      throw new BadRequestException({
-        code: 'ONLINE_ORDERING_INVALID',
-        message: 'Choose at least one order type (takeaway) to open the store.',
-        details: { reason: 'no_order_type' },
-      });
-    }
-    if (config.acceptedPaymentMethods.length === 0) {
-      throw new BadRequestException({
-        code: 'ONLINE_ORDERING_INVALID',
-        message: 'Choose at least one payment method to open the store.',
-        details: { reason: 'no_payment_method' },
-      });
-    }
-  }
-  if (
-    readiness &&
-    !readiness.ready &&
-    config.enabled &&
-    config.acceptedPaymentMethods.includes('online')
-  ) {
-    throw new ConflictException({
-      code: 'PAYMENT_GATEWAY_NOT_READY',
-      message:
-        readiness.status === 'webhook_secret_missing'
-          ? 'Pay online needs the gateway webhook secret: payments would never be confirmed. Add it in Payment credentials, or remove Pay online.'
-          : 'Pay online needs a connected payment gateway. Connect Razorpay or Stripe in Payment credentials, or remove Pay online.',
-      details: { status: readiness.status },
+  /** The settings save inside its transaction: check, merge, write, audit. */
+  private async saveOnlineOrderingSettings(
+    tx: Prisma.TransactionClient,
+    save: {
+      businessId: string;
+      userId: string;
+      dto: OnlineOrderingSettingsPatch;
+      expectedVersion: number | undefined;
+      readiness: GatewayReadiness | null;
+    },
+  ): Promise<OnlineOrderingConfig & { version: number }> {
+    const { businessId, dto } = save;
+    const existingSettings = await readSettingsForUpdate(tx, businessId);
+    const existingOrdering = {
+      ...DEFAULT_ORDERING_SETTINGS,
+      ...(existingSettings?.ordering as Partial<OrderingSettings>),
+    };
+    assertSettingsVersion(
+      existingSettings,
+      'onlineOrdering',
+      save.expectedVersion,
+    );
+    const storedOnline = (existingOrdering.onlineOrdering ||
+      {}) as Partial<OnlineOrderingConfig>;
+    const newOnlineConfig = nextOnlineOrderingConfig(storedOnline, dto);
+    assertOnlineOrderingConfig(newOnlineConfig, save.readiness);
+
+    // The QR keys are written back as stored, never as defaults: a
+    // persisted default (BE-OO-25 `qrRequireSeated`) would outlive a
+    // default change.
+    const nextSettings = bumpSettingsVersions(
+      {
+        ...existingSettings,
+        ordering: {
+          ...(existingSettings?.ordering as Partial<OrderingSettings>),
+          onlineOrdering: newOnlineConfig,
+        },
+      },
+      ['onlineOrdering'],
+    );
+    await tx.business.update({
+      where: { id: businessId },
+      data: { settings: nextSettings as object },
     });
-  }
-}
 
-/** A checkout body without its UI language (i18n PR 4), for the fingerprint. */
-function withoutLocale<T extends { locale?: unknown }>(
-  dto: T,
-): Omit<T, 'locale'> {
-  const rest: T = { ...dto };
-  delete rest.locale;
-  return rest;
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId: save.userId,
+        action: 'online_ordering.settings_updated',
+        resource: 'ordering',
+        details: { changes: dto } as object,
+      },
+    });
+    return {
+      ...newOnlineConfig,
+      delivery: deliverySettingsFrom(newOnlineConfig),
+      version: settingsVersionOf(nextSettings, 'onlineOrdering'),
+    };
+  }
 }
