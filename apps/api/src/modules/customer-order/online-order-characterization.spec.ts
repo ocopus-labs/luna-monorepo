@@ -463,6 +463,58 @@ describe('CH-1 checkout: totals, order row and side effects', () => {
     expect(store.orders).toHaveLength(0);
   });
 
+  it('the discount line id is minted after (and differs from) the tracking token', async () => {
+    const { store, online } = world();
+    const result = await online.checkout('shop', body());
+    expect(store.orders[0].discountsApplied[0].id).not.toBe(
+      result.trackingToken,
+    );
+  });
+
+  it('counts settled orders for first-order-prepaid only on a pay-at-door delivery', async () => {
+    const settledWhere = expect.objectContaining({
+      OR: [{ paymentStatus: 'paid' }, { status: 'completed' }],
+    });
+    const cod = world({ delivery: { firstOrderPrepaid: true } });
+    // No settled order yet (the fake counts 0): the first one must be prepaid.
+    await expect(
+      cod.online.checkout('shop', body({ couponCode: undefined })),
+    ).rejects.toThrow(
+      'Your first delivery order here needs to be paid online.',
+    );
+    expect(cod.store.orders).toHaveLength(0);
+    expect(cod.store.client.order.count).toHaveBeenCalledWith({
+      where: {
+        businessId: 'r-1',
+        customerId: 'cust-1',
+        deletedAt: null,
+        OR: [{ paymentStatus: 'paid' }, { status: 'completed' }],
+      },
+    });
+
+    const pickup = world({ delivery: { firstOrderPrepaid: true } });
+    await pickup.online.checkout(
+      'shop',
+      body({ orderType: 'takeaway', couponCode: undefined }),
+    );
+    expect(pickup.store.client.order.count).not.toHaveBeenCalledWith({
+      where: settledWhere,
+    });
+  });
+
+  it('the coupon counts live (non-cancelled) orders of the guest record', async () => {
+    const { store, online } = world();
+    await online.checkout('shop', body());
+    expect(store.client.order.count).toHaveBeenCalledWith({
+      where: {
+        businessId: 'r-1',
+        customerId: 'cust-1',
+        deletedAt: null,
+        status: { notIn: ['cancelled'] },
+      },
+    });
+  });
+
   it('a retry replays the coupon from the stored order', async () => {
     const { online } = world();
     const first = await online.checkout('shop', body());
@@ -507,6 +559,29 @@ describe('CH-1 quote: coupon and delivery lines', () => {
       checkedAtPlace: false,
     });
     expect(q.cod).toMatchObject({ available: true, reason: null });
+  });
+
+  it('COD first-order for a signed-in guest counts settled orders of the linked record', async () => {
+    const { store, online } = world({ delivery: { firstOrderPrepaid: true } });
+    const q = await online.quote(
+      'shop',
+      body({ couponCode: undefined }) as never,
+      { id: 'ec-1' },
+    );
+    expect(store.client.customer.findFirst).toHaveBeenCalledWith({
+      where: { businessId: 'r-1', endCustomerId: 'ec-1' },
+      select: { id: true },
+    });
+    expect(store.client.order.count).toHaveBeenCalledWith({
+      where: {
+        businessId: 'r-1',
+        customerId: 'cust-1',
+        deletedAt: null,
+        OR: [{ paymentStatus: 'paid' }, { status: 'completed' }],
+      },
+    });
+    // No settled order yet (the fake counts 0): a first order, so no COD.
+    expect(q.cod.available).toBe(false);
   });
 
   it('an unexpected coupon error fails the quote instead of becoming a line', async () => {

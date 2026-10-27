@@ -203,9 +203,10 @@ const DELIVERY_CHECK_BUSINESS_SELECT = {
 } satisfies Prisma.BusinessSelect;
 
 /** The business row an online flow works with (`name` only on checkout). */
-type OnlineStoreBusiness = Prisma.BusinessGetPayload<{
-  select: typeof CHECKOUT_BUSINESS_SELECT;
-}>;
+type OnlineStoreBusiness = Omit<
+  Prisma.BusinessGetPayload<{ select: typeof CHECKOUT_BUSINESS_SELECT }>,
+  'name'
+> & { name?: string };
 
 /** A public business, its plan access and its guest-facing online config. */
 interface OnlineStore {
@@ -1038,7 +1039,8 @@ export class OnlineOrderService {
     return this.findCheckoutReplay(
       ctx.restaurant.id,
       ctx.idempotencyKey,
-      ctx.fingerprint,
+      // A key always has a fingerprint (checkoutFingerprint).
+      ctx.fingerprint!,
       ctx.onlineConfig.estimatedPrepTime,
     );
   }
@@ -1722,7 +1724,10 @@ export class OnlineOrderService {
     onlineConfig: OnlineOrderingConfig;
     endCustomer: Record<string, unknown> | undefined;
     subtotal: number;
-  }): Promise<{ couponResult: CouponResult | null; coupon: QuoteCoupon }> {
+  }): Promise<{
+    couponResult: CouponResult | null;
+    coupon: QuoteCoupon | null;
+  }> {
     const { dto, endCustomer } = q;
     if (!dto.couponCode?.trim()) return { couponResult: null, coupon: null };
     const identity = checkoutIdentity(
