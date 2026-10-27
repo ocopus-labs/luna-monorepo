@@ -24,6 +24,7 @@
     deliverySpotComplete,
     deliverySpotTitle,
     fetchTrackedOrder,
+    payableAfterPlace,
     startDodoCheckout,
     toOrderItems,
     toPresentedError,
@@ -292,7 +293,9 @@
       attempts.write(bound);
       cart.clear();
       guestTrack('guest_order_placed', { surface: 'online', prepaid: paymentMethod !== 'cash' });
-      await pay(bound, placed.total);
+      // CH-1b: a replayed checkout may be partly paid by now; the API
+      // charges (and checks against) the balance due, not the total.
+      await pay(bound, await payableAfterPlace(storeClient(), placed));
     } catch (err) {
       placing = false;
       handlePlaceError(err);
@@ -474,7 +477,7 @@
     if (!a?.trackingToken) return;
     try {
       const order = await fetchTrackedOrder(storeClient(), a.trackingToken);
-      await pay(a, order.balanceDue || order.pricing.total);
+      await pay(a, order.balanceDue);
     } catch (err) {
       handlePlaceError(err);
     }

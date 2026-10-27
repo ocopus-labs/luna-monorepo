@@ -399,31 +399,6 @@ export class OnlineOrderService {
   }
 
   /**
-   * Whether this end customer has no earlier orders here (undefined for a
-   * guest, whose phone isn't known until checkout), keyed on the
-   * per-restaurant Customer linked to the account; unlinked counts as a first
-   * order. The firstOrderOnly coupon count (`customerOrdersWhere`) for the
-   * quote and the coupon preview. (The quote's COD count keys on the
-   * checkout's record instead: `isFirstSettledCheckoutOrder`; aligning the
-   * coupon count the same way is a CH-1b follow-up.)
-   */
-  private async isFirstOrderFor(
-    businessId: string,
-    endCustomerId: string | undefined,
-  ): Promise<boolean | undefined> {
-    if (!endCustomerId) return undefined;
-    const linked = await this.prisma.customer.findFirst({
-      where: { businessId, endCustomerId },
-      select: { id: true },
-    });
-    if (!linked) return true;
-    const earlier = await this.prisma.order.count({
-      where: customerOrdersWhere(businessId, linked.id),
-    });
-    return earlier === 0;
-  }
-
-  /**
    * "Has this customer ordered before?" for firstOrderOnly coupons. Must match
    * CouponService.recordRedemption, which counts non-cancelled, non-deleted
    * orders — otherwise a preview could accept what checkout then refuses.
@@ -1639,7 +1614,7 @@ export class OnlineOrderService {
       verifiedPhone: hasVerifiedPhone(q.endCustomer, null),
       isFirstOrder:
         isDelivery && deliveryRules.firstOrderPrepaid
-          ? await this.isFirstSettledCheckoutOrder(q)
+          ? await this.isFirstCheckoutOrder(q, { settledOnly: true })
           : undefined,
     });
     return {
@@ -1650,19 +1625,26 @@ export class OnlineOrderService {
   }
 
   /**
-   * CH-1b: the COD first-order-prepaid count on the record the checkout
-   * will key on, so the quote and the checkout agree. Checkout counts the
-   * per-business guest record found by phone: the identity's own phone
-   * (`checkoutIdentity`, then the linker's lookup), else the typed one. The
-   * quote has no typed phone, so it reads (never writes) the identity's
-   * record by its phone; a guest, an unverified account with sign-in off or
-   * an account without a phone is undefined ("checked at place").
+   * CH-1b: "has this guest ordered here before?" on the record the checkout
+   * will key on, so the quote, the coupon preview and the checkout agree.
+   * Checkout counts the per-business guest record found by phone: the
+   * identity's own phone (`checkoutIdentity`, then the linker's lookup),
+   * else the typed one. Before checkout there is no typed phone, so this
+   * reads (never writes) the identity's record by its phone; a guest, an
+   * unverified account with sign-in off or an account without a phone is
+   * undefined ("checked at place"). No record yet is a first order.
+   * `settledOnly` is the COD first-order-prepaid count, else the
+   * firstOrderOnly coupon count (`customerOrdersWhere`, the same rows
+   * checkout and CouponService.recordRedemption count).
    */
-  private async isFirstSettledCheckoutOrder(q: {
-    businessId: string;
-    endCustomer: Record<string, unknown> | undefined;
-    signInRequired: boolean;
-  }): Promise<boolean | undefined> {
+  private async isFirstCheckoutOrder(
+    q: {
+      businessId: string;
+      endCustomer: Record<string, unknown> | undefined;
+      signInRequired: boolean;
+    },
+    opts: { settledOnly?: boolean } = {},
+  ): Promise<boolean | undefined> {
     const identity = checkoutIdentity(q.endCustomer, q.signInRequired);
     const phone = resolveCustomerPhone(
       typeof identity?.phoneNumber === 'string' ? identity.phoneNumber : null,
@@ -1677,12 +1659,10 @@ export class OnlineOrderService {
       select: { id: true },
     });
     if (!record) return true;
-    const settled = await this.prisma.order.count({
-      where: customerOrdersWhere(q.businessId, record.id, {
-        settledOnly: true,
-      }),
+    const earlier = await this.prisma.order.count({
+      where: customerOrdersWhere(q.businessId, record.id, opts),
     });
-    return settled === 0;
+    return earlier === 0;
   }
 
   /** The quote's delivery line with its first arrival window, or null. */
@@ -1764,9 +1744,10 @@ export class OnlineOrderService {
   }> {
     const { dto, endCustomer } = q;
     if (!dto.couponCode?.trim()) return { couponResult: null, coupon: null };
+    const signInRequired = q.onlineConfig.authEnabled === true;
     const { endCustomerId, accountUnverified } = couponIdentity(
       endCustomer,
-      q.onlineConfig.authEnabled === true,
+      signInRequired,
     );
     try {
       const couponResult = await this.couponService.validateAndCompute(
@@ -1776,7 +1757,11 @@ export class OnlineOrderService {
           subtotal: q.subtotal,
           orderType: dto.orderType,
           endCustomerId,
-          isFirstOrder: await this.isFirstOrderFor(q.businessId, endCustomerId),
+          isFirstOrder: await this.isFirstCheckoutOrder({
+            businessId: q.businessId,
+            endCustomer,
+            signInRequired,
+          }),
           accountUnverified,
         },
       );
@@ -1822,17 +1807,16 @@ export class OnlineOrderService {
     const settings = (restaurant.settings ?? {}) as {
       ordering?: { onlineOrdering?: { authEnabled?: unknown } };
     };
-    const identity = checkoutIdentity(
-      endCustomer,
-      settings.ordering?.onlineOrdering?.authEnabled === true,
-    );
+    const signInRequired =
+      settings.ordering?.onlineOrdering?.authEnabled === true;
+    const identity = checkoutIdentity(endCustomer, signInRequired);
     const endCustomerId = identity?.id as string | undefined;
-    // Prior orders are keyed on the per-restaurant Customer linked to the end
-    // customer; unlinked counts as a first order.
-    const isFirstOrder = await this.isFirstOrderFor(
-      restaurant.id,
-      endCustomerId,
-    );
+    // CH-1b: prior orders on the record the checkout keys on (by phone).
+    const isFirstOrder = await this.isFirstCheckoutOrder({
+      businessId: restaurant.id,
+      endCustomer,
+      signInRequired,
+    });
 
     const result = await this.couponService.validateAndCompute(
       restaurant.id,

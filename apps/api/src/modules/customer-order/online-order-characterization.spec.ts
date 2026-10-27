@@ -685,6 +685,93 @@ describe('CH-1 quote: coupon and delivery lines', () => {
   });
 });
 
+describe('CH-1b coupon first-order: the quote and the preview count the record checkout keys on', () => {
+  const verified = {
+    id: 'ec-1',
+    phoneNumber: '+919800000001',
+    phoneNumberVerified: true,
+  };
+  const byPhone = {
+    where: {
+      businessId: 'r-1',
+      phoneIndex: 'idx:+919800000001',
+      status: { in: ['active', 'inactive'] },
+    },
+    select: { id: true },
+  };
+  const liveOrdersOf = {
+    where: {
+      businessId: 'r-1',
+      customerId: 'cust-1',
+      deletedAt: null,
+      status: { notIn: ['cancelled'] },
+    },
+  };
+
+  it('quote: a verified account counts the live orders of its phone’s record (was the record linked to the session)', async () => {
+    const { store, online, couponService } = world();
+    store.client.order.count.mockResolvedValue(2);
+    await online.quote('shop', body() as never, verified);
+    expect(store.client.customer.findFirst).toHaveBeenCalledWith(byPhone);
+    expect(store.client.order.count).toHaveBeenCalledWith(liveOrdersOf);
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'save20',
+      expect.objectContaining({ endCustomerId: 'ec-1', isFirstOrder: false }),
+    );
+  });
+
+  it('quote: no record for the phone yet is a first order', async () => {
+    const { store, online, couponService } = world();
+    store.client.customer.findFirst.mockResolvedValueOnce(null);
+    await online.quote('shop', body() as never, verified);
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'save20',
+      expect.objectContaining({ isFirstOrder: true }),
+    );
+  });
+
+  it('quote: an account with no phone (sign-in on) is checked at place, as checkout keys on the typed phone', async () => {
+    const { store, online, couponService } = world();
+    const row = businessRow();
+    (
+      row.settings.ordering.onlineOrdering as Record<string, unknown>
+    ).authEnabled = true;
+    store.client.business.findUnique.mockResolvedValue(row);
+    await online.quote('shop', body() as never, {
+      id: 'ec-g',
+      phoneNumber: null,
+      phoneNumberVerified: false,
+    });
+    expect(store.client.customer.findFirst).not.toHaveBeenCalled();
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'save20',
+      expect.objectContaining({
+        endCustomerId: 'ec-g',
+        isFirstOrder: undefined,
+      }),
+    );
+  });
+
+  it('preview: the same phone-keyed record and count', async () => {
+    const { store, online, couponService } = world();
+    await online.previewCoupon(
+      'shop',
+      { code: 'SAVE20', subtotal: 200, orderType: 'delivery' },
+      verified,
+    );
+    expect(store.client.customer.findFirst).toHaveBeenCalledWith(byPhone);
+    expect(store.client.order.count).toHaveBeenCalledWith(liveOrdersOf);
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'SAVE20',
+      expect.objectContaining({ endCustomerId: 'ec-1', isFirstOrder: true }),
+    );
+  });
+});
+
 describe('CH-1b subtotal: exact money, one rounded value for every rule', () => {
   /** ₹0.10 + ₹0.70: a float sum is 0.7999999999999999. */
   function centsWorld() {
