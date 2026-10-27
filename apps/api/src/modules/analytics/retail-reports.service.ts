@@ -205,7 +205,7 @@ export class RetailReportsService {
     const edges = parseAgeEdges(query.edges);
     if (!edges) {
       throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
+        code: 'REPORT_QUERY_INVALID',
         message: 'Age buckets must be ascending whole days, like 30,60,90.',
       });
     }
@@ -409,7 +409,7 @@ export class RetailReportsService {
     const t = parseAbc(query.a, query.b);
     if (!t) {
       throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
+        code: 'REPORT_QUERY_INVALID',
         message: 'ABC thresholds must be above 0 and add up to 100 or less.',
       });
     }
