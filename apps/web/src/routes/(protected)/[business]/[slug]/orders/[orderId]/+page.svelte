@@ -1331,7 +1331,7 @@
               businessId={o.businessId}
               {tenders}
               initialTender={tenders[0] ?? 'cash'}
-              upiQr={access.upiQr}
+              upiQr={access.upiQr && tenderList.upiQrReady}
               businessName={o.businessName}
               quotedTotalMinor={null}
               tenant={o.tenant}

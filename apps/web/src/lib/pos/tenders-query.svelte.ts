@@ -37,5 +37,16 @@ export function useTenders(input: () => { businessId: string | null; enabled: bo
       if (!input().enabled) return [];
       return tendersFromSettings(query.data?.paymentMethods ?? null);
     },
+    /**
+     * QA-F2 (POS-5): UPI is on with a VPA, so the payment QR can be drawn.
+     * False until the read answers: no QR request that would only be refused.
+     */
+    get upiQrReady(): boolean {
+      return input().enabled && query.data?.upiQrReady === true;
+    },
+    /** QA-F2 (POS-7): the stored invoice series (null until the read answers). */
+    get invoiceSeries() {
+      return query.data?.invoiceSeries ?? null;
+    },
   };
 }

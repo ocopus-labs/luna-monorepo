@@ -29,6 +29,12 @@
     offline: boolean;
     /** Opened from an exchange: the credit is looked up straight away. */
     initialCreditId?: string | null;
+    /**
+     * QA-F2 (POS-2): with `initialCreditId`, apply the credit as soon as the
+     * lookup says it is usable (a counter sale, where applying only adds a
+     * tender to what Pay sends; never where applying records a payment).
+     */
+    autoApply?: boolean;
     /** Counter sale: the credit applied so far (sent with the sale). */
     applied?: { creditId: string; amountMinor: bigint } | null;
     /** The parent is recording it (open bill) or the panel is locked. */
@@ -45,6 +51,7 @@
     dueMinor,
     offline,
     initialCreditId = null,
+    autoApply = false,
     applied = null,
     busy = false,
     disabled = false,
@@ -61,6 +68,9 @@
   let checking = $state(false);
   let credit = $state.raw<ReturnCredit | null>(null);
   let lookupError = $state<string | null>(null);
+  /** The exchange's credit is applied once, on its first lookup (POS-2). */
+  // svelte-ignore state_referenced_locally
+  let autoApplyPending = autoApply && !!initialCreditId;
 
   const fmt = (minor: bigint) => money(minor, currency);
   const balanceMinor = $derived(credit ? minorFromApi(credit.creditBalance, currency) : 0n);
@@ -81,11 +91,30 @@
     } finally {
       checking = false;
     }
+    if (autoApplyPending) {
+      autoApplyPending = false;
+      if (credit && credit.usable && sameCurrency) apply();
+    }
   }
 
-  // An exchange opened the till with this credit: look it up once.
+  // An exchange opened the till with this credit: look it up once (and again
+  // when another exchange hands this panel a new credit, applied too). A
+  // credit the cashier took off is looked up again but not re-applied.
+  // svelte-ignore state_referenced_locally
+  let armedFor = initialCreditId;
   $effect(() => {
-    if (initialCreditId && !offline && !applied) untrack(() => void check());
+    const id = initialCreditId;
+    if (id && !offline && !applied) {
+      untrack(() => {
+        if (id !== armedFor) {
+          armedFor = id;
+          autoApplyPending = autoApply;
+        }
+        expanded = true;
+        text = id;
+        void check();
+      });
+    }
   });
 
   function apply() {

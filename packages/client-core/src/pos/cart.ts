@@ -357,6 +357,71 @@ export function cartApprovalDiscount(
   return { discount: { type: 'fixed', value: bill.discount.value.toFixed(2) }, subtotal: bill.subtotal };
 }
 
+/**
+ * QA-F2 (POS-3): "Set to 20%" on the over-the-limit notice. Brings the
+ * cart's discounts within `capPercent` of the gross lines, the way the STAFF
+ * cap judges them (`cartApprovalDiscount`), and never raises one:
+ *
+ *  - no line discounts: a bill discount over the cap becomes `capPercent` %
+ *    (one within it is kept);
+ *  - line discounts: a percentage above `capPercent` becomes `capPercent` %;
+ *    an amount above that share of its line (after schemes) is lowered to
+ *    it, staying an amount; one within it is kept, and an amount whose line
+ *    can't be valued is left alone. Then the bill's own discount stays only
+ *    if everything together still fits the cap.
+ *
+ * A cart already within the cap comes back unchanged. The server judges the
+ * result again on the quote and the sale.
+ */
+export function capCartDiscounts(
+  cart: PosCart,
+  menu: PosMenu | null,
+  capPercent: number,
+  promotionMinor?: ReadonlyArray<bigint> | null,
+): PosCart {
+  if (isLocked(cart)) return cart;
+  const overCap = (c: PosCart) => {
+    const judged = cartApprovalDiscount(c, menu, promotionMinor);
+    if (!judged) return false;
+    const value = Number(judged.discount.value);
+    return judged.discount.type === 'percentage'
+      ? value > capPercent
+      : value > (judged.subtotal * capPercent) / 100 + 0.004;
+  };
+  if (!hasCartLineDiscounts(cart)) {
+    return cart.discount && overCap(cart)
+      ? setContext(cart, { discount: { type: 'percentage', value: String(capPercent) } })
+      : cart;
+  }
+  let changed = false;
+  const lines = cart.lines.map((l, i) => {
+    const d = l.discount;
+    if (!d || !(Number(d.value) > 0)) return l;
+    let lowered: CartDiscount | null = null;
+    if (d.type === 'percentage') {
+      if (Number(d.value) > capPercent) lowered = { type: 'percentage', value: String(capPercent) };
+    } else {
+      const view = lineView(l, menu);
+      if (view.menuAmountMinor === null || !menu) return l;
+      const promo = promotionMinor?.[i] ? toApiAmount(promotionMinor[i]!, menu.currency) : 0;
+      const base = toApiAmount(view.menuAmountMinor, menu.currency) - promo;
+      // Whole paise, rounded down: never above the cap, never above what was typed.
+      const limit = Math.max(0, Math.floor(base * capPercent + 1e-6) / 100);
+      if (Number(d.value) > limit + 0.004) lowered = { type: 'fixed', value: limit.toFixed(2) };
+    }
+    if (!lowered) return l;
+    changed = true;
+    if (!(Number(lowered.value) > 0)) {
+      const { discount: _off, ...rest } = l;
+      return rest;
+    }
+    return { ...l, discount: d.reason ? { ...lowered, reason: d.reason } : lowered };
+  });
+  let next = changed ? withLines(cart, lines) : cart;
+  if (next.discount && overCap(next)) next = setContext(next, { discount: null });
+  return next;
+}
+
 export type CartContextPatch = Partial<
   Pick<
     PosCart,

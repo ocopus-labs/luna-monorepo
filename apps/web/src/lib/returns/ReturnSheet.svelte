@@ -72,6 +72,17 @@
     limit?: number | null;
     /** RX-19: offer the camera to scan the bill's invoice barcode. */
     canScan?: boolean;
+    /**
+     * QA-F2 (POS-2): opened on the till itself. "Start exchange sale" closes
+     * the sheet and hands the credit to the till (no navigation to the page
+     * the caller is already on).
+     */
+    onStartExchange?: ((creditId: string) => void) | null;
+    /**
+     * QA-F2 (POS-7): an example invoice number in this business's own series
+     * for the lookup field (`ANDH2627/000123`); null = the generic example.
+     */
+    invoiceExample?: string | null;
     onDone?: (result: CreateReturnResult) => void;
   }
   let {
@@ -85,6 +96,8 @@
     canSell,
     limit = null,
     canScan = false,
+    onStartExchange = null,
+    invoiceExample = null,
     onDone,
   }: Props = $props();
   const queryClient = useQueryClient();
@@ -205,7 +218,10 @@
   const quote = createQuery(() => ({
     queryKey: [...returnsKeys.all(businessId), 'quote', currentOrderId ?? '', quoteKey] as const,
     queryFn: () => quoteReturn(client, businessId, { orderId: currentOrderId!, lines: quoteLines }),
-    enabled: open && !!currentOrderId && quoteLines.length > 0 && !!bill?.returnable,
+    // QA-F2 (POS-7): never after the return is issued: those lines are back
+    // already, so a refetch could only answer 409.
+    enabled:
+      open && step !== 'done' && !!currentOrderId && quoteLines.length > 0 && !!bill?.returnable,
     staleTime: 0,
     retry: false,
     placeholderData: (prev: Awaited<ReturnType<typeof quoteReturn>> | undefined) => prev,
@@ -291,6 +307,9 @@
       backoff = 1000;
       result = r;
       step = 'done';
+      // Lists and the bill's returnable lines refresh; the quote for the lines
+      // just returned is dropped, not refetched (it could only answer 409).
+      queryClient.removeQueries({ queryKey: [...returnsKeys.all(businessId), 'quote'] });
       void queryClient.invalidateQueries({ queryKey: returnsKeys.all(businessId) });
       onDone?.(r);
     } catch (e) {
@@ -392,7 +411,9 @@
             bind:value={invoice}
             autocomplete="off"
             spellcheck={false}
-            placeholder={m.orders_ret_invoice_placeholder()}
+            placeholder={invoiceExample
+              ? m.orders_ret_invoice_placeholder_for({ example: invoiceExample })
+              : m.orders_ret_invoice_placeholder()}
             class="h-12 text-base uppercase placeholder:normal-case"
             disabled={finding}
           />
@@ -799,6 +820,12 @@
             expiresAt={credit.creditExpiresAt}
             {timezone}
             tillHref={canSell ? `${tenant}/pos?credit=${encodeURIComponent(credit.id)}` : null}
+            onStart={canSell && onStartExchange
+              ? (id) => {
+                  open = false;
+                  onStartExchange?.(id);
+                }
+              : null}
           />
         {/if}
       </div>

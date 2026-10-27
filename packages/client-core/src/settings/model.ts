@@ -112,6 +112,16 @@ export interface SettingsBusiness {
   readonly privacy: BusinessPrivacySettings;
   /** RX-14: the price-tag legal-metrology lines (`settings.labels`). */
   readonly labels: LabelSettings;
+  /**
+   * QA-F2 (POS-5): the UPI payment QR can be drawn (`settings.upi` on with a
+   * VPA), so the till asks `POST …/qr/payment` only then.
+   */
+  readonly upiQrReady: boolean;
+  /**
+   * QA-F2 (POS-7): the invoice series as stored (`settings.tax.invoicePrefix`,
+   * `financialYearStart`), for an example number in this store's own series.
+   */
+  readonly invoiceSeries: { readonly prefix: string | null; readonly financialYearStart: number };
   readonly versions: Readonly<Record<SettingsSection, number>>;
 }
 
@@ -164,7 +174,24 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     display: resolveDisplaySettings(s),
     privacy: privacySettingsOf(s),
     labels: labelSettingsOf(s),
+    upiQrReady: upiQrReadyOf(s),
+    invoiceSeries: invoiceSeriesOf(s),
     versions: parseSectionVersions(s),
+  };
+}
+
+function upiQrReadyOf(s: Record<string, unknown>): boolean {
+  const upi = isRecord(s.upi) ? s.upi : {};
+  return upi.enabled === true && typeof upi.vpa === 'string' && upi.vpa.trim() !== '';
+}
+
+function invoiceSeriesOf(s: Record<string, unknown>): SettingsBusiness['invoiceSeries'] {
+  const tax = isRecord(s.tax) ? s.tax : {};
+  const start = tax.financialYearStart;
+  return {
+    prefix: typeof tax.invoicePrefix === 'string' && tax.invoicePrefix ? tax.invoicePrefix : null,
+    financialYearStart:
+      typeof start === 'number' && Number.isInteger(start) && start >= 1 && start <= 12 ? start : 4,
   };
 }
 

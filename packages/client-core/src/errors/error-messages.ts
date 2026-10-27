@@ -406,6 +406,7 @@ export const ERROR_MESSAGES = {
   PROMOTION_LIMIT_REACHED: m.err_promotion_limit_reached,
   PROMOTION_BRAND_OWNED: m.err_promotion_brand_owned,
   RETURN_CREDIT_NOT_FOUND: m.err_return_credit_not_found,
+  RETURN_CREDIT_AMBIGUOUS: m.err_return_credit_ambiguous,
   RETURN_CREDIT_INSUFFICIENT: m.err_return_credit_insufficient,
   RETURN_CREDIT_EXPIRED: m.err_return_credit_expired,
   RETURN_CREDIT_CURRENCY_MISMATCH: m.err_return_credit_currency_mismatch,

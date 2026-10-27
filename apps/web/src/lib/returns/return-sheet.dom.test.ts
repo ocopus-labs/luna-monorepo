@@ -213,6 +213,42 @@ describe('ReturnSheet (ORD-4/5)', () => {
     expect(done).toHaveBeenCalledOnce();
   });
 
+  it('QA-F2 (POS-2/7): on the till, Start exchange sale hands the credit over in place; no quote after issuing', async () => {
+    const started = vi.fn();
+    const { sent } = render({ onStartExchange: started });
+    await until(() => !!q('[data-return-line]'), 'returnable lines');
+    q<HTMLButtonElement>('[data-return-line] [role="checkbox"]')!.click();
+    await until(() => !!q('[data-return-total]'), 'total');
+    [...document.body.querySelectorAll<HTMLElement>('[role="radio"]')]
+      .find((r) => r.textContent?.includes('Exchange credit'))!
+      .click();
+    flushSync();
+    await until(() => !q<HTMLButtonElement>('[data-return-review]')!.disabled, 'review enabled');
+    q<HTMLButtonElement>('[data-return-review]')!.click();
+    flushSync();
+    q<HTMLButtonElement>('[data-return-confirm]')!.click();
+    await until(() => !!q('[data-return-done]'), 'the done step');
+    const quotes = () => sent.filter((s) => s.path.endsWith('/returns/quote')).length;
+    const before = quotes();
+    await settle(300);
+    // The lines just returned are never priced again (that could only be a 409).
+    expect(quotes()).toBe(before);
+    const start = q<HTMLElement>('[data-start-exchange]')!;
+    expect(start.tagName).toBe('BUTTON');
+    start.click();
+    flushSync();
+    expect(started).toHaveBeenCalledWith('cr-12345678-aaaa');
+    await until(() => !q('[data-return-done]'), 'the sheet closed');
+  });
+
+  it('QA-F2 (POS-7): the invoice field shows an example in the store series', async () => {
+    render({ orderId: null, invoiceExample: 'ANDH2627/000123' });
+    await until(() => !!q('[data-return-sheet] input'), 'the invoice field');
+    expect(q<HTMLInputElement>('[data-return-sheet] input')?.placeholder).toBe(
+      'e.g. ANDH2627/000123',
+    );
+  });
+
   it('cash back on a cash-paid bill needs no reason', async () => {
     render();
     await until(() => !!q('[data-return-line]'), 'returnable lines');

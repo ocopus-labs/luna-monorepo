@@ -120,6 +120,42 @@ describe('CounterPayPanel (ORD-3b)', () => {
     expect(submitted[0]!.rows.map((r) => r.amountMinor)).toEqual([5000n, 5001n]);
   });
 
+  it('QA-F2 (POS-4) split: editing a part rebalances the last; parts that miss the bill cannot be recorded', () => {
+    const { target, submitted, submit } = render({
+      initialTender: 'split',
+      totalMinor: 180955n,
+      tenders: ['cash', 'upi'],
+    });
+    const amount = (n: number) =>
+      target.querySelectorAll('[data-counter-part]')[n - 1]!.querySelector<HTMLInputElement>('input')!;
+    const type = (n: number, value: string) => {
+      const input = amount(n);
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      flushSync();
+    };
+    type(1, '1000');
+    expect(amount(2).value.replace(/,/g, '')).toBe('809.55');
+    const record = target.querySelector<HTMLButtonElement>('[data-counter-pay-submit]')!;
+    expect(record.disabled).toBe(false);
+    // Editing the last part leaves the others: now they miss the bill.
+    type(2, '500');
+    expect(amount(1).value.replace(/,/g, '')).toBe('1000');
+    expect(record.disabled).toBe(true);
+    submit();
+    expect(submitted).toHaveLength(0);
+    // More than the bill in part 1: the last part goes to zero, still unbalanced.
+    type(1, '2000');
+    expect(amount(2).value.replace(/,/g, '')).toBe('0.00');
+    expect(record.disabled).toBe(true);
+    // Back within the bill: the last part takes the rest again.
+    type(1, '900');
+    expect(amount(2).value.replace(/,/g, '')).toBe('909.55');
+    expect(record.disabled).toBe(false);
+    submit();
+    expect(submitted[0]!.rows.map((r) => r.amountMinor)).toEqual([90000n, 90955n]);
+  });
+
   it('a total mismatch shows the server figure and asks to confirm it', () => {
     const { target, submitted, submit } = render({
       totalMinor: 25000n,

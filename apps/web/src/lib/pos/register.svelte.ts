@@ -1,6 +1,7 @@
 import {
   addToCart,
   browserStorage,
+  capCartDiscounts,
   cartApprovalDiscount,
   setLineDiscount,
   setLineSoldBy,
@@ -275,6 +276,22 @@ export class Register {
   setDiscount(discount: CartDiscount | null) {
     if (discount && this.cart.couponCode) return;
     this.#commit(setContext(this.cart, { discount }));
+  }
+
+  /**
+   * QA-F2 (POS-3): "Set to 20%": bring the bill's and the lines' discounts
+   * within the STAFF cap (`capCartDiscounts`), not a bill discount on top of
+   * an over-the-cap line discount.
+   */
+  capDiscounts(capPercent: number, promotionMinor?: ReadonlyArray<bigint> | null) {
+    this.#commit(capCartDiscounts(this.cart, this.#menu, capPercent, promotionMinor));
+  }
+
+  /** QA-F2 (POS-3): "Remove" on the over-the-limit notice: every manual discount, bill and lines. */
+  clearDiscounts() {
+    let cart = setContext(this.cart, { discount: null });
+    for (const l of cart.lines) if (l.discount) cart = setLineDiscount(cart, l.lineId, null);
+    this.#commit(cart);
   }
 
   /** RX-20: a discount on one line (`null` takes it off); before the bill's discount. */

@@ -391,8 +391,10 @@ test('restaurant: a partial cash return, an exchange-credit return, and a new sa
 
   // 4. Start the exchange sale: the till opens with the credit offered.
   await sheet.locator('[data-start-exchange]').click();
-  await page.waitForURL(/\/pos\?credit=/);
+  await page.waitForURL(/\/pos(\?|$)/);
   await expect(page.getByRole('searchbox', { name: 'Search the menu' })).toBeVisible();
+  // QA-F2 (POS-7): the till holds the credit; the address drops `?credit=`.
+  await expect.poll(() => new URL(page.url()).searchParams.has('credit')).toBe(false);
   await ticket.getByRole('button', { name: /^Order type:/ }).click();
   await page.getByRole('menuitem', { name: 'Counter' }).click();
   await tile('Paneer tikka').click();
@@ -401,11 +403,9 @@ test('restaurant: a partial cash return, an exchange-credit return, and a new sa
   expect(newTotal).toBeGreaterThan(creditValue);
   await ticket.getByRole('button', { name: /^Pay now/ }).click();
   const pay = page.getByRole('region', { name: 'Pay now' });
-  await expect(pay.locator('[data-credit-found] [data-credit-balance]')).toContainText(
-    creditValue.toFixed(2),
-  );
-  await pay.locator('[data-credit-apply]').click();
+  // QA-F2 (POS-2): the exchange's credit is applied as Pay now opens.
   await expect(pay.locator('[data-credit-applied]')).toBeVisible();
+  await expect(pay.locator('[data-credit-applied]')).toContainText(creditValue.toFixed(2));
   // What is left to pay is the bill less the credit.
   await expect(pay.locator('[data-counter-total]')).toContainText(
     (newTotal - creditValue).toFixed(2),

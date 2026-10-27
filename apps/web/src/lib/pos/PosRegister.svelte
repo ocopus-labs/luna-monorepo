@@ -130,7 +130,7 @@
     type TillRailItem,
   } from '@ocopus/ui';
   import { STAFF_MAX_DISCOUNT_PERCENT } from '@ocopus/validation';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import type { ShellNav } from '$lib/nav/tenant-nav';
   import { browserStaffClient } from '$lib/session/staff';
@@ -185,7 +185,9 @@
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
+    compactInvoiceNumber,
     counterSaleRule,
+    financialYearAt,
     firstNameOf,
     posLayoutFor,
     offlineDiscountVerdict,
@@ -251,6 +253,10 @@
     leavesAfterSend?: boolean;
     /** ORD-5 `?credit=<id>`: an exchange; the payment panels offer this return credit. */
     initialCreditId?: string | null;
+    /** QA-F2 (POS-5): UPI is on with a VPA; the UPI tender asks for a QR only then. */
+    upiQrReady?: boolean;
+    /** QA-F2 (POS-7): the stored invoice series, for the Return sheet's example number. */
+    invoiceSeries?: { prefix: string | null; financialYearStart: number } | null;
   }
 
   let {
@@ -266,6 +272,8 @@
     onSent,
     leavesAfterSend = false,
     initialCreditId = null,
+    upiQrReady = false,
+    invoiceSeries = null,
   }: Props = $props();
   /** The exchange's return credit, offered at payment until a sale spends it. */
   // svelte-ignore state_referenced_locally
@@ -274,6 +282,26 @@
   );
   onMount(() => {
     if (exchangeCredit) toast.info(m.pay_credit_exchange_ready());
+  });
+  /**
+   * QA-F2 (POS-2): "Start exchange sale" in the till's own Return sheet. The
+   * sheet has closed; the credit is held here and applied by Pay now (the
+   * server checks its balance again when the sale is recorded).
+   */
+  function startExchange(creditId: string) {
+    returnOpen = false;
+    exchangeCredit = creditId;
+    toast.info(m.pay_credit_exchange_ready());
+  }
+  /** QA-F2 (POS-7): an example number in this store's own invoice series. */
+  const invoiceExample = $derived.by(() => {
+    if (!invoiceSeries) return null;
+    try {
+      const fy = financialYearAt(invoiceSeries.financialYearStart, new Date(), page.timezone);
+      return compactInvoiceNumber(invoiceSeries.prefix, fy, 123);
+    } catch {
+      return null;
+    }
   });
   const vertical = $derived(businessVertical());
   // svelte-ignore state_referenced_locally
@@ -936,6 +964,12 @@
   let tender = $state<TenderChoice>('cash');
   $effect.pre(() => {
     if (!tenderTiles.some((t) => t.value === tender))
+      tender = (tenderTiles[0]?.value ?? 'cash') as TenderChoice;
+  });
+  // QA-F2 (POS-4): a split was for that one bill; the next sale starts on
+  // the first tender again.
+  $effect.pre(() => {
+    if (register.cart.lines.length === 0 && untrack(() => tender) === 'split')
       tender = (tenderTiles[0]?.value ?? 'cash') as TenderChoice;
   });
 
@@ -2750,11 +2784,10 @@
         <Button
           variant="outline"
           class="h-12 px-2"
-          onclick={() =>
-            register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
+          onclick={() => register.capDiscounts(STAFF_MAX_DISCOUNT_PERCENT, lastPromotionMinor)}
           >{m.pos_set_to_pct({ percent: STAFF_MAX_DISCOUNT_PERCENT })}</Button
         >
-        <Button variant="outline" class="h-12 px-2" onclick={() => register.setDiscount(null)}
+        <Button variant="outline" class="h-12 px-2" onclick={() => register.clearDiscounts()}
           >{m.common_remove()}</Button
         >
       </div>
@@ -2775,15 +2808,14 @@
           variant="outline"
           size="touch"
           class="px-2"
-          onclick={() =>
-            register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
+          onclick={() => register.capDiscounts(STAFF_MAX_DISCOUNT_PERCENT, lastPromotionMinor)}
           >{m.pos_set_to_pct({ percent: STAFF_MAX_DISCOUNT_PERCENT })}</Button
         >
         <Button
           variant="outline"
           size="touch"
           class="px-2"
-          onclick={() => register.setDiscount(null)}>{m.common_remove()}</Button
+          onclick={() => register.clearDiscounts()}>{m.common_remove()}</Button
         >
       </div>
     </div>
@@ -2797,15 +2829,14 @@
           variant="outline"
           size="touch"
           class="px-2"
-          onclick={() =>
-            register.setDiscount({ type: 'percentage', value: String(STAFF_MAX_DISCOUNT_PERCENT) })}
+          onclick={() => register.capDiscounts(STAFF_MAX_DISCOUNT_PERCENT, lastPromotionMinor)}
           >{m.pos_set_to_pct({ percent: STAFF_MAX_DISCOUNT_PERCENT })}</Button
         >
         <Button
           variant="outline"
           size="touch"
           class="px-2"
-          onclick={() => register.setDiscount(null)}>{m.common_remove()}</Button
+          onclick={() => register.clearDiscounts()}>{m.common_remove()}</Button
         >
       </div>
     </div>
@@ -2959,7 +2990,7 @@
         {businessId}
         {tenders}
         initialTender={tender}
-        upiQr={access.upiQr}
+        upiQr={access.upiQr && upiQrReady}
         businessName={page.businessName}
         quotedTotalMinor={quotedForPay}
         tenant={page.tenant}
@@ -2996,7 +3027,7 @@
       mode={counterPay.mode}
       {businessId}
       businessName={page.businessName}
-      upiQr={access.upiQr}
+      upiQr={access.upiQr && upiQrReady}
       busy={counterBusy}
       error={counterError}
       unknown={counterUnknown}
@@ -3526,15 +3557,19 @@
   >
     <Sheet.Content side="bottom" class="h-[calc(100dvh-0.5rem)] gap-0 p-0" showClose={false}>
       <Sheet.Title class="sr-only"
-        >{panel === 'payment'
+        >{panel === 'payment' || panel === 'offline-pay'
           ? m.pos_take_payment()
-          : panel === 'success'
-            ? m.pos_paid()
-            : panel === 'tables'
-              ? m.pos_rail_tables()
-              : panel === 'orders'
-                ? m.pos_rail_open_orders()
-                : m.pos_choices()}</Sheet.Title
+          : panel === 'counter-pay'
+            ? m.pay_counter_title()
+            : panel === 'held'
+              ? m.pos_rail_held()
+              : panel === 'success'
+                ? m.pos_paid()
+                : panel === 'tables'
+                  ? m.pos_rail_tables()
+                  : panel === 'orders'
+                    ? m.pos_rail_open_orders()
+                    : m.pos_choices()}</Sheet.Title
       >
       {@render panelBody()}
     </Sheet.Content>
@@ -3559,6 +3594,8 @@
     canSell={access.sell && access.pay}
     limit={access.returnLimit}
     canScan
+    {invoiceExample}
+    onStartExchange={access.returnCredit ? startExchange : null}
   />
 {/if}
 

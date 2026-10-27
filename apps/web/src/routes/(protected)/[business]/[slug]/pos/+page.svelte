@@ -3,7 +3,8 @@
   import { m } from '@ocopus/i18n/messages';
   import { navItemLabel, roleName } from '$lib/i18n/labels';
   import { businessVertical } from '$lib/i18n/vertical';
-  import { goto } from '$app/navigation';
+  import { onMount } from 'svelte';
+  import { goto, replaceState } from '$app/navigation';
   import { page as appPage } from '$app/state';
   import { askForAlerts } from '$lib/device/alerts';
   import { deviceProfile } from '$lib/device/profile.svelte';
@@ -38,6 +39,15 @@
   const addToParam = $derived(appPage.url.searchParams.get('addTo'));
   // ORD-5: "Start exchange sale" from a return opens the till with its credit.
   const creditParam = $derived(appPage.url.searchParams.get('credit'));
+  // QA-F2 (POS-7): the till takes the credit over (it holds it until a sale
+  // spends it); the address loses `?credit=`, so a reload or a later sale
+  // never offers it again.
+  onMount(() => {
+    if (!appPage.url.searchParams.has('credit')) return;
+    const url = new URL(appPage.url);
+    url.searchParams.delete('credit');
+    replaceState(`${url.pathname}${url.search}${url.hash}`, appPage.state);
+  });
 
   // Captain (NAT-04): the floor sent the waiter here for one table; once the
   // order or round is in the kitchen, back to the floor. Right after the
@@ -72,6 +82,8 @@
     <PosRegister
       page={pos}
       tenders={tenders.current}
+      upiQrReady={tenders.upiQrReady}
+      invoiceSeries={tenders.invoiceSeries}
       stockOn={data.stock === true}
       initialTableId={tableParam}
       initialRoundOrderId={addToParam}

@@ -193,7 +193,8 @@ export class ReturnsService {
     if (!view) throw returnCreditNotFound();
     if (!opts.withRedemptions) return { ...view, redemptions: [] };
     const redemptions = await this.prisma.returnCreditRedemption.findMany({
-      where: { businessId, returnId: creditId },
+      // The resolved id: `creditId` may be the slip's short number.
+      where: { businessId, returnId: view.creditId },
       orderBy: { createdAt: 'asc' },
       select: {
         paymentId: true,

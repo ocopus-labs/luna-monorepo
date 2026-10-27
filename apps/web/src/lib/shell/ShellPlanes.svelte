@@ -105,16 +105,20 @@
         {@render banner()}
       </div>
     {/if}
+    <!-- QA-F2 (POS-9): parked under the till, the shell is no landmark: the
+         till's own <main> is the page's only one. -->
     {#if flush}
-      <main
+      <svelte:element
+        this={parked ? 'div' : 'main'}
         id={parked ? undefined : 'main'}
         tabindex="-1"
         class="flex min-h-0 w-full min-w-0 flex-1 flex-col outline-none"
       >
         {@render children()}
-      </main>
+      </svelte:element>
     {:else}
-      <main
+      <svelte:element
+        this={parked ? 'div' : 'main'}
         id={parked ? undefined : 'main'}
         tabindex="-1"
         class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
@@ -124,7 +128,7 @@
         <div class={cn('mx-auto flex w-full min-w-0 flex-1 flex-col', contentClass)}>
           {@render children()}
         </div>
-      </main>
+      </svelte:element>
     {/if}
   </div>
   {#if aside}{@render aside()}{/if}

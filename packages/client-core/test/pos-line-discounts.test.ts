@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addToCart,
   buildOrderItems,
+  capCartDiscounts,
   cartApprovalDiscount,
   cartHash,
   createBody,
@@ -107,6 +108,118 @@ describe('line discounts on the cart', () => {
       subtotal: 2800,
     });
     expect(cartApprovalDiscount(cartWith('tee'), menu)).toBeNull();
+  });
+});
+
+describe('"Set to 20%" brings discounts within the STAFF cap (QA-F2 POS-3)', () => {
+  const within = (cart: PosCart) => {
+    const d = cartApprovalDiscount(cart, menu);
+    return !d || Number(d.discount.value) <= d.subtotal * 0.2 + 0.004;
+  };
+
+  it('caps a line over the limit at 20 % and adds no bill discount on top', () => {
+    let cart = cartWith('tee');
+    cart = setLineDiscount(cart, cart.lines[0]!.lineId, { type: 'percentage', value: '30' });
+    expect(within(cart)).toBe(false);
+    const capped = capCartDiscounts(cart, menu, 20);
+    expect(capped.lines[0]!.discount).toEqual({ type: 'percentage', value: '20' });
+    expect(capped.discount ?? null).toBeNull();
+    expect(within(capped)).toBe(true);
+  });
+
+  it('keeps a line already within the limit, caps an amount over 20 % of its line', () => {
+    let cart = cartWith('blazer', 'tee');
+    const [a, b] = cart.lines;
+    cart = setLineDiscount(cart, a!.lineId, { type: 'percentage', value: '10' });
+    // 300 off a 999 tee is 30 %.
+    cart = setLineDiscount(cart, b!.lineId, { type: 'fixed', value: '300' });
+    const capped = capCartDiscounts(cart, menu, 20);
+    expect(capped.lines[0]!.discount).toEqual({ type: 'percentage', value: '10' });
+    // Lowered in the cashier's own units: 20 % of 999 is 199.80.
+    expect(capped.lines[1]!.discount).toEqual({ type: 'fixed', value: '199.80' });
+    expect(within(capped)).toBe(true);
+  });
+
+  it('judges an amount on the line after schemes (the last quote)', () => {
+    let cart = cartWith('tee');
+    cart = setLineDiscount(cart, cart.lines[0]!.lineId, { type: 'fixed', value: '150' });
+    // A ₹199 scheme on the tee: 20 % of 800 = 160, so 150 is within the cap.
+    expect(capCartDiscounts(cart, menu, 20, [19900n])).toBe(cart);
+    // A ₹299 scheme: 20 % of 700 = 140.
+    expect(capCartDiscounts(cart, menu, 20, [29900n]).lines[0]!.discount).toEqual({
+      type: 'fixed',
+      value: '140.00',
+    });
+  });
+
+  it('leaves an amount on a line it cannot value, and a locked cart, alone', () => {
+    let cart = cartWith('tee');
+    cart = setLineDiscount(cart, cart.lines[0]!.lineId, { type: 'fixed', value: '600' });
+    expect(capCartDiscounts(cart, null, 20)).toBe(cart);
+    const locked: PosCart = {
+      ...cart,
+      attempt: { key: 'k', hash: cartHash(cart, menu.version), unresolved: true },
+    };
+    expect(capCartDiscounts(locked, menu, 20)).toBe(locked);
+  });
+
+  it('never gives more off than before, line by line', () => {
+    const cases: Array<{ type: 'percentage' | 'fixed'; value: string }> = [
+      { type: 'percentage', value: '5' },
+      { type: 'percentage', value: '20' },
+      { type: 'percentage', value: '45' },
+      { type: 'fixed', value: '10' },
+      { type: 'fixed', value: '199.80' },
+      { type: 'fixed', value: '560' },
+      { type: 'fixed', value: '2000' },
+    ];
+    const off = (d: { type: string; value: string } | null | undefined, gross: number) =>
+      !d ? 0 : d.type === 'percentage' ? (gross * Number(d.value)) / 100 : Number(d.value);
+    for (const a of cases) {
+      for (const b of cases) {
+        let cart = cartWith('blazer', 'tee');
+        cart = setLineDiscount(cart, cart.lines[0]!.lineId, a);
+        cart = setLineDiscount(cart, cart.lines[1]!.lineId, b);
+        const capped = capCartDiscounts(cart, menu, 20);
+        [2800, 999].forEach((gross, i) => {
+          expect(off(capped.lines[i]!.discount, gross)).toBeLessThanOrEqual(
+            off(cart.lines[i]!.discount, gross) + 0.001,
+          );
+        });
+        expect(within(capped)).toBe(true);
+      }
+    }
+  });
+
+  it('never raises a discount: a small amount stays as it is', () => {
+    let cart = cartWith('tee');
+    cart = setLineDiscount(cart, cart.lines[0]!.lineId, { type: 'fixed', value: '50' });
+    expect(capCartDiscounts(cart, menu, 20)).toBe(cart);
+  });
+
+  it('drops the bill discount when lines and bill together pass the cap; keeps it when they fit', () => {
+    let cart = cartWith('blazer');
+    cart = setLineDiscount(cart, cart.lines[0]!.lineId, { type: 'percentage', value: '30' });
+    cart = setContext(cart, { discount: { type: 'percentage', value: '10' } });
+    const capped = capCartDiscounts(cart, menu, 20);
+    expect(capped.lines[0]!.discount).toEqual({ type: 'percentage', value: '20' });
+    expect(capped.discount).toBeNull();
+    expect(within(capped)).toBe(true);
+
+    let fits = cartWith('blazer', 'tee');
+    fits = setLineDiscount(fits, fits.lines[1]!.lineId, { type: 'percentage', value: '25' });
+    // 2 % off the bill on top: 249.75 + 2 % of 3,549.25 (70.99) = 320.74 of 3,799 (8.4 %).
+    fits = setContext(fits, { discount: { type: 'percentage', value: '2' } });
+    const kept = capCartDiscounts(fits, menu, 20);
+    expect(kept.discount).toEqual({ type: 'percentage', value: '2' });
+    expect(kept.lines[1]!.discount).toEqual({ type: 'percentage', value: '20' });
+  });
+
+  it('without line discounts, a bill discount over the cap becomes the cap; one within it stays', () => {
+    const cart = setContext(cartWith('tee'), { discount: { type: 'percentage', value: '35' } });
+    expect(capCartDiscounts(cart, menu, 20).discount).toEqual({ type: 'percentage', value: '20' });
+    const small = setContext(cartWith('tee'), { discount: { type: 'fixed', value: '50' } });
+    expect(capCartDiscounts(small, menu, 20)).toBe(small);
   });
 });
 

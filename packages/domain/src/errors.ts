@@ -2083,6 +2083,12 @@ export const ERROR_CODES = {
     description:
       "ORD-5: no return credit with that id in this business (a `return_credit` payment's `returnCreditId`, or `GET …/returns/credits/:id`). Credits are tied to the business that issued them.",
   },
+  RETURN_CREDIT_AMBIGUOUS: {
+    httpStatus: 409,
+    area: "refunds",
+    description:
+      "QA-F2: `GET …/returns/credits/:id` was given the slip's short credit number (8 hex digits) and two of this business's credits start with it. The full number or the slip's QR still finds it.",
+  },
   RETURN_CREDIT_INSUFFICIENT: {
     httpStatus: 409,
     area: "refunds",
