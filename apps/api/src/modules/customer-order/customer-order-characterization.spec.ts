@@ -361,25 +361,24 @@ describe('generatePublicPaymentQr (characterisation)', () => {
 });
 
 describe('createCustomerPayment (characterisation)', () => {
+  /** Each given key of `where` (of `keys`) equals the row's. */
+  const fieldsMatch = (row: Row, where: Row, keys: string[]) =>
+    keys.every((k) => where[k] === undefined || row[k] === where[k]);
+
   /** A payment table with a unique idempotency key, enough for the flows. */
   function payments(rows: Row[] = [], opts: { createError?: unknown } = {}) {
     const table = {
       rows,
       findFirst: jest.fn(async ({ where }: any) => {
-        const r = rows.find(
-          (p) =>
-            (where.id === undefined || p.id === where.id) &&
-            (where.idempotencyKey === undefined ||
-              p.idempotencyKey === where.idempotencyKey),
+        const r = rows.find((p) =>
+          fieldsMatch(p, where, ['id', 'idempotencyKey']),
         );
         return r ? { ...r } : null;
       }),
       updateMany: jest.fn(async ({ where, data }: any) => {
         const hit = rows.filter(
           (p) =>
-            p.id === where.id &&
-            (where.status === undefined || p.status === where.status) &&
-            (where.deletedAt === undefined || p.deletedAt === where.deletedAt),
+            p.id === where.id && fieldsMatch(p, where, ['status', 'deletedAt']),
         );
         hit.forEach((p) => Object.assign(p, data));
         return { count: hit.length };
