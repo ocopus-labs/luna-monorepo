@@ -44,6 +44,9 @@
    */
   let { data }: PageProps = $props();
   const vertical = $derived(businessVertical());
+  /** QA CAT-4: "Ready to serve" means nothing in a shop (no kitchen to skip). */
+  const readyMark = (c: { requiresKitchen: boolean }) =>
+    !c.requiresKitchen && vertical !== 'retail';
   const catalog = $derived(catalogPage(data)!);
   const access = $derived(catalog.access);
   const businessId = $derived(catalog.businessId);
@@ -227,10 +230,10 @@
                   {/if}
                   {#if !category.isActive}<Badge>{m.catalog_hidden()}</Badge>{/if}
                 </span>
-                {#if !category.requiresKitchen || stationOf.has(category.id) || category.description}
+                {#if readyMark(category) || stationOf.has(category.id) || category.description}
                   {@const st = stationOf.get(category.id)}
                   <span class="flex min-w-0 items-center gap-x-3 text-sm text-muted-foreground">
-                    {#if !category.requiresKitchen}
+                    {#if readyMark(category)}
                       <ReadyToServeMark class="shrink-0 text-sm" />
                     {:else if st}
                       <span class="inline-flex shrink-0 items-center gap-1.5">

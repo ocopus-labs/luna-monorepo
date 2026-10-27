@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import { browser } from '$app/environment';
   import {
     ApiError,
@@ -120,7 +121,11 @@
   };
 </script>
 
-<SettingsSection id="item-recipe" title={m.catalog_rec_title()} description={m.catalog_rec_desc()}>
+<SettingsSection
+  id="item-recipe"
+  title={m.catalog_rec_title({ vertical: businessVertical() })}
+  description={m.catalog_rec_desc({ vertical: businessVertical() })}
+>
   {#if item && (recipe.isPending || recipe.isError)}
     <SectionView
       state={recipeSection}
@@ -149,7 +154,8 @@
     {#if seeCost && costing && d.lines.length > 0}
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1" aria-live="polite">
         <p class="text-[0.9375rem] text-foreground tabular-nums">
-          <RichText text={m.catalog_rec_food_cost({ amount: slot('amount') })}
+          <RichText
+            text={m.catalog_rec_food_cost({ vertical: businessVertical(), amount: slot('amount') })}
             >{#snippet part()}<span class="font-semibold">{formatMoney(costing.foodCost, cur)}</span
               >{/snippet}</RichText
           >
@@ -178,7 +184,9 @@
     {/if}
 
     <div class="flex flex-col gap-2" data-field="recipe.base">
-      <h3 class="text-sm font-medium" id="recipe-base-title">{m.catalog_rec_one_portion()}</h3>
+      <h3 class="text-sm font-medium" id="recipe-base-title">
+        {m.catalog_rec_one_portion({ vertical: businessVertical() })}
+      </h3>
       <RecipeLines
         bind:lines={d.lines}
         businessId={catalog.businessId}
@@ -187,7 +195,7 @@
         {readOnly}
         {seeCost}
         errors={form.errorsFor('base')}
-        emptyText={m.catalog_rec_empty()}
+        emptyText={m.catalog_rec_empty({ vertical: businessVertical() })}
         onChange={touch}
       />
     </div>
@@ -304,7 +312,9 @@
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <Field.Label>{m.catalog_rec_stop_when_out()}</Field.Label>
           <Field.Description>
-            {d.stopWhenOut ? m.catalog_rec_stop_on() : m.catalog_rec_stop_off()}
+            {d.stopWhenOut
+              ? m.catalog_rec_stop_on({ vertical: businessVertical() })
+              : m.catalog_rec_stop_off()}
           </Field.Description>
         </div>
         <Switch bind:checked={d.stopWhenOut} disabled={readOnly} onCheckedChange={touch} />

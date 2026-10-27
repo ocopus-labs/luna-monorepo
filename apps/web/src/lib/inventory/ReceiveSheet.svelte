@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     ApiError,
     dateKey,
@@ -200,8 +201,10 @@
   function problemOf(l: PurchaseOrderLine): string | null {
     const d = drafts[l.id];
     if (!d) return null;
-    if (entered(d) && toMilli(d.qty.trim()) === null) return m.inv_receive_err_scale();
-    if (damagedOf(d) && toMilli(damagedOf(d)) === null) return m.inv_receive_err_scale();
+    if (entered(d) && toMilli(d.qty.trim()) === null)
+      return m.inv_receive_err_scale({ vertical: businessVertical() });
+    if (damagedOf(d) && toMilli(damagedOf(d)) === null)
+      return m.inv_receive_err_scale({ vertical: businessVertical() });
     if (d.cost.trim() && !isPrice(d.cost)) return m.inv_po_err_price();
     if (aboveCeiling(l) && !access.overrideReceiptCost) return m.inv_grn_cost_above_staff();
     const v = previewOf(l);
@@ -326,6 +329,7 @@
         >
         <Sheet.Description class="text-sm text-muted-foreground">
           {m.inv_receive_lead({
+            vertical: businessVertical(),
             supplier: po.supplier?.name ?? m.inv_no_supplier(),
             pct: rules.enforced ? rules.tolerancePct : 0,
           })}
@@ -450,7 +454,11 @@
                       <p class="flex items-center gap-2 text-sm text-success">
                         <Icon name="check-circle" size={16} />
                         <span
-                          ><RichText text={m.inv_receive_within_rich({ pct: slot('pct') })}
+                          ><RichText
+                            text={m.inv_receive_within_rich({
+                              vertical: businessVertical(),
+                              pct: slot('pct'),
+                            })}
                             >{#snippet part()}<span class="font-medium tabular-nums"
                                 >{v.pct === '0.0'
                                   ? m.inv_receive_exact()

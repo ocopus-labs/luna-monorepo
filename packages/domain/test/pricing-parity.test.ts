@@ -66,7 +66,10 @@ import {
   type ReducerPricingKit,
   type SubmittedLine,
 } from '../src';
-import { MENU_TEMPLATES } from '../../../apps/api/src/modules/menu/config/menu-templates';
+import {
+  MENU_TEMPLATES,
+  RETAIL_TEMPLATE_KEYS,
+} from '../../../apps/api/src/modules/menu/config/menu-templates';
 // @ts-expect-error -- a plain .mjs build script without types
 import { OUT } from '../scripts/build-hub-runtime.mjs';
 
@@ -812,13 +815,18 @@ function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
     variants: VARIANTS,
   };
   const cases: Case[] = [];
-  for (const key of Object.keys(MENU_TEMPLATES)) {
+  const templateCases = (key: string) => {
     const m = templateMenu(key);
     menus[`template:${key}`] = m;
     cases.push(
       { id: `template:${key}:dine-in-flat`, menu: `template:${key}`, kit: 'flat5sc10', orderType: 'dine_in', lines: everyItem(m, false) },
       { id: `template:${key}:takeaway-gst`, menu: `template:${key}`, kit: 'gstIntra', orderType: 'takeaway', lines: everyItem(m, false) },
     );
+  };
+  // QA ONB-2: the retail templates come last, so every earlier case keeps
+  // its number (its order ids) and its golden byte for byte.
+  for (const key of Object.keys(MENU_TEMPLATES)) {
+    if (!RETAIL_TEMPLATE_KEYS.includes(key)) templateCases(key);
   }
   const seed = menus.seed!;
   const seedLines = everyItem(seed, true);
@@ -845,6 +853,7 @@ function buildCorpus(): { menus: Record<string, Menu>; cases: Case[] } {
   for (const c of SCHEME_RETAIL) cases.push({ ...c, menu: 'retail' });
   for (const c of SCHEME_VARIANTS) cases.push({ ...c, menu: 'variants' });
   for (const c of SCHEME_HINTS) cases.push({ ...c, menu: 'apparel' });
+  for (const key of RETAIL_TEMPLATE_KEYS) templateCases(key);
   return { menus, cases };
 }
 

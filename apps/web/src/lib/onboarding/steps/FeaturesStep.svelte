@@ -6,6 +6,7 @@
     TIER_ORDER,
     getFeatureTypeConfig,
     isDeferredFeature,
+    verticalOf,
   } from '@ocopus/domain/browser';
   import {
     fetchFeatures,
@@ -332,9 +333,11 @@
                   >{/if}
               </span>
               <Field.Description>
-                {featureCopy(feature.slug, feature.description)}{#if feature.dependsOn.length}<span
-                    class="px-1"
-                    aria-hidden="true">·</span
+                {featureCopy(
+                  feature.slug,
+                  feature.description,
+                  verticalOf(businessType),
+                )}{#if feature.dependsOn.length}<span class="px-1" aria-hidden="true">·</span
                   >{m.onboarding_feat_needs({
                     names: feature.dependsOn.map(labelOf).join(', '),
                   })}{/if}
@@ -354,7 +357,7 @@
               >{featureLabel(feature.slug, businessType)}</span
             >
             <span class="text-sm text-muted-foreground"
-              >{featureCopy(feature.slug, feature.description)}</span
+              >{featureCopy(feature.slug, feature.description, verticalOf(businessType))}</span
             >
           </div>
           <div class="flex shrink-0 flex-col items-end gap-1">

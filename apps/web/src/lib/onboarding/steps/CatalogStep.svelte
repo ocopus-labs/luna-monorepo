@@ -1,9 +1,11 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import { menuTemplatesFor } from '@ocopus/domain/browser';
+  import { menuTemplatesFor, verticalOf } from '@ocopus/domain/browser';
   import {
+    createCatalogItem,
     createMenuCategory,
     createMenuItem,
+    generateVariants,
     fetchMenuCategories,
     formatMoney,
     importMenu,
@@ -25,7 +27,9 @@
   /**
    * Step 3, the menu (PRD 02 §5.4, ONB-FR-14..17): a template, a spreadsheet
    * or items by hand. After the first success templates and import are
-   * closed (parity); "Add more" stays for single items.
+   * closed (parity); "Add more" stays for single items. QA ONB-2: a shop
+   * reads its own words, gets retail templates (styles with sizes and
+   * colours) and, by hand, sizes × colours made into variants (RX-13).
    */
   interface Props {
     wizard: Wizard;
@@ -39,10 +43,15 @@
   const businessId = wizard.business!.id;
   // svelte-ignore state_referenced_locally
   const templates = menuTemplatesFor(wizard.business!.type);
+  // svelte-ignore state_referenced_locally
+  const vertical = verticalOf(wizard.business!.type);
+  const retail = vertical === 'retail';
 
   const CSV_PLACEHOLDER = [
     'name,price,category,description',
-    'Masala dosa,120,Breakfast,"Crisp, with chutney"',
+    retail
+      ? 'Cotton T-shirt,499,Men,"Round neck, 100% cotton"'
+      : 'Masala dosa,120,Breakfast,"Crisp, with chutney"',
   ].join(String.fromCharCode(10));
   let mode = $state<string>('template');
   let template = $state(templates[0]?.key ?? '');
@@ -65,6 +74,18 @@
   const itemCategory = new FormField('', (v) =>
     v.trim() ? null : m.onboarding_cat_rule_category(),
   );
+  // Retail by hand: sizes × colours become variants once the item exists.
+  let sizesText = $state('');
+  let coloursText = $state('');
+  const splitList = (v: string) => [
+    ...new Map(
+      v
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .map((x) => [x.toLowerCase(), x] as const),
+    ).values(),
+  ];
   let categories = $state<MenuCategory[]>([]);
   let manualAdded = $state<string[]>([]);
 
@@ -152,15 +173,43 @@
         category = await createMenuCategory(browserStaffClient(), businessId, wanted);
         newCategory = 1;
       }
-      await createMenuItem(browserStaffClient(), businessId, {
-        name: itemName.value.trim(),
-        price: parsePrice(itemPrice.value)!,
-        categoryId: category.id,
-      });
-      manualAdded = [...manualAdded, itemName.value.trim()];
-      record({ items: 1, categories: newCategory });
+      const name = itemName.value.trim();
+      const price = parsePrice(itemPrice.value)!;
+      const axes = [
+        { key: 'colour', label: m.catalog_gen_axis_colour(), values: splitList(coloursText) },
+        { key: 'size', label: m.catalog_gen_axis_size(), values: splitList(sizesText) },
+      ].filter((a) => a.values.length > 0);
+      if (retail && axes.length > 0) {
+        const created = await createCatalogItem(browserStaffClient(), businessId, {
+          name,
+          price,
+          categoryId: category.id,
+          isAvailable: true,
+        });
+        record({ items: 1, categories: newCategory });
+        try {
+          await generateVariants(browserStaffClient(), businessId, created.id, {
+            ...(created.version !== undefined && { expectedVersion: created.version }),
+            axes,
+            barcode: 'internal',
+          });
+        } catch (error) {
+          // The item is saved; its variants can be made again in Products.
+          failure = m.onboarding_cat_variants_failed({ name, reason: presentCatalogError(error) });
+        }
+      } else {
+        await createMenuItem(browserStaffClient(), businessId, {
+          name,
+          price,
+          categoryId: category.id,
+        });
+        record({ items: 1, categories: newCategory });
+      }
+      manualAdded = [...manualAdded, name];
       itemName.reset('');
       itemPrice.reset('');
+      sizesText = '';
+      coloursText = '';
       itemName.ref?.focus();
       await refreshCategories();
     } catch (error) {
@@ -172,7 +221,7 @@
 
   function presentCatalogError(error: unknown): string {
     const presented = toPresentedError(error);
-    if (presented.kind === 'feature-disabled') return m.onboarding_cat_menu_off();
+    if (presented.kind === 'feature-disabled') return m.onboarding_cat_menu_off({ vertical });
     return presented.message;
   }
 
@@ -200,7 +249,7 @@
     {
       value: 'template',
       label: m.onboarding_cat_mode_template(),
-      description: m.onboarding_cat_mode_template_desc(),
+      description: m.onboarding_cat_mode_template_desc({ vertical }),
     },
     {
       value: 'csv',
@@ -217,7 +266,7 @@
 
 <div class="flex flex-col gap-6">
   {#if !canWrite}
-    <Alert tone="info" role="none">{m.onboarding_cat_no_write()}</Alert>
+    <Alert tone="info" role="none">{m.onboarding_cat_no_write({ vertical })}</Alert>
   {/if}
   {#if failure}<Alert tone="destructive">{failure}</Alert>{/if}
 
@@ -231,16 +280,17 @@
           {added
             ? m.onboarding_cat_added({ summary: summaryText(added.items, added.categories) })
             : m.onboarding_cat_menu_added({
+                vertical,
                 summary: wizard.server.summaries?.catalog ?? m.onboarding_cat_done(),
               })}
         </p>
-        <p>{m.onboarding_cat_edit_later()}</p>
+        <p>{m.onboarding_cat_edit_later({ vertical })}</p>
       </div>
     </div>
   {/if}
 
   <Field.Root disabled={!canWrite}>
-    <Field.Label>{m.onboarding_cat_how()}</Field.Label>
+    <Field.Label>{m.onboarding_cat_how({ vertical })}</Field.Label>
     <RadioGroup options={modeOptions} bind:value={mode} />
   </Field.Root>
 
@@ -248,7 +298,7 @@
     <section class="flex flex-col gap-4" aria-label={m.onboarding_cat_templates()}>
       {#if closed}
         <p class="text-sm text-muted-foreground">
-          {m.onboarding_cat_templates_closed()}
+          {m.onboarding_cat_templates_closed({ vertical })}
         </p>
       {:else}
         <Field.Root disabled={!canWrite || busy}>
@@ -267,7 +317,7 @@
         </Field.Root>
         <div>
           <Button variant="secondary" loading={busy} disabled={!canWrite} onclick={addTemplate}
-            >{m.onboarding_cat_add_menu()}</Button
+            >{m.onboarding_cat_add_menu({ vertical })}</Button
           >
         </div>
       {/if}
@@ -276,7 +326,7 @@
     <section class="flex flex-col gap-4" aria-label={m.onboarding_cat_csv_label()}>
       {#if closed}
         <p class="text-sm text-muted-foreground">
-          {m.onboarding_cat_import_closed()}
+          {m.onboarding_cat_import_closed({ vertical })}
         </p>
       {:else}
         <Field.Root disabled={!canWrite || busy}>
@@ -376,7 +426,7 @@
           <Field.Root required disabled={!canWrite || busy}>
             <Field.Label>{m.onboarding_cat_item_name()}</Field.Label>
             <Input
-              placeholder={m.onboarding_cat_example_item()}
+              placeholder={m.onboarding_cat_example_item({ vertical })}
               maxlength={100}
               bind:value={itemName.value}
               bind:ref={itemName.ref}
@@ -388,7 +438,7 @@
             <Field.Label>{m.onboarding_cat_price_rupees()}</Field.Label>
             <Input
               inputmode="decimal"
-              placeholder="120"
+              placeholder={retail ? '499' : '120'}
               class="tabular-nums"
               bind:value={itemPrice.value}
               bind:ref={itemPrice.ref}
@@ -400,7 +450,7 @@
         <Field.Root required disabled={!canWrite || busy}>
           <Field.Label>{m.onboarding_cat_col_category()}</Field.Label>
           <Input
-            placeholder={m.onboarding_cat_example_category()}
+            placeholder={m.onboarding_cat_example_category({ vertical })}
             maxlength={50}
             bind:value={itemCategory.value}
             bind:ref={itemCategory.ref}
@@ -426,6 +476,37 @@
                 {c.name}
               </Button>
             {/each}
+          </div>
+        {/if}
+        {#if retail}
+          <div class="grid gap-4 sm:grid-cols-2">
+            <Field.Root disabled={!canWrite || busy}>
+              <Field.Label
+                >{m.onboarding_cat_sizes()}
+                <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
+                ></Field.Label
+              >
+              <Input
+                placeholder={m.onboarding_cat_sizes_example()}
+                maxlength={500}
+                bind:value={sizesText}
+              />
+            </Field.Root>
+            <Field.Root disabled={!canWrite || busy}>
+              <Field.Label
+                >{m.onboarding_cat_colours()}
+                <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
+                ></Field.Label
+              >
+              <Input
+                placeholder={m.onboarding_cat_colours_example()}
+                maxlength={500}
+                bind:value={coloursText}
+              />
+            </Field.Root>
+            <p class="text-sm text-muted-foreground sm:col-span-2">
+              {m.onboarding_cat_variants_hint()}
+            </p>
           </div>
         {/if}
         <div>

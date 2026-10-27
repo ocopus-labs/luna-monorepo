@@ -89,6 +89,30 @@ describe('till primitives', () => {
     ).toBeDisabled();
   });
 
+  it('OptionGroup warning tone: an out option stays pickable but looks different', async () => {
+    const onChange = vi.fn();
+    render(OptionGroup, {
+      props: {
+        mode: 'single',
+        'aria-label': 'Variant',
+        value: '',
+        onChange,
+        options: [
+          { value: 'm', label: 'M / Black', detail: '₹1,299.00' },
+          { value: 'l', label: 'L / Black', detail: 'Out · ₹1,299.00', tone: 'warning' },
+        ],
+      },
+    });
+    const out = screen.getByRole('radio', { name: 'L / Black, Out · ₹1,299.00' });
+    const ok = screen.getByRole('radio', { name: 'M / Black, ₹1,299.00' });
+    expect(out).toBeEnabled();
+    expect(out.className).toContain('border-dashed');
+    expect(ok.className).not.toContain('border-dashed');
+    await userEvent.click(out);
+    expect(onChange).toHaveBeenCalledWith('l');
+    await expectAccessible();
+  });
+
   it('OptionGroup swatches: the colour is drawn, the label is the radio name', async () => {
     const onChange = vi.fn();
     render(OptionGroup, {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     dateKey,
     fetchOrderSummary,
@@ -54,14 +55,18 @@
   const todaySummary = createQuery(() => ({
     queryKey: [...ordersKeys.summary(o.businessId, dayFilter(today)), 'day'],
     queryFn: ({ signal }: { signal: AbortSignal }) =>
-      fetchOrderSummary(w.client, o.businessId, dayFilter(today), o.timezone, o.currency, { signal }),
+      fetchOrderSummary(w.client, o.businessId, dayFilter(today), o.timezone, o.currency, {
+        signal,
+      }),
     refetchInterval: () => w.live.poll(15_000),
   }));
   // A closed day: `'past'` keeps it out of the live refresh (perf-plan §2.3).
   const yesterdaySummary = createQuery(() => ({
     queryKey: [...ordersKeys.summary(o.businessId, dayFilter(yesterday)), 'past'],
     queryFn: ({ signal }: { signal: AbortSignal }) =>
-      fetchOrderSummary(w.client, o.businessId, dayFilter(yesterday), o.timezone, o.currency, { signal }),
+      fetchOrderSummary(w.client, o.businessId, dayFilter(yesterday), o.timezone, o.currency, {
+        signal,
+      }),
     staleTime: 5 * 60_000,
   }));
   const active = createQuery(() => activeQuery(w));
@@ -78,10 +83,17 @@
   const offline = $derived(offlineState.active);
   const retry = (fn: () => unknown) => (offline ? undefined : () => void fn());
 
-  const open = $derived(openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)));
-  const inKitchen = $derived(open.filter((x) => x.status === 'active' || x.status === 'preparing').length);
+  const open = $derived(
+    openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+  );
+  const inKitchen = $derived(
+    open.filter((x) => x.status === 'active' || x.status === 'preparing').length,
+  );
 
-  function countDelta(t: OrderSummary | null | undefined, y: OrderSummary | null | undefined): Stat['delta'] {
+  function countDelta(
+    t: OrderSummary | null | undefined,
+    y: OrderSummary | null | undefined,
+  ): Stat['delta'] {
     if (!t || !y) return null;
     const d = t.count - y.count;
     return {
@@ -90,7 +102,10 @@
       direction: d > 0 ? 'up' : d < 0 ? 'down' : 'flat',
     };
   }
-  function moneyDelta(t: OrderSummary | null | undefined, y: OrderSummary | null | undefined): Stat['delta'] {
+  function moneyDelta(
+    t: OrderSummary | null | undefined,
+    y: OrderSummary | null | undefined,
+  ): Stat['delta'] {
     if (!t?.netMinor || y?.netMinor === null || y?.netMinor === undefined) return null;
     const d = t.netMinor - y.netMinor;
     const abs = d < 0n ? -d : d;
@@ -117,7 +132,7 @@
       },
       {
         id: 'kitchen',
-        label: m.orders_stat_kitchen(),
+        label: m.orders_stat_kitchen({ vertical: businessVertical() }),
         loading: active.isPending,
         value: active.isError && !active.data ? null : String(inKitchen),
         onRetry: retry(() => active.refetch()),
@@ -140,7 +155,8 @@
         id: 'revenue',
         label: m.orders_stat_revenue(),
         loading: todaySummary.isPending,
-        value: todaySummary.isError || !t || t.netMinor === null ? null : money(t.netMinor, o.currency),
+        value:
+          todaySummary.isError || !t || t.netMinor === null ? null : money(t.netMinor, o.currency),
         delta: moneyDelta(t, y),
         onRetry: retry(() => todaySummary.refetch()),
       });
@@ -153,7 +169,8 @@
 </script>
 
 <svelte:head
-  ><title>{m.orders_page_title({ label: m.orders_back_to_orders(), business: o.businessName })}</title
+  ><title
+    >{m.orders_page_title({ label: m.orders_back_to_orders(), business: o.businessName })}</title
   ></svelte:head
 >
 
@@ -172,7 +189,10 @@
           <a
             href="{o.tenant}/orders/pending"
             class="inline-flex items-center gap-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
-            >{m.orders_open_all({ count: open.length })}<Icon name="chevron-right" class="size-4" /></a
+            >{m.orders_open_all({ count: open.length })}<Icon
+              name="chevron-right"
+              class="size-4"
+            /></a
           >
         {/if}
       </div>
@@ -181,7 +201,9 @@
           <span class="sr-only">{m.orders_loading_open()}</span>
           {#each [0, 1, 2, 3] as i (i)}
             <div class="flex flex-col gap-2 py-3">
-              <Skeleton class="h-5 w-40" /><Skeleton class="h-4 w-64" /><Skeleton class="h-9 w-full max-w-md" />
+              <Skeleton class="h-5 w-40" /><Skeleton class="h-4 w-64" /><Skeleton
+                class="h-9 w-full max-w-md"
+              />
             </div>
           {/each}
         </div>
@@ -194,7 +216,9 @@
           class="items-start py-6 text-left"
         />
       {:else if open.length === 0}
-        <p class="py-6 text-sm text-muted-foreground">{m.orders_queue_empty()}</p>
+        <p class="py-6 text-sm text-muted-foreground">
+          {m.orders_queue_empty({ vertical: businessVertical() })}
+        </p>
       {:else}
         <ul class="flex flex-col divide-y">
           {#each open.slice(0, 8) as order (order.id)}
@@ -218,7 +242,10 @@
     {#if approvals.isError || (approvals.data?.total ?? 0) > 0}
       <section aria-labelledby="needs-approval" class="flex min-w-0 flex-col">
         <div class="flex items-baseline justify-between gap-4 border-b pb-3">
-          <h2 id="needs-approval" class="flex items-center gap-2 text-base font-semibold text-foreground">
+          <h2
+            id="needs-approval"
+            class="flex items-center gap-2 text-base font-semibold text-foreground"
+          >
             {m.orders_needs_approval()}
             {#if approvals.data}<span
                 class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning-soft px-1.5 text-xs font-semibold text-warning-soft-foreground tabular-nums"
@@ -264,4 +291,3 @@
     {/if}
   </div>
 </div>
-

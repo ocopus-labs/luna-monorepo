@@ -52,7 +52,8 @@
   import { track } from '$lib/analytics/gate';
   import RecipeSection from './recipe/RecipeSection.svelte';
   import VariantsSection from './VariantsSection.svelte';
-  import { businessVertical } from '$lib/i18n/vertical';
+  import VariantGenerator from './VariantGenerator.svelte';
+  import { catalogVertical } from './vertical';
 
   /**
    * The item editor (PRD 08 §5.3), one page for create and edit: settings-style
@@ -76,6 +77,8 @@
     dropped?: readonly string[];
     /** The item was created but its recipe save failed (kept on screen, not a toast). */
     recipeUnsaved?: string | null;
+    /** QA CAT-1: the item was created but its variants weren't (the reason). */
+    variantsUnsaved?: string | null;
     /** Ids that still exist, to flag combo parts deleted elsewhere; null = unknown. */
     knownItemIds?: ReadonlySet<string> | null;
     /**
@@ -94,10 +97,10 @@
     defaultTaxRate,
     dropped = [],
     recipeUnsaved = null,
+    variantsUnsaved = null,
     knownItemIds = null,
     host,
   }: Props = $props();
-  const vertical = $derived(businessVertical());
 
   const client = browserStaffClient();
   const queryClient = useQueryClient();
@@ -105,6 +108,36 @@
   const h = $derived(host ?? businessCatalogHost(client, queryClient, catalog));
   /** RX-40: the brand catalog HQ edits (no stock, till or combos there). */
   const brand = $derived(h.kind === 'brand');
+  const vertical = $derived(catalogVertical(catalog, brand));
+  /**
+   * QA CAT-1: a shop's item form. Restaurant sections (food type, sizes and
+   * add-ons, spice, leave-out, combo, kitchen routing, prep time, modifier
+   * groups) are hidden unless the item already uses them, so nothing saved
+   * is ever hidden; the variant matrix shows on create.
+   */
+  const retail = $derived(vertical === 'retail');
+  const usesFoodMarks = $derived(
+    !!item && (item.isVegetarian !== null || item.isVegan || item.isGlutenFree),
+  );
+  const usesOptions = $derived(
+    !!item &&
+      (item.modifiers.sizes.length > 0 ||
+        item.modifiers.addOns.length > 0 ||
+        item.modifiers.spiceLevels.length > 0 ||
+        item.modifiers.removals.length > 0),
+  );
+  const showFood = $derived(!retail || usesFoodMarks);
+  const showOptions = $derived(!retail || usesOptions);
+  const showCombo = $derived(!brand && (!retail || !!item?.isCombo));
+  const showKitchen = $derived(!retail || (!!item && item.requiresKitchen !== null));
+  const showPrepTime = $derived(!retail || (!!item && item.preparationTime !== null));
+  const showGroups = $derived(
+    !!modifierGroups && (!retail || (item?.modifierGroupIds.length ?? 0) > 0),
+  );
+  /** New retail item: the size × colour matrix, generated right after the create. */
+  const showMatrix = $derived(!item && retail && access.editItems);
+  let matrix = $state<VariantGenerator | null>(null);
+  let pendingVariants = $state(0);
   /** RX-13: SKU and style code fields: shops, or an item that already has them. */
   const showRetailCodes = $derived(
     brand || catalog.businessType === 'retail' || !!item?.sku || !!item?.styleCode,
@@ -305,6 +338,12 @@
           toast.success(m.catalog_item_saved_toast({ name }));
         }
       } else {
+        let variantBody: ReturnType<VariantGenerator['request']> = null;
+        try {
+          variantBody = matrix?.request() ?? null;
+        } catch {
+          return; // The matrix shows its problem; nothing is saved yet.
+        }
         const body = createItemBody(draft, flags);
         const saved = await h.createItem(body);
         if (!brand) track('menu_item_created');
@@ -312,15 +351,31 @@
         const lost = droppedFields(body, saved);
         form.rebase(draft);
         const recipeError = await recipeSection?.save(saved.id);
+        // QA CAT-1: the matrix becomes variants once the item exists. A
+        // refusal (a SKU in use) keeps the item and says so on its page,
+        // where the generator opens again.
+        let variantError: string | null = null;
+        if (variantBody) {
+          try {
+            const made = await h.generateVariants(saved.id, {
+              ...variantBody,
+              ...(saved.version !== undefined && { expectedVersion: saved.version }),
+            });
+            await h.settle([made.item]);
+          } catch (failure) {
+            variantError = toPresentedError(failure).message;
+          }
+        }
         // The item exists now, so the page moves to it; a failed recipe save
         // stays on screen there (with the reason) rather than a passing toast.
         const query = [
           ...(lost.length ? [`dropped=${encodeURIComponent(lost.join(','))}`] : []),
           ...(recipeError ? [`recipe=${encodeURIComponent(recipeError)}`] : []),
+          ...(variantError ? [`variants=${encodeURIComponent(variantError)}`] : []),
         ]
           .join('&')
           .replace(/^(?=.)/, '?');
-        if (!lost.length && !recipeError)
+        if (!lost.length && !recipeError && !variantError)
           toast.success(m.catalog_item_added_toast({ name: saved.name }));
         await goto(`${h.itemsBase}/${saved.id}${query}`, { replaceState: true });
       }
@@ -380,6 +435,11 @@
       {m.catalog_item_recipe_unsaved_body({ reason: recipeUnsaved })}
     </Alert>
   {/if}
+  {#if variantsUnsaved}
+    <Alert tone="destructive" title={m.catalog_item_variants_failed_title()} class="mb-6">
+      {m.catalog_item_variants_failed_body({ reason: variantsUnsaved })}
+    </Alert>
+  {/if}
   {#if conflict}
     <ConflictAlert
       class="mb-6"
@@ -430,41 +490,41 @@
       </Field.Root>
     </SettingsSection>
 
-    <SettingsSection
-      id="item-food"
-      title={m.catalog_food_type()}
-      description={m.catalog_food_type_desc()}
-    >
-      <RadioGroup
-        aria-label={m.catalog_food_type()}
-        value={d.foodType}
-        onValueChange={(v) => (d.foodType = v as MenuItemDraft['foodType'])}
-        disabled={readOnly}
-        options={[
-          { value: 'veg', label: m.catalog_food_veg(), description: m.catalog_food_veg_desc() },
-          {
-            value: 'non_veg',
-            label: m.catalog_food_non_veg(),
-            description: m.catalog_food_non_veg_desc(),
-          },
-          {
-            value: 'unmarked',
-            label: m.catalog_food_unmarked(),
-            description: m.catalog_food_unmarked_desc(),
-          },
-        ]}
-      />
-      <div class="flex flex-wrap gap-x-8 gap-y-3">
-        <Field.Root orientation="horizontal">
-          <Checkbox bind:checked={d.isVegan} />
-          <Field.Label>{m.catalog_vegan()}</Field.Label>
-        </Field.Root>
-        <Field.Root orientation="horizontal">
-          <Checkbox bind:checked={d.isGlutenFree} />
-          <Field.Label>{m.catalog_gluten_free()}</Field.Label>
-        </Field.Root>
-      </div>
-    </SettingsSection>
+    {#if showFood}<SettingsSection
+        id="item-food"
+        title={m.catalog_food_type()}
+        description={m.catalog_food_type_desc()}
+      >
+        <RadioGroup
+          aria-label={m.catalog_food_type()}
+          value={d.foodType}
+          onValueChange={(v) => (d.foodType = v as MenuItemDraft['foodType'])}
+          disabled={readOnly}
+          options={[
+            { value: 'veg', label: m.catalog_food_veg(), description: m.catalog_food_veg_desc() },
+            {
+              value: 'non_veg',
+              label: m.catalog_food_non_veg(),
+              description: m.catalog_food_non_veg_desc(),
+            },
+            {
+              value: 'unmarked',
+              label: m.catalog_food_unmarked(),
+              description: m.catalog_food_unmarked_desc(),
+            },
+          ]}
+        />
+        <div class="flex flex-wrap gap-x-8 gap-y-3">
+          <Field.Root orientation="horizontal">
+            <Checkbox bind:checked={d.isVegan} />
+            <Field.Label>{m.catalog_vegan()}</Field.Label>
+          </Field.Root>
+          <Field.Root orientation="horizontal">
+            <Checkbox bind:checked={d.isGlutenFree} />
+            <Field.Label>{m.catalog_gluten_free()}</Field.Label>
+          </Field.Root>
+        </div>
+      </SettingsSection>{/if}
 
     <SettingsSection
       id="item-photo"
@@ -479,97 +539,97 @@
       />
     </SettingsSection>
 
-    <SettingsSection
-      id="item-options"
-      title={m.catalog_item_options()}
-      description={m.catalog_item_options_desc()}
-    >
-      <div class="flex flex-col gap-1.5" data-field="modifiers.sizes">
-        <h3 class="text-sm font-medium">{m.catalog_sizes()}</h3>
-        <p class="text-sm text-muted-foreground">{m.catalog_sizes_hint()}</p>
-        <OptionListEditor
-          label={m.catalog_sizes()}
-          bind:options={d.modifiers.sizes}
-          currency={catalog.currency}
-          pickOne
-          errors={form.errorsUnder('modifiers.sizes')}
-          disabled={readOnly}
-          addLabel={m.catalog_add_size()}
-          example={m.catalog_example_full()}
-        />
-      </div>
-      <div class="flex flex-col gap-1.5 border-t pt-5" data-field="modifiers.addOns">
-        <h3 class="text-sm font-medium">{m.catalog_addons()}</h3>
-        <p class="text-sm text-muted-foreground">{m.catalog_addons_hint()}</p>
-        <OptionListEditor
-          label={m.catalog_addons()}
-          bind:options={d.modifiers.addOns}
-          currency={catalog.currency}
-          errors={form.errorsUnder('modifiers.addOns')}
-          disabled={readOnly}
-          addLabel={m.catalog_add_addon()}
-          example={m.catalog_example_extra_cheese()}
-        />
-      </div>
-      <div class="flex flex-col gap-1.5 border-t pt-5" data-field="modifiers.spiceLevels">
-        <h3 class="text-sm font-medium">{m.catalog_spice_levels()}</h3>
-        <p class="text-sm text-muted-foreground">{m.catalog_spice_hint()}</p>
-        <OptionListEditor
-          label={m.catalog_spice_levels()}
-          bind:options={d.modifiers.spiceLevels}
-          currency={catalog.currency}
-          pickOne
-          errors={form.errorsUnder('modifiers.spiceLevels')}
-          disabled={readOnly}
-          addLabel={m.catalog_add_spice()}
-          example={m.catalog_example_medium()}
-        />
-      </div>
-      <div class="flex flex-col gap-2 border-t pt-5">
-        <h3 class="text-sm font-medium" id="removals-title">{m.catalog_removals()}</h3>
-        {#if d.modifiers.removals.length > 0}
-          <ul class="flex flex-wrap gap-2" aria-labelledby="removals-title">
-            {#each d.modifiers.removals as removal, i (removal)}
-              <li>
-                <Badge tone="outline" class="h-8 gap-1 pr-1 pl-3 text-sm font-normal">
-                  {removal}
-                  {#if !readOnly}
-                    <IconButton
-                      icon="close"
-                      size="sm"
-                      label={m.catalog_remove_named({ name: removal })}
-                      class="size-6"
-                      onclick={() => d.modifiers.removals.splice(i, 1)}
-                    />
-                  {/if}
-                </Badge>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="text-sm text-muted-foreground">{m.catalog_removals_empty()}</p>
-        {/if}
-        {#if !readOnly}
-          <div class="flex max-w-sm gap-2">
-            <Field.Root class="flex-1">
-              <Field.Label class="sr-only">{m.catalog_removal_label()}</Field.Label>
-              <Input
-                bind:value={removalText}
-                placeholder={m.catalog_example_onion()}
-                maxlength={100}
-                onkeydown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    addRemoval();
-                  }
-                }}
-              />
-            </Field.Root>
-            <Button variant="outline" onclick={addRemoval}>{m.common_add()}</Button>
-          </div>
-        {/if}
-      </div>
-    </SettingsSection>
+    {#if showOptions}<SettingsSection
+        id="item-options"
+        title={m.catalog_item_options()}
+        description={m.catalog_item_options_desc()}
+      >
+        <div class="flex flex-col gap-1.5" data-field="modifiers.sizes">
+          <h3 class="text-sm font-medium">{m.catalog_sizes()}</h3>
+          <p class="text-sm text-muted-foreground">{m.catalog_sizes_hint()}</p>
+          <OptionListEditor
+            label={m.catalog_sizes()}
+            bind:options={d.modifiers.sizes}
+            currency={catalog.currency}
+            pickOne
+            errors={form.errorsUnder('modifiers.sizes')}
+            disabled={readOnly}
+            addLabel={m.catalog_add_size()}
+            example={m.catalog_example_full()}
+          />
+        </div>
+        <div class="flex flex-col gap-1.5 border-t pt-5" data-field="modifiers.addOns">
+          <h3 class="text-sm font-medium">{m.catalog_addons()}</h3>
+          <p class="text-sm text-muted-foreground">{m.catalog_addons_hint()}</p>
+          <OptionListEditor
+            label={m.catalog_addons()}
+            bind:options={d.modifiers.addOns}
+            currency={catalog.currency}
+            errors={form.errorsUnder('modifiers.addOns')}
+            disabled={readOnly}
+            addLabel={m.catalog_add_addon()}
+            example={m.catalog_example_extra_cheese()}
+          />
+        </div>
+        <div class="flex flex-col gap-1.5 border-t pt-5" data-field="modifiers.spiceLevels">
+          <h3 class="text-sm font-medium">{m.catalog_spice_levels()}</h3>
+          <p class="text-sm text-muted-foreground">{m.catalog_spice_hint()}</p>
+          <OptionListEditor
+            label={m.catalog_spice_levels()}
+            bind:options={d.modifiers.spiceLevels}
+            currency={catalog.currency}
+            pickOne
+            errors={form.errorsUnder('modifiers.spiceLevels')}
+            disabled={readOnly}
+            addLabel={m.catalog_add_spice()}
+            example={m.catalog_example_medium()}
+          />
+        </div>
+        <div class="flex flex-col gap-2 border-t pt-5">
+          <h3 class="text-sm font-medium" id="removals-title">{m.catalog_removals()}</h3>
+          {#if d.modifiers.removals.length > 0}
+            <ul class="flex flex-wrap gap-2" aria-labelledby="removals-title">
+              {#each d.modifiers.removals as removal, i (removal)}
+                <li>
+                  <Badge tone="outline" class="h-8 gap-1 pr-1 pl-3 text-sm font-normal">
+                    {removal}
+                    {#if !readOnly}
+                      <IconButton
+                        icon="close"
+                        size="sm"
+                        label={m.catalog_remove_named({ name: removal })}
+                        class="size-6"
+                        onclick={() => d.modifiers.removals.splice(i, 1)}
+                      />
+                    {/if}
+                  </Badge>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="text-sm text-muted-foreground">{m.catalog_removals_empty()}</p>
+          {/if}
+          {#if !readOnly}
+            <div class="flex max-w-sm gap-2">
+              <Field.Root class="flex-1">
+                <Field.Label class="sr-only">{m.catalog_removal_label()}</Field.Label>
+                <Input
+                  bind:value={removalText}
+                  placeholder={m.catalog_example_onion()}
+                  maxlength={100}
+                  onkeydown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      addRemoval();
+                    }
+                  }}
+                />
+              </Field.Root>
+              <Button variant="outline" onclick={addRemoval}>{m.common_add()}</Button>
+            </div>
+          {/if}
+        </div>
+      </SettingsSection>{/if}
 
     <!-- i18n PR 4: the multilingual menu (names only; prices untouched). -->
     <SettingsSection
@@ -587,26 +647,42 @@
         errors={form.errorsUnder('translations')}
         disabled={readOnly}
       />
-      <OptionTranslationFields
-        lists={[
-          { label: m.pos_mod_size(), options: d.modifiers.sizes },
-          { label: m.pos_mod_addons(), options: d.modifiers.addOns },
-          { label: m.pos_mod_spice(), options: d.modifiers.spiceLevels },
-        ]}
-        disabled={readOnly}
-      />
+      {#if showOptions}<OptionTranslationFields
+          lists={[
+            { label: m.pos_mod_size(), options: d.modifiers.sizes },
+            { label: m.pos_mod_addons(), options: d.modifiers.addOns },
+            { label: m.pos_mod_spice(), options: d.modifiers.spiceLevels },
+          ]}
+          disabled={readOnly}
+        />{/if}
     </SettingsSection>
 
     {#if item}
       <!-- CAT-9: sizes, colours: a SKU each, saved on their own. -->
       <VariantsSection {catalog} {item} {readOnly} host={h} />
+    {:else if showMatrix}
+      <SettingsSection
+        id="item-variants"
+        title={m.catalog_variants_title()}
+        description={m.catalog_variants_hint()}
+      >
+        <VariantGenerator
+          bind:this={matrix}
+          oncount={(n) => (pendingVariants = n)}
+          {catalog}
+          host={h}
+          item={null}
+          styleCode={d.styleCode ?? ''}
+        />
+      </SettingsSection>
     {/if}
 
-    {#if catalog.stock && !brand}
+    <!-- Each new variant gets its own stock; an item recipe on top would count twice. -->
+    {#if catalog.stock && !brand && !(retail && pendingVariants > 0)}
       <RecipeSection bind:this={recipeSection} {catalog} {item} />
     {/if}
 
-    {#if modifierGroups}
+    {#if modifierGroups && showGroups}
       <SettingsSection
         id="item-groups"
         title={m.catalog_item_groups()}
@@ -672,7 +748,7 @@
       </SettingsSection>
     {/if}
 
-    {#if !brand}
+    {#if showCombo}
       <SettingsSection
         id="item-combo"
         title={m.catalog_combo()}
@@ -752,7 +828,7 @@
           >
           <Input bind:value={d.taxCode} inputmode="numeric" maxlength={8} class="tabular-nums" />
           {#if errors.taxCode}<Field.Error>{errors.taxCode}</Field.Error>{:else}<Field.Description
-              >{m.catalog_hsn_hint()}</Field.Description
+              >{m.catalog_hsn_hint({ vertical })}</Field.Description
             >{/if}
         </Field.Root>
         <Field.Root invalid={!!errors.customTaxRate} data-field="customTaxRate">
@@ -773,28 +849,32 @@
 
     <SettingsSection
       id="item-kitchen"
-      title={m.catalog_item_kitchen_stock()}
-      description={m.catalog_item_kitchen_stock_desc()}
+      title={m.catalog_item_kitchen_stock({ vertical })}
+      description={m.catalog_item_kitchen_stock_desc({ vertical })}
     >
-      <Field.Root data-field="kitchen">
-        <Field.Label>{m.catalog_kitchen()}</Field.Label>
-        <RadioGroup
-          options={kitchenOptions}
-          value={d.kitchen}
-          disabled={readOnly}
-          onValueChange={(v) => (d.kitchen = v === 'ready' || v === 'prep' ? v : 'inherit')}
-        />
-      </Field.Root>
-      <div class="grid gap-5 sm:grid-cols-2">
-        <Field.Root invalid={!!errors.preparationTime} data-field="preparationTime">
-          <Field.Label
-            >{m.catalog_prep_time()}
-            <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
-            ></Field.Label
-          >
-          <Input bind:value={d.preparationTime} inputmode="numeric" class="tabular-nums" />
-          {#if errors.preparationTime}<Field.Error>{errors.preparationTime}</Field.Error>{/if}
+      {#if showKitchen}
+        <Field.Root data-field="kitchen">
+          <Field.Label>{m.catalog_kitchen()}</Field.Label>
+          <RadioGroup
+            options={kitchenOptions}
+            value={d.kitchen}
+            disabled={readOnly}
+            onValueChange={(v) => (d.kitchen = v === 'ready' || v === 'prep' ? v : 'inherit')}
+          />
         </Field.Root>
+      {/if}
+      <div class="grid gap-5 sm:grid-cols-2">
+        {#if showPrepTime}
+          <Field.Root invalid={!!errors.preparationTime} data-field="preparationTime">
+            <Field.Label
+              >{m.catalog_prep_time()}
+              <span class="font-normal text-muted-foreground">{m.catalog_optional()}</span
+              ></Field.Label
+            >
+            <Input bind:value={d.preparationTime} inputmode="numeric" class="tabular-nums" />
+            {#if errors.preparationTime}<Field.Error>{errors.preparationTime}</Field.Error>{/if}
+          </Field.Root>
+        {/if}
         <Field.Root invalid={!!errors.barcode} data-field="barcode">
           <Field.Label
             >{m.catalog_barcode()}

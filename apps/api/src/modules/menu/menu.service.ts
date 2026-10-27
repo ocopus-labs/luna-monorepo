@@ -49,7 +49,7 @@ import {
   ComboComponent,
   POSLayout,
 } from './interfaces';
-import { RecipeService } from 'src/modules/inventory';
+import { RecipeService, loadInventoryFlags } from 'src/modules/inventory';
 import { AuditLogService } from 'src/lib/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -70,7 +70,8 @@ import {
   type CatalogMutation,
   type ExpectedVersion,
 } from 'src/modules/catalog';
-import { MENU_TEMPLATES } from './config/menu-templates';
+import { MENU_TEMPLATES, type TemplateItem } from './config/menu-templates';
+import { MenuVariantGenerateService } from './menu-variant-generate.service';
 import { getDefaultCategories } from './config/default-categories';
 import { auditBrandMembers } from './menu-brand-audit';
 
@@ -105,6 +106,10 @@ export class MenuService {
     // so the existing hand-built specs can omit it.
     @Optional()
     private readonly brand?: BrandCatalogRepository,
+    // QA ONB-2: retail templates' variants. Optional only so hand-built
+    // specs can omit it.
+    @Optional()
+    private readonly variantGenerator?: MenuVariantGenerateService,
   ) {}
 
   /** A write target for logs: the business id or `franchise <id>`. */
@@ -1765,19 +1770,75 @@ export class MenuService {
           isGlutenFree: item.isGlutenFree,
           preparationTime: item.preparationTime,
           durationMinutes: item.durationMinutes,
+          taxCode: item.taxCode,
+          styleCode: item.variants?.styleCode,
           sortOrder: index,
         })),
       })),
       { reuseByName: false },
     );
 
+    const variantsMade = await this.seedTemplateVariants(
+      businessId,
+      userId,
+      tmpl.categories.flatMap((c) => c.items),
+      items,
+    );
+
     this.logger.log(
-      `Seeded template "${template}" for business ${businessId}: ${categories.length} categories, ${items.length} items`,
+      `Seeded template "${template}" for business ${businessId}: ${categories.length} categories, ${items.length} items, ${variantsMade} variants`,
     );
     return {
       categoriesCreated: categories.length,
       itemsCreated: items.length,
     };
+  }
+
+  /**
+   * QA ONB-2: a retail template's styles get their size × colour variants
+   * from the RX-13 generator, one item at a time after the items exist (each
+   * its own catalog write, so the codes are allocated under the write lock),
+   * with a stock item per variant when Inventory is on. A style the
+   * generator refuses (a SKU the business already uses) is logged and stays
+   * a plain item: the template still seeds, and its variants can be made on
+   * the item. Returns how many variants were made.
+   */
+  private async seedTemplateVariants(
+    businessId: string,
+    userId: string,
+    templateItems: readonly TemplateItem[],
+    created: readonly MenuItem[],
+  ): Promise<number> {
+    const styles = templateItems.filter((t) => t.variants);
+    if (!styles.length || !this.variantGenerator) return 0;
+    const flags = await loadInventoryFlags(this.prisma, businessId);
+    let made = 0;
+    for (const t of styles) {
+      const item = created.find((i) => i.name === t.name);
+      if (!item || !t.variants) continue;
+      try {
+        const out = await this.variantGenerator.generate(
+          businessId,
+          item.id,
+          {
+            axes: t.variants.axes,
+            barcode: 'internal',
+            styleCode: t.variants.styleCode,
+            ...(t.variants.mrp !== undefined && { mrp: t.variants.mrp }),
+            ...(flags.enabled && { stockLink: true }),
+          },
+          userId,
+        );
+        made += out.addedIds.length;
+      } catch (error) {
+        this.logger.warn(
+          `Template variants for item ${item.id} of business ${businessId} not made: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+    return made;
   }
 
   /**

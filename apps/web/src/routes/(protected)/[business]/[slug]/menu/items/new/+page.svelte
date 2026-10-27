@@ -106,7 +106,7 @@
   <StateNotice
     icon="layers"
     title={m.catalog_add_category_first()}
-    body={m.catalog_add_category_first_body()}
+    body={m.catalog_add_category_first_body({ vertical: vertical })}
     href="{catalog.base}/categories?new=1"
     action={m.catalog_add_a_category()}
   />

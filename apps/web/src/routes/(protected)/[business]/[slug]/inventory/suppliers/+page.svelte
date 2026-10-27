@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     ApiError,
     dateKey,
@@ -350,7 +351,7 @@
           icon="store"
           align="start"
           title={m.inv_no_suppliers_yet()}
-          description={m.inv_suppliers_empty_desc()}
+          description={m.inv_suppliers_empty_desc({ vertical: businessVertical() })}
         >
           {#snippet actions()}
             {#if access.manageSuppliers}

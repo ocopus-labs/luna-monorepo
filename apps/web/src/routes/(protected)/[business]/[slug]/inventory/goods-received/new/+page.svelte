@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     ApiError,
     createGoodsReceipt,
@@ -95,8 +96,9 @@
   function rowProblem(r: Row): string | null {
     const q = r.qty.trim();
     const dmg = r.damaged.trim();
-    if (q && toMilli(q) === null) return m.inv_receive_err_scale();
-    if (dmg && toMilli(dmg) === null) return m.inv_receive_err_scale();
+    if (q && toMilli(q) === null) return m.inv_receive_err_scale({ vertical: businessVertical() });
+    if (dmg && toMilli(dmg) === null)
+      return m.inv_receive_err_scale({ vertical: businessVertical() });
     if (!q && !dmg) return m.inv_grn_err_qty();
     if (Number(q || 0) <= 0 && Number(dmg || 0) <= 0) return m.inv_grn_err_qty();
     if (!isPrice(r.cost)) return m.inv_po_err_price();

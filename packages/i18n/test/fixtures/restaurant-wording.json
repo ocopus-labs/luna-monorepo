@@ -238,5 +238,235 @@
     "en": "Menu",
     "hi": "मेन्यू",
     "mr": "मेनू"
+  },
+  "catalog_hsn_hint": {
+    "en": "Restaurant service is usually 996331.",
+    "hi": "रेस्टोरेंट सेवा आमतौर पर 996331 होती है।",
+    "mr": "रेस्टॉरंट सेवा सहसा 996331 असते."
+  },
+  "catalog_item_kitchen_stock": {
+    "en": "Kitchen and stock",
+    "hi": "किचन और स्टॉक",
+    "mr": "किचन आणि स्टॉक"
+  },
+  "catalog_item_kitchen_stock_desc": {
+    "en": "Prep time sets the kitchen's timer. A barcode lets the POS scan packaged goods.",
+    "hi": "तैयारी का समय किचन का टाइमर तय करता है। बारकोड से POS पैक सामान स्कैन कर सकता है।",
+    "mr": "तयारीचा वेळ किचनचा टायमर ठरवतो. बारकोडमुळे POS पॅक वस्तू स्कॅन करू शकतो."
+  },
+  "catalog_cat_name_hint": {
+    "en": "Short works best on the POS: Starters, Mains, Drinks.",
+    "hi": "POS पर छोटे नाम सबसे अच्छे: Starters, Mains, Drinks।",
+    "mr": "POS वर लहान नावे सर्वात चांगली: Starters, Mains, Drinks."
+  },
+  "catalog_add_category_first_body": {
+    "en": "Every item sits in a category, such as Starters or Drinks.",
+    "hi": "हर आइटम किसी कैटेगरी में होता है, जैसे Starters या Drinks।",
+    "mr": "प्रत्येक आयटम एखाद्या कॅटेगरीत असतो, जसे Starters किंवा Drinks."
+  },
+  "catalog_start_categories_body": {
+    "en": "Items sit in categories such as Starters or Drinks; they're also the tabs on your POS. Add one, then add items to it.",
+    "hi": "आइटम Starters या Drinks जैसी कैटेगरी में होते हैं; यही आपके POS के टैब भी हैं। एक कैटेगरी जोड़ें, फिर उसमें आइटम जोड़ें।",
+    "mr": "आयटम Starters किंवा Drinks सारख्या कॅटेगरीत असतात; त्याच तुमच्या POS वरील टॅबही आहेत. एक कॅटेगरी जोडा, मग तिच्यात आयटम जोडा."
+  },
+  "catalog_rec_title": {
+    "en": "Recipe",
+    "hi": "रेसिपी",
+    "mr": "रेसिपी"
+  },
+  "catalog_rec_desc": {
+    "en": "What one portion takes from stock. Sales use it, and it costs the dish.",
+    "hi": "एक पोर्शन में स्टॉक से क्या लगता है। बिक्री इसी से स्टॉक घटाती है और डिश की लागत निकलती है।",
+    "mr": "एका पोर्शनसाठी स्टॉकमधून काय लागते. विक्री यावरून स्टॉक कमी करते आणि डिशची किंमत ठरते."
+  },
+  "catalog_rec_empty": {
+    "en": "No recipe. Sales of this item won't use stock and it won't go out of stock on its own.",
+    "hi": "कोई रेसिपी नहीं। इस आइटम की बिक्री से स्टॉक नहीं घटेगा और यह अपने-आप खत्म नहीं होगा।",
+    "mr": "रेसिपी नाही. या आयटमच्या विक्रीने स्टॉक कमी होणार नाही आणि तो आपोआप संपणार नाही."
+  },
+  "catalog_rec_one_portion": {
+    "en": "One portion",
+    "hi": "एक पोर्शन",
+    "mr": "एक पोर्शन"
+  },
+  "catalog_rec_food_cost": {
+    "en": "Food cost {amount}",
+    "hi": "फ़ूड कॉस्ट {amount}",
+    "mr": "फूड कॉस्ट {amount}"
+  },
+  "catalog_rec_stop_on": {
+    "en": "When the stock can’t make another portion, QR and online show it sold out and the POS asks first.",
+    "hi": "जब स्टॉक से एक और पोर्शन नहीं बन सकता, QR और ऑनलाइन पर यह खत्म दिखता है और POS पहले पूछता है।",
+    "mr": "स्टॉकमधून आणखी एक पोर्शन बनू शकत नसेल तेव्हा QR आणि ऑनलाइनवर तो संपलेला दिसतो आणि POS आधी विचारतो."
+  },
+  "pos_mod_add_note": {
+    "en": "Add a note for the kitchen",
+    "hi": "किचन के लिए नोट जोड़ें",
+    "mr": "किचनसाठी नोंद जोडा"
+  },
+  "pos_mod_note_label": {
+    "en": "Note for the kitchen",
+    "hi": "किचन के लिए नोट",
+    "mr": "किचनसाठी नोंद"
+  },
+  "orders_stat_kitchen": {
+    "en": "In the kitchen",
+    "hi": "किचन में",
+    "mr": "किचनमध्ये"
+  },
+  "orders_queue_empty": {
+    "en": "Nothing in the kitchen right now. New orders appear here as they're sent.",
+    "hi": "अभी किचन में कुछ नहीं। नए ऑर्डर भेजते ही यहाँ दिखेंगे।",
+    "mr": "आत्ता किचनमध्ये काही नाही. नव्या ऑर्डर पाठवल्यावर इथे दिसतील."
+  },
+  "dash_in_kitchen": {
+    "en": "In the kitchen",
+    "hi": "किचन में",
+    "mr": "किचनमध्ये"
+  },
+  "onboarding_catalog_title": {
+    "en": "Add your menu",
+    "hi": "अपना मेन्यू जोड़ें",
+    "mr": "तुमचा मेनू जोडा"
+  },
+  "onboarding_catalog_lead": {
+    "en": "Start with a few items so you can take an order today. You can fill in the rest later.",
+    "hi": "कुछ आइटम से शुरू करें ताकि आज ही ऑर्डर ले सकें। बाकी बाद में भर सकते हैं।",
+    "mr": "काही आयटमपासून सुरुवात करा म्हणजे आजच ऑर्डर घेता येईल. बाकी नंतर भरता येईल."
+  },
+  "onboarding_cat_how": {
+    "en": "How do you want to add your menu?",
+    "hi": "आप अपना मेन्यू कैसे जोड़ना चाहते हैं?",
+    "mr": "तुम्हाला तुमचा मेनू कसा जोडायचा आहे?"
+  },
+  "onboarding_step_catalog": {
+    "en": "Menu",
+    "hi": "मेन्यू",
+    "mr": "मेनू"
+  },
+  "onboarding_cat_add_menu": {
+    "en": "Add this menu",
+    "hi": "यह मेन्यू जोड़ें",
+    "mr": "हा मेनू जोडा"
+  },
+  "onboarding_cat_edit_later": {
+    "en": "You can edit items, prices and photos any time from Menu.",
+    "hi": "आप मेन्यू से कभी भी आइटम, कीमतें और फ़ोटो बदल सकते हैं।",
+    "mr": "तुम्ही मेनूमधून कधीही आयटम, किमती आणि फोटो बदलू शकता."
+  },
+  "onboarding_cat_import_closed": {
+    "en": "Import is closed once your menu has items. Use “Add items by hand” for more.",
+    "hi": "मेन्यू में आइटम आने के बाद इम्पोर्ट बंद हो जाता है। और जोड़ने के लिए “आइटम खुद जोड़ें” इस्तेमाल करें।",
+    "mr": "मेनूमध्ये आयटम आल्यानंतर इम्पोर्ट बंद होते. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा."
+  },
+  "onboarding_cat_menu_added": {
+    "en": "Menu added: {summary}",
+    "hi": "मेन्यू जोड़ा गया: {summary}",
+    "mr": "मेनू जोडला: {summary}"
+  },
+  "onboarding_cat_menu_off": {
+    "en": "Turn on Menu in the features step first.",
+    "hi": "पहले फ़ीचर स्टेप में मेन्यू चालू करें।",
+    "mr": "आधी फीचर स्टेपमध्ये मेनू चालू करा."
+  },
+  "onboarding_cat_mode_template_desc": {
+    "en": "A sample menu you edit later",
+    "hi": "एक नमूना मेन्यू जिसे आप बाद में बदल सकते हैं",
+    "mr": "एक नमुना मेनू जो तुम्ही नंतर बदलू शकता"
+  },
+  "onboarding_cat_no_write": {
+    "en": "Only an owner or manager can add menu items. You can skip this step.",
+    "hi": "मेन्यू आइटम सिर्फ़ मालिक या मैनेजर जोड़ सकते हैं। आप यह स्टेप छोड़ सकते हैं।",
+    "mr": "मेनू आयटम फक्त मालक किंवा मॅनेजर जोडू शकतात. तुम्ही ही स्टेप वगळू शकता."
+  },
+  "onboarding_cat_templates_closed": {
+    "en": "Templates are closed once your menu has items, so nothing is added twice. Use “Add items by hand” for more.",
+    "hi": "मेन्यू में आइटम आने के बाद टेम्पलेट बंद हो जाते हैं, ताकि कुछ दो बार न जुड़े। और जोड़ने के लिए “आइटम खुद जोड़ें” इस्तेमाल करें।",
+    "mr": "मेनूमध्ये आयटम आल्यानंतर टेम्पलेट बंद होतात, म्हणजे काहीही दोनदा जोडले जात नाही. अधिक जोडण्यासाठी “आयटम स्वतः जोडा” वापरा."
+  },
+  "onboarding_cat_example_category": {
+    "en": "Breakfast",
+    "hi": "नाश्ता",
+    "mr": "नाश्ता"
+  },
+  "onboarding_cat_example_item": {
+    "en": "Masala dosa",
+    "hi": "मसाला डोसा",
+    "mr": "मसाला डोसा"
+  },
+  "onboarding_feat_copy_menu": {
+    "en": "Your dishes, prices and categories, shared by the till and online orders",
+    "hi": "आपकी डिश, कीमतें और कैटेगरी, काउंटर और ऑनलाइन ऑर्डर दोनों के लिए",
+    "mr": "तुमच्या डिश, किमती आणि कॅटेगरी, काउंटर आणि ऑनलाइन ऑर्डर दोन्हीसाठी"
+  },
+  "onboarding_feat_copy_inventory": {
+    "en": "Track stock of ingredients and get warned before you run out",
+    "hi": "सामग्री का स्टॉक ट्रैक करें और खत्म होने से पहले चेतावनी पाएँ",
+    "mr": "साहित्याचा स्टॉक ट्रॅक करा आणि संपण्यापूर्वी सूचना मिळवा"
+  },
+  "inv_stock_lead": {
+    "en": "What’s on the shelf, and what the menu takes from it.",
+    "hi": "शेल्फ़ पर क्या है, और मेन्यू उसमें से क्या लेता है।",
+    "mr": "शेल्फवर काय आहे, आणि मेनू त्यातून काय घेतो."
+  },
+  "inv_suppliers_empty_desc": {
+    "en": "Add the people you buy from: the dairy, the vegetable vendor, the cash-and-carry. Purchase orders name a supplier, and you can call or email them from here.",
+    "hi": "जिनसे आप खरीदते हैं उन्हें जोड़ें: डेयरी, सब्ज़ी वाला, होलसेल स्टोर। परचेज़ ऑर्डर में सप्लायर का नाम होता है, और आप यहीं से उन्हें कॉल या ईमेल कर सकते हैं।",
+    "mr": "ज्यांच्याकडून तुम्ही खरेदी करता त्यांना जोडा: डेअरी, भाजीवाला, होलसेल स्टोअर. खरेदी ऑर्डरमध्ये सप्लायरचे नाव असते, आणि तुम्ही इथूनच त्यांना कॉल किंवा ईमेल करू शकता."
+  },
+  "inv_po_what_lead": {
+    "en": "In the unit you buy it in: bags, cases, kg.",
+    "hi": "जिस यूनिट में आप खरीदते हैं उसी में: बोरी, पेटी, kg।",
+    "mr": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg."
+  },
+  "inv_po_what_lead_cost": {
+    "en": "In the unit you buy it in: bags, cases, kg. A blank price uses the item’s average cost.",
+    "hi": "जिस यूनिट में आप खरीदते हैं उसी में: बोरी, पेटी, kg। खाली कीमत पर आइटम की औसत कीमत लगेगी।",
+    "mr": "ज्या युनिटमध्ये तुम्ही खरेदी करता त्यातच: पोती, पेट्या, kg. रिकाम्या किंमतीवर आयटमची सरासरी किंमत लागेल."
+  },
+  "inv_receive_lead": {
+    "en": "{supplier} · Enter what the scale says. Within ±{pct} % closes the line.",
+    "hi": "{supplier} · कांटे पर जो दिखे, वह दर्ज करें। ±{pct} % के अंदर होने पर लाइन बंद होगी।",
+    "mr": "{supplier} · काट्यावर जे दिसते ते भरा. ±{pct} % आत असल्यास ओळ बंद होईल."
+  },
+  "inv_receive_err_scale": {
+    "en": "Enter what the scale says.",
+    "hi": "कांटे पर जो दिखे, वह दर्ज करें।",
+    "mr": "काट्यावर जे दिसते ते भरा."
+  },
+  "inv_receive_within_rich": {
+    "en": "{pct} · within tolerance · line will close",
+    "hi": "{pct} · सीमा के अंदर · लाइन बंद होगी",
+    "mr": "{pct} · मर्यादेत · ओळ बंद होईल"
+  },
+  "inv_start_lead": {
+    "en": "The items are fixed when you start. Counting can carry on during service: each line is compared with what the records said at the moment it was counted.",
+    "hi": "शुरू करते ही आइटम तय हो जाते हैं। सर्विस के दौरान भी गिनती चल सकती है: हर लाइन की तुलना उस समय के रिकॉर्ड से होती है जब वह गिनी गई।",
+    "mr": "सुरू करताच आयटम ठरतात. सर्व्हिस सुरू असतानाही मोजणी करता येते: प्रत्येक ओळ मोजली त्या क्षणीच्या रेकॉर्डशी तुलना केली जाते."
+  },
+  "inv_tab_wastage": {
+    "en": "Wastage",
+    "hi": "बर्बादी",
+    "mr": "नासाडी"
+  },
+  "catalog_rec_add_ingredient": {
+    "en": "Add ingredient",
+    "hi": "सामग्री जोड़ें",
+    "mr": "साहित्य जोडा"
+  },
+  "catalog_rec_add_to": {
+    "en": "Add an ingredient to {list}",
+    "hi": "{list} में सामग्री जोड़ें",
+    "mr": "{list} मध्ये साहित्य जोडा"
+  },
+  "catalog_rec_no_match": {
+    "en": "No ingredients match",
+    "hi": "कोई सामग्री मेल नहीं खाती",
+    "mr": "कोणतेही साहित्य जुळत नाही"
+  },
+  "catalog_rec_search_failed": {
+    "en": "Couldn’t search ingredients. Type again to retry.",
+    "hi": "सामग्री खोज नहीं सके। फिर से टाइप करें।",
+    "mr": "साहित्य शोधता आले नाही. पुन्हा टाइप करा."
   }
 }

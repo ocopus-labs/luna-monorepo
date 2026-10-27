@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     ApiError,
     createPurchaseOrder,
@@ -620,7 +621,9 @@
     <div class="flex flex-col gap-1">
       <h2 id="po-lines" class="text-base font-semibold text-foreground">{m.inv_po_what_title()}</h2>
       <p class="text-sm text-muted-foreground">
-        {access.seeCost ? m.inv_po_what_lead_cost() : m.inv_po_what_lead()}
+        {access.seeCost
+          ? m.inv_po_what_lead_cost({ vertical: businessVertical() })
+          : m.inv_po_what_lead({ vertical: businessVertical() })}
       </p>
     </div>
     <div class="flex min-w-0 flex-col gap-4">

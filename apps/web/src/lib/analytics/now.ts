@@ -6,7 +6,7 @@ import {
   type HomeData,
   type OverviewData,
 } from '@ocopus/client-core';
-import { USER_ROLES } from '@ocopus/domain/browser';
+import { USER_ROLES, type Vertical } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 import type { LiveListItem } from '@ocopus/ui';
 import { resourceNoun, resourceWord } from './labels';
@@ -25,6 +25,8 @@ export interface NowContext {
   currency: string;
   role: string;
   labels: { orders: string; tables: string };
+  /** The business's vertical (the live kitchen row is "In progress" outside food). */
+  vertical?: Vertical;
   links: {
     orders: boolean;
     kitchen: boolean;
@@ -69,7 +71,7 @@ export function nowRows(
     rows.push({
       id: 'kitchen',
       icon: 'kitchen',
-      label: m.dash_in_kitchen(),
+      label: m.dash_in_kitchen({ vertical: ctx.vertical ?? 'restaurant' }),
       value:
         k.tickets === 0 ? m.dash_now_nothing_waiting() : m.dash_now_tickets({ count: k.tickets }),
       hint:

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18n } from '$lib/i18n/locale.svelte';
   import { roleName } from '$lib/i18n/labels';
+  import { verticalOf } from '@ocopus/domain/browser';
   import {
     detectRuntime,
     disposeAgentStores,
@@ -306,7 +307,11 @@
       businesses={data.businesses}
       nav={shellNav ?? data.nav}
       user={data.user}
-      roleLabel={roleName(data.context.role, data.roleLabel)}
+      roleLabel={roleName(
+        data.context.role,
+        data.roleLabel,
+        verticalOf(data.context.business.type),
+      )}
       planBanner={data.planBanner}
       deletion={data.deletion}
       clock={data.clock}
