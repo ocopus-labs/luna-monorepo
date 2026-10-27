@@ -19,6 +19,7 @@
     type HqOutletListRow,
   } from '$lib/hq/HqOutletList.svelte';
   import HqTableSkeleton from '$lib/hq/HqTableSkeleton.svelte';
+  import HqCentralPos from '$lib/hq/HqCentralPos.svelte';
   import NotCoveredList from '$lib/hq/NotCoveredList.svelte';
   import { count, money } from '$lib/hq/format';
   import { outletHref } from '$lib/hq/oversight';
@@ -344,6 +345,10 @@
               {/each}
             </Table.Body>
           </Table.Root>
+        {/if}
+
+        {#if d.centralPos.length > 0 || d.outlets.some((o) => o.kind === 'warehouse')}
+          <HqCentralPos pos={d.centralPos} />
         {/if}
 
         <p class="text-[0.8125rem] text-muted-foreground">{m.hq_pu_note()}</p>

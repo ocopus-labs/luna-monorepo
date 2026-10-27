@@ -352,6 +352,8 @@ export const ENCRYPTED_COLUMNS: Record<string, Record<string, ColumnKind>> = {
   platform_invoices: { buyer: 'json' },
   // RX-02: supplier bank details (`{ holder, accountNumber, ifsc }` sealed as text).
   suppliers: { bank_details: 'text' },
+  // RX-51: the brand supplier master's bank details (copied sealed to linked outlets).
+  brand_suppliers: { bank_details: 'text' },
   agent_messages: { parts: 'json' },
   agent_tool_calls: { error_text: 'text' },
   // Gateway secrets live in the settings JSON (payment-credentials).

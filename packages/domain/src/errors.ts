@@ -2906,6 +2906,60 @@ export const ERROR_CODES = {
     description:
       "RX-07: the statement range is not `from` ≤ `to` as `YYYY-MM-DD`, or spans more than `SUPPLIER_STATEMENT_MAX_DAYS` (details: maxDays).",
   },
+  // ── Lane A: brand supplier master + central PO allocation (RX-51) ──
+  SUPPLIER_BRAND_MANAGED: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-51: this supplier is linked to the brand's supplier master, so its name, code, GSTIN, PAN, address, contact, terms, categories and bank details are set by head office (HQ › Suppliers). The outlet keeps its own notes, status and opening balance. `details` = {fields}.",
+  },
+  SUPPLIER_BRAND_NOT_FOUND: {
+    httpStatus: 404,
+    area: "inventory",
+    description: "RX-51: no brand supplier with that id in this franchise.",
+  },
+  PO_ALLOCATION_NOT_WAREHOUSE: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-51: only a warehouse business allocates a purchase order to branches (central buying, retail-erp-plan §8 Q4). A store orders for itself.",
+  },
+  PO_ALLOCATION_CLOSED: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-51: the purchase order is cancelled, so its branch allocation can't change and nothing can be sent from it. `details` = {status}.",
+  },
+  PO_ALLOCATION_INVALID: {
+    httpStatus: 422,
+    area: "inventory",
+    description:
+      "RX-51: an allocation names a line not on this order, a branch the warehouse can't transfer to (another brand, a franchisee, closed, or itself), the same branch twice on a line, a quantity below zero, or more than the line ordered in total. `details` = {index?, purchaseOrderItemId?, businessId?, reason}.",
+  },
+  PO_ALLOCATION_BELOW_SENT: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-51: a branch's allocation can't go below what has already been dispatched to it from this order (a transfer that left the warehouse). Quantities on transfers not yet dispatched are released by cancelling those transfers. `details` = {purchaseOrderItemId, businessId, sentBase}.",
+  },
+  PO_ALLOCATION_NOTHING_TO_SEND: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-51: nothing on this order is received and still allocated to a branch, so no transfer would be created. Receive the goods (GRN) or allocate them first.",
+  },
+  PO_ALLOCATION_BUSY: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-51: transfers are already being created from this order (another request holds it for up to two minutes). Wait and refresh.",
+  },
+  PO_ALLOCATION_STOCK_LINK_CHANGED: {
+    httpStatus: 409,
+    area: "inventory",
+    description:
+      "RX-51: a line's product is now linked to another stock item at the warehouse than the one the order received into, so the transfer would move the wrong stock. Nothing was created. `details` = {purchaseOrderItemId}.",
+  },
   RECEIVE_LINE_CLOSED: {
     httpStatus: 409,
     area: "inventory",

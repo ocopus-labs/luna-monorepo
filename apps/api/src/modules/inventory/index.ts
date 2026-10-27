@@ -21,7 +21,10 @@ export {
 export * from './dto';
 export * from './interfaces';
 export * from './production.service';
-export { TransferService } from './transfer/transfer.service';
+export {
+  TransferService,
+  type TransferCreateOptions,
+} from './transfer/transfer.service';
 export { placeAtDestination, stockLinkOf } from './transfer/transfer-lines';
 export {
   transferEwbSource,

@@ -620,6 +620,117 @@ describe('TransferService (RX-09)', () => {
       ).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
     });
 
+    it('RX-51: opts.inTx runs inside the transaction with the new id and each line’s number + source item; not on replay', async () => {
+      const env = setup();
+      // Track whether we are inside the transfer's $transaction.
+      let depth = 0;
+      const inner = env.client.$transaction.getMockImplementation()!;
+      env.client.$transaction.mockImplementation(async (arg: any) => {
+        depth++;
+        try {
+          return await inner(arg);
+        } finally {
+          depth--;
+        }
+      });
+      const seen: any[] = [];
+      const inTx = jest.fn(async (tx: unknown, id: string, lines: unknown) => {
+        seen.push({
+          inside: depth > 0,
+          tx,
+          id,
+          lines,
+          transferRows: env.transfers.length,
+          audited: env.audits.some(
+            (a: any) => a.action === 'inventory.transfer_created',
+          ),
+        });
+      });
+      const dto = {
+        fromBusinessId: 'wh',
+        toBusinessId: 'st',
+        lines: [
+          { inventoryItemId: 'w-kurta-m', qty: 3 },
+          { inventoryItemId: 'w-belt', qty: 1 },
+        ],
+        idempotencyKey: 'k-rx51',
+      };
+      const { transfer } = await env.service.create('wh', dto, manager(), {
+        inTx,
+      });
+      expect(inTx).toHaveBeenCalledTimes(1);
+      expect(seen[0]).toMatchObject({
+        inside: true,
+        id: transfer.id,
+        lines: [
+          { lineNo: 1, fromItemId: 'w-kurta-m' },
+          { lineNo: 2, fromItemId: 'w-belt' },
+        ],
+        // Called after the transfer row and its audit row are written.
+        transferRows: 1,
+        audited: true,
+      });
+      // The transaction client, not some other handle.
+      expect(seen[0].tx).toBe(env.client);
+
+      // An idempotent replay never calls it again.
+      const again = await env.service.create('wh', { ...dto }, manager(), {
+        inTx,
+      });
+      expect(again.idempotentReplay).toBe(true);
+      expect(inTx).toHaveBeenCalledTimes(1);
+    });
+
+    it('RX-51: a throw from opts.inTx rejects create', async () => {
+      const env = setup();
+      const boom = new Error('link row refused');
+      const inTx = jest.fn(async () => {
+        throw boom;
+      });
+      await expect(
+        env.service.create(
+          'wh',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: 'st',
+            lines: [{ inventoryItemId: 'w-kurta-m', qty: 3 }],
+            idempotencyKey: 'k-rx51-fail',
+          },
+          manager(),
+          { inTx },
+        ),
+      ).rejects.toBe(boom);
+      expect(inTx).toHaveBeenCalledTimes(1);
+    });
+
+    it('RX-51: opts.inTx from the destination is 403 TRANSFER_WRONG_SIDE before any write', async () => {
+      const env = setup();
+      const inTx = jest.fn(async () => undefined);
+      await expect(
+        env.service.create(
+          'st',
+          {
+            fromBusinessId: 'wh',
+            toBusinessId: 'st',
+            lines: [{ inventoryItemId: 'w-kurta-m', qty: 2 }],
+            idempotencyKey: 'k-rx51-dest',
+          },
+          manager('u-store'),
+          { inTx },
+        ),
+      ).rejects.toMatchObject({
+        status: 403,
+        response: {
+          code: 'TRANSFER_WRONG_SIDE',
+          details: { side: 'destination' },
+        },
+      });
+      expect(inTx).not.toHaveBeenCalled();
+      expect(env.client.$transaction).not.toHaveBeenCalled();
+      expect(env.transfers).toHaveLength(0);
+      expect(env.audits).toHaveLength(0);
+    });
+
     it.each([
       ['xx', 404, 'TRANSFER_PARTNER_NOT_FOUND'],
       ['nobody', 404, 'TRANSFER_PARTNER_NOT_FOUND'],

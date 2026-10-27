@@ -68,6 +68,18 @@
 //       e-way bill (IRP channel), GSTR-1 then carries the IRN;
 //    f) e-way bill: the same-GSTIN challan of step 2 goes to the portal file
 //       as CHL / sub-supply 5 and its number is imported.
+// 9. RX-51 central buying: a brand supplier on the HQ master is linked into
+//    the warehouse and two stores (created as each outlet's own supplier,
+//    bank details sealed; the console-only franchisee skipped); an HQ edit
+//    reaches every copy, which the outlet can't change (it keeps its notes).
+//    The warehouse orders 10 shirts from it, allocates 6 to Andheri (same
+//    GSTIN) and 4 to Surat (Gujarat GSTIN), receives 8: "Create transfers"
+//    splits 8 pro rata (5 / 3, largest remainder) into a challan transfer
+//    and a transfer invoice (IGST at WAC), each the warehouse's own
+//    document; a retry replays. Allocation can't go below what left. The
+//    line is closed short: the next run settles 1 short per branch (state
+//    sent). HQ purchasing lists the central PO with each branch's figures.
+//    Deleting the brand supplier leaves each outlet its own supplier.
 // 6. Refusals: one outlet unregistered beside a registered one (409
 //    TRANSFER_NEEDS_GSTIN), a franchisee (409 TRANSFER_NEEDS_SALE), another
 //    brand (404), an uncovered outlet (403 FEATURE_NOT_IN_PLAN).
@@ -132,10 +144,13 @@ import { goldenServices } from './helpers/golden-services';
 import { loadCatalogLines } from 'src/modules/purchase-order/goods-receipt-core';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
 import {
+  BrandSupplierService,
+  CentralPoService,
   PayablesService,
   PurchaseBillService,
   PurchaseOrderService,
   SupplierService,
+  openSupplierBank,
 } from 'src/modules/purchase-order';
 import { ReplenishmentService, stockHealthOf } from 'src/modules/replenishment';
 
@@ -2375,6 +2390,375 @@ d(
       const csv = hqBalanceSheetCsv(report);
       expect(csv.split('\n')[0]).toContain(`DC ${run}`);
       expect(csv).toContain('Inter-branch difference (in transit)');
+    });
+
+    it('9. RX-51 brand supplier master → central PO at the warehouse → short GRN → transfers per allocation (challan + invoice) → short settled → HQ', async () => {
+      const actor = manager(ownerId);
+      const brandSuppliers = new BrandSupplierService(prisma);
+      const suppliers = new SupplierService(prisma);
+      const pos = new PurchaseOrderService(
+        prisma,
+        new StockAvailabilityService(prisma),
+        { emit: () => true } as never,
+        suppliers,
+      );
+      const central = new CentralPoService(prisma, transfers);
+
+      // ── Brand supplier master: one row at HQ, linked into the outlets ──
+      const brandRow = await brandSuppliers.create(
+        franchiseId,
+        {
+          name: `Loom Mills ${run}`,
+          code: `LM${run.slice(0, 6).toUpperCase()}`,
+          stateCode: '27',
+          creditDays: 15,
+          bank: {
+            holder: 'Loom Mills',
+            accountNumber: '001234567890',
+            ifsc: 'HDFC0001234',
+          },
+        },
+        ownerId,
+      );
+      expect(brandRow.bankAccountLast4).toBe('7890');
+      const linked = await brandSuppliers.link(
+        franchiseId,
+        brandRow.id,
+        [wh, st, gj, fz],
+        ownerId,
+      );
+      const outcome = Object.fromEntries(
+        linked.results.map((r) => [r.businessId, [r.status, r.reason]]),
+      );
+      expect(outcome[wh]).toEqual(['created', null]);
+      expect(outcome[st]).toEqual(['created', null]);
+      expect(outcome[gj]).toEqual(['created', null]);
+      // The franchisee shares only the console: HQ writes nothing there.
+      expect(outcome[fz]).toEqual(['skipped', 'console_access']);
+      const copies = await prisma.supplier.findMany({
+        where: { brandSupplierId: brandRow.id },
+        select: {
+          businessId: true,
+          bankDetails: true,
+          creditDays: true,
+          id: true,
+        },
+      });
+      expect(copies.map((c) => c.businessId).sort()).toEqual(
+        [wh, st, gj].sort(),
+      );
+      // Each copy is the outlet's own row, the bank sealed and openable.
+      for (const c of copies) {
+        expect(c.bankDetails).not.toContain('001234567890');
+        expect(openSupplierBank(c.bankDetails)?.accountNumber).toBe(
+          '001234567890',
+        );
+      }
+      // An HQ edit reaches every linked copy; the outlet can't change it, but keeps its notes.
+      const edited = await brandSuppliers.update(
+        franchiseId,
+        brandRow.id,
+        { creditDays: 30 },
+        ownerId,
+      );
+      expect(edited.supplier.version).toBe(2);
+      expect(edited.results.filter((r) => r.status === 'synced')).toHaveLength(
+        3,
+      );
+      const whSupplier = copies.find((c) => c.businessId === wh)!;
+      expect(
+        (
+          await prisma.supplier.findUniqueOrThrow({
+            where: { id: whSupplier.id },
+          })
+        ).creditDays,
+      ).toBe(30);
+      await expect(
+        suppliers.update(wh, whSupplier.id, { name: 'Someone else' }, actor),
+      ).rejects.toMatchObject({ response: { code: 'SUPPLIER_BRAND_MANAGED' } });
+      const kept = await suppliers.update(
+        wh,
+        whSupplier.id,
+        { notes: 'Dock 2' },
+        actor,
+      );
+      expect([kept.notes, kept.brandManaged]).toEqual(['Dock 2', true]);
+
+      // ── Central PO: 10 shirts at the warehouse, 6 for Andheri, 4 for Surat ──
+      const shirt = `SHIRT-${run}`;
+      const whShirt = (await stockItem(wh, shirt, 0, 0)).id;
+      const stShirt = (await stockItem(st, shirt, 0, 0)).id;
+      const gjShirt = (await stockItem(gj, shirt, 0, 0)).id;
+      const { purchaseOrder: po } = await pos.create(
+        wh,
+        {
+          supplierId: whSupplier.id,
+          status: 'sent',
+          items: [{ inventoryItemId: whShirt, quantity: 10, unitPrice: 400 }],
+          idempotencyKey: `ghq-rx51-po-${run}`,
+        },
+        actor,
+      );
+      const lineId = po.lines[0].id;
+      const view0 = await central.view(wh, po.id);
+      expect(view0.warehouse).toBe(true);
+      // GST type per pair, from the partner rule: one GSTIN → challan, another → invoice.
+      const doc = Object.fromEntries(
+        view0.branches.map((b) => [b.businessId, b.document]),
+      );
+      expect([doc[st], doc[gj]]).toEqual(['challan', 'invoice']);
+      expect(doc[fz]).toBeUndefined();
+      await expect(
+        central.setAllocations(
+          wh,
+          po.id,
+          {
+            idempotencyKey: `ghq-rx51-a0-${run}`,
+            entries: [
+              { purchaseOrderItemId: lineId, businessId: st, qty: 7 },
+              { purchaseOrderItemId: lineId, businessId: gj, qty: 4 },
+            ],
+          },
+          actor,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'PO_ALLOCATION_INVALID' } });
+      const allocated = await central.setAllocations(
+        wh,
+        po.id,
+        {
+          idempotencyKey: `ghq-rx51-a1-${run}`,
+          entries: [
+            { purchaseOrderItemId: lineId, businessId: st, qty: 6 },
+            { purchaseOrderItemId: lineId, businessId: gj, qty: 4 },
+          ],
+        },
+        actor,
+      );
+      expect(allocated.state).toBe('allocated');
+      // A store can't allocate: only a warehouse buys centrally.
+      await expect(central.view(st, po.id)).rejects.toThrow();
+
+      // ── Short GRN at the warehouse: 8 of 10 arrive (the line stays open) ──
+      await pos.receiveItems(
+        wh,
+        po.id,
+        {
+          items: [{ purchaseOrderItemId: lineId, receivedQuantity: 8 }],
+          idempotencyKey: `ghq-rx51-grn-${run}`,
+        },
+        actor,
+      );
+      expect(Number((await item(whShirt)).stockBase)).toBe(8);
+      const view1 = await central.view(wh, po.id);
+      const send = Object.fromEntries(
+        view1.lines[0].cells.map((c) => [c.businessId, c.sendNow]),
+      );
+      // Pro rata to 6:4 over 8 = 4.8 / 3.2 → 5 / 3 (largest remainder, whole pieces).
+      expect([send[st], send[gj]]).toEqual(['5.000', '3.000']);
+
+      const runKey = `ghq-rx51-run-${run}`;
+      const r1 = await central.createTransfers(wh, po.id, runKey, actor);
+      expect(r1.results.map((r) => [r.businessId, r.status])).toEqual([
+        [st, 'created'],
+        [gj, 'created'],
+      ]);
+      const made = await prisma.stockTransfer.findMany({
+        where: { id: { in: r1.results.map((r) => r.transferId!) } },
+        include: { lines: true },
+      });
+      const toSt = made.find((t) => t.toBusinessId === st)!;
+      const toGj = made.find((t) => t.toBusinessId === gj)!;
+      // Each transfer is the warehouse's own document (source), approved, the paper by pair.
+      expect([toSt.businessId, toSt.status, toSt.documentKind]).toEqual([
+        wh,
+        'approved',
+        'challan',
+      ]);
+      expect([toGj.businessId, toGj.status, toGj.documentKind]).toEqual([
+        wh,
+        'approved',
+        'invoice',
+      ]);
+      expect(toSt.lines.map((l) => l.qtyRequestedBase.toFixed(3))).toEqual([
+        '5.000',
+      ]);
+      expect(toGj.lines.map((l) => l.qtyRequestedBase.toFixed(3))).toEqual([
+        '3.000',
+      ]);
+      // A retry of the same run replays; nothing more is planned.
+      const again = await central.createTransfers(wh, po.id, runKey, actor);
+      expect(again.results.map((r) => r.status)).toEqual([
+        'replayed',
+        'replayed',
+      ]);
+      expect(
+        await prisma.stockTransfer.count({
+          where: {
+            businessId: wh,
+            toBusinessId: { in: [st, gj] },
+            note: `From PO ${po.orderNumber}`,
+          },
+        }),
+      ).toBe(2);
+
+      // ── Dispatch both (challan at WAC; inter-GSTIN invoice at WAC with IGST) ──
+      await transfers.dispatch(
+        wh,
+        toSt.id,
+        { idempotencyKey: `ghq-rx51-d1-${run}` },
+        actor,
+      );
+      const { transfer: inv } = await transfers.dispatch(
+        wh,
+        toGj.id,
+        {
+          idempotencyKey: `ghq-rx51-d2-${run}`,
+          lines: [
+            {
+              lineId: toGj.lines[0].id,
+              qty: 3,
+              hsnCode: '62052000',
+              gstRate: 5,
+            },
+          ],
+        },
+        actor,
+      );
+      expect(inv.invoice).toMatchObject({
+        supplyType: 'inter',
+        valuation: 'wac',
+        taxableValue: '1200.00',
+        igst: '60.00',
+      });
+      expect(Number((await item(whShirt)).stockBase)).toBe(0);
+      // Allocation can't go below what left the warehouse.
+      await expect(
+        central.setAllocations(
+          wh,
+          po.id,
+          {
+            idempotencyKey: `ghq-rx51-a2-${run}`,
+            entries: [
+              { purchaseOrderItemId: lineId, businessId: st, qty: 4 },
+              { purchaseOrderItemId: lineId, businessId: gj, qty: 4 },
+            ],
+          },
+          actor,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'PO_ALLOCATION_BELOW_SENT' },
+      });
+
+      // Andheri receives in its own scope: stock at the warehouse WAC.
+      await transfers.receive(
+        st,
+        toSt.id,
+        {
+          idempotencyKey: `ghq-rx51-r1-${run}`,
+          lines: [{ lineId: toSt.lines[0].id, qtyReceived: 5 }],
+        },
+        actor,
+      );
+      const stAfter = await item(stShirt);
+      expect([Number(stAfter.stockBase), Number(stAfter.avgCostBase)]).toEqual([
+        5, 400,
+      ]);
+      expect(Number((await item(gjShirt)).stockBase)).toBe(0);
+
+      // ── The supplier won't send the last 2: close the line short; the shortfall settles ──
+      await pos.receiveItems(
+        wh,
+        po.id,
+        {
+          items: [
+            {
+              purchaseOrderItemId: lineId,
+              receivedQuantity: 0,
+              closeShort: true,
+              reasonCode: 'supplier_short',
+            },
+          ],
+          idempotencyKey: `ghq-rx51-grn2-${run}`,
+        },
+        actor,
+      );
+      const before = await central.view(wh, po.id);
+      expect(before.canCreateTransfers).toBe(true);
+      const settled = await central.createTransfers(
+        wh,
+        po.id,
+        `ghq-rx51-run2-${run}`,
+        actor,
+      );
+      expect(settled.results).toEqual([]);
+      const cells = Object.fromEntries(
+        settled.allocation.lines[0].cells.map((c) => [
+          c.businessId,
+          [c.allocated, c.short],
+        ]),
+      );
+      expect(cells[st]).toEqual(['5.000', '1.000']);
+      expect(cells[gj]).toEqual(['3.000', '1.000']);
+      expect(settled.allocation.state).toBe('sent');
+      await expect(
+        central.createTransfers(wh, po.id, `ghq-rx51-run3-${run}`, actor),
+      ).rejects.toMatchObject({
+        response: { code: 'PO_ALLOCATION_NOTHING_TO_SEND' },
+      });
+
+      // ── HQ purchasing lists the central PO with each branch's figures ──
+      const oversight = new HqOversightService(prisma);
+      const hqP = await oversight.purchasing(franchiseId, ownerId, {});
+      const cpo = hqP.centralPos.find((p) => p.purchaseOrderId === po.id)!;
+      expect(cpo).toMatchObject({
+        businessId: wh,
+        orderNumber: po.orderNumber,
+        ordered: '10.000',
+        received: '8.000',
+        allocated: '8.000',
+        dispatched: '8.000',
+        short: '2.000',
+        state: 'sent',
+      });
+      const br = Object.fromEntries(cpo.branches.map((b) => [b.businessId, b]));
+      expect(br[st]).toMatchObject({
+        allocated: '5.000',
+        dispatched: '5.000',
+        received: '5.000',
+      });
+      expect(br[gj]).toMatchObject({
+        allocated: '3.000',
+        dispatched: '3.000',
+        received: '0.000',
+      });
+
+      // Gujarat receives later (in its own scope); close it so the books stay balanced.
+      await transfers.receive(
+        gj,
+        toGj.id,
+        {
+          idempotencyKey: `ghq-rx51-r2-${run}`,
+          lines: [{ lineId: toGj.lines[0].id, qtyReceived: 3 }],
+        },
+        actor,
+      );
+
+      // Deleting the brand supplier leaves each outlet its own supplier, editable again.
+      await brandSuppliers.remove(franchiseId, brandRow.id, ownerId);
+      const after = await prisma.supplier.findUniqueOrThrow({
+        where: { id: whSupplier.id },
+      });
+      expect(after.brandSupplierId).toBeNull();
+      const free = await suppliers.update(
+        wh,
+        whSupplier.id,
+        { name: `Loom Mills WH ${run}` },
+        actor,
+      );
+      expect([free.name, free.brandManaged]).toEqual([
+        `Loom Mills WH ${run}`,
+        false,
+      ]);
     });
 
     it('6. refuses an outlet without Enterprise coverage', async () => {

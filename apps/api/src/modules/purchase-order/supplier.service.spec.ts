@@ -3,6 +3,16 @@
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
+// RX-51: whether HQ still manages a linked supplier depends on the outlet's
+// Enterprise coverage. Only the brand-managed tests below set it.
+const outletCoverage = jest.fn<
+  Promise<Map<string, { state: string }>>,
+  unknown[]
+>(() => Promise.resolve(new Map<string, { state: string }>()));
+jest.mock('src/lib/billing', () => ({
+  ...jest.requireActual<object>('src/lib/billing'),
+  outletCoverage: (...a: unknown[]) => outletCoverage(...a),
+}));
 
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -843,5 +853,236 @@ describe('SupplierService v2 opening balance edge cases (RX-02 review)', () => {
     const t = setup();
     await t.service.create('r-A', { name: 'Zero', openingBalance: 0 }, mgr);
     expect(t.audits.at(-1)!.details).not.toHaveProperty('openingBalance');
+  });
+});
+
+// ── RX-51 brand-managed suppliers ────────────────────────────────────────
+
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await -- the file's hand-built prisma fake is untyped (any) */
+
+describe('SupplierService: a supplier linked to the brand master (RX-51)', () => {
+  const GSTIN = '29AAGCB7383J1Z4';
+  type Link = {
+    /** The outlet's franchise (null: it left the franchise). */
+    franchiseId: string | null;
+    franchiseRelation: 'company' | 'franchisee';
+    hqAccess: 'console' | 'manager';
+    status: string;
+    franchiseActive: boolean;
+    coverage: string;
+  };
+  const LIVE: Link = {
+    franchiseId: 'f1',
+    franchiseRelation: 'company',
+    hqAccess: 'manager',
+    status: 'active',
+    franchiseActive: true,
+    coverage: 'covered',
+  };
+  /** s-1 linked to brand supplier bs-1 of franchise f1; the link as given. */
+  const linked = (link: Partial<Link> = {}) => {
+    const l = { ...LIVE, ...link };
+    const t = setup();
+    const findFirst = t.prisma.business.findFirst;
+    t.prisma.business.findFirst = jest.fn(async (args: any) =>
+      args?.select?.franchiseId
+        ? args.where.id === 'r-A'
+          ? {
+              franchiseId: l.franchiseId,
+              franchiseRelation: l.franchiseRelation,
+              hqAccess: l.hqAccess,
+              status: l.status,
+            }
+          : null
+        : findFirst(args),
+    );
+    t.prisma.brandSupplier = {
+      // The brand row counts only in the outlet's own, active franchise.
+      findMany: jest.fn(async ({ where }: any) =>
+        where.franchiseId === 'f1' &&
+        where.franchise?.status === 'active' &&
+        l.franchiseActive &&
+        where.id.in.includes('bs-1')
+          ? [{ id: 'bs-1' }]
+          : [],
+      ),
+    };
+    outletCoverage.mockImplementation(
+      async (_p: unknown, ids: unknown) =>
+        new Map((ids as string[]).map((id) => [id, { state: l.coverage }])),
+    );
+    Object.assign(t.rows[0], {
+      brandSupplierId: 'bs-1',
+      brandVersion: 2,
+      code: 'FF',
+      phone: '+919876543210',
+      email: 'orders@fresh.example',
+      categories: ['dairy', 'produce'],
+      creditDays: 15,
+    });
+    return t;
+  };
+
+  it.each([
+    [{ name: 'Fresh Farms Ltd' }, ['name']],
+    [{ taxId: GSTIN }, ['taxId']],
+    [{ bank: BANK }, ['bank']],
+    [{ code: 'FX' }, ['code']],
+    [{ creditDays: 30, phone: '+919800000000' }, ['phone', 'creditDays']],
+  ])(
+    'changing %j is a 409 SUPPLIER_BRAND_MANAGED naming %j',
+    async (dto, fields) => {
+      const t = linked();
+      const before = { ...t.rows[0] };
+      await expect(
+        t.service.update('r-A', 's-1', dto, mgr),
+      ).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'SUPPLIER_BRAND_MANAGED', details: { fields } },
+      });
+      expect(t.prisma.supplier.updateMany).not.toHaveBeenCalled();
+      expect(t.rows[0]).toEqual(before);
+    },
+  );
+
+  it('the edit form re-sending the same values is allowed (normalised the same way)', async () => {
+    const t = linked();
+    await t.service.update(
+      'r-A',
+      's-1',
+      {
+        name: '  Fresh   Farms ',
+        code: 'ff',
+        phone: '+919876543210',
+        email: 'ORDERS@fresh.example',
+        categories: ['produce', 'dairy', 'dairy'],
+        creditDays: 15,
+        contactPerson: '',
+        address: null,
+        paymentTerms: null,
+        taxId: null,
+        notes: 'Calls on Monday',
+      },
+      mgr,
+    );
+    expect(t.rows[0]).toMatchObject({
+      name: 'Fresh Farms',
+      notes: 'Calls on Monday',
+      brandSupplierId: 'bs-1',
+    });
+  });
+
+  it('notes and status stay the outlet’s to edit', async () => {
+    const t = linked();
+    await t.service.update('r-A', 's-1', { notes: 'Back door' }, mgr);
+    await t.service.update('r-A', 's-1', { status: 'inactive' }, mgr);
+    expect(t.rows[0]).toMatchObject({ notes: 'Back door', status: 'inactive' });
+  });
+
+  it('an unlinked supplier is unaffected', async () => {
+    const t = setup();
+    await t.service.update(
+      'r-A',
+      's-1',
+      { name: 'Fresh Farms Ltd', taxId: GSTIN },
+      mgr,
+    );
+    expect(t.rows[0]).toMatchObject({ name: 'Fresh Farms Ltd', taxId: GSTIN });
+  });
+
+  it('the view carries brandSupplierId (null when unlinked)', async () => {
+    const t = linked();
+    const s = await t.service.update('r-A', 's-1', { notes: 'x' }, mgr);
+    expect(s.brandSupplierId).toBe('bs-1');
+    const u = setup();
+    const v = await u.service.update('r-A', 's-1', { notes: 'x' }, mgr);
+    expect(v.brandSupplierId).toBeNull();
+  });
+
+  it('bank: null with no bank stored is not a change (the form sends it); with one stored it is', async () => {
+    const t = linked();
+    await t.service.update('r-A', 's-1', { bank: null, notes: 'n' }, mgr);
+    expect(t.rows[0].notes).toBe('n');
+    Object.assign(t.rows[0], {
+      bankDetails: 'v1:sealed',
+      bankAccountLast4: '7890',
+    });
+    await expect(
+      t.service.update('r-A', 's-1', { bank: null }, mgr),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'SUPPLIER_BRAND_MANAGED',
+        details: { fields: ['bank'] },
+      },
+    });
+    expect(t.rows[0].bankAccountLast4).toBe('7890');
+  });
+
+  it.each<[string, Partial<Link>]>([
+    ['the outlet left the franchise', { franchiseId: null }],
+    ['the franchise is not active', { franchiseActive: false }],
+    ['the outlet is paused', { status: 'paused' }],
+    [
+      'a console-only franchisee',
+      { franchiseRelation: 'franchisee', hqAccess: 'console' },
+    ],
+    ['the outlet is not covered by Enterprise', { coverage: 'grace' }],
+  ])(
+    'a dead link (%s): the outlet edits its own managed fields again',
+    async (_why, link) => {
+      const t = linked(link);
+      const s = await t.service.update(
+        'r-A',
+        's-1',
+        { name: 'Fresh Farms Ltd', taxId: GSTIN },
+        mgr,
+      );
+      expect(t.rows[0]).toMatchObject({
+        name: 'Fresh Farms Ltd',
+        taxId: GSTIN,
+        brandSupplierId: 'bs-1',
+      });
+      expect(s.brandManaged).toBe(false);
+    },
+  );
+
+  it('a franchisee with manager access is still managed by HQ', async () => {
+    const t = linked({ franchiseRelation: 'franchisee', hqAccess: 'manager' });
+    await expect(
+      t.service.update('r-A', 's-1', { name: 'Other' }, mgr),
+    ).rejects.toMatchObject({ response: { code: 'SUPPLIER_BRAND_MANAGED' } });
+  });
+
+  it('the brand row is looked up only in the outlet’s own franchise, under the transaction', async () => {
+    const t = linked();
+    await t.service.update('r-A', 's-1', { notes: 'x' }, mgr);
+    expect(t.prisma.brandSupplier.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: { in: ['bs-1'] },
+          franchiseId: 'f1',
+          franchise: { status: 'active' },
+        },
+      }),
+    );
+    expect(outletCoverage).toHaveBeenCalledWith(expect.anything(), ['r-A']);
+  });
+
+  it('view.brandManaged is true only while the link is live', async () => {
+    const live = linked();
+    expect(
+      (await live.service.update('r-A', 's-1', { notes: 'x' }, mgr))
+        .brandManaged,
+    ).toBe(true);
+    const dead = linked({ coverage: 'uncovered' });
+    expect(
+      (await dead.service.update('r-A', 's-1', { notes: 'x' }, mgr))
+        .brandManaged,
+    ).toBe(false);
+    const unlinked = setup();
+    expect(
+      (await unlinked.service.update('r-A', 's-1', { notes: 'x' }, mgr))
+        .brandManaged,
+    ).toBe(false);
   });
 });

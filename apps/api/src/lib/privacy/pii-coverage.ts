@@ -216,6 +216,12 @@ export const PII_COVERAGE_ALLOWLIST: Readonly<Record<string, string>> = {
   // clears the contact and bank details (business-offboarding.service.ts).
   Supplier:
     "a supplier's business contact and sealed bank details, entered and deleted by the business; cleared at offboarding",
+  // RX-51: the brand's supplier master, kept by franchise HQ: the same
+  // business contact and sealed bank details, edited or deleted by HQ
+  // (DELETE /franchise/:id/suppliers/:id) and deleted when the franchise is
+  // (FranchiseService.delete). Linked outlet copies are Supplier rows.
+  BrandSupplier:
+    "the brand's supplier master: a supplier's business contact and sealed bank details, kept by franchise HQ; HQ deletes them, and deleting the franchise deletes them (FranchiseService.delete)",
   // A rider record the restaurant keeps as employer (name, phone); not a
   // Luna account. The restaurant edits or deletes it in Delivery.
   DeliveryDriver: "the restaurant's own rider record; edited or deleted there",

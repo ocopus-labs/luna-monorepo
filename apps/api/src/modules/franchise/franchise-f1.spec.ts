@@ -179,6 +179,8 @@ const makeService = (members: FU[], franchiseStatus = 'active') => {
     franchiseInvite: {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    // RX-51: the brand supplier master goes with the franchise.
+    brandSupplier: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     $transaction: jest.fn(),
   };
   prisma.$transaction.mockImplementation((cb: (tx: unknown) => unknown) =>

@@ -58,6 +58,8 @@
       label: m.hq_nav_purchasing(),
       icon: 'receipts',
     },
+    // RX-51: the brand's supplier master.
+    { id: 'suppliers', href: `${base}/suppliers`, label: m.hq_nav_suppliers(), icon: 'delivery' },
     // RX-44: profit and loss from the outlets' books.
     { id: 'pnl', href: `${base}/pnl`, label: m.hq_nav_pnl(), icon: 'books' },
     // RX-45: the balance sheet from the outlets' books.

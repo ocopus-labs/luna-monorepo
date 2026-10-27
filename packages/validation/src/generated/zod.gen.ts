@@ -1833,6 +1833,88 @@ export const zBrandSummaryDto = z.object({
     name: z.string()
 });
 
+export const zBrandSupplierLinkDto = z.object({
+    businessId: z.string(),
+    outletName: z.string(),
+    state: z.enum(['in_sync', 'out_of_date']),
+    supplierId: z.string(),
+    syncedAt: z.string().nullable()
+});
+
+export const zBrandSupplierDto = z.object({
+    address: z.string().nullable(),
+    bankAccountLast4: z.string().nullable(),
+    categories: z.array(z.string()),
+    city: z.string().nullable(),
+    code: z.string().nullable(),
+    contactPerson: z.string().nullable(),
+    createdAt: z.string(),
+    creditDays: z.number().nullable(),
+    email: z.string().nullable(),
+    id: z.string(),
+    links: z.array(zBrandSupplierLinkDto),
+    name: z.string(),
+    notes: z.string().nullable(),
+    pan: z.string().nullable(),
+    paymentTerms: z.string().nullable(),
+    phone: z.string().nullable(),
+    pincode: z.string().nullable(),
+    stateCode: z.string().nullable(),
+    status: z.enum(['active', 'inactive']),
+    taxId: z.string().nullable(),
+    updatedAt: z.string(),
+    version: z.number()
+});
+
+export const zBrandSupplierOutletDto = z.object({
+    businessId: z.string(),
+    eligible: z.boolean(),
+    kind: z.enum(['store', 'warehouse']),
+    name: z.string(),
+    reason: z.enum([
+        'not_covered',
+        'console_access',
+        'inactive',
+        'name_taken',
+        'code_taken',
+        'conflict'
+    ])
+});
+
+export const zBrandSupplierListResponseDto = z.object({
+    canEdit: z.boolean(),
+    outlets: z.array(zBrandSupplierOutletDto),
+    suppliers: z.array(zBrandSupplierDto),
+    total: z.number()
+});
+
+export const zBrandSupplierOutletResultDto = z.object({
+    businessId: z.string(),
+    name: z.string(),
+    reason: z.enum([
+        'not_covered',
+        'console_access',
+        'inactive',
+        'name_taken',
+        'code_taken',
+        'conflict'
+    ]),
+    status: z.enum([
+        'created',
+        'adopted',
+        'synced',
+        'unchanged',
+        'unlinked',
+        'skipped'
+    ]),
+    supplierId: z.string().nullable()
+});
+
+export const zBrandSupplierResponseDto = z.object({
+    results: z.array(zBrandSupplierOutletResultDto),
+    supplier: zBrandSupplierDto
+});
+
 export const zBreakdownOtherDto = z.object({
     quantity: z.number().nullable(),
     rows: z.number(),
@@ -2713,6 +2795,10 @@ export const zCreateAddressDto = z.object({
     longitude: z.number().gte(-180).lte(180).optional(),
     pincode: z.string().max(12).regex(/^[\d\s-]+$/),
     state: z.string().max(100).optional()
+});
+
+export const zCreateAllocationTransfersDto = z.object({
+    idempotencyKey: z.string().max(100)
 });
 
 export const zCreateAlterationDto = z.object({
@@ -6659,6 +6745,16 @@ export const zHqBalanceSheetCurrencyDto = z.object({
     rows: z.array(zHqBalanceSheetRowDto)
 });
 
+export const zHqCentralPoBranchDto = z.object({
+    allocated: z.string(),
+    businessId: z.string(),
+    dispatched: z.string(),
+    name: z.string(),
+    onTransfer: z.string(),
+    received: z.string(),
+    short: z.string()
+});
+
 export const zHqCompareResponseDto = z.object({
     comparison: zFranchiseCompareDto
 });
@@ -6757,6 +6853,31 @@ export const zHqBalanceSheetDto = z.object({
 
 export const zHqBalanceSheetResponseDto = z.object({
     balanceSheet: zHqBalanceSheetDto
+});
+
+export const zHqCentralPoDto = z.object({
+    allocated: z.string(),
+    branches: z.array(zHqCentralPoBranchDto),
+    businessId: z.string(),
+    dispatched: z.string(),
+    expectedDate: z.string().nullable(),
+    link: zHqOutletLinkDto.nullable(),
+    onTransfer: z.string(),
+    orderDate: z.string(),
+    orderNumber: z.string(),
+    ordered: z.string(),
+    purchaseOrderId: z.string(),
+    received: z.string(),
+    short: z.string(),
+    state: z.enum([
+        'none',
+        'allocated',
+        'partly_sent',
+        'sent'
+    ]),
+    status: z.string(),
+    supplierName: z.string().nullable(),
+    warehouseName: z.string()
 });
 
 export const zHqPayableAgeingDto = z.object({
@@ -6885,6 +7006,7 @@ export const zHqPurchasingOutletDto = z.object({
 
 export const zHqPurchasingDto = z.object({
     asOf: z.string(),
+    centralPos: z.array(zHqCentralPoDto),
     consoleOnly: z.array(zFranchiseUncoveredOutletDto),
     coverage: zFranchiseCoverageSummaryDto,
     currencies: z.array(zHqPurchasingCurrencyDto),
@@ -7734,6 +7856,10 @@ export const zLegalHoldResponseDto = z.object({
 export const zLineDiscountDto = z.object({
     type: z.enum(['fixed', 'percentage']),
     value: z.number().gte(0)
+});
+
+export const zLinkBrandSupplierDto = z.object({
+    businessIds: z.array(z.string().max(100)).min(1)
 });
 
 export const zLiveErrorDto = z.object({
@@ -10321,6 +10447,92 @@ export const zBillingInvoiceDto = z.object({
 export const zBillingInvoicesResponseDto = z.object({
     invoices: z.array(zBillingInvoiceDto),
     nextCursor: z.string().nullable()
+});
+
+export const zPoAllocationBranchDto = z.object({
+    available: z.boolean(),
+    businessId: z.string(),
+    document: z.enum(['challan', 'invoice']),
+    kind: z.enum(['store', 'warehouse']),
+    name: z.string(),
+    order: z.number()
+});
+
+export const zPoAllocationCellDto = z.object({
+    allocated: z.string(),
+    businessId: z.string(),
+    dispatched: z.string(),
+    onTransfer: z.string(),
+    sendNow: z.string(),
+    short: z.string(),
+    want: z.string()
+});
+
+export const zPoAllocationEntryDto = z.object({
+    businessId: z.string().max(100),
+    purchaseOrderItemId: z.string().max(64),
+    qty: z.number().gte(0).lte(1000000)
+});
+
+export const zPoAllocationLineDto = z.object({
+    allocated: z.string(),
+    available: z.string(),
+    baseUnit: z.string(),
+    cells: z.array(zPoAllocationCellDto),
+    closed: z.boolean(),
+    closedShort: z.boolean(),
+    description: z.string(),
+    ordered: z.string(),
+    purchaseOrderItemId: z.string(),
+    received: z.string()
+});
+
+export const zPoAllocationRunResultDto = z.object({
+    businessId: z.string(),
+    code: z.string().nullable(),
+    lines: z.number(),
+    message: z.string().nullable(),
+    name: z.string(),
+    status: z.enum([
+        'created',
+        'replayed',
+        'failed'
+    ]),
+    transferId: z.string().nullable()
+});
+
+export const zPoAllocationTransferDto = z.object({
+    businessId: z.string(),
+    createdAt: z.string(),
+    documentKind: z.string(),
+    documentNumber: z.string().nullable(),
+    status: z.string(),
+    transferId: z.string()
+});
+
+export const zPoAllocationViewDto = z.object({
+    branches: z.array(zPoAllocationBranchDto),
+    canCreateTransfers: z.boolean(),
+    editable: z.boolean(),
+    lines: z.array(zPoAllocationLineDto),
+    purchaseOrderId: z.string(),
+    state: z.enum([
+        'none',
+        'allocated',
+        'partly_sent',
+        'sent'
+    ]),
+    transfers: z.array(zPoAllocationTransferDto),
+    warehouse: z.boolean()
+});
+
+export const zPoAllocationResponseDto = z.object({
+    allocation: zPoAllocationViewDto
+});
+
+export const zPoAllocationRunResponseDto = z.object({
+    allocation: zPoAllocationViewDto,
+    results: z.array(zPoAllocationRunResultDto)
 });
 
 export const zPoCatalogItemDto = z.object({
@@ -14215,6 +14427,11 @@ export const zSetPeriodLockDto = z.object({
     lockedThrough: z.string()
 });
 
+export const zSetPoAllocationsDto = z.object({
+    entries: z.array(zPoAllocationEntryDto),
+    idempotencyKey: z.string().max(100)
+});
+
 export const zSetStaffCommissionDto = z.object({
     commissionType: z.enum(['percentage', 'flat']).optional(),
     commissionValue: z.number().gte(0).nullish()
@@ -15164,6 +15381,26 @@ export const zSupplierBankInputDto = z.object({
     ifsc: z.string()
 });
 
+export const zCreateBrandSupplierDto = z.object({
+    address: z.string().nullish(),
+    bank: zSupplierBankInputDto.nullish(),
+    categories: z.array(z.string()).optional(),
+    city: z.string().nullish(),
+    code: z.string().nullish(),
+    contactPerson: z.string().nullish(),
+    creditDays: z.number().gte(0).nullish(),
+    email: z.email().nullish(),
+    name: z.string().min(1),
+    notes: z.string().nullish(),
+    pan: z.string().nullish(),
+    paymentTerms: z.string().nullish(),
+    phone: z.string().nullish(),
+    pincode: z.string().nullish(),
+    stateCode: z.string().regex(/^[0-9]{2}$/).nullish(),
+    status: z.enum(['active', 'inactive']).optional(),
+    taxId: z.string().max(20).nullish()
+});
+
 export const zCreateSupplierDto = z.object({
     address: z.string().nullish(),
     bank: zSupplierBankInputDto.nullish(),
@@ -15193,6 +15430,8 @@ export const zSupplierBankResponseDto = z.object({
 export const zSupplierDto = z.object({
     address: z.string().nullable(),
     bankAccountLast4: z.string().nullable(),
+    brandManaged: z.boolean(),
+    brandSupplierId: z.string().nullable(),
     categories: z.array(z.string()),
     city: z.string().nullable(),
     code: z.string().nullable(),
@@ -16553,6 +16792,26 @@ export const zUpdateBrandPolicyDto = z.object({
         'band',
         'locked'
     ]).optional()
+});
+
+export const zUpdateBrandSupplierDto = z.object({
+    address: z.string().nullish(),
+    bank: zSupplierBankInputDto.nullish(),
+    categories: z.array(z.string()).optional(),
+    city: z.string().nullish(),
+    code: z.string().nullish(),
+    contactPerson: z.string().nullish(),
+    creditDays: z.number().gte(0).nullish(),
+    email: z.email().nullish(),
+    name: z.string().min(1).optional(),
+    notes: z.string().nullish(),
+    pan: z.string().nullish(),
+    paymentTerms: z.string().nullish(),
+    phone: z.string().nullish(),
+    pincode: z.string().nullish(),
+    stateCode: z.string().regex(/^[0-9]{2}$/).nullish(),
+    status: z.enum(['active', 'inactive']).optional(),
+    taxId: z.string().max(20).nullish()
 });
 
 export const zUpdateBusinessDto = z.object({
@@ -23924,6 +24183,31 @@ export const zPurchaseOrderControllerUpdatePath = z.object({
 
 export const zPurchaseOrderControllerUpdateResponse = zPurchaseOrderResponseDto;
 
+export const zCentralPoControllerCreateTransfersBody = zCreateAllocationTransfersDto;
+
+export const zCentralPoControllerCreateTransfersPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zCentralPoControllerCreateTransfersResponse = zPoAllocationRunResponseDto;
+
+export const zCentralPoControllerViewPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zCentralPoControllerViewResponse = zPoAllocationResponseDto;
+
+export const zCentralPoControllerSetBody = zSetPoAllocationsDto;
+
+export const zCentralPoControllerSetPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zCentralPoControllerSetResponse = zPoAllocationResponseDto;
+
 export const zPurchaseOrderControllerApprovePath = z.object({
     businessId: z.string(),
     id: z.string()
@@ -26084,6 +26368,74 @@ export const zBrandPromotionControllerUpdatePath = z.object({
 });
 
 export const zBrandPromotionControllerUpdateResponse = zSchemeResponseDto;
+
+export const zBrandSupplierControllerListPath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandSupplierControllerListQuery = z.object({
+    q: z.string().max(100).optional(),
+    status: z.string().optional(),
+    limit: z.string().optional(),
+    offset: z.string().optional()
+});
+
+export const zBrandSupplierControllerListResponse = zBrandSupplierListResponseDto;
+
+export const zBrandSupplierControllerCreateBody = zCreateBrandSupplierDto;
+
+export const zBrandSupplierControllerCreatePath = z.object({
+    franchiseId: z.string()
+});
+
+export const zBrandSupplierControllerCreateResponse = zBrandSupplierResponseDto;
+
+export const zBrandSupplierControllerRemovePath = z.object({
+    franchiseId: z.string(),
+    id: z.string()
+});
+
+export const zBrandSupplierControllerRemoveResponse = z.void();
+
+export const zBrandSupplierControllerGetPath = z.object({
+    franchiseId: z.string(),
+    id: z.string()
+});
+
+export const zBrandSupplierControllerGetResponse = zBrandSupplierResponseDto;
+
+export const zBrandSupplierControllerUpdateBody = zUpdateBrandSupplierDto;
+
+export const zBrandSupplierControllerUpdatePath = z.object({
+    franchiseId: z.string(),
+    id: z.string()
+});
+
+export const zBrandSupplierControllerUpdateResponse = zBrandSupplierResponseDto;
+
+export const zBrandSupplierControllerBankPath = z.object({
+    franchiseId: z.string(),
+    id: z.string()
+});
+
+export const zBrandSupplierControllerBankResponse = zSupplierBankResponseDto;
+
+export const zBrandSupplierControllerLinkBody = zLinkBrandSupplierDto;
+
+export const zBrandSupplierControllerLinkPath = z.object({
+    franchiseId: z.string(),
+    id: z.string()
+});
+
+export const zBrandSupplierControllerLinkResponse = zBrandSupplierResponseDto;
+
+export const zBrandSupplierControllerUnlinkPath = z.object({
+    franchiseId: z.string(),
+    id: z.string(),
+    outletId: z.string()
+});
+
+export const zBrandSupplierControllerUnlinkResponse = zBrandSupplierOutletResultDto;
 
 export const zFranchiseControllerDeletePath = z.object({
     id: z.string()

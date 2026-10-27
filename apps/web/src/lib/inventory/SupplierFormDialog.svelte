@@ -5,6 +5,7 @@
     invalidatePurchasing,
     toPresentedError,
     updateSupplier,
+    type BrandSupplier,
     type PolicyClient,
     type Supplier,
     type UpdateSupplierInput,
@@ -44,28 +45,70 @@
    * details are write-only here: an edit shows the last 4 digits and offers
    * Replace or Remove; the server seals them. On edit, a cleared field is sent
    * as null.
+   *
+   * RX-51: a supplier linked to the brand's supplier master (`brandManaged`)
+   * shows head office's details read-only; only notes and the opening
+   * balance are sent. HQ › Suppliers reuses the form through `save` (no
+   * opening balance: payables are each outlet's).
    */
   interface Props {
     open: boolean;
-    businessId: string;
+    businessId?: string;
     client: PolicyClient;
     /** Business currency, for the opening balance. */
     currency?: string;
     /** Edit this one; omit to create. */
-    supplier?: Supplier | null;
+    supplier?: Supplier | BrandSupplier | null;
     /** Prefill the name (the PO picker's typed text). */
     initialName?: string;
-    onSaved?: (s: Supplier) => void;
+    /** RX-51: the brand's details are read-only here (notes and opening stay). */
+    brandManaged?: boolean;
+    /** RX-51 HQ: no opening balance on the form. */
+    hideOpening?: boolean;
+    /** RX-51 HQ: save somewhere else (the caller refreshes its own lists). */
+    save?: (body: UpdateSupplierInput) => Promise<{ id: string; name: string }>;
+    onSaved?: (s: { id: string; name: string }) => void;
   }
   let {
     open = $bindable(false),
-    businessId,
+    businessId = '',
     client,
     currency = 'INR',
     supplier = null,
     initialName = '',
+    brandManaged = false,
+    hideOpening = false,
+    save,
     onSaved,
   }: Props = $props();
+  const openingOf = (s: Supplier | BrandSupplier | null) =>
+    s && 'openingBalance' in s ? s : null;
+  /** The brand's details shown read-only on a linked supplier. */
+  const managedRows = $derived(
+    supplier
+      ? [
+          { label: m.common_name(), value: supplier.name },
+          { label: m.inv_supplier_code(), value: supplier.code },
+          { label: m.inv_gstin(), value: supplier.taxId },
+          { label: m.inv_pan(), value: supplier.pan },
+          { label: m.inv_contact_person(), value: supplier.contactPerson },
+          { label: m.common_phone(), value: supplier.phone },
+          { label: m.inv_email(), value: supplier.email },
+          { label: m.inv_city(), value: supplier.city },
+          {
+            label: m.inv_credit_days(),
+            value: supplier.creditDays != null ? String(supplier.creditDays) : null,
+          },
+          { label: m.inv_payment_terms(), value: supplier.paymentTerms },
+          {
+            label: m.inv_bank_details(),
+            value: supplier.bankAccountLast4
+              ? m.inv_bank_ending({ last4: supplier.bankAccountLast4 })
+              : null,
+          },
+        ]
+      : [],
+  );
   const queryClient = useQueryClient();
 
   let name = $state('');
@@ -119,11 +162,9 @@
     bankHolder = '';
     bankAccount = '';
     bankIfsc = '';
-    openingBalance =
-      supplier?.openingBalance && Number(supplier.openingBalance) !== 0
-        ? supplier.openingBalance
-        : '';
-    openingBalanceOn = supplier?.openingBalanceOn ?? '';
+    const o = openingOf(supplier);
+    openingBalance = o?.openingBalance && Number(o.openingBalance) !== 0 ? o.openingBalance : '';
+    openingBalanceOn = o?.openingBalanceOn ?? '';
     notes = supplier?.notes ?? '';
     touched = false;
     error = null;
@@ -197,7 +238,7 @@
 
   /** The typed opening balance as a number (blank = 0); NaN for a stray "-". */
   const openingAmount = $derived(openingBalance.trim() === '' ? 0 : Number(openingBalance));
-  const initialOpening = $derived(supplier?.openingBalance ? Number(supplier.openingBalance) : 0);
+  const initialOpening = $derived(Number(openingOf(supplier)?.openingBalance ?? 0));
   const openingError = $derived(
     touched && !Number.isFinite(openingAmount) ? m.inv_supplier_err_opening() : null,
   );
@@ -220,24 +261,31 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     touched = true;
-    if (
-      nameError ||
-      codeError ||
-      emailError ||
-      pincodeError ||
-      taxError ||
-      panError ||
-      creditDaysError ||
-      bankAccountError ||
-      bankIfscError ||
-      openingError ||
-      busy
-    )
-      return;
+    const managedInvalid =
+      !brandManaged &&
+      !!(
+        nameError ||
+        codeError ||
+        emailError ||
+        pincodeError ||
+        taxError ||
+        panError ||
+        creditDaysError ||
+        bankAccountError ||
+        bankIfscError
+      );
+    if (managedInvalid || openingError || busy) return;
     busy = true;
     error = null;
     const bank = bankBody();
-    const body = {
+    const opening = hideOpening
+      ? {}
+      : {
+          // Sent only when it changed (the server keeps the stamped currency).
+          ...(openingAmount !== initialOpening && { openingBalance: openingAmount }),
+          openingBalanceOn: clean(openingBalanceOn),
+        };
+    const full = {
       name: name.trim(),
       code: clean(code)?.toUpperCase() ?? null,
       contactPerson: clean(contactPerson),
@@ -254,16 +302,18 @@
       creditDays: creditDays.trim() === '' ? null : Number(creditDays),
       taxId: clean(taxId)?.toUpperCase() ?? null,
       ...(bank !== undefined && { bank }),
-      // Sent only when it changed (the server keeps the stamped currency).
-      ...(openingAmount !== initialOpening && { openingBalance: openingAmount }),
-      openingBalanceOn: clean(openingBalanceOn),
+      ...opening,
       notes: clean(notes),
     };
+    // RX-51: a linked supplier sends only what the outlet keeps.
+    const body: UpdateSupplierInput = brandManaged ? { ...opening, notes: clean(notes) } : full;
     try {
-      const saved = supplier
-        ? await updateSupplier(client, businessId, supplier.id, body)
-        : await createSupplier(client, businessId, body);
-      await invalidatePurchasing(queryClient, businessId);
+      const saved = save
+        ? await save(body)
+        : supplier
+          ? await updateSupplier(client, businessId, supplier.id, body)
+          : await createSupplier(client, businessId, full);
+      if (!save) await invalidatePurchasing(queryClient, businessId);
       open = false;
       toast.success(
         supplier
@@ -307,6 +357,19 @@
         <Dialog.Description>{m.inv_supplier_form_lead()}</Dialog.Description>
       </Dialog.Header>
 
+      {#if brandManaged && supplier}
+        <div data-testid="supplier-brand-managed">
+          <Alert tone="info">{m.inv_supplier_brand_managed()}</Alert>
+        </div>
+        <dl class="flex flex-col divide-y border-y text-sm">
+          {#each managedRows as row (row.label)}
+            <div class="grid grid-cols-[10rem_1fr] gap-3 py-2">
+              <dt class="text-muted-foreground">{row.label}</dt>
+              <dd class="text-foreground">{row.value || '—'}</dd>
+            </div>
+          {/each}
+        </dl>
+      {:else}
       <div class="grid gap-5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Field.Root invalid={!!nameError} required>
           <Field.Label>{m.common_name()}</Field.Label>
@@ -539,7 +602,9 @@
           {/if}
         {/if}
       </fieldset>
+      {/if}
 
+      {#if !hideOpening}
       <fieldset class="flex flex-col gap-4 border-t pt-5">
         <legend class="sr-only">{m.inv_money()}</legend>
         <div class="grid gap-5 sm:grid-cols-[minmax(0,1fr)_11rem]">
@@ -555,6 +620,7 @@
           </Field.Root>
         </div>
       </fieldset>
+      {/if}
 
       <Field.Root>
         <Field.Label>{m.inv_notes()}</Field.Label>

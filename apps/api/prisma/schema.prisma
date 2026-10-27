@@ -499,6 +499,8 @@ model Franchise {
   userOutlets  FranchiseUserOutlet[]
   /// RX-21: brand schemes (every outlet on the brand catalog).
   promotions   Promotion[]
+  /// RX-51: the brand's supplier master (HQ › Suppliers).
+  brandSuppliers BrandSupplier[]
 
   @@index([ownerId])
   @@index([slug])
@@ -5259,10 +5261,18 @@ model PurchaseOrder {
   rejectedBy          String?   @map("rejected_by")
   rejectionNote       String?   @map("rejection_note")
 
-  business Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  supplier Supplier?           @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
-  items    PurchaseOrderItem[]
-  receipts PurchaseReceipt[]
+  // ── Central buying (RX-51) ──
+  /// One "create transfers" run at a time holds the order (a lease, not a
+  /// session lock): the run's idempotency key and until when.
+  allocationLeaseKey   String?   @map("allocation_lease_key")
+  allocationLeaseUntil DateTime? @map("allocation_lease_until") @db.Timestamptz(3)
+
+  business            Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier            Supplier?                 @relation(fields: [businessId, supplierId], references: [businessId, id], onDelete: Restrict)
+  items               PurchaseOrderItem[]
+  receipts            PurchaseReceipt[]
+  allocations         PurchaseOrderAllocation[]
+  allocationTransfers PurchaseOrderTransfer[]
 
   @@unique([businessId, id])
   @@unique([businessId, number])
@@ -5319,11 +5329,64 @@ model PurchaseOrderItem {
   purchaseOrder PurchaseOrder         @relation(fields: [businessId, purchaseOrderId], references: [businessId, id], onDelete: Cascade)
   inventoryItem InventoryItem         @relation(fields: [businessId, inventoryItemId], references: [businessId, id])
   receiptLines  PurchaseReceiptLine[]
+  allocations   PurchaseOrderAllocation[]
 
   @@unique([businessId, id])
   @@index([purchaseOrderId])
   @@index([businessId, inventoryItemId])
   @@map("purchase_order_items")
+}
+
+/// RX-51 central buying: how much of a warehouse PO line goes to each branch
+/// (`to_business_id`), in the line's base unit. `business_id` is the
+/// warehouse (the PO's business). The branch is another tenant's id with no
+/// FK (as `auto_reorder_rules.source_business_id`): it is re-checked by the
+/// transfer partner rule on every write and every run. `short_base` is what
+/// a closed-short line took off this allocation (`qty_base` already net of
+/// it). Edited until dispatch; never below what left the warehouse.
+model PurchaseOrderAllocation {
+  id                  String   @id @default(uuid())
+  businessId          String   @map("business_id")
+  purchaseOrderId     String   @map("purchase_order_id")
+  purchaseOrderItemId String   @map("purchase_order_item_id")
+  toBusinessId        String   @map("to_business_id")
+  qtyBase             Decimal  @map("qty_base") @db.Decimal(14, 3)
+  shortBase           Decimal  @default(0) @map("short_base") @db.Decimal(14, 3)
+  /// The branch's place in the order's list (ties in a short split go first).
+  sortOrder           Int      @default(0) @map("sort_order")
+  updatedBy           String   @map("updated_by")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  purchaseOrder PurchaseOrder     @relation(fields: [businessId, purchaseOrderId], references: [businessId, id], onDelete: Cascade)
+  item          PurchaseOrderItem @relation(fields: [businessId, purchaseOrderItemId], references: [businessId, id], onDelete: Cascade)
+
+  @@unique([businessId, purchaseOrderItemId, toBusinessId])
+  @@index([businessId, purchaseOrderId])
+  @@map("purchase_order_allocations")
+}
+
+/// RX-51: a transfer created from a central PO's allocation (one per branch
+/// per run), written in the same transaction as the transfer itself.
+/// `lines` = [{ lineNo, purchaseOrderItemId }]: which PO line each transfer
+/// line carries. `run_key` is the run's idempotency key.
+model PurchaseOrderTransfer {
+  id              String   @id @default(uuid())
+  businessId      String   @map("business_id")
+  purchaseOrderId String   @map("purchase_order_id")
+  toBusinessId    String   @map("to_business_id")
+  transferId      String   @unique @map("transfer_id")
+  runKey          String   @map("run_key")
+  lines           Json
+  createdBy       String   @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  purchaseOrder PurchaseOrder @relation(fields: [businessId, purchaseOrderId], references: [businessId, id], onDelete: Cascade)
+  transfer      StockTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, purchaseOrderId, toBusinessId, runKey])
+  @@index([businessId, purchaseOrderId])
+  @@map("purchase_order_transfers")
 }
 
 /// One goods receipt (GRN, BE-INV-01, RX-04): a receive of a PO, or a direct
@@ -5510,11 +5573,68 @@ model Supplier {
   vendorPayments   VendorPayment[]
   payAllocations   VendorPaymentAllocation[]
 
+  // ── Brand supplier master (RX-51) ──
+  /// The brand supplier this one is linked to (HQ › Suppliers): its managed
+  /// fields (`BRAND_SUPPLIER_MANAGED_FIELDS`) are copied from it on every HQ
+  /// edit and can't be changed here. The payables stay this outlet's.
+  brandSupplierId String?        @map("brand_supplier_id")
+  /// The brand supplier's `version` last copied here (lower = out of date).
+  brandVersion    Int?           @map("brand_version")
+  brandSyncedAt   DateTime?      @map("brand_synced_at") @db.Timestamptz(3)
+  brandSupplier   BrandSupplier? @relation(fields: [brandSupplierId], references: [id], onDelete: SetNull)
+
   @@unique([businessId, id])
   @@unique([businessId, nameKey])
   @@unique([businessId, code])
+  @@unique([businessId, brandSupplierId])
   @@index([businessId, status])
+  @@index([brandSupplierId])
   @@map("suppliers")
+}
+
+/// RX-51: the brand's supplier master, kept by franchise HQ (owner writes,
+/// members read). Not a tenant model: one row per franchise supplier, keyed
+/// by `franchise_id`. A template + link: linking it to an outlet creates or
+/// adopts that outlet's own `suppliers` row (`brand_supplier_id`), which
+/// keeps its own payables; every edit bumps `version` and is copied to the
+/// linked rows. Contacts are business data in plaintext (as `suppliers`);
+/// bank details are sealed with `encryptField` (`ENCRYPTED_COLUMNS`).
+model BrandSupplier {
+  id               String   @id @default(uuid())
+  franchiseId      String   @map("franchise_id")
+  name             String
+  nameKey          String   @map("name_key")
+  code             String?
+  contactPerson    String?  @map("contact_person")
+  phone            String?
+  email            String?
+  address          String?
+  city             String?
+  pincode          String?
+  stateCode        String?  @map("state_code")
+  pan              String?
+  taxId            String?  @map("tax_id")
+  categories       String[] @default([])
+  paymentTerms     String?  @map("payment_terms")
+  creditDays       Int?     @map("credit_days")
+  bankDetails      String?  @map("bank_details")
+  bankAccountLast4 String?  @map("bank_account_last4")
+  notes            String?
+  /// active, inactive
+  status           String   @default("active")
+  /// Bumped on every edit; linked outlet suppliers record the one they hold.
+  version          Int      @default(1)
+  createdBy        String   @map("created_by")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  franchise Franchise  @relation(fields: [franchiseId], references: [id], onDelete: Cascade)
+  links     Supplier[]
+
+  @@unique([franchiseId, nameKey])
+  @@unique([franchiseId, code])
+  @@index([franchiseId, status])
+  @@map("brand_suppliers")
 }
 
 /// A supplier's tax invoice entered against goods receipts (RX-05,
@@ -6595,6 +6715,8 @@ model StockTransfer {
   destination Business               @relation("StockTransferDestination", fields: [toBusinessId], references: [id], onDelete: Restrict)
   lines       StockTransferLine[]
   receipts    StockTransferReceipt[]
+  /// RX-51: the central PO allocation this transfer was created from.
+  fromPurchaseOrder PurchaseOrderTransfer?
 
   @@unique([createdInBusinessId, createKey])
   @@unique([businessId, challanNumber])
