@@ -31,7 +31,10 @@ export type RetailReport = (typeof RETAIL_REPORTS)[number];
 const ID = /^[A-Za-z0-9_:.-]{1,100}$/;
 
 export class RetailReportQueryDto extends AnalyticsRangeQueryDto {
-  /** Rows per category, style or variant (default depends on the report). */
+  /**
+   * Rows per category, style or variant (default depends on the report;
+   * GMROI groups by category or style, and reads `variant` as style).
+   */
   @IsOptional()
   @IsIn([...RETAIL_GROUPINGS])
   by?: RetailGrouping;
@@ -153,6 +156,15 @@ export class RetailValuationParityDto {
   books: number | null;
   /** valuation − stockLedger (per-row rounding of WAC; negative stock valued at 0). */
   ledgerDifference: number;
+  /**
+   * Stock items whose valuation differs from their own movements by 1 or
+   * more: stock typed in or imported without a movement, or stock below zero
+   * valued at 0. `offLedgerDifference` is Σ (valuation − ledger) over them.
+   */
+  offLedgerItems: number;
+  offLedgerDifference: number;
+  /** ledgerDifference − offLedgerDifference: per-row rounding of the WAC. */
+  roundingDifference: number;
   /** stockLedger − books; null without books. Non-zero while documents wait for the projector. */
   booksDifference: number | null;
   /** Accounting documents not yet projected into the books. */
@@ -163,6 +175,8 @@ export class RetailValuationParityDto {
 
 export class RetailValuationResponseDto extends RetailBaseDto {
   rows: RetailValuationRowDto[];
+  /** Rows before the cap. */
+  count: number;
   totalItems: number;
   totalOnHand: number;
   totalValue: number;
@@ -218,7 +232,12 @@ export class RetailSellThroughResponseDto extends RetailBaseDto {
 // ── GMROI ──────────────────────────────────────────────────────────────
 
 export class RetailGmroiRowDto extends RetailRowKeyDto {
-  /** Net sales (line value − line discounts, excl. tax), business currency. */
+  /**
+   * Sales after line discounts (line value − line discounts and scheme
+   * shares, excl. tax; before bill-level discounts and refunds), by invoice
+   * time, business currency, styles with their own stock items only.
+   * Cost of sales is by stock movement time.
+   */
   revenue: number;
   /** Cost of sales at WAC (stock ledger). */
   cogs: number;
@@ -242,6 +261,11 @@ export class RetailGmroiResponseDto extends RetailBaseDto {
   total: RetailGmroiRowDto;
   /** Sales in other currencies, left out (stock is valued in the business currency). */
   otherCurrencies: string[];
+  /**
+   * Sales left out because their style has no stock item of its own (a
+   * service, a kit): no cost to set against them.
+   */
+  unmatchedRevenue: number;
 }
 
 // ── ABC ────────────────────────────────────────────────────────────────

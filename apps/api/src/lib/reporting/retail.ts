@@ -65,6 +65,12 @@ export interface StockFactsOptions extends StockFactsFilter {
   run?: <T>(task: () => Promise<T> | T) => Promise<T>;
   /** Movement aggregates over `[start, end)` (omitted: snapshot only). */
   window?: InstantWindow;
+  /**
+   * Count cost of sales only for orders in this currency (the one revenue
+   * is measured in), so a sale left out of revenue leaves its cost out too.
+   * Movements without an order always count.
+   */
+  cogsCurrency?: string;
 }
 
 /** One stock item with its catalog dimensions (and window movements). */
@@ -336,8 +342,15 @@ export async function stockFacts(
                  (-SUM(t.qty_base) FILTER (WHERE t.performed_at < ${w.end}
                    AND t.kind IN (${inList(SOLD_KINDS)})))::text AS sold,
                  (-SUM(COALESCE(t.value, 0)) FILTER (WHERE t.performed_at < ${w.end}
-                   AND t.kind IN (${inList(COGS_KINDS)})))::text AS cogs
+                   AND t.kind IN (${inList(COGS_KINDS)})
+                   ${
+                     o.cogsCurrency
+                       ? Prisma.sql`AND (o.currency IS NULL OR o.currency = ${o.cogsCurrency})`
+                       : Prisma.empty
+                   }))::text AS cogs
             FROM stock_transactions t
+            LEFT JOIN orders o
+              ON o.id = t.order_id AND o.business_id = t.business_id
            WHERE t.business_id = ${biz} AND t.performed_at >= ${w.start}
            GROUP BY t.inventory_item_id`),
           )
@@ -606,6 +619,9 @@ export async function retailOptions(
 
 // ── Books parity ───────────────────────────────────────────────────────
 
+/** A stock item whose valuation and ledger value differ by this much has stock with no movement behind it. */
+export const OFF_LEDGER_THRESHOLD = 1;
+
 export interface StockBooksFigures {
   /** Σ stock ledger movement values (the perpetual stock value). */
   stockLedger: Prisma.Decimal;
@@ -613,13 +629,22 @@ export interface StockBooksFigures {
   books: Prisma.Decimal | null;
   /** Accounting documents not yet projected into the books. */
   pendingDocuments: number;
+  /**
+   * Stock items whose valuation differs from their own movements' value by
+   * `OFF_LEDGER_THRESHOLD` or more (stock typed in or imported without a
+   * movement, or a negative balance valued at 0), and Σ (valuation − ledger)
+   * over them: the part of the valuation/ledger gap that isn't rounding.
+   */
+  offLedgerItems: number;
+  offLedgerDifference: Prisma.Decimal;
 }
 
 /**
  * What the valuation is checked against (RX-29): Σ stock ledger values, and
  * the books' Stock in hand balance in the business currency through `asOf`
- * (a business-calendar date), plus how many accounting documents still wait
- * for the projector (a gap they explain).
+ * (a business-calendar date), how many accounting documents still wait for
+ * the projector (a gap they explain), and the stock items whose valuation
+ * has no movements behind it.
  */
 export async function stockBooksFigures(
   prisma: ReportingClient,
@@ -633,11 +658,24 @@ export async function stockBooksFigures(
       books: string | null;
       has_books: boolean;
       pending: number;
+      off_items: number;
+      off_value: string | null;
     }>
   >(Prisma.sql`
+    WITH led AS (
+      SELECT t.inventory_item_id, SUM(COALESCE(t.value, 0)) AS v
+        FROM stock_transactions t
+       WHERE t.business_id = ${businessId}
+       GROUP BY t.inventory_item_id
+    ),
+    item AS (
+      SELECT round(greatest(i.stock_base, 0) * i.avg_cost_base, 2) - COALESCE(l.v, 0) AS diff
+        FROM inventory_items i
+        LEFT JOIN led l ON l.inventory_item_id = i.id
+       WHERE i.business_id = ${businessId}
+    )
     SELECT
-      (SELECT COALESCE(SUM(t.value), 0) FROM stock_transactions t
-        WHERE t.business_id = ${businessId})::text AS ledger,
+      (SELECT COALESCE(SUM(v), 0) FROM led)::text AS ledger,
       (SELECT COALESCE(SUM(l.debit - l.credit), 0)
          FROM journal_lines l
          JOIN journal_entries e ON e.id = l.entry_id AND e.business_id = ${businessId}
@@ -647,10 +685,15 @@ export async function stockBooksFigures(
       EXISTS (SELECT 1 FROM ledger_accounts a
                WHERE a.business_id = ${businessId} AND a.code = 'inventory') AS has_books,
       (SELECT COUNT(*) FROM accounting_outbox o
-        WHERE o.business_id = ${businessId} AND o.projected_at IS NULL)::int AS pending`);
+        WHERE o.business_id = ${businessId} AND o.projected_at IS NULL)::int AS pending,
+      (SELECT COUNT(*) FROM item WHERE abs(diff) >= ${OFF_LEDGER_THRESHOLD})::int AS off_items,
+      (SELECT COALESCE(SUM(diff), 0) FROM item
+        WHERE abs(diff) >= ${OFF_LEDGER_THRESHOLD})::text AS off_value`);
   return {
     stockLedger: D(r?.ledger),
     books: r?.has_books ? D(r.books) : null,
     pendingDocuments: Number(r?.pending ?? 0),
+    offLedgerItems: Number(r?.off_items ?? 0),
+    offLedgerDifference: D(r?.off_value),
   };
 }

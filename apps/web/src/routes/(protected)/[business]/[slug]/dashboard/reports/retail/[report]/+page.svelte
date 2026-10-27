@@ -244,19 +244,27 @@
       AGE_PRESETS[0].edges,
   );
 
+  /** Size-curve bars scaled to the largest share, so the shape is readable. */
+  const curveMax = $derived(
+    Math.max(
+      0.0001,
+      ...(sizeCurve.data?.rows ?? []).flatMap((r) => [r.soldShare ?? 0, r.stockShare ?? 0]),
+    ),
+  );
+  const barW = (s: number | null) => (s ? `${(s / curveMax) * 100}%` : '0');
   const csvHref = $derived(`${api}${retailExportPath(businessId, report, query)}`);
   const nameOf = (r: { name: string; linked: boolean; key: string }) =>
     r.name || (r.key === 'none' ? m.dash_rr_uncategorised() : m.dash_rr_unnamed());
 </script>
 
 {#snippet tableSkeleton(rows: number, cols: number)}
-  <div class="flex flex-col divide-y border-y" aria-busy="true">
+  <div class="flex flex-col divide-y border-y">
     {#each Array.from({ length: rows }, (_, i) => i) as i (i)}
       <div class="flex items-center justify-between gap-4 py-3">
         <Skeleton class="h-4 w-40" />
         <div class="flex gap-6">
           {#each Array.from({ length: cols }, (_, j) => j) as j (j)}
-            <Skeleton class="h-4 w-16" />
+            <Skeleton class="h-4 w-16 {j >= 2 ? 'hidden sm:block' : ''}" />
           {/each}
         </div>
       </div>
@@ -359,24 +367,28 @@
           />
         {/if}
         {#if groupings.length > 1}
-          <SegmentedControl
-            aria-label={m.dash_rr_by()}
-            value={by ?? groupings[0]}
-            options={groupings.map((g) => ({ value: g, label: groupingLabel(g) }))}
-            onValueChange={(v) => setParams({ by: v === groupings[0] ? null : v })}
-          />
+          <Field.Root>
+            <Field.Label>{m.dash_rr_by()}</Field.Label>
+            <SegmentedControl
+              value={by ?? groupings[0]}
+              options={groupings.map((g) => ({ value: g, label: groupingLabel(g) }))}
+              onValueChange={(v) => setParams({ by: v === groupings[0] ? null : v })}
+            />
+          </Field.Root>
         {/if}
         {#if report === 'abc'}
-          <SegmentedControl
-            aria-label={m.dash_rr_measure()}
-            value={query.measure ?? 'revenue'}
-            options={[
-              { value: 'revenue', label: m.dash_rr_measure_revenue() },
-              { value: 'margin', label: m.dash_rr_measure_margin() },
-            ]}
-            onValueChange={(v) =>
-              setParams({ measure: v === 'revenue' ? null : v, currency: null })}
-          />
+          <Field.Root>
+            <Field.Label>{m.dash_rr_measure()}</Field.Label>
+            <SegmentedControl
+              value={query.measure ?? 'revenue'}
+              options={[
+                { value: 'revenue', label: m.dash_rr_measure_revenue() },
+                { value: 'margin', label: m.dash_rr_measure_margin() },
+              ]}
+              onValueChange={(v) =>
+                setParams({ measure: v === 'revenue' ? null : v, currency: null })}
+            />
+          </Field.Root>
         {/if}
       </div>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-filters-more>
@@ -526,17 +538,17 @@
                     <span class="flex flex-col gap-1">
                       <span
                         class="h-2 rounded-full bg-primary"
-                        style="width: {Math.max((r.soldShare ?? 0) * 100, 0.5)}%"
+                        style="width: {barW(r.soldShare)}"
                       ></span>
                       <span
                         class="h-2 rounded-full bg-muted-foreground/40"
-                        style="width: {Math.max((r.stockShare ?? 0) * 100, 0.5)}%"
+                        style="width: {barW(r.stockShare)}"
                       ></span>
                     </span>
                   </li>
                 {/each}
               </ul>
-              <p class="flex flex-wrap gap-4 text-[0.75rem] text-muted-foreground">
+              <p class="flex flex-wrap gap-4 text-[0.75rem] text-muted-foreground" aria-hidden="true">
                 <span class="flex items-center gap-1.5"
                   ><span class="h-2 w-4 rounded-full bg-primary"
                   ></span>{m.dash_rr_col_sold_share()}</span
@@ -578,7 +590,7 @@
                       <Table.Cell
                         numeric
                         class="h-11 py-1.5 {r.gapPts !== null && r.gapPts > 5
-                          ? 'text-warning'
+                          ? 'text-warning-soft-foreground'
                           : r.gapPts !== null && r.gapPts < -5
                             ? 'text-destructive'
                             : ''}">{pts(r.gapPts)}</Table.Cell
@@ -671,9 +683,9 @@
                 />
               {/if}
               {#if abcBucket}
-                <dl class="grid grid-cols-3 divide-x border-y" data-abc-classes>
+                <dl class="grid grid-cols-1 divide-y border-y sm:grid-cols-3 sm:divide-x sm:divide-y-0" data-abc-classes>
                   {#each abcBucket.classes as c (c.abc)}
-                    <div class="flex flex-col gap-0.5 px-3 py-3 first:pl-0">
+                    <div class="flex min-w-0 flex-col gap-0.5 py-3 sm:px-3 sm:first:pl-0">
                       <dt class="text-[0.8125rem] text-muted-foreground">
                         {m.dash_rr_class({ abc: c.abc, count: n(c.count) })}
                       </dt>
@@ -769,7 +781,7 @@
                         <span class="flex flex-col items-end">
                           <span>{n(r.onHand)}</span>
                           {#if r.negativeItems > 0}
-                            <span class="text-[0.75rem] text-warning"
+                            <span class="text-[0.75rem] text-warning-soft-foreground"
                               >{m.dash_rr_negative({ count: n(r.negativeItems) })}</span
                             >
                           {/if}
@@ -792,7 +804,7 @@
                   </Table.Row>
                 </Table.Body>
               </Table.Root>
-              {@render more(d.rows.length, d.rows.length)}
+              {@render more(d.rows.length, d.count)}
               <section
                 class="flex flex-col gap-2 border-t pt-6"
                 aria-labelledby="parity-title"
@@ -820,9 +832,19 @@
                       </dd>
                     </div>
                   </dl>
-                  {#if d.parity.ledgerDifference !== 0}
+                  {#if d.parity.offLedgerItems > 0}
                     {@render note(
-                      m.dash_rr_parity_rounding({ amount: fm(d.parity.ledgerDifference, d.currency) }),
+                      m.dash_rr_parity_off_ledger({
+                        count: n(d.parity.offLedgerItems),
+                        amount: fm(d.parity.offLedgerDifference, d.currency),
+                      }),
+                    )}
+                  {/if}
+                  {#if d.parity.roundingDifference !== 0}
+                    {@render note(
+                      m.dash_rr_parity_rounding({
+                        amount: fm(d.parity.roundingDifference, d.currency),
+                      }),
                     )}
                   {/if}
                   {#if d.parity.books === null}
@@ -835,7 +857,7 @@
                       <Icon name="check-circle" size={16} />{m.dash_rr_parity_match()}
                     </p>
                   {:else}
-                    <p class="text-[0.8125rem] text-warning" data-parity-gap>
+                    <p class="text-[0.8125rem] text-warning-soft-foreground" data-parity-gap>
                       {m.dash_rr_parity_gap({ amount: fm(d.parity.booksDifference ?? 0, d.currency) })}
                       {#if d.parity.pendingDocuments > 0}
                         {m.dash_rr_parity_pending({ count: n(d.parity.pendingDocuments) })}
@@ -912,6 +934,9 @@
               {@render note(m.dash_rr_gmroi_note())}
               {#if d.otherCurrencies.length}
                 {@render note(m.dash_rr_other_currencies({ currencies: d.otherCurrencies.join(', ') }))}
+              {/if}
+              {#if d.unmatchedRevenue !== 0}
+                {@render note(m.dash_rr_unmatched({ amount: fm(d.unmatchedRevenue, d.currency) }))}
               {/if}
             {/snippet}
           </SectionView>

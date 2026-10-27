@@ -483,7 +483,9 @@
               href="{base}/dashboard/reports/retail/{id}{usesPeriod(id)
                 ? `?from=${period.from}&to=${period.to}`
                 : ''}"
-              variant="outline"><Icon name="reports" size={16} />{m.dash_rr_open()}</Button
+              variant="outline"
+              aria-label={m.dash_rr_open_report({ report: reportTitle(id) })}
+              ><Icon name="reports" size={16} />{m.dash_rr_open()}</Button
             >
           </li>
         {/each}

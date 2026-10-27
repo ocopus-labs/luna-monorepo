@@ -29350,6 +29350,11 @@ export interface components {
             range: components["schemas"]["AnalyticsRangeDto"];
             rows: components["schemas"]["RetailGmroiRowDto"][];
             total: components["schemas"]["RetailGmroiRowDto"];
+            /**
+             * @description Sales left out because their style has no stock item of its own (a
+             *     service, a kit): no cost to set against them.
+             */
+            unmatchedRevenue: number;
         };
         RetailGmroiRowDto: {
             /** @description (opening + closing) ÷ 2. */
@@ -29371,7 +29376,12 @@ export interface components {
             marginPct: number | null;
             name: string;
             openingValue: number;
-            /** @description Net sales (line value − line discounts, excl. tax), business currency. */
+            /**
+             * @description Sales after line discounts (line value − line discounts and scheme
+             *     shares, excl. tax; before bill-level discounts and refunds), by invoice
+             *     time, business currency, styles with their own stock items only.
+             *     Cost of sales is by stock movement time.
+             */
             revenue: number;
         };
         RetailOptionDto: {
@@ -29453,8 +29463,17 @@ export interface components {
             complete: boolean;
             /** @description valuation − stockLedger (per-row rounding of WAC; negative stock valued at 0). */
             ledgerDifference: number;
+            offLedgerDifference: number;
+            /**
+             * @description Stock items whose valuation differs from their own movements by 1 or
+             *     more: stock typed in or imported without a movement, or stock below zero
+             *     valued at 0. `offLedgerDifference` is Σ (valuation − ledger) over them.
+             */
+            offLedgerItems: number;
             /** @description Accounting documents not yet projected into the books. */
             pendingDocuments: number;
+            /** @description ledgerDifference − offLedgerDifference: per-row rounding of the WAC. */
+            roundingDifference: number;
             /** @description Σ stock ledger movement values (perpetual stock value). */
             stockLedger: number;
             /** @description Σ row values: the valuation at WAC. */
@@ -29464,6 +29483,8 @@ export interface components {
             asOf: string;
             /** @enum {string} */
             by: "category" | "style" | "variant";
+            /** @description Rows before the cap. */
+            count: number;
             /** @description The business currency: stock is valued in it. */
             currency: string;
             parity: components["schemas"]["RetailValuationParityDto"];
@@ -38482,7 +38503,10 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                /** @description Rows per category, style or variant (default depends on the report). */
+                /**
+                 * @description Rows per category, style or variant (default depends on the report;
+                 *     GMROI groups by category or style, and reads `variant` as style).
+                 */
                 by?: "category" | "style" | "variant";
                 /** @description One catalog category id. */
                 category?: string;
@@ -38530,7 +38554,10 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                /** @description Rows per category, style or variant (default depends on the report). */
+                /**
+                 * @description Rows per category, style or variant (default depends on the report;
+                 *     GMROI groups by category or style, and reads `variant` as style).
+                 */
                 by?: "category" | "style" | "variant";
                 /** @description One catalog category id. */
                 category?: string;
@@ -38578,7 +38605,10 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                /** @description Rows per category, style or variant (default depends on the report). */
+                /**
+                 * @description Rows per category, style or variant (default depends on the report;
+                 *     GMROI groups by category or style, and reads `variant` as style).
+                 */
                 by?: "category" | "style" | "variant";
                 /** @description One catalog category id. */
                 category?: string;
@@ -38625,7 +38655,10 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                /** @description Rows per category, style or variant (default depends on the report). */
+                /**
+                 * @description Rows per category, style or variant (default depends on the report;
+                 *     GMROI groups by category or style, and reads `variant` as style).
+                 */
                 by?: "category" | "style" | "variant";
                 /** @description One catalog category id. */
                 category?: string;
@@ -38673,7 +38706,10 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                /** @description Rows per category, style or variant (default depends on the report). */
+                /**
+                 * @description Rows per category, style or variant (default depends on the report;
+                 *     GMROI groups by category or style, and reads `variant` as style).
+                 */
                 by?: "category" | "style" | "variant";
                 /** @description One catalog category id. */
                 category?: string;
@@ -38721,7 +38757,10 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                /** @description Rows per category, style or variant (default depends on the report). */
+                /**
+                 * @description Rows per category, style or variant (default depends on the report;
+                 *     GMROI groups by category or style, and reads `variant` as style).
+                 */
                 by?: "category" | "style" | "variant";
                 /** @description One catalog category id. */
                 category?: string;
@@ -38769,7 +38808,10 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                /** @description Rows per category, style or variant (default depends on the report). */
+                /**
+                 * @description Rows per category, style or variant (default depends on the report;
+                 *     GMROI groups by category or style, and reads `variant` as style).
+                 */
                 by?: "category" | "style" | "variant";
                 /** @description One catalog category id. */
                 category?: string;
@@ -38817,7 +38859,10 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
-                /** @description Rows per category, style or variant (default depends on the report). */
+                /**
+                 * @description Rows per category, style or variant (default depends on the report;
+                 *     GMROI groups by category or style, and reads `variant` as style).
+                 */
                 by?: "category" | "style" | "variant";
                 /** @description One catalog category id. */
                 category?: string;

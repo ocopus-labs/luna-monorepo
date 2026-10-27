@@ -138,7 +138,10 @@ function makeService() {
   const $queryRaw = jest.fn((sql: Prisma.Sql) => {
     statements.push(sql);
     const text = sql.sql;
-    if (text.includes('round(greatest(i.stock_base, 0)')) {
+    if (
+      text.includes('round(greatest(i.stock_base, 0)') &&
+      !text.includes('accounting_outbox')
+    ) {
       return Promise.resolve(ITEMS);
     }
     if (text.includes('FROM recipes r')) return Promise.resolve(LINKS);
@@ -197,11 +200,28 @@ function makeService() {
           quantity: '1',
           net: '30',
         },
+        // A service line: no stock item of its own, so no cost on record.
+        {
+          currency: 'INR',
+          key: 'svc',
+          variant: '',
+          name: 'Alteration',
+          category_id: null,
+          quantity: '1',
+          net: '500',
+        },
       ]);
     }
     if (text.includes('accounting_outbox')) {
       return Promise.resolve([
-        { ledger: '1050.01', books: '1000', has_books: true, pending: 2 },
+        {
+          ledger: '1050.01',
+          books: '1000',
+          has_books: true,
+          pending: 2,
+          off_items: 0,
+          off_value: '0',
+        },
       ]);
     }
     if (text.includes('FROM catalog_variants v')) {
@@ -331,6 +351,9 @@ describe('RetailReportsService', () => {
       stockLedger: 1050.01,
       books: 1000,
       ledgerDifference: -0.01,
+      offLedgerItems: 0,
+      offLedgerDifference: 0,
+      roundingDifference: -0.01,
       booksDifference: 50.01,
       pendingDocuments: 2,
       complete: true,
@@ -350,13 +373,13 @@ describe('RetailReportsService', () => {
       '181-365',
       '366+',
     ]);
-    const s = a.rows.find((r) => r.key === 's1')!;
+    const s = a.rows.find((r) => r.key === 's1');
     // i1: 2 at 7 days, 2 at 56 days; i2 (no receipts): 6 unknown.
     expect(s.bucketQty).toEqual([2, 2, 0, 0, 0, 0]);
     expect(s.bucketValue).toEqual([200, 200, 0, 0, 0, 0]);
     expect([s.unknownQty, s.unknownValue]).toEqual([6, 600]);
     expect(s.value).toBe(1000);
-    const h = a.rows.find((r) => r.key === 'sku:HANGER')!;
+    const h = a.rows.find((r) => r.key === 'sku:HANGER');
     expect(h.bucketQty[4]).toBe(100); // 299 days
     expect(h.bucketValue[4]).toBe(50);
     // Total adds up to the valuation (Jeans −1 is skipped: nothing on hand).
@@ -393,12 +416,12 @@ describe('RetailReportsService', () => {
   });
 
   it('computes GMROI from net sales, cost of sales and average stock at cost', async () => {
-    const { svc } = makeService();
+    const { svc, statements } = makeService();
     const g = await svc.gmroi(BIZ, { ...PERIOD, by: 'style' }, MANAGER, NOW);
-    const s = g.rows.find((r) => r.key === 's1')!;
+    const s = g.rows.find((r) => r.key === 's1');
     // Revenue 1,600 + 800 = 2,400 (the USD line is left out); cost 1,200;
     // margin 1,200 (50 %); opening value 400 + 600 + 0 + 0 = 1,000, closing
-    // 1,000 → average 1,000; GMROI 1.2 over 30 days → × 365/30 = 14.6.
+    // 1,000 → average 1,000; GMROI 1.2; 1–30 Oct seen on the 27th is 27 days → × 365/27 = 16.2222.
     expect(s).toMatchObject({
       revenue: 2400,
       cogs: 1200,
@@ -408,9 +431,17 @@ describe('RetailReportsService', () => {
       closingValue: 1000,
       averageInventory: 1000,
       gmroi: 1.2,
-      gmroiAnnualised: 14.6,
+      gmroiAnnualised: 16.2222,
     });
-    expect(g.days).toBe(30);
+    expect(g.days).toBe(27);
+    // The ₹500 service line has no cost on record: left out, reported.
+    expect(g.unmatchedRevenue).toBe(500);
+    expect(g.total.revenue).toBe(2400);
+    // Cost of sales counts only orders in the business currency (the USD
+    // sale is out of revenue, so its cost is out too).
+    const moves = statements.find((x) => x.sql.includes('AS q_start'));
+    expect(moves?.sql).toContain('o.currency');
+    expect(moves?.values).toContain('INR');
     expect(g.otherCurrencies).toEqual(['USD']);
   });
 
@@ -418,10 +449,12 @@ describe('RetailReportsService', () => {
     const { svc } = makeService();
     const rev = await svc.abc(BIZ, { ...PERIOD, by: 'variant' }, MANAGER, NOW);
     expect(rev.currencies.map((c) => c.currency)).toEqual(['INR', 'USD']);
-    // INR: S 1,600 (2/3), M 800: before-shares 0 and .6667 → A, A.
+    // INR: S 1,600, M 800 and the ₹500 service (revenue ABC keeps it):
+    // total 2,900; before-shares 0, .5517, .8276 → A, A, B.
     expect(rev.currencies[0].rows.map((r) => [r.key, r.abc, r.share])).toEqual([
-      ['v1', 'A', 0.6667],
-      ['v2', 'A', 0.3333],
+      ['v1', 'A', 0.5517],
+      ['v2', 'A', 0.2759],
+      ['svc', 'B', 0.1724],
     ]);
     expect(rev.thresholds).toEqual({ a: 80, b: 15, c: 5 });
     const mar = await svc.abc(

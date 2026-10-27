@@ -1,4 +1,5 @@
 import type { RetailGrouping, RetailReportId } from '@ocopus/client-core';
+import { formattingLocale } from '@ocopus/i18n';
 import { m } from '@ocopus/i18n/messages';
 
 /**
@@ -96,15 +97,15 @@ export const AGE_PRESETS = [
   { edges: '90,180,270,365', label: '90 · 180 · 270 · 365' },
 ] as const;
 
-const PERCENT = new Intl.NumberFormat('en-IN', {
-  style: 'percent',
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
+
 
 /** A server ratio (0.1234) as `12.3%`; `—` when there is none. */
 export function pct(ratio: number | null | undefined): string {
-  return ratio === null || ratio === undefined ? '—' : PERCENT.format(ratio);
+  return ratio === null || ratio === undefined ? '—' : new Intl.NumberFormat(formattingLocale(), {
+        style: 'percent',
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }).format(ratio);
 }
 
 /** Percentage points with a sign: `+10.7` / `−3.9`; `—` when there are none. */

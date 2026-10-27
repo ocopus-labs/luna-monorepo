@@ -47727,6 +47727,10 @@
           },
           "total": {
             "$ref": "#/components/schemas/RetailGmroiRowDto"
+          },
+          "unmatchedRevenue": {
+            "description": "Sales left out because their style has no stock item of its own (a\nservice, a kit): no cost to set against them.",
+            "type": "number"
           }
         },
         "required": [
@@ -47736,6 +47740,7 @@
           "count",
           "total",
           "otherCurrencies",
+          "unmatchedRevenue",
           "asOf",
           "currency",
           "by"
@@ -47792,7 +47797,7 @@
             "type": "number"
           },
           "revenue": {
-            "description": "Net sales (line value − line discounts, excl. tax), business currency.",
+            "description": "Sales after line discounts (line value − line discounts and scheme\nshares, excl. tax; before bill-level discounts and refunds), by invoice\ntime, business currency, styles with their own stock items only.\nCost of sales is by stock movement time.",
             "type": "number"
           }
         },
@@ -48098,8 +48103,19 @@
             "description": "valuation − stockLedger (per-row rounding of WAC; negative stock valued at 0).",
             "type": "number"
           },
+          "offLedgerDifference": {
+            "type": "number"
+          },
+          "offLedgerItems": {
+            "description": "Stock items whose valuation differs from their own movements by 1 or\nmore: stock typed in or imported without a movement, or stock below zero\nvalued at 0. `offLedgerDifference` is Σ (valuation − ledger) over them.",
+            "type": "number"
+          },
           "pendingDocuments": {
             "description": "Accounting documents not yet projected into the books.",
+            "type": "number"
+          },
+          "roundingDifference": {
+            "description": "ledgerDifference − offLedgerDifference: per-row rounding of the WAC.",
             "type": "number"
           },
           "stockLedger": {
@@ -48116,6 +48132,9 @@
           "stockLedger",
           "books",
           "ledgerDifference",
+          "offLedgerItems",
+          "offLedgerDifference",
+          "roundingDifference",
           "booksDifference",
           "pendingDocuments",
           "complete"
@@ -48134,6 +48153,10 @@
               "variant"
             ],
             "type": "string"
+          },
+          "count": {
+            "description": "Rows before the cap.",
+            "type": "number"
           },
           "currency": {
             "description": "The business currency: stock is valued in it.",
@@ -48160,6 +48183,7 @@
         },
         "required": [
           "rows",
+          "count",
           "totalItems",
           "totalOnHand",
           "totalValue",
@@ -71924,7 +71948,7 @@
             }
           },
           {
-            "description": "Rows per category, style or variant (default depends on the report).",
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
             "in": "query",
             "name": "by",
             "required": false,
@@ -72095,7 +72119,7 @@
             }
           },
           {
-            "description": "Rows per category, style or variant (default depends on the report).",
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
             "in": "query",
             "name": "by",
             "required": false,
@@ -72266,7 +72290,7 @@
             }
           },
           {
-            "description": "Rows per category, style or variant (default depends on the report).",
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
             "in": "query",
             "name": "by",
             "required": false,
@@ -72446,7 +72470,7 @@
             }
           },
           {
-            "description": "Rows per category, style or variant (default depends on the report).",
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
             "in": "query",
             "name": "by",
             "required": false,
@@ -72617,7 +72641,7 @@
             }
           },
           {
-            "description": "Rows per category, style or variant (default depends on the report).",
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
             "in": "query",
             "name": "by",
             "required": false,
@@ -72788,7 +72812,7 @@
             }
           },
           {
-            "description": "Rows per category, style or variant (default depends on the report).",
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
             "in": "query",
             "name": "by",
             "required": false,
@@ -72959,7 +72983,7 @@
             }
           },
           {
-            "description": "Rows per category, style or variant (default depends on the report).",
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
             "in": "query",
             "name": "by",
             "required": false,
@@ -73130,7 +73154,7 @@
             }
           },
           {
-            "description": "Rows per category, style or variant (default depends on the report).",
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
             "in": "query",
             "name": "by",
             "required": false,

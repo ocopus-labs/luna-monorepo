@@ -170,6 +170,7 @@ export class RetailReportsService {
       currency: ctx.currency,
       by,
       rows: rows.slice(0, cap),
+      count: rows.length,
       totalItems: facts.length,
       totalOnHand: num(facts.reduce((t, f) => t.plus(f.onHand), ZERO())),
       totalValue: m(totalValue),
@@ -178,6 +179,11 @@ export class RetailReportsService {
         stockLedger: m(books.stockLedger),
         books: books.books === null ? null : m(books.books),
         ledgerDifference: m(totalValue.minus(books.stockLedger)),
+        offLedgerItems: books.offLedgerItems,
+        offLedgerDifference: m(books.offLedgerDifference),
+        roundingDifference: m(
+          totalValue.minus(books.stockLedger).minus(books.offLedgerDifference),
+        ),
         booksDifference:
           books.books === null ? null : m(books.stockLedger.minus(books.books)),
         pendingDocuments: books.pendingDocuments,
@@ -320,6 +326,7 @@ export class RetailReportsService {
         categoryId: query.category,
         collectionId: query.collection,
         window: range,
+        cogsCurrency: ctx.currency,
       }),
       run(() => salesByStyleVariant(this.prisma, r)),
       run(() => retailOptions(this.prisma, businessId)),
@@ -327,6 +334,7 @@ export class RetailReportsService {
     const names = nameIndex(facts, options.categories);
     const inScope = scopeFilter(facts, query);
     const groups = new Map<string, GmAcc>();
+    let unmatched = ZERO();
     const total = newGm({ key: 'total', name: '', code: null, linked: true });
     const acc = (k: RetailRowKeyDto) => {
       const g = groups.get(k.key) ?? newGm(k);
@@ -350,11 +358,20 @@ export class RetailReportsService {
         continue;
       }
       if (!inScope(s)) continue;
+      // Margin needs the cost: a line whose style has no stock item of its
+      // own (a service, a kit) is left out and reported, never counted as
+      // pure margin.
+      if (!names.styles.has(s.key)) {
+        unmatched = unmatched.plus(s.net);
+        continue;
+      }
       const g = acc(saleKey(s, by, names));
       g.revenue = g.revenue.plus(s.net);
       total.revenue = total.revenue.plus(s.net);
     }
-    const days = daysBetween(range.from, range.to) + 1;
+    // Days that have happened: a range ending after today isn't diluted.
+    const days =
+      daysBetween(range.from, range.to < r.today ? range.to : r.today) + 1;
     const rows = [...groups.values()]
       .filter(
         (g) =>
@@ -375,6 +392,7 @@ export class RetailReportsService {
       count: rows.length,
       total: gmDto(total, days),
       otherCurrencies: [...other].sort(),
+      unmatchedRevenue: m(unmatched),
     };
   }
 
@@ -407,6 +425,7 @@ export class RetailReportsService {
         categoryId: query.category,
         collectionId: query.collection,
         window: measure === 'margin' ? range : undefined,
+        cogsCurrency: ctx.currency,
       }),
       run(() => salesByStyleVariant(this.prisma, r)),
       run(() => retailOptions(this.prisma, businessId)),
@@ -425,6 +444,8 @@ export class RetailReportsService {
     for (const s of sales.rows) {
       if (measure === 'margin' && s.currency !== ctx.currency) continue;
       if (!inScope(s)) continue;
+      // Margin needs the cost: lines without a stock-linked style are out.
+      if (measure === 'margin' && !names.styles.has(s.key)) continue;
       const a = accOf(s.currency, saleKey(s, by, names));
       a.value = a.value.plus(s.net);
       a.units = a.units.plus(s.quantity);
@@ -573,8 +594,12 @@ export class RetailReportsService {
         ? { id: query.category, name: catFact?.categoryName ?? '' }
         : null,
       rows,
-      totalSold: rows.reduce((t, x) => t + x.sold, 0),
-      totalOnHand: rows.reduce((t, x) => t + x.onHand, 0),
+      totalSold: num(
+        [...sizes.values()].reduce((t, x) => t.plus(x.sold), ZERO()),
+      ),
+      totalOnHand: num(
+        [...sizes.values()].reduce((t, x) => t.plus(x.onHand), ZERO()),
+      ),
       unsizedSold: num(unsizedSold),
       unsizedOnHand: num(unsizedOnHand),
     };
@@ -690,7 +715,7 @@ export class RetailReportsService {
           headers: [
             'Name',
             'Code',
-            'Net sales',
+            'Sales after line discounts',
             'Cost of sales',
             'Gross margin',
             'Margin %',

@@ -12583,7 +12583,8 @@ export const zRetailGmroiResponseDto = z.object({
     otherCurrencies: z.array(z.string()),
     range: zAnalyticsRangeDto,
     rows: z.array(zRetailGmroiRowDto),
-    total: zRetailGmroiRowDto
+    total: zRetailGmroiRowDto,
+    unmatchedRevenue: z.number()
 });
 
 export const zRetailOptionDto = z.object({
@@ -12657,7 +12658,10 @@ export const zRetailValuationParityDto = z.object({
     booksDifference: z.number().nullable(),
     complete: z.boolean(),
     ledgerDifference: z.number(),
+    offLedgerDifference: z.number(),
+    offLedgerItems: z.number(),
     pendingDocuments: z.number(),
+    roundingDifference: z.number(),
     stockLedger: z.number(),
     valuation: z.number()
 });
@@ -12680,6 +12684,7 @@ export const zRetailValuationResponseDto = z.object({
         'style',
         'variant'
     ]),
+    count: z.number(),
     currency: z.string(),
     parity: zRetailValuationParityDto,
     rows: z.array(zRetailValuationRowDto),
