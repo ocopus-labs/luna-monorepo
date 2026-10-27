@@ -14,7 +14,6 @@ import {
   CONTACT_RESTAURANT_MESSAGE,
   findRecordedPayment,
   GatewayChargeNotTakenException,
-  orderCurrency,
   recordUnappliedCaptureAlert,
   roundMoney,
   settleGatewayPayment,
@@ -200,7 +199,7 @@ export class RazorpaySettlementService {
           ? 'already paid'
           : order.status === 'cancelled'
             ? 'cancelled'
-            : orderCurrency(order.currency).toUpperCase() !== currency
+            : String(order.currency || 'INR').toUpperCase() !== currency
               ? 'in a different currency'
               : null;
       if (blocker) {
