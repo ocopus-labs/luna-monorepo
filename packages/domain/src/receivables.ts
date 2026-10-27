@@ -58,11 +58,20 @@ const RECEIVABLE_MANAGERS: readonly string[] = [
 ];
 
 /**
- * Set a customer's credit terms, record a receipt, apply an advance:
- * MANAGER and above.
+ * Set a customer's credit terms: MANAGER and above.
  */
 export function canManageReceivables(role: string | null | undefined): boolean {
   return !!role && RECEIVABLE_MANAGERS.includes(role);
+}
+
+/**
+ * Record a customer's receipt and apply an advance: MANAGER and above and
+ * (QA-F3 ACC-3) ACCOUNTANT, whose bookkeeping it is. Never STAFF. The
+ * accountant's cash is `cash_in_hand`: only those who run the drawer put a
+ * receipt into it (`cash_drawer`).
+ */
+export function canRecordReceivableReceipts(role: string | null | undefined): boolean {
+  return canManageReceivables(role) || role === USER_ROLES.ACCOUNTANT;
 }
 
 /**

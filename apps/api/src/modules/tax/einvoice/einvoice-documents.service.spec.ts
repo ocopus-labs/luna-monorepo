@@ -484,3 +484,52 @@ describe('recordIrn with a pasted signed QR', () => {
     ).resolves.toMatchObject({ einvoiceStatus: 'generated' });
   });
 });
+
+describe('importResponse cancellations (QA-F3: cancelling stays MANAGER+)', () => {
+  const file = {
+    buffer: Buffer.from(
+      JSON.stringify([{ Irn: IRN, CancelDate: '2026-10-25 18:00:00' }]),
+    ),
+    originalname: 'cancel.json',
+  };
+  const doc = (status: string) => ({
+    id: 'doc-1',
+    businessId: BIZ,
+    sourceKind: 'order',
+    sourceId: 'o1',
+    orderId: 'o1',
+    docType: 'INV',
+    docNumber: 'INV2627/000001',
+    docDate: new Date('2026-10-25T00:00:00Z'),
+    status,
+    irn: IRN,
+    ackNo: null,
+    ackDate: null,
+    origin: 'bulk',
+    signedQrCode: null,
+    payloadTotal: null,
+  });
+  const accountant = [{ businessId: BIZ, role: 'accountant' }];
+
+  it('an ACCOUNTANT’s file can’t cancel a generated IRN', async () => {
+    const t = build({ doc: doc('generated'), members: accountant });
+    const r = await t.svc.importResponse(BIZ, 'acct', file);
+    expect(r.results[0]).toMatchObject({
+      outcome: 'error',
+      error: 'cancel_not_requested',
+    });
+    expect(t.prisma.einvoiceDocument.update).not.toHaveBeenCalled();
+  });
+
+  it('an ACCOUNTANT confirms one a manager marked; a manager’s file cancels outright', async () => {
+    const marked = build({ doc: doc('cancel_requested'), members: accountant });
+    const a = await marked.svc.importResponse(BIZ, 'acct', file);
+    expect(a.results[0]).toMatchObject({ outcome: 'cancelled' });
+    const mgr = build({
+      doc: doc('generated'),
+      members: [{ businessId: BIZ, role: 'manager' }],
+    });
+    const b = await mgr.svc.importResponse(BIZ, 'mgr', file);
+    expect(b.results[0]).toMatchObject({ outcome: 'cancelled' });
+  });
+});

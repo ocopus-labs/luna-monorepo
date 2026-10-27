@@ -284,6 +284,14 @@
       "cancel": false
     }
   },
+  "receivables": {
+    "read": false,
+    "reason": "business_blocked",
+    "statement": false,
+    "setCredit": false,
+    "receive": false,
+    "drawerCash": false
+  },
   "exports": {
     "read": false,
     "reason": "business_blocked",
@@ -716,6 +724,7 @@
         "openDrawer": false,
         "approvals": false,
         "inventory": false,
+        "transfers": false,
         "reservations": false,
         "team": true,
         "qr": false,

@@ -2,6 +2,8 @@ import { Prisma } from '@prisma/client';
 import {
   creditNoteRowsSql,
   invoiceRowsSql,
+  invoiceWindowSql,
+  jsonNumeric,
   localDaySql,
   localHourSql,
   type InstantWindow,
@@ -312,4 +314,50 @@ export async function salesByDay(
       bills: f?.bills ?? 0,
     };
   });
+}
+
+/**
+ * QA-F3 DSH-5: what moves item sales (gross lines, `totalPrice`) to the
+ * invoice value besides the order discount, service charge and refunds, so
+ * the reports bridge adds up with labelled parts instead of an "other" plug:
+ *  - `lineDiscounts`: RX-20 line discounts + RX-21 scheme shares
+ *    (`lineDiscountAmount` + `promotionAmount`), already off the subtotal;
+ *  - `pointsDiscount`: loyalty points redeemed, a second bill discount;
+ *  - `taxIncluded`: the part of `taxAmount` already inside tax-inclusive
+ *    (MRP) line prices (TAX-2), so only `taxAmount − taxIncluded` is added;
+ *  - `deliveryFees`: the delivery fee charged outside the items.
+ * Over the window's invoices in the business currency (the same invoices
+ * as `salesFigures`), read live from the stored pricing: `total` =
+ * subtotal − discount − points + service charge + (tax − taxIncluded) +
+ * delivery fee, and subtotal = Σ lines − line discounts.
+ */
+export interface InvoiceAdjustments {
+  lineDiscounts: number;
+  pointsDiscount: number;
+  taxIncluded: number;
+  deliveryFees: number;
+}
+
+export async function invoiceAdjustments(
+  prisma: ReportingClient,
+  q: SalesQuery,
+): Promise<InvoiceAdjustments> {
+  const p = (key: string) => jsonNumeric(Prisma.sql`o.pricing->${key}`);
+  const rows = await prisma.$queryRaw<
+    Array<{ line: Num; points: Num; included: Num; delivery: Num }>
+  >(Prisma.sql`
+    SELECT COALESCE(SUM(${p('lineDiscountAmount')} + ${p('promotionAmount')}), 0)::text AS line,
+           COALESCE(SUM(${p('pointsDiscount')}), 0)::text AS points,
+           COALESCE(SUM(${p('taxIncluded')}), 0)::text AS included,
+           COALESCE(SUM(${p('deliveryFee')}), 0)::text AS delivery
+    FROM orders o
+    WHERE ${invoiceWindowSql(q.scope, q.window)}
+      AND o.currency = ${q.currency}`);
+  const r = rows[0];
+  return {
+    lineDiscounts: money(r?.line),
+    pointsDiscount: money(r?.points),
+    taxIncluded: money(r?.included),
+    deliveryFees: money(r?.delivery),
+  };
 }

@@ -19540,7 +19540,8 @@
               "ambiguous",
               "missing_fields",
               "value_mismatch",
-              "qr_mismatch"
+              "qr_mismatch",
+              "cancel_not_requested"
             ],
             "nullable": true,
             "type": "string"
@@ -20576,7 +20577,8 @@
               "ewb_conflict",
               "ambiguous",
               "missing_fields",
-              "value_mismatch"
+              "value_mismatch",
+              "cancel_not_requested"
             ],
             "nullable": true,
             "type": "string"
@@ -26435,6 +26437,16 @@
             ],
             "nullable": true,
             "type": "object"
+          },
+          "transfers": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeTransfersDto"
+              }
+            ],
+            "description": "QA-F3: MANAGER+ with `stock-transfers` on; null otherwise.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -26445,13 +26457,15 @@
           "approvals",
           "lowStock",
           "reservations",
-          "onDuty"
+          "onDuty",
+          "transfers"
         ],
         "type": "object"
       },
       "HomeLowStockDto": {
         "properties": {
           "count": {
+            "description": "`low` + `out`: what to reorder.",
             "type": "number"
           },
           "items": {
@@ -26460,10 +26474,20 @@
               "$ref": "#/components/schemas/HomeLowStockItemDto"
             },
             "type": "array"
+          },
+          "low": {
+            "description": "QA-F3: the Stock page's Low tab (tracked, 0 < stock ≤ par).",
+            "type": "number"
+          },
+          "out": {
+            "description": "QA-F3: the Stock page's Out tab (stock exactly 0).",
+            "type": "number"
           }
         },
         "required": [
           "count",
+          "low",
+          "out",
           "items"
         ],
         "type": "object"
@@ -26723,6 +26747,21 @@
         "required": [
           "first",
           "last"
+        ],
+        "type": "object"
+      },
+      "HomeTransfersDto": {
+        "properties": {
+          "approved": {
+            "type": "number"
+          },
+          "requested": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "requested",
+          "approved"
         ],
         "type": "object"
       },
@@ -45989,16 +46028,29 @@
       },
       "ReportReconciliationDto": {
         "properties": {
+          "deliveryFees": {
+            "type": "number"
+          },
           "discounts": {
+            "description": "Order (bill) discounts.",
             "type": "number"
           },
           "itemSales": {
+            "description": "Σ gross line values (`totalPrice`): before any discount.",
+            "type": "number"
+          },
+          "lineDiscounts": {
+            "description": "RX-20 line discounts + RX-21 scheme shares.",
             "type": "number"
           },
           "netSales": {
             "type": "number"
           },
           "other": {
+            "type": "number"
+          },
+          "pointsDiscount": {
+            "description": "Loyalty points redeemed.",
             "type": "number"
           },
           "refunds": {
@@ -46008,14 +46060,28 @@
             "type": "number"
           },
           "tax": {
+            "description": "All tax on the period's invoices.",
+            "type": "number"
+          },
+          "taxAdded": {
+            "description": "`tax − taxIncluded`: tax added on top of the prices.",
+            "type": "number"
+          },
+          "taxIncluded": {
+            "description": "The part of `tax` already inside tax-inclusive line prices.",
             "type": "number"
           }
         },
         "required": [
           "itemSales",
+          "lineDiscounts",
           "discounts",
+          "pointsDiscount",
           "serviceCharge",
           "tax",
+          "taxIncluded",
+          "taxAdded",
+          "deliveryFees",
           "refunds",
           "other",
           "netSales"
@@ -85703,7 +85769,7 @@
             "description": ""
           }
         },
-        "summary": "The per-order receipt (BE-POS-07): every line, the server's tax lines and\nevery payment on the order (a split lists each). No customer contact\ndata; a B2B invoice's `einvoice.signedQrCode` carries the buyer GSTIN as\nthe IRP signed it (printed on the invoice, RX-24).",
+        "summary": "The per-order receipt (BE-POS-07): every line, the server's tax lines and\nevery payment on the order (a split lists each). No customer contact\ndata; a B2B invoice's `einvoice.signedQrCode` carries the buyer GSTIN as\nthe IRP signed it (printed on the invoice, RX-24). ACCOUNTANT reads it\ntoo (QA-F3 ACC-4: the invoice they report); no print or send for them.",
         "tags": [
           "Order"
         ]

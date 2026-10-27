@@ -1,15 +1,15 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { USER_ROLES } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import {
   TABLE_STATS,
   type TableStatsReader,
 } from 'src/lib/packs/table-stats.port';
-import { CashDrawerService } from 'src/modules/cash-drawer/cash-drawer.service';
-import { ExpenseService } from 'src/modules/expense/expense.service';
-import { InventoryService } from 'src/modules/inventory/inventory.service';
-import { TeamClockService } from 'src/modules/team/team-clock.service';
+import { CashDrawerService } from 'src/modules/cash-drawer';
+import { ExpenseService } from 'src/modules/expense';
+import { InventoryService } from 'src/modules/inventory';
+import { TeamClockService } from 'src/modules/team';
 import { TtlMemo } from 'src/lib/cache/ttl-memo';
 import {
   formatDateOnlyInTz,
@@ -34,6 +34,7 @@ import type {
   HomeLineErrorDto,
   HomeLowStockDto,
   HomeResponseDto,
+  HomeTransfersDto,
 } from './dto/home.dto';
 import {
   firstOrderAt,
@@ -213,39 +214,51 @@ export class HomeService {
     // (perf PR 2); the 28 days of trading hours before today and the first
     // order are cached per business day.
     const run = limitConcurrency(dbFanoutLimit());
-    const [figures, first, pastTrading, items, approvals, lowStock, onDuty] =
-      await Promise.all([
-        run(() => this.figures(figuresQuery, line)),
-        run(() => this.firstOrderAt(businessId)),
-        run(() => this.tradingBeforeToday(businessId, ctx.timeZone, now)),
-        run(() =>
-          itemSales(this.prisma, {
-            businessId,
-            currency: ctx.currency,
-            window: range,
-            limit: 5,
-          }),
-        ),
-        on('expenses') && manager
-          ? run(() =>
-              line('approvals', async () => ({
-                pending: (
-                  await this.expenses.findPending(businessId, { limit: 0 })
-                ).total,
-              })),
-            )
-          : null,
-        on('inventory')
-          ? run(() => line('lowStock', () => this.lowStockLine(businessId)))
-          : null,
-        on('team') && manager
-          ? run(() =>
-              line('onDuty', async () => ({
-                count: (await this.clock.getActive(businessId)).count,
-              })),
-            )
-          : null,
-      ]);
+    const [
+      figures,
+      first,
+      pastTrading,
+      items,
+      approvals,
+      lowStock,
+      onDuty,
+      transfers,
+    ] = await Promise.all([
+      run(() => this.figures(figuresQuery, line)),
+      run(() => this.firstOrderAt(businessId)),
+      run(() => this.tradingBeforeToday(businessId, ctx.timeZone, now)),
+      run(() =>
+        itemSales(this.prisma, {
+          businessId,
+          currency: ctx.currency,
+          window: range,
+          limit: 5,
+        }),
+      ),
+      on('expenses') && manager
+        ? run(() =>
+            line('approvals', async () => ({
+              pending: (
+                await this.expenses.findPending(businessId, { limit: 0 })
+              ).total,
+            })),
+          )
+        : null,
+      on('inventory')
+        ? run(() => line('lowStock', () => this.lowStockLine(businessId)))
+        : null,
+      on('team') && manager
+        ? run(() =>
+            line('onDuty', async () => ({
+              count: (await this.clock.getActive(businessId)).count,
+            })),
+          )
+        : null,
+      // QA-F3 DSH-6: requests waiting on this outlet as the source.
+      on('stock-transfers') && manager
+        ? run(() => line('transfers', () => this.transfersLine(businessId)))
+        : null,
+    ]);
     const { counts, hours, previousHours, recent, live, tables, drawer } =
       figures;
     const reservations = figures.reservations;
@@ -320,6 +333,7 @@ export class HomeService {
         lowStock,
         reservations,
         onDuty,
+        transfers,
       },
       features: {
         kds: on('kds'),
@@ -404,6 +418,21 @@ export class HomeService {
     };
   }
 
+  /**
+   * QA-F3 DSH-6: transfers this outlet is the source of that wait on it:
+   * `requested` (approve) and `approved` (dispatch). Tenant-scoped on the
+   * source column; counts only.
+   */
+  private async transfersLine(businessId: string): Promise<HomeTransfersDto> {
+    const rows = await this.prisma.stockTransfer.groupBy({
+      by: ['status'],
+      where: { businessId, status: { in: ['requested', 'approved'] } },
+      _count: { _all: true },
+    });
+    const n = (s: string) => rows.find((r) => r.status === s)?._count._all ?? 0;
+    return { requested: n('requested'), approved: n('approved') };
+  }
+
   /** The first order ever; cached once it exists. */
   private async firstOrderAt(businessId: string): Promise<Date | null> {
     const known = this.firstOrders.get(businessId);
@@ -468,20 +497,21 @@ export class HomeService {
   }
 
   /**
-   * Low stock from the inventory list's own definition (`stockBase ≤
-   * parBase`, BE-ANA-07), so the count equals `inventory/low-stock`. Names
-   * and display quantities only; no cost for any role.
+   * Low stock on the Stock page's own buckets (QA-F3 DSH-2,
+   * `getReorderSummary`): `low` is its Low tab, `out` its Out tab, and
+   * `count` both (what to reorder), uncapped. Names and display quantities
+   * only; no cost for any role.
    */
   private async lowStockLine(businessId: string): Promise<HomeLowStockDto> {
-    const items = await this.inventory.getLowStockItems(businessId, false);
-    const sorted = [...items].sort(
-      (a, b) =>
-        Number(a.stockBase) - Number(b.stockBase) ||
-        a.name.localeCompare(b.name),
+    const { low, out, items } = await this.inventory.getReorderSummary(
+      businessId,
+      5,
     );
     return {
-      count: items.length,
-      items: sorted.slice(0, 5).map((i) => ({
+      count: low + out,
+      low,
+      out,
+      items: items.map((i) => ({
         id: i.id,
         name: i.name,
         quantity:

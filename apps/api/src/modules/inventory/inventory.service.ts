@@ -24,7 +24,7 @@ import {
   USER_ROLES,
 } from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { AuditLogService } from 'src/lib/common';
 import {
   dec,
@@ -363,16 +363,56 @@ export class InventoryService {
     return items;
   }
 
+  /**
+   * QA-F3 DSH-2: the home's reorder line, on the Stock page's own buckets
+   * (`getInventoryStats`): `low` = tracked, active, 0 < stock ≤ par (the
+   * Low tab, `status=low_stock`), `out` = stock exactly 0 (the Out tab,
+   * `out_of_stock`). Negative stock is the separate "Count needed" bucket and
+   * isn't here. Counts are uncapped (one aggregate); `items` are the
+   * `take` lowest of those, names and stock only (no cost for any role).
+   */
+  async getReorderSummary(
+    businessId: string,
+    take = 5,
+  ): Promise<{
+    low: number;
+    out: number;
+    items: Array<{
+      id: string;
+      name: string;
+      stockBase: Prisma.Decimal;
+      displayUnit: string;
+    }>;
+  }> {
+    const [[agg], items] = await Promise.all([
+      this.prisma.$queryRaw<{ low: number; out: number }[]>`
+        SELECT
+          count(*) FILTER (WHERE "stock_base" > 0 AND "stock_base" <= "par_base")::int AS low,
+          count(*) FILTER (WHERE "stock_base" = 0)::int AS out
+        FROM "inventory_items"
+        WHERE "business_id" = ${businessId} AND "is_active" AND "track_stock"`,
+      this.prisma.inventoryItem.findMany({
+        where: {
+          businessId,
+          isActive: true,
+          trackStock: true,
+          stockBase: { gte: 0, lte: this.prisma.inventoryItem.fields.parBase },
+        },
+        select: { id: true, name: true, stockBase: true, displayUnit: true },
+        orderBy: [{ stockBase: 'asc' }, { name: 'asc' }],
+        take,
+      }),
+    ]);
+    return { low: agg?.low ?? 0, out: agg?.out ?? 0, items };
+  }
+
   async getExpiringItems(
     businessId: string,
     daysAhead = 7,
     canSeeCost = false,
   ) {
     // Business-tz calendar dates (BE-INV-23): today's key + N days.
-    const { timeZone } = await businessFinanceContext(
-      this.prisma,
-      businessId,
-    );
+    const { timeZone } = await businessFinanceContext(this.prisma, businessId);
     const futureDate = new Date(
       Date.parse(`${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00Z`) +
         daysAhead * DAY_MS,
@@ -397,10 +437,7 @@ export class InventoryService {
     canSeeCost: boolean,
   ): Promise<InventoryStatsDto> {
     const since = new Date(Date.now() - USAGE_DAYS * DAY_MS);
-    const { timeZone } = await businessFinanceContext(
-      this.prisma,
-      businessId,
-    );
+    const { timeZone } = await businessFinanceContext(this.prisma, businessId);
     const expiryCutoff = new Date(
       Date.parse(`${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00Z`) +
         7 * DAY_MS,
@@ -1385,10 +1422,7 @@ export class InventoryService {
   }
 
   /** Raw row for callers that need the Prisma model (MCP, PO). */
-  async rawById(
-    businessId: string,
-    id: string,
-  ): Promise<InventoryItem | null> {
+  async rawById(businessId: string, id: string): Promise<InventoryItem | null> {
     return this.prisma.inventoryItem.findFirst({ where: { id, businessId } });
   }
 }

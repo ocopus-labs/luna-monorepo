@@ -87,9 +87,12 @@ test('owner: the summary equals analytics/report; the reconciliation closes', as
     summary.locator('div', { has: page.getByText(label, { exact: true }) }).last();
   await expect(row('Net sales')).toContainText(formatMoney(api.summary.netSales, 'INR'));
   await expect(row('Gross sales')).toContainText(formatMoney(api.summary.grossSales, 'INR'));
-  await expect(page.locator('[data-reconciliation]')).toContainText(
-    `= net sales ${formatMoney(api.summary.netSales, 'INR')}`,
+  // QA-F3 DSH-5: the bridge is labelled parts ending in "= Net sales".
+  const bridge = page.locator('[data-reconciliation]');
+  await expect(bridge.locator('[data-bridge-row="net"]')).toContainText(
+    formatMoney(api.summary.netSales, 'INR'),
   );
+  expect(api.reconciliation.other).toBe(0);
   // The daily table is the chart's text equivalent, one row per day.
   await page.getByRole('radio', { name: 'Table' }).first().click();
   await expect(page.getByRole('table', { name: /^Daily sales/ }).getByRole('row')).toHaveCount(

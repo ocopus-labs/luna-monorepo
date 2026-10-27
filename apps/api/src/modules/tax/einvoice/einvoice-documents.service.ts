@@ -106,8 +106,21 @@ import {
  * `expectedUpdatedAt` token) doesn't move under a cashier, as TAX-3 does.
  */
 
-/** Who runs the bulk e-invoice flow, here and on a sibling outlet. */
+/**
+ * Who runs the bulk e-invoice files (documents, IRP JSON, response import,
+ * cancel list), here and on a sibling outlet: MANAGER and above plus
+ * ACCOUNTANT (QA-F3 ACC-2: bookkeeping, retail-erp-plan lane D). STAFF never.
+ */
 export const EINVOICE_BULK_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.ACCOUNTANT,
+];
+
+/** Who marks an IRN for cancellation: MANAGER and above. */
+export const EINVOICE_CANCEL_ROLES = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.RESTAURANT_OWNER,
@@ -136,6 +149,13 @@ interface Ctx {
   gstin: string;
   stateCode: string;
   outlets: Outlet[];
+  /**
+   * QA-F3: outlets where the caller may cancel (owner or MANAGER+). An
+   * ACCOUNTANT's import elsewhere only confirms a cancellation a manager
+   * already asked for (`cancel_requested`); a caller with no membership row
+   * here (a platform admin) counts as a manager of this business.
+   */
+  cancelOutlets: Set<string>;
 }
 
 interface Buyer {
@@ -285,7 +305,8 @@ export class EinvoiceDocumentsService {
   /**
    * The caller's GSTIN and the outlets on it they manage: this business,
    * plus the `sameGstinBusinesses` siblings (same owner / same franchise
-   * company) where the caller is the owner or an active MANAGER+ member.
+   * company) where the caller is the owner or an active member in
+   * `EINVOICE_BULK_ROLES` (MANAGER+ or ACCOUNTANT).
    */
   private async context(businessId: string, userId: string): Promise<Ctx> {
     const settings = await this.taxService.getSettings(businessId);
@@ -320,6 +341,21 @@ export class EinvoiceDocumentsService {
     const allowed = new Set(managed.map((m) => m.businessId));
     for (const s of siblings) if (s.ownerId === userId) allowed.add(s.id);
     const ids = [businessId, ...siblingIds.filter((id) => allowed.has(id))];
+    // QA-F3: where this caller may cancel (owner or MANAGER+).
+    const managerRows = await this.prisma.businessUser.findMany({
+      where: { userId, businessId: { in: ids }, status: 'active' },
+      select: { businessId: true, role: true },
+    });
+    const cancelOutlets = new Set(
+      managerRows
+        .filter((m) =>
+          (EINVOICE_CANCEL_ROLES as readonly string[]).includes(m.role),
+        )
+        .map((m) => m.businessId),
+    );
+    if (!managerRows.some((m) => m.businessId === businessId)) {
+      cancelOutlets.add(businessId);
+    }
     const rows = await this.prisma.business.findMany({
       where: { id: { in: ids } },
       select: {
@@ -366,11 +402,13 @@ export class EinvoiceDocumentsService {
               : r.name,
         };
       });
+    for (const o of outlets) if (o.ownerId === userId) cancelOutlets.add(o.id);
     return {
       businessId,
       gstin: gstin.gstin,
       stateCode: gstin.stateCode,
       outlets,
+      cancelOutlets,
     };
   }
 
@@ -1270,6 +1308,14 @@ export class EinvoiceDocumentsService {
       if (doc.irn !== irn)
         return fail(doc.irn ? 'irn_conflict' : 'not_found', doc.id);
       if (doc.status === 'cancelled') return result('unchanged');
+      // QA-F3: cancelling is MANAGER+; an accountant's file only confirms one
+      // a manager marked for cancellation.
+      if (
+        doc.status !== 'cancel_requested' &&
+        !ctx.cancelOutlets.has(doc.businessId)
+      ) {
+        return fail('cancel_not_requested', doc.id);
+      }
       await this.prisma.$transaction(async (tx) => {
         if (doc.sourceKind === 'order') {
           await tx.$executeRaw(Prisma.sql`

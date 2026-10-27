@@ -250,13 +250,104 @@ describe('reports hub figures', () => {
     // 1500 items − 100 discount + 50 service + 72.5 tax − 210 refunds = 1312.5.
     expect(r.reconciliation).toEqual({
       itemSales: 1500,
+      lineDiscounts: 0,
       discounts: 100,
+      pointsDiscount: 0,
       serviceCharge: 50,
       tax: 72.5,
+      taxIncluded: 0,
+      taxAdded: 72.5,
+      deliveryFees: 0,
       refunds: 210,
       other: 0,
       netSales: 1312.5,
     });
+  });
+
+  it('QA-F3 DSH-5: MRP prices, line discounts, points and a delivery fee are labelled parts (other = 0); DSH-1: variants are one row named for the item', async () => {
+    // September only: October's fixtures stay untouched.
+    const variantLine = (label: string, discount: number) => ({
+      menuItemId: 'mi-jacket',
+      name: `Bomber Jacket · ${label}`,
+      variantId: `v-${label}`,
+      variant: { id: `v-${label}`, label },
+      quantity: 1,
+      totalPrice: 1180,
+      taxInclusive: true,
+      categoryId: 'cat-main',
+      ...(discount
+        ? { lineDiscount: { type: 'fixed', value: discount, amount: discount } }
+        : {}),
+    });
+    // 2360 lines − 118 line discount = 2242 subtotal − 42 bill discount − 100
+    // points = 2100 (tax of 100 already inside) + 50 delivery = 2150.
+    await order(
+      'sep',
+      '2026-09-10 12:00',
+      {
+        subtotal: 2242,
+        lineDiscountAmount: 118,
+        discountAmount: 42,
+        pointsDiscount: 100,
+        serviceCharge: 0,
+        taxAmount: 100,
+        taxInclusive: true,
+        taxIncluded: 100,
+        deliveryFee: 50,
+        total: 2150,
+      },
+      {},
+      [variantLine('S / Olive', 118), variantLine('M / Black', 0)],
+    );
+    const r = await reports.getReport(
+      R,
+      { from: '2026-09-01', to: '2026-09-30' },
+      USER_ROLES.MANAGER,
+      NOW,
+    );
+    expect(r.summary.netSales).toBe(2150);
+    expect(r.reconciliation).toEqual({
+      itemSales: 2360,
+      lineDiscounts: 118,
+      discounts: 42,
+      pointsDiscount: 100,
+      serviceCharge: 0,
+      tax: 100,
+      taxIncluded: 100,
+      taxAdded: 0,
+      deliveryFees: 50,
+      refunds: 0,
+      other: 0,
+      netSales: 2150,
+    });
+    expect(r.items).toEqual([
+      expect.objectContaining({
+        name: 'Bomber Jacket',
+        quantity: 2,
+        value: 2360,
+      }),
+    ]);
+    // The CSV writes the same parts; its signed steps sum to net sales.
+    const csv = reports.toCsv(r);
+    const rec = csv.rows.filter((x) => x[0] === 'Reconciliation');
+    const steps = rec.filter((x) => x[1] !== 'Net sales');
+    expect(steps.map((x) => x[1])).toEqual([
+      'Item sales',
+      'Line discounts and offers',
+      'Bill discounts',
+      'Loyalty points used',
+      'Service charge',
+      'Tax added on top of prices',
+      'Delivery fees',
+      'Refunds',
+    ]);
+    expect(steps.reduce((n, x) => n + Number(x[2]) * 100, 0)).toBe(215000);
+    expect(csv.rows).toContainEqual([
+      'Reconciliation note',
+      'Tax already inside prices',
+      '100.00',
+      'INR',
+    ]);
   });
 
   it('reads closed days from the rollup with the same figures', async () => {

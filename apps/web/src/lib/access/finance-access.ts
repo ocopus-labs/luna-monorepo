@@ -160,8 +160,9 @@ export function booksAccess(set: UiCapabilitySet): BooksAccess {
 
 /**
  * RX-31: receivables on account. Reads (MANAGER+, ACCOUNTANT) behind
- * `receivables.read`; credit terms and receipts MANAGER+. STAFF never see
- * these money figures (the till only asks whether a bill fits).
+ * `receivables.read`; receipts MANAGER+ and ACCOUNTANT (QA-F3), credit
+ * terms MANAGER+. STAFF never see these money figures (the till only asks
+ * whether a bill fits).
  */
 export function receivablesAccess(set: UiCapabilitySet): ReceivablesAccess {
   const caps = uiCapabilities(set);
@@ -172,5 +173,8 @@ export function receivablesAccess(set: UiCapabilitySet): ReceivablesAccess {
     statement: caps.allowed('receivables.statement'),
     setCredit: caps.allowed('receivables.credit.set'),
     receive: caps.allowed('receivables.receipts.create'),
+    // QA-F3: cash into the till's drawer only for those who run the drawer
+    // (the accountant records office cash).
+    drawerCash: caps.allowed('drawer.open'),
   };
 }

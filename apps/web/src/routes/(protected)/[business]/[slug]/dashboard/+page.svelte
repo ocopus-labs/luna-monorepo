@@ -586,6 +586,11 @@
     {:else if firstDay}
       <!-- an04: the checklist and one honest empty frame; no money requests. -->
       {@render setupPanel()}
+      <!-- QA-F3 DSH-6: an outlet with no sales of its own (a warehouse / DC)
+           still sees the stock work waiting on it. -->
+      {#if h && (h.live.transfers || (h.live.lowStock?.count ?? 0) > 0)}
+        {@render nowSection('stacked')}
+      {/if}
       <section
         aria-labelledby="first-title"
         class="flex flex-col gap-6 border-t pt-8"

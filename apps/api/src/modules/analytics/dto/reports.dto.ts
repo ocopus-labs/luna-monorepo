@@ -25,15 +25,36 @@ export class ReportSummaryDto extends SalesFiguresDto {
 }
 
 /**
- * "Item sales − discounts + service charge + tax − refunds (+ other) = net
- * sales", all server values. `other` is what the parts don't explain (fees,
- * line-level adjustments, rounding); 0 on a clean month.
+ * QA-F3 DSH-5: "Item sales − line discounts and offers − bill discounts −
+ * points + service charge + tax added on top + delivery fees − refunds
+ * (± rounding) = net sales", all server values, so the parts add up.
+ * `tax` is all the tax on the invoices (the "of which tax" note); only
+ * `taxAdded` (= `tax − taxIncluded`) is a step of the sum, because tax
+ * inside tax-inclusive (MRP) prices is already in item sales. `other` is
+ * what the parts still don't explain (paisa rounding, legacy rows); 0 on a
+ * clean month.
+ * The line discounts, points, included tax and delivery fees are read live
+ * from the invoices' pricing over the whole range, while the rest may come
+ * from the `sales_daily` rollup: a rolled day left stale until the nightly
+ * repair shows up in `other` until then.
  */
 export class ReportReconciliationDto {
+  /** Σ gross line values (`totalPrice`): before any discount. */
   itemSales: number;
+  /** RX-20 line discounts + RX-21 scheme shares. */
+  lineDiscounts: number;
+  /** Order (bill) discounts. */
   discounts: number;
+  /** Loyalty points redeemed. */
+  pointsDiscount: number;
   serviceCharge: number;
+  /** All tax on the period's invoices. */
   tax: number;
+  /** The part of `tax` already inside tax-inclusive line prices. */
+  taxIncluded: number;
+  /** `tax − taxIncluded`: tax added on top of the prices. */
+  taxAdded: number;
+  deliveryFees: number;
   refunds: number;
   other: number;
   netSales: number;

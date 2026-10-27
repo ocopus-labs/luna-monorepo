@@ -133,6 +133,8 @@ export const EINVOICE_IMPORT_ROW_ERRORS = [
   "missing_fields",
   "value_mismatch",
   "qr_mismatch",
+  /** QA-F3: a cancellation only a manager may make (not marked for cancellation). */
+  "cancel_not_requested",
 ] as const;
 export type EinvoiceImportRowError = (typeof EINVOICE_IMPORT_ROW_ERRORS)[number];
 

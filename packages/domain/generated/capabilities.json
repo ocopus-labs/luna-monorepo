@@ -14044,7 +14044,8 @@
         "franchise_owner",
         "restaurant_owner",
         "manager",
-        "staff"
+        "staff",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -17078,7 +17079,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -17131,7 +17133,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -19757,7 +19760,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -19785,7 +19789,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -19813,7 +19818,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -19846,7 +19852,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -19988,7 +19995,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -20016,7 +20024,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -20044,7 +20053,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -20077,7 +20087,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -20110,7 +20121,8 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,

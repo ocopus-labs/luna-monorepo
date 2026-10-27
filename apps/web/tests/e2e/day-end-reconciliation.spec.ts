@@ -209,9 +209,14 @@ test('a day of sales reconciles: payments = invoices = analytics = GST; drawer =
     };
     reconciliation: {
       itemSales: number;
+      lineDiscounts: number;
       discounts: number;
+      pointsDiscount: number;
       serviceCharge: number;
       tax: number;
+      taxIncluded: number;
+      taxAdded: number;
+      deliveryFees: number;
       refunds: number;
       other: number;
       netSales: number;
@@ -228,11 +233,16 @@ test('a day of sales reconciles: payments = invoices = analytics = GST; drawer =
   expect(paise(report.summary.refunds)).toBe(refunded);
   const r = report.reconciliation;
   expect(paise(r.other)).toBe(0);
+  // QA-F3 DSH-5: only tax added on top of the prices is a step of the sum.
+  expect(paise(r.taxAdded)).toBe(paise(r.tax) - paise(r.taxIncluded));
   expect(
     paise(r.itemSales) -
-      paise(r.discounts) +
+      paise(r.lineDiscounts) -
+      paise(r.discounts) -
+      paise(r.pointsDiscount) +
       paise(r.serviceCharge) +
-      paise(r.tax) -
+      paise(r.taxAdded) +
+      paise(r.deliveryFees) -
       paise(r.refunds) +
       paise(r.other),
   ).toBe(paise(r.netSales));

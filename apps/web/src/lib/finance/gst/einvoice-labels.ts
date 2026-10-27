@@ -85,6 +85,8 @@ export function einvoiceImportErrorLabel(error: string | null): string {
       return m.finance_einvoice_import_value_mismatch();
     case 'qr_mismatch':
       return m.finance_einvoice_import_qr_mismatch();
+    case 'cancel_not_requested':
+      return m.finance_gst_import_cancel_not_requested();
     default:
       return error ?? '';
   }

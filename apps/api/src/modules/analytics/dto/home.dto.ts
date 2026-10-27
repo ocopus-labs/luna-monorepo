@@ -188,7 +188,12 @@ export class HomeLowStockItemDto {
 }
 
 export class HomeLowStockDto {
+  /** `low` + `out`: what to reorder. */
   count: number;
+  /** QA-F3: the Stock page's Low tab (tracked, 0 < stock ≤ par). */
+  low: number;
+  /** QA-F3: the Stock page's Out tab (stock exactly 0). */
+  out: number;
   /** The first five, lowest first. Names and quantities only; no cost. */
   items: HomeLowStockItemDto[];
 }
@@ -211,6 +216,16 @@ export class HomeOnDutyDto {
 }
 
 /**
+ * QA-F3 DSH-6: stock transfers waiting on this outlet as the source (a
+ * warehouse / DC answering store requests): `requested` to approve,
+ * `approved` to dispatch. Counts only.
+ */
+export class HomeTransfersDto {
+  requested: number;
+  approved: number;
+}
+
+/**
  * The live "Now" lines (M27–M30). A line is null when its feature is off or
  * the caller's role doesn't see it (approvals, on duty), never zero-filled.
  */
@@ -224,6 +239,8 @@ export class HomeLiveDto {
   lowStock: HomeLowStockDto | null;
   reservations: HomeReservationsDto | null;
   onDuty: HomeOnDutyDto | null;
+  /** QA-F3: MANAGER+ with `stock-transfers` on; null otherwise. */
+  transfers: HomeTransfersDto | null;
 }
 
 export class HomeLineErrorDto {

@@ -11,7 +11,9 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import {
   PAYABLE_AGEING_BUCKETS,
+  USER_ROLES,
   canManageReceivables,
+  canRecordReceivableReceipts,
   canSeeReceivables,
   checkGstin,
   formatCustomerReceiptNumber,
@@ -560,7 +562,20 @@ export class ReceivablesService {
     dto: CreateCustomerReceiptDto,
     actor: ReceivableActor,
   ): Promise<{ receipt: CustomerReceiptDto; idempotentReplay?: true }> {
-    this.assertCanManage(actor);
+    this.assertCanRecordReceipt(actor);
+    // QA-F3: the accountant doesn't work the till, so their cash receipt
+    // is office cash; only those who run the drawer put cash into it.
+    if (
+      actor.role === USER_ROLES.ACCOUNTANT &&
+      dto.receivedInto === 'cash_drawer'
+    ) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message:
+          'Cash into the till’s drawer is recorded by the manager or cashier. Record it as cash in hand.',
+        details: { required: 'manager' },
+      });
+    }
     const { idempotencyKey, ...body } = dto;
     const requestHash = requestFingerprint({ customerReceipt: body });
     if (idempotencyKey) {
@@ -706,7 +721,7 @@ export class ReceivablesService {
     dto: ApplyCustomerReceiptDto,
     actor: ReceivableActor,
   ): Promise<{ receipt: CustomerReceiptDto; idempotentReplay?: true }> {
-    this.assertCanManage(actor);
+    this.assertCanRecordReceipt(actor);
     const { idempotencyKey, ...body } = dto;
     const requestHash = requestFingerprint({ apply: body, receiptId });
     const head = await this.prisma.customerReceipt.findFirst({
@@ -785,8 +800,19 @@ export class ReceivablesService {
     if (actor.role != null && !canManageReceivables(actor.role)) {
       throw new ForbiddenException({
         code: 'ROLE_REQUIRED',
+        message: 'Only a manager can change a customer’s credit.',
+        details: { required: 'manager' },
+      });
+    }
+  }
+
+  /** Receipts and applying an advance: MANAGER+ and ACCOUNTANT (QA-F3 ACC-3). */
+  private assertCanRecordReceipt(actor: ReceivableActor): void {
+    if (actor.role != null && !canRecordReceivableReceipts(actor.role)) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
         message:
-          'Only a manager can change credit or record a customer’s payment.',
+          'Only a manager or the accountant can record a customer’s payment.',
         details: { required: 'manager' },
       });
     }

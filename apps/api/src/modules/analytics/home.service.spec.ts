@@ -176,6 +176,13 @@ function makeMocks(
   } = {},
 ) {
   const prisma = {
+    // QA-F3 DSH-6: the transfers line (source-side counts by status).
+    stockTransfer: {
+      groupBy: jest.fn().mockResolvedValue([
+        { status: 'requested', _count: { _all: 2 } },
+        { status: 'approved', _count: { _all: 1 } },
+      ]),
+    },
     business: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'r-1',
@@ -247,19 +254,32 @@ function makeMocks(
       totalAmount: 999,
     }),
   };
+  // QA-F3 DSH-2: the Stock page's buckets (stock 0 = Out, else Low), the
+  // five lowest first, as `getReorderSummary` answers.
+  const reorderOf = (list: ReturnType<typeof lowStockItem>[]) => {
+    const out = list.filter((i) => Number(i.stockBase) === 0).length;
+    const sorted = [...list].sort(
+      (a, b) =>
+        Number(a.stockBase) - Number(b.stockBase) ||
+        a.name.localeCompare(b.name),
+    );
+    return { low: list.length - out, out, items: sorted.slice(0, 5) };
+  };
   const inventory = {
-    getLowStockItems: jest
+    getReorderSummary: jest
       .fn()
       .mockResolvedValue(
-        opts.lowStock ?? [
-          lowStockItem('i-1', 'Paneer', '500.000'),
-          lowStockItem('i-2', 'Onion', '1500.000'),
-          lowStockItem('i-3', 'Rice', '0.000'),
-          lowStockItem('i-4', 'Ghee', '250.000'),
-          lowStockItem('i-5', 'Atta', '1999.000'),
-          lowStockItem('i-6', 'Curd', '100.000'),
-          lowStockItem('i-7', 'Salt', '1000.000'),
-        ],
+        reorderOf(
+          opts.lowStock ?? [
+            lowStockItem('i-1', 'Paneer', '500.000'),
+            lowStockItem('i-2', 'Onion', '1500.000'),
+            lowStockItem('i-3', 'Rice', '0.000'),
+            lowStockItem('i-4', 'Ghee', '250.000'),
+            lowStockItem('i-5', 'Atta', '1999.000'),
+            lowStockItem('i-6', 'Curd', '100.000'),
+            lowStockItem('i-7', 'Salt', '1000.000'),
+          ],
+        ),
       ),
   };
   const clock = {
@@ -456,7 +476,7 @@ describe('HomeService.getHome — features off', () => {
       });
       expect(m.tables.getTableStats).not.toHaveBeenCalled();
       expect(m.expenses.findPending).not.toHaveBeenCalled();
-      expect(m.inventory.getLowStockItems).not.toHaveBeenCalled();
+      expect(m.inventory.getReorderSummary).not.toHaveBeenCalled();
       expect(m.clock.getActive).not.toHaveBeenCalled();
       expect(m.prisma.reservation.findFirst).not.toHaveBeenCalled();
       expect(m.prisma.reservation.count).not.toHaveBeenCalled();
@@ -594,7 +614,7 @@ describe('HomeService.getHome — one failing line', () => {
 
   it('two failing lines: both reported, independently', async () => {
     const m = makeMocks();
-    m.inventory.getLowStockItems.mockRejectedValue(new Error('x'));
+    m.inventory.getReorderSummary.mockRejectedValue(new Error('x'));
     m.drawers.getCurrentSession.mockRejectedValue(new Error('y'));
     const home = await m.service.getHome('r-1', {}, R.STAFF, NOW);
     expect(home.live.lowStock).toBeNull();
@@ -611,12 +631,13 @@ describe('HomeService.getHome — one failing line', () => {
 });
 
 describe('HomeService.getHome — low stock', () => {
-  it('count is the length of the inventory list; five items shown, lowest first', async () => {
+  it('count is Low + Out on the Stock page buckets; five items shown, lowest first', async () => {
     const m = makeMocks();
     const home = await m.service.getHome('r-1', {}, R.STAFF, NOW);
     expect(home.live.lowStock?.count).toBe(7);
-    // No cost for any role: the list is read without cost.
-    expect(m.inventory.getLowStockItems).toHaveBeenCalledWith('r-1', false);
+    expect(home.live.lowStock?.low).toBe(6);
+    expect(home.live.lowStock?.out).toBe(1);
+    expect(m.inventory.getReorderSummary).toHaveBeenCalledWith('r-1', 5);
     expect(home.live.lowStock?.items.map((i) => i.id)).toEqual([
       'i-3',
       'i-6',
@@ -641,6 +662,32 @@ describe('HomeService.getHome — low stock', () => {
     const home = await m.service.getHome('r-1', {}, R.STAFF, NOW);
     expect(home.live.lowStock?.count).toBe(n);
     expect(home.live.lowStock?.items).toHaveLength(n);
+  });
+});
+
+describe('HomeService.getHome — transfers (QA-F3 DSH-6)', () => {
+  it('MANAGER+ with stock-transfers: requests waiting on this outlet as the source', async () => {
+    const m = makeMocks({ features: [...ALL_FEATURES, 'stock-transfers'] });
+    const home = await m.service.getHome('r-1', {}, R.MANAGER, NOW);
+    expect(home.live.transfers).toEqual({ requested: 2, approved: 1 });
+    expect(m.prisma.stockTransfer.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { businessId: 'r-1', status: { in: ['requested', 'approved'] } },
+      }),
+    );
+  });
+
+  it('STAFF, or the feature off: no line and no query', async () => {
+    const staff = makeMocks({ features: [...ALL_FEATURES, 'stock-transfers'] });
+    expect(
+      (await staff.service.getHome('r-1', {}, R.STAFF, NOW)).live.transfers,
+    ).toBeNull();
+    const off = makeMocks();
+    expect(
+      (await off.service.getHome('r-1', {}, R.MANAGER, NOW)).live.transfers,
+    ).toBeNull();
+    expect(staff.prisma.stockTransfer.groupBy).not.toHaveBeenCalled();
+    expect(off.prisma.stockTransfer.groupBy).not.toHaveBeenCalled();
   });
 });
 
@@ -831,7 +878,7 @@ describe('HomeService.getHome - response cache (perf PR 2)', () => {
   it('a home with a failed line is not kept', async () => {
     const cache = fakeCache();
     const m = makeMocks({ fold: FOLD_ROW, cache });
-    m.inventory.getLowStockItems.mockRejectedValueOnce(new Error('x'));
+    m.inventory.getReorderSummary.mockRejectedValueOnce(new Error('x'));
     const first = await m.service.getHome('r-1', {}, R.STAFF, NOW);
     expect(first.errors).toHaveLength(1);
     const second = await m.service.getHome('r-1', {}, R.STAFF, NOW);

@@ -84,7 +84,8 @@ const actorOf = (session: UserSession, req: ReqLike): ReceivableActor => ({
  * Receivables on account (RX-31, retail-erp-plan §6 lane E): what customers
  * owe on account, ageing (business time zone), the customer statement and
  * customer receipts. Money figures: reads for MANAGER+ and ACCOUNTANT;
- * credit terms, receipts and applying an advance for MANAGER+. STAFF see
+ * receipts and applying an advance for MANAGER+ and ACCOUNTANT (QA-F3
+ * ACC-3, bookkeeping); credit terms for MANAGER+. STAFF see
  * only the till's credit check (whether a bill fits, never the room left).
  * Not gated on a feature: nothing goes on account until a manager gives a
  * customer a credit limit. Online only (the offline transport refuses
@@ -127,7 +128,7 @@ export class ReceivablesController {
   }
 
   @Post('receipts')
-  @BusinessRoles(...MANAGERS)
+  @BusinessRoles(...MANAGERS, USER_ROLES.ACCOUNTANT)
   @ApiCreatedResponse({ type: CustomerReceiptResponseDto })
   async createReceipt(
     @Param('businessId') businessId: string,
@@ -156,7 +157,7 @@ export class ReceivablesController {
   /** Apply what is left of a receipt (its advance) to on-account bills. */
   @Post('receipts/:receiptId/allocations')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(...MANAGERS)
+  @BusinessRoles(...MANAGERS, USER_ROLES.ACCOUNTANT)
   @ApiOkResponse({ type: CustomerReceiptResponseDto })
   async applyReceipt(
     @Param('businessId') businessId: string,
