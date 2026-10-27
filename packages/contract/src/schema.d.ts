@@ -25616,7 +25616,22 @@ export interface components {
             /** @description India time; null while only Part-A exists. */
             validUntil: string | null;
         };
+        OrderReceiptGstHeadDto: {
+            amount: number;
+            name: string;
+            /** @description The head's own rate, percent (CGST 2.5 at 5 %). */
+            rate: number;
+        };
+        OrderReceiptGstRateDto: {
+            components: components["schemas"]["OrderReceiptGstHeadDto"][];
+            /** @description Total GST rate, percent. */
+            rate: number;
+            tax: number;
+            taxableValue: number;
+        };
         OrderReceiptLineDto: {
+            /** @description QA-F1 (RCP-1): the line's HSN/SAC on a tax invoice. */
+            hsn?: string;
             /** @description RX-20: what the line's own discount took off `totalPrice`. */
             lineDiscount?: number;
             /** @description Chosen option names: size, spice level, add-ons. */
@@ -25629,6 +25644,8 @@ export interface components {
             quantity: number;
             removals: string[];
             specialInstructions?: string;
+            /** @description QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
+            taxRate?: number;
             totalPrice: number;
             /** @description i18n PR 4: the menu's Hindi / Marathi name (the bill's local line). */
             translations?: components["schemas"]["OrderLineTranslationsDto"];
@@ -25645,6 +25662,18 @@ export interface components {
             currency: string;
             /** @description BE-ORD-11 call number; null on older orders. */
             dailyNumber: number | null;
+            /**
+             * @description QA-F1 (RCP-1): `tax_invoice` (a GST-registered seller's invoiced sale,
+             *     CGST Rule 46: print "Tax invoice", HSN and rates), `bill_of_supply` (a
+             *     composition dealer, Rule 49), or null (no GST document).
+             * @enum {string|null}
+             */
+            documentKind?: "tax_invoice" | "bill_of_supply" | null;
+            /**
+             * @description QA-F1 (RCP-3): the bill was put on the customer's account (RX-31): the
+             *     date it is due (`YYYY-MM-DD`). Null otherwise.
+             */
+            dueDate?: string | null;
             externalOrderId?: string | null;
             id: string;
             /**
@@ -25707,6 +25736,11 @@ export interface components {
             couponCode: string | null;
             deliveryFee: number;
             discountAmount: number;
+            /**
+             * @description QA-F1 (RCP-1): on a tax invoice, the taxable value and each head's rate
+             *     and amount per GST rate (CGST Rule 46). Empty otherwise.
+             */
+            gstSummary?: components["schemas"]["OrderReceiptGstRateDto"][];
             /** @description RX-20: Σ line discounts (absent when none). */
             lineDiscountAmount?: number;
             /** @description Points redeemed, in money (its own receipt line). */

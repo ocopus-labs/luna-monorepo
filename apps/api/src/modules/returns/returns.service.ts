@@ -145,7 +145,8 @@ const money = (v: unknown) => Number(v ?? 0).toFixed(2);
  * unit twice), prices the units from the order's stored pricing
  * (`orderLineValues` / `returnValueFor`) and hands the total to the payment
  * module's `RETURN_REFUNDS` port, which refunds it over the bill's payments
- * with one GST credit note each, cash out of the drawer and stock back, in
+ * (one refund per payment, one GST credit note for the whole return), cash
+ * out of the drawer and stock back, in
  * the same transaction that writes the return. The invoice never changes.
  *
  * Online only: the offline sync path refuses returns and refunds

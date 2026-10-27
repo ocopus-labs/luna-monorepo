@@ -567,6 +567,23 @@ export class OrderReceiptOrderDto {
    * sheet. Absent otherwise.
    */
   invoiceBarcode?: string;
+  /**
+   * QA-F1 (RCP-1): `tax_invoice` (a GST-registered seller's invoiced sale,
+   * CGST Rule 46: print "Tax invoice", HSN and rates), `bill_of_supply` (a
+   * composition dealer, Rule 49), or null (no GST document).
+   */
+  @ApiProperty({
+    enum: ['tax_invoice', 'bill_of_supply'],
+    nullable: true,
+    required: false,
+  })
+  documentKind?: 'tax_invoice' | 'bill_of_supply' | null;
+  /**
+   * QA-F1 (RCP-3): the bill was put on the customer's account (RX-31): the
+   * date it is due (`YYYY-MM-DD`). Null otherwise.
+   */
+  @ApiProperty({ type: String, nullable: true, required: false })
+  dueDate?: string | null;
   orderType: string;
   status: string;
   paymentStatus: string;
@@ -601,6 +618,27 @@ export class OrderReceiptLineDto {
   promotionName?: string;
   /** RX-21: what schemes took off `totalPrice`. */
   promotionAmount?: number;
+  /** QA-F1 (RCP-1): the line's HSN/SAC on a tax invoice. */
+  hsn?: string;
+  /** QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
+  taxRate?: number;
+}
+
+/** QA-F1 (RCP-1): one head (CGST, SGST, IGST, cess) at one GST rate. */
+export class OrderReceiptGstHeadDto {
+  name: string;
+  /** The head's own rate, percent (CGST 2.5 at 5 %). */
+  rate: number;
+  amount: number;
+}
+
+/** QA-F1 (RCP-1, CGST Rule 46): the taxable value and heads at one GST rate. */
+export class OrderReceiptGstRateDto {
+  /** Total GST rate, percent. */
+  rate: number;
+  taxableValue: number;
+  components: OrderReceiptGstHeadDto[];
+  tax: number;
 }
 
 export class OrderReceiptDiscountDto {
@@ -663,6 +701,12 @@ export class OrderReceiptPricingDto {
     required: false,
   })
   taxInclusive?: OrderReceiptTaxInclusiveDto | null;
+  /**
+   * QA-F1 (RCP-1): on a tax invoice, the taxable value and each head's rate
+   * and amount per GST rate (CGST Rule 46). Empty otherwise.
+   */
+  @ApiProperty({ type: [OrderReceiptGstRateDto], required: false })
+  gstSummary?: OrderReceiptGstRateDto[];
   total: number;
 }
 

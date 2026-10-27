@@ -31,7 +31,10 @@ export {
 export {
   defaultTimestamp,
   encodeReceipt,
+  percent,
   receiptDate,
+  receiptDocumentTitle,
+  receiptDueDate,
   receiptDocument,
   receiptInvoiceDates,
   type LayoutOptions,

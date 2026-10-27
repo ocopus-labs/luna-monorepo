@@ -36243,8 +36243,59 @@
         ],
         "type": "object"
       },
+      "OrderReceiptGstHeadDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rate": {
+            "description": "The head's own rate, percent (CGST 2.5 at 5 %).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "rate",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "OrderReceiptGstRateDto": {
+        "properties": {
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/OrderReceiptGstHeadDto"
+            },
+            "type": "array"
+          },
+          "rate": {
+            "description": "Total GST rate, percent.",
+            "type": "number"
+          },
+          "tax": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rate",
+          "taxableValue",
+          "components",
+          "tax"
+        ],
+        "type": "object"
+      },
       "OrderReceiptLineDto": {
         "properties": {
+          "hsn": {
+            "description": "QA-F1 (RCP-1): the line's HSN/SAC on a tax invoice.",
+            "type": "string"
+          },
           "lineDiscount": {
             "description": "RX-20: what the line's own discount took off `totalPrice`.",
             "type": "number"
@@ -36278,6 +36329,10 @@
           },
           "specialInstructions": {
             "type": "string"
+          },
+          "taxRate": {
+            "description": "QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice.",
+            "type": "number"
           },
           "totalPrice": {
             "type": "number"
@@ -36327,6 +36382,20 @@
             "description": "BE-ORD-11 call number; null on older orders.",
             "nullable": true,
             "type": "number"
+          },
+          "documentKind": {
+            "description": "QA-F1 (RCP-1): `tax_invoice` (a GST-registered seller's invoiced sale,\nCGST Rule 46: print \"Tax invoice\", HSN and rates), `bill_of_supply` (a\ncomposition dealer, Rule 49), or null (no GST document).",
+            "enum": [
+              "tax_invoice",
+              "bill_of_supply"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "dueDate": {
+            "description": "QA-F1 (RCP-3): the bill was put on the customer's account (RX-31): the\ndate it is due (`YYYY-MM-DD`). Null otherwise.",
+            "nullable": true,
+            "type": "string"
           },
           "externalOrderId": {
             "nullable": true,
@@ -36477,6 +36546,13 @@
           },
           "discountAmount": {
             "type": "number"
+          },
+          "gstSummary": {
+            "description": "QA-F1 (RCP-1): on a tax invoice, the taxable value and each head's rate\nand amount per GST rate (CGST Rule 46). Empty otherwise.",
+            "items": {
+              "$ref": "#/components/schemas/OrderReceiptGstRateDto"
+            },
+            "type": "array"
           },
           "lineDiscountAmount": {
             "description": "RX-20: Σ line discounts (absent when none).",

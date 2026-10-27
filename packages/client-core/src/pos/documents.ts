@@ -131,6 +131,21 @@ export interface ReceiptLine {
   /** RX-21: the scheme on the line and what schemes took off `totalMinor`. */
   readonly promotionName?: string;
   readonly promotionMinor?: bigint;
+  /** QA-F1 (RCP-1): the line's HSN/SAC on a tax invoice. */
+  readonly hsn?: string;
+  /** QA-F1 (RCP-1): the GST rate charged on the line (percent), on a tax invoice. */
+  readonly taxRate?: number;
+}
+
+/** QA-F1 (RCP-1, CGST Rule 46): the taxable value and each head at one GST rate. */
+export interface ReceiptGstRate {
+  readonly rate: number;
+  readonly taxableValueMinor: bigint;
+  readonly components: readonly {
+    readonly name: string;
+    readonly rate: number;
+    readonly amountMinor: bigint;
+  }[];
 }
 
 export interface ReceiptPayment {
@@ -188,6 +203,15 @@ export interface PosReceipt {
   readonly suppliedAt: string | null;
   /** RX-19: the invoice number to print as a Code 128 barcode (retail), else null/absent. */
   readonly invoiceBarcode?: string | null;
+  /**
+   * QA-F1 (RCP-1): `tax_invoice` (print "Tax invoice", HSN and rates),
+   * `bill_of_supply` (a composition dealer), or null (no GST document).
+   */
+  readonly documentKind?: 'tax_invoice' | 'bill_of_supply' | null;
+  /** QA-F1 (RCP-3): put on the customer's account, due on this day (`YYYY-MM-DD`); else null. */
+  readonly dueDate?: string | null;
+  /** QA-F1 (RCP-1): GST by rate on a tax invoice (empty otherwise). */
+  readonly gstSummary?: readonly ReceiptGstRate[];
   readonly orderType: string;
   readonly tableNumber: string | null;
   readonly staffName: string | null;
@@ -279,6 +303,17 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
     invoicedAt: r.order.invoicedAt ?? null,
     suppliedAt: r.order.suppliedAt ?? null,
     invoiceBarcode: r.order.invoiceBarcode ?? null,
+    documentKind: r.order.documentKind ?? null,
+    dueDate: r.order.dueDate ?? null,
+    gstSummary: (r.pricing.gstSummary ?? []).map((g) => ({
+      rate: Number(g.rate) || 0,
+      taxableValueMinor: m(g.taxableValue),
+      components: g.components.map((c) => ({
+        name: c.name,
+        rate: Number(c.rate) || 0,
+        amountMinor: m(c.amount),
+      })),
+    })),
     orderType: r.order.orderType,
     tableNumber: r.order.tableNumber ?? null,
     staffName: r.order.staffName ?? null,
@@ -297,6 +332,8 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       ...(l.promotionAmount
         ? { promotionName: l.promotionName ?? '', promotionMinor: m(l.promotionAmount) }
         : {}),
+      ...(l.hsn ? { hsn: l.hsn } : {}),
+      ...(l.taxRate !== undefined && l.taxRate !== null ? { taxRate: Number(l.taxRate) } : {}),
       ...(() => {
         const translations = (l as { translations?: unknown }).translations;
         return translations !== undefined && translations !== null ? { translations } : {};

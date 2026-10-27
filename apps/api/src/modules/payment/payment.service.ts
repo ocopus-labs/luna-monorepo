@@ -2682,7 +2682,16 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
      * no overpayment or gateway-surplus part, and the surplus flag is left
      * alone.
      */
-    opts: { asReturn?: boolean } = {},
+    opts: {
+      asReturn?: boolean;
+      /**
+       * QA-F1 (RCP-5): the value this refund's credit note covers, when it
+       * isn't the refund's own amount. A return refunded over several
+       * payments issues ONE credit note for the whole return: its first
+       * refund carries the return's value, the others 0 (no note, no number).
+       */
+      creditNoteBase?: number;
+    } = {},
   ) {
     const order = payment.order;
     const orderPayments = await loadOrderPayments(tx, order);
@@ -2721,9 +2730,10 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         ),
       0,
     );
+    const creditNoteBase = opts.creditNoteBase ?? entry.amount;
     const creditNoteAmount = roundMoney(
       Math.min(
-        Math.max(0, entry.amount - surplusPortion - overpaymentAmount),
+        Math.max(0, creditNoteBase - surplusPortion - overpaymentAmount),
         Math.max(0, invoiceTotal - creditedBefore),
       ),
     );
@@ -3108,7 +3118,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   /**
    * Give back a return's server-computed value: spread over the order's
    * payments largest holding first, one completed refund per payment touched,
-   * each with its own GST credit note (`applyRefund`, the note series of the
+   * and ONE GST credit note for the whole return on the first of them (QA-F1
+   * RCP-5; `applyRefund`, the note series of the
    * FY the return falls in); cash refunds leave the drawer; the returned
    * lines' stock goes back (sourced by the return, so it never posts twice);
    * loyalty and coupons settle once. All in `tx`, under the caller's order
@@ -3265,19 +3276,17 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     let drawerRecorded: boolean | undefined;
     let orderPaymentStatus = order.paymentStatus;
     let creditAmount = 0;
-    // The returned lines' taxable value and tax, split over the refunds in
-    // proportion to their amounts (the last takes the remainder), so the
-    // credit notes add up to exactly the tax charged on the returned goods.
-    let taxableLeft = roundMoney(req.taxable);
-    let taxLeft = roundMoney(req.tax);
+    // QA-F1 (RCP-5, CGST s.34 / Rule 53): one return is one GST credit note,
+    // however many payments it is refunded over. The first refund carries
+    // the note (the whole return's value, taxable value and tax, and the one
+    // number from the series); the others only settle money (credit-note
+    // value 0, no number). Each refund still goes back to its own tender.
+    // The ledger books the note on the first refund and the other refunds
+    // against Debtors, so every voucher balances and the series stays
+    // gapless (one number per return).
     for (const [i, step] of plan.entries()) {
       const payment = step.payment;
-      const last = i === plan.length - 1;
-      const share = req.amount > 0 ? step.amount / req.amount : 0;
-      const stepTaxable = last ? taxableLeft : roundMoney(req.taxable * share);
-      const stepTax = last ? taxLeft : roundMoney(req.tax * share);
-      taxableLeft = roundMoney(taxableLeft - stepTaxable);
-      taxLeft = roundMoney(taxLeft - stepTax);
+      const carriesNote = i === 0;
       const entry: RefundEntry = {
         id: randomUUID(),
         amount: step.amount,
@@ -3299,7 +3308,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
             cashForNonCash: { paidBy: payment.method },
           }),
         },
-        { asReturn: true },
+        { asReturn: true, creditNoteBase: carriesNote ? req.amount : 0 },
       );
       await tx.refund.create({
         data: {
@@ -3313,12 +3322,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
           status: 'completed',
           refundedAt: new Date(entry.refundedAt),
           creditNoteAmount: applied.creditNoteAmount,
-          // Scaled down only if the invoice had less left to credit.
+          // The note's own taxable value and tax: the returned lines', scaled
+          // down only if the invoice had less left to credit; 0 on a refund
+          // that carries no note.
           ...PaymentService.creditNoteSplit(
             applied.creditNoteAmount,
-            step.amount,
-            stepTaxable,
-            stepTax,
+            req.amount,
+            carriesNote ? req.taxable : 0,
+            carriesNote ? req.tax : 0,
           ),
           ...(applied.creditNote && {
             creditNoteNumber: applied.creditNote.number,

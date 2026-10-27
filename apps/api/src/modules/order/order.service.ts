@@ -199,8 +199,10 @@ import {
   orderPromotionHints,
   linePromotionAmount,
   lineTaxInfo,
+  ON_ACCOUNT_TENDER,
   priceOrder,
   pricingPromotionRules,
+  printedPaymentMethod,
   toPricingLines,
   type PromotionHint,
   type PromotionRule,
@@ -256,7 +258,11 @@ import {
   requestFingerprint,
 } from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
-import { receiptInvoiceDates } from '@ocopus/print';
+import {
+  receiptDocumentTitle,
+  receiptDueDate,
+  receiptInvoiceDates,
+} from '@ocopus/print';
 import {
   calculateCommissions,
   type CommissionEarning,
@@ -8926,6 +8932,8 @@ export class OrderService {
             address: true,
             contact: true,
             businessInfo: true,
+            // QA-F1 (RCP-1): the GST registration lives in `settings.tax`.
+            settings: true,
           },
         },
       },
@@ -9307,6 +9315,8 @@ export class OrderService {
             contact: true,
             businessInfo: true,
             timezone: true,
+            // QA-F1 (RCP-1): the GST registration lives in `settings.tax`.
+            settings: true,
           },
         },
       },
@@ -9325,10 +9335,6 @@ export class OrderService {
       zip?: string;
     } | null;
     const contact = order.business.contact as { phone?: string } | null;
-    const businessInfo = order.business.businessInfo as {
-      gstin?: string;
-      taxId?: string;
-    } | null;
 
     // Every payment on the order (a split prints "cash + card" and the sum),
     // from the same builder as the per-order receipt (BE-POS-07).
@@ -9358,7 +9364,32 @@ export class OrderService {
             .join(', ')
         : undefined,
       businessPhone: contact?.phone,
-      gstin: businessInfo?.gstin || businessInfo?.taxId,
+      // QA-F1 (RCP-1): Settings › Tax's registration, the title, and below
+      // each line's HSN and rate and the GST by rate (CGST Rule 46).
+      gstin: summary.business.gstin,
+      ...(() => {
+        const documentTitle = receiptDocumentTitle(summary.order.documentKind);
+        return documentTitle ? { documentTitle } : {};
+      })(),
+      ...(summary.pricing.gstSummary.length && {
+        gstSummary: summary.pricing.gstSummary.map((g) => ({
+          rate: g.rate,
+          taxableValue: g.taxableValue,
+          components: g.components,
+        })),
+      }),
+      // QA-F1 (RCP-2/3): each tender by its printed word; an on-account bill
+      // says so, with its due date, instead of "Paid".
+      ...(summary.payments.length && {
+        tenders: summary.payments.map((p) => ({
+          label: printedPaymentMethod(p.method),
+          amount: p.amount,
+          ...(p.method === ON_ACCOUNT_TENDER && { onAccount: true }),
+        })),
+      }),
+      ...(summary.order.dueDate && {
+        dueDate: receiptDueDate(summary.order.dueDate),
+      }),
       receiptNumber: order.invoiceNumber || order.orderNumber,
       // OFF-05a: invoice date, and the date of supply of a sale a device took
       // offline when the invoice was dated on another day (at sync).
@@ -9386,10 +9417,16 @@ export class OrderService {
       ...(salespeople.length && { salesperson: salespeople.join(', ') }),
       items: items
         .filter((item) => item.status !== 'cancelled')
-        .map((item) => ({
+        .map((item, i) => ({
           name: item.name,
           quantity: item.quantity,
           price: item.basePrice,
+          // QA-F1 (RCP-1): HSN/SAC and rate (tax invoices only; the summary's
+          // lines are these lines, in this order).
+          ...(summary.lines[i]?.hsn && { hsn: summary.lines[i].hsn }),
+          ...(summary.lines[i]?.taxRate !== undefined && {
+            taxRate: summary.lines[i].taxRate,
+          }),
           // RX-20: printed under the line; the subtotal is net of it.
           ...(item.lineDiscount?.amount && {
             lineTotal: item.totalPrice,

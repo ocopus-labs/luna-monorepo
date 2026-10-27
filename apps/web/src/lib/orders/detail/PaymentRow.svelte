@@ -127,7 +127,7 @@
         <li class="flex items-baseline justify-between gap-3 text-[0.8125rem]">
           <span class="min-w-0 text-muted-foreground">
             <span class="text-foreground">{m.orders_refund()}</span> · {tenderLabel(
-              r.method === 'razorpay' || r.method === 'stripe' ? 'Original' : r.method,
+              r.method === 'razorpay' || r.method === 'stripe' ? 'original' : r.method,
             )}
             · {timeLabel(r.at, timezone)}{r.actorName ? ` · ${r.actorName}` : ''}{r.reason
               ? ` · ${r.reason}`

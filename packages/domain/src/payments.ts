@@ -38,6 +38,37 @@ export const ORDER_PAYMENT_METHODS = [
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
 
 /**
+ * QA-F1 (RCP-2): a payment or refund method as a printed bill names it.
+ * Bills stay English (i18n decision D1), so these are plain English words,
+ * never the stored code (`on_account`, `return_credit`). The receipt sheet,
+ * the thermal receipt (API and devices) and the invoice email all use it.
+ */
+export const PRINTED_PAYMENT_METHOD_LABELS: Readonly<Record<OrderPaymentMethod, string>> = {
+  cash: 'Cash',
+  card: 'Card',
+  upi: 'UPI',
+  net_banking: 'Bank transfer',
+  wallet: 'Other digital',
+  razorpay: 'Paid online',
+  stripe: 'Paid online',
+  other: 'Other',
+  aggregator: 'Paid to the app',
+  return_credit: 'Return credit',
+  on_account: 'On account',
+};
+
+/** Printed word for a payment method, or a refund method (`exchange_credit`, `original`). */
+export function printedPaymentMethod(method: string | null | undefined): string {
+  if (!method) return 'Other';
+  if (method === 'exchange_credit') return 'Return credit';
+  if (method === 'original') return 'Original payment';
+  return (
+    (PRINTED_PAYMENT_METHOD_LABELS as Readonly<Record<string, string>>)[method] ??
+    method.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+  );
+}
+
+/**
  * ORD-5: payment methods that move no money (`return_credit`, and RX-31's
  * `on_account`). They settle a
  * bill and its invoice counts as a sale, but money-received figures, the

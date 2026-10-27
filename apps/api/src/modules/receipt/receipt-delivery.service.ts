@@ -1,4 +1,9 @@
-import { inclusiveTaxSummary, section95BillLine } from '@ocopus/domain';
+import {
+  inclusiveTaxSummary,
+  printedPaymentMethod,
+  registeredGstinOf,
+  section95BillLine,
+} from '@ocopus/domain';
 import {
   Injectable,
   Logger,
@@ -311,7 +316,11 @@ export function buildInvoicePdfData(order: InvoiceOrder): InvoicePdfData {
     businessName: restaurant.name,
     businessAddress: address.full || address.street || undefined,
     businessPhone: contact.phone || undefined,
-    gstin: (restaurant.businessInfo as Record<string, any>)?.gstin || undefined,
+    // QA-F1 (RCP-1): the registration saved in Settings › Tax first.
+    gstin:
+      registeredGstinOf(restaurant.settings) ||
+      (restaurant.businessInfo as Record<string, any>)?.gstin ||
+      undefined,
     invoiceNumber: order.invoiceNumber || order.orderNumber,
     date: order.createdAt,
     customerName: customerInfo.name || undefined,
@@ -326,7 +335,10 @@ export function buildInvoicePdfData(order: InvoiceOrder): InvoicePdfData {
     taxBreakdown: pricing.taxes || undefined,
     discount: pricing.discount ?? undefined,
     total: pricing.total ?? pricing.grandTotal ?? 0,
-    paymentMethod: latestPayment?.method || 'unpaid',
+    // QA-F1 (RCP-2): the tender's printed word, never the stored code.
+    paymentMethod: latestPayment
+      ? printedPaymentMethod(latestPayment.method)
+      : 'unpaid',
     amountPaid: latestPayment ? Number(latestPayment.amount) : 0,
     // AG-03: a 9(5) app order is a bill with the operator's GST line.
     ...(order.taxRegime === 'ecom_9_5' && {

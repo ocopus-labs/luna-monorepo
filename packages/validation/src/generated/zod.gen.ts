@@ -8871,7 +8871,21 @@ export const zOrderReceiptEwayBillDto = z.object({
     validUntil: z.string().nullable()
 });
 
+export const zOrderReceiptGstHeadDto = z.object({
+    amount: z.number(),
+    name: z.string(),
+    rate: z.number()
+});
+
+export const zOrderReceiptGstRateDto = z.object({
+    components: z.array(zOrderReceiptGstHeadDto),
+    rate: z.number(),
+    tax: z.number(),
+    taxableValue: z.number()
+});
+
 export const zOrderReceiptLineDto = z.object({
+    hsn: z.string().optional(),
     lineDiscount: z.number().optional(),
     modifiers: z.array(z.string()),
     name: z.string(),
@@ -8880,6 +8894,7 @@ export const zOrderReceiptLineDto = z.object({
     quantity: z.number(),
     removals: z.array(z.string()),
     specialInstructions: z.string().optional(),
+    taxRate: z.number().optional(),
     totalPrice: z.number(),
     translations: zOrderLineTranslationsDto.optional(),
     unitPrice: z.number()
@@ -8894,6 +8909,8 @@ export const zOrderReceiptOrderDto = z.object({
     createdAt: z.iso.datetime(),
     currency: z.string(),
     dailyNumber: z.number().nullable(),
+    documentKind: z.enum(['tax_invoice', 'bill_of_supply']).optional(),
+    dueDate: z.string().nullish(),
     externalOrderId: z.string().nullish(),
     id: z.string(),
     invoiceBarcode: z.string().optional(),
@@ -8941,6 +8958,7 @@ export const zOrderReceiptPricingDto = z.object({
     couponCode: z.string().nullable(),
     deliveryFee: z.number(),
     discountAmount: z.number(),
+    gstSummary: z.array(zOrderReceiptGstRateDto).optional(),
     lineDiscountAmount: z.number().optional(),
     pointsDiscount: z.number(),
     pointsRedeemed: z.number(),

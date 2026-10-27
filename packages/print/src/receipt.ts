@@ -21,6 +21,13 @@ export interface ReceiptData {
   businessAddress?: string;
   businessPhone?: string;
   gstin?: string;
+  /**
+   * QA-F1 (RCP-1): the document's title, printed under the seller's details:
+   * `TAX INVOICE` for a GST-registered seller's invoiced sale (CGST Act s.31,
+   * Rule 46), `BILL OF SUPPLY` for a composition dealer (Rule 49). Absent on
+   * an unregistered seller's bill and on a provisional bill.
+   */
+  documentTitle?: string;
   receiptNumber: string;
   /**
    * OFF-05a (offline-write-brief §7.4, §18.2a item 2): the tax invoice's
@@ -62,6 +69,12 @@ export interface ReceiptData {
      * printed under it (before the line discount); the subtotal is net of it.
      */
     promotion?: { name: string; amount: number };
+    /**
+     * QA-F1 (RCP-1, CGST Rule 46): the line's HSN/SAC and GST rate
+     * (percent), printed under it on a tax invoice.
+     */
+    hsn?: string;
+    taxRate?: number;
   }>;
   subtotal: number;
   /** Service charge, delivery fee: after the subtotal, before the tax lines. */
@@ -81,12 +94,31 @@ export interface ReceiptData {
     /** GST added on top of the prices (0 when every price included it). */
     taxAdded: number;
   };
+  /**
+   * QA-F1 (RCP-1, CGST Rule 46): the tax invoice's GST by rate: the taxable
+   * value at each rate and each head's own rate and amount (CGST 2.5% +
+   * SGST 2.5%, or IGST 5%). Printed after the payments.
+   */
+  gstSummary?: Array<{
+    rate: number;
+    taxableValue: number;
+    components: Array<{ name: string; rate: number; amount: number }>;
+  }>;
   discount?: { label: string; amount: number };
   /** Several discount lines (coupon, manual, points); used instead of `discount`. */
   discounts?: Array<{ label: string; amount: number }>;
   total: number;
   paymentMethod: string;
   amountPaid: number;
+  /**
+   * QA-F1 (RCP-2/3): each tender with its printed word (`Cash`, `On
+   * account`, `Return credit`). When given it replaces the one
+   * `Paid (method)` line: money paid prints as `Paid by …`, a bill put on
+   * the customer's account as `On account` (it was not paid).
+   */
+  tenders?: Array<{ label: string; amount: number; onAccount?: boolean }>;
+  /** QA-F1 (RCP-3): the bill was put on account; the customer's due date. */
+  dueDate?: string;
   change?: number;
   /** Tips on top of the bill (card/UPI). */
   tips?: number;
@@ -152,6 +184,11 @@ export interface LayoutOptions {
   formatTimestamp?: (at: Date) => string;
 }
 
+/** `5%`, `2.5%`, `0.25%`: a GST rate as printed (no trailing zeros). */
+export function percent(rate: number): string {
+  return `${Number((Math.round(rate * 1000) / 1000).toFixed(3))}%`;
+}
+
 export const defaultTimestamp = (at: Date): string =>
   `${at.toLocaleDateString()} ${at.toLocaleTimeString()}`;
 
@@ -167,6 +204,9 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   if (data.businessAddress) doc.line(data.businessAddress);
   if (data.businessPhone) doc.line(`Ph: ${data.businessPhone}`);
   if (data.gstin) doc.line(`GSTIN: ${data.gstin}`);
+  if (data.documentTitle && !data.provisional) {
+    doc.bold(true).line(data.documentTitle).bold(false);
+  }
 
   if (data.provisional) {
     // OFF-04 (offline-write-brief §7.3 option A): never a tax invoice, never
@@ -204,6 +244,11 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
       doc.pair(`   ${item.promotion.name || 'Offer'}`, `-${money(item.promotion.amount)}`);
     }
     if (item.lineDiscount && item.lineDiscount > 0) doc.pair('   Line discount', `-${money(item.lineDiscount)}`);
+    const taxLine = [
+      item.hsn ? `HSN ${item.hsn}` : null,
+      item.taxRate !== undefined ? `GST ${percent(item.taxRate)}` : null,
+    ].filter(Boolean);
+    if (taxLine.length) doc.line(`   ${taxLine.join(' | ')}`);
   }
   doc.rule();
 
@@ -218,18 +263,29 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   const discounts = data.discounts ?? (data.discount ? [data.discount] : []);
   for (const d of discounts) doc.pair(d.label, `-${money(d.amount)}`);
 
-  doc
-    .rule()
-    .bold(true)
-    .pair('TOTAL', money(data.total))
-    .bold(false)
-    .pair(`Paid (${data.paymentMethod})`, money(data.amountPaid));
+  doc.rule().bold(true).pair('TOTAL', money(data.total)).bold(false);
+  if (data.tenders?.length) {
+    for (const t of data.tenders) {
+      doc.pair(t.onAccount ? t.label : `Paid by ${t.label}`, money(t.amount));
+    }
+  } else {
+    doc.pair(`Paid (${data.paymentMethod})`, money(data.amountPaid));
+  }
+  if (data.dueDate) doc.bold(true).line(`On account, due ${data.dueDate}`).bold(false);
   if (data.change && data.change > 0) doc.pair('Change', money(data.change));
   if (data.tips && data.tips > 0) doc.pair('Tips', money(data.tips));
   if (data.balanceDue && data.balanceDue > 0) {
     doc.bold(true).pair('Balance due', money(data.balanceDue)).bold(false);
   }
-  if (data.taxInclusive) {
+  if (data.gstSummary?.length && !data.provisional) {
+    // QA-F1 (RCP-1): CGST Rule 46: the taxable value and each head's rate
+    // and amount, per rate. It is TAX-2's "prices include GST" block too.
+    doc.rule().line(data.taxInclusive ? 'Prices include GST' : 'GST summary');
+    for (const g of data.gstSummary) {
+      doc.pair(`Taxable @ ${percent(g.rate)}`, money(g.taxableValue));
+      for (const c of g.components) doc.pair(`   ${c.name} ${percent(c.rate)}`, money(c.amount));
+    }
+  } else if (data.taxInclusive) {
     // TAX-2: the tax inside the prices, as CGST Rule 46 wants it on the
     // invoice: taxable value, then each head.
     doc.rule().line('Prices include GST');
@@ -268,6 +324,23 @@ export function receiptDocument(data: ReceiptData, options: LayoutOptions = {}):
   }
   doc.rule('═').newline().newline().cut();
   return doc.build();
+}
+
+/**
+ * QA-F1 (RCP-1): the printed title for the server's `documentKind`:
+ * `TAX INVOICE` (CGST Act s.31, Rule 46) or `BILL OF SUPPLY` (s.31(3)(c),
+ * Rule 49); nothing for a bill that is no GST document.
+ */
+export function receiptDocumentTitle(kind: string | null | undefined): string | undefined {
+  if (kind === 'tax_invoice') return 'TAX INVOICE';
+  if (kind === 'bill_of_supply') return 'BILL OF SUPPLY';
+  return undefined;
+}
+
+/** QA-F1 (RCP-3): an on-account due date (`YYYY-MM-DD`) as printed, `26/11/2026`. */
+export function receiptDueDate(day: string): string {
+  const [y, mo, d] = day.slice(0, 10).split('-');
+  return y && mo && d ? `${d}/${mo}/${y}` : day;
 }
 
 /** `31/03/2027` for `at` in `timeZone` (the business zone). */

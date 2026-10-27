@@ -356,9 +356,9 @@ export interface ReturnRefundOutcome {
 export interface ReturnRefunds {
   /**
    * Refund `amount` over the order's payments (largest holding first), one
-   * refund and one GST credit note per payment touched, cash out of the
-   * drawer, stock back, loyalty and coupon settled: all in `tx`, under the
-   * caller's order lock.
+   * refund per payment touched and one GST credit note for the whole return
+   * (on the first refund; QA-F1 RCP-5), cash out of the drawer, stock back,
+   * loyalty and coupon settled: all in `tx`, under the caller's order lock.
    */
   refundReturnTx(
     tx: Prisma.TransactionClient,

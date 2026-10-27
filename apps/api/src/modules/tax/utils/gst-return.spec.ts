@@ -491,6 +491,43 @@ describe('credit notes and net liability', () => {
     });
   });
 
+  it('QA-F1 RCP-5: a split-tender return counts as one credit note (the other refund carries none)', () => {
+    const p5 = priceOrder({
+      lines: [{ id: 'a', name: 'A', amount: 1000, taxRate: 5 }],
+      tax: GST_INTRA,
+    });
+    const row = (
+      id: string,
+      amount: number,
+      cn: number,
+      number: string | null,
+    ) => ({
+      id,
+      amount,
+      creditNoteAmount: cn,
+      creditNoteNumber: number,
+      creditNoteTaxable: cn > 0 ? 1000 : 0,
+      creditNoteTax: cn > 0 ? 50 : 0,
+      refundedAt: new Date('2026-10-12T08:00:00Z'),
+      payment: {
+        order: { id: 'o', orderNumber: 'O', invoiceNumber: 'I', pricing: p5 },
+      },
+    });
+    const summary = summariseCreditNotes(
+      [row('r1', 700, 1050, 'INV2627/C000013'), row('r2', 350, 0, null)],
+      'Asia/Kolkata',
+    );
+    expect(summary.count).toBe(1);
+    expect(summary.notes.map((n) => n.creditNoteNumber)).toEqual([
+      'INV2627/C000013',
+    ]);
+    expect(summary).toMatchObject({
+      value: 1050,
+      taxableValue: 1000,
+      totalTax: 50,
+    });
+  });
+
   it('dates the credit note in the business timezone', () => {
     // 19:00 UTC on 31 Oct is 00:30 IST on 1 Nov.
     const note = creditNoteFor(

@@ -353,11 +353,19 @@ describe('receipt from the server receipt (never recomputed)', () => {
         { label: 'Points (100)', amount: 10 },
       ],
       total: 322.9,
-      paymentMethod: 'cash + upi',
+      // QA-F1 (RCP-2): printed words, each tender on its own line.
+      paymentMethod: 'Cash + UPI',
       amountPaid: 322.9,
+      tenders: [
+        { label: 'Cash', amount: 200 },
+        { label: 'UPI', amount: 122.9 },
+      ],
       change: 300,
       fractionDigits: 2,
     });
+    // Not a GST document unless the server says so.
+    expect(d.documentTitle).toBeUndefined();
+    expect(d.gstSummary).toBeUndefined();
     // The line total is the server's 336 (with options), not 2 × 160.
     expect(d.items[0]).toEqual({
       name: 'Masala dosa',
@@ -366,6 +374,68 @@ describe('receipt from the server receipt (never recomputed)', () => {
       lineTotal: 336,
       modifiers: 'Large, No onion',
     });
+  });
+
+  it('QA-F1 RCP-1: a tax invoice prints its title, each line’s HSN and rate and the GST by rate', () => {
+    const raw = {
+      ...receipt,
+    };
+    const taxInvoice = {
+      ...raw,
+      documentKind: 'tax_invoice' as const,
+      lines: raw.lines.map((l) => ({ ...l, hsn: '996331', taxRate: 5 })),
+      gstSummary: [
+        {
+          rate: 5,
+          taxableValueMinor: 30752n,
+          components: [
+            { name: 'CGST', rate: 2.5, amountMinor: 769n },
+            { name: 'SGST', rate: 2.5, amountMinor: 769n },
+          ],
+        },
+      ],
+    };
+    const d = receiptDataFromPosReceipt(taxInvoice);
+    expect(d.documentTitle).toBe('TAX INVOICE');
+    expect(d.items[0]).toMatchObject({ hsn: '996331', taxRate: 5 });
+    expect(d.gstSummary).toEqual([
+      {
+        rate: 5,
+        taxableValue: 307.52,
+        components: [
+          { name: 'CGST', rate: 2.5, amount: 7.69 },
+          { name: 'SGST', rate: 2.5, amount: 7.69 },
+        ],
+      },
+    ]);
+    // A split share is not the tax invoice.
+    const share = receiptDataFromPosReceipt({
+      ...taxInvoice,
+      splitOf: { mode: 'equal', part: 1, parts: 2, billTotalMinor: 32290n },
+    });
+    expect(share.documentTitle).toBeUndefined();
+    expect(share.gstSummary).toBeUndefined();
+    expect(share.items[0]?.hsn).toBeUndefined();
+  });
+
+  it('QA-F1 RCP-2/3: an on-account bill prints "On account" and its due date; return credit by its word', () => {
+    const onAccount = {
+      ...receipt,
+      dueDate: '2026-11-26',
+      payments: [
+        { ...receipt.payments[0]!, method: 'on_account', amountMinor: 32290n, changeMinor: null },
+      ],
+    };
+    const d = receiptDataFromPosReceipt(onAccount);
+    expect(d.tenders).toEqual([{ label: 'On account', amount: 322.9, onAccount: true }]);
+    expect(d.dueDate).toBe('26/11/2026');
+    expect(d.paymentMethod).toBe('On account');
+    const credit = receiptDataFromPosReceipt({
+      ...receipt,
+      payments: [{ ...receipt.payments[0]!, method: 'return_credit', changeMinor: null }],
+    });
+    expect(credit.tenders?.[0]?.label).toBe('Return credit');
+    expect(JSON.stringify(credit)).not.toContain('return_credit');
   });
 
   it('RX-24: a B2B invoice with an IRN prints the signed QR; a split share and no IRN print none', () => {

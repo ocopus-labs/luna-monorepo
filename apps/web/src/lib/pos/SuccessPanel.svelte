@@ -3,6 +3,8 @@
     fetchOrderReceipt,
     sendReceipt,
     callNumber,
+    formatDate,
+    onAccountMinor,
     toPresentedError,
     type PosCustomer,
     type PosOrder,
@@ -66,6 +68,12 @@
   const appName = $derived(order.channel ? aggregatorPayee(order.channel) : null);
 
   let receipt = $state.raw<PosReceipt | null>(null);
+  /** QA-F1 (RCP-3): put on the customer's account (RX-31): settled, not paid. */
+  const onAccount = $derived(onAccountMinor(order));
+  const dueDate = $derived(order.dueDate ?? receipt?.dueDate ?? null);
+  const dueLabel = $derived(
+    dueDate ? formatDate(`${dueDate}T00:00:00.000Z`, { timeZone: 'UTC' }) : null,
+  );
   let receiptError = $state<string | null>(null);
   let viewOpen = $state(false);
   let printRef = $state<HTMLElement | null>(null);
@@ -146,10 +154,21 @@
             <path d="M5 12.5l4.5 4.5L19 7.5" stroke-dasharray="24" class="animate-draw" />
           </svg>
         </span>
-        <p class="mt-2 text-base font-medium text-success">
-          {appName ? m.pos_success_paid_to({ app: appName }) : m.pos_success_paid()}
-          <span class="tabular-nums">{fmt(order.pricing.totalMinor)}</span>
-        </p>
+        {#if onAccount > 0n}
+          <!-- QA-F1 (RCP-3): a credit sale is not "Paid": say it went on account, and when it is due. -->
+          <p class="mt-2 text-base font-medium text-foreground" data-success-on-account>
+            {m.pos_success_on_account()}
+            <span class="tabular-nums">{fmt(onAccount)}</span>
+            {#if dueLabel}<span class="text-muted-foreground">
+                · {m.pos_success_on_account_due({ date: dueLabel })}</span
+              >{/if}
+          </p>
+        {:else}
+          <p class="mt-2 text-base font-medium text-success">
+            {appName ? m.pos_success_paid_to({ app: appName }) : m.pos_success_paid()}
+            <span class="tabular-nums">{fmt(order.pricing.totalMinor)}</span>
+          </p>
+        {/if}
         <h2 class="text-[2rem] leading-10 font-bold tracking-tight text-foreground">
           {m.pos_order_short({ number: short })}
         </h2>
