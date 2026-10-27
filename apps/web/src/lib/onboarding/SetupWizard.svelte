@@ -135,7 +135,7 @@
       await goto(
         franchise
           ? `/franchise/${encodeURIComponent(franchise.slug)}`
-          : `${tenantBase(b.type, b.slug)}/pos/new-order?tour=true`,
+          : `${tenantBase(b.type, b.slug)}/pos/new-order`,
         { invalidateAll: true },
       );
     } catch (error) {

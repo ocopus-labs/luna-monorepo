@@ -69,6 +69,7 @@ import {
   DEFAULT_FINANCIAL_YEAR_START,
   RETENTION,
   defaultFinancialYearStart,
+  defaultPricesIncludeTax,
   isWarehouse,
   resolveBusinessPalette,
   type BusinessSettingsField,
@@ -176,6 +177,13 @@ export class BusinessService {
       franchiseId: string;
       configSource?: string;
       /**
+       * QA ONB-4: the brand's own prices-include-GST choice, read from its
+       * existing outlets (`FranchiseService.createBusiness`), so a new outlet
+       * prices the shared brand catalog like its siblings. Absent = the
+       * type's default (`defaultPricesIncludeTax`).
+       */
+      pricesIncludeTax?: boolean;
+      /**
        * RX-35: writes that must commit with the new outlet (the franchise
        * audit row), run last inside the create transaction.
        */
@@ -228,6 +236,19 @@ export class BusinessService {
       country: dto.address.country,
       currency: dto.settings.currency,
     });
+    // QA ONB-4: a retail shop sells at the printed MRP, which includes GST,
+    // so a new retail business starts with tax-inclusive prices (the owner
+    // confirms or changes it in setup's Payments step). Only new rows: an
+    // existing business keeps whatever it stored. A brand outlet follows its
+    // brand (one catalog, one price convention).
+    const pricesIncludeTax =
+      franchiseContext?.pricesIncludeTax ?? defaultPricesIncludeTax(dto.type);
+    const initialTax = {
+      ...(fyStart !== DEFAULT_FINANCIAL_YEAR_START
+        ? { financialYearStart: fyStart }
+        : {}),
+      ...(pricesIncludeTax ? { pricesIncludeTax: true } : {}),
+    };
 
     const business = await this.prisma.$transaction(async (tx) => {
       const defaultFeatures = getDefaultFeatures(
@@ -272,9 +293,7 @@ export class BusinessService {
             timezone,
             currency: dto.settings.currency,
             taxRate: dto.settings.taxRate || '0',
-            ...(fyStart !== DEFAULT_FINANCIAL_YEAR_START
-              ? { tax: { financialYearStart: fyStart } }
-              : {}),
+            ...(Object.keys(initialTax).length ? { tax: initialTax } : {}),
             // The DTO accepts these; before this they passed validation and were
             // then dropped here, so onboarding collected hours/payment methods
             // that never reached the row.

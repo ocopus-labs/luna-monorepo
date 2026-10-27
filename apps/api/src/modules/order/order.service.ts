@@ -1804,12 +1804,17 @@ export class OrderService {
   }> {
     const outlet = await this.prisma.business.findUnique({
       where: { id: businessId },
-      select: { settings: true, enabledFeatures: true, timezone: true },
+      select: {
+        settings: true,
+        enabledFeatures: true,
+        timezone: true,
+        currency: true,
+      },
     });
     // RX-21: the schemes with their windows (a device works out which run at
     // each capture) and the zone's offset now. None when Promotions is off.
     const schemes = outlet?.enabledFeatures?.includes('promotions')
-      ? await loadBusinessPromotions(this.prisma, businessId)
+      ? await loadBusinessPromotions(this.prisma, businessId, outlet?.currency)
       : [];
     const rates = OrderService.pricingSettings(outlet?.settings);
     // Read the tax settings up front and let a failure fail the request:
@@ -2306,11 +2311,18 @@ export class OrderService {
     outlet: {
       enabledFeatures?: string[] | null;
       timezone?: string | null;
+      currency?: string | null;
     } | null,
     at: Date,
   ): Promise<PromotionRule[]> {
     if (!outlet?.enabledFeatures?.includes('promotions')) return [];
-    return runningPromotions(this.prisma, businessId, outlet.timezone, at);
+    return runningPromotions(
+      this.prisma,
+      businessId,
+      outlet.timezone,
+      at,
+      outlet.currency,
+    );
   }
 
   /**

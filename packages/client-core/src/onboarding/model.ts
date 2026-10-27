@@ -116,6 +116,11 @@ export interface TaxSettings {
   readonly regionCode: string;
   readonly regionName: string;
   readonly defaultTaxRate: number;
+  /**
+   * TAX-2: item prices include the tax (MRP). Present only when the business
+   * has stored a choice; absent means never chosen (setup suggests one).
+   */
+  readonly pricesIncludeTax?: boolean;
   readonly gstConfig: GstConfig;
 }
 
@@ -300,6 +305,7 @@ export function parseTaxSettings(raw: unknown): TaxSettings {
     regionCode: str(s.regionCode),
     regionName: str(s.regionName),
     defaultTaxRate: num(s.defaultTaxRate),
+    ...(typeof s.pricesIncludeTax === 'boolean' ? { pricesIncludeTax: s.pricesIncludeTax } : {}),
     gstConfig: {
       ...(typeof gst.compositionScheme === 'boolean'
         ? { compositionScheme: gst.compositionScheme }

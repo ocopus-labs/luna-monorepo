@@ -8,6 +8,7 @@ import {
   menuTemplatesFor,
   setupCapabilities,
   suggestedGstRate,
+  defaultPricesIncludeTax,
   suggestedRegimeFor,
   INDIA_TIME_ZONE,
   businessTimeZoneFor,
@@ -120,6 +121,13 @@ describe('onboarding vocabularies (PRD 02 §6)', () => {
   it('suggests 5% GST for food service', () => {
     expect(suggestedGstRate('food_truck')).toBe(5);
     expect(suggestedGstRate('retail')).toBe(18);
+  });
+
+  it('starts retail with MRP (tax-inclusive) prices, food service without (QA ONB-4)', () => {
+    expect(defaultPricesIncludeTax('retail')).toBe(true);
+    for (const t of ['restaurant', 'cafe', 'bar', 'food_truck', 'salon', undefined, null]) {
+      expect(defaultPricesIncludeTax(t)).toBe(false);
+    }
   });
 
   it('seeding the catalog follows the menu gate (menu | services)', () => {

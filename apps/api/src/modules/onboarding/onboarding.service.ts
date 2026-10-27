@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { INVOICED_PAYMENT_STATUSES } from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma';
 import { UpdateOnboardingStateDto } from './dto';
 import {
   EMPTY_ONBOARDING_STATE,
@@ -14,7 +15,33 @@ export class OnboardingService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * QA DSH-3: a business that has sold something is live, whatever the wizard
+   * recorded (an outlet seeded or created outside the wizard, or an owner who
+   * skipped setup and started selling). It is treated as onboarded: no
+   * dashboard setup panel, no "Continue setup" on the account page, and the
+   * wizard sends it to its dashboard. `completedAt` stays the honest column
+   * value (null until someone launches), so the stamp is never invented.
+   */
+  private async hasSales(businessId: string): Promise<boolean> {
+    const sale = await this.prisma.order.findFirst({
+      where: {
+        businessId,
+        paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
+      },
+      select: { id: true },
+    });
+    return sale !== null;
+  }
+
   async getStatus(businessId: string): Promise<OnboardingStatus> {
+    const status = await this.readStatus(businessId);
+    if (status.isComplete || !(await this.hasSales(businessId))) return status;
+    return { ...status, isComplete: true };
+  }
+
+  /** The stored state and completion column, nothing derived. */
+  private async readStatus(businessId: string): Promise<OnboardingStatus> {
     const business = await this.prisma.business.findUnique({
       where: { id: businessId },
       select: { onboardingState: true, onboardingCompletedAt: true },
@@ -50,7 +77,7 @@ export class OnboardingService {
     dto: UpdateOnboardingStateDto,
     userId: string,
   ): Promise<OnboardingStatus> {
-    const current = await this.getStatus(businessId);
+    const current = await this.readStatus(businessId);
     const { complete, ...incoming } = dto;
 
     const merged: OnboardingState = {
@@ -83,13 +110,17 @@ export class OnboardingService {
     return {
       state: (updated.onboardingState as OnboardingState | null) ?? {},
       completedAt: updated.onboardingCompletedAt,
-      isComplete: updated.onboardingCompletedAt !== null,
+      isComplete:
+        updated.onboardingCompletedAt !== null ||
+        (await this.hasSales(businessId)),
     };
   }
 
   /**
-   * Businesses the user owns that never finished setup. Backs the dashboard
-   * resume banner; served by the partial index added alongside the columns.
+   * Businesses the user owns that never finished setup and have never sold
+   * anything (QA DSH-3: a live business is onboarded, see `hasSales`). Backs
+   * the dashboard resume banner; served by the partial index added alongside
+   * the columns.
    */
   async listIncompleteForOwner(ownerId: string): Promise<
     Array<{
@@ -107,6 +138,9 @@ export class OnboardingService {
         // Soft-deleted businesses are still rows; nagging the user to finish
         // setting up something they deleted would be worse than saying nothing.
         status: { not: 'deleted' },
+        orders: {
+          none: { paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] } },
+        },
       },
       select: {
         id: true,

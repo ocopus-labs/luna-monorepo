@@ -7489,6 +7489,26 @@
         ],
         "type": "object"
       },
+      "BrandPromotionsReachDto": {
+        "properties": {
+          "brandStores": {
+            "description": "Active stores of the brand in the caller's scope.",
+            "type": "number"
+          },
+          "promotionsOff": {
+            "description": "Those with Promotions off, by name.",
+            "items": {
+              "$ref": "#/components/schemas/PromotionsOffOutletDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "brandStores",
+          "promotionsOff"
+        ],
+        "type": "object"
+      },
       "BrandPublishOutletDto": {
         "properties": {
           "businessId": {
@@ -40797,6 +40817,35 @@
         ],
         "type": "object"
       },
+      "PromotionsOffOutletDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "canEnable": {
+            "description": "The caller is the outlet's owner through HQ (a company outlet of the\nfranchise owner), so it can turn Promotions on there itself.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "description": "For the outlet's URL (`/{type}/{slug}/settings/features`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "type",
+          "slug",
+          "canEnable"
+        ],
+        "type": "object"
+      },
       "PublicAnnouncementDto": {
         "properties": {
           "content": {
@@ -49449,6 +49498,14 @@
               "$ref": "#/components/schemas/SchemeDto"
             },
             "type": "array"
+          },
+          "reach": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BrandPromotionsReachDto"
+              }
+            ],
+            "description": "QA HQ-1: brand lists only; where the brand's schemes don't apply."
           }
         },
         "required": [

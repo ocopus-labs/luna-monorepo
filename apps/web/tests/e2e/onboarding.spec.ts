@@ -114,7 +114,7 @@ test('first business: empty dashboard → cafe setup with skip → resume elsewh
   // Click only once the page has hydrated; a pre-hydration click is a no-op.
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Launch business' }).click();
-  await page.waitForURL(/\/cafe\/[^/]+\/pos\/new-order\?tour=true/);
+  await page.waitForURL(/\/cafe\/[^/]+\/pos\/new-order$/);
 });
 
 test('at the plan limit the upgrade state replaces the form (ONB-FR-02)', async ({ page }) => {

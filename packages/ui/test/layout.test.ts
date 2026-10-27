@@ -92,7 +92,7 @@ describe('Toast', () => {
     expect(region).not.toHaveTextContent('Saved');
   });
 
-  it('a decision toast: a Reload button, a named close that reports dismissal, top on mobile', async () => {
+  it('a decision toast: a Reload button, a named close that reports dismissal, top on every screen (QA ONB-8)', async () => {
     const onClick = vi.fn();
     const onDismiss = vi.fn();
     render(Toaster);
@@ -106,13 +106,17 @@ describe('Toast', () => {
       });
     });
     const region = screen.getByRole('region', { name: 'Notifications' });
-    expect(region.className).toContain('max-md:top-');
+    // Top on phones and top-right on desktop: clear of every bottom action bar.
+    expect(region.className).toContain('md:top-4');
+    expect(region.className).toContain('md:bottom-auto');
+    expect(region.className).not.toContain('md:bottom-4');
     await expectAccessible();
     await userEvent.click(within(region).getByRole('button', { name: 'Later' }));
     expect(onDismiss).toHaveBeenCalledOnce();
     expect(onClick).not.toHaveBeenCalled();
     expect(region).not.toHaveTextContent('New version available');
-    expect(region.className).not.toContain('max-md:top-');
+    expect(region.className).not.toContain('md:top-4');
+    expect(region.className).toContain('md:bottom-4');
 
     flushSync(() => {
       toast.info('New version available', {

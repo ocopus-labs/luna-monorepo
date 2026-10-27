@@ -42,11 +42,14 @@ export class BrandPromotionController {
     @Param('franchiseId') franchiseId: string,
     @Session() session: UserSession,
   ) {
+    const promotions = await this.service.listForFranchise(
+      franchiseId,
+      session.user.id,
+    );
     return {
-      promotions: await this.service.listForFranchise(
-        franchiseId,
-        session.user.id,
-      ),
+      promotions,
+      // QA HQ-1: where these schemes don't apply (Promotions off).
+      reach: await this.service.reachForFranchise(franchiseId, session.user.id),
     };
   }
 

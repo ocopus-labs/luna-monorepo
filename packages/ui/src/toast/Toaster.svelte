@@ -21,7 +21,8 @@
     warning: 'warning',
     error: 'error',
   } as const;
-  // A `top` toast lifts the whole stack to the top on small screens.
+  // A `top` toast lifts the whole stack to the top (top-right on desktop),
+  // clear of every bottom action bar (QA ONB-8).
   const top = $derived(toastStore.items.some((t) => t.placement === 'top'));
   const iconTone: Record<ToastTone, string> = {
     info: 'text-info',
@@ -37,7 +38,7 @@
   class={cn(
     'pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[1100] flex flex-col items-center gap-2 px-4',
     'md:inset-x-auto md:right-4 md:bottom-4 md:items-end',
-    top && 'max-md:top-[calc(0.75rem+env(safe-area-inset-top))] max-md:bottom-auto',
+    top && 'top-[calc(0.75rem+env(safe-area-inset-top))] bottom-auto md:top-4 md:bottom-auto',
     className,
   )}
 >

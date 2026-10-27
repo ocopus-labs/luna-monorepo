@@ -210,8 +210,36 @@ export class SchemeDto extends ScheduledPromotionRuleDto {
   targetLabels?: SchemeTargetLabelDto[];
 }
 
+/** QA HQ-1: a store of the brand that has Promotions off. */
+export class PromotionsOffOutletDto {
+  businessId: string;
+  name: string;
+  /** For the outlet's URL (`/{type}/{slug}/settings/features`). */
+  type: string;
+  slug: string;
+  /**
+   * The caller is the outlet's owner through HQ (a company outlet of the
+   * franchise owner), so it can turn Promotions on there itself.
+   */
+  canEnable: boolean;
+}
+
+/**
+ * QA HQ-1 (brand lists only): brand schemes apply only at outlets with
+ * Promotions on. Counted over the caller's active stores of the brand
+ * (`hqScope`; warehouses never sell).
+ */
+export class BrandPromotionsReachDto {
+  /** Active stores of the brand in the caller's scope. */
+  brandStores: number;
+  /** Those with Promotions off, by name. */
+  promotionsOff: PromotionsOffOutletDto[];
+}
+
 export class SchemeListResponseDto {
   promotions: SchemeDto[];
+  /** QA HQ-1: brand lists only; where the brand's schemes don't apply. */
+  reach?: BrandPromotionsReachDto;
 }
 
 export class SchemeResponseDto {

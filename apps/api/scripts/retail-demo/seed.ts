@@ -41,6 +41,7 @@ import { orderQuotaHintOf, resolveEntitlement } from 'src/lib/billing';
 import { runCoverageGrants } from 'src/lib/billing/franchise-coverage-grants';
 import { recomputeSalesDay } from 'src/lib/reporting/rollup';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { foreignKeyDeleteOrder } from 'src/lib/common/utils/fk-delete-order.util';
 import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
 import { MenuVariantGenerateService } from 'src/modules/menu/menu-variant-generate.service';
 import { TransferService, loadInventoryFlags } from 'src/modules/inventory';
@@ -385,8 +386,15 @@ const NO_PURGE = new Set([
 
 /**
  * Every row any tenant table holds for these outlets (found by its
- * `business_id` column, as the golden cleanup does), retried in passes for
- * FK order, then their audit rows and the outlets themselves.
+ * `business_id` column, as the golden cleanup does), then their audit rows
+ * and the outlets themselves.
+ *
+ * QA TOOL-1: tables are cleared in foreign-key order read from
+ * `pg_constraint` (children first), and the journal goes first under
+ * `luna.ledger_maintenance` (its lines hold `ledger_accounts` with NO ACTION
+ * and are append-only), so rows the UI added after seeding (bills, purchase
+ * returns, debit notes, manual journals) no longer fail and log FK errors.
+ * The retry passes stay only as a fallback for an FK cycle.
  */
 async function purgeOutlets(
   prisma: PrismaService,
@@ -409,11 +417,42 @@ async function purgeOutlets(
     'catalogs',
     'business_users',
   ];
-  const tables = rows
+  const named = rows
     .map((r) => r.table_name)
     .filter((t) => !NO_PURGE.has(t))
     .sort((a, b) => late.indexOf(a) - late.indexOf(b));
-  let pending = [...tables, ...tables];
+  const edges = await prisma.$queryRaw<
+    { child: string; parent: string; on_delete: string }[]
+  >`
+    SELECT cc.relname AS child, pc.relname AS parent,
+           con.confdeltype::text AS on_delete
+      FROM pg_constraint con
+      JOIN pg_class cc ON cc.oid = con.conrelid
+      JOIN pg_class pc ON pc.oid = con.confrelid
+     WHERE con.contype = 'f'
+       AND con.connamespace = 'public'::regnamespace`;
+  const tables = foreignKeyDeleteOrder(
+    named,
+    edges.map((e) => ({
+      child: e.child,
+      parent: e.parent,
+      onDelete: e.on_delete,
+    })),
+  );
+  // The journal first: append-only (lifted for this transaction, pos_test
+  // only) and the one thing that holds ledger accounts.
+  await prisma.$transaction([
+    prisma.$queryRaw`SELECT set_config('luna.ledger_maintenance', 'on', true)`,
+    prisma.$executeRawUnsafe(
+      `DELETE FROM journal_lines WHERE business_id = ANY($1::text[])`,
+      ids,
+    ),
+    prisma.$executeRawUnsafe(
+      `DELETE FROM journal_entries WHERE business_id = ANY($1::text[])`,
+      ids,
+    ),
+  ]);
+  let pending = [...tables];
   for (let pass = 0; pass < 6 && pending.length > 0; pass++) {
     const failed: string[] = [];
     for (const table of pending) {
@@ -685,7 +724,14 @@ async function seedPeople(prisma: PrismaService, now: Date): Promise<void> {
           'purchasing',
           'stock-transfers',
           'einvoice',
+          // QA ACC-1 / HQ-1: Books for the accountant, and brand offers that
+          // actually apply at the till (Enterprise coverage allows both; a
+          // warehouse never sells, so it gets no Promotions).
+          'accounting-ledgers',
+          ...(o.kind === 'store' ? ['promotions'] : []),
         ],
+        // QA DSH-3: live outlets with 30 days of sales, so setup is done.
+        onboardingCompletedAt: joined,
         franchiseId: FRANCHISE.id,
         franchiseRelation: 'company',
         franchiseJoinedAt: joined,

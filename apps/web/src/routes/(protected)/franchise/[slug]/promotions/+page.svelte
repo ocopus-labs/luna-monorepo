@@ -12,8 +12,9 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Button, ConfirmDialog, EmptyState, Icon, toast } from '@ocopus/ui';
+  import { Alert, Badge, Button, ConfirmDialog, EmptyState, Icon, toast } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
+  import { tenantBase } from '$lib/tenant/paths';
   import { publicEnv } from '$lib/env';
   import { hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
   import { brandCatalogQuery } from '$lib/hq/catalog-query.svelte';
@@ -57,7 +58,7 @@
     staleTime: 0,
     gcTime: 60_000,
   }));
-  const section = $derived(toSectionState(list, { isEmpty: (d) => d.length === 0 }));
+  const section = $derived(toSectionState(list, { isEmpty: (d) => d.promotions.length === 0 }));
   const catalog = brandCatalogQuery(() => brand?.id ?? null);
   /** The brand catalog's currency; offers show no money until it's known. */
   const currency = $derived(catalog.data?.catalog.currency ?? null);
@@ -71,6 +72,16 @@
   );
   // Brand windows are each outlet's local time; HQ's own date stands in for "today".
   const today = $derived(businessToday(Intl.DateTimeFormat().resolvedOptions().timeZone));
+  /**
+   * QA HQ-1: a running brand offer does nothing at a store with Promotions
+   * off (the till charges full price), so say where, with a way to fix it.
+   */
+  const promotionsOff = $derived.by(() => {
+    const d = list.data;
+    if (!d?.reach || d.reach.promotionsOff.length === 0) return null;
+    if (!d.promotions.some((p) => promotionState(p, today) === 'running')) return null;
+    return d.reach;
+  });
 
   const STATE_TONE: Record<PromotionState, 'success' | 'info' | 'neutral' | 'warning'> = {
     running: 'success',
@@ -160,7 +171,7 @@
         href="/franchise/{encodeURIComponent(brand.slug)}/promotions/report"
         data-offers-report-link><Icon name="analytics" /> {m.settings_promo_report_link()}</Button
       >
-      {#if writable && list.data && list.data.length > 0}
+      {#if writable && list.data && list.data.promotions.length > 0}
         <Button onclick={() => openSheet(null)} data-testid="hq-promo-add"
           >{m.settings_promo_add()}</Button
         >
@@ -190,9 +201,44 @@
         {/snippet}
       </EmptyState>
     {/snippet}
-    {#snippet data(rows)}
+    {#snippet data(result)}
+      {#if promotionsOff}
+        {@const off = promotionsOff.promotionsOff}
+        <div class="mb-6" data-promotions-off>
+          <Alert
+            tone="warning"
+            title={off.length === promotionsOff.brandStores
+              ? m.hq_promo_off_all_title()
+              : m.hq_promo_off_some_title({
+                  count: off.length,
+                  total: promotionsOff.brandStores,
+                })}
+          >
+            <p>{m.hq_promo_off_body()}</p>
+            <ul class="mt-2 flex flex-col gap-1">
+              {#each off as o (o.businessId)}
+                <li class="flex flex-wrap items-center gap-x-2">
+                  <span class="font-medium">{o.name}</span>
+                  {#if o.canEnable}
+                    <Button
+                      variant="link"
+                      size="sm"
+                      class="px-0"
+                      href="{tenantBase(o.type, o.slug)}/settings/features"
+                      aria-label={m.hq_promo_off_turn_on_named({ name: o.name })}
+                      >{m.hq_promo_off_turn_on()}</Button
+                    >
+                  {:else}
+                    <span class="text-muted-foreground">{m.hq_promo_off_ask_owner()}</span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </Alert>
+        </div>
+      {/if}
       <ul class="flex flex-col divide-y border-y" aria-label={m.hq_promo_list_aria()}>
-        {#each rows as p (p.id)}
+        {#each result.promotions as p (p.id)}
           {@const state = promotionState(p, today)}
           {@const when = promotionWhen(p)}
           <li class="flex flex-col gap-2 py-4" data-promotion-row>

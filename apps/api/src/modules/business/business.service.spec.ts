@@ -332,6 +332,43 @@ describe('BusinessService — create persists onboarding settings', () => {
     expect(settingsWritten()).not.toHaveProperty('tax');
   });
 
+  it('a new retail business starts with MRP (GST-inclusive) prices (QA ONB-4)', async () => {
+    await service.create({ ...BASE_DTO, type: 'retail' } as never, 'user-1');
+    expect(settingsWritten().tax).toEqual({
+      financialYearStart: 4,
+      pricesIncludeTax: true,
+    });
+  });
+
+  it('a retail business abroad still stores the tax-inclusive choice alone', async () => {
+    await service.create(
+      {
+        ...BASE_DTO,
+        type: 'retail',
+        address: { ...BASE_DTO.address, country: 'uk' },
+        settings: { ...BASE_DTO.settings, currency: 'GBP' },
+      } as never,
+      'user-1',
+    );
+    expect(settingsWritten().tax).toEqual({ pricesIncludeTax: true });
+  });
+
+  it('a brand outlet follows the brand’s choice over the type default', async () => {
+    await service.create({ ...BASE_DTO, type: 'retail' } as never, 'user-1', {
+      franchiseId: 'f-1',
+      pricesIncludeTax: false,
+    });
+    expect(settingsWritten().tax).toEqual({ financialYearStart: 4 });
+  });
+
+  it('food service never stores pricesIncludeTax (prices stay before GST)', async () => {
+    for (const type of ['restaurant', 'cafe', 'bar', 'food_truck']) {
+      restaurantCreate.mockClear();
+      await service.create({ ...BASE_DTO, type } as never, 'user-1');
+      expect(settingsWritten().tax).not.toHaveProperty('pricesIncludeTax');
+    }
+  });
+
   it('omits the optional keys entirely when not supplied', async () => {
     await service.create(BASE_DTO as never, 'user-1');
 

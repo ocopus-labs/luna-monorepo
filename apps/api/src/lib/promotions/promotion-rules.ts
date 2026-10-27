@@ -98,17 +98,40 @@ export function promotionRuleOf(row: PromotionRuleRow): ScheduledPromotionRule {
   };
 }
 
-/** Where a business's live schemes are: its own and its brand catalog's. */
+/**
+ * The brand schemes a business gets: those of the franchise it belongs to,
+ * when the brand catalog is in the business's currency. The same rule as
+ * the catalog scope (LOC-1: membership is `businesses.franchise_id`, and a
+ * brand price is never charged in a currency it wasn't set in), so an
+ * amount-off, N-for-price or bill-tier scheme in ₹ never reaches a £ outlet.
+ * QA HQ-1: this used to require the outlet's catalog head to point at the
+ * brand catalog, which no LOC-1 outlet does (heads keep their own catalog;
+ * the brand catalog joins through the scope), so a Running brand offer
+ * applied nowhere.
+ */
+export function brandSchemeWhere(
+  businessId: string,
+  currency: string | null | undefined,
+): Prisma.PromotionWhereInput {
+  // No known currency: no brand schemes (fail closed).
+  if (!currency) return { id: { in: [] } };
+  return {
+    franchise: {
+      businesses: { some: { id: businessId } },
+      catalog: { is: { currency } },
+    },
+  };
+}
+
+/** Where a business's live schemes are: its own and its brand's. */
 export function businessPromotionsWhere(
   businessId: string,
+  currency: string | null | undefined,
 ): Prisma.PromotionWhereInput {
   return {
     archivedAt: null,
     active: true,
-    OR: [
-      { businessId },
-      { franchise: { catalog: { heads: { some: { businessId } } } } },
-    ],
+    OR: [{ businessId }, brandSchemeWhere(businessId, currency)],
   };
 }
 
@@ -120,9 +143,11 @@ type PromotionReader = {
 export async function loadBusinessPromotions(
   prisma: PromotionReader,
   businessId: string,
+  /** The business's currency (brand schemes only in the brand catalog's). */
+  currency: string | null | undefined,
 ): Promise<ScheduledPromotionRule[]> {
   const rows = await prisma.promotion.findMany({
-    where: businessPromotionsWhere(businessId),
+    where: businessPromotionsWhere(businessId, currency),
     select: PROMOTION_RULE_SELECT,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 400,
@@ -176,8 +201,9 @@ export async function runningPromotions(
   businessId: string,
   timeZone: string | null | undefined,
   at: Date,
+  currency: string | null | undefined,
 ): Promise<PromotionRule[]> {
-  const rules = await loadBusinessPromotions(prisma, businessId);
+  const rules = await loadBusinessPromotions(prisma, businessId, currency);
   if (rules.length === 0) return [];
   return activePromotions(rules, at, utcOffsetMinutes(timeZone, at));
 }

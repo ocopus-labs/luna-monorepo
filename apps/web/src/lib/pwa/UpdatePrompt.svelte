@@ -14,10 +14,11 @@
   } from './update-prompt';
 
   /**
-   * The update toast (pwa-brief §5.2, PWA-09). One persistent toast, top on
-   * phones so it never covers the POS bill panel. The new version applies
-   * only on a tap; on the till "Reload when done" waits for the sale. Kiosk
-   * surfaces never see it: `useKioskReload` applies at its own moment.
+   * The update toast (pwa-brief §5.2, PWA-09). One persistent toast, at the
+   * top so it never covers the POS bill panel or a wizard's primary button
+   * (QA ONB-8). The new version applies only on a tap; on the till "Reload
+   * when done" waits for the sale. Kiosk surfaces never see it:
+   * `useKioskReload` applies at its own moment.
    */
   let pendingApply = $state(false);
   let snoozedAt = $state<number | null>(null);

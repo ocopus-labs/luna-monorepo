@@ -283,6 +283,18 @@ export function suggestedGstRate(businessType: string): number {
   return FOOD_SERVICE_TYPES.includes(businessType) ? 5 : 18;
 }
 
+/**
+ * QA ONB-4: whether a new business of this type starts with item prices
+ * including GST (`settings.tax.pricesIncludeTax`). Retail sells at the
+ * printed MRP, which is inclusive of all taxes (Legal Metrology (Packaged
+ * Commodities) Rules 2011, r.2(m) and r.6(1)(e)); food service prices its menu
+ * before GST. Only a new business gets this: an existing one keeps what it
+ * stored, and "never stored" still reads as `false` everywhere.
+ */
+export function defaultPricesIncludeTax(businessType: string | null | undefined): boolean {
+  return businessType === BUSINESS_TYPES.RETAIL;
+}
+
 // ── Menu templates ──────────────────────────────────────────────────────
 
 export interface MenuTemplateInfo {
