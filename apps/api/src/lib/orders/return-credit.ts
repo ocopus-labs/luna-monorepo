@@ -182,7 +182,8 @@ export async function redeemReturnCreditTx(
     // The credit came from this very bill; it can't pay for itself.
     throw new UnprocessableEntityException({
       code: 'RETURN_CREDIT_SAME_ORDER',
-      message: 'A return credit pays for a new sale, not the bill it came from.',
+      message:
+        'A return credit pays for a new sale, not the bill it came from.',
     });
   }
   const balance = round2(Number(row.credit_balance ?? 0));
@@ -227,13 +228,71 @@ export async function redeemReturnCreditTx(
   return { balanceAfter, returnOrderId: row.order_id };
 }
 
+/**
+ * QA-F2 (POS-1): the credit number printed on the exchange slip and shown on
+ * the sheet: the id's first 8 hex digits, upper case (`E72084D6`). The web's
+ * `shortCreditId` makes the same string.
+ */
+export const SHORT_CREDIT_NUMBER_PATTERN = /^[0-9a-f]{8}$/i;
+
+/**
+ * Turn what the cashier typed or scanned into the credit's id, within this
+ * business: the full id as it is, or the slip's short number (8 hex digits,
+ * any case) resolved to the one credit of this business whose id starts with
+ * it. Null when nothing matches. When two of this business's credits share
+ * the short number, the one with a balance left wins; 409
+ * `RETURN_CREDIT_AMBIGUOUS` only when that doesn't settle it (the full
+ * number, or the slip's QR, still works). Read only: a payment always names the full id the
+ * lookup returned, and spends it under the credit's lock.
+ */
+export async function resolveReturnCreditId(
+  db: Pick<Prisma.TransactionClient, 'salesReturn'>,
+  businessId: string,
+  ref: string,
+): Promise<string | null> {
+  const typed = ref.trim();
+  if (!typed) return null;
+  if (!SHORT_CREDIT_NUMBER_PATTERN.test(typed)) return typed;
+  const rows = await db.salesReturn.findMany({
+    where: {
+      businessId,
+      creditBalance: { not: null },
+      // Ids are lower-case UUIDs; the first 8 characters hold no hyphen.
+      id: { startsWith: typed.toLowerCase() },
+    },
+    select: { id: true },
+    take: 2,
+  });
+  if (rows.length > 1) {
+    // An old, spent credit sharing the number never hides a live one.
+    const live = await db.salesReturn.findMany({
+      where: {
+        businessId,
+        creditBalance: { gt: 0 },
+        id: { startsWith: typed.toLowerCase() },
+      },
+      select: { id: true },
+      take: 2,
+    });
+    if (live.length === 1) return live[0].id;
+    throw new ConflictException({
+      code: 'RETURN_CREDIT_AMBIGUOUS',
+      message:
+        'More than one return credit has that number. Scan the slip, or type the full number.',
+    });
+  }
+  return rows[0]?.id ?? null;
+}
+
 /** Read a credit for the till (no lock). Null when it isn't one of this business. */
 export async function readReturnCredit(
   db: Pick<Prisma.TransactionClient, 'salesReturn'>,
   businessId: string,
-  creditId: string,
+  creditRef: string,
   now: Date = new Date(),
 ): Promise<ReturnCreditView | null> {
+  const creditId = await resolveReturnCreditId(db, businessId, creditRef);
+  if (!creditId) return null;
   const row = await db.salesReturn.findFirst({
     where: { id: creditId, businessId, creditBalance: { not: null } },
     select: {
@@ -301,7 +360,10 @@ export async function restoreReturnCreditTx(
     throw new ConflictException({
       code: 'RETURN_CREDIT_INSUFFICIENT',
       message: 'This credit can’t take back more than it was issued with.',
-      details: { balance: round2(Number(row.credit_balance ?? 0)), requested: amount },
+      details: {
+        balance: round2(Number(row.credit_balance ?? 0)),
+        requested: amount,
+      },
     });
   }
   await tx.salesReturn.updateMany({

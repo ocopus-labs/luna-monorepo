@@ -219,6 +219,31 @@ describe('settings parsers', () => {
     expect(b.website).toBe('https://acme.in');
   });
 
+  it('reads whether the UPI QR can be drawn and the invoice series (QA-F2 POS-5/7)', () => {
+    const none = parseSettingsBusiness({ business: { id: 'b-1', settings: {} } });
+    expect(none.upiQrReady).toBe(false);
+    expect(none.invoiceSeries).toEqual({ prefix: null, financialYearStart: 4 });
+    const off = parseSettingsBusiness({
+      business: { id: 'b-1', settings: { upi: { enabled: false, vpa: 'shop@upi' } } },
+    });
+    expect(off.upiQrReady).toBe(false);
+    const noVpa = parseSettingsBusiness({
+      business: { id: 'b-1', settings: { upi: { enabled: true, vpa: ' ' } } },
+    });
+    expect(noVpa.upiQrReady).toBe(false);
+    const ready = parseSettingsBusiness({
+      business: {
+        id: 'b-1',
+        settings: {
+          upi: { enabled: true, vpa: 'shop@upi' },
+          tax: { invoicePrefix: 'ANDH', financialYearStart: 1 },
+        },
+      },
+    });
+    expect(ready.upiQrReady).toBe(true);
+    expect(ready.invoiceSeries).toEqual({ prefix: 'ANDH', financialYearStart: 1 });
+  });
+
   it('reads the order board settings with their defaults (BE-PUB-01)', () => {
     const off = parseSettingsBusiness({ business: { id: 'b-1', settings: {} } });
     expect(off.display).toEqual({ publicBoard: false, readyWindowMinutes: 5 });

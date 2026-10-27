@@ -18,6 +18,12 @@
     currency: string;
     /** `{tenant}/pos?credit=…`, or null when the caller can't sell. */
     tillHref: string | null;
+    /**
+     * QA-F2 (POS-2): already on the till: "Start exchange sale" hands the
+     * credit over in place (the caller closes its sheet) instead of following
+     * `tillHref`.
+     */
+    onStart?: ((creditId: string) => void) | null;
     expiresAt?: string | Date | null;
     /** Business time zone, for the expiry date. */
     timezone: string;
@@ -28,6 +34,7 @@
     balance,
     currency,
     tillHref,
+    onStart = null,
     expiresAt = null,
     timezone,
   }: Props = $props();
@@ -70,7 +77,16 @@
         label={m.common_copy()}
       />
     </p>
-    {#if tillHref && !spent}
+    {#if onStart && !spent}
+      <Button
+        size="touch"
+        class="mt-1 self-start"
+        onclick={() => onStart?.(creditId)}
+        data-start-exchange
+      >
+        <Icon name="pos" />{m.orders_ret_start_exchange()}
+      </Button>
+    {:else if tillHref && !spent}
       <Button href={tillHref} size="touch" class="mt-1 self-start" data-start-exchange>
         <Icon name="pos" />{m.orders_ret_start_exchange()}
       </Button>

@@ -125,6 +125,27 @@ describe('ReturnCreditTender (ORD-5)', () => {
     expect(target.textContent).toContain('Nothing is left');
   });
 
+  it('QA-F2 (POS-2): autoApply applies an exchange credit once, as soon as it is looked up', async () => {
+    net.balance = 1000;
+    const { applied } = tender({
+      dueMinor: 30000n,
+      initialCreditId: 'cr-12345678-aaaa',
+      autoApply: true,
+    });
+    await until(() => applied.length > 0, 'the credit applied');
+    expect(applied).toEqual([
+      { creditId: 'cr-12345678-aaaa', amountMinor: 30000n, balanceMinor: 100000n },
+    ]);
+  });
+
+  it('QA-F2 (POS-2): autoApply never applies a used-up credit', async () => {
+    net.balance = 0;
+    net.usable = false;
+    const { target, applied } = tender({ initialCreditId: 'cr-12345678-aaaa', autoApply: true });
+    await until(() => !!target.querySelector('[data-credit-found]'), 'the balance');
+    expect(applied).toEqual([]);
+  });
+
   it('has no serious accessibility violation', async () => {
     const { target } = tender({ initialCreditId: 'cr-12345678-aaaa' });
     await until(() => !!target.querySelector('[data-credit-found]'), 'the balance');
@@ -179,9 +200,9 @@ describe('CounterPayPanel with return credit (ORD-5)', () => {
   it('credit plus cash for the rest: the credit goes with the sale, cash covers what is left', async () => {
     net.balance = 500;
     const { target, submitted } = panel(80000n);
-    await until(() => !!target.querySelector('[data-credit-apply]'), 'apply');
-    target.querySelector<HTMLButtonElement>('[data-credit-apply]')!.click();
-    flushSync();
+    // QA-F2 (POS-2): an exchange's credit is applied as soon as it is looked up.
+    await until(() => !!target.querySelector('[data-credit-applied]'), 'the credit applied');
+    expect(target.querySelector('[data-credit-applied]')?.textContent).toContain('CR123456');
     expect(target.querySelector('[data-counter-total]')?.textContent).toContain('300.00');
     target.querySelector<HTMLButtonElement>('[data-counter-pay-submit]')!.click();
     flushSync();
@@ -192,9 +213,7 @@ describe('CounterPayPanel with return credit (ORD-5)', () => {
   it('a credit that covers the bill sends no other tender', async () => {
     net.balance = 1000;
     const { target, submitted } = panel(60000n);
-    await until(() => !!target.querySelector('[data-credit-apply]'), 'apply');
-    target.querySelector<HTMLButtonElement>('[data-credit-apply]')!.click();
-    flushSync();
+    await until(() => !!target.querySelector('[data-credit-applied]'), 'the credit applied');
     expect(target.querySelector('[data-credit-covers]')).not.toBeNull();
     target.querySelector<HTMLButtonElement>('[data-counter-pay-submit]')!.click();
     flushSync();

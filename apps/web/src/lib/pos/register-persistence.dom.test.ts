@@ -293,3 +293,27 @@ describe('round idempotency key across a reload', () => {
     expect(roundKey(register.cart, () => `k-${++n}`).key).toBe('k-2');
   });
 });
+
+describe('the over-the-limit notice (QA-F2 POS-3)', () => {
+  it('Remove takes every manual discount off, bill and lines, and stores the cart once', () => {
+    const register = new Register(page);
+    register.replace(
+      cart({
+        discount: { type: 'percentage', value: '10' },
+        lines: [
+          { ...line('a'), discount: { type: 'percentage', value: '30' } } as CartLine,
+          line('b'),
+          { ...line('c'), discount: { type: 'fixed', value: '50' } } as CartLine,
+        ],
+      }),
+    );
+    const writes = vi.spyOn(Storage.prototype, 'setItem');
+    register.clearDiscounts();
+    expect(register.cart.discount).toBeNull();
+    expect(register.cart.lines.map((l) => l.discount ?? null)).toEqual([null, null, null]);
+    expect(register.cart.lines.map((l) => l.lineId)).toEqual(['a', 'b', 'c']);
+    expect(writes).toHaveBeenCalledTimes(1);
+    writes.mockRestore();
+    expect(reload().cart.lines.some((l) => l.discount)).toBe(false);
+  });
+});

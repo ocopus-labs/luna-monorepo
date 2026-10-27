@@ -633,6 +633,70 @@ describe('ReturnsService.quoteReturn (return sheet preview)', () => {
   });
 });
 
+describe('ReturnsService.getCredit by the slip short number (QA-F2 POS-1)', () => {
+  const ID = 'e72084d6-1f2a-4b3c-9d4e-5f6a7b8c9d0e';
+  function db() {
+    return {
+      salesReturn: {
+        findMany: jest.fn(async ({ where }: any) => {
+          expect(where).toMatchObject({
+            businessId: BIZ,
+            id: { startsWith: 'e72084d6' },
+          });
+          return [{ id: ID }];
+        }),
+        findFirst: jest.fn(async ({ where }: any) => {
+          expect(where).toEqual({
+            id: ID,
+            businessId: BIZ,
+            creditBalance: { not: null },
+          });
+          return {
+            id: ID,
+            orderId: 'o-1',
+            currency: 'INR',
+            creditAmount: 1000,
+            creditBalance: 400,
+            creditExpiresAt: null,
+          };
+        }),
+      },
+      returnCreditRedemption: {
+        findMany: jest.fn(async () => [
+          {
+            paymentId: 'p-1',
+            orderId: 'o-2',
+            amount: 600,
+            balanceAfter: 400,
+            createdAt: new Date('2026-10-27T10:00:00Z'),
+          },
+        ]),
+      },
+    };
+  }
+
+  it('answers with the full id and reads the spends by it, not by the typed number', async () => {
+    const prisma = db();
+    const service = new ReturnsService(prisma as never, {} as never);
+    const res = await service.getCredit(BIZ, 'E72084D6');
+    expect(res).toMatchObject({ creditId: ID, creditBalance: 400 });
+    expect(res.redemptions).toHaveLength(1);
+    expect(prisma.returnCreditRedemption.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { businessId: BIZ, returnId: ID } }),
+    );
+  });
+
+  it('STAFF get the balance without the spends', async () => {
+    const prisma = db();
+    const service = new ReturnsService(prisma as never, {} as never);
+    const res = await service.getCredit(BIZ, 'e72084d6', {
+      withRedemptions: false,
+    });
+    expect(res.redemptions).toEqual([]);
+    expect(prisma.returnCreditRedemption.findMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('ReturnsService.listReturns', () => {
   it('filters by settlement in this business and adds the bill numbers', async () => {
     const row = {

@@ -271,6 +271,10 @@
   });
   const problems = $derived(saleTenderProblems(drafts, totalMinor, mode));
   const assigned = $derived(drafts.reduce((s, d) => s + (d.amountMinor ?? 0n), 0n));
+  /** QA-F2 (POS-4): the split's parts don't add up to the bill: nothing to record yet. */
+  const splitUnbalanced = $derived(
+    method === 'split' && !(credit && totalMinor === 0n) && assigned !== totalMinor,
+  );
   const change = $derived(
     method === 'cash' && tenderedMinor !== null ? changeDue(tenderedMinor, totalMinor) : null,
   );
@@ -342,6 +346,22 @@
 
   function updateRow(id: number, patch: Partial<Row>) {
     rows = rows.map((r) => (r.id === id ? { ...r, ...patch } : r));
+  }
+
+  /**
+   * QA-F2 (POS-4): a part's amount changed. The last part takes up the rest
+   * of the bill (never below zero), so the parts keep adding up; editing the
+   * last part itself leaves the others alone.
+   */
+  function setRowAmount(id: number, amount: string) {
+    const last = rows[rows.length - 1];
+    if (!last || last.id === id) return updateRow(id, { amount });
+    const next = rows.map((r) => (r.id === id ? { ...r, amount } : r));
+    const others = next.slice(0, -1).reduce((s, r) => s + (toMinor(r.amount) ?? 0n), 0n);
+    const rest = totalMinor - others;
+    rows = next.map((r) =>
+      r.id === last.id ? { ...r, amount: fromMinorUnits(rest > 0n ? rest : 0n, currency) } : r,
+    );
   }
 
   function problemText(): string {
@@ -517,6 +537,7 @@
             dueMinor={totalMinor}
             offline={mode === 'offline'}
             {initialCreditId}
+            autoApply
             applied={credit ? { creditId: credit.creditId, amountMinor: creditMinor } : null}
             disabled={locked}
             onApply={(c) => {
@@ -780,7 +801,7 @@
                       value={row.amount}
                       {currency}
                       disabled={locked}
-                      oninput={(e) => updateRow(row.id, { amount: e.currentTarget.value })}
+                      oninput={(e) => setRowAmount(row.id, e.currentTarget.value)}
                       class="[&_input]:h-12"
                     />
                     {#if row.method === 'card' && mode === 'online'}
@@ -953,7 +974,8 @@
           class="h-14 w-full min-w-0 justify-between rounded-2xl px-5 text-base font-semibold shadow-sm @[30rem]:w-auto @[30rem]:flex-1"
           disabled={busy ||
             (tenders.length === 0 && !(credit && totalMinor === 0n)) ||
-            blockedByCap}
+            blockedByCap ||
+            splitUnbalanced}
           onclick={() => pay()}
           aria-keyshortcuts="Enter"
           data-counter-pay-submit
