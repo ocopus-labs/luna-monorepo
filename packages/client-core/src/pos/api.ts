@@ -364,8 +364,19 @@ export async function instantSale(
     client.api.POST('/api/v1/business/{businessId}/orders', { ...biz(businessId), body }),
   );
   const sale = raw.sale;
+  const order = parsePosOrder(raw.order);
   return {
-    order: parsePosOrder(raw.order),
+    // QA-F1 (RCP-3): the order row comes back without its payments; the
+    // sale's own tender rows are them (so the till knows an on-account sale).
+    order:
+      order.payments.length === 0 && sale?.payments?.length
+        ? {
+            ...order,
+            payments: sale.payments
+              .map((p) => parsePosPayment(p, order.currency))
+              .filter((p): p is PosPayment => p !== null),
+          }
+        : order,
     replay: raw.idempotentReplay === true,
     change: typeof sale?.change === 'number' ? sale.change : 0,
     drawerRecorded: typeof sale?.drawerRecorded === 'boolean' ? sale.drawerRecorded : null,

@@ -269,9 +269,16 @@ interface ReceiptBusinessRow {
   settings?: unknown;
 }
 
-/** QA-F1 (RCP-1): the GST registration the bill prints, and whether it is a composition one. */
+/**
+ * QA-F1 (RCP-1): the GSTIN line the bill prints (`gstin`), and the GST
+ * registration that makes it a GST document (`registered`: Settings › Tax,
+ * `gst_india`, a valid GSTIN; only it decides "Tax invoice" / "Bill of
+ * supply"). The older, unvalidated business-info field still prints as the
+ * GSTIN line when Settings › Tax has none, but never makes a tax invoice.
+ */
 export function receiptGstRegistration(business: ReceiptBusinessRow): {
   gstin: string | null;
+  registered: string | null;
   composition: boolean;
 } {
   const info = (business.businessInfo ?? null) as {
@@ -285,6 +292,7 @@ export function receiptGstRegistration(business: ReceiptBusinessRow): {
   const registered = registeredGstinOf(business.settings);
   return {
     gstin: registered ?? (info?.gstin || info?.taxId || null),
+    registered,
     composition: !!registered && tax?.gstConfig?.compositionScheme === true,
   };
 }
@@ -387,7 +395,7 @@ export function buildOrderReceipt(
   // QA-F1 (RCP-1): a GST document once invoiced, by a registered seller, and
   // not an s.9(5) app order (the operator pays that GST; no tax invoice).
   const documentKind: OrderReceiptDocumentKind | null =
-    order.invoiceNumber && registration.gstin && taxRegime === 'regular'
+    order.invoiceNumber && registration.registered && taxRegime === 'regular'
       ? registration.composition
         ? 'bill_of_supply'
         : 'tax_invoice'

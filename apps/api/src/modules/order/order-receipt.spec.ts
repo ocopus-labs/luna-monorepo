@@ -93,11 +93,40 @@ describe('QA-F1 RCP-1: the GST document on the receipt', () => {
         ...registered(),
         businessInfo: { gstin: 'OLD' },
       }),
-    ).toEqual({ gstin: GSTIN, composition: false });
-    // No registration in Settings › Tax: the older field still prints.
+    ).toEqual({ gstin: GSTIN, registered: GSTIN, composition: false });
+    // No registration in Settings › Tax: the older field still prints, but
+    // it is not a registration (it never makes a tax invoice).
     expect(
       receiptGstRegistration({ name: 'x', businessInfo: { gstin: 'OLD' } }),
-    ).toEqual({ gstin: 'OLD', composition: false });
+    ).toEqual({ gstin: 'OLD', registered: null, composition: false });
+  });
+
+  it('only the validated Settings › Tax registration makes a GST document', () => {
+    // A legacy business-info GSTIN / tax id alone: GSTIN line, no title.
+    const legacy = buildOrderReceipt(order(), [pay()], {
+      name: 'x',
+      type: 'retail',
+      businessInfo: { taxId: 'AE-TRN-100' },
+    });
+    expect(legacy.business.gstin).toBe('AE-TRN-100');
+    expect(legacy.order.documentKind).toBeNull();
+    expect(legacy.pricing.gstSummary).toEqual([]);
+    expect(legacy.lines.every((l) => l.hsn === undefined)).toBe(true);
+    // Another regime with an old GSTIN on business info: no tax invoice.
+    const vat = buildOrderReceipt(order(), [pay()], {
+      name: 'x',
+      type: 'retail',
+      businessInfo: { gstin: GSTIN },
+      settings: { tax: { regime: 'vat_uk', registrationNumber: 'GB123' } },
+    });
+    expect(vat.order.documentKind).toBeNull();
+    // Settings › Tax says composition while an old business-info GSTIN is
+    // set: a bill of supply, never a tax invoice.
+    const composition = buildOrderReceipt(order(), [pay()], {
+      ...registered({ compositionScheme: true }),
+      businessInfo: { gstin: 'OLD' },
+    });
+    expect(composition.order.documentKind).toBe('bill_of_supply');
   });
 
   it('a registered seller’s invoiced sale is a tax invoice: HSN and rate per line, GST by rate', () => {

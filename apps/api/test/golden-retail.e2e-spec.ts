@@ -590,12 +590,13 @@ ${describeStatements(m.statements)}`,
         creditBalance: '3540.00',
       });
       // What each payment still held after the cash return (UPI 2,165, cash
-      // 4,000 − 2,625 = 1,375): one credit note per payment, as ORD-4 issues
-      // them, all as credit, none as money.
+      // 4,000 − 2,625 = 1,375): one refund per payment, all as credit, none
+      // as money, and ONE credit note for the return (QA-F1 RCP-5) on the
+      // first refund.
       const refunds = res.salesReturn.refunds as Array<{
         amount: number;
         method: string;
-        creditNoteNumber: string;
+        creditNoteNumber: string | null;
       }>;
       expect(refunds.map((r) => [r.amount, r.method])).toEqual([
         [2165, 'exchange_credit'],
@@ -603,7 +604,7 @@ ${describeStatements(m.statements)}`,
       ]);
       expect(refunds.map((r) => r.creditNoteNumber)).toEqual([
         expect.stringMatching(/^INV\d{4}\/C000002$/),
-        expect.stringMatching(/^INV\d{4}\/C000003$/),
+        null,
       ]);
       expect(res.orderPaymentStatus).toBe('refunded');
       expect(await stock('BLK-M')).toBe(blkBefore + 1);
@@ -726,7 +727,9 @@ ${describeStatements(m.statements)}`,
       const rate = (r: number) => gst.rateSummary.find((x) => x.rate === r);
       expect(rate(5)?.taxableValue).toBeCloseTo(2500, 2);
       expect(rate(18)?.taxableValue).toBeCloseTo(6300, 2);
-      expect(gst.creditNotes).toMatchObject({ count: 3 });
+      // One note per return (QA-F1 RCP-5): the cash return and the
+      // split-tender exchange.
+      expect(gst.creditNotes).toMatchObject({ count: 2 });
       expect(gst.creditNotes.value).toBeCloseTo(6165, 2);
       expect(gst.creditNotes.taxableValue).toBeCloseTo(5500, 2);
       expect(gst.creditNotes.totalTax).toBeCloseTo(665, 2);
@@ -1381,11 +1384,12 @@ ${describeStatements(m.statements)}`,
         }),
         expect.objectContaining({
           docNum: 5,
+          // QA-F1 RCP-5: one note per return, so the series ends one earlier.
           from: 'INV2627/C000001',
-          to: 'INV2627/C000005',
-          total: 5,
+          to: 'INV2627/C000004',
+          total: 4,
           cancelled: 0,
-          netIssued: 5,
+          netIssued: 4,
         }),
       ]);
       // Equal to the GST summary for the same month, to the paisa.

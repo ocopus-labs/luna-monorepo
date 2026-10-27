@@ -9629,7 +9629,7 @@
   "orders_ret_new": "New return",
   "orders_ret_next_cash": "Hand the customer {amount} from the drawer. A GST credit note is issued.",
   "orders_ret_next_credit": "A GST credit note is issued and the customer gets a credit slip for a new sale.",
-  "orders_ret_next_refund": "A GST credit note is issued for each payment it goes back to.",
+  "orders_ret_next_refund": "The money goes back to each payment, with one GST credit note for the return.",
   "orders_ret_none_on_bill": "Nothing returned from this bill yet.",
   "orders_ret_not_returnable_body": "Only a completed, paid bill can take a return. App orders are returned through the app.",
   "orders_ret_not_returnable_title": "This bill can't take a return",

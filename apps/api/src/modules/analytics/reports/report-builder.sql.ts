@@ -190,18 +190,44 @@ function orderFactsSql(s: BuilderSpec): Prisma.Sql {
              'inv' AS kind, i.total AS gross, i.tax, i.discount, i.service_charge,
              0::numeric AS cv, 0::numeric AS cn_tax
       FROM (${inv}) i`;
+  // QA-F1 (RCP-5): a line return refunded over several payments carries ONE
+  // credit note, on its first refund. Split by payment method, the note is
+  // spread over the return's refunds by the money each gave back (`sib`), as
+  // the invoice side is spread by what each payment applied; a refund that
+  // is no line return keeps its own method. (Older returns had a note per
+  // refund in proportion to its amount, so spreading them changes nothing.)
+  const cnSiblings = split
+    ? Prisma.sql`
+      LEFT JOIN LATERAL (
+        SELECT sr.refund_ids FROM sales_returns sr
+        WHERE sr.business_id = rf.business_id AND sr.order_id = o.id
+          AND rf.id = ANY(sr.refund_ids)
+        LIMIT 1
+      ) ret ON TRUE
+      LEFT JOIN LATERAL (
+        SELECT sp.method,
+               srf.amount / NULLIF(SUM(srf.amount) OVER (), 0) AS w
+        FROM refunds srf
+        JOIN payments sp ON sp.id = srf.payment_id AND sp.business_id = srf.business_id
+        WHERE srf.business_id = rf.business_id
+          AND srf.status = 'completed'
+          AND srf.id = ANY(ret.refund_ids)
+      ) sib ON ret.refund_ids IS NOT NULL`
+    : Prisma.empty;
+  const share = split ? Prisma.sql` * COALESCE(sib.w, 1)` : Prisma.empty;
   const cnFacts = Prisma.sql`
       SELECT o.id AS order_id, o.staff_id, COALESCE(o.order_source, 'pos') AS source,
              rf.refunded_at AS ts,
-             ${split ? Prisma.sql`COALESCE(p.method, 'none')` : Prisma.sql`''::text`} AS method,
+             ${split ? Prisma.sql`COALESCE(sib.method, p.method, 'none')` : Prisma.sql`''::text`} AS method,
              'cn' AS kind,
              0::numeric AS gross, 0::numeric AS tax, 0::numeric AS discount,
              0::numeric AS service_charge,
-             ${CREDIT_NOTE_VALUE_SQL} AS cv,
-             ${CREDIT_NOTE_TAX_SQL} AS cn_tax
+             ${CREDIT_NOTE_VALUE_SQL}${share} AS cv,
+             ${CREDIT_NOTE_TAX_SQL}${share} AS cn_tax
       FROM refunds rf
       JOIN payments p ON p.id = rf.payment_id
       JOIN orders o ON o.id = p.order_id
+      ${cnSiblings}
       WHERE ${creditNoteWindowSql(s.businessId, s.window)}
         AND o.currency = ${s.currency}
         AND ${CREDIT_NOTE_VALUE_SQL} > 0

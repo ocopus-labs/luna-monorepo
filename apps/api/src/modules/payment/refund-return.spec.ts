@@ -420,6 +420,44 @@ describe('RETURN_REFUNDS: refundReturnTx', () => {
     expect(db.noteCounters.map((c) => c.lastNumber)).toEqual([1]);
   });
 
+  it('QA-F1 RCP-5: on an invoice already partly credited, the one note is capped and its split scaled; the other refund stays 0', async () => {
+    // A ₹100 invoice with ₹50 credited earlier (a note on the cash payment):
+    // a ₹70 split-tender return can only credit the ₹50 left.
+    const { db, service } = setup({
+      payments: [
+        payment({
+          id: 'p-cash',
+          amount: 60,
+          refunds: [{ id: 'old', amount: 0, creditNoteAmount: 50 }],
+        }),
+        payment({
+          id: 'p-upi',
+          paymentNumber: 'PAY-2',
+          amount: 40,
+          method: 'upi',
+        }),
+      ],
+    });
+    await db.client.$transaction((tx: any) =>
+      service.refundReturnTx(
+        tx,
+        returnReq({ amount: 70, taxable: 66.67, tax: 3.33 }),
+      ),
+    );
+    expect(
+      db.refunds.map((r) => [
+        Number(r.creditNoteAmount),
+        Number(r.creditNoteTaxable),
+        Number(r.creditNoteTax),
+        r.creditNoteNumber ? 'numbered' : null,
+      ]),
+    ).toEqual([
+      // 50 / 70 of the returned lines' tax, rounded first.
+      [50, 47.62, 2.38, 'numbered'],
+      [0, 0, 0, null],
+    ]);
+  });
+
   it('QA-F1 RCP-5: the series stays gapless across returns (one number each)', async () => {
     const { db, service } = twoPayments();
     const first = await db.client.$transaction((tx: any) =>
