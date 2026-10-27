@@ -5,6 +5,7 @@ import type {
   TrialBalanceResponseDto,
 } from './dto/ledger.dto';
 import type { DayBookExportLine } from './ledger.service';
+import type { BalanceSheetResponseDto } from './dto/books-rx45.dto';
 
 /**
  * RX-30: the books reports as CSV, from the same server figures the screens
@@ -221,4 +222,67 @@ export function profitAndLossCsv(pl: ProfitAndLossResponseDto): string {
       ],
     ],
   );
+}
+
+const BS_SECTION: Record<string, string> = {
+  assets: 'Assets',
+  liabilities: 'Liabilities',
+  equity: 'Equity',
+};
+const BS_COMPUTED: Record<string, string> = {
+  current_year_profit: 'Current year profit',
+  profit_brought_forward: 'Profit brought forward',
+};
+
+/**
+ * RX-45: the balance sheet, one row per head (and the two computed profit
+ * lines) by section and group, section totals, and the identity line; a
+ * comparison column when one was asked for.
+ */
+export function balanceSheetCsv(bs: BalanceSheetResponseDto): string {
+  const cmp = bs.compareAsOf !== null;
+  const head = [
+    'Section',
+    'Group',
+    'Account code',
+    'Account',
+    'Currency',
+    `As of ${bs.asOf}`,
+    ...(cmp ? [`As of ${bs.compareAsOf}`] : []),
+  ];
+  const rows: string[][] = [];
+  for (const s of bs.sections) {
+    for (const g of s.groups) {
+      for (const l of g.lines) {
+        rows.push([
+          BS_SECTION[s.section],
+          g.group,
+          l.account?.code ?? '',
+          l.account?.name ?? BS_COMPUTED[l.kind] ?? l.kind,
+          bs.currency,
+          amt(l.amount),
+          ...(cmp ? [amt(l.comparison ?? 0)] : []),
+        ]);
+      }
+    }
+    rows.push([
+      BS_SECTION[s.section],
+      '',
+      '',
+      `Total ${BS_SECTION[s.section].toLowerCase()}`,
+      bs.currency,
+      amt(s.total),
+      ...(cmp ? [amt(s.comparison ?? 0)] : []),
+    ]);
+  }
+  rows.push([
+    '',
+    '',
+    '',
+    'Liabilities and equity',
+    bs.currency,
+    amt(bs.totals.liabilitiesAndEquity),
+    ...(cmp ? [amt(bs.comparisonTotals?.liabilitiesAndEquity ?? 0)] : []),
+  ]);
+  return generateCsv(head, rows);
 }

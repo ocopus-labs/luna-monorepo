@@ -31,10 +31,14 @@ export type FinanceExportKind =
   | 'ledger_statement'
   | 'ledger_trial_balance'
   | 'ledger_profit_and_loss'
+  /** RX-45: the balance sheet as CSV. */
+  | 'ledger_balance_sheet'
   /** RX-44: HQ's consolidated P&L as CSV (one row per outlet in it). */
   | 'hq_profit_and_loss'
   /** RX-46: a retail report (size curve, sell-through, ageing, ABC, valuation, GMROI) as CSV. */
-  | 'retail_report';
+  | 'retail_report'
+  /** RX-45: HQ's consolidated balance sheet as CSV (one row per outlet in it). */
+  | 'hq_balance_sheet';
 
 export interface FinanceExportAudit {
   businessId: string;

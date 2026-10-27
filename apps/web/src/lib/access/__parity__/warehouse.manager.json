@@ -500,7 +500,13 @@
     "tallyHistory": true,
     "tallyExport": true,
     "canEnableFeature": false,
-    "customers": false
+    "customers": false,
+    "balanceSheet": true,
+    "opening": true,
+    "openingSave": true,
+    "openingPost": false,
+    "closePeriod": false,
+    "reopenPeriod": false
   },
   "catalog": {
     "read": true,

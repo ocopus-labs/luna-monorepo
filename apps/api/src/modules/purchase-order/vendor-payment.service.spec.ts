@@ -13,6 +13,8 @@ jest.mock('src/lib/accounting', () => ({
   enqueueAccounting: jest.fn(async () => {
     order.push('outbox');
   }),
+  // RX-45: nothing is closed in these tests.
+  assertBooksOpen: jest.fn(async () => undefined),
 }));
 
 import { Prisma } from '@prisma/client';

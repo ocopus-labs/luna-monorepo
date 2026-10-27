@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
   PayloadTooLargeException,
@@ -377,7 +378,7 @@ export class LedgerService {
   }
 
   /** Per-account sums in a window of books dates, one currency. */
-  private async sums(
+  async sums(
     businessId: string,
     currency: string,
     to: string,
@@ -656,8 +657,9 @@ export class LedgerService {
 
   /**
    * Close the books through a day (owner / accountant). Not in the future;
-   * moving it back reopens those days (audited). Postings for documents in
-   * a closed period land on the first open day (the projector).
+   * moving it forward only (RX-45: back = the owner's reopen, 409
+   * PERIOD_REOPEN_REQUIRED here). Postings for documents in a closed period
+   * land on the first open day (the projector).
    */
   async setPeriodLock(
     businessId: string,
@@ -674,10 +676,23 @@ export class LedgerService {
       });
     }
     await this.prisma.$transaction(async (tx) => {
+      // RX-45: the month-close lock (writes that checked the lock hold its
+      // shared side).
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger-close:${businessId}`}))`;
       const before = await tx.ledgerPeriodLock.findUnique({
         where: { businessId },
         select: { lockedThrough: true },
       });
+      // RX-45 hard lock: a closed day reopens only through the owner's
+      // reopen with a reason (the table's trigger refuses it too).
+      if (before && lockedThrough < keyOf(before.lockedThrough)) {
+        throw new ConflictException({
+          code: 'PERIOD_REOPEN_REQUIRED',
+          message:
+            'A closed month can only be reopened by the owner, with a reason.',
+          details: { lockedThrough: keyOf(before.lockedThrough) },
+        });
+      }
       await tx.ledgerPeriodLock.upsert({
         where: { businessId },
         create: {

@@ -84,6 +84,13 @@ export const booksKeys = {
   periodLockHistory: (businessId: string) =>
     [...root(businessId), 'period-lock', 'history'] as const,
   tallyExports: (businessId: string) => [...root(businessId), 'tally-exports'] as const,
+  /** RX-45 */
+  balanceSheet: (businessId: string, q: BalanceSheetFilters) =>
+    [...root(businessId), 'balance-sheet', q.currency, q.asOf, q.compareAsOf ?? ''] as const,
+  opening: (businessId: string) => [...root(businessId), 'opening'] as const,
+  periodClose: (businessId: string, month: string) =>
+    [...root(businessId), 'period-close', month] as const,
+  periodCloses: (businessId: string) => [...root(businessId), 'period-close', 'history'] as const,
 } as const;
 
 function partyKey(p: StatementParty): string {
@@ -227,6 +234,172 @@ export async function setPeriodLock(
       body: { lockedThrough },
     }),
   );
+}
+
+// ── RX-45: balance sheet, opening balances, month close ────────────────
+
+export type BalanceSheet = Schema<'BalanceSheetResponseDto'>;
+export type BalanceSheetSection = Schema<'BalanceSheetSectionDto'>;
+export type BalanceSheetGroup = Schema<'BalanceSheetGroupDto'>;
+export type BalanceSheetLine = Schema<'BalanceSheetLineDto'>;
+export type BalanceSheetCheck = Schema<'BalanceSheetCheckDto'>;
+export type BalanceSheetTotals = Schema<'BalanceSheetTotalsDto'>;
+export type LedgerOpening = Schema<'LedgerOpeningResponseDto'>;
+export type LedgerOpeningDebtor = Schema<'LedgerOpeningDebtorDto'>;
+export type LedgerOpeningCreditor = Schema<'LedgerOpeningCreditorDto'>;
+export type SaveLedgerOpening = Schema<'SaveLedgerOpeningDto'>;
+export type PeriodCloseChecklist = Schema<'PeriodCloseChecklistDto'>;
+export type PeriodCloseCheck = Schema<'PeriodCloseCheckDto'>;
+export type PeriodClose = Schema<'PeriodCloseDto'>;
+export type PeriodCloseList = Schema<'PeriodCloseListResponseDto'>;
+
+export interface BalanceSheetFilters {
+  readonly asOf: string;
+  readonly currency: string;
+  readonly compareAsOf?: string | null;
+}
+
+function balanceSheetQuery(q: BalanceSheetFilters) {
+  return {
+    asOf: q.asOf,
+    currency: q.currency,
+    ...(q.compareAsOf ? { compareAsOf: q.compareAsOf } : {}),
+  };
+}
+
+export async function fetchBalanceSheet(
+  client: PolicyClient,
+  businessId: string,
+  q: BalanceSheetFilters,
+): Promise<BalanceSheet> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/ledger/balance-sheet', {
+      params: { path: path(businessId), query: balanceSheetQuery(q) },
+    }),
+  );
+}
+
+export async function fetchLedgerOpening(
+  client: PolicyClient,
+  businessId: string,
+): Promise<LedgerOpening> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/ledger/opening', {
+      params: { path: path(businessId) },
+    }),
+  );
+}
+
+/** Save the opening balances as a draft (MANAGER+ and the accountant). */
+export async function saveLedgerOpening(
+  client: PolicyClient,
+  businessId: string,
+  body: SaveLedgerOpening,
+): Promise<LedgerOpening> {
+  return unwrap(
+    client.api.PUT('/api/v1/business/{businessId}/ledger/opening', {
+      params: { path: path(businessId) },
+      body,
+    }),
+  );
+}
+
+/** Post (or re-post) the opening balances as one journal entry: the owner only. */
+export async function postLedgerOpening(
+  client: PolicyClient,
+  businessId: string,
+  body: SaveLedgerOpening & { acceptStockDifference?: boolean },
+): Promise<LedgerOpening> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/ledger/opening/post', {
+      params: { path: path(businessId) },
+      body,
+    }),
+  );
+}
+
+/** The month-end checklist (default: the next month to close). */
+export async function fetchPeriodCloseChecklist(
+  client: PolicyClient,
+  businessId: string,
+  month?: string | null,
+): Promise<PeriodCloseChecklist> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/ledger/period-close', {
+      params: { path: path(businessId), query: month ? { month } : {} },
+    }),
+  );
+}
+
+export async function fetchPeriodCloses(
+  client: PolicyClient,
+  businessId: string,
+): Promise<PeriodCloseList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/ledger/period-close/history', {
+      params: { path: path(businessId) },
+    }),
+  );
+}
+
+/** Close a month (owners and the accountant): the hard lock through its last day. */
+export async function closePeriod(
+  client: PolicyClient,
+  businessId: string,
+  body: { month: string; confirmGstMissing?: boolean },
+): Promise<PeriodCloseChecklist> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/ledger/period-close', {
+      params: { path: path(businessId) },
+      body,
+    }),
+  );
+}
+
+/** Reopen a closed month and the later ones: the owner only, with a reason (audited). */
+export async function reopenPeriod(
+  client: PolicyClient,
+  businessId: string,
+  body: { month: string; reason: string },
+): Promise<PeriodCloseList> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/ledger/period-close/reopen', {
+      params: { path: path(businessId) },
+      body,
+    }),
+  );
+}
+
+export function exportBalanceSheetCsv(
+  client: PolicyClient,
+  businessId: string,
+  q: BalanceSheetFilters,
+): Promise<Blob> {
+  return blob(
+    client.api.GET('/api/v1/business/{businessId}/ledger/balance-sheet/export', {
+      params: { path: path(businessId), query: balanceSheetQuery(q) },
+      parseAs: 'blob',
+    }),
+  );
+}
+
+/** `YYYY-MM` of a date key. */
+export const monthKeyOf = (dateKey: string) => dateKey.slice(0, 7);
+
+/** The last `count` whole months before `today`'s, newest first (`YYYY-MM`). */
+export function recentMonths(today: string, count = 12): string[] {
+  const out: string[] = [];
+  let y = Number(today.slice(0, 4));
+  let m = Number(today.slice(5, 7));
+  for (let i = 0; i < count; i++) {
+    m -= 1;
+    if (m === 0) {
+      m = 12;
+      y -= 1;
+    }
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+  }
+  return out;
 }
 
 // ── Export to Tally (RX-32; MANAGER+ and the accountant; audited) ──────

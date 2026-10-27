@@ -1801,23 +1801,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/expense/expense.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/floor-plan/floor-plan.module.ts",
     "to": "src/modules/business/business.module.ts",
     "unresolvedTo": "../business/business.module",

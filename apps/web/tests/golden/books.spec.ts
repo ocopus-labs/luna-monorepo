@@ -236,10 +236,22 @@ test('books: the sale is in the day book, the trial balance balances, P&L shows 
   await expect(page.locator('[data-closing]')).toContainText(`${inr(total)} Dr`);
   await expectNoA11yViolations(page);
   await shots(page, 'statement');
-  await page.getByRole('link', { name: 'Period lock' }).click();
-  await expect(page.locator('[data-locked-through]')).toContainText('The books are open');
+  // RX-45: the balance sheet balances; opening balances and the month close
+  // open from their tabs.
+  await page.getByRole('link', { name: 'Balance sheet', exact: true }).click();
+  await expect(page.locator('[data-balanced]')).toHaveAttribute('data-balanced', 'yes');
+  await expect(page.locator('[data-check="stock"]')).toHaveAttribute('data-matches', 'yes');
   await expectNoA11yViolations(page);
-  await shots(page, 'period-lock');
+  await shots(page, 'balance-sheet');
+  await page.getByRole('link', { name: 'Opening balances', exact: true }).click();
+  await expect(page.locator('[data-opening-status]')).toHaveAttribute('data-opening-status', 'none');
+  await expectNoA11yViolations(page);
+  await shots(page, 'opening');
+  await page.getByRole('link', { name: 'Close period', exact: true }).click();
+  await expect(page.locator('[data-locked-through]')).toContainText('The books are open');
+  await expect(page.locator('[data-close-checks]')).toBeVisible();
+  await expectNoA11yViolations(page);
+  await shots(page, 'close-period');
 
   // 5. Export to Tally: create, download, history, audit.
   await page.getByRole('link', { name: 'Export to Tally' }).click();

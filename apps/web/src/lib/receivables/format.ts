@@ -33,6 +33,8 @@ export type ReceivableFilterId = (typeof RECEIVABLE_FILTERS)[number]['id'];
 
 export function statementKindLabel(k: string): string {
   switch (k) {
+    case 'opening':
+      return m.finance_recv_kind_opening();
     case 'invoice':
       return m.finance_recv_kind_invoice();
     case 'credit_note':

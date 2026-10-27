@@ -51,6 +51,10 @@ export const TENANT_MODELS = new Set<string>([
   'JournalEntry',
   'JournalLine',
   'LedgerPeriodLock',
+  // RX-45: opening balances and month closes.
+  'LedgerOpening',
+  'CustomerOpeningBalance',
+  'LedgerPeriodClose',
   // RX-24: e-invoice documents (IRN, signed QR) per outlet.
   'EinvoiceDocument',
   // RX-25: e-way bill documents (number, transport) per outlet.

@@ -397,6 +397,21 @@ test('hq: transfers, purchasing and stock health (RX-43)', async ({ page }) => {
   await expectNoA11yViolations(page);
   await shots(page, 'stock-health', SHOTS43);
 
+  // 4. RX-45 HQ › Balance sheet, reached from the HQ nav. The outlet joined
+  // part-way through today, so HQ's first whole books day is tomorrow: it is
+  // named ("joined after this date"), never read, and its Books are off here
+  // (no Books link); the franchisee is only named.
+  await page.getByRole('link', { name: 'Balance sheet', exact: true }).first().click();
+  const bs = page.getByTestId('hq-bs');
+  await expect(bs).toBeVisible({ timeout: 15_000 });
+  await expect(bs).toContainText('No figures in the books yet.');
+  const note = bs.locator('li', { hasText: host.business.name });
+  await expect(note).toContainText('Joined the brand after this date');
+  await expect(note).toContainText('Books are off at this outlet');
+  await expect(page.getByTestId('hq-not-covered')).toContainText('QA Golden Kurta Nashik');
+  await expectNoA11yViolations(page);
+  await shots(page, 'balance-sheet', SHOTS43);
+
   expect(problems).toEqual([]);
 });
 

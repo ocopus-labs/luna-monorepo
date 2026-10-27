@@ -6256,6 +6256,227 @@
         ],
         "type": "object"
       },
+      "BalanceSheetCheckDto": {
+        "properties": {
+          "books": {
+            "description": "The control account's balance in the books.",
+            "type": "number"
+          },
+          "key": {
+            "description": "stock = the stock ledger at WAC; debtors = receivables; creditors = payables.",
+            "enum": [
+              "stock",
+              "debtors",
+              "creditors"
+            ],
+            "type": "string"
+          },
+          "matches": {
+            "type": "boolean"
+          },
+          "source": {
+            "description": "The same figure from its own screen (stock valuation, receivables, payables).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "books",
+          "source",
+          "matches"
+        ],
+        "type": "object"
+      },
+      "BalanceSheetGroupDto": {
+        "properties": {
+          "comparison": {
+            "nullable": true,
+            "type": "number"
+          },
+          "group": {
+            "description": "The chart group (`cash`, `sundry_debtors`, `capital`, …).",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceSheetLineDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "group",
+          "lines",
+          "total",
+          "comparison"
+        ],
+        "type": "object"
+      },
+      "BalanceSheetLineDto": {
+        "properties": {
+          "account": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LedgerAccountDto"
+              }
+            ],
+            "description": "The ledger head; null for a computed line (profit lines).",
+            "nullable": true,
+            "type": "object"
+          },
+          "amount": {
+            "description": "Signed, on the section's own side (an asset as a debit, the others as a credit).",
+            "type": "number"
+          },
+          "comparison": {
+            "nullable": true,
+            "type": "number"
+          },
+          "kind": {
+            "description": "`account`, or a computed line: `current_year_profit` (this financial\nyear's P&L to the date) or `profit_brought_forward` (every earlier\nyear's, never closed into an account).",
+            "enum": [
+              "account",
+              "current_year_profit",
+              "profit_brought_forward"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "kind",
+          "amount",
+          "comparison"
+        ],
+        "type": "object"
+      },
+      "BalanceSheetResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "checks": {
+            "description": "Control accounts against their own screens: stock at any date; debtors\nand creditors only as at today (those screens have no history).",
+            "items": {
+              "$ref": "#/components/schemas/BalanceSheetCheckDto"
+            },
+            "type": "array"
+          },
+          "compareAsOf": {
+            "nullable": true,
+            "type": "string"
+          },
+          "comparisonTotals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BalanceSheetTotalsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "lockedThrough": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pending": {
+            "description": "Documents still waiting to post (figures may move once they do).",
+            "type": "number"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceSheetSectionDto"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/BalanceSheetTotalsDto"
+          },
+          "yearStart": {
+            "description": "First day of the financial year `asOf` is in (the current-year profit's start).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "asOf",
+          "compareAsOf",
+          "yearStart",
+          "sections",
+          "totals",
+          "comparisonTotals",
+          "checks",
+          "pending",
+          "lockedThrough"
+        ],
+        "type": "object"
+      },
+      "BalanceSheetSectionDto": {
+        "properties": {
+          "comparison": {
+            "nullable": true,
+            "type": "number"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/BalanceSheetGroupDto"
+            },
+            "type": "array"
+          },
+          "section": {
+            "enum": [
+              "assets",
+              "liabilities",
+              "equity"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "section",
+          "groups",
+          "total",
+          "comparison"
+        ],
+        "type": "object"
+      },
+      "BalanceSheetTotalsDto": {
+        "properties": {
+          "assets": {
+            "type": "number"
+          },
+          "balanced": {
+            "type": "boolean"
+          },
+          "equity": {
+            "type": "number"
+          },
+          "liabilities": {
+            "type": "number"
+          },
+          "liabilitiesAndEquity": {
+            "description": "liabilities + equity: equals assets whenever the books balance.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "assets",
+          "liabilities",
+          "equity",
+          "liabilitiesAndEquity",
+          "balanced"
+        ],
+        "type": "object"
+      },
       "BanUserDto": {
         "properties": {
           "expiresIn": {
@@ -10958,6 +11179,21 @@
         },
         "required": [
           "actualAmount"
+        ],
+        "type": "object"
+      },
+      "ClosePeriodDto": {
+        "properties": {
+          "confirmGstMissing": {
+            "description": "Close although a GST return of the period wasn't generated in Luna.",
+            "type": "boolean"
+          },
+          "month": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "month"
         ],
         "type": "object"
       },
@@ -16203,6 +16439,8 @@
             "type": "string"
           },
           "orderId": {
+            "description": "Null when it paid the customer's opening balance (RX-45).",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -27014,6 +27252,272 @@
         ],
         "type": "object"
       },
+      "HqBalanceSheetCurrencyDto": {
+        "properties": {
+          "consolidated": {
+            "$ref": "#/components/schemas/HqBalanceSheetTotalsDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "eliminated": {
+            "description": "Branch balances between these outlets that cancel.",
+            "type": "string"
+          },
+          "interBranchDifference": {
+            "description": "What the branch accounts between these outlets don't cancel: goods sent\nand not yet received (or a credit note not yet issued). Zero once every\ntransfer between them is closed.",
+            "type": "string"
+          },
+          "outletIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/HqBalanceSheetRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "outletIds",
+          "rows",
+          "consolidated",
+          "eliminated",
+          "interBranchDifference"
+        ],
+        "type": "object"
+      },
+      "HqBalanceSheetDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "consoleOnly": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FranchiseCoverageSummaryDto"
+          },
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/HqBalanceSheetCurrencyDto"
+            },
+            "type": "array"
+          },
+          "money": {
+            "type": "boolean"
+          },
+          "notCovered": {
+            "items": {
+              "$ref": "#/components/schemas/FranchiseUncoveredOutletDto"
+            },
+            "type": "array"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/HqBalanceSheetOutletDto"
+            },
+            "type": "array"
+          },
+          "today": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outlets",
+          "currencies",
+          "asOf",
+          "today",
+          "money",
+          "consoleOnly",
+          "coverage",
+          "notCovered"
+        ],
+        "type": "object"
+      },
+      "HqBalanceSheetOutletDto": {
+        "properties": {
+          "booksOn": {
+            "description": "The outlet has its Books feature on (`link` is null when off).",
+            "type": "boolean"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "coverage": {
+            "enum": [
+              "covered",
+              "grace"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "graceUntil": {
+            "nullable": true,
+            "type": "string"
+          },
+          "included": {
+            "description": "In the report: it had joined the brand by the date (its first whole\nbooks day in the brand is on or before it). A balance is a position, so\nan outlet in the report shows its whole books to the date.",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "RX-08 `business_kind`: `store` | `warehouse`.",
+            "enum": [
+              "store",
+              "warehouse"
+            ],
+            "type": "string"
+          },
+          "link": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqOutletLinkDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "lockedThrough": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqBalanceSheetTotalsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "coverage",
+          "lockedThrough",
+          "totals",
+          "included",
+          "booksOn",
+          "businessId",
+          "name",
+          "currency",
+          "graceUntil",
+          "link"
+        ],
+        "type": "object"
+      },
+      "HqBalanceSheetResponseDto": {
+        "properties": {
+          "balanceSheet": {
+            "$ref": "#/components/schemas/HqBalanceSheetDto"
+          }
+        },
+        "required": [
+          "balanceSheet"
+        ],
+        "type": "object"
+      },
+      "HqBalanceSheetRowDto": {
+        "properties": {
+          "amounts": {
+            "description": "Each outlet's amount, in `outletIds` order (its own balance sheet's figure).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "description": "The chart code ('' for a computed or merged row).",
+            "type": "string"
+          },
+          "eliminated": {
+            "description": "Branch row only: what cancels between the outlets (Σ matched balances).",
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "key": {
+            "description": "Stable row id (the head's code; `inter_branch` = the merged branch row).",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "account",
+              "inter_branch",
+              "current_year_profit",
+              "profit_brought_forward"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outletTotal": {
+            "description": "Σ outlets (the consolidated amount: a balance sheet row is never changed).",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "assets",
+              "liabilities",
+              "equity"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "kind",
+          "key",
+          "code",
+          "name",
+          "group",
+          "amounts",
+          "outletTotal",
+          "eliminated"
+        ],
+        "type": "object"
+      },
+      "HqBalanceSheetTotalsDto": {
+        "properties": {
+          "assets": {
+            "type": "string"
+          },
+          "balanced": {
+            "type": "boolean"
+          },
+          "equity": {
+            "type": "string"
+          },
+          "liabilities": {
+            "type": "string"
+          },
+          "liabilitiesAndEquity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "assets",
+          "liabilities",
+          "equity",
+          "liabilitiesAndEquity",
+          "balanced"
+        ],
+        "type": "object"
+      },
       "HqCompareResponseDto": {
         "properties": {
           "comparison": {
@@ -27452,6 +27956,10 @@
       },
       "HqPnlOutletDto": {
         "properties": {
+          "booksOn": {
+            "description": "RX-45: the outlet has its Books feature on. Off: `link` is null (its\nBooks screens would say \"Books are turned off\"); HQ still reads its\njournal, which is kept regardless.",
+            "type": "boolean"
+          },
           "businessId": {
             "type": "string"
           },
@@ -27536,6 +28044,7 @@
           "totals",
           "comparison",
           "locked",
+          "booksOn",
           "businessId",
           "name",
           "currency",
@@ -31264,6 +31773,188 @@
         "required": [
           "kind",
           "id"
+        ],
+        "type": "object"
+      },
+      "LedgerOpeningCreditorDto": {
+        "properties": {
+          "amount": {
+            "description": "RX-07: the supplier's opening payable.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openingOn": {
+            "nullable": true,
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplierId",
+          "name",
+          "amount",
+          "openingOn"
+        ],
+        "type": "object"
+      },
+      "LedgerOpeningDebtorDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The customer's name (business data; never their phone).",
+            "type": "string"
+          },
+          "paid": {
+            "description": "What receipts already paid against the posted opening.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "customerId",
+          "name",
+          "amount",
+          "paid"
+        ],
+        "type": "object"
+      },
+      "LedgerOpeningResponseDto": {
+        "properties": {
+          "balancingAmount": {
+            "description": "The balancing figure (credit > 0) on capital or retained earnings.",
+            "type": "number"
+          },
+          "balancingTo": {
+            "enum": [
+              "capital",
+              "retained_earnings"
+            ],
+            "type": "string"
+          },
+          "bank": {
+            "type": "number"
+          },
+          "capital": {
+            "type": "number"
+          },
+          "cash": {
+            "type": "number"
+          },
+          "creditors": {
+            "description": "RX-07 supplier openings (edited on each supplier; posted on their own).",
+            "items": {
+              "$ref": "#/components/schemas/LedgerOpeningCreditorDto"
+            },
+            "type": "array"
+          },
+          "creditorsTotal": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "debtors": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerOpeningDebtorDto"
+            },
+            "type": "array"
+          },
+          "editable": {
+            "description": "False once a closed month covers the go-live date.",
+            "type": "boolean"
+          },
+          "entriesBeforeGoLive": {
+            "description": "Journal entries before the go-live date other than stock and supplier openings.",
+            "type": "number"
+          },
+          "goLiveDate": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lockedThrough": {
+            "nullable": true,
+            "type": "string"
+          },
+          "openingAdjustment": {
+            "description": "Supplier openings in Opening balance adjustment; the entry clears it.",
+            "type": "number"
+          },
+          "pending": {
+            "description": "Documents waiting to post: posting waits for them (figures would move).",
+            "type": "number"
+          },
+          "postedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "postedByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "none",
+              "draft",
+              "posted"
+            ],
+            "type": "string"
+          },
+          "stockDeclared": {
+            "nullable": true,
+            "type": "number"
+          },
+          "stockOnHand": {
+            "description": "Stock on hand at average cost at the end of the go-live day (the stock ledger).",
+            "nullable": true,
+            "type": "number"
+          },
+          "stockSuspense": {
+            "description": "Opening stock already in the books, held in suspense; the entry clears it.",
+            "type": "number"
+          },
+          "today": {
+            "type": "string"
+          },
+          "totalCredit": {
+            "type": "number"
+          },
+          "totalDebit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "currency",
+          "today",
+          "lockedThrough",
+          "goLiveDate",
+          "cash",
+          "bank",
+          "stockDeclared",
+          "capital",
+          "balancingTo",
+          "debtors",
+          "creditors",
+          "creditorsTotal",
+          "stockOnHand",
+          "stockSuspense",
+          "openingAdjustment",
+          "balancingAmount",
+          "totalDebit",
+          "totalCredit",
+          "editable",
+          "entriesBeforeGoLive",
+          "postedAt",
+          "postedByName",
+          "pending"
         ],
         "type": "object"
       },
@@ -35416,6 +36107,23 @@
         },
         "required": [
           "openingAmount"
+        ],
+        "type": "object"
+      },
+      "OpeningDebtorInputDto": {
+        "properties": {
+          "amount": {
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "customerId": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "amount"
         ],
         "type": "object"
       },
@@ -39637,6 +40345,173 @@
         ],
         "type": "object"
       },
+      "PeriodCloseCheckDto": {
+        "properties": {
+          "count": {
+            "description": "outbox: documents waiting / failing; rebuild: entries to post or reverse.",
+            "type": "number"
+          },
+          "key": {
+            "enum": [
+              "outbox",
+              "rebuild",
+              "gst_returns"
+            ],
+            "type": "string"
+          },
+          "missing": {
+            "description": "gst_returns: `YYYY-MM:gstr1` / `YYYY-MM:gstr3b` not generated.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "ok | blocked (must be fixed) | warning (may be confirmed) | not_applicable.",
+            "enum": [
+              "ok",
+              "blocked",
+              "warning",
+              "not_applicable"
+            ],
+            "type": "string"
+          },
+          "stockDifference": {
+            "description": "rebuild: Stock in hand − the stock ledger (business currency).",
+            "type": "number"
+          },
+          "unbalanced": {
+            "description": "rebuild: currencies whose trial balance doesn't balance.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "status",
+          "count"
+        ],
+        "type": "object"
+      },
+      "PeriodCloseChecklistDto": {
+        "properties": {
+          "canClose": {
+            "description": "Nothing blocks (a GST warning still needs `confirmGstMissing`).",
+            "type": "boolean"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodCloseCheckDto"
+            },
+            "type": "array"
+          },
+          "closable": {
+            "description": "Whether the month can be picked at all (ended, not yet closed).",
+            "type": "boolean"
+          },
+          "from": {
+            "description": "The first and last day the close covers (from the day after the lock).",
+            "type": "string"
+          },
+          "lockedThrough": {
+            "nullable": true,
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "through": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "from",
+          "through",
+          "lockedThrough",
+          "checks",
+          "canClose",
+          "closable"
+        ],
+        "type": "object"
+      },
+      "PeriodCloseDto": {
+        "properties": {
+          "closedAt": {
+            "type": "string"
+          },
+          "closedByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closedThrough": {
+            "type": "string"
+          },
+          "gstConfirmed": {
+            "description": "Did the close confirm a missing GST return?",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "reopenReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reopenedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reopenedByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "closed",
+              "reopened"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "closedThrough",
+          "status",
+          "closedAt",
+          "closedByName",
+          "reopenedAt",
+          "reopenedByName",
+          "reopenReason",
+          "gstConfirmed"
+        ],
+        "type": "object"
+      },
+      "PeriodCloseListResponseDto": {
+        "properties": {
+          "closes": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodCloseDto"
+            },
+            "type": "array"
+          },
+          "lockedThrough": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "lockedThrough",
+          "closes"
+        ],
+        "type": "object"
+      },
       "PeriodLockChangeDto": {
         "properties": {
           "at": {
@@ -40242,6 +41117,62 @@
           "id",
           "referenceId",
           "sortOrder"
+        ],
+        "type": "object"
+      },
+      "PostLedgerOpeningDto": {
+        "properties": {
+          "acceptStockDifference": {
+            "description": "Post even though the stock value differs from on-hand at average cost.",
+            "type": "boolean"
+          },
+          "balancingTo": {
+            "enum": [
+              "capital",
+              "retained_earnings"
+            ],
+            "type": "string"
+          },
+          "bank": {
+            "description": "Negative for an overdraft.",
+            "maximum": 999999999999.99,
+            "minimum": -999999999999.99,
+            "type": "number"
+          },
+          "capital": {
+            "description": "Ignored when the balancing figure goes to capital.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "cash": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "debtors": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningDebtorInputDto"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
+          "goLiveDate": {
+            "description": "The first day on Luna; the balances are as on it.",
+            "type": "string"
+          },
+          "stockDeclared": {
+            "description": "The old system's stock value: checked against on-hand at average cost.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "bank",
+          "balancingTo",
+          "debtors",
+          "goLiveDate",
+          "cash",
+          "capital"
         ],
         "type": "object"
       },
@@ -44219,7 +45150,7 @@
             "type": "number"
           },
           "orderId": {
-            "description": "The on-account bill (order id).",
+            "description": "The on-account bill (order id), or `opening` for the opening balance (RX-45).",
             "maxLength": 64,
             "type": "string"
           }
@@ -44311,11 +45242,20 @@
           "dueDate": {
             "type": "string"
           },
+          "kind": {
+            "description": "RX-45: `opening` for the opening balance (no order to open).",
+            "enum": [
+              "invoice",
+              "opening"
+            ],
+            "type": "string"
+          },
           "label": {
             "description": "Invoice number, else the order number.",
             "type": "string"
           },
           "orderId": {
+            "description": "The order id, or `opening` for the customer's opening balance (RX-45).",
             "type": "string"
           },
           "outstanding": {
@@ -44327,6 +45267,7 @@
         },
         "required": [
           "orderId",
+          "kind",
           "label",
           "docDate",
           "dueDate",
@@ -44425,10 +45366,12 @@
             "type": "string"
           },
           "kind": {
+            "description": "RX-45: `opening` = the customer's opening balance from the old system.",
             "enum": [
               "invoice",
               "credit_note",
-              "receipt"
+              "receipt",
+              "opening"
             ],
             "type": "string"
           },
@@ -45763,6 +46706,23 @@
           "subject",
           "html",
           "text"
+        ],
+        "type": "object"
+      },
+      "ReopenPeriodDto": {
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "reason"
         ],
         "type": "object"
       },
@@ -50389,6 +51349,58 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "SaveLedgerOpeningDto": {
+        "properties": {
+          "balancingTo": {
+            "enum": [
+              "capital",
+              "retained_earnings"
+            ],
+            "type": "string"
+          },
+          "bank": {
+            "description": "Negative for an overdraft.",
+            "maximum": 999999999999.99,
+            "minimum": -999999999999.99,
+            "type": "number"
+          },
+          "capital": {
+            "description": "Ignored when the balancing figure goes to capital.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "cash": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "debtors": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningDebtorInputDto"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
+          "goLiveDate": {
+            "description": "The first day on Luna; the balances are as on it.",
+            "type": "string"
+          },
+          "stockDeclared": {
+            "description": "The old system's stock value: checked against on-hand at average cost.",
+            "minimum": 0,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "bank",
+          "balancingTo",
+          "debtors",
+          "goLiveDate",
+          "cash",
+          "capital"
+        ],
         "type": "object"
       },
       "SaveOptionRecipeDto": {
@@ -82979,6 +83991,118 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/ledger/balance-sheet": {
+      "get": {
+        "operationId": "LedgerController_balanceSheet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The day the balances are as at (end of day), default today.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A second date for a comparison column.",
+            "in": "query",
+            "name": "compareAsOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceSheetResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/balance-sheet/export": {
+      "get": {
+        "operationId": "LedgerController_balanceSheetExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The day the balances are as at (end of day), default today.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A second date for a comparison column.",
+            "in": "query",
+            "name": "compareAsOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The report as CSV (one currency)."
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/ledger/day-book": {
       "get": {
         "operationId": "LedgerController_dayBook",
@@ -83015,7 +84139,8 @@
                 "stock_movement",
                 "supplier_opening",
                 "wallet_entry",
-                "gift_voucher"
+                "gift_voucher",
+                "opening_balance"
               ],
               "type": "string"
             }
@@ -83121,7 +84246,8 @@
                 "stock_movement",
                 "supplier_opening",
                 "wallet_entry",
-                "gift_voucher"
+                "gift_voucher",
+                "opening_balance"
               ],
               "type": "string"
             }
@@ -83172,6 +84298,116 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/ledger/opening": {
+      "get": {
+        "operationId": "LedgerController_opening",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerOpeningResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      },
+      "put": {
+        "operationId": "LedgerController_saveOpening",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveLedgerOpeningDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerOpeningResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Save a draft (MANAGER+ and the accountant); refused once posted.",
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/opening/post": {
+      "post": {
+        "operationId": "LedgerController_postOpening",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostLedgerOpeningDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerOpeningResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Post (or re-post) as one journal entry: the owner only.",
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/ledger/overview": {
       "get": {
         "operationId": "LedgerController_overview",
@@ -83198,6 +84434,154 @@
           }
         },
         "summary": "What the books hold: currencies with entries, today, the period lock (RX-30).",
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/period-close": {
+      "get": {
+        "operationId": "LedgerController_periodCloseChecklist",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`YYYY-MM`; default the month after the last closed one (or last month).",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodCloseChecklistDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      },
+      "post": {
+        "operationId": "LedgerController_closePeriod",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosePeriodDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodCloseChecklistDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/period-close/history": {
+      "get": {
+        "operationId": "LedgerController_periodCloses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodCloseListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Ledger"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/ledger/period-close/reopen": {
+      "post": {
+        "operationId": "LedgerController_reopenPeriod",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenPeriodDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodCloseListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Reopen a closed month (and the later ones): the owner, with a reason.",
         "tags": [
           "Ledger"
         ]
@@ -104220,6 +105604,106 @@
         "summary": "Finish a draft brand",
         "tags": [
           "Franchise"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/balance-sheet": {
+      "get": {
+        "operationId": "HqController_balanceSheet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of this books day, `YYYY-MM-DD`; default today.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HqBalanceSheetResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "HQ balance sheet from the outlets’ journals as at a date: per outlet, and the brand per currency with branch accounts between the outlets merged",
+        "tags": [
+          "Hq"
+        ]
+      }
+    },
+    "/api/v1/franchise/{id}/hq/balance-sheet/export": {
+      "get": {
+        "operationId": "HqController_balanceSheetExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of this books day, `YYYY-MM-DD`; default today.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One outlet in the caller's scope; any other id reads nothing.",
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The HQ balance sheet as CSV, one block per currency."
+          }
+        },
+        "summary": "The same report as CSV (one block per currency); audited at each outlet in it.",
+        "tags": [
+          "Hq"
         ]
       }
     },

@@ -1,4 +1,5 @@
 import {
+  featureSwitchedOn,
   canViewTransfers,
   franchiseRoleAtOutlet,
   getRoleRank,
@@ -87,4 +88,30 @@ export async function hqOutletLinks(
     if (canViewTransfers(r.role)) links.set(id, { type: r.type, slug: r.slug });
   }
   return links;
+}
+
+/**
+ * RX-45: the outlets whose Books feature (`accounting-ledgers`) is on. HQ
+ * reads every outlet's journal (it is kept regardless of the feature), but
+ * links into an outlet's own Books only where those screens are on;
+ * otherwise the link landed on "Books are turned off" (the RX-44 report).
+ */
+export async function outletsWithBooks(
+  prisma: Pick<PrismaService, 'business'>,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await TenantContext.runCrossTenant(() =>
+    prisma.business.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, enabledFeatures: true },
+    }),
+  );
+  return new Set(
+    rows
+      .filter((b) =>
+        featureSwitchedOn('accounting-ledgers', b.enabledFeatures ?? []),
+      )
+      .map((b) => b.id),
+  );
 }

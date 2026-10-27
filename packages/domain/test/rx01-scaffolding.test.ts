@@ -104,6 +104,7 @@ describe('RX-01 enum snapshot', () => {
         "supplier_opening",
         "wallet_entry",
         "gift_voucher",
+        "opening_balance",
       ]
     `);
     expect(Object.keys(ACCOUNTING_DOC_TYPE_LANE).sort()).toEqual([...ACCOUNTING_DOC_TYPES].sort());
@@ -245,6 +246,9 @@ describe('RX-01 error-code lane blocks', () => {
         "E:CUSTOMER_RECEIPT_INVALID",
         "E:CUSTOMER_RECEIPT_NOT_FOUND",
         "E:LEDGER_ACCOUNT_NOT_FOUND",
+        "E:LEDGER_OPENING_BELOW_PAID",
+        "E:LEDGER_OPENING_INVALID",
+        "E:LEDGER_OPENING_STOCK_MISMATCH",
         "E:LEDGER_POSTING_FAILED",
         "E:LEDGER_POSTING_PENDING",
         "E:LEDGER_RANGE_INVALID",
@@ -255,7 +259,12 @@ describe('RX-01 error-code lane blocks', () => {
         "E:ON_ACCOUNT_OFFLINE_NOT_ALLOWED",
         "E:ON_ACCOUNT_REFUND_TO_ACCOUNT",
         "E:ON_ACCOUNT_TENDER_INVALID",
+        "E:PERIOD_CLOSED",
+        "E:PERIOD_CLOSE_BLOCKED",
+        "E:PERIOD_CLOSE_INVALID",
         "E:PERIOD_LOCK_INVALID",
+        "E:PERIOD_REOPEN_INVALID",
+        "E:PERIOD_REOPEN_REQUIRED",
         "E:RECEIVABLE_ALLOCATION_INVALID",
         "E:RECEIVABLE_OVER_ALLOCATED",
         "E:RECEIVABLE_RANGE_INVALID",

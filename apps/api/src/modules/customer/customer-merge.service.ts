@@ -472,6 +472,7 @@ export class CustomerMergeService {
     // statement lines; the books' Customer wallets total is unchanged, so
     // nothing posts). Both wallets locked in id order.
     await this.mergeWalletsTx(tx, businessId, dRow.id, sRow.id);
+    await this.mergeOpeningBalance(tx, businessId, dRow.id, sRow.id);
     const appointments = await tx.appointment.updateMany({
       where: { businessId, customerId: dRow.id },
       data: { customerId: sRow.id },
@@ -561,6 +562,100 @@ export class CustomerMergeService {
       moved,
       replayed: false,
     };
+  }
+
+  /**
+   * RX-45: the duplicate's opening balance follows the account: moved to the
+   * survivor, or added to the survivor's (amount and paid), and the opening
+   * balances' debtor list is rewritten the same way so the opening entry
+   * re-posts on the survivor's party ledger. Ids and amounts only.
+   */
+  private async mergeOpeningBalance(
+    tx: Tx,
+    businessId: string,
+    duplicateId: string,
+    survivorId: string,
+  ): Promise<void> {
+    const key = (customerId: string) => ({
+      businessId_customerId: { businessId, customerId },
+    });
+    const dup = await tx.customerOpeningBalance.findUnique({
+      where: key(duplicateId),
+      select: { id: true },
+    });
+    if (!dup) return;
+    // The opening balances' own lock: a post running beside us can't
+    // rewrite the customers' openings from an older read.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger-opening:${businessId}`}))`;
+    await this.mergeOpeningRows(tx, businessId, duplicateId, survivorId);
+  }
+
+  private async mergeOpeningRows(
+    tx: Tx,
+    businessId: string,
+    duplicateId: string,
+    survivorId: string,
+  ): Promise<void> {
+    const key = (customerId: string) => ({
+      businessId_customerId: { businessId, customerId },
+    });
+    const dup = await tx.customerOpeningBalance.findUnique({
+      where: key(duplicateId),
+      select: { id: true, amount: true, paid: true },
+    });
+    if (!dup) return;
+    const surv = await tx.customerOpeningBalance.findUnique({
+      where: key(survivorId),
+      select: { id: true },
+    });
+    if (surv) {
+      await tx.customerOpeningBalance.update({
+        where: { id: surv.id },
+        data: {
+          amount: { increment: dup.amount },
+          paid: { increment: dup.paid },
+        },
+      });
+      await tx.customerOpeningBalance.delete({ where: { id: dup.id } });
+    } else {
+      await tx.customerOpeningBalance.update({
+        where: { id: dup.id },
+        data: { customerId: survivorId },
+      });
+    }
+    const opening = await tx.ledgerOpening.findUnique({
+      where: { businessId },
+      select: { id: true, debtors: true },
+    });
+    if (!opening || !Array.isArray(opening.debtors)) return;
+    const merged = new Map<string, Prisma.Decimal>();
+    for (const row of opening.debtors as Array<{
+      customerId?: unknown;
+      amount?: unknown;
+    }>) {
+      if (typeof row?.customerId !== 'string') continue;
+      const id = row.customerId === duplicateId ? survivorId : row.customerId;
+      merged.set(
+        id,
+        (merged.get(id) ?? new Prisma.Decimal(0)).plus(
+          new Prisma.Decimal(String(row.amount ?? 0)),
+        ),
+      );
+    }
+    await tx.ledgerOpening.update({
+      where: { id: opening.id },
+      data: {
+        debtors: [...merged].map(([customerId, amount]) => ({
+          customerId,
+          amount: amount.toFixed(2),
+        })),
+      },
+    });
+    await touchAccounting(tx, {
+      businessId,
+      docType: 'opening_balance',
+      docIds: [opening.id],
+    });
   }
 
   /**

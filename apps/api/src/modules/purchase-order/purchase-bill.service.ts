@@ -24,7 +24,7 @@ import {
   type PurchaseBillMatchStatus,
   type PurchaseBillStatus,
 } from '@ocopus/domain';
-import { enqueueAccounting } from 'src/lib/accounting';
+import { assertBooksOpen, enqueueAccounting } from 'src/lib/accounting';
 import { generateCsv } from 'src/lib/common';
 import {
   isUniqueViolation,
@@ -368,6 +368,8 @@ export class PurchaseBillService {
     try {
       billId = await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pbill:${businessId}`}))`;
+        // RX-45: a bill dated in a closed month is refused (409 PERIOD_CLOSED).
+        await assertBooksOpen(tx, businessId, prep.invoiceDate);
         // RX-07: hold the supplier's opening payable still (its edit locks once
         // a bill exists; payments take this row FOR UPDATE first).
         await tx.$queryRaw`SELECT "id" FROM "suppliers"

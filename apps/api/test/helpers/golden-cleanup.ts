@@ -59,6 +59,24 @@ export async function purgeBusinesses(
 ): Promise<void> {
   assertTestDb();
   const tables = await tenantTables(prisma);
+  // The journal is append-only and a period lock only moves forward (RX-45):
+  // both are lifted for this one transaction (pos_test only), so the sweep
+  // below doesn't retry them pass after pass.
+  await prisma.$transaction([
+    prisma.$queryRaw`SELECT set_config('luna.ledger_maintenance', 'on', true) AS on`,
+    prisma.$executeRawUnsafe(
+      `DELETE FROM journal_lines WHERE business_id = ANY($1::text[])`,
+      businessIds,
+    ),
+    prisma.$executeRawUnsafe(
+      `DELETE FROM journal_entries WHERE business_id = ANY($1::text[])`,
+      businessIds,
+    ),
+    prisma.$executeRawUnsafe(
+      `DELETE FROM ledger_period_locks WHERE business_id = ANY($1::text[])`,
+      businessIds,
+    ),
+  ]);
   // Deleting catalog/table rows writes change-feed rows (triggers): sweep
   // twice, the second pass taking what the first one's deletes wrote.
   let pending = [...tables, ...tables];

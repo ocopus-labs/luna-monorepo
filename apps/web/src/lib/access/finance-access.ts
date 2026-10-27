@@ -156,6 +156,12 @@ export function booksAccess(set: UiCapabilitySet): BooksAccess {
     tallyExport: read.allowed && caps.allowed('books.tally.export'),
     canEnableFeature: caps.allowed('business.features.enable'),
     customers: read.allowed && caps.allowed('customers.list'),
+    balanceSheet: read.allowed && caps.allowed('books.balanceSheet'),
+    opening: read.allowed && caps.allowed('books.opening.read'),
+    openingSave: read.allowed && caps.allowed('books.opening.save'),
+    openingPost: read.allowed && caps.allowed('books.opening.post'),
+    closePeriod: read.allowed && caps.allowed('books.close.set'),
+    reopenPeriod: read.allowed && caps.allowed('books.close.reopen'),
   };
 }
 

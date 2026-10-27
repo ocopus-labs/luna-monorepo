@@ -24,7 +24,7 @@
   /**
    * The frame every Books screen shares (RX-30, Finance › Books): the title,
    * the route tabs (Day book · Accounts · Trial balance · Profit and loss ·
-   * Period lock · Export to Tally), the period controls, the currency switch when the books
+   * Balance sheet · Opening balances · Close period · Export to Tally), the period controls, the currency switch when the books
    * hold more than one currency (each report is one currency, never summed
    * together), the CSV export for whoever may export (audited on the API),
    * and the gate: plan, feature off, no access, and the empty books.
@@ -98,10 +98,29 @@
       label: m.finance_books_tab_profit_and_loss(),
       current: current === 'profit-and-loss',
     },
+    // RX-45: the balance sheet, the opening balances and the month close.
+    ...(access?.balanceSheet
+      ? [
+          {
+            href: keep(`${base}/balance-sheet`),
+            label: m.finance_books_tab_balance_sheet(),
+            current: current === 'balance-sheet',
+          },
+        ]
+      : []),
+    ...(access?.opening
+      ? [
+          {
+            href: `${base}/opening`,
+            label: m.finance_books_tab_opening(),
+            current: current === 'opening',
+          },
+        ]
+      : []),
     {
-      href: `${base}/period-lock`,
-      label: m.finance_books_tab_period_lock(),
-      current: current === 'period-lock',
+      href: `${base}/close`,
+      label: m.finance_books_tab_close(),
+      current: current === 'close',
     },
     ...(access?.tallyHistory
       ? [
@@ -246,7 +265,7 @@
         description={m.finance_books_empty_desc()}
       />
     {:else}
-      {#if overview.data?.lockedThrough && current !== 'period-lock'}
+      {#if overview.data?.lockedThrough && current !== 'close'}
         <Alert tone="info">
           {m.finance_books_locked_through({ date: formatDateKey(overview.data.lockedThrough) })}
         </Alert>

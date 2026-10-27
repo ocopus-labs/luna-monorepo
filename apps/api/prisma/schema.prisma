@@ -101,6 +101,9 @@ model Business {
   journalEntries          JournalEntry[]
   journalLines            JournalLine[]
   ledgerPeriodLock        LedgerPeriodLock?
+  ledgerOpening           LedgerOpening?
+  ledgerPeriodCloses      LedgerPeriodClose[]
+  customerOpeningBalances CustomerOpeningBalance[]
   returnCreditRedemptions ReturnCreditRedemption[]
   giftVouchers            GiftVoucher[]
   giftVoucherEntries      GiftVoucherEntry[]
@@ -1432,6 +1435,7 @@ model Customer {
   receiptAllocations CustomerReceiptAllocation[]
   wallet             CustomerWallet?
   walletEntries      WalletEntry[]
+  openingBalance     CustomerOpeningBalance?
 
   // No unique over `phone`: it is AES-GCM ciphertext with a random IV, so a
   // unique there never matches two encryptions of one number. Dedup is
@@ -6981,6 +6985,100 @@ model LedgerPeriodLock {
   @@map("ledger_period_locks")
 }
 
+/// RX-45: the opening trial balance of a business that moves to Luna from
+/// another system, as at its go-live date (Tally-style: balances "as on"
+/// the first day of books). One per business. `draft` holds the inputs;
+/// `posted` is projected as one journal entry (doc type `opening_balance`,
+/// doc id = `id`): cash, bank, each customer's debtors (from
+/// `customer_opening_balances`), the opening stock already in the stock
+/// ledger moved out of suspense (`stock_suspense`), the suppliers' RX-07
+/// openings cleared out of Opening balance adjustment
+/// (`opening_adjustment`), capital, and the balancing figure on capital or
+/// retained earnings (`balancing_amount`, signed: credit > 0). Editable
+/// (re-posted: the projector reverses and re-posts) until a period close
+/// covers the go-live date. `debtors` = [{customerId, amount}] (ids and
+/// amounts only).
+model LedgerOpening {
+  id                String    @id @default(uuid())
+  businessId        String    @unique @map("business_id")
+  currency          String
+  goLiveDate        DateTime  @map("go_live_date") @db.Date
+  /// draft | posted (CHECK).
+  status            String    @default("draft")
+  cash              Decimal   @default(0) @db.Decimal(14, 2)
+  /// Signed: an overdraft is negative.
+  bank              Decimal   @default(0) @db.Decimal(14, 2)
+  /// The old system's stock value: a check against on-hand at WAC only.
+  stockDeclared     Decimal?  @map("stock_declared") @db.Decimal(14, 2)
+  capital           Decimal   @default(0) @db.Decimal(14, 2)
+  /// capital | retained_earnings (CHECK).
+  balancingTo       String    @default("retained_earnings") @map("balancing_to")
+  debtors           Json      @default("[]")
+  stockSuspense     Decimal   @default(0) @map("stock_suspense") @db.Decimal(14, 2)
+  openingAdjustment Decimal   @default(0) @map("opening_adjustment") @db.Decimal(14, 2)
+  balancingAmount   Decimal   @default(0) @map("balancing_amount") @db.Decimal(14, 2)
+  version           Int       @default(1)
+  postedAt          DateTime? @map("posted_at") @db.Timestamptz(3)
+  postedBy          String?   @map("posted_by")
+  updatedBy         String    @map("updated_by")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, id])
+  @@map("ledger_openings")
+}
+
+/// RX-45: a customer's opening receivable from the old system (written when
+/// the opening balances are posted). Receivables read it as an "Opening
+/// balance" line; receipts pay it (`customer_receipt_allocations.target =
+/// opening`, `paid`), as vendor payments pay a supplier's RX-07 opening.
+/// Ids and amounts only.
+model CustomerOpeningBalance {
+  id         String   @id @default(uuid())
+  businessId String   @map("business_id")
+  customerId String   @map("customer_id")
+  amount     Decimal  @db.Decimal(14, 2)
+  paid       Decimal  @default(0) @db.Decimal(14, 2)
+  currency   String
+  asOf       DateTime @map("as_of") @db.Date
+  createdBy  String   @map("created_by")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: Restrict)
+
+  @@unique([businessId, customerId])
+  @@map("customer_opening_balances")
+}
+
+/// RX-45: a month closed (the hard lock through `closed_through`), with the
+/// checklist as it stood (outbox empty, ledger rebuild verified, GST
+/// returns generated). Reopened only by the owner, with a reason (audited);
+/// the lock can't move back any other way (trigger).
+model LedgerPeriodClose {
+  id            String    @id @default(uuid())
+  businessId    String    @map("business_id")
+  /// `YYYY-MM` (CHECK).
+  month         String
+  closedThrough DateTime  @map("closed_through") @db.Date
+  /// closed | reopened (CHECK).
+  status        String    @default("closed")
+  checklist     Json
+  closedBy      String    @map("closed_by")
+  closedAt      DateTime  @default(now()) @map("closed_at") @db.Timestamptz(3)
+  reopenedBy    String?   @map("reopened_by")
+  reopenedAt    DateTime? @map("reopened_at") @db.Timestamptz(3)
+  reopenReason  String?   @map("reopen_reason")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, closedAt(sort: Desc)])
+  @@map("ledger_period_closes")
+}
+
 // ── Lane E: receivables on account (RX-31) ──────────────────────────────
 
 /// RX-31: money a customer paid against their account (`CR-0001`), allocated
@@ -7036,7 +7134,9 @@ model CustomerReceiptAllocation {
   businessId     String   @map("business_id")
   receiptId      String   @map("receipt_id")
   customerId     String   @map("customer_id")
-  orderId        String   @map("order_id")
+  /// RX-45: invoice | opening (CHECK; an order exactly when `invoice`).
+  target         String   @default("invoice")
+  orderId        String?  @map("order_id")
   amount         Decimal  @db.Decimal(14, 2)
   sortOrder      Int      @default(0) @map("sort_order")
   /// The apply call's key (null when allocated with the receipt).
@@ -7047,7 +7147,7 @@ model CustomerReceiptAllocation {
 
   receipt  CustomerReceipt @relation(fields: [businessId, receiptId], references: [businessId, id], onDelete: Restrict)
   customer Customer        @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: Restrict)
-  order    Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order    Order?          @relation(fields: [orderId], references: [id], onDelete: Restrict)
 
   @@index([businessId, receiptId])
   @@index([businessId, orderId])

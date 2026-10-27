@@ -240,6 +240,15 @@ export const ERROR_HANDLERS = {
   PERIOD_LOCK_INVALID: { kind: 'inline', message: m.err_period_lock_invalid },
   LEDGER_POSTING_FAILED: { kind: 'conflict', message: m.err_ledger_posting_failed },
   LEDGER_POSTING_PENDING: { kind: 'conflict', message: m.err_ledger_posting_pending },
+  // RX-45: balance sheet, opening balances, period close.
+  PERIOD_CLOSED: { kind: 'conflict', message: m.err_period_closed },
+  PERIOD_REOPEN_REQUIRED: { kind: 'conflict', message: m.err_period_reopen_required },
+  PERIOD_CLOSE_INVALID: { kind: 'inline', message: m.err_period_close_invalid },
+  PERIOD_CLOSE_BLOCKED: { kind: 'conflict', message: m.err_period_close_blocked },
+  PERIOD_REOPEN_INVALID: { kind: 'inline', message: m.err_period_reopen_invalid },
+  LEDGER_OPENING_INVALID: { kind: 'validation', message: m.err_ledger_opening_invalid },
+  LEDGER_OPENING_STOCK_MISMATCH: { kind: 'conflict', message: m.err_ledger_opening_stock_mismatch },
+  LEDGER_OPENING_BELOW_PAID: { kind: 'conflict', message: m.err_ledger_opening_below_paid },
   TALLY_CURRENCY_UNSUPPORTED: { kind: 'inline', message: m.err_tally_currency_unsupported },
   // RX-31: receivables on account.
   ON_ACCOUNT_CUSTOMER_REQUIRED: { kind: 'inline', message: m.err_on_account_customer_required },

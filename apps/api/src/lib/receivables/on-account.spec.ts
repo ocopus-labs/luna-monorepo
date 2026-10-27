@@ -33,6 +33,10 @@ function txWith(opts: {
         log.push('read:receipts');
         return Promise.resolve(opts.receipts ?? []);
       }
+      // RX-45: no opening balances here.
+      if (sql.includes('FROM customer_opening_balances')) {
+        return Promise.resolve([]);
+      }
       throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
     }),
   };

@@ -194,6 +194,14 @@ export const CHART_TEMPLATE: readonly AccountRef[] = [
     'income',
     'indirect_incomes',
   ),
+  // ── RX-45: owner's equity (the opening balances' balancing figure) ──
+  head('capital', 'Capital account', 'equity', 'capital'),
+  head(
+    'retained_earnings',
+    'Retained earnings (profit brought forward)',
+    'equity',
+    'reserves_surplus',
+  ),
 ];
 
 const TEMPLATE_BY_CODE = new Map(CHART_TEMPLATE.map((a) => [a.code, a]));

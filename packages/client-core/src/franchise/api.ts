@@ -70,6 +70,9 @@ export const hqKeys = {
       query.offset ?? 0,
     ] as const,
   purchasing: (franchiseId: string) => ['franchise', franchiseId, 'hq', 'purchasing'] as const,
+  /** RX-45: the balance sheet from the outlets' journals. */
+  balanceSheet: (franchiseId: string, asOf: string | null) =>
+    ['franchise', franchiseId, 'hq', 'balance-sheet', asOf ?? ''] as const,
   /** RX-44: profit and loss from the outlets' journals. */
   profitAndLoss: (franchiseId: string, q: HqPnlQuery) =>
     [
@@ -205,6 +208,42 @@ export async function exportHqProfitAndLossCsv(
   return (await unwrap(
     client.api.GET('/api/v1/franchise/{id}/hq/profit-and-loss/export', {
       ...hqPnlParams(id, q),
+      parseAs: 'blob',
+    }) as never,
+  )) as Blob;
+}
+
+// ── RX-45: HQ balance sheet ───────────────────────────────────────────
+
+export type HqBalanceSheet = Schema<'HqBalanceSheetDto'>;
+export type HqBalanceSheetOutlet = Schema<'HqBalanceSheetOutletDto'>;
+export type HqBalanceSheetCurrency = Schema<'HqBalanceSheetCurrencyDto'>;
+export type HqBalanceSheetRow = Schema<'HqBalanceSheetRowDto'>;
+
+const hqBsParams = (id: string, asOf: string | null) => ({
+  params: { path: { id }, query: asOf ? { asOf } : {} },
+});
+
+/** No date = today on the brand's clock (the server decides). */
+export async function fetchHqBalanceSheet(
+  client: PolicyClient,
+  id: string,
+  asOf: string | null,
+): Promise<HqBalanceSheet> {
+  return (
+    await unwrap(client.api.GET('/api/v1/franchise/{id}/hq/balance-sheet', hqBsParams(id, asOf)))
+  ).balanceSheet;
+}
+
+/** The HQ balance sheet as CSV; each download is audited at the outlets in it. */
+export async function exportHqBalanceSheetCsv(
+  client: PolicyClient,
+  id: string,
+  asOf: string | null,
+): Promise<Blob> {
+  return (await unwrap(
+    client.api.GET('/api/v1/franchise/{id}/hq/balance-sheet/export', {
+      ...hqBsParams(id, asOf),
       parseAs: 'blob',
     }) as never,
   )) as Blob;

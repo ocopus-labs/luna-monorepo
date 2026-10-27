@@ -743,7 +743,13 @@
     "tallyHistory": false,
     "tallyExport": false,
     "canEnableFeature": true,
-    "customers": false
+    "customers": false,
+    "balanceSheet": false,
+    "opening": false,
+    "openingSave": false,
+    "openingPost": false,
+    "closePeriod": false,
+    "reopenPeriod": false
   },
   "catalog": {
     "read": true,

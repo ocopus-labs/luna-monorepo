@@ -24,7 +24,7 @@ import {
   type CustomerReceiptCashDestination,
   type CustomerReceiptMethod,
 } from '@ocopus/domain';
-import { enqueueAccounting } from 'src/lib/accounting';
+import { assertBooksOpen, enqueueAccounting } from 'src/lib/accounting';
 import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
 import {
   formatDateOnlyInTz,
@@ -47,6 +47,8 @@ import {
   NO_RECEIPTS,
   nothingToApply,
   planReceiptAllocations,
+  RECEIVABLE_OPENING_ID,
+  RECEIVABLE_OPENING_LABEL,
   receivableSummary,
   type OpenInvoice,
   type ReceiptAllocationPlan,
@@ -358,6 +360,7 @@ export class ReceivablesService {
         const days = daysBetween(i.dueDate, today);
         return {
           orderId: i.orderId,
+          kind: i.kind ?? ('invoice' as const),
           label: i.label,
           docDate: i.docDate,
           dueDate: i.dueDate,
@@ -421,7 +424,7 @@ export class ReceivablesService {
       select: { id: true, name: true, taxId: true },
     });
     if (!c) throw customerNotFound();
-    const [charges, refunds, receipts] = await Promise.all([
+    const [charges, refunds, opening, receipts] = await Promise.all([
       this.prisma.$queryRaw<
         Array<{
           id: string;
@@ -455,6 +458,11 @@ export class ReceivablesService {
          WHERE r.business_id = ${businessId} AND o.customer_id = ${customerId}
            AND r.status = 'completed' AND p.method = 'on_account'
            AND p.deleted_at IS NULL AND o.deleted_at IS NULL`,
+      // RX-45: the opening balance from the old system, if any.
+      this.prisma.customerOpeningBalance.findFirst({
+        where: { businessId, customerId, currency },
+        select: { id: true, amount: true, asOf: true, createdAt: true },
+      }),
       this.prisma.customerReceipt.findMany({
         where: { businessId, customerId },
         select: {
@@ -469,6 +477,19 @@ export class ReceivablesService {
       }),
     ]);
     const entries: ReceivableStatementEntry[] = [
+      ...(opening
+        ? [
+            {
+              kind: 'opening' as const,
+              date: dateKey(opening.asOf),
+              id: opening.id,
+              reference: RECEIVABLE_OPENING_LABEL,
+              debit: dec(opening.amount),
+              credit: ZERO,
+              at: opening.createdAt.getTime(),
+            },
+          ]
+        : []),
       ...charges.map((p) => ({
         kind: 'invoice' as const,
         date: formatDateOnlyInTz(p.at, timeZone),
@@ -723,6 +744,8 @@ export class ReceivablesService {
     try {
       id = await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`creceipt:${businessId}`}))`;
+        // RX-45: never dated into a closed month (409 PERIOD_CLOSED).
+        await assertBooksOpen(tx, businessId, prep.receivedOn);
         const customer = await lockCustomerForCredit(
           tx,
           businessId,
@@ -1102,13 +1125,30 @@ export class ReceivablesService {
     key: { key: string; hash: string } | null,
   ): Promise<void> {
     if (!plan.allocations.length) return;
+    // RX-45: the part paying the customer's opening balance raises its
+    // `paid` (under the customer's row lock, never past the amount).
+    for (const a of plan.allocations) {
+      if (a.orderId !== RECEIVABLE_OPENING_ID) continue;
+      const updated = await tx.$executeRaw`UPDATE "customer_opening_balances" SET
+          "paid" = "paid" + ${a.amount.toFixed(2)}::numeric, "updated_at" = now()
+        WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
+          AND "paid" + ${a.amount.toFixed(2)}::numeric <= "amount"`;
+      if (updated !== 1) {
+        throw new ConflictException({
+          code: 'RECEIVABLE_OVER_ALLOCATED',
+          message: 'Nothing is left to pay on the opening balance.',
+          details: { outstanding: '0.00' },
+        });
+      }
+    }
     await tx.customerReceiptAllocation.createMany({
       data: plan.allocations.map((a, i) => ({
         businessId,
         sortOrder: i,
         receiptId,
         customerId,
-        orderId: a.orderId,
+        target: a.orderId === RECEIVABLE_OPENING_ID ? 'opening' : 'invoice',
+        orderId: a.orderId === RECEIVABLE_OPENING_ID ? null : a.orderId,
         amount: a.amount.toFixed(2),
         idempotencyKey: key?.key ?? null,
         requestHash: key?.hash ?? null,
@@ -1186,7 +1226,9 @@ export class ReceivablesService {
       allocations: r.allocations.map((a) => ({
         id: a.id,
         orderId: a.orderId,
-        label: a.order.invoiceNumber ?? a.order.orderNumber,
+        label: a.order
+          ? (a.order.invoiceNumber ?? a.order.orderNumber)
+          : RECEIVABLE_OPENING_LABEL,
         amount: money(dec(a.amount)),
         createdAt: a.createdAt.toISOString(),
       })),

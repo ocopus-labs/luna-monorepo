@@ -36,6 +36,7 @@ const KIND_LABELS: Record<
   ReceivableStatementDto['rows'][number]['kind'],
   string
 > = {
+  opening: 'Opening balance',
   invoice: 'Invoice on account',
   credit_note: 'Credit note',
   receipt: 'Payment received',

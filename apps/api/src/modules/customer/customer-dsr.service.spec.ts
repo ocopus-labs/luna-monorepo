@@ -111,6 +111,7 @@ function makeMocks(
     },
     // RX-48: no store credit wallet.
     customerWallet: { findFirst: jest.fn().mockResolvedValue(null) },
+    customerOpeningBalance: { findFirst: jest.fn().mockResolvedValue(null) },
     walletEntry: { findMany: jest.fn().mockResolvedValue([]) },
     customerReceipt: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -242,6 +243,7 @@ function makeMocks(
     // RX-31: one payment against the account.
     // RX-48: no store credit wallet.
     customerWallet: { findFirst: jest.fn().mockResolvedValue(null) },
+    customerOpeningBalance: { findFirst: jest.fn().mockResolvedValue(null) },
     walletEntry: { findMany: jest.fn().mockResolvedValue([]) },
     customerReceipt: {
       findMany: jest.fn().mockResolvedValue([

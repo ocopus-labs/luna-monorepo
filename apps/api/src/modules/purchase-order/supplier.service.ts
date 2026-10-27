@@ -1,4 +1,4 @@
-import { touchAccounting } from 'src/lib/accounting';
+import { assertBooksOpen, touchAccounting } from 'src/lib/accounting';
 import {
   BadRequestException,
   ConflictException,
@@ -339,6 +339,8 @@ export class SupplierService {
         });
       }
       out.openingBalanceOn = date;
+      // RX-45: never dated into a closed month (409 PERIOD_CLOSED).
+      await assertBooksOpen(tx, businessId, key);
     }
     return out;
   }

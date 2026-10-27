@@ -5788,6 +5788,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/ledger/balance-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_balanceSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/balance-sheet/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_balanceSheetExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/ledger/day-book": {
         parameters: {
             query?: never;
@@ -5821,6 +5853,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/ledger/opening": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_opening"];
+        /** Save a draft (MANAGER+ and the accountant); refused once posted. */
+        put: operations["LedgerController_saveOpening"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/opening/post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post (or re-post) as one journal entry: the owner only. */
+        post: operations["LedgerController_postOpening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/ledger/overview": {
         parameters: {
             query?: never;
@@ -5832,6 +5898,55 @@ export interface paths {
         get: operations["LedgerController_overview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/period-close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_periodCloseChecklist"];
+        put?: never;
+        post: operations["LedgerController_closePeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/period-close/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LedgerController_periodCloses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/ledger/period-close/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen a closed month (and the later ones): the owner, with a reason. */
+        post: operations["LedgerController_reopenPeriod"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13052,6 +13167,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/franchise/{id}/hq/balance-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HQ balance sheet from the outlets’ journals as at a date: per outlet, and the brand per currency with branch accounts between the outlets merged */
+        get: operations["HqController_balanceSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/franchise/{id}/hq/balance-sheet/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The same report as CSV (one block per currency); audited at each outlet in it. */
+        get: operations["HqController_balanceSheetExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/franchise/{id}/hq/compare": {
         parameters: {
             query?: never;
@@ -16987,6 +17136,72 @@ export interface components {
             message: string;
             rule: components["schemas"]["AutoReorderRuleDto"];
         };
+        BalanceSheetCheckDto: {
+            /** @description The control account's balance in the books. */
+            books: number;
+            /**
+             * @description stock = the stock ledger at WAC; debtors = receivables; creditors = payables.
+             * @enum {string}
+             */
+            key: "stock" | "debtors" | "creditors";
+            matches: boolean;
+            /** @description The same figure from its own screen (stock valuation, receivables, payables). */
+            source: number;
+        };
+        BalanceSheetGroupDto: {
+            comparison: number | null;
+            /** @description The chart group (`cash`, `sundry_debtors`, `capital`, …). */
+            group: string;
+            lines: components["schemas"]["BalanceSheetLineDto"][];
+            total: number;
+        };
+        BalanceSheetLineDto: {
+            /** @description The ledger head; null for a computed line (profit lines). */
+            account: components["schemas"]["LedgerAccountDto"] | null;
+            /** @description Signed, on the section's own side (an asset as a debit, the others as a credit). */
+            amount: number;
+            comparison: number | null;
+            /**
+             * @description `account`, or a computed line: `current_year_profit` (this financial
+             *     year's P&L to the date) or `profit_brought_forward` (every earlier
+             *     year's, never closed into an account).
+             * @enum {string}
+             */
+            kind: "account" | "current_year_profit" | "profit_brought_forward";
+        };
+        BalanceSheetResponseDto: {
+            asOf: string;
+            /**
+             * @description Control accounts against their own screens: stock at any date; debtors
+             *     and creditors only as at today (those screens have no history).
+             */
+            checks: components["schemas"]["BalanceSheetCheckDto"][];
+            compareAsOf: string | null;
+            comparisonTotals: components["schemas"]["BalanceSheetTotalsDto"] | null;
+            currency: string;
+            lockedThrough: string | null;
+            /** @description Documents still waiting to post (figures may move once they do). */
+            pending: number;
+            sections: components["schemas"]["BalanceSheetSectionDto"][];
+            totals: components["schemas"]["BalanceSheetTotalsDto"];
+            /** @description First day of the financial year `asOf` is in (the current-year profit's start). */
+            yearStart: string;
+        };
+        BalanceSheetSectionDto: {
+            comparison: number | null;
+            groups: components["schemas"]["BalanceSheetGroupDto"][];
+            /** @enum {string} */
+            section: "assets" | "liabilities" | "equity";
+            total: number;
+        };
+        BalanceSheetTotalsDto: {
+            assets: number;
+            balanced: boolean;
+            equity: number;
+            liabilities: number;
+            /** @description liabilities + equity: equals assets whenever the books balance. */
+            liabilitiesAndEquity: number;
+        };
         BanUserDto: {
             /** @description Seconds, 1 hour to 365 days; omitted = permanent. */
             expiresIn?: number;
@@ -18439,6 +18654,11 @@ export interface components {
              *     `DRAWER_NOT_OPEN` instead of closing a session nobody counted.
              */
             sessionId?: string;
+        };
+        ClosePeriodDto: {
+            /** @description Close although a GST return of the period wasn't generated in Luna. */
+            confirmGstMissing?: boolean;
+            month: string;
         };
         CollectedBucketDto: {
             currency: string;
@@ -20203,7 +20423,8 @@ export interface components {
             createdAt: string;
             id: string;
             label: string;
-            orderId: string;
+            /** @description Null when it paid the customer's opening balance (RX-45). */
+            orderId: string | null;
         };
         CustomerReceiptDto: {
             allocatedAmount: string;
@@ -23234,6 +23455,82 @@ export interface components {
         HqActivityVerifyResponseDto: {
             chain: components["schemas"]["HqActivityVerifyDto"];
         };
+        HqBalanceSheetCurrencyDto: {
+            consolidated: components["schemas"]["HqBalanceSheetTotalsDto"];
+            currency: string;
+            /** @description Branch balances between these outlets that cancel. */
+            eliminated: string;
+            /**
+             * @description What the branch accounts between these outlets don't cancel: goods sent
+             *     and not yet received (or a credit note not yet issued). Zero once every
+             *     transfer between them is closed.
+             */
+            interBranchDifference: string;
+            outletIds: string[];
+            rows: components["schemas"]["HqBalanceSheetRowDto"][];
+        };
+        HqBalanceSheetDto: {
+            asOf: string;
+            consoleOnly: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            coverage: components["schemas"]["FranchiseCoverageSummaryDto"];
+            currencies: components["schemas"]["HqBalanceSheetCurrencyDto"][];
+            money: boolean;
+            notCovered: components["schemas"]["FranchiseUncoveredOutletDto"][];
+            outlets: components["schemas"]["HqBalanceSheetOutletDto"][];
+            today: string;
+        };
+        HqBalanceSheetOutletDto: {
+            /** @description The outlet has its Books feature on (`link` is null when off). */
+            booksOn: boolean;
+            businessId: string;
+            /** @enum {string} */
+            coverage: "covered" | "grace";
+            currency: string;
+            graceUntil: string | null;
+            /**
+             * @description In the report: it had joined the brand by the date (its first whole
+             *     books day in the brand is on or before it). A balance is a position, so
+             *     an outlet in the report shows its whole books to the date.
+             */
+            included: boolean;
+            /**
+             * @description RX-08 `business_kind`: `store` | `warehouse`.
+             * @enum {string}
+             */
+            kind: "store" | "warehouse";
+            link: components["schemas"]["HqOutletLinkDto"] | null;
+            lockedThrough: string | null;
+            name: string;
+            totals: components["schemas"]["HqBalanceSheetTotalsDto"] | null;
+        };
+        HqBalanceSheetResponseDto: {
+            balanceSheet: components["schemas"]["HqBalanceSheetDto"];
+        };
+        HqBalanceSheetRowDto: {
+            /** @description Each outlet's amount, in `outletIds` order (its own balance sheet's figure). */
+            amounts: string[];
+            /** @description The chart code ('' for a computed or merged row). */
+            code: string;
+            /** @description Branch row only: what cancels between the outlets (Σ matched balances). */
+            eliminated: string;
+            group: string;
+            /** @description Stable row id (the head's code; `inter_branch` = the merged branch row). */
+            key: string;
+            /** @enum {string} */
+            kind: "account" | "inter_branch" | "current_year_profit" | "profit_brought_forward";
+            name: string;
+            /** @description Σ outlets (the consolidated amount: a balance sheet row is never changed). */
+            outletTotal: string;
+            /** @enum {string} */
+            section: "assets" | "liabilities" | "equity";
+        };
+        HqBalanceSheetTotalsDto: {
+            assets: string;
+            balanced: boolean;
+            equity: string;
+            liabilities: string;
+            liabilitiesAndEquity: string;
+        };
         HqCompareResponseDto: {
             comparison: components["schemas"]["FranchiseCompareDto"];
         };
@@ -23350,6 +23647,12 @@ export interface components {
             today: string;
         };
         HqPnlOutletDto: {
+            /**
+             * @description RX-45: the outlet has its Books feature on. Off: `link` is null (its
+             *     Books screens would say "Books are turned off"); HQ still reads its
+             *     journal, which is kept regardless.
+             */
+            booksOn: boolean;
             businessId: string;
             comparison: components["schemas"]["HqPnlTotalsDto"] | null;
             /** @description The same for the comparison period. */
@@ -24464,6 +24767,57 @@ export interface components {
         LedgerDocumentRefDto: {
             id: string;
             kind: string;
+        };
+        LedgerOpeningCreditorDto: {
+            /** @description RX-07: the supplier's opening payable. */
+            amount: number;
+            name: string;
+            openingOn: string | null;
+            supplierId: string;
+        };
+        LedgerOpeningDebtorDto: {
+            amount: number;
+            customerId: string;
+            /** @description The customer's name (business data; never their phone). */
+            name: string;
+            /** @description What receipts already paid against the posted opening. */
+            paid: number;
+        };
+        LedgerOpeningResponseDto: {
+            /** @description The balancing figure (credit > 0) on capital or retained earnings. */
+            balancingAmount: number;
+            /** @enum {string} */
+            balancingTo: "capital" | "retained_earnings";
+            bank: number;
+            capital: number;
+            cash: number;
+            /** @description RX-07 supplier openings (edited on each supplier; posted on their own). */
+            creditors: components["schemas"]["LedgerOpeningCreditorDto"][];
+            creditorsTotal: number;
+            currency: string;
+            debtors: components["schemas"]["LedgerOpeningDebtorDto"][];
+            /** @description False once a closed month covers the go-live date. */
+            editable: boolean;
+            /** @description Journal entries before the go-live date other than stock and supplier openings. */
+            entriesBeforeGoLive: number;
+            goLiveDate: string | null;
+            lockedThrough: string | null;
+            /** @description Supplier openings in Opening balance adjustment; the entry clears it. */
+            openingAdjustment: number;
+            /** @description Documents waiting to post: posting waits for them (figures would move). */
+            pending: number;
+            postedAt: string | null;
+            postedByName: string | null;
+            /** @enum {string} */
+            status: "none" | "draft" | "posted";
+            stockDeclared: number | null;
+            /** @description Stock on hand at average cost at the end of the go-live day (the stock ledger). */
+            stockOnHand: number | null;
+            /** @description Opening stock already in the books, held in suspense; the entry clears it. */
+            stockSuspense: number;
+            today: string;
+            totalCredit: number;
+            totalDebit: number;
         };
         LedgerOverviewResponseDto: {
             /** @description One row per currency with entries, the business currency first; never summed together. */
@@ -25690,6 +26044,10 @@ export interface components {
         OpenDrawerDto: {
             /** @description The counted float, in major units, at most 2 decimal places. */
             openingAmount: number;
+        };
+        OpeningDebtorInputDto: {
+            amount: number;
+            customerId: string;
         };
         OptionCostDto: {
             /** @description What choosing it adds to the food cost (negative for a smaller size). */
@@ -27048,6 +27406,53 @@ export interface components {
             expiresAt: string;
             id: string;
         };
+        PeriodCloseCheckDto: {
+            /** @description outbox: documents waiting / failing; rebuild: entries to post or reverse. */
+            count: number;
+            /** @enum {string} */
+            key: "outbox" | "rebuild" | "gst_returns";
+            /** @description gst_returns: `YYYY-MM:gstr1` / `YYYY-MM:gstr3b` not generated. */
+            missing?: string[];
+            /**
+             * @description ok | blocked (must be fixed) | warning (may be confirmed) | not_applicable.
+             * @enum {string}
+             */
+            status: "ok" | "blocked" | "warning" | "not_applicable";
+            /** @description rebuild: Stock in hand − the stock ledger (business currency). */
+            stockDifference?: number;
+            /** @description rebuild: currencies whose trial balance doesn't balance. */
+            unbalanced?: string[];
+        };
+        PeriodCloseChecklistDto: {
+            /** @description Nothing blocks (a GST warning still needs `confirmGstMissing`). */
+            canClose: boolean;
+            checks: components["schemas"]["PeriodCloseCheckDto"][];
+            /** @description Whether the month can be picked at all (ended, not yet closed). */
+            closable: boolean;
+            /** @description The first and last day the close covers (from the day after the lock). */
+            from: string;
+            lockedThrough: string | null;
+            month: string;
+            through: string;
+        };
+        PeriodCloseDto: {
+            closedAt: string;
+            closedByName: string | null;
+            closedThrough: string;
+            /** @description Did the close confirm a missing GST return? */
+            gstConfirmed: boolean;
+            id: string;
+            month: string;
+            reopenReason: string | null;
+            reopenedAt: string | null;
+            reopenedByName: string | null;
+            /** @enum {string} */
+            status: "closed" | "reopened";
+        };
+        PeriodCloseListResponseDto: {
+            closes: components["schemas"]["PeriodCloseDto"][];
+            lockedThrough: string | null;
+        };
         PeriodLockChangeDto: {
             /** @description When it changed (ISO instant). */
             at: string;
@@ -27225,6 +27630,22 @@ export interface components {
             sortOrder: number;
             /** @enum {string} */
             type: "category" | "group";
+        };
+        PostLedgerOpeningDto: {
+            /** @description Post even though the stock value differs from on-hand at average cost. */
+            acceptStockDifference?: boolean;
+            /** @enum {string} */
+            balancingTo: "capital" | "retained_earnings";
+            /** @description Negative for an overdraft. */
+            bank: number;
+            /** @description Ignored when the balancing figure goes to capital. */
+            capital: number;
+            cash: number;
+            debtors: components["schemas"]["OpeningDebtorInputDto"][];
+            /** @description The first day on Luna; the balances are as on it. */
+            goLiveDate: string;
+            /** @description The old system's stock value: checked against on-hand at average cost. */
+            stockDeclared?: number | null;
         };
         PostStockCountDto: {
             idempotencyKey: string;
@@ -28355,7 +28776,7 @@ export interface components {
         };
         ReceiptAllocationInputDto: {
             amount: number;
-            /** @description The on-account bill (order id). */
+            /** @description The on-account bill (order id), or `opening` for the opening balance (RX-45). */
             orderId: string;
         };
         ReceivableAdvanceDto: {
@@ -28380,8 +28801,14 @@ export interface components {
             daysPastDue: number;
             docDate: string;
             dueDate: string;
+            /**
+             * @description RX-45: `opening` for the opening balance (no order to open).
+             * @enum {string}
+             */
+            kind: "invoice" | "opening";
             /** @description Invoice number, else the order number. */
             label: string;
+            /** @description The order id, or `opening` for the customer's opening balance (RX-45). */
             orderId: string;
             outstanding: string;
             refunded: string;
@@ -28409,8 +28836,11 @@ export interface components {
             date: string;
             debit: string;
             id: string;
-            /** @enum {string} */
-            kind: "invoice" | "credit_note" | "receipt";
+            /**
+             * @description RX-45: `opening` = the customer's opening balance from the old system.
+             * @enum {string}
+             */
+            kind: "invoice" | "credit_note" | "receipt" | "opening";
             reference: string;
         };
         ReceivableTotalsDto: {
@@ -28847,6 +29277,10 @@ export interface components {
             html: string;
             subject: string;
             text: string;
+        };
+        ReopenPeriodDto: {
+            month: string;
+            reason: string;
         };
         ReorderCategoriesDto: {
             categoryIds: string[];
@@ -30110,6 +30544,20 @@ export interface components {
             options?: components["schemas"]["SaveOptionRecipeDto"][];
             /** @description "Stop selling when out" (default on). */
             stopWhenOut?: boolean;
+        };
+        SaveLedgerOpeningDto: {
+            /** @enum {string} */
+            balancingTo: "capital" | "retained_earnings";
+            /** @description Negative for an overdraft. */
+            bank: number;
+            /** @description Ignored when the balancing figure goes to capital. */
+            capital: number;
+            cash: number;
+            debtors: components["schemas"]["OpeningDebtorInputDto"][];
+            /** @description The first day on Luna; the balances are as on it. */
+            goLiveDate: string;
+            /** @description The old system's stock value: checked against on-hand at average cost. */
+            stockDeclared?: number | null;
         };
         SaveOptionRecipeDto: {
             /** @description `add` / `replace` only. */
@@ -44248,11 +44696,66 @@ export interface operations {
             };
         };
     };
+    LedgerController_balanceSheet: {
+        parameters: {
+            query?: {
+                /** @description The day the balances are as at (end of day), default today. */
+                asOf?: string;
+                /** @description A second date for a comparison column. */
+                compareAsOf?: string;
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BalanceSheetResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_balanceSheetExport: {
+        parameters: {
+            query?: {
+                /** @description The day the balances are as at (end of day), default today. */
+                asOf?: string;
+                /** @description A second date for a comparison column. */
+                compareAsOf?: string;
+                currency?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report as CSV (one currency). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
     LedgerController_dayBook: {
         parameters: {
             query: {
                 /** @description Only entries from this document type (RX-30). */
-                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening" | "wallet_entry" | "gift_voucher";
+                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening" | "wallet_entry" | "gift_voucher" | "opening_balance";
                 limit?: number;
                 /** @description The `nextCursor` of the previous page. */
                 cursor?: string;
@@ -44285,7 +44788,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Only entries from this document type (RX-30). */
-                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening" | "wallet_entry" | "gift_voucher";
+                sourceType?: "sales_invoice" | "sales_payment" | "credit_note" | "refund" | "return_credit" | "customer_receipt" | "expense" | "purchase_bill" | "debit_note" | "vendor_payment" | "transfer_challan" | "transfer_invoice" | "stock_adjustment" | "goods_receipt" | "stock_movement" | "supplier_opening" | "wallet_entry" | "gift_voucher" | "opening_balance";
                 /** @description First day, `YYYY-MM-DD`. */
                 from: string;
                 /** @description Last day, `YYYY-MM-DD`. */
@@ -44312,6 +44815,77 @@ export interface operations {
             };
         };
     };
+    LedgerController_opening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerOpeningResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_saveOpening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveLedgerOpeningDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerOpeningResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_postOpening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostLedgerOpeningDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerOpeningResponseDto"];
+                };
+            };
+        };
+    };
     LedgerController_overview: {
         parameters: {
             query?: never;
@@ -44329,6 +44903,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerOverviewResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_periodCloseChecklist: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`; default the month after the last closed one (or last month). */
+                month?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCloseChecklistDto"];
+                };
+            };
+        };
+    };
+    LedgerController_closePeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosePeriodDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCloseChecklistDto"];
+                };
+            };
+        };
+    };
+    LedgerController_periodCloses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCloseListResponseDto"];
+                };
+            };
+        };
+    };
+    LedgerController_reopenPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReopenPeriodDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodCloseListResponseDto"];
                 };
             };
         };
@@ -56427,6 +57096,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    HqController_balanceSheet: {
+        parameters: {
+            query?: {
+                /** @description End of this books day, `YYYY-MM-DD`; default today. */
+                asOf?: string;
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HqBalanceSheetResponseDto"];
+                };
+            };
+        };
+    };
+    HqController_balanceSheetExport: {
+        parameters: {
+            query?: {
+                /** @description End of this books day, `YYYY-MM-DD`; default today. */
+                asOf?: string;
+                /** @description One outlet in the caller's scope; any other id reads nothing. */
+                businessId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The HQ balance sheet as CSV, one block per currency. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
             };
         };
     };

@@ -74,6 +74,9 @@ offboarding sweep then erases guest PII and stamps `piiErasedAt`.']
   journalEntries journal_entries [not null]
   journalLines journal_lines [not null]
   ledgerPeriodLock ledger_period_locks
+  ledgerOpening ledger_openings
+  ledgerPeriodCloses ledger_period_closes [not null]
+  customerOpeningBalances customer_opening_balances [not null]
   returnCreditRedemptions return_credit_redemptions [not null]
   giftVouchers gift_vouchers [not null]
   giftVoucherEntries gift_voucher_entries [not null]
@@ -1222,6 +1225,7 @@ duplicate hint without decrypting every row. Not identifying alone.']
   receiptAllocations customer_receipt_allocations [not null]
   wallet customer_wallets
   walletEntries wallet_entries [not null]
+  openingBalance customer_opening_balances
 
   indexes {
     (businessId, id) [unique]
@@ -5519,6 +5523,93 @@ projector dates a correction for a closed month on the first open day
 instead (its `document_date` keeps the real date). RX-30 adds the screen.'
 }
 
+Table ledger_openings {
+  id String [pk]
+  businessId String [unique, not null]
+  currency String [not null]
+  goLiveDate DateTime [not null]
+  status String [not null, default: 'draft', note: 'draft | posted (CHECK).']
+  cash Decimal [not null, default: 0]
+  bank Decimal [not null, default: 0, note: 'Signed: an overdraft is negative.']
+  stockDeclared Decimal [note: 'The old system\'s stock value: a check against on-hand at WAC only.']
+  capital Decimal [not null, default: 0]
+  balancingTo String [not null, default: 'retained_earnings', note: 'capital | retained_earnings (CHECK).']
+  debtors Json [not null, default: '[]']
+  stockSuspense Decimal [not null, default: 0]
+  openingAdjustment Decimal [not null, default: 0]
+  balancingAmount Decimal [not null, default: 0]
+  version Int [not null, default: 1]
+  postedAt DateTime
+  postedBy String
+  updatedBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+
+  indexes {
+    (businessId, id) [unique]
+  }
+
+  Note: 'RX-45: the opening trial balance of a business that moves to Luna from
+another system, as at its go-live date (Tally-style: balances "as on"
+the first day of books). One per business. `draft` holds the inputs;
+`posted` is projected as one journal entry (doc type `opening_balance`,
+doc id = `id`): cash, bank, each customer\'s debtors (from
+`customer_opening_balances`), the opening stock already in the stock
+ledger moved out of suspense (`stock_suspense`), the suppliers\' RX-07
+openings cleared out of Opening balance adjustment
+(`opening_adjustment`), capital, and the balancing figure on capital or
+retained earnings (`balancing_amount`, signed: credit > 0). Editable
+(re-posted: the projector reverses and re-posts) until a period close
+covers the go-live date. `debtors` = [{customerId, amount}] (ids and
+amounts only).'
+}
+
+Table customer_opening_balances {
+  id String [pk]
+  businessId String [not null]
+  customerId String [not null]
+  amount Decimal [not null]
+  paid Decimal [not null, default: 0]
+  currency String [not null]
+  asOf DateTime [not null]
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  business businesses [not null]
+  customer customers [not null]
+
+  indexes {
+    (businessId, customerId) [unique]
+  }
+
+  Note: 'RX-45: a customer\'s opening receivable from the old system (written when
+the opening balances are posted). Receivables read it as an "Opening
+balance" line; receipts pay it (`customer_receipt_allocations.target =
+opening`, `paid`), as vendor payments pay a supplier\'s RX-07 opening.
+Ids and amounts only.'
+}
+
+Table ledger_period_closes {
+  id String [pk]
+  businessId String [not null]
+  month String [not null, note: '`YYYY-MM` (CHECK).']
+  closedThrough DateTime [not null]
+  status String [not null, default: 'closed', note: 'closed | reopened (CHECK).']
+  checklist Json [not null]
+  closedBy String [not null]
+  closedAt DateTime [default: `now()`, not null]
+  reopenedBy String
+  reopenedAt DateTime
+  reopenReason String
+  business businesses [not null]
+
+  Note: 'RX-45: a month closed (the hard lock through `closed_through`), with the
+checklist as it stood (outbox empty, ledger rebuild verified, GST
+returns generated). Reopened only by the owner, with a reason (audited);
+the lock can\'t move back any other way (trigger).'
+}
+
 Table customer_receipts {
   id String [pk]
   businessId String [not null]
@@ -5560,7 +5651,8 @@ Table customer_receipt_allocations {
   businessId String [not null]
   receiptId String [not null]
   customerId String [not null]
-  orderId String [not null]
+  target String [not null, default: 'invoice', note: 'RX-45: invoice | opening (CHECK; an order exactly when `invoice`).']
+  orderId String
   amount Decimal [not null]
   sortOrder Int [not null, default: 0]
   idempotencyKey String [note: 'The apply call\'s key (null when allocated with the receipt).']
@@ -5569,7 +5661,7 @@ Table customer_receipt_allocations {
   createdAt DateTime [default: `now()`, not null]
   receipt customer_receipts [not null]
   customer customers [not null]
-  order orders [not null]
+  order orders
 
   Note: 'RX-31: one part of a customer receipt applied to an on-account invoice.
 Never more than the invoice still owes, decided under the customer\'s row
@@ -6377,6 +6469,14 @@ Ref: journal_lines.accountId > ledger_accounts.id [delete: No Action]
 Ref: journal_lines.businessId > businesses.id [delete: Cascade]
 
 Ref: ledger_period_locks.businessId - businesses.id [delete: Cascade]
+
+Ref: ledger_openings.businessId - businesses.id [delete: Cascade]
+
+Ref: customer_opening_balances.businessId > businesses.id [delete: Cascade]
+
+Ref: customer_opening_balances.(businessId, customerId) - customers.(businessId, id) [delete: Restrict]
+
+Ref: ledger_period_closes.businessId > businesses.id [delete: Cascade]
 
 Ref: customer_receipts.(businessId, customerId) > customers.(businessId, id) [delete: Restrict]
 

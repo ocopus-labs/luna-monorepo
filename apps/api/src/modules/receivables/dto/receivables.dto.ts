@@ -56,7 +56,7 @@ export class CustomerCreditCheckQueryDto {
 }
 
 export class ReceiptAllocationInputDto {
-  /** The on-account bill (order id). */
+  /** The on-account bill (order id), or `opening` for the opening balance (RX-45). */
   @IsString()
   @MaxLength(64)
   orderId: string;
@@ -273,7 +273,10 @@ export class ReceivablesResponseDto {
 }
 
 export class ReceivableOpenInvoiceDto {
+  /** The order id, or `opening` for the customer's opening balance (RX-45). */
   orderId: string;
+  /** RX-45: `opening` for the opening balance (no order to open). */
+  kind: 'invoice' | 'opening';
   /** Invoice number, else the order number. */
   label: string;
   docDate: string;
@@ -315,7 +318,8 @@ export class CustomerCreditResponseDto {
 }
 
 export class ReceivableStatementRowDto {
-  kind: 'invoice' | 'credit_note' | 'receipt';
+  /** RX-45: `opening` = the customer's opening balance from the old system. */
+  kind: 'opening' | 'invoice' | 'credit_note' | 'receipt';
   date: string;
   id: string;
   reference: string;
@@ -351,7 +355,8 @@ export class CustomerStatementEmailResponseDto {
 
 export class CustomerReceiptAllocationDto {
   id: string;
-  orderId: string;
+  /** Null when it paid the customer's opening balance (RX-45). */
+  orderId: string | null;
   label: string;
   amount: string;
   createdAt: string;

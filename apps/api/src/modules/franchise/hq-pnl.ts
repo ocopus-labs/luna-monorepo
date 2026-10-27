@@ -165,6 +165,8 @@ export function placeInWindows<R extends HqPnlSumRow | HqPnlElimRow>(
 }
 
 export interface HqPnlOutletCtx extends HqOversightOutletDto {
+  /** RX-45: the outlet's Books feature is on (its Books link can open). */
+  booksOn?: boolean;
   timeZone: string;
   /** Clipped first day of the period, or null when nothing is readable. */
   from: string | null;
@@ -267,6 +269,7 @@ export function aggregateHqPnl(input: {
       coverage: o.coverage,
       graceUntil: o.graceUntil,
       link: o.link,
+      booksOn: o.booksOn ?? true,
       from: o.from,
       comparisonFrom: compare ? o.comparisonFrom : null,
       lockedThrough: o.lockedThrough,

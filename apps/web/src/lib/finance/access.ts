@@ -124,6 +124,18 @@ export interface BooksAccess {
   readonly canEnableFeature: boolean;
   /** May search customers for a customer's statement on Debtors. */
   readonly customers: boolean;
+  /** RX-45: Books › Balance sheet. */
+  readonly balanceSheet: boolean;
+  /** RX-45: sees Books › Opening balances. */
+  readonly opening: boolean;
+  /** RX-45: may save the opening balances as a draft (MANAGER+, accountant). */
+  readonly openingSave: boolean;
+  /** RX-45: may post them (the owner). */
+  readonly openingPost: boolean;
+  /** RX-45: may close a month (owners and the accountant). */
+  readonly closePeriod: boolean;
+  /** RX-45: may reopen a closed month (the owner, with a reason). */
+  readonly reopenPeriod: boolean;
 }
 
 /** RX-48: Finance › Gift vouchers & store credit. */

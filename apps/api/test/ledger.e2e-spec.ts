@@ -439,14 +439,27 @@ d('ledger (RX-28) on pos_test', () => {
         lockedBy: ownerId,
       },
     });
-    await expenses.update(
-      businessId,
-      expenseId,
-      { amount: 1416, taxAmount: 216 },
-      ownerId,
-      undefined,
-      'restaurant_owner',
-    );
+    // RX-45 hard lock: the back-office edit itself is refused …
+    await expect(
+      expenses.update(
+        businessId,
+        expenseId,
+        { amount: 1416, taxAmount: 216 },
+        ownerId,
+        undefined,
+        'restaurant_owner',
+      ),
+    ).rejects.toMatchObject({ response: { code: 'PERIOD_CLOSED' } });
+    // … but a change that still reaches the books (the till's documents,
+    // a support correction) is reversed and re-posted on the first open day.
+    await prisma.$transaction([
+      prisma.expense.updateMany({
+        where: { id: expenseId, businessId },
+        data: { amount: 1416, taxAmount: 216 },
+      }),
+      prisma.$executeRaw`UPDATE accounting_outbox SET projected_at = NULL
+        WHERE business_id = ${businessId} AND doc_type = 'expense' AND doc_id = ${expenseId}`,
+    ]);
     const t = await drain();
     expect(t).toMatchObject({ posted: 1, reversed: 1, failed: 0 });
     const entries = await prisma.journalEntry.findMany({
@@ -469,7 +482,11 @@ d('ledger (RX-28) on pos_test', () => {
     const trial = await tb();
     expect(trial.balanced).toBe(true);
     expect(net(trial.rows, (c) => c === 'expenses_payable')).toBe(-1416);
-    await prisma.ledgerPeriodLock.delete({ where: { businessId } });
+    // RX-45: moving the lock back needs the reopen path's flag.
+    await prisma.$transaction([
+      prisma.$queryRaw`SELECT set_config('luna.ledger_reopen', 'on', true) AS on`,
+      prisma.ledgerPeriodLock.delete({ where: { businessId } }),
+    ]);
 
     // Paid: the payable entry is reversed and the bank pays it.
     await expenses.markAsPaid(businessId, expenseId, ownerId);

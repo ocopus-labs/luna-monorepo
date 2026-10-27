@@ -173,6 +173,7 @@
           comparisonFrom: null,
           lockedThrough: null,
           locked: false,
+          booksOn: false,
           totals: null,
           comparison: null,
         },
@@ -191,7 +192,7 @@
 
   /** Outlets whose figures start later than the period, or none at all, or are closed. */
   const notes = (d: HqPnl) =>
-    d.outlets.filter((o) => o.from !== d.from || o.lockedThrough !== null);
+    d.outlets.filter((o) => o.from !== d.from || o.lockedThrough !== null || !o.booksOn);
 
   let exporting = $state(false);
   async function download(d: HqPnl) {
@@ -522,6 +523,9 @@
                       <Badge
                         >{m.hq_pl_closed_through({ date: formatDateKey(o.lockedThrough) })}</Badge
                       >
+                    {/if}
+                    {#if !o.booksOn}
+                      <span data-books-off>{m.hq_books_off_at_outlet()}</span>
                     {/if}
                   </span>
                 </li>

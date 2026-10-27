@@ -32,7 +32,9 @@ import type { BooksAccess } from '../access';
 import DayBook from '../../../routes/(protected)/[business]/[slug]/books/+page.svelte';
 import TrialBalance from '../../../routes/(protected)/[business]/[slug]/books/trial-balance/+page.svelte';
 import ProfitAndLoss from '../../../routes/(protected)/[business]/[slug]/books/profit-and-loss/+page.svelte';
-import PeriodLock from '../../../routes/(protected)/[business]/[slug]/books/period-lock/+page.svelte';
+import Close from '../../../routes/(protected)/[business]/[slug]/books/close/+page.svelte';
+import BalanceSheet from '../../../routes/(protected)/[business]/[slug]/books/balance-sheet/+page.svelte';
+import Opening from '../../../routes/(protected)/[business]/[slug]/books/opening/+page.svelte';
 import Accounts from '../../../routes/(protected)/[business]/[slug]/books/accounts/+page.svelte';
 import Tally from '../../../routes/(protected)/[business]/[slug]/books/tally/+page.svelte';
 import { saveFile } from '$lib/files/save';
@@ -71,6 +73,12 @@ const FULL: BooksAccess = {
   tallyExport: true,
   canEnableFeature: true,
   customers: true,
+  balanceSheet: true,
+  opening: true,
+  openingSave: true,
+  openingPost: true,
+  closePeriod: true,
+  reopenPeriod: true,
 };
 
 const data = (books: BooksAccess | null) => ({
@@ -525,67 +533,311 @@ describe('Trial balance, P&L, accounts (RX-30)', () => {
   });
 });
 
-describe('Period lock (RX-30)', () => {
-  it('owner/accountant: sets it after a confirm, history from the audit, no axe violations', async () => {
-    const puts: unknown[] = [];
+describe('Close period (RX-45)', () => {
+  const checklist = (over: Record<string, unknown> = {}) => ({
+    month: '2026-09',
+    from: '2026-09-01',
+    through: '2026-09-30',
+    lockedThrough: '2026-08-31',
+    checks: [
+      { key: 'outbox', status: 'ok', count: 0 },
+      { key: 'rebuild', status: 'ok', count: 0, unbalanced: [], stockDifference: 0 },
+      { key: 'gst_returns', status: 'warning', count: 1, missing: ['2026-09:gstr3b'] },
+    ],
+    canClose: true,
+    closable: true,
+    ...over,
+  });
+  const history = {
+    lockedThrough: '2026-08-31',
+    closes: [
+      {
+        id: 'c1',
+        month: '2026-08',
+        closedThrough: '2026-08-31',
+        status: 'closed',
+        closedAt: '2026-09-02T06:00:00Z',
+        closedByName: 'Asha',
+        reopenedAt: null,
+        reopenedByName: null,
+        reopenReason: null,
+        gstConfirmed: false,
+      },
+    ],
+  };
+
+  it('closer: the checklist, GST confirmed, the close posted after a confirm; no axe violations', async () => {
+    const posts: unknown[] = [];
     harness(async (path, _url, req) => {
       if (path.endsWith('/ledger/overview'))
         return json({ ...overview(), lockedThrough: '2026-08-31' });
-      if (path.endsWith('/period-lock/history'))
-        return json({
-          changes: [
-            {
-              id: 'h2',
-              at: '2026-10-02T06:00:00Z',
-              lockedThrough: '2026-07-31',
-              previous: '2026-08-31',
-              byName: 'Asha',
-            },
-            {
-              id: 'h1',
-              at: '2026-09-02T06:00:00Z',
-              lockedThrough: '2026-08-31',
-              previous: null,
-              byName: null,
-            },
-          ],
-        });
-      if (path.endsWith('/period-lock') && req.method === 'PUT') {
-        puts.push(await req.clone().json());
-        return json({ lockedThrough: '2026-09-30', updatedAt: 'x' });
+      if (path.endsWith('/period-close/history')) return json(history);
+      if (path.endsWith('/period-close') && req.method === 'POST') {
+        posts.push(await req.clone().json());
+        return json(checklist({ closable: false, lockedThrough: '2026-09-30' }));
       }
+      if (path.endsWith('/period-close')) return json(checklist());
       return json({});
     });
-    const root = mountPage(PeriodLock);
+    const root = mountPage(Close);
     await settle();
     expect(text(root.querySelector('[data-locked-through]'))).toContain('31 Aug 2026');
-    const history = root.querySelector('[data-lock-history]')!;
-    expect(text(history)).toContain('Reopened days');
-    expect(text(history)).toContain('Former team member');
+    const checks = root.querySelector('[data-close-checks]')!;
+    expect(checks.querySelector('[data-check="gst_returns"]')!.getAttribute('data-status')).toBe(
+      'warning',
+    );
+    expect(text(checks)).toContain('2026-09:gstr3b');
     await noAxeViolations(root);
-    const date = root.querySelector<HTMLInputElement>('input[type="date"]')!;
-    expect(date.value).toBe('2026-09-30'); // last month end
-    root.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    const closeButton = () =>
+      [...root.querySelectorAll('button')].find((b) => text(b).startsWith('Close September'))!;
+    expect(closeButton().disabled).toBe(true); // GST not confirmed yet
+    root.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click();
     await settle();
-    const confirm = [...document.querySelectorAll('button')]
-      .filter((b) => text(b) === 'Close the books')
-      .at(-1)!;
-    confirm.click();
+    closeButton().click();
     await settle();
-    expect(puts).toEqual([{ lockedThrough: '2026-09-30' }]);
+    [...document.querySelectorAll('button')]
+      .filter((b) => text(b).startsWith('Close September'))
+      .at(-1)!
+      .click();
+    await settle();
+    expect(posts).toEqual([{ month: '2026-09', confirmGstMissing: true }]);
   });
 
-  it('a manager reads the lock and its history but cannot set it', async () => {
+  it('blocked: the close stays off; a manager can’t close; only the owner reopens', async () => {
     harness((path) => {
       if (path.endsWith('/ledger/overview')) return json(overview());
-      if (path.endsWith('/period-lock/history')) return json({ changes: [] });
+      if (path.endsWith('/period-close/history')) return json(history);
+      if (path.endsWith('/period-close'))
+        return json(
+          checklist({
+            canClose: false,
+            checks: [{ key: 'outbox', status: 'blocked', count: 3 }],
+          }),
+        );
       return json({});
     });
-    const root = mountPage(PeriodLock, { ...FULL, setLock: false, canEnableFeature: false });
+    const root = mountPage(Close, { ...FULL, closePeriod: false, reopenPeriod: false });
     await settle();
-    expect(root.querySelector('input[type="date"]')).toBeNull();
+    expect(text(root)).toContain('3 document(s) are still waiting');
+    expect(
+      [...root.querySelectorAll('button')].some((b) => text(b).startsWith('Close September')),
+    ).toBe(false);
+    expect([...root.querySelectorAll('button')].some((b) => text(b) === 'Reopen')).toBe(false);
     expect(text(root)).toContain('The owner or the accountant closes the books.');
-    expect(text(root)).toContain('The period lock hasn’t been set yet.');
+  });
+
+  it('owner reopens with a reason (10+ characters) after a confirm', async () => {
+    const posts: unknown[] = [];
+    harness(async (path, _url, req) => {
+      if (path.endsWith('/ledger/overview')) return json(overview());
+      if (path.endsWith('/period-close/reopen')) {
+        posts.push(await req.clone().json());
+        return json({ ...history, closes: [] });
+      }
+      if (path.endsWith('/period-close/history')) return json(history);
+      if (path.endsWith('/period-close')) return json(checklist());
+      return json({});
+    });
+    const root = mountPage(Close);
+    await settle();
+    [...root.querySelectorAll('button')].find((b) => text(b) === 'Reopen')!.click();
+    await settle();
+    const area = document.querySelector<HTMLTextAreaElement>('textarea')!;
+    area.value = 'Late supplier bill for August';
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    [...document.querySelectorAll('button')]
+      .filter((b) => text(b) === 'Reopen')
+      .at(-1)!
+      .click();
+    await settle();
+    expect(posts).toEqual([{ month: '2026-08', reason: 'Late supplier bill for August' }]);
+  });
+});
+
+describe('Balance sheet (RX-45)', () => {
+  it('sections with head links, the identity and the checks; no axe violations', async () => {
+    const sent = harness((path) => {
+      if (path.endsWith('/ledger/overview')) return json(overview());
+      if (path.endsWith('/ledger/balance-sheet'))
+        return json({
+          currency: 'INR',
+          asOf: TODAY,
+          compareAsOf: null,
+          yearStart: '2026-04-01',
+          sections: [
+            {
+              section: 'assets',
+              total: 1050,
+              comparison: null,
+              groups: [
+                {
+                  group: 'cash',
+                  total: 1050,
+                  comparison: null,
+                  lines: [
+                    {
+                      kind: 'account',
+                      account: acct('a-c', 'cash', 'Cash in hand'),
+                      amount: 1050,
+                      comparison: null,
+                    },
+                  ],
+                },
+              ],
+            },
+            { section: 'liabilities', total: 50, comparison: null, groups: [] },
+            {
+              section: 'equity',
+              total: 1000,
+              comparison: null,
+              groups: [
+                {
+                  group: 'profit_and_loss',
+                  total: 1000,
+                  comparison: null,
+                  lines: [
+                    { kind: 'profit_brought_forward', account: null, amount: 0, comparison: null },
+                    { kind: 'current_year_profit', account: null, amount: 1000, comparison: null },
+                  ],
+                },
+              ],
+            },
+          ],
+          totals: {
+            assets: 1050,
+            liabilities: 50,
+            equity: 1000,
+            liabilitiesAndEquity: 1050,
+            balanced: true,
+          },
+          comparisonTotals: null,
+          checks: [
+            { key: 'stock', books: 0, source: 0, matches: true },
+            { key: 'debtors', books: 100, source: 80, matches: false },
+          ],
+          pending: 0,
+          lockedThrough: null,
+        });
+      return json({});
+    });
+    const root = mountPage(BalanceSheet);
+    await settle();
+    expect(root.querySelector('[data-balanced]')!.getAttribute('data-balanced')).toBe('yes');
+    expect(text(root)).toContain('Profit this financial year');
+    const link = [...root.querySelectorAll('a')].find((a) => text(a) === 'Cash in hand')!;
+    expect(link.getAttribute('href')).toContain('/books/accounts/a-c?currency=INR&from=2026-04-01');
+    expect(root.querySelector('[data-check="debtors"]')!.getAttribute('data-matches')).toBe('no');
+    expect(
+      sent.some(
+        (u) => u.pathname.endsWith('/ledger/balance-sheet') && u.searchParams.get('asOf') === TODAY,
+      ),
+    ).toBe(true);
+    await noAxeViolations(root);
+  });
+});
+
+describe('Opening balances (RX-45)', () => {
+  const opening = (over: Record<string, unknown> = {}) => ({
+    status: 'draft',
+    currency: 'INR',
+    today: TODAY,
+    lockedThrough: null,
+    goLiveDate: '2026-10-01',
+    cash: 25000,
+    bank: -10000,
+    stockDeclared: 300000,
+    capital: 100000,
+    balancingTo: 'retained_earnings',
+    debtors: [{ customerId: 'c1', name: 'Meera Traders', amount: 12000, paid: 0 }],
+    creditors: [{ supplierId: 's1', name: 'Loom Co', amount: 80000, openingOn: '2026-10-01' }],
+    creditorsTotal: 80000,
+    stockOnHand: 300000,
+    stockSuspense: 300000,
+    openingAdjustment: 80000,
+    balancingAmount: 147000,
+    totalDebit: 337000,
+    totalCredit: 337000,
+    editable: true,
+    entriesBeforeGoLive: 0,
+    postedAt: null,
+    postedByName: null,
+    pending: 0,
+    ...over,
+  });
+
+  it('owner: the draft, suppliers from their openings, posting after a confirm; no axe violations', async () => {
+    const posts: unknown[] = [];
+    harness(async (path, _url, req) => {
+      if (path.endsWith('/ledger/overview')) return json(overview([]));
+      if (path.endsWith('/ledger/opening/post')) {
+        posts.push(await req.clone().json());
+        return json(
+          opening({ status: 'posted', postedAt: '2026-10-26T06:00:00Z', postedByName: 'Rohan' }),
+        );
+      }
+      if (path.endsWith('/ledger/opening')) return json(opening());
+      return json({});
+    });
+    const root = mountPage(Opening);
+    await settle();
+    expect(root.querySelector('[data-opening-status]')!.getAttribute('data-opening-status')).toBe(
+      'draft',
+    );
+    expect(text(root.querySelector('[data-opening-creditors]'))).toContain('Loom Co');
+    expect(text(root.querySelector('[data-entry-totals]'))).toContain('3,37,000');
+    await noAxeViolations(root);
+    [...root.querySelectorAll('button')].find((b) => text(b) === 'Post opening balances')!.click();
+    await settle();
+    [...document.querySelectorAll('button')]
+      .filter((b) => text(b) === 'Post opening balances')
+      .at(-1)!
+      .click();
+    await settle();
+    expect(posts).toEqual([
+      {
+        goLiveDate: '2026-10-01',
+        cash: 25000,
+        bank: -10000,
+        stockDeclared: 300000,
+        capital: 100000,
+        balancingTo: 'retained_earnings',
+        debtors: [{ customerId: 'c1', amount: 12000 }],
+      },
+    ]);
+  });
+
+  it('a manager saves a draft but doesn’t post; a closed go-live month is read only', async () => {
+    harness((path) => {
+      if (path.endsWith('/ledger/overview')) return json(overview());
+      if (path.endsWith('/ledger/opening')) return json(opening());
+      return json({});
+    });
+    const root = mountPage(Opening, { ...FULL, openingPost: false });
+    await settle();
+    expect([...root.querySelectorAll('button')].some((b) => text(b) === 'Save draft')).toBe(true);
+    expect(text(root)).toContain('The owner posts the opening balances.');
+    unmount(app!);
+    app = null;
+    harness((path) => {
+      if (path.endsWith('/ledger/overview')) return json(overview());
+      if (path.endsWith('/ledger/opening'))
+        return json(
+          opening({
+            status: 'posted',
+            editable: false,
+            lockedThrough: '2026-10-31',
+            postedAt: '2026-10-02T06:00:00Z',
+          }),
+        );
+      return json({});
+    });
+    const locked = mountPage(Opening);
+    await settle();
+    expect(text(locked)).toContain('closed through 31 Oct 2026');
+    expect([...locked.querySelectorAll('button')].some((b) => text(b) === 'Post the changes')).toBe(
+      false,
+    );
   });
 });
 
@@ -632,14 +884,19 @@ describe('Export to Tally (RX-32)', () => {
     await settle();
     expect(posted).toEqual([{ from: '2026-09-01', to: '2026-09-30' }]);
     expect(sent.some((u) => u.pathname.endsWith('/ledger/tally/exports/x1/download'))).toBe(true);
-    expect(vi.mocked(saveFile)).toHaveBeenCalledWith(expect.anything(), 'tally-2026-09-01_to_2026-09-30.xml');
+    expect(vi.mocked(saveFile)).toHaveBeenCalledWith(
+      expect.anything(),
+      'tally-2026-09-01_to_2026-09-30.xml',
+    );
   });
 
   it('books in another currency: told Tally is rupees only, the button is off', async () => {
     harness((path) => {
       if (path.endsWith('/ledger/overview'))
         return json({
-          ...overview([{ currency: 'AED', entries: 2, firstEntryDate: TODAY, lastEntryDate: TODAY }]),
+          ...overview([
+            { currency: 'AED', entries: 2, firstEntryDate: TODAY, lastEntryDate: TODAY },
+          ]),
           currency: 'AED',
         });
       if (path.endsWith('/ledger/tally/exports')) return json({ exports: [], total: 0 });
