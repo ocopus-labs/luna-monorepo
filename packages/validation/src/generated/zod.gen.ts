@@ -1129,6 +1129,109 @@ export const zAiModelSyncDto = z.object({
     total: z.number()
 });
 
+export const zAlterationChargeDto = z.object({
+    balanceDue: z.number(),
+    currency: z.string(),
+    itemName: z.string(),
+    lineAmount: z.number(),
+    mode: z.enum(['line', 'separate']),
+    orderId: z.string(),
+    orderItemId: z.string(),
+    orderNumber: z.string(),
+    paid: z.boolean(),
+    state: z.string()
+});
+
+export const zAlterationChargeInputDto = z.object({
+    menuItemId: z.string().max(64).optional(),
+    mode: z.enum(['line', 'separate']),
+    orderItemId: z.string().max(64).optional()
+});
+
+export const zAlterationColumnCountsDto = z.object({
+    collected: z.number(),
+    in_progress: z.number(),
+    ready: z.number(),
+    received: z.number()
+});
+
+export const zAlterationCustomerDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    phoneLast4: z.string().nullable()
+});
+
+export const zAlterationMeasurementDto = z.object({
+    label: z.string(),
+    value: z.string()
+});
+
+export const zAlterationTailorDto = z.object({
+    external: z.boolean(),
+    name: z.string(),
+    userId: z.string().nullable()
+});
+
+export const zAlterationTailorOptionDto = z.object({
+    name: z.string(),
+    userId: z.string()
+});
+
+export const zAlterationTicketDto = z.object({
+    cancelReason: z.string().nullable(),
+    cancelledAt: z.iso.datetime().nullable(),
+    charge: zAlterationChargeDto.nullable(),
+    collectedAt: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    customer: zAlterationCustomerDto.nullable(),
+    description: z.string().nullable(),
+    dueBucket: z.string().nullable(),
+    dueDate: z.string(),
+    id: z.string(),
+    invoiceNumber: z.string().nullable(),
+    itemName: z.string(),
+    locale: z.string().nullable(),
+    measurements: z.array(zAlterationMeasurementDto),
+    notes: z.string().nullable(),
+    notifiedAt: z.iso.datetime().nullable(),
+    notifyCustomer: z.boolean(),
+    notifyResult: z.string().nullable(),
+    number: z.string(),
+    orderId: z.string(),
+    orderItemId: z.string(),
+    orderNumber: z.string(),
+    readyAt: z.iso.datetime().nullable(),
+    status: z.enum([
+        'cancelled',
+        'ready',
+        'received',
+        'in_progress',
+        'collected'
+    ]),
+    tailor: zAlterationTailorDto.nullable(),
+    ticketNumber: z.number(),
+    updatedAt: z.iso.datetime(),
+    work: z.array(z.string())
+});
+
+export const zAlterationCancelResponseDto = z.object({
+    chargeBillLeftOpen: z.boolean(),
+    ticket: zAlterationTicketDto
+});
+
+export const zAlterationListResponseDto = z.object({
+    counts: zAlterationColumnCountsDto,
+    dueToday: z.number(),
+    overdue: z.number(),
+    tailors: z.array(zAlterationTailorOptionDto),
+    tickets: z.array(zAlterationTicketDto),
+    today: z.string()
+});
+
+export const zAlterationResponseDto = z.object({
+    ticket: zAlterationTicketDto
+});
+
 export const zAnalyticsChangeDto = z.object({
     change: z.number(),
     changePct: z.number().nullable(),
@@ -2115,6 +2218,10 @@ export const zCampaignSendResponseDto = z.object({
     replayed: z.boolean()
 });
 
+export const zCancelAlterationDto = z.object({
+    reason: z.string().min(1).max(300)
+});
+
 export const zCancelItemDto = z.object({
     managerApprovalToken: z.string().max(200).optional(),
     note: z.string().max(200).optional(),
@@ -2442,6 +2549,10 @@ export const zClosePeriodDto = z.object({
     month: z.string()
 });
 
+export const zCollectAlterationDto = z.object({
+    waiveCharge: z.boolean().optional()
+});
+
 export const zCollectedBucketDto = z.object({
     currency: z.string(),
     netExGstPaise: z.number(),
@@ -2602,6 +2713,37 @@ export const zCreateAddressDto = z.object({
     longitude: z.number().gte(-180).lte(180).optional(),
     pincode: z.string().max(12).regex(/^[\d\s-]+$/),
     state: z.string().max(100).optional()
+});
+
+export const zCreateAlterationDto = z.object({
+    charge: zAlterationChargeInputDto.optional(),
+    customerId: z.uuid().optional(),
+    description: z.string().optional(),
+    dueDate: z.string(),
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
+    locale: z.enum([
+        'hi',
+        'mr',
+        'en'
+    ]).optional(),
+    measurements: z.array(zAlterationMeasurementDto).optional(),
+    notes: z.string().optional(),
+    notifyCustomer: z.boolean().optional(),
+    orderId: z.uuid(),
+    orderItemId: z.string().max(64),
+    tailorName: z.string().optional(),
+    tailorUserId: z.string().max(64).optional(),
+    work: z.array(z.enum([
+        'length',
+        'other',
+        'zip',
+        'hem',
+        'taper',
+        'sleeves',
+        'waist',
+        'fitting',
+        'buttons'
+    ]))
 });
 
 export const zCreateAnnouncementDto = z.object({
@@ -8413,6 +8555,14 @@ export const zCreateModifierGroupDto = z.object({
 
 export const zModifierGroupResponseDto = z.object({
     modifierGroup: zCatalogModifierGroup
+});
+
+export const zMoveAlterationDto = z.object({
+    to: z.enum([
+        'ready',
+        'received',
+        'in_progress'
+    ])
 });
 
 export const zMovePlanDto = z.object({
@@ -16319,6 +16469,32 @@ export const zUpdateAggregatorSettingsDto = z.object({
     expectedVersion: z.number().gte(0).optional()
 });
 
+export const zUpdateAlterationDto = z.object({
+    description: z.string().optional(),
+    dueDate: z.string().optional(),
+    locale: z.enum([
+        'hi',
+        'mr',
+        'en'
+    ]).optional(),
+    measurements: z.array(zAlterationMeasurementDto).optional(),
+    notes: z.string().optional(),
+    notifyCustomer: z.boolean().optional(),
+    tailorName: z.string().optional(),
+    tailorUserId: z.string().max(64).optional(),
+    work: z.array(z.enum([
+        'length',
+        'other',
+        'zip',
+        'hem',
+        'taper',
+        'sleeves',
+        'waist',
+        'fitting',
+        'buttons'
+    ])).optional()
+});
+
 export const zUpdateAnnouncementDto = z.object({
     content: z.string().max(5000).optional(),
     expiresAt: z.string().nullish(),
@@ -19272,6 +19448,79 @@ export const zAgentControllerGetUsageQuery = z.object({
     to: z.string().optional(),
     scope: z.enum(['business', 'me']).optional()
 });
+
+export const zAlterationControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zAlterationControllerListQuery = z.object({
+    status: z.enum([
+        'cancelled',
+        'ready',
+        'received',
+        'in_progress',
+        'collected'
+    ]).optional(),
+    due: z.enum(['today', 'overdue']).optional(),
+    tailor: z.string().max(64).optional(),
+    orderId: z.uuid().optional(),
+    customerId: z.uuid().optional(),
+    collectedDays: z.number().gte(0).lte(90).optional(),
+    limit: z.number().gte(1).optional()
+});
+
+export const zAlterationControllerListResponse = zAlterationListResponseDto;
+
+export const zAlterationControllerCreateBody = zCreateAlterationDto;
+
+export const zAlterationControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zAlterationControllerCreateResponse = zAlterationResponseDto;
+
+export const zAlterationControllerGetPath = z.object({
+    businessId: z.string(),
+    ticketId: z.string()
+});
+
+export const zAlterationControllerGetResponse = zAlterationResponseDto;
+
+export const zAlterationControllerUpdateBody = zUpdateAlterationDto;
+
+export const zAlterationControllerUpdatePath = z.object({
+    businessId: z.string(),
+    ticketId: z.string()
+});
+
+export const zAlterationControllerUpdateResponse = zAlterationResponseDto;
+
+export const zAlterationControllerCancelBody = zCancelAlterationDto;
+
+export const zAlterationControllerCancelPath = z.object({
+    businessId: z.string(),
+    ticketId: z.string()
+});
+
+export const zAlterationControllerCancelResponse = zAlterationCancelResponseDto;
+
+export const zAlterationControllerCollectBody = zCollectAlterationDto;
+
+export const zAlterationControllerCollectPath = z.object({
+    businessId: z.string(),
+    ticketId: z.string()
+});
+
+export const zAlterationControllerCollectResponse = zAlterationResponseDto;
+
+export const zAlterationControllerMoveBody = zMoveAlterationDto;
+
+export const zAlterationControllerMovePath = z.object({
+    businessId: z.string(),
+    ticketId: z.string()
+});
+
+export const zAlterationControllerMoveResponse = zAlterationResponseDto;
 
 export const zAnalyticsControllerGetBreakdownPath = z.object({
     businessId: z.string()

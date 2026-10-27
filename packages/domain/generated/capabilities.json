@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1074,
+  "routeCount": 1081,
   "routes": [
     {
       "method": "GET",
@@ -3498,6 +3498,210 @@
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": true,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/alterations",
+      "routePath": "/business/:businessId/alterations",
+      "controller": "AlterationController",
+      "handler": "list",
+      "file": "src/modules/alteration/alteration.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "alterations"
+      ],
+      "plan": "alterations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/alterations",
+      "routePath": "/business/:businessId/alterations",
+      "controller": "AlterationController",
+      "handler": "create",
+      "file": "src/modules/alteration/alteration.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "alterations"
+      ],
+      "plan": "alterations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/alterations/:ticketId",
+      "routePath": "/business/:businessId/alterations/:ticketId",
+      "controller": "AlterationController",
+      "handler": "get",
+      "file": "src/modules/alteration/alteration.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "alterations"
+      ],
+      "plan": "alterations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/alterations/:ticketId",
+      "routePath": "/business/:businessId/alterations/:ticketId",
+      "controller": "AlterationController",
+      "handler": "update",
+      "file": "src/modules/alteration/alteration.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "alterations"
+      ],
+      "plan": "alterations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/alterations/:ticketId/cancel",
+      "routePath": "/business/:businessId/alterations/:ticketId/cancel",
+      "controller": "AlterationController",
+      "handler": "cancel",
+      "file": "src/modules/alteration/alteration.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "alterations"
+      ],
+      "plan": "alterations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/alterations/:ticketId/collect",
+      "routePath": "/business/:businessId/alterations/:ticketId/collect",
+      "controller": "AlterationController",
+      "handler": "collect",
+      "file": "src/modules/alteration/alteration.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "alterations"
+      ],
+      "plan": "alterations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/alterations/:ticketId/move",
+      "routePath": "/business/:businessId/alterations/:ticketId/move",
+      "controller": "AlterationController",
+      "handler": "move",
+      "file": "src/modules/alteration/alteration.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "alterations"
+      ],
+      "plan": "alterations",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null

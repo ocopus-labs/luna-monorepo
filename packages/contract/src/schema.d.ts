@@ -2145,6 +2145,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/alterations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The board (open tickets + recent collections), or an order's / customer's tickets. */
+        get: operations["AlterationController_list"];
+        put?: never;
+        post: operations["AlterationController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/alterations/{ticketId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One ticket with its measurements and notes (opened). */
+        get: operations["AlterationController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AlterationController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/alterations/{ticketId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AlterationController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/alterations/{ticketId}/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AlterationController_collect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/alterations/{ticketId}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AlterationController_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/analytics/breakdown": {
         parameters: {
             query?: never;
@@ -16758,6 +16840,122 @@ export interface components {
             skipped: number;
             synced: number;
         };
+        AlterationCancelResponseDto: {
+            /** @description The separate charge bill couldn't be cancelled (paid, or refused): settle it from the bill. */
+            chargeBillLeftOpen: boolean;
+            ticket: components["schemas"]["AlterationTicketDto"];
+        };
+        AlterationChargeDto: {
+            /** @description What is still unpaid on the charge's bill. */
+            balanceDue: number;
+            currency: string;
+            itemName: string;
+            /** @description The service line's amount as billed (before the bill's GST if priced ex-tax). */
+            lineAmount: number;
+            /** @enum {string} */
+            mode: "line" | "separate";
+            orderId: string;
+            orderItemId: string;
+            orderNumber: string;
+            paid: boolean;
+            /**
+             * @description `paid`, `due`, or `void` (the charge line was cancelled or returned, or
+             *     its bill cancelled or refunded): a void charge blocks collection unless a
+             *     manager waives it.
+             */
+            state: string;
+        };
+        AlterationChargeInputDto: {
+            /** @description `separate`: the catalog service item. */
+            menuItemId?: string;
+            /** @enum {string} */
+            mode: "line" | "separate";
+            /** @description `line`: the service line's id on the garment's order. */
+            orderItemId?: string;
+        };
+        AlterationColumnCountsDto: {
+            collected: number;
+            in_progress: number;
+            ready: number;
+            received: number;
+        };
+        AlterationCustomerDto: {
+            id: string;
+            name: string;
+            /** @description The phone's last four digits (never the number). */
+            phoneLast4: string | null;
+        };
+        AlterationListResponseDto: {
+            counts: components["schemas"]["AlterationColumnCountsDto"];
+            /** @description Open tickets due today and overdue (the filter chips). */
+            dueToday: number;
+            overdue: number;
+            /** @description Active team members (for the tailor picker and filter). */
+            tailors: components["schemas"]["AlterationTailorOptionDto"][];
+            tickets: components["schemas"]["AlterationTicketDto"][];
+            /** @description The business's date (YYYY-MM-DD) the buckets use. */
+            today: string;
+        };
+        AlterationMeasurementDto: {
+            label: string;
+            value: string;
+        };
+        AlterationResponseDto: {
+            ticket: components["schemas"]["AlterationTicketDto"];
+        };
+        AlterationTailorDto: {
+            external: boolean;
+            name: string;
+            /** @description A team member's id; null for an outside tailor. */
+            userId: string | null;
+        };
+        AlterationTailorOptionDto: {
+            name: string;
+            userId: string;
+        };
+        AlterationTicketDto: {
+            cancelReason: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            charge: components["schemas"]["AlterationChargeDto"] | null;
+            /** Format: date-time */
+            collectedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            customer: components["schemas"]["AlterationCustomerDto"] | null;
+            description: string | null;
+            /** @description Open tickets only: `overdue`, `today` or `later`. */
+            dueBucket: string | null;
+            /** @description YYYY-MM-DD (business calendar). */
+            dueDate: string;
+            id: string;
+            invoiceNumber: string | null;
+            itemName: string;
+            locale: string | null;
+            /** @description Detail reads only (empty in lists). */
+            measurements: components["schemas"]["AlterationMeasurementDto"][];
+            /** @description Detail reads only (null in lists). */
+            notes: string | null;
+            /** Format: date-time */
+            notifiedAt: string | null;
+            notifyCustomer: boolean;
+            /** @description How the ready notice went (`sent`, `off`, `no-contact`, `declined`, …). */
+            notifyResult: string | null;
+            /** @description `ALT-0042`. */
+            number: string;
+            orderId: string;
+            orderItemId: string;
+            orderNumber: string;
+            /** Format: date-time */
+            readyAt: string | null;
+            /** @enum {string} */
+            status: "cancelled" | "ready" | "received" | "in_progress" | "collected";
+            tailor: components["schemas"]["AlterationTailorDto"] | null;
+            ticketNumber: number;
+            /** Format: date-time */
+            updatedAt: string;
+            work: string[];
+        };
         AnalyticsAverageFigureDto: {
             compare: components["schemas"]["AnalyticsChangeDto"] | null;
             /** @description Null with no bills. */
@@ -18208,6 +18406,9 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        CancelAlterationDto: {
+            reason: string;
+        };
         CancelItemDto: {
             /**
              * @description QA P1-7: below MANAGER, a manager's approval for this action on this
@@ -18660,6 +18861,13 @@ export interface components {
             confirmGstMissing?: boolean;
             month: string;
         };
+        CollectAlterationDto: {
+            /**
+             * @description MANAGER+: hand the garment back although its charge was cancelled or
+             *     refunded (audited as `alteration.charge_waived`).
+             */
+            waiveCharge?: boolean;
+        };
         CollectedBucketDto: {
             currency: string;
             /** @description paid − refunded, ex-GST. */
@@ -18828,6 +19036,42 @@ export interface components {
             longitude?: number;
             pincode: string;
             state?: string;
+        };
+        CreateAlterationDto: {
+            charge?: components["schemas"]["AlterationChargeInputDto"];
+            /**
+             * Format: uuid
+             * @description The customer the garment belongs to (else the order's customer). Needed
+             *     for the ready notice.
+             */
+            customerId?: string;
+            /** @description Required with `other`. No personal data. */
+            description?: string;
+            /** @description Business calendar, today up to 180 days ahead. */
+            dueDate: string;
+            /**
+             * @description Client-minted key (a UUID), resent unchanged on every retry: a retry
+             *     returns the ticket (and the one charge bill) the first request made.
+             */
+            idempotencyKey: string;
+            /**
+             * @description The language of that notice.
+             * @enum {string}
+             */
+            locale?: "hi" | "mr" | "en";
+            measurements?: components["schemas"]["AlterationMeasurementDto"][];
+            notes?: string;
+            /** @description The customer agreed to be told when it is ready. */
+            notifyCustomer?: boolean;
+            /** Format: uuid */
+            orderId: string;
+            /** @description The garment's line id on that order. */
+            orderItemId: string;
+            /** @description An outside tailor's name. */
+            tailorName?: string;
+            /** @description A team member doing the work (or `tailorName`, not both). */
+            tailorUserId?: string;
+            work: ("length" | "other" | "zip" | "hem" | "taper" | "sleeves" | "waist" | "fitting" | "buttons")[];
         };
         CreateAnnouncementDto: {
             content: string;
@@ -25570,6 +25814,10 @@ export interface components {
         };
         ModifierGroupResponseDto: {
             modifierGroup: components["schemas"]["CatalogModifierGroup"];
+        };
+        MoveAlterationDto: {
+            /** @enum {string} */
+            to: "ready" | "received" | "in_progress";
         };
         MovePlanDto: {
             toBusinessId: string;
@@ -33007,6 +33255,19 @@ export interface components {
             /** @description The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
             expectedVersion?: number;
         };
+        UpdateAlterationDto: {
+            description?: string;
+            dueDate?: string;
+            /** @enum {string} */
+            locale?: "hi" | "mr" | "en";
+            measurements?: components["schemas"]["AlterationMeasurementDto"][];
+            notes?: string;
+            notifyCustomer?: boolean;
+            tailorName?: string;
+            /** @description Send both empty to unassign; one of them to assign. */
+            tailorUserId?: string;
+            work?: ("length" | "other" | "zip" | "hem" | "taper" | "sleeves" | "waist" | "fitting" | "buttons")[];
+        };
         UpdateAnnouncementDto: {
             content?: string;
             /** @description ISO date-time, after `publishAt`; omitted = never. */
@@ -38427,6 +38688,189 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AlterationController_list: {
+        parameters: {
+            query?: {
+                /** @description One board column; default: the open ones plus recent collections. */
+                status?: "cancelled" | "ready" | "received" | "in_progress" | "collected";
+                due?: "today" | "overdue";
+                /** @description A team member's id, or `external` for outside tailors, or `none`. */
+                tailor?: string;
+                orderId?: string;
+                customerId?: string;
+                /** @description How many days of collected tickets the board shows (default 7). */
+                collectedDays?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlterationListResponseDto"];
+                };
+            };
+        };
+    };
+    AlterationController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAlterationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlterationResponseDto"];
+                };
+            };
+        };
+    };
+    AlterationController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlterationResponseDto"];
+                };
+            };
+        };
+    };
+    AlterationController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAlterationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlterationResponseDto"];
+                };
+            };
+        };
+    };
+    AlterationController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelAlterationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlterationCancelResponseDto"];
+                };
+            };
+        };
+    };
+    AlterationController_collect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CollectAlterationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlterationResponseDto"];
+                };
+            };
+        };
+    };
+    AlterationController_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveAlterationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlterationResponseDto"];
+                };
             };
         };
     };
