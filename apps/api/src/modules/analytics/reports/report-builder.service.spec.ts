@@ -352,8 +352,16 @@ describe('figures', () => {
       NOW,
     );
     const by = Object.fromEntries(r.rows.map((x) => [x.keys[0], x.metrics]));
-    expect(by.cash).toMatchObject({ grossSales: 700, refunds: 700, netSales: 0 });
-    expect(by.card).toMatchObject({ grossSales: 300, refunds: 300, netSales: 0 });
+    expect(by.cash).toMatchObject({
+      grossSales: 700,
+      refunds: 700,
+      netSales: 0,
+    });
+    expect(by.card).toMatchObject({
+      grossSales: 300,
+      refunds: 300,
+      netSales: 0,
+    });
     expect(r.totals).toMatchObject({ refunds: 1000, netSales: 0 });
     // Filtered to card: the returned bill nets to nothing.
     const card = await service.executeQuery(
