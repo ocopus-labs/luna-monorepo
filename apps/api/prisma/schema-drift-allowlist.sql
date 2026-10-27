@@ -86,3 +86,13 @@ DROP INDEX "gift_vouchers_active_expiry_idx";
 -- A replacement voucher's same-business FK to the one it replaced
 -- (rx48_stored_value); the model has no relation field for it.
 ALTER TABLE "gift_vouchers" DROP CONSTRAINT "gift_vouchers_replaced_from_fkey";
+
+-- One alteration ticket per charge line (rx49_alterations). Prisma 7 has no
+-- syntax for a partial unique index.
+DROP INDEX "alteration_tickets_one_per_charge_line";
+
+-- alteration_tickets' SQL-only FKs to businesses and customers
+-- (rx49_alterations); the model has no relation fields.
+ALTER TABLE "alteration_tickets" DROP CONSTRAINT "alteration_tickets_business_id_fkey";
+
+ALTER TABLE "alteration_tickets" DROP CONSTRAINT "alteration_tickets_customer_fkey";

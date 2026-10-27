@@ -9,6 +9,8 @@ import {
   encodeRaster,
   kotDocument,
   receiptDocument,
+  alterationSlipDocument,
+  type AlterationSlipData,
   LABEL_PRESETS,
   encodeLabels,
   labelsNeedRaster,
@@ -105,6 +107,11 @@ export interface TillPrinter {
    * bill offline, "not a tax invoice"). Null = no receipt printer here.
    */
   printBill(data: ReceiptData): Promise<PrintResult | null>;
+  /**
+   * RX-49: an alteration ticket slip (customer copy + shop copy) on the
+   * receipt printer. Null = no receipt printer here (the browser prints).
+   */
+  printAlterationSlip(data: AlterationSlipData): Promise<PrintResult | null>;
   /** Pulse the receipt printer's drawer; false when there's no receipt printer. */
   kickDrawer(): Promise<boolean>;
   /** RX-14: this device's label printer, or null (tags go on an A4 sheet). */
@@ -261,6 +268,17 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
       const local = billLocal(printer);
       const thanks = local && !data.localThanks ? localThanks(local) : null;
       const doc = receiptDocument(thanks ? { ...data, localThanks: thanks } : data, {
+        paperWidth: printer.paperWidth,
+        formatTimestamp: billTimestamp,
+      });
+      return transport.write(printer.target, await encode(printer, doc));
+    },
+
+    async printAlterationSlip(data) {
+      const printer = byId(config().receiptPrinterId);
+      if (!printer) return null;
+      // Slips stay English like bills (decision D1).
+      const doc = alterationSlipDocument(data, {
         paperWidth: printer.paperWidth,
         formatTimestamp: billTimestamp,
       });

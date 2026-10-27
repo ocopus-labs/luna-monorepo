@@ -97,6 +97,8 @@ export const STORE_ONLY_ROUTE_SEGMENTS: readonly string[] = [
   'receivables',
   // RX-48: store credit and gift vouchers are sold and spent at a till.
   'stored-value',
+  // RX-49: alteration tickets hang off sales.
+  'alterations',
 ];
 
 /**

@@ -29,6 +29,7 @@ import {
   restoreStatutoryTaxIds,
 } from 'src/lib/retention';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
+import { parseSealedMeasurements } from 'src/lib/alterations';
 import { CustomerConsentService } from './customer-consent.service';
 import type { CustomerViewer } from './customer-view';
 
@@ -247,6 +248,27 @@ export class CustomerDsrService {
         orderId: true,
         createdAt: true,
         customerId: true,
+      },
+    });
+    // RX-49: their alteration tickets (the work, dates, measurements and
+    // notes as kept; ids for the sale and the tailor).
+    const alterations = await this.prisma.alterationTicket.findMany({
+      where: { businessId, customerId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        ticketNumber: true,
+        orderId: true,
+        itemName: true,
+        work: true,
+        description: true,
+        measurements: true,
+        notes: true,
+        dueDate: true,
+        status: true,
+        readyAt: true,
+        collectedAt: true,
+        cancelledAt: true,
+        createdAt: true,
       },
     });
 
@@ -532,6 +554,22 @@ export class CustomerDsrService {
               })),
             }
           : null,
+      // RX-49: alteration tickets, measurements and notes opened.
+      alterations: alterations.map((a) => ({
+        ticketNumber: a.ticketNumber,
+        orderId: a.orderId,
+        item: a.itemName,
+        work: a.work,
+        description: a.description,
+        measurements: parseSealedMeasurements(a.measurements),
+        notes: openText(a.notes),
+        dueDate: a.dueDate.toISOString().slice(0, 10),
+        status: a.status,
+        readyAt: a.readyAt,
+        collectedAt: a.collectedAt,
+        cancelledAt: a.cancelledAt,
+        createdAt: a.createdAt,
+      })),
       marketingEmails: sends.map((r) => ({
         campaign: r.campaign.name,
         status: r.status,
@@ -666,6 +704,17 @@ export class CustomerDsrService {
         await tx.customerReceipt.updateMany({
           where: { businessId, customerId },
           data: { note: null },
+        });
+        // RX-49: their measurements and the notes on their alteration
+        // tickets go; the ticket (work, dates, the sale) stays with the sale.
+        await tx.alterationTicket.updateMany({
+          where: { businessId, customerId },
+          data: {
+            measurements: null,
+            notes: null,
+            description: null,
+            notifyCustomer: false,
+          },
         });
         await eraseCustomerPii(
           tx,

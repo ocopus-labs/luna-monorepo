@@ -33,6 +33,8 @@ const ICONS: Record<string, IconName> = {
   Megaphone: 'campaigns',
   Package: 'inventory',
   Receipt: 'receipts',
+  // RX-49: Operations › Alterations.
+  Ruler: 'alterations',
   ReceiptIndianRupee: 'tax',
   Settings: 'settings',
   Star: 'reviews',

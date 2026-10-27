@@ -169,6 +169,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
     feature: 'appointments',
     route: biz('appointments'),
   },
+  {
+    // RX-49: Operations › Alterations (the tailoring board). STAFF too: they
+    // take the garments in and hand them back.
+    id: 'alterations',
+    group: 'operations',
+    label: 'Alterations',
+    path: '/alterations',
+    icon: 'Ruler',
+    feature: 'alterations',
+    route: biz('alterations'),
+  },
 
   {
     id: 'menu',

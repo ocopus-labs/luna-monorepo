@@ -78,6 +78,8 @@ export interface OrderView {
   readonly staffName: string | null;
   /** RX-20: the sale's salesperson (a team member's user id); null when none. */
   readonly salesStaffId: string | null;
+  /** RX-49: the bill's customer (an id only), for an alteration's ready message. */
+  readonly customerId?: string | null;
   /** The name on the order (QR / online / attached customer); masking is a view rule. */
   readonly customerName: string | null;
   readonly currency: string;
@@ -202,6 +204,7 @@ export function parseOrder(raw: unknown): OrderView {
     tableNumber: sn(r.tableNumber) ?? sn(table.tableNumber) ?? sn(table.displayName),
     staffName: sn(r.staffName) ?? sn(staff.name),
     salesStaffId: sn(r.salesStaffId),
+    customerId: sn(r.customerId),
     customerName: sn(customer.name),
     currency,
     pricing: parsePricing(r.pricing, currency),

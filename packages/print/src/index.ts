@@ -121,3 +121,12 @@ export {
   type SheetOptions,
   type SheetPages,
 } from './label-sheet';
+/** RX-49: the alteration ticket slip (customer copy + shop copy). */
+export {
+  ALTERATION_SLIP_LABELS_EN,
+  alterationSlipDocument,
+  encodeAlterationSlip,
+  type AlterationSlipData,
+  type AlterationSlipLabels,
+  type AlterationSlipOptions,
+} from './alteration-slip';

@@ -61,6 +61,8 @@ export function ordersAccess(context: BusinessContext, set: UiCapabilitySet): Or
     returnLimit: ret.limit,
     returnsRead: allowed('orders.returns.read'),
     tillSale: allowed('pos.sell') && allowed('pos.quote') && allowed('pos.pay'),
+    alterationsRead: allowed('alterations.read'),
+    alterationsCreate: allowed('alterations.create'),
     einvoiceRead: allowed('orders.einvoice.read'),
     einvoiceWrite: allowed('orders.einvoice.write'),
     ewayBillWrite: allowed('orders.ewayBill.write'),

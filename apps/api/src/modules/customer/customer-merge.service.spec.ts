@@ -105,6 +105,9 @@ function makeMocks(w: World = {}) {
       updateMany: jest.fn().mockResolvedValue({ count: 4 }),
     },
     appointment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    alterationTicket: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     // RX-48: the duplicate has no store credit wallet.
     customerWallet: { findFirst: jest.fn().mockResolvedValue(null) },
     // RX-31: receipts follow the bills to the survivor.

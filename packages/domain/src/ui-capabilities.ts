@@ -77,6 +77,7 @@ const KDS = ['kds'];
 const TEAM = ['team'];
 const QR = ['qr-ordering'];
 const DLV = ['delivery'];
+const ALT = ['alterations'];
 
 export const UI_CAPABILITIES = {
   // ── Shared ───────────────────────────────────────────────────────────
@@ -334,6 +335,17 @@ export const UI_CAPABILITIES = {
   'storedValue.statement': op('stored-value/wallets/:customerId/statement'),
   'storedValue.vouchers.void': op('stored-value/vouchers/:voucherId/void', 'POST'),
   'storedValue.vouchers.replace': op('stored-value/vouchers/:voucherId/replace', 'POST'),
+  /**
+   * RX-49: alteration tickets (the board, a ticket's moves, collection and
+   * cancelling; STAFF too: they take garments in and hand them back).
+   * `alterations.create` is the till's / order detail's "Add alteration".
+   */
+  'alterations.read': op('alterations', 'GET', ALT),
+  'alterations.create': op('alterations', 'POST', ALT),
+  'alterations.update': op('alterations/:ticketId', 'PATCH', ALT),
+  'alterations.move': op('alterations/:ticketId/move', 'POST', ALT),
+  'alterations.collect': op('alterations/:ticketId/collect', 'POST', ALT),
+  'alterations.cancel': op('alterations/:ticketId/cancel', 'POST', ALT),
   'exports.accounting': op('accounting/exports'),
   'exports.generate': op('accounting/export', 'POST'),
   'exports.expenses': gate('expenses/export', 'GET', ['expenses']),

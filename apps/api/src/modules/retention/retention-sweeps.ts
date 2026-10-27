@@ -697,3 +697,42 @@ export async function sweepCatalogLeftovers(
   );
   return result('catalog-leftovers', opts, o);
 }
+
+// ── Alteration details: measurements and notes cleared a year after (RX-49) ──
+
+/**
+ * `alteration_tickets.measurements` / `notes` (sealed; a customer's body
+ * measurements and staff's free text) are cleared `alterationDetailDays`
+ * after the ticket was collected or cancelled, or after its due date when
+ * the garment was never collected. The ticket row (work, dates, the sale
+ * and customer ids) stays with the sale.
+ */
+export async function sweepAlterationDetails(
+  db: Db,
+  now: Date,
+  opts: SweepOptions,
+): Promise<SweepResult> {
+  // timestamptz columns: compare with an explicit UTC instant. A garment
+  // never collected counts from its due date (a business date).
+  const cutAt = daysBefore(now, RETENTION.alterationDetailDays);
+  const cut = cutAt.toISOString();
+  const cutDay = cut.slice(0, 10);
+  const due = Prisma.sql`(
+      ("status" IN ('collected', 'cancelled')
+        AND COALESCE("collected_at", "cancelled_at") < ${cut}::timestamptz)
+      OR ("status" IN ('received', 'in_progress', 'ready')
+        AND "due_date" < ${cutDay}::date))
+    AND ("measurements" IS NOT NULL OR "notes" IS NOT NULL)`;
+  const o = await runBatched(
+    opts,
+    () =>
+      countOf(
+        db,
+        Prisma.sql`SELECT count(*)::int AS n FROM "alteration_tickets" WHERE ${due}`,
+      ),
+    (limit) => db.$executeRaw`
+      UPDATE "alteration_tickets" SET "measurements" = NULL, "notes" = NULL
+      WHERE "id" IN (SELECT "id" FROM "alteration_tickets" WHERE ${due} LIMIT ${limit})`,
+  );
+  return result('alteration-details', opts, o);
+}

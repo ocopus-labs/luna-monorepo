@@ -72,6 +72,7 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
     storeCredit: pay && allowed('pos.storeCredit'),
     giftVoucher: pay && allowed('pos.voucherCheck'),
     sellVoucher: allowed('pos.voucherIssue'),
+    alterations: allowed('alterations.create'),
     openOrders: allowed('pos.openOrders'),
     addRounds: allowed('pos.addRounds'),
     printKot: layout.kitchen && POS_API.printKot && allowed('pos.printKot'),

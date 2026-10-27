@@ -186,6 +186,7 @@
   import CameraScanSheet from './scan/CameraScanSheet.svelte';
   import ReturnSheet from '$lib/returns/ReturnSheet.svelte';
   import IssueVoucherDialog from '$lib/stored-value/IssueVoucherDialog.svelte';
+  import { alterationServiceItems } from '$lib/alterations/format';
   import { clockLabel } from '$lib/settings/notifications/present';
   import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
@@ -3133,6 +3134,12 @@
       {showKeys}
       onPrintKot={() => paying && kitchenTicket(paying.id)}
       onNewOrder={startNext}
+      canAlter={access.alterations && online}
+      serviceItems={menu
+        ? alterationServiceItems(menu.items, (minor) => money(minor, currency))
+        : []}
+      tenant={page.tenant}
+      businessName={page.businessName}
     />
   {:else if panel === 'tables'}
     <TablesPanel

@@ -76,6 +76,8 @@ export const TENANT_MODELS = new Set<string>([
   'WalletEntry',
   'GiftVoucher',
   'GiftVoucherEntry',
+  // RX-49: alteration tickets per outlet.
+  'AlterationTicket',
 ]);
 
 /** Operations whose `where` clause can be safely scoped by injecting businessId. */

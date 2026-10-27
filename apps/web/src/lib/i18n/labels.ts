@@ -56,6 +56,7 @@ const NAV_ITEMS: Readonly<Record<string, Message>> = {
   books: m.nav_books,
   receivables: m.nav_receivables,
   'stored-value': m.nav_stored_value,
+  alterations: m.nav_alterations,
   exports: m.nav_exports,
   analytics: m.nav_analytics,
   reports: m.nav_reports,

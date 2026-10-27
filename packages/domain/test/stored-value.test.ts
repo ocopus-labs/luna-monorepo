@@ -43,6 +43,7 @@ describe('RX-48 stored value vocabulary', () => {
     );
     expect(offlineRefusalCode('wallet.topUp')).toBe('WALLET_OFFLINE_NOT_ALLOWED');
     expect(offlineRefusalCode('voucher.issue')).toBe('VOUCHER_OFFLINE_NOT_ALLOWED');
+    expect(offlineRefusalCode('alteration.create')).toBe('ALTERATION_OFFLINE_NOT_ALLOWED');
     expect(offlineRefusalCode('customer.receipt')).toBe('ON_ACCOUNT_OFFLINE_NOT_ALLOWED');
     expect(offlineRefusalCode('order.return')).toBe('OFFLINE_RETURN_NOT_ALLOWED');
   });

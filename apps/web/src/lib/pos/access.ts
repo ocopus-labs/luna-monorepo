@@ -62,6 +62,8 @@ export interface PosAccess {
   readonly giftVoucher: boolean;
   /** RX-48: sell a gift voucher from the till (STAFF+). Online only. */
   readonly sellVoucher: boolean;
+  /** RX-49: take a sold garment in for alteration (STAFF+, `alterations` on). Online only. */
+  readonly alterations: boolean;
   /** UPI QR from `POST …/qr/payment`. */
   readonly upiQr: boolean;
   /** The open-orders list (`GET …/orders/active`). */

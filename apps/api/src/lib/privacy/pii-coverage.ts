@@ -104,6 +104,8 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     // amounts). An accounting record: kept, not erased.
     CustomerOpeningBalance: [r(GUEST_EXPORT)],
     WalletEntry: [r(GUEST_EXPORT)],
+    // RX-49: alteration tickets (work, dates, sealed measurements and notes).
+    AlterationTicket: [r(GUEST_EXPORT)],
 
     EndCustomer: [r(END_CUSTOMER_EXPORT)],
     EndCustomerSession: [r(END_CUSTOMER_EXPORT)],
@@ -120,6 +122,12 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
 export const DSR_ERASE_MAP: Readonly<Record<string, readonly CoverageRef[]>> = {
   // RX-31: the receipt's free-text note is cleared at a customer's erase.
   CustomerReceipt: [r(GUEST_ERASE, '.customerReceipt.updateMany')],
+  // RX-49: measurements and notes cleared at the erase and a year after
+  // collection (the ticket itself stays with the sale, by ids).
+  AlterationTicket: [
+    r(GUEST_ERASE, '.alterationTicket.updateMany'),
+    r(RETENTION, 'alteration_tickets'),
+  ],
   User: [r(STAFF_ERASE)],
   ConsentRecord: [r(STAFF_ERASE), r(RETENTION, 'consent_records')],
   TeamInvitation: [r(STAFF_ERASE)],

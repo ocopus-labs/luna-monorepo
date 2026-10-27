@@ -4926,6 +4926,420 @@
         ],
         "type": "object"
       },
+      "AlterationCancelResponseDto": {
+        "properties": {
+          "chargeBillLeftOpen": {
+            "description": "The separate charge bill couldn't be cancelled (paid, or refused): settle it from the bill.",
+            "type": "boolean"
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/AlterationTicketDto"
+          }
+        },
+        "required": [
+          "ticket",
+          "chargeBillLeftOpen"
+        ],
+        "type": "object"
+      },
+      "AlterationChargeDto": {
+        "properties": {
+          "balanceDue": {
+            "description": "What is still unpaid on the charge's bill.",
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "lineAmount": {
+            "description": "The service line's amount as billed (before the bill's GST if priced ex-tax).",
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "line",
+              "separate"
+            ],
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderItemId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "state": {
+            "description": "`paid`, `due`, or `void` (the charge line was cancelled or returned, or\nits bill cancelled or refunded): a void charge blocks collection unless a\nmanager waives it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "orderId",
+          "orderNumber",
+          "orderItemId",
+          "itemName",
+          "lineAmount",
+          "balanceDue",
+          "paid",
+          "state",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "AlterationChargeInputDto": {
+        "properties": {
+          "menuItemId": {
+            "description": "`separate`: the catalog service item.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "line",
+              "separate"
+            ],
+            "type": "string"
+          },
+          "orderItemId": {
+            "description": "`line`: the service line's id on the garment's order.",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "AlterationColumnCountsDto": {
+        "properties": {
+          "collected": {
+            "type": "number"
+          },
+          "in_progress": {
+            "type": "number"
+          },
+          "ready": {
+            "type": "number"
+          },
+          "received": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "received",
+          "in_progress",
+          "ready",
+          "collected"
+        ],
+        "type": "object"
+      },
+      "AlterationCustomerDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phoneLast4": {
+            "description": "The phone's last four digits (never the number).",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phoneLast4"
+        ],
+        "type": "object"
+      },
+      "AlterationListResponseDto": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/AlterationColumnCountsDto"
+          },
+          "dueToday": {
+            "description": "Open tickets due today and overdue (the filter chips).",
+            "type": "number"
+          },
+          "overdue": {
+            "type": "number"
+          },
+          "tailors": {
+            "description": "Active team members (for the tailor picker and filter).",
+            "items": {
+              "$ref": "#/components/schemas/AlterationTailorOptionDto"
+            },
+            "type": "array"
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/AlterationTicketDto"
+            },
+            "type": "array"
+          },
+          "today": {
+            "description": "The business's date (YYYY-MM-DD) the buckets use.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tickets",
+          "counts",
+          "dueToday",
+          "overdue",
+          "today",
+          "tailors"
+        ],
+        "type": "object"
+      },
+      "AlterationMeasurementDto": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "AlterationResponseDto": {
+        "properties": {
+          "ticket": {
+            "$ref": "#/components/schemas/AlterationTicketDto"
+          }
+        },
+        "required": [
+          "ticket"
+        ],
+        "type": "object"
+      },
+      "AlterationTailorDto": {
+        "properties": {
+          "external": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "description": "A team member's id; null for an outside tailor.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "external"
+        ],
+        "type": "object"
+      },
+      "AlterationTailorOptionDto": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AlterationTicketDto": {
+        "properties": {
+          "cancelReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "charge": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AlterationChargeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "collectedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AlterationCustomerDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "dueBucket": {
+            "description": "Open tickets only: `overdue`, `today` or `later`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "dueDate": {
+            "description": "YYYY-MM-DD (business calendar).",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "itemName": {
+            "type": "string"
+          },
+          "locale": {
+            "nullable": true,
+            "type": "string"
+          },
+          "measurements": {
+            "description": "Detail reads only (empty in lists).",
+            "items": {
+              "$ref": "#/components/schemas/AlterationMeasurementDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "description": "Detail reads only (null in lists).",
+            "nullable": true,
+            "type": "string"
+          },
+          "notifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "notifyCustomer": {
+            "type": "boolean"
+          },
+          "notifyResult": {
+            "description": "How the ready notice went (`sent`, `off`, `no-contact`, `declined`, …).",
+            "nullable": true,
+            "type": "string"
+          },
+          "number": {
+            "description": "`ALT-0042`.",
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "orderItemId": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "readyAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancelled",
+              "ready",
+              "received",
+              "in_progress",
+              "collected"
+            ],
+            "type": "string"
+          },
+          "tailor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AlterationTailorDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "ticketNumber": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "work": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "ticketNumber",
+          "number",
+          "status",
+          "orderId",
+          "orderNumber",
+          "invoiceNumber",
+          "orderItemId",
+          "itemName",
+          "customer",
+          "work",
+          "description",
+          "measurements",
+          "notes",
+          "tailor",
+          "dueDate",
+          "dueBucket",
+          "charge",
+          "notifyCustomer",
+          "locale",
+          "readyAt",
+          "notifiedAt",
+          "notifyResult",
+          "collectedAt",
+          "cancelledAt",
+          "cancelReason",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "AnalyticsAverageFigureDto": {
         "properties": {
           "compare": {
@@ -9727,6 +10141,19 @@
         ],
         "type": "object"
       },
+      "CancelAlterationDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "CancelItemDto": {
         "properties": {
           "managerApprovalToken": {
@@ -11197,6 +11624,15 @@
         ],
         "type": "object"
       },
+      "CollectAlterationDto": {
+        "properties": {
+          "waiveCharge": {
+            "description": "MANAGER+: hand the garment back although its charge was cancelled or\nrefunded (audited as `alteration.charge_waived`).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "CollectedBucketDto": {
         "properties": {
           "currency": {
@@ -11816,6 +12252,98 @@
           "line1",
           "city",
           "pincode"
+        ],
+        "type": "object"
+      },
+      "CreateAlterationDto": {
+        "properties": {
+          "charge": {
+            "$ref": "#/components/schemas/AlterationChargeInputDto"
+          },
+          "customerId": {
+            "description": "The customer the garment belongs to (else the order's customer). Needed\nfor the ready notice.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "description": {
+            "description": "Required with `other`. No personal data.",
+            "type": "string"
+          },
+          "dueDate": {
+            "description": "Business calendar, today up to 180 days ahead.",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "description": "Client-minted key (a UUID), resent unchanged on every retry: a retry\nreturns the ticket (and the one charge bill) the first request made.",
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_.:-]+$",
+            "type": "string"
+          },
+          "locale": {
+            "description": "The language of that notice.",
+            "enum": [
+              "hi",
+              "mr",
+              "en"
+            ],
+            "type": "string"
+          },
+          "measurements": {
+            "items": {
+              "$ref": "#/components/schemas/AlterationMeasurementDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "notifyCustomer": {
+            "description": "The customer agreed to be told when it is ready.",
+            "type": "boolean"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderItemId": {
+            "description": "The garment's line id on that order.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "tailorName": {
+            "description": "An outside tailor's name.",
+            "type": "string"
+          },
+          "tailorUserId": {
+            "description": "A team member doing the work (or `tailorName`, not both).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "work": {
+            "items": {
+              "enum": [
+                "length",
+                "other",
+                "zip",
+                "hem",
+                "taper",
+                "sleeves",
+                "waist",
+                "fitting",
+                "buttons"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "idempotencyKey",
+          "orderId",
+          "orderItemId",
+          "work",
+          "dueDate"
         ],
         "type": "object"
       },
@@ -34554,6 +35082,22 @@
         },
         "required": [
           "modifierGroup"
+        ],
+        "type": "object"
+      },
+      "MoveAlterationDto": {
+        "properties": {
+          "to": {
+            "enum": [
+              "ready",
+              "received",
+              "in_progress"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "to"
         ],
         "type": "object"
       },
@@ -59831,6 +60375,62 @@
         ],
         "type": "object"
       },
+      "UpdateAlterationDto": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "locale": {
+            "enum": [
+              "hi",
+              "mr",
+              "en"
+            ],
+            "type": "string"
+          },
+          "measurements": {
+            "items": {
+              "$ref": "#/components/schemas/AlterationMeasurementDto"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "notifyCustomer": {
+            "type": "boolean"
+          },
+          "tailorName": {
+            "type": "string"
+          },
+          "tailorUserId": {
+            "description": "Send both empty to unassign; one of them to assign.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "work": {
+            "items": {
+              "enum": [
+                "length",
+                "other",
+                "zip",
+                "hem",
+                "taper",
+                "sleeves",
+                "waist",
+                "fitting",
+                "buttons"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "UpdateAnnouncementDto": {
         "properties": {
           "content": {
@@ -71994,6 +72594,380 @@
         "summary": "What the assistant has consumed, by business-local day.\n\nDefaults to the caller's own usage. `scope=business` is the commercial\nnumber and is refused to the roles that do not carry the bill — checked\nhere rather than in the service so the authorisation decision sits next to\nthe `@BusinessRoles` guard that frames it.",
         "tags": [
           "Agent"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/alterations": {
+      "get": {
+        "operationId": "AlterationController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One board column; default: the open ones plus recent collections.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "cancelled",
+                "ready",
+                "received",
+                "in_progress",
+                "collected"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "due",
+            "required": false,
+            "schema": {
+              "enum": [
+                "today",
+                "overdue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "A team member's id, or `external` for outside tailors, or `none`.",
+            "in": "query",
+            "name": "tailor",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customerId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many days of collected tickets the board shows (default 7).",
+            "in": "query",
+            "name": "collectedDays",
+            "required": false,
+            "schema": {
+              "maximum": 90,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlterationListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The board (open tickets + recent collections), or an order's / customer's tickets.",
+        "tags": [
+          "Alteration"
+        ]
+      },
+      "post": {
+        "operationId": "AlterationController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAlterationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlterationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Alteration"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/alterations/{ticketId}": {
+      "get": {
+        "operationId": "AlterationController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticketId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlterationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "One ticket with its measurements and notes (opened).",
+        "tags": [
+          "Alteration"
+        ]
+      },
+      "patch": {
+        "operationId": "AlterationController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticketId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlterationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlterationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Alteration"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/alterations/{ticketId}/cancel": {
+      "post": {
+        "operationId": "AlterationController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticketId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelAlterationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlterationCancelResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Alteration"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/alterations/{ticketId}/collect": {
+      "post": {
+        "operationId": "AlterationController_collect",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticketId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectAlterationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlterationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Alteration"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/alterations/{ticketId}/move": {
+      "post": {
+        "operationId": "AlterationController_move",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticketId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveAlterationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlterationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Alteration"
         ]
       }
     },

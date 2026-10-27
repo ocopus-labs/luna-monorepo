@@ -5789,6 +5789,61 @@ Table gift_voucher_entries {
 `balance_after` (≥ 0). A redemption or a refund back names its payment.'
 }
 
+Table alteration_tickets {
+  id String [pk]
+  businessId String [not null]
+  ticketNumber Int [not null, note: 'Per business, from 1 (`ALT-0001`), under an advisory lock.']
+  orderId String [not null]
+  orderItemId String [not null]
+  itemName String [not null, note: 'The garment line\'s name as sold (business data, for the board).']
+  customerId String
+  work String[] [not null, note: 'ALTERATION_WORK_KINDS.']
+  description String [note: 'What `other` (or anything extra) means, as typed (no personal data).']
+  measurements String [note: 'Sealed JSON array of {label, value}.']
+  notes String [note: 'Sealed free text.']
+  tailorUserId String [note: 'A team member doing the work (id only), or an outside tailor\'s name.']
+  tailorName String
+  dueDate DateTime [not null]
+  status String [not null, default: 'received']
+  chargeMode String [note: 'ALTERATION_CHARGE_MODES, null = no charge.']
+  chargeOrderId String
+  chargeItemId String
+  idempotencyKey String [note: 'The client\'s key for the create: a retry returns this ticket (and the
+one charge bill it opened, keyed `alteration:<key>`).']
+  notifyCustomer Boolean [not null, default: false, note: 'The customer agreed at the counter to be told when it is ready.']
+  locale String [note: 'The language the customer picked for the notice (en | hi | mr).']
+  readyAt DateTime
+  notifiedAt DateTime [note: 'When the ready notice was handled and how (`sent`, `off`, `no-contact`, …; no contact details).']
+  notifyResult String
+  collectedAt DateTime
+  collectedBy String
+  cancelledAt DateTime
+  cancelledBy String
+  cancelReason String [note: 'Scrubbed free text.']
+  createdBy String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+
+  indexes {
+    (businessId, ticketNumber) [unique]
+    (businessId, id) [unique]
+    (businessId, idempotencyKey) [unique]
+  }
+
+  Note: 'RX-49: a tailoring ticket on the sale line of the garment it alters
+(`order_id` + the line\'s id in `orders.items`). Statuses
+ALTERATION_STATUSES (CHECK): received → in_progress → ready → collected,
+or cancelled. The charge, if any, is a catalog service line: on the same
+bill (`charge_mode = line`) or on a separate bill the server opened
+(`separate`); `charge_order_id` + `charge_item_id` name it (one ticket per
+charge line: partial unique index, drift allowlist). The customer is the
+per-business `Customer`, by id only; `measurements` (JSON) and `notes` are
+sealed (`sealText`) and cleared a year after collection
+(`alteration-details` sweep) or at the customer\'s erasure. FKs to
+`businesses` and `customers` are SQL-only (no relation fields, so the
+shared models stay untouched; drift allowlist).'
+}
+
 Enum UserRole {
   OWNER
   MANAGER

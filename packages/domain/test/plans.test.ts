@@ -255,13 +255,12 @@ describe('pricing v3 registry (P1)', () => {
     ]);
   });
 
-  it('only custom-domain and the RX-01 retail-ERP slugs are unbacked', () => {
+  it('only custom-domain is unbacked (every RX-01 retail-ERP slug has shipped)', () => {
     expect(FEATURE_REGISTRY.filter((f) => f.backed === false).map((f) => f.slug)).toEqual([
       'custom-domain',
       // RX-04 shipped `purchasing` (goods receipts), RX-10 `stock-transfers`,
       // RX-30 `accounting-ledgers` (Finance › Books), RX-24 `einvoice`,
-      // RX-21 `promotions`.
-      'alterations',
+      // RX-21 `promotions`, RX-49 `alterations`.
     ]);
   });
 

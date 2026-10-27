@@ -43,6 +43,10 @@ export interface OrdersAccess {
   readonly returnsRead: boolean;
   /** The caller can ring up a sale on the till ("Start exchange sale"). */
   readonly tillSale: boolean;
+  /** RX-49: the order's alteration tickets (`alterations` on). */
+  readonly alterationsRead: boolean;
+  /** RX-49: take a garment on this order in for alteration (STAFF+). */
+  readonly alterationsCreate: boolean;
   readonly einvoiceRead: boolean;
   readonly einvoiceWrite: boolean;
   /** RX-25: record an e-way bill number keyed on the portal: MANAGER+, `einvoice` on. */

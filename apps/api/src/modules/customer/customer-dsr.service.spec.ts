@@ -113,6 +113,10 @@ function makeMocks(
     customerWallet: { findFirst: jest.fn().mockResolvedValue(null) },
     customerOpeningBalance: { findFirst: jest.fn().mockResolvedValue(null) },
     walletEntry: { findMany: jest.fn().mockResolvedValue([]) },
+    alterationTicket: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     customerReceipt: {
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -245,6 +249,10 @@ function makeMocks(
     customerWallet: { findFirst: jest.fn().mockResolvedValue(null) },
     customerOpeningBalance: { findFirst: jest.fn().mockResolvedValue(null) },
     walletEntry: { findMany: jest.fn().mockResolvedValue([]) },
+    alterationTicket: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     customerReceipt: {
       findMany: jest.fn().mockResolvedValue([
         {
@@ -435,6 +443,17 @@ describe('CustomerDsrService', () => {
       expect(tx.customerReceipt.updateMany).toHaveBeenCalledWith({
         where: { businessId: 'r-1', customerId: 'c-1' },
         data: { note: null },
+      });
+      // RX-49: measurements and notes on their alteration tickets go, and
+      // nothing more is sent to them.
+      expect(tx.alterationTicket.updateMany).toHaveBeenCalledWith({
+        where: { businessId: 'r-1', customerId: 'c-1' },
+        data: {
+          measurements: null,
+          notes: null,
+          description: null,
+          notifyCustomer: false,
+        },
       });
       expect(tx.loyaltyAccount.update).toHaveBeenCalledWith({
         where: { id: 'la-1' },

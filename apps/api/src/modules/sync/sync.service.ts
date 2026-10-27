@@ -573,6 +573,16 @@ export class SyncService {
               : 'Gift vouchers need a connection. Sell it again once this device is online.',
         };
       }
+      // RX-49: alteration tickets are online only.
+      if (refusal === 'ALTERATION_OFFLINE_NOT_ALLOWED') {
+        return {
+          id,
+          outcome: 'rejected',
+          code: 'ALTERATION_OFFLINE_NOT_ALLOWED',
+          message:
+            'Alteration tickets need a connection. Add the ticket again once this device is online.',
+        };
+      }
       if (refusal === 'ON_ACCOUNT_OFFLINE_NOT_ALLOWED') {
         return {
           id,

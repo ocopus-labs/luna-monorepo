@@ -68,6 +68,14 @@
 //     the drawer), and the wallet pays the next jacket in full. The books
 //     balance; the voucher liability is the ₹1,000 left; no tax line on any
 //     stored-value entry.
+// 21. RX-49 alterations: a jacket sold with a hem charge on the same bill
+//     (a catalog tailoring service, SAC 998822 at 5 %, quoted before GST in
+//     this tag-priced shop): the server prices both; a STAFF member opens the
+//     ticket on the jacket's line with that charge line, measurements sealed
+//     at rest; the board shows it; ready texts the customer (DLT template
+//     queued with ids only) as they asked; collected. A second ticket with a
+//     separate charge opens its own unpaid bill; collection is refused until
+//     the normal payment flow settles it.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -120,6 +128,10 @@ import { countQueries, describeStatements } from './helpers/query-count';
 import { purgeBusinesses, rowsLeft } from './helpers/golden-cleanup';
 import { PromotionService } from 'src/modules/promotion';
 import { StoredValueService } from 'src/modules/stored-value';
+import {
+  AlterationNotifierService,
+  AlterationService,
+} from 'src/modules/alteration';
 
 const url = process.env.DATABASE_URL ?? '';
 const enabled = /\/pos_test(\?|$)/.test(url);
@@ -150,6 +162,16 @@ const SHOP_MENU = {
       price: 2625,
       mrp: 2625,
       taxCode: '6201',
+      customTaxRate: 5,
+      isAvailable: true,
+    },
+    // RX-49: the alteration service (tailoring, SAC 998822, 5 %, ex-tax).
+    {
+      id: 'm-hem',
+      categoryId: 'c-men',
+      name: 'Alteration - hem',
+      price: 150,
+      taxCode: '998822',
       customTaxRate: 5,
       isAvailable: true,
     },
@@ -251,6 +273,8 @@ d(
               financialYearStart: 4,
               // TAX-2: the tag price is what the customer pays.
               pricesIncludeTax: true,
+              // RX-49: alterations are quoted before GST.
+              itemPriceInclusion: { 'm-hem': false },
               // TAX-3: e-invoicing on, AATO ₹10 crore or more (30-day limit).
               gstConfig: {
                 eInvoiceEnabled: true,
@@ -2210,6 +2234,298 @@ ${describeStatements(m.statements)}`,
       await expect(
         reports.gmroi(businessId, { from: day, to: day }, 'staff'),
       ).rejects.toThrow();
+    });
+
+    it('21. RX-49: a jacket sold with a hem charge on its bill → ticket (STAFF) → board → ready texts the customer → collected; a separate charge must be paid before collection', async () => {
+      const queued: Array<Record<string, unknown>> = [];
+      const notifier = new AlterationNotifierService(
+        prisma,
+        {
+          queueSms: (_b: string, p: Record<string, unknown>) => {
+            queued.push(p);
+            return Promise.resolve({ id: 'n-1' });
+          },
+        } as never,
+        {
+          sendGuestNotice: () =>
+            Promise.resolve({ id: 'e-1', suppressed: true }),
+        } as never,
+      );
+      notifier.env = {
+        ALTERATION_SMS_ENABLE: 'on',
+        SMS_DLT_TEMPLATE_ALTERATION_READY: '1107000000000049',
+      };
+      const alt = new AlterationService(
+        prisma,
+        s.menu,
+        s.orders,
+        s.audit,
+        notifier,
+      );
+      const STAFF = { userId: staffId, name: 'Cashier', role: 'staff' };
+      const member = await prisma.businessUser.findFirst({
+        where: { businessId, userId: staffId },
+      });
+      if (!member) {
+        await prisma.businessUser.create({
+          data: { businessId, userId: staffId, role: 'staff' },
+        });
+      }
+      const shopper = await prisma.customer.create({
+        data: {
+          businessId,
+          name: `Ravi ${run}`,
+          createdBy: ownerId,
+          ...buildEncryptedCustomerPii({
+            phone: '+919800049049',
+            email: null,
+            address: null,
+            taxId: null,
+          }),
+        } as never,
+      });
+
+      // The sale: the jacket at its tag (GST inside) + the hem at ₹150 + 5 %.
+      const counted = await countQueries(() =>
+        s.orders.createOrder(
+          businessId,
+          ownerId,
+          'Owner',
+          {
+            orderType: 'counter',
+            customerId: shopper.id,
+            idempotencyKey: `golden-r-${run}-alt-sale`,
+            items: [
+              lineOf('IND-M'),
+              {
+                menuItemId: 'm-hem',
+                name: 'Alteration - hem',
+                quantity: 1,
+                basePrice: 150,
+              },
+            ],
+            settle: { payments: [{ method: 'cash', amount: 2782.5 }] },
+          } as never,
+          { actorRole: 'restaurant_owner', quota },
+        ),
+      );
+      withinBudget(
+        'POST orders instant sale (variant + alteration service)',
+        60,
+        {
+          count: counted.count,
+          statements: counted.statements,
+        },
+      );
+      cash += 2782.5;
+      money += 2782.5;
+      const sale = await prisma.order.findFirstOrThrow({
+        where: { id: (counted.result as any).order.id, businessId },
+      });
+      expect(sale.paymentStatus).toBe('paid');
+      expect((sale.pricing as any).total).toBe(2782.5);
+      const items = sale.items as Array<{ id: string; menuItemId: string }>;
+      const jacketLine = items.find((l) => l.menuItemId === 'm-jacket').id;
+      const hemLine = items.find((l) => l.menuItemId === 'm-hem').id;
+
+      // The ticket, by a STAFF member, charged by the hem line.
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(
+        new Date(),
+      );
+      const ticketDto = {
+        idempotencyKey: `golden-r-${run}-alt-1`,
+        orderId: sale.id,
+        orderItemId: jacketLine,
+        work: ['hem', 'sleeves'],
+        measurements: [{ label: 'Inseam', value: '31 in' }],
+        notes: 'Keep the original stitching',
+        tailorName: 'Ramesh Tailors',
+        dueDate: today,
+        notifyCustomer: true,
+        locale: 'hi',
+        charge: { mode: 'line', orderItemId: hemLine },
+      };
+      const ticket = await alt.create(businessId, STAFF, ticketDto as never);
+      expect(ticket.number).toBe('ALT-0001');
+      // A retry with the same key is the same ticket (no second one).
+      expect((await alt.create(businessId, STAFF, ticketDto as never)).id).toBe(
+        ticket.id,
+      );
+      expect(ticket.customer).toEqual({
+        id: shopper.id,
+        name: `Ravi ${run}`,
+        phoneLast4: '9049',
+      });
+      expect(ticket.charge).toMatchObject({
+        mode: 'line',
+        orderId: sale.id,
+        lineAmount: 150,
+        paid: true,
+        balanceDue: 0,
+      });
+      expect(ticket.measurements).toEqual([
+        { label: 'Inseam', value: '31 in' },
+      ]);
+      // Sealed at rest: neither the measurement nor the note is readable.
+      const [raw] = await prisma.$queryRaw<
+        { measurements: string; notes: string }[]
+      >`SELECT measurements, notes FROM alteration_tickets WHERE id = ${ticket.id}`;
+      expect(raw.measurements).not.toContain('31 in');
+      expect(raw.notes).not.toContain('stitching');
+      // The same charge line can't pay for a second ticket.
+      await expect(
+        alt.create(businessId, STAFF, {
+          idempotencyKey: `golden-r-${run}-alt-dup`,
+          orderId: sale.id,
+          orderItemId: jacketLine,
+          work: ['taper'],
+          dueDate: today,
+          charge: { mode: 'line', orderItemId: hemLine },
+        } as never),
+      ).rejects.toMatchObject({
+        response: { code: 'ALTERATION_CHARGE_INVALID' },
+      });
+
+      // The board: received, due today, no measurements in the list.
+      const board = await alt.list(businessId, {});
+      expect(board.counts.received).toBe(1);
+      expect(board.dueToday).toBe(1);
+      expect(board.tickets[0]).toMatchObject({
+        number: 'ALT-0001',
+        dueBucket: 'today',
+        measurements: [],
+        notes: null,
+      });
+
+      // In progress → ready: the customer is texted (they asked), ids only.
+      await alt.move(businessId, STAFF, ticket.id, 'in_progress');
+      const ready = await alt.move(businessId, STAFF, ticket.id, 'ready');
+      expect(ready.status).toBe('ready');
+      expect(ready.notifyResult).toBe('sms');
+      expect(queued).toHaveLength(1);
+      expect(queued[0]).toMatchObject({
+        template: 'alteration_ready',
+        refs: { ticketId: ticket.id },
+        dltTemplateId: '1107000000000049',
+      });
+      // Send time rebuilds the number and the words from the rows.
+      const sms = await notifier.composeSms({
+        businessId,
+        notificationLogId: 'n-1',
+        template: 'alteration_ready',
+        refs: { ticketId: ticket.id },
+      });
+      expect(sms).toMatchObject({ to: '+919800049049' });
+      expect((sms as { body: string }).body).toContain('ALT-0001');
+
+      const collected = await alt.collect(businessId, STAFF, ticket.id);
+      expect(collected.status).toBe('collected');
+      expect((await alt.list(businessId, {})).counts.collected).toBe(1);
+
+      // A second ticket with a separate charge: its own unpaid bill.
+      const secondDto = {
+        idempotencyKey: `golden-r-${run}-alt-2`,
+        orderId: sale.id,
+        orderItemId: jacketLine,
+        work: ['taper'],
+        dueDate: today,
+        charge: { mode: 'separate', menuItemId: 'm-hem' },
+      };
+      const second = await alt.create(businessId, STAFF, secondDto as never);
+      // A retry gets the same ticket and the same one bill.
+      const billsBefore = await prisma.order.count({ where: { businessId } });
+      expect(
+        (await alt.create(businessId, STAFF, secondDto as never)).charge
+          .orderId,
+      ).toBe(second.charge.orderId);
+      expect(await prisma.order.count({ where: { businessId } })).toBe(
+        billsBefore,
+      );
+      expect(second.charge).toMatchObject({
+        mode: 'separate',
+        paid: false,
+        balanceDue: 157.5,
+      });
+      await alt.move(businessId, STAFF, second.id, 'ready');
+      await expect(
+        alt.collect(businessId, STAFF, second.id),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'ALTERATION_BALANCE_DUE',
+          details: { orderId: second.charge.orderId, balanceDue: 157.5 },
+        },
+      });
+      // The normal payment flow settles the charge bill (its own invoice).
+      const paid = await s.payments.createPayment(businessId, ownerId, {
+        orderId: second.charge.orderId,
+        amount: 157.5,
+        method: 'cash',
+        idempotencyKey: `golden-r-${run}-alt-pay`,
+      } as never);
+      cash += 157.5;
+      money += 157.5;
+      expect(paid.orderPaymentStatus).toBe('paid');
+      expect((await alt.collect(businessId, STAFF, second.id)).status).toBe(
+        'collected',
+      );
+      // A third ticket with a separate charge, cancelled by the owner: its
+      // unpaid bill is cancelled with it, no money moves. A STAFF member may
+      // cancel such a fresh, unpaid bill too (what a failed create undoes).
+      const third = await alt.create(businessId, STAFF, {
+        idempotencyKey: `golden-r-${run}-alt-3`,
+        orderId: sale.id,
+        orderItemId: jacketLine,
+        work: ['buttons'],
+        dueDate: today,
+        charge: { mode: 'separate', menuItemId: 'm-hem' },
+      } as never);
+      const cancelled = await alt.cancel(
+        businessId,
+        { userId: ownerId, name: 'Owner', role: 'restaurant_owner' },
+        third.id,
+        'Customer changed their mind',
+      );
+      expect(cancelled.chargeBillLeftOpen).toBe(false);
+      expect(cancelled.ticket.status).toBe('cancelled');
+      const thirdBill = await prisma.order.findFirstOrThrow({
+        where: { id: third.charge.orderId, businessId },
+        select: { status: true, paymentStatus: true },
+      });
+      expect(thirdBill).toEqual({
+        status: 'cancelled',
+        paymentStatus: 'pending',
+      });
+      const fourth = await alt.create(businessId, STAFF, {
+        idempotencyKey: `golden-r-${run}-alt-4`,
+        orderId: sale.id,
+        orderItemId: jacketLine,
+        work: ['zip'],
+        dueDate: today,
+        charge: { mode: 'separate', menuItemId: 'm-hem' },
+      } as never);
+      await s.orders.updateOrderStatus(
+        businessId,
+        fourth.charge.orderId,
+        staffId,
+        { status: 'cancelled', reason: 'test: compensating a failed create' },
+        { role: 'staff', userId: staffId, name: 'Cashier' },
+      );
+      // That bill gone, the charge is void: collection needs a manager's waiver.
+      await alt.move(businessId, STAFF, fourth.id, 'ready');
+      await expect(
+        alt.collect(businessId, STAFF, fourth.id, { waiveCharge: true }),
+      ).rejects.toMatchObject({ response: { code: 'ALTERATION_CHARGE_VOID' } });
+      expect(
+        (
+          await alt.collect(
+            businessId,
+            { userId: ownerId, name: 'Owner', role: 'restaurant_owner' },
+            fourth.id,
+            { waiveCharge: true },
+          )
+        ).status,
+      ).toBe('collected');
+      expect((await drawer()).expectedAmount).toBeCloseTo(OPENING + cash, 2);
     });
   },
 );

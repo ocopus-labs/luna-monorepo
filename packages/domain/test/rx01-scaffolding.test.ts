@@ -296,6 +296,14 @@ describe('RX-01 error-code lane blocks', () => {
         "S:WAREHOUSE_NEEDS_FRANCHISE",
         "S:WAREHOUSE_NO_SALES",
         "S:WAREHOUSE_STAYS_IN_BRAND",
+        "T:ALTERATION_BALANCE_DUE",
+        "T:ALTERATION_CHARGE_INVALID",
+        "T:ALTERATION_CHARGE_VOID",
+        "T:ALTERATION_INVALID",
+        "T:ALTERATION_LINE_INVALID",
+        "T:ALTERATION_NOT_FOUND",
+        "T:ALTERATION_OFFLINE_NOT_ALLOWED",
+        "T:ALTERATION_STATUS_INVALID",
         "T:COMMISSION_RATE_INVALID",
         "T:LINE_DISCOUNT_CREATE_ONLY",
         "T:LINE_DISCOUNT_INVALID",
@@ -348,6 +356,8 @@ describe('RX-01 registry slugs', () => {
     'promotions',
     // RX-30: Finance › Books.
     'accounting-ledgers',
+    // RX-49: Operations › Alterations.
+    'alterations',
   ]);
 
   it('are registered at the §8 Q8 tiers, offered to retail, unbacked until built', () => {

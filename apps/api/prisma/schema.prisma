@@ -7296,3 +7296,76 @@ model GiftVoucherEntry {
   @@index([businessId, paymentId])
   @@map("gift_voucher_entries")
 }
+
+// ── RX-49 alterations (lane T) ─────────────────────────────────────────
+
+/// RX-49: a tailoring ticket on the sale line of the garment it alters
+/// (`order_id` + the line's id in `orders.items`). Statuses
+/// ALTERATION_STATUSES (CHECK): received → in_progress → ready → collected,
+/// or cancelled. The charge, if any, is a catalog service line: on the same
+/// bill (`charge_mode = line`) or on a separate bill the server opened
+/// (`separate`); `charge_order_id` + `charge_item_id` name it (one ticket per
+/// charge line: partial unique index, drift allowlist). The customer is the
+/// per-business `Customer`, by id only; `measurements` (JSON) and `notes` are
+/// sealed (`sealText`) and cleared a year after collection
+/// (`alteration-details` sweep) or at the customer's erasure. FKs to
+/// `businesses` and `customers` are SQL-only (no relation fields, so the
+/// shared models stay untouched; drift allowlist).
+model AlterationTicket {
+  id             String    @id @default(uuid())
+  businessId     String    @map("business_id")
+  /// Per business, from 1 (`ALT-0001`), under an advisory lock.
+  ticketNumber   Int       @map("ticket_number")
+  orderId        String    @map("order_id")
+  orderItemId    String    @map("order_item_id")
+  /// The garment line's name as sold (business data, for the board).
+  itemName       String    @map("item_name")
+  customerId     String?   @map("customer_id")
+  /// ALTERATION_WORK_KINDS.
+  work           String[]  @default([])
+  /// What `other` (or anything extra) means, as typed (no personal data).
+  description    String?
+  /// Sealed JSON array of {label, value}.
+  measurements   String?
+  /// Sealed free text.
+  notes          String?
+  /// A team member doing the work (id only), or an outside tailor's name.
+  tailorUserId   String?   @map("tailor_user_id")
+  tailorName     String?   @map("tailor_name")
+  dueDate        DateTime  @map("due_date") @db.Date
+  status         String    @default("received")
+  /// ALTERATION_CHARGE_MODES, null = no charge.
+  chargeMode     String?   @map("charge_mode")
+  chargeOrderId  String?   @map("charge_order_id")
+  chargeItemId   String?   @map("charge_item_id")
+  /// The client's key for the create: a retry returns this ticket (and the
+  /// one charge bill it opened, keyed `alteration:<key>`).
+  idempotencyKey String?   @map("idempotency_key")
+  /// The customer agreed at the counter to be told when it is ready.
+  notifyCustomer Boolean   @default(false) @map("notify_customer")
+  /// The language the customer picked for the notice (en | hi | mr).
+  locale         String?
+  readyAt        DateTime? @map("ready_at") @db.Timestamptz(3)
+  /// When the ready notice was handled and how (`sent`, `off`, `no-contact`, …; no contact details).
+  notifiedAt     DateTime? @map("notified_at") @db.Timestamptz(3)
+  notifyResult   String?   @map("notify_result")
+  collectedAt    DateTime? @map("collected_at") @db.Timestamptz(3)
+  collectedBy    String?   @map("collected_by")
+  cancelledAt    DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelledBy    String?   @map("cancelled_by")
+  /// Scrubbed free text.
+  cancelReason   String?   @map("cancel_reason")
+  createdBy      String    @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([businessId, ticketNumber])
+  @@unique([businessId, id])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, status, dueDate])
+  @@index([businessId, orderId])
+  @@index([businessId, chargeOrderId])
+  @@index([businessId, customerId])
+  @@index([businessId, tailorUserId])
+  @@map("alteration_tickets")
+}
