@@ -1,4 +1,4 @@
-import { STANDARD_UNITS, type ReceiveVerdict } from '@ocopus/domain/browser';
+import { STANDARD_UNITS, checkGstin, type ReceiveVerdict } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 import { poStatusWord, receiveReasonWord, verdictLabel as verdictWord } from './labels';
 import type { BadgeTone } from '@ocopus/ui';
@@ -106,4 +106,35 @@ export function poUnit(l: { unit: string; baseUnit: string }): string {
 export function isPackUnit(l: { unit: string; baseUnit: string; displayUnit: string }): boolean {
   const std = STANDARD_UNITS[l.unit.toLowerCase()];
   return !std || std.base !== l.baseUnit || l.unit !== l.unit.toLowerCase();
+}
+
+/**
+ * The order shows as "no GST: supplier has no GSTIN" (QA INV-2): on GST, no
+ * head charged, and either some line carries a rate (the server only leaves
+ * rated lines without heads for an unregistered supplier) or the supplier
+ * has no valid GSTIN. The server's PDF uses the same rule
+ * (`poTaxedAsUnregistered`); stored heads come first, so a GSTIN changed
+ * after sending can't contradict the order's total.
+ */
+export function taxedAsUnregistered(po: {
+  supplyType: string | null;
+  cgstAmount?: string | null;
+  sgstAmount?: string | null;
+  igstAmount?: string | null;
+  supplier?: { taxId?: string | null } | null;
+  lines: ReadonlyArray<{ gstRate: string }>;
+}): boolean {
+  if (po.supplyType == null) return false;
+  const heads = [po.cgstAmount, po.sgstAmount, po.igstAmount];
+  if (heads.some((v) => v == null)) return false;
+  if (!heads.every((v) => Number(v) === 0)) return false;
+  return (
+    po.lines.some((l) => Number(l.gstRate) > 0) ||
+    (!!po.supplier && gstinMissing(po.supplier.taxId))
+  );
+}
+
+/** A supplier's GSTIN is missing or fails its checksum (QA INV-2). */
+export function gstinMissing(taxId: string | null | undefined): boolean {
+  return !checkGstin(taxId ?? null).valid;
 }

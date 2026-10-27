@@ -362,7 +362,12 @@ export class PurchaseReturnService {
     actor: PurchaseActor,
   ): Promise<PurchaseReturnPreviewDto> {
     this.assertCanEnter(actor);
-    const prep = await this.prepare(this.prisma, businessId, dto);
+    // The preview shows the value as quantities are typed, before the
+    // reason's note is written (QA INV-5): it writes nothing, so the note
+    // is only required on create.
+    const prep = await this.prepare(this.prisma, businessId, dto, {
+      requireNote: false,
+    });
     const { computed, bill } = await this.compute(
       this.prisma,
       businessId,
@@ -672,6 +677,7 @@ export class PurchaseReturnService {
     db: Db,
     businessId: string,
     dto: CreatePurchaseReturnDto,
+    opts: { requireNote: boolean } = { requireNote: true },
   ): Promise<Prepared> {
     const [biz, supplier] = await Promise.all([
       db.business.findUnique({
@@ -692,7 +698,11 @@ export class PurchaseReturnService {
     }
     const kind: PurchaseReturnKind = dto.billId ? 'bill' : 'stock';
     const note = dto.note?.trim() || null;
-    if (!note && (kind === 'stock' || dto.reasonCode === 'other')) {
+    if (
+      opts.requireNote &&
+      !note &&
+      (kind === 'stock' || dto.reasonCode === 'other')
+    ) {
       throw new UnprocessableEntityException({
         code: 'PURCHASE_RETURN_REASON_REQUIRED',
         message:

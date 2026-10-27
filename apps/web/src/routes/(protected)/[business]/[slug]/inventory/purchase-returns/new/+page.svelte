@@ -40,6 +40,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { trimQty } from '$lib/inventory/purchasing';
+  import { PURCHASE_RETURN_REASONS } from '@ocopus/domain/browser';
   import { returnReasonOptions, sumMoney } from '$lib/inventory/returns';
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -81,13 +82,12 @@
     queryFn: () => fetchPurchaseBills(client, p!.businessId, { status: 'posted', limit: 100 }),
     enabled: !!p && !!access?.enterReturn && mode === 'bill' && !grnId && !fixedBill,
   }));
-  const billOptions = $derived([
-    { value: '', label: m.inv_ret_pick_bill() },
-    ...(postedBills.data?.bills ?? []).map((b) => ({
+  const billOptions = $derived(
+    (postedBills.data?.bills ?? []).map((b) => ({
       value: b.id,
       label: `${b.billNumber} · ${b.supplier.name} · ${b.supplierInvoiceNo}`,
     })),
-  ]);
+  );
   const returnable = createQuery(() => ({
     queryKey: purchasingKeys.returnable(p?.businessId ?? '', grnId ? '' : billId, grnId),
     queryFn: () =>
@@ -209,7 +209,8 @@
         : over(v, max)
           ? m.inv_ret_err_over({ qty: trimQty(max) })
           : null;
-  const problems = $derived(
+  // What the lines need before the debit note can be priced (the preview).
+  const lineProblems = $derived(
     [
       mode === 'bill' && !bill ? m.inv_ret_err_bill() : null,
       mode === 'stock' && !supplierId ? m.inv_grn_err_supplier() : null,
@@ -220,6 +221,11 @@
             rowError(rowOf(l.billLineId).damaged, l.returnableDamaged),
           ])
         : stockRows.map((r) => (qtyOk(r.qty) ? null : m.inv_bill_err_qty()))),
+    ].filter(Boolean) as string[],
+  );
+  const problems = $derived(
+    [
+      ...lineProblems,
       reasonCode ? null : m.inv_ret_err_reason(),
       noteRequired && !note.trim() ? m.err_purchase_return_reason_required() : null,
     ].filter(Boolean) as string[],
@@ -238,9 +244,14 @@
   let previewing = $state(false);
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let previewSeq = 0;
+  // Priced as soon as the lines are valid (QA INV-5): the reason and its note
+  // don't change the value, so the preview doesn't wait for them.
   $effect(() => {
-    const snapshot = JSON.stringify(body);
-    const ready = problems.length === 0;
+    const snapshot = JSON.stringify({
+      ...body,
+      reasonCode: reasonCode || PURCHASE_RETURN_REASONS[0],
+    });
+    const ready = lineProblems.length === 0;
     const seq = ++previewSeq;
     clearTimeout(previewTimer);
     if (!p || !ready) {
@@ -360,7 +371,11 @@
         {:else if !fixedBill}
           <Field.Root invalid={touched && !bill} required>
             <Field.Label>{m.inv_ret_bill()}</Field.Label>
-            <Select bind:value={() => billId, onBill} options={billOptions} />
+            <Select
+              bind:value={() => billId, onBill}
+              options={billOptions}
+              placeholder={m.inv_ret_pick_bill()}
+            />
             <Field.Description>{m.inv_ret_bill_help()}</Field.Description>
             <Field.Error message={touched && !bill ? m.inv_ret_err_bill() : undefined} />
           </Field.Root>
@@ -555,7 +570,8 @@
         <Field.Label>{m.inv_ret_col_reason()}</Field.Label>
         <Select
           bind:value={reasonCode}
-          options={[{ value: '', label: m.inv_ret_pick_reason() }, ...returnReasonOptions()]}
+          options={returnReasonOptions()}
+          placeholder={m.inv_ret_pick_reason()}
         />
         <Field.Error message={touched && !reasonCode ? m.inv_ret_err_reason() : undefined} />
       </Field.Root>

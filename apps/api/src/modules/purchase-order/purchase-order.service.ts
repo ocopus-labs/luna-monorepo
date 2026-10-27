@@ -90,6 +90,7 @@ import {
 import {
   defaultPurchaseGstRate,
   lineGstHeads,
+  purchaseHeadsSupply,
   purchaseSupplyType,
   purchaseTaxContextOf,
   purchaseTotals,
@@ -225,6 +226,7 @@ const taxInvalid = (index: number, field: string, message: string) =>
 /** What a line's tax is worked out against (RX-03). */
 interface LinePricing {
   tax: PurchaseTaxContext;
+  /** The supply the heads split on (`purchaseHeadsSupply`): none for an unregistered supplier. */
   supply: PurchaseSupplyType | null;
   /** The order date (business-tz calendar date at UTC midnight). */
   orderDate: Date;
@@ -383,18 +385,23 @@ export class PurchaseOrderService {
     };
   }
 
-  /** The supplier's GST state code (RX-02), scoped to the business. */
-  private async supplierStateOf(
+  /**
+   * The supplier's GST state code (RX-02) and GSTIN, scoped to the business;
+   * null without a supplier.
+   */
+  private async supplierTaxOf(
     db: Pick<Prisma.TransactionClient, 'supplier'>,
     businessId: string,
     supplierId: string | null | undefined,
-  ): Promise<string | null> {
+  ): Promise<{ stateCode: string | null; taxId: string | null } | null> {
     if (!supplierId) return null;
     const s = await db.supplier.findFirst({
       where: { id: supplierId, businessId },
-      select: { stateCode: true },
+      select: { stateCode: true, taxId: true },
     });
-    return s?.stateCode ?? null;
+    return s
+      ? { stateCode: s.stateCode ?? null, taxId: s.taxId ?? null }
+      : null;
   }
 
   /**
@@ -645,12 +652,10 @@ export class PurchaseOrderService {
     tax: PurchaseTaxContext,
     supplierId: string | null,
   ) {
-    const supplierStateCode = await this.supplierStateOf(
-      tx,
-      businessId,
-      supplierId,
-    );
+    const supplier = await this.supplierTaxOf(tx, businessId, supplierId);
+    const supplierStateCode = supplier?.stateCode ?? null;
     const supply = purchaseSupplyType(tax, supplierStateCode);
+    const headsSupply = purchaseHeadsSupply(supply, supplier);
     const lines = await tx.purchaseOrderItem.findMany({
       where: { purchaseOrderId: poId, businessId },
       select: {
@@ -664,7 +669,7 @@ export class PurchaseOrderService {
     });
     const priced = lines.map((l) => {
       const taxable = dec(l.taxableValue);
-      const heads = lineGstHeads(taxable, dec(l.gstRate), supply);
+      const heads = lineGstHeads(taxable, dec(l.gstRate), headsSupply);
       return {
         id: l.id,
         taxable,
@@ -922,17 +927,19 @@ export class PurchaseOrderService {
         if (dto.supplierId) {
           await this.suppliers.assertUsable(tx, businessId, dto.supplierId);
         }
-        const supplierStateCode = await this.supplierStateOf(
+        const supplier = await this.supplierTaxOf(
           tx,
           businessId,
           dto.supplierId,
         );
+        const supplierStateCode = supplier?.stateCode ?? null;
         const supply = purchaseSupplyType(tax, supplierStateCode);
+        const headsSupply = purchaseHeadsSupply(supply, supplier);
         const { lines, totals, amounts } = await this.resolveLines(
           tx,
           businessId,
           dto.items,
-          { tax, supply, orderDate },
+          { tax, supply: headsSupply, orderDate },
         );
         const totalAmount = amounts.totalAmount;
         const sending = send
@@ -1089,15 +1096,13 @@ export class PurchaseOrderService {
       let totalAmount: string | undefined;
       let taxData: Record<string, unknown> = {};
       if (dto.items) {
-        const supplierStateCode = await this.supplierStateOf(
-          tx,
-          businessId,
-          supplierId,
-        );
+        const supplier = await this.supplierTaxOf(tx, businessId, supplierId);
+        const supplierStateCode = supplier?.stateCode ?? null;
         const supply = purchaseSupplyType(tax, supplierStateCode);
+        const headsSupply = purchaseHeadsSupply(supply, supplier);
         const resolved = await this.resolveLines(tx, businessId, dto.items, {
           tax,
-          supply,
+          supply: headsSupply,
           orderDate,
         });
         totalAmount = resolved.amounts.totalAmount;
@@ -2444,19 +2449,17 @@ export class PurchaseOrderService {
       `${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00.000Z`,
     );
     await this.prisma.$transaction(async (tx) => {
-      const supplierStateCode = await this.supplierStateOf(
-        tx,
-        businessId,
-        supplierId,
-      );
+      const supplier = await this.supplierTaxOf(tx, businessId, supplierId);
+      const supplierStateCode = supplier?.stateCode ?? null;
       const supply = purchaseSupplyType(tax, supplierStateCode);
+      const headsSupply = purchaseHeadsSupply(supply, supplier);
       const { lines, amounts } = await this.resolveLines(
         tx,
         businessId,
         items,
         {
           tax,
-          supply,
+          supply: headsSupply,
           orderDate,
         },
       );

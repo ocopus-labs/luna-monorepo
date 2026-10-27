@@ -5,6 +5,8 @@ import { Prisma } from '@prisma/client';
 import {
   defaultPurchaseGstRate,
   lineGstHeads,
+  poTaxedAsUnregistered,
+  purchaseHeadsSupply,
   purchaseSupplyType,
   purchaseTaxContextOf,
   purchaseTotals,
@@ -50,6 +52,97 @@ describe('purchaseTaxContextOf', () => {
     });
     expect(ctx.gst).toBe(false);
     expect(ctx.placeOfSupply).toBeNull();
+  });
+});
+
+describe('purchaseHeadsSupply (QA INV-2)', () => {
+  it('a supplier with a valid GSTIN keeps the supply type', () => {
+    expect(purchaseHeadsSupply('intra', { taxId: GSTIN_MH })).toBe('intra');
+    expect(purchaseHeadsSupply('inter', { taxId: GSTIN_MH })).toBe('inter');
+  });
+
+  it('no GSTIN, a blank one or one failing its checksum: no heads', () => {
+    expect(purchaseHeadsSupply('intra', { taxId: null })).toBeNull();
+    expect(purchaseHeadsSupply('intra', { taxId: '  ' })).toBeNull();
+    expect(
+      purchaseHeadsSupply('inter', { taxId: '27AAPFU0939F1ZX' }),
+    ).toBeNull();
+  });
+
+  it('no supplier yet (a draft) is an estimate with GST; not on GST stays none', () => {
+    expect(purchaseHeadsSupply('intra', null)).toBe('intra');
+    expect(purchaseHeadsSupply(null, { taxId: GSTIN_MH })).toBeNull();
+  });
+
+  it('with no heads, a line is its taxable value', () => {
+    const heads = lineGstHeads(
+      D('16200'),
+      D(5),
+      purchaseHeadsSupply('intra', { taxId: null }),
+    );
+    expect(
+      purchaseTotals([{ taxable: D('16200'), ...heads }]).total.toFixed(2),
+    ).toBe('16200.00');
+  });
+});
+
+describe('poTaxedAsUnregistered (QA INV-2)', () => {
+  const lines = [{ gstRate: '5.00' }];
+  it('rated lines and no heads: taxed as unregistered', () => {
+    expect(
+      poTaxedAsUnregistered({
+        supplyType: 'intra',
+        cgstAmount: '0.00',
+        sgstAmount: '0.00',
+        igstAmount: '0.00',
+        lines,
+      }),
+    ).toBe(true);
+  });
+  it('zero-rated lines and no heads: unregistered only when the supplier has no valid GSTIN', () => {
+    const base = {
+      supplyType: 'intra',
+      cgstAmount: '0.00',
+      sgstAmount: '0.00',
+      igstAmount: '0.00',
+      lines: [{ gstRate: '0.00' }],
+    };
+    expect(poTaxedAsUnregistered({ ...base, supplier: { taxId: null } })).toBe(
+      true,
+    );
+    expect(
+      poTaxedAsUnregistered({ ...base, supplier: { taxId: GSTIN_MH } }),
+    ).toBe(false);
+  });
+
+  it('heads present, no rated line, not on GST, or heads hidden: not', () => {
+    const base = { cgstAmount: '0.00', sgstAmount: '0.00', igstAmount: '0.00' };
+    expect(
+      poTaxedAsUnregistered({
+        supplyType: 'inter',
+        ...base,
+        igstAmount: '600.00',
+        lines,
+      }),
+    ).toBe(false);
+    expect(
+      poTaxedAsUnregistered({
+        supplyType: 'intra',
+        ...base,
+        lines: [{ gstRate: '0.00' }],
+      }),
+    ).toBe(false);
+    expect(poTaxedAsUnregistered({ supplyType: null, ...base, lines })).toBe(
+      false,
+    );
+    expect(
+      poTaxedAsUnregistered({
+        supplyType: 'intra',
+        ...base,
+        cgstAmount: null,
+        lines,
+      }),
+    ).toBe(false);
   });
 });
 

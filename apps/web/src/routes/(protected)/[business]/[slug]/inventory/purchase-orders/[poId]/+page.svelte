@@ -44,6 +44,7 @@
     poUnit,
     receiveReasonLabel,
     receivedProgress,
+    taxedAsUnregistered,
     trimQty,
     verdictLabel,
   } from '$lib/inventory/purchasing';
@@ -93,6 +94,7 @@
   /** RX-03: it has gone to the supplier, so it can be shared with them. */
   const shareable = (d: PurchaseOrder) =>
     d.status === 'sent' || d.status === 'partially_received' || d.status === 'received';
+  const unregistered = (d: PurchaseOrder) => taxedAsUnregistered(d);
   const gstTotal = (d: PurchaseOrder) =>
     [d.cgstAmount, d.sgstAmount, d.igstAmount].some((v) => v && Number(v) > 0);
 
@@ -435,11 +437,15 @@
               <div class="flex flex-col gap-1">
                 <dt class="text-xs text-muted-foreground">{m.inv_po_tax_kind()}</dt>
                 <dd class="text-sm font-medium text-foreground">
-                  {d.supplyType === 'inter' ? m.inv_po_inter_state() : m.inv_po_intra_state()}
+                  {unregistered(d)
+                    ? m.inv_po_no_gst_unregistered()
+                    : d.supplyType === 'inter'
+                      ? m.inv_po_inter_state()
+                      : m.inv_po_intra_state()}
                 </dd>
               </div>
             </dl>
-            {#if !gstTotal(d)}
+            {#if !gstTotal(d) && !unregistered(d)}
               <p class="-mt-6 text-xs text-muted-foreground">{m.inv_po_no_gst_lines()}</p>
             {/if}
           {/if}
@@ -486,10 +492,12 @@
                           >{/if}
                         {#if l.hsnCode || Number(l.gstRate) > 0}
                           <span class="block text-xs text-muted-foreground tabular-nums"
-                            >{m.inv_po_line_tax({
-                              hsn: l.hsnCode ?? '—',
-                              rate: trimQty(l.gstRate),
-                            })}</span
+                            >{unregistered(d)
+                              ? m.inv_po_line_tax_unregistered({ hsn: l.hsnCode ?? '—' })
+                              : m.inv_po_line_tax({
+                                  hsn: l.hsnCode ?? '—',
+                                  rate: trimQty(l.gstRate),
+                                })}</span
                           >
                         {/if}
                       </td>

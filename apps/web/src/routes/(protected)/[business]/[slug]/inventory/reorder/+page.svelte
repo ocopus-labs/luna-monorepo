@@ -44,6 +44,7 @@
     modeLabel,
     problemLabel,
     qtyText,
+    salesRateText,
     sourceLabel,
   } from '$lib/inventory/replenishment';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -72,8 +73,9 @@
     queryKey: replenishmentKeys.suggestions(p?.businessId ?? '', showAll),
     queryFn: () => fetchReplenishmentSuggestions(client, p!.businessId, showAll),
     enabled: !!p && !!access?.reorder && view === 'suggest',
-    placeholderData: (prev: Awaited<ReturnType<typeof fetchReplenishmentSuggestions>> | undefined) =>
-      prev,
+    placeholderData: (
+      prev: Awaited<ReturnType<typeof fetchReplenishmentSuggestions>> | undefined,
+    ) => prev,
   }));
   const rules = createQuery(() => ({
     queryKey: replenishmentKeys.rules(p?.businessId ?? ''),
@@ -105,7 +107,9 @@
   const groups = $derived(groupSuggestions(lines));
   const picked = $derived(
     new Set(
-      lines.filter((l) => draftable(l) && !unticked.has(l.inventoryItemId)).map((l) => l.inventoryItemId),
+      lines
+        .filter((l) => draftable(l) && !unticked.has(l.inventoryItemId))
+        .map((l) => l.inventoryItemId),
     ),
   );
   const pickedCount = $derived(picked.size);
@@ -192,7 +196,11 @@
     const url = new URL(page.url);
     if (v === 'rules') url.searchParams.set('view', 'rules');
     else url.searchParams.delete('view');
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      keepFocus: true,
+      noScroll: true,
+    });
   }
 
   const ruleLevels = (r: ReplenishmentRule) =>
@@ -300,8 +308,10 @@
                 <span class="min-w-0 truncate"
                   >{m.inv_ro_result_transfer({ name: t.from.name, count: t.lineCount })}</span
                 >
-                <Button variant="link" class="h-auto min-h-11 p-0" href={tenantHref(`/inventory/transfers/${t.id}`)}
-                  >{m.inv_ro_open()}</Button
+                <Button
+                  variant="link"
+                  class="h-auto min-h-11 p-0"
+                  href={tenantHref(`/inventory/transfers/${t.id}`)}>{m.inv_ro_open()}</Button
                 >
               </li>
             {/each}
@@ -328,7 +338,8 @@
             >
           {/each}
           {#if result.skipped.length}
-            <Alert tone="warning">{m.inv_ro_result_skipped({ count: result.skipped.length })}</Alert>
+            <Alert tone="warning">{m.inv_ro_result_skipped({ count: result.skipped.length })}</Alert
+            >
           {/if}
           <p class="text-[0.8125rem] text-muted-foreground">{m.inv_ro_result_note()}</p>
         </section>
@@ -415,10 +426,12 @@
                           <div class="flex min-w-0 flex-col gap-0.5">
                             <Field.Label class="truncate font-medium">{l.name}</Field.Label>
                             <Field.Description class="truncate text-xs tabular-nums">
-                              {m.inv_ro_on_hand({ qty: qtyText(l.onHand, l.displayUnit) })}{coming(l)
+                              {m.inv_ro_on_hand({ qty: qtyText(l.onHand, l.displayUnit) })}{coming(
+                                l,
+                              )
                                 ? ` · ${m.inv_ro_coming({ qty: qtyText(coming(l), l.displayUnit) })}`
                                 : ''} · {levels(l)}{Number(l.dailyDemand) > 0
-                                ? ` · ${m.inv_ro_per_day({ qty: qtyText(l.dailyDemand) })}`
+                                ? ` · ${salesRateText(l.dailyDemand)}`
                                 : ''}{#if l.warehouse?.onHand != null}
                                 · {m.inv_ro_at_warehouse({ qty: qtyText(l.warehouse.onHand) })}{/if}
                               {#if problem}<span class="block text-warning-soft-foreground"
@@ -428,10 +441,7 @@
                           </div>
                         </Field.Root>
                         <Badge tone="neutral" class="max-sm:hidden">{modeLabel(l.mode)}</Badge>
-                        <Field.Root
-                          class="w-28"
-                          invalid={invalid.has(l.inventoryItemId)}
-                        >
+                        <Field.Root class="w-28" invalid={invalid.has(l.inventoryItemId)}>
                           <Field.Label class="sr-only"
                             >{m.inv_ro_qty_for({ item: l.name })}</Field.Label
                           >
@@ -560,20 +570,21 @@
                     <Table.Cell class="text-muted-foreground tabular-nums max-md:hidden"
                       >{ruleLevels(r)}</Table.Cell
                     >
-                    <Table.Cell class="text-muted-foreground max-lg:hidden">{ruleSource(r)}</Table.Cell>
+                    <Table.Cell class="text-muted-foreground max-lg:hidden"
+                      >{ruleSource(r)}</Table.Cell
+                    >
                     <Table.Cell
                       ><Badge tone={r.enabled ? 'success' : 'neutral'}
                         >{r.enabled ? m.inv_ro_on() : m.inv_ro_paused()}</Badge
                       ></Table.Cell
                     >
                     {#if access.reorderRules}
-                      <Table.Cell class="whitespace-nowrap text-right">
+                      <Table.Cell class="text-right whitespace-nowrap">
                         <Button
                           variant="ghost"
                           size="sm"
                           aria-label={m.inv_ro_edit_item({ item: r.itemName })}
-                          onclick={() =>
-                            openRule([{ id: r.inventoryItemId, name: r.itemName }], r)}
+                          onclick={() => openRule([{ id: r.inventoryItemId, name: r.itemName }], r)}
                           >{m.inv_ro_edit()}</Button
                         >
                         <Button

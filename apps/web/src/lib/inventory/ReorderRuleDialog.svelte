@@ -36,6 +36,7 @@
     Switch,
     toast,
   } from '@ocopus/ui';
+  import { tick } from 'svelte';
   import { m } from '@ocopus/i18n/messages';
   import SupplierPicker from './SupplierPicker.svelte';
 
@@ -183,10 +184,29 @@
     picked = on ? [...new Set([...picked, id])] : picked.filter((v) => v !== id);
   }
 
+  // QA INV-7: tick a whole style at once (search "Anarkali", tick all).
+  const allShownPicked = $derived(
+    pickable.length > 0 && pickable.every((i) => picked.includes(i.id)),
+  );
+  function toggleShown(on: boolean) {
+    const ids = pickable.map((i) => i.id);
+    picked = on ? [...new Set([...picked, ...ids])] : picked.filter((v) => !ids.includes(v));
+  }
+
+  let formEl: HTMLFormElement | undefined;
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     touched = true;
-    if (Object.keys(errors).length || busy) return;
+    if (busy) return;
+    if (Object.keys(errors).length) {
+      // QA INV-7: never a silent Save. The summary sits by the button and the
+      // first marked field scrolls into view (the drawer may hide it).
+      await tick();
+      const first = formEl?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      first?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      first?.focus({ preventScroll: true });
+      return;
+    }
     busy = true;
     error = null;
     try {
@@ -222,7 +242,7 @@
 
 <Dialog.Root bind:open>
   <Dialog.Content class="max-w-lg">
-    <form class="flex flex-col gap-5" onsubmit={submit} novalidate>
+    <form class="flex flex-col gap-5" onsubmit={submit} novalidate bind:this={formEl}>
       <Dialog.Header>
         <Dialog.Title>{rule ? m.inv_ro_edit_title() : m.inv_ro_new_title()}</Dialog.Title>
         <Dialog.Description>
@@ -242,6 +262,18 @@
             <Field.Description>{m.inv_picked_count({ count: picked.length })}</Field.Description>
             {#if errors.items}<Field.Error>{errors.items}</Field.Error>{/if}
           </Field.Root>
+          {#if search.trim() && pickable.length > 1}
+            <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3">
+              <Checkbox
+                checked={allShownPicked}
+                indeterminate={!allShownPicked && pickable.some((i) => picked.includes(i.id))}
+                onCheckedChange={(v) => toggleShown(v === true)}
+              />
+              <Field.Label class="flex-1 font-normal"
+                >{m.inv_ro_tick_shown({ count: pickable.length })}</Field.Label
+              >
+            </Field.Root>
+          {/if}
           <ul class="max-h-48 divide-y overflow-y-auto border-y" aria-label={m.inv_stock_items()}>
             {#if list.isPending}
               {#each [0, 1, 2] as i (i)}
@@ -268,7 +300,8 @@
                       onCheckedChange={(v) => toggle(it.id, v === true)}
                     />
                     <Field.Label class="flex-1 font-normal">
-                      {it.name}{#if it.sku}<span class="text-muted-foreground"> · {it.sku}</span
+                      {it.name}{#if it.sku}<span class="text-muted-foreground">
+                          · {it.sku}</span
                         >{/if}
                     </Field.Label>
                   </Field.Root>
@@ -292,7 +325,9 @@
           block
         />
         <Field.Description
-          >{mode === 'velocity' ? m.inv_ro_velocity_help() : m.inv_ro_fixed_help()}</Field.Description
+          >{mode === 'velocity'
+            ? m.inv_ro_velocity_help()
+            : m.inv_ro_fixed_help()}</Field.Description
         >
       </Field.Root>
 
@@ -304,7 +339,9 @@
         </Field.Root>
         <Field.Root invalid={!!errors.qty}>
           <Field.Label
-            >{mode === 'fixed' && !max.trim() ? m.inv_ro_order_qty() : m.inv_ro_min_order()}</Field.Label
+            >{mode === 'fixed' && !max.trim()
+              ? m.inv_ro_order_qty()
+              : m.inv_ro_min_order()}</Field.Label
           >
           <Input bind:value={qty} inputmode="decimal" class="tabular-nums" />
           {#if errors.qty}<Field.Error>{errors.qty}</Field.Error>{/if}
@@ -383,6 +420,13 @@
         <Switch bind:checked={enabled} />
       </Field.Root>
 
+      {#if touched && Object.keys(errors).length}
+        <Alert tone="destructive" title={m.inv_ro_err_title()}>
+          <ul class="list-disc pl-4">
+            {#each Object.entries(errors) as [field, message] (field)}<li>{message}</li>{/each}
+          </ul>
+        </Alert>
+      {/if}
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <Dialog.Footer>
         <Button variant="outline" size="touch" onclick={() => (open = false)}

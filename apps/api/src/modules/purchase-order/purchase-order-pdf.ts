@@ -1,5 +1,6 @@
 import { findIndianState } from '@ocopus/domain';
 import type { PurchaseOrderDto } from './dto';
+import { poTaxedAsUnregistered } from './purchase-tax';
 
 /**
  * The purchase order as a PDF (RX-03): a pdfmake document definition,
@@ -95,7 +96,13 @@ function party(label: string, p: PurchaseOrderPdfParty | null) {
 export function purchaseOrderPdfDoc(input: PurchaseOrderPdfInput) {
   const { po, buyer, supplier, currency } = input;
   const inter = po.supplyType === 'inter';
-  const gst = po.supplyType !== null;
+  // A supplier without a valid GSTIN can't charge GST (QA INV-2): no GST
+  // columns, and the meta says why. Read from what the order stored (lines
+  // rated but no heads: only `purchaseHeadsSupply` leaves that), not the
+  // supplier as it is today, so a GSTIN changed after sending can't make a
+  // re-shared PDF contradict its own total.
+  const unregistered = poTaxedAsUnregistered(po);
+  const gst = po.supplyType !== null && !unregistered;
   const head = (text: string, right = false) => ({
     text,
     fontSize: 8,
@@ -163,7 +170,11 @@ export function purchaseOrderPdfDoc(input: PurchaseOrderPdfInput) {
           ['Place of supply', stateLine(po.placeOfSupply) ?? '—'],
           ['Tax', inter ? 'IGST (inter-state)' : 'CGST + SGST (intra-state)'],
         ] as Array<[string, string]>)
-      : []),
+      : po.supplyType !== null && unregistered
+        ? ([['Tax', 'No GST: supplier not registered']] as Array<
+            [string, string]
+          >)
+        : []),
   ];
 
   return {

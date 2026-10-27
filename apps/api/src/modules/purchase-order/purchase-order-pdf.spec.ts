@@ -45,7 +45,12 @@ const po = (over: Partial<PurchaseOrderDto> = {}): PurchaseOrderDto =>
     orderNumber: 'PO-0012',
     status: 'sent',
     source: 'manual',
-    supplier: { id: 's1', name: 'Bengaluru Mills', status: 'active' },
+    supplier: {
+      id: 's1',
+      name: 'Bengaluru Mills',
+      status: 'active',
+      taxId: '29AAGCB7383J1Z4',
+    } as never,
     orderDate: '2026-10-20',
     expectedDate: '2026-10-27',
     notes: 'Deliver to the back gate',
@@ -124,6 +129,47 @@ describe('purchaseOrderPdfDoc', () => {
     expect(text).toContain('CGST (INR)');
     expect(text).toContain('SGST (INR)');
     expect(text).toContain('PURCHASE ORDER (DRAFT)');
+  });
+
+  it('a supplier without a GSTIN: no GST columns or heads, and the tax line says why (QA INV-2)', () => {
+    const text = JSON.stringify(
+      purchaseOrderPdfDoc({
+        po: po({
+          supplier: {
+            id: 's1',
+            name: 'Local Tailor',
+            status: 'active',
+            taxId: null,
+          } as never,
+          supplyType: 'intra',
+          igstAmount: '0.00',
+          totalAmount: '12000.00',
+        }),
+        ...parties,
+      }),
+    );
+    expect(text).not.toContain('GST %');
+    expect(text).not.toContain('CGST (INR)');
+    expect(text).toContain('No GST: supplier not registered');
+    expect(text).toContain('12000.00');
+  });
+
+  it('reads the stored order, not the supplier today: a GSTIN removed after sending keeps the GST it was sent with', () => {
+    const text = JSON.stringify(
+      purchaseOrderPdfDoc({
+        po: po({
+          supplier: {
+            id: 's1',
+            name: 'Bengaluru Mills',
+            status: 'active',
+            taxId: null,
+          } as never,
+        }),
+        ...parties,
+      }),
+    );
+    expect(text).toContain('IGST (INR)');
+    expect(text).not.toContain('No GST');
   });
 
   it('never carries bank details (the input has no place for them)', () => {

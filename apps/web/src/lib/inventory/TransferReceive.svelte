@@ -87,6 +87,17 @@
     return null;
   }
 
+  /**
+   * QA INV-6: everything outstanding arrived; edit the odd line after.
+   * Damaged pieces already typed are kept; the rest of each line is good.
+   */
+  function allArrived() {
+    for (const r of rows) {
+      const damaged = rowProblem(r) ? 0 : num(r.damaged);
+      r.good = trimQty(Math.max(0, transferLineOutstanding(r.line) - damaged));
+    }
+  }
+
   /** Preview only: what this receipt leaves short (+) or over (−) on a line. */
   const leftover = (r: Row) =>
     Math.round((transferLineOutstanding(r.line) - num(r.good) - num(r.damaged)) * 1000) / 1000;
@@ -186,8 +197,14 @@
   {/if}
 
   {#if open.length}
-    <div class="max-w-2xl">
+    <div class="flex max-w-2xl flex-col gap-3">
       <ReceiptScanField {client} {businessId} onFound={onScan} />
+      <div>
+        <Button variant="outline" size="sm" onclick={allArrived} data-receive-all>
+          <Icon name="check" size={16} />
+          {m.inv_tr_all_arrived()}
+        </Button>
+      </div>
     </div>
     <Table.Root caption={m.inv_tr_receive_caption()} class="max-md:hidden">
       <Table.Header>
@@ -289,6 +306,7 @@
                 inputmode="decimal"
                 autocomplete="off"
                 placeholder="0"
+                aria-label={m.inv_tr_good_of({ name: r.line.name })}
                 class="h-12 tabular-nums"
               />
               <Field.Error message={problem ?? undefined} />
@@ -300,6 +318,7 @@
                 inputmode="decimal"
                 autocomplete="off"
                 placeholder="0"
+                aria-label={m.inv_tr_damaged_of({ name: r.line.name })}
                 class="h-12 tabular-nums"
               />
             </Field.Root>

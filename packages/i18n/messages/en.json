@@ -7102,6 +7102,7 @@
   "inv_po_igst": "IGST",
   "inv_po_inter_state": "IGST (supplier in another state)",
   "inv_po_intra_state": "CGST + SGST (same state)",
+  "inv_po_no_gst_unregistered": "No GST: supplier has no GSTIN",
   "inv_po_lead": "What you’ve ordered, and what has arrived.",
   "inv_po_lead_short": "What you’ve ordered.",
   "inv_po_line_closed_short": "Closed short",
@@ -7110,6 +7111,11 @@
   "inv_po_line_received_of": "{received} of {ordered} {unit}",
   "inv_po_line_received_over": "Received over",
   "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
+  "inv_po_line_tax_unregistered": "HSN {hsn} · no GST: supplier has no GSTIN",
+  "inv_po_running_value": "Value so far: {amount}",
+  "inv_po_running_gst_later": "An estimate from the prices typed. Any GST is worked out when you save.",
+  "inv_po_running_no_gst": "An estimate from the prices typed. No GST: this supplier has no GSTIN.",
+  "inv_po_running_unpriced": "Lines without a price are added at average cost when you save.",
   "inv_po_lines_archived": "Some items are archived or no longer in stock, so they were left off.",
   "inv_po_lines_count": [
     {
@@ -7123,21 +7129,6 @@
       "match": {
         "countPlural=one": "{count} line.",
         "countPlural=other": "{count} lines."
-      }
-    }
-  ],
-  "inv_po_lines_count_cost": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} line. Totals are worked out when you save.",
-        "countPlural=other": "{count} lines. Totals are worked out when you save."
       }
     }
   ],
@@ -7321,6 +7312,7 @@
   "inv_receipts_none": "Nothing has arrived yet.",
   "inv_receive": "Receive",
   "inv_receive_arrived": "Arrived ({unit})",
+  "inv_receive_all_arrived": "Everything still due arrived",
   "inv_receive_close_short": "Close short",
   "inv_receive_delivery": "Receive delivery",
   "inv_receive_delivery_note": "Delivery note (optional)",
@@ -7405,7 +7397,7 @@
     }
   ],
   "inv_restore": "Restore",
-  "inv_review_absorbed": "{count} absorbed",
+  "inv_review_absorbed": "{count} matched or within tolerance",
   "inv_review_all_inside": "Every counted line is inside its band. Posting takes them all as counted.",
   "inv_review_band": "band {band}",
   "inv_review_fix_recipe": "Fix the recipe: see where {name} is used",
@@ -17124,6 +17116,7 @@
   "inv_tr_receive_caption": "What arrived, by item",
   "inv_tr_good_of": "Good pieces of {name} received",
   "inv_tr_damaged_of": "Damaged pieces of {name}",
+  "inv_tr_all_arrived": "Everything arrived as sent",
   "inv_tr_outstanding_qty": "Still to come: {qty}",
   "inv_tr_left_short": "{qty} short",
   "inv_tr_left_excess": "{qty} extra",
@@ -18021,6 +18014,8 @@
   "inv_ro_min_max": "min {min}, max {max}",
   "inv_ro_min_only": "reorder at {min}",
   "inv_ro_per_day": "{qty} a day",
+  "inv_ro_per_week": "{qty} a week",
+  "inv_ro_per_month": "{qty} a month",
   "inv_ro_at_warehouse": "{qty} at the warehouse",
   "inv_ro_qty_for": "Quantity for {item}",
   "inv_ro_picked": [
@@ -18189,6 +18184,8 @@
   "inv_ro_err_qty": "Enter an order quantity, or a max level.",
   "inv_ro_err_days": "Enter whole days, up to {max}.",
   "inv_ro_err_warehouse": "Pick the warehouse.",
+  "inv_ro_err_title": "This rule can’t be saved yet",
+  "inv_ro_tick_shown": "Tick all {count} shown",
   "inv_ro_err_items": "Tick at least one item.",
   "inv_ro_edit_selected": "Edit selected",
   "inv_ro_rules_caption": "Reorder rules",
