@@ -313,6 +313,10 @@ describe('relational catalog models (CAT-1)', () => {
     // RX-50: imported GSTR-2B statements and their documents.
     'Gstr2bImport',
     'Gstr2bRow',
+    // RX-45: opening balances and month closes.
+    'LedgerOpening',
+    'CustomerOpeningBalance',
+    'LedgerPeriodClose',
     'CatalogItemServiceStaff',
     'CatalogItemServiceResource',
     'CatalogPosTab',

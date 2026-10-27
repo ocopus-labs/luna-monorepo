@@ -11,7 +11,14 @@ import { m } from '@ocopus/i18n/messages';
  */
 
 export type BooksTab =
-  'day-book' | 'accounts' | 'trial-balance' | 'profit-and-loss' | 'period-lock' | 'tally';
+  | 'day-book'
+  | 'accounts'
+  | 'trial-balance'
+  | 'profit-and-loss'
+  | 'balance-sheet'
+  | 'opening'
+  | 'close'
+  | 'tally';
 
 /** Where an entry's document opens (a sale's order, an expense), or null. */
 export function documentHref(
@@ -38,6 +45,9 @@ export function documentHref(
       return `${tenant}/inventory/transfers/${id}`;
     case 'stock_count':
       return `${tenant}/inventory/counts/${id}`;
+    // RX-45: the opening balances (one per business).
+    case 'opening':
+      return `${tenant}/books/opening`;
   }
   return null;
 }
@@ -87,6 +97,9 @@ const TEMPLATE: Record<string, () => string> = {
   'sales_returns.branch_transfer': m.finance_books_acct_sales_returns_branch_transfer,
   branch_transfer_margin: m.finance_books_acct_branch_transfer_margin,
   opening_balance: m.finance_books_acct_opening_balance,
+  // RX-45: owner's equity.
+  capital: m.finance_books_acct_capital,
+  retained_earnings: m.finance_books_acct_retained_earnings,
 };
 
 const RATE = /^\d+(\.\d+)?$/;
@@ -161,6 +174,9 @@ const GROUPS: Record<string, () => string> = {
   suspense: m.finance_books_group_suspense,
   branch_divisions: m.finance_books_group_branch_divisions,
   capital: m.finance_books_group_capital,
+  // RX-45: the balance sheet's equity groups.
+  reserves_surplus: m.finance_books_group_reserves_surplus,
+  profit_and_loss: m.finance_books_group_profit_and_loss,
 };
 
 export const groupLabel = (group: string) => GROUPS[group]?.() ?? group;
@@ -184,6 +200,7 @@ const DOC_TYPES: Record<AccountingDocType, () => string> = {
   supplier_opening: m.finance_books_doc_supplier_opening,
   wallet_entry: m.finance_books_doc_wallet_entry,
   gift_voucher: m.finance_books_doc_gift_voucher,
+  opening_balance: m.finance_books_doc_opening_balance,
 };
 
 export function docTypeLabel(type: string): string {
@@ -203,6 +220,7 @@ export const DAY_BOOK_DOC_TYPES: readonly AccountingDocType[] = [
   'debit_note',
   'vendor_payment',
   'supplier_opening',
+  'opening_balance',
   'transfer_challan',
   'transfer_invoice',
   'stock_adjustment',
@@ -222,5 +240,60 @@ export function presetLabel(p: BooksPreset): string {
       return m.finance_books_preset_fy_to_date();
     case 'last_fy':
       return m.finance_books_preset_last_fy();
+  }
+}
+
+// ── RX-45: balance sheet, opening balances, month close ──────────────────
+
+export function bsSectionLabel(section: string): string {
+  switch (section) {
+    case 'assets':
+      return m.finance_books_bs_assets();
+    case 'liabilities':
+      return m.finance_books_bs_liabilities();
+    case 'equity':
+      return m.finance_books_bs_equity();
+    default:
+      return section;
+  }
+}
+
+/** A computed balance sheet line (the two profit lines, HQ's branch row). */
+export function bsLineLabel(kind: string): string {
+  switch (kind) {
+    case 'current_year_profit':
+      return m.finance_books_bs_current_year_profit();
+    case 'profit_brought_forward':
+      return m.finance_books_bs_profit_brought_forward();
+    case 'inter_branch':
+      return m.hq_bs_branch_row();
+    default:
+      return kind;
+  }
+}
+
+export function balanceCheckLabel(key: string): string {
+  switch (key) {
+    case 'stock':
+      return m.finance_books_bs_check_stock();
+    case 'debtors':
+      return m.finance_books_bs_check_debtors();
+    case 'creditors':
+      return m.finance_books_bs_check_creditors();
+    default:
+      return key;
+  }
+}
+
+export function closeCheckLabel(key: string): string {
+  switch (key) {
+    case 'outbox':
+      return m.finance_books_close_check_outbox();
+    case 'rebuild':
+      return m.finance_books_close_check_rebuild();
+    case 'gst_returns':
+      return m.finance_books_close_check_gst();
+    default:
+      return key;
   }
 }

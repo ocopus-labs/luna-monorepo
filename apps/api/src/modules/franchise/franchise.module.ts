@@ -20,6 +20,7 @@ import { HqController } from './hq.controller';
 import { HqReportingService } from './hq-reporting.service';
 import { HqOversightService } from './hq-oversight.service';
 import { HqPnlService } from './hq-pnl.service';
+import { HqBalanceSheetService } from './hq-balance-sheet.service';
 import { HqTeamController } from './hq-team.controller';
 import { HqTeamService } from './hq-team.service';
 import { AuditIntegrityModule } from 'src/modules/audit-integrity';
@@ -67,6 +68,7 @@ import { AuditIntegrityModule } from 'src/modules/audit-integrity';
     HqOversightService,
     // RX-44: HQ profit and loss from the outlets' journals.
     HqPnlService,
+    HqBalanceSheetService,
     HqTeamService,
   ],
   exports: [FranchiseService],

@@ -112,6 +112,16 @@ function makeMocks(w: World = {}) {
       findMany: jest.fn().mockResolvedValue(w.receipts ?? []),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    // RX-45: no opening balances unless a test sets one.
+    customerOpeningBalance: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue({}),
+      delete: jest.fn().mockResolvedValue({}),
+    },
+    ledgerOpening: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      update: jest.fn().mockResolvedValue({}),
+    },
     customerReceiptAllocation: {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
@@ -427,6 +437,77 @@ describe('CustomerMergeService.merge', () => {
       expect(touch.values).toEqual(
         expect.arrayContaining(['r-1', 'customer_receipt', ['cr-1', 'cr-2']]),
       );
+    });
+
+    it('RX-45: the duplicate’s opening moves to a survivor without one; the opening re-posts on the survivor', async () => {
+      const { service, tx } = makeMocks();
+      tx.customerOpeningBalance.findUnique.mockImplementation(({ where }: any) =>
+        Promise.resolve(
+          where.businessId_customerId.customerId === D
+            ? { id: 'ob-d', amount: new Prisma.Decimal(500), paid: new Prisma.Decimal(100) }
+            : null,
+        ),
+      );
+      tx.ledgerOpening.findUnique.mockResolvedValue({
+        id: 'op-1',
+        debtors: [
+          { customerId: D, amount: '500.00' },
+          { customerId: 'c-x', amount: '50.00' },
+        ],
+      });
+      await service.merge('r-1', dto(), MANAGER);
+      expect(tx.customerOpeningBalance.update).toHaveBeenCalledWith({
+        where: { id: 'ob-d' },
+        data: { customerId: S },
+      });
+      expect(tx.customerOpeningBalance.delete).not.toHaveBeenCalled();
+      expect(tx.ledgerOpening.update).toHaveBeenCalledWith({
+        where: { id: 'op-1' },
+        data: {
+          debtors: [
+            { customerId: S, amount: '500.00' },
+            { customerId: 'c-x', amount: '50.00' },
+          ],
+        },
+      });
+      const sqls = tx.$executeRaw.mock.calls.map(([q]: any) =>
+        Array.isArray(q) ? q.join('?') : (q?.sql ?? ''),
+      );
+      expect(sqls.some((q: string) => q.includes('pg_advisory_xact_lock'))).toBe(true);
+      const touch = tx.$executeRaw.mock.calls
+        .map(([q]: any) => q)
+        .find((q: any) => q?.sql?.includes('accounting_outbox') && q.values.includes('opening_balance'));
+      expect(touch.values).toEqual(expect.arrayContaining(['r-1', 'opening_balance', ['op-1']]));
+    });
+
+    it('RX-45: a survivor with its own opening takes the duplicate’s amount and paid; the duplicate row goes; debtors summed', async () => {
+      const { service, tx } = makeMocks();
+      tx.customerOpeningBalance.findUnique.mockImplementation(({ where }: any) =>
+        Promise.resolve(
+          where.businessId_customerId.customerId === D
+            ? { id: 'ob-d', amount: new Prisma.Decimal(500), paid: new Prisma.Decimal(100) }
+            : { id: 'ob-s' },
+        ),
+      );
+      tx.ledgerOpening.findUnique.mockResolvedValue({
+        id: 'op-1',
+        debtors: [
+          { customerId: S, amount: '200.00' },
+          { customerId: D, amount: '500.00' },
+        ],
+      });
+      await service.merge('r-1', dto(), MANAGER);
+      expect(tx.customerOpeningBalance.update).toHaveBeenCalledWith({
+        where: { id: 'ob-s' },
+        data: {
+          amount: { increment: new Prisma.Decimal(500) },
+          paid: { increment: new Prisma.Decimal(100) },
+        },
+      });
+      expect(tx.customerOpeningBalance.delete).toHaveBeenCalledWith({ where: { id: 'ob-d' } });
+      expect(tx.ledgerOpening.update.mock.calls[0][0].data.debtors).toEqual([
+        { customerId: S, amount: '700.00' },
+      ]);
     });
 
     it('RX-31: the moved orders re-post to the survivor’s Debtors party (sales_invoice touch)', async () => {

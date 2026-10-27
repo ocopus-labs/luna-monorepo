@@ -50,7 +50,16 @@ const invoiceRows = [
   },
 ];
 
-function setup() {
+function setup(
+  opts: {
+    openings?: Array<{
+      customer_id: string;
+      amount: Prisma.Decimal;
+      paid: Prisma.Decimal;
+      as_of: Date;
+    }>;
+  } = {},
+) {
   const log: string[] = [];
   const created: any[] = [];
   const allocations: any[] = [];
@@ -59,6 +68,11 @@ function setup() {
   const raw = (q: any) => {
     // A Prisma.Sql, or a tagged template's strings array.
     const sql: string = Array.isArray(q) ? q.join('?') : (q?.sql ?? '');
+    // RX-45: the shared side of the month-close lock (books still open).
+    if (sql.includes('pg_advisory_xact_lock_shared')) {
+      log.push('lock:books-open');
+      return Promise.resolve(1);
+    }
     if (sql.includes('pg_advisory_xact_lock')) {
       log.push('lock:number');
       return Promise.resolve(1);
@@ -83,6 +97,13 @@ function setup() {
       return Promise.resolve([{ id: 'd-open' }]);
     }
     if (sql.includes('max("number")')) return Promise.resolve([{ next: 7 }]);
+    // RX-45: the customer's opening balance and its `paid` counter.
+    if (sql.includes('FROM customer_opening_balances'))
+      return Promise.resolve(opts.openings ?? []);
+    if (sql.includes('UPDATE "customer_opening_balances"')) {
+      log.push('opening:paid');
+      return Promise.resolve(1);
+    }
     return Promise.resolve([]);
   };
   const tx = {
@@ -122,6 +143,10 @@ function setup() {
     },
     customer: {
       findFirst: jest.fn().mockResolvedValue({ id: C }),
+    },
+    // RX-45: no opening balance unless a test sets one.
+    customerOpeningBalance: {
+      findFirst: jest.fn().mockResolvedValue(null),
     },
     customerReceipt: {
       findFirst: jest.fn(({ where, select }: any) => {
@@ -181,6 +206,64 @@ function setup() {
   };
 }
 
+describe('RX-45 opening balances on account', () => {
+  it('a receipt pays the opening balance first (due on the go-live day): opening allocation, no order, paid raised', async () => {
+    const env = setup({
+      openings: [
+        {
+          customer_id: C,
+          amount: new Prisma.Decimal(500),
+          paid: new Prisma.Decimal(100),
+          as_of: new Date('2026-04-01T00:00:00Z'),
+        },
+      ],
+    });
+    await env.service.createReceipt(
+      B,
+      { customerId: C, amount: 600, method: 'upi', idempotencyKey: 'key-00000045' },
+      MGR,
+    );
+    expect(
+      env.allocations.map((a) => [a.target, a.orderId, a.amount]),
+    ).toEqual([
+      ['opening', null, '400.00'],
+      ['invoice', 'o-old', '200.00'],
+    ]);
+    expect(env.log).toContain('opening:paid');
+    const upd = env.tx.$executeRaw.mock.calls.find((c: any) =>
+      (Array.isArray(c[0]) ? c[0].join('?') : '').includes(
+        'customer_opening_balances',
+      ),
+    );
+    // Scoped by business and customer, never past the amount.
+    expect(upd.slice(1)).toEqual(expect.arrayContaining([B, C]));
+  });
+
+  it('a receipt dated in a closed month is refused before anything is locked or written', async () => {
+    const env = setup();
+    (env.tx as any).ledgerPeriodLock = {
+      findUnique: jest.fn().mockResolvedValue({
+        lockedThrough: new Date('2026-09-30T00:00:00Z'),
+      }),
+    };
+    await expect(
+      env.service.createReceipt(
+        B,
+        {
+          customerId: C,
+          amount: 100,
+          method: 'upi',
+          receivedOn: '2026-09-15',
+          idempotencyKey: 'key-00000046',
+        },
+        MGR,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'PERIOD_CLOSED' } });
+    expect(env.log).not.toContain('lock:customer');
+    expect(env.created).toHaveLength(0);
+  });
+});
+
 describe('RX-31 customer receipts', () => {
   it('locks the customer, allocates oldest due first, writes outbox + drawer receipt + audit (ids only)', async () => {
     const env = setup();
@@ -195,7 +278,11 @@ describe('RX-31 customer receipts', () => {
       },
       MGR,
     );
-    expect(env.log.slice(0, 2)).toEqual(['lock:number', 'lock:customer']);
+    expect(env.log.slice(0, 3)).toEqual([
+      'lock:number',
+      'lock:books-open',
+      'lock:customer',
+    ]);
     expect(env.log.indexOf('read:invoices')).toBeGreaterThan(
       env.log.indexOf('lock:customer'),
     );

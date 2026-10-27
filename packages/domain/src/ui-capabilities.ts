@@ -307,6 +307,14 @@ export const UI_CAPABILITIES = {
   'books.export': op('ledger/day-book/export'),
   'books.periodLock.history': op('ledger/period-lock/history'),
   'books.periodLock.set': op('ledger/period-lock', 'PUT'),
+  // RX-45: balance sheet, opening balances, month close.
+  'books.balanceSheet': op('ledger/balance-sheet'),
+  'books.opening.read': op('ledger/opening'),
+  'books.opening.save': op('ledger/opening', 'PUT'),
+  'books.opening.post': op('ledger/opening/post', 'POST'),
+  'books.close.read': op('ledger/period-close'),
+  'books.close.set': op('ledger/period-close', 'POST'),
+  'books.close.reopen': op('ledger/period-close/reopen', 'POST'),
   // RX-32: Books › Export to Tally (history read; generating is a write).
   'books.tally.history': op('ledger/tally/exports'),
   'books.tally.export': op('ledger/tally/exports', 'POST'),

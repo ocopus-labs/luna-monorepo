@@ -209,6 +209,8 @@ const GROUPS: Record<string, string> = {
   indirect_expenses: 'Indirect Expenses',
   purchase: 'Purchase Accounts',
   capital: 'Capital Account',
+  // RX-45: retained earnings (profit brought forward).
+  reserves_surplus: 'Reserves & Surplus',
   suspense: 'Suspense A/c',
   branch_divisions: 'Branch / Divisions',
 };
@@ -293,6 +295,8 @@ export function voucherTypeOf(
 ): TallyVoucherType {
   if (sourceType === 'purchase_bill') return 'Purchase';
   if (sourceType === 'debit_note') return 'Debit Note';
+  // RX-45: the opening balances are one journal, never a receipt.
+  if (sourceType === 'opening_balance') return 'Journal';
   if (lines.some((l) => isSalesReturnsHead(l.accountCode) && l.debit.gt(0)))
     return 'Credit Note';
   if (lines.some((l) => isSalesHead(l.accountCode) && l.credit.gt(0)))
@@ -325,6 +329,7 @@ const PREFIX: Record<string, string> = {
   stock_adjustment: 'STK',
   stock_movement: 'STK',
   supplier_opening: 'OPN',
+  opening_balance: 'OPN',
   transfer_challan: 'TRF',
   transfer_invoice: 'TRF',
   // RX-48: a store credit top-up (or slip moved in) and a gift voucher.

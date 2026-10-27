@@ -1340,6 +1340,25 @@ export const zAuditChainReportDto = z.object({
     verifiedAt: z.string()
 });
 
+export const zBalanceSheetCheckDto = z.object({
+    books: z.number(),
+    key: z.enum([
+        'stock',
+        'debtors',
+        'creditors'
+    ]),
+    matches: z.boolean(),
+    source: z.number()
+});
+
+export const zBalanceSheetTotalsDto = z.object({
+    assets: z.number(),
+    balanced: z.boolean(),
+    equity: z.number(),
+    liabilities: z.number(),
+    liabilitiesAndEquity: z.number()
+});
+
 export const zBanUserDto = z.object({
     expiresIn: z.number().gte(3600).optional(),
     reason: z.string().min(3).max(500)
@@ -2418,6 +2437,11 @@ export const zCloseDrawerDto = z.object({
     sessionId: z.uuid().optional()
 });
 
+export const zClosePeriodDto = z.object({
+    confirmGstMissing: z.boolean().optional(),
+    month: z.string()
+});
+
 export const zCollectedBucketDto = z.object({
     currency: z.string(),
     netExGstPaise: z.number(),
@@ -3386,7 +3410,7 @@ export const zCustomerReceiptAllocationDto = z.object({
     createdAt: z.string(),
     id: z.string(),
     label: z.string(),
-    orderId: z.string()
+    orderId: z.string().nullable()
 });
 
 export const zCustomerReceiptDto = z.object({
@@ -6455,6 +6479,44 @@ export const zHqActivityVerifyResponseDto = z.object({
     chain: zHqActivityVerifyDto
 });
 
+export const zHqBalanceSheetRowDto = z.object({
+    amounts: z.array(z.string()),
+    code: z.string(),
+    eliminated: z.string(),
+    group: z.string(),
+    key: z.string(),
+    kind: z.enum([
+        'account',
+        'inter_branch',
+        'current_year_profit',
+        'profit_brought_forward'
+    ]),
+    name: z.string(),
+    outletTotal: z.string(),
+    section: z.enum([
+        'assets',
+        'liabilities',
+        'equity'
+    ])
+});
+
+export const zHqBalanceSheetTotalsDto = z.object({
+    assets: z.string(),
+    balanced: z.boolean(),
+    equity: z.string(),
+    liabilities: z.string(),
+    liabilitiesAndEquity: z.string()
+});
+
+export const zHqBalanceSheetCurrencyDto = z.object({
+    consolidated: zHqBalanceSheetTotalsDto,
+    currency: z.string(),
+    eliminated: z.string(),
+    interBranchDifference: z.string(),
+    outletIds: z.array(z.string()),
+    rows: z.array(zHqBalanceSheetRowDto)
+});
+
 export const zHqCompareResponseDto = z.object({
     comparison: zFranchiseCompareDto
 });
@@ -6526,6 +6588,35 @@ export const zHqOutletLinkDto = z.object({
     type: z.string()
 });
 
+export const zHqBalanceSheetOutletDto = z.object({
+    booksOn: z.boolean(),
+    businessId: z.string(),
+    coverage: z.enum(['covered', 'grace']),
+    currency: z.string(),
+    graceUntil: z.string().nullable(),
+    included: z.boolean(),
+    kind: z.enum(['store', 'warehouse']),
+    link: zHqOutletLinkDto.nullable(),
+    lockedThrough: z.string().nullable(),
+    name: z.string(),
+    totals: zHqBalanceSheetTotalsDto.nullable()
+});
+
+export const zHqBalanceSheetDto = z.object({
+    asOf: z.string(),
+    consoleOnly: z.array(zFranchiseUncoveredOutletDto),
+    coverage: zFranchiseCoverageSummaryDto,
+    currencies: z.array(zHqBalanceSheetCurrencyDto),
+    money: z.boolean(),
+    notCovered: z.array(zFranchiseUncoveredOutletDto),
+    outlets: z.array(zHqBalanceSheetOutletDto),
+    today: z.string()
+});
+
+export const zHqBalanceSheetResponseDto = z.object({
+    balanceSheet: zHqBalanceSheetDto
+});
+
 export const zHqPayableAgeingDto = z.object({
     d0_30: z.string(),
     d31_60: z.string(),
@@ -6576,6 +6667,7 @@ export const zHqPnlCurrencyDto = z.object({
 });
 
 export const zHqPnlOutletDto = z.object({
+    booksOn: z.boolean(),
     businessId: z.string(),
     comparison: zHqPnlTotalsDto.nullable(),
     comparisonFrom: z.string().nullable(),
@@ -7337,6 +7429,48 @@ export const zLedgerAccountDto = z.object({
     ])
 });
 
+export const zBalanceSheetLineDto = z.object({
+    account: zLedgerAccountDto.nullable(),
+    amount: z.number(),
+    comparison: z.number().nullable(),
+    kind: z.enum([
+        'account',
+        'current_year_profit',
+        'profit_brought_forward'
+    ])
+});
+
+export const zBalanceSheetGroupDto = z.object({
+    comparison: z.number().nullable(),
+    group: z.string(),
+    lines: z.array(zBalanceSheetLineDto),
+    total: z.number()
+});
+
+export const zBalanceSheetSectionDto = z.object({
+    comparison: z.number().nullable(),
+    groups: z.array(zBalanceSheetGroupDto),
+    section: z.enum([
+        'assets',
+        'liabilities',
+        'equity'
+    ]),
+    total: z.number()
+});
+
+export const zBalanceSheetResponseDto = z.object({
+    asOf: z.string(),
+    checks: z.array(zBalanceSheetCheckDto),
+    compareAsOf: z.string().nullable(),
+    comparisonTotals: zBalanceSheetTotalsDto.nullable(),
+    currency: z.string(),
+    lockedThrough: z.string().nullable(),
+    pending: z.number(),
+    sections: z.array(zBalanceSheetSectionDto),
+    totals: zBalanceSheetTotalsDto,
+    yearStart: z.string()
+});
+
 export const zLedgerAccountListResponseDto = z.object({
     accounts: z.array(zLedgerAccountDto)
 });
@@ -7371,6 +7505,51 @@ export const zLedgerDayBookResponseDto = z.object({
     currency: z.string(),
     entries: z.array(zJournalEntryDto),
     nextCursor: z.string().nullable()
+});
+
+export const zLedgerOpeningCreditorDto = z.object({
+    amount: z.number(),
+    name: z.string(),
+    openingOn: z.string().nullable(),
+    supplierId: z.string()
+});
+
+export const zLedgerOpeningDebtorDto = z.object({
+    amount: z.number(),
+    customerId: z.string(),
+    name: z.string(),
+    paid: z.number()
+});
+
+export const zLedgerOpeningResponseDto = z.object({
+    balancingAmount: z.number(),
+    balancingTo: z.enum(['capital', 'retained_earnings']),
+    bank: z.number(),
+    capital: z.number(),
+    cash: z.number(),
+    creditors: z.array(zLedgerOpeningCreditorDto),
+    creditorsTotal: z.number(),
+    currency: z.string(),
+    debtors: z.array(zLedgerOpeningDebtorDto),
+    editable: z.boolean(),
+    entriesBeforeGoLive: z.number(),
+    goLiveDate: z.string().nullable(),
+    lockedThrough: z.string().nullable(),
+    openingAdjustment: z.number(),
+    pending: z.number(),
+    postedAt: z.string().nullable(),
+    postedByName: z.string().nullable(),
+    status: z.enum([
+        'none',
+        'draft',
+        'posted'
+    ]),
+    stockDeclared: z.number().nullable(),
+    stockOnHand: z.number().nullable(),
+    stockSuspense: z.number(),
+    today: z.string(),
+    totalCredit: z.number(),
+    totalDebit: z.number()
 });
 
 export const zLedgerOverviewResponseDto = z.object({
@@ -8695,6 +8874,11 @@ export const zOpenDrawerDto = z.object({
     openingAmount: z.number().gte(0).lte(9999999.99)
 });
 
+export const zOpeningDebtorInputDto = z.object({
+    amount: z.number().gte(0.01),
+    customerId: z.string().max(64)
+});
+
 export const zOptionCostDto = z.object({
     costDelta: z.string(),
     mode: z.string(),
@@ -9843,6 +10027,52 @@ export const zOutletBrandResponseDto = z.object({
     brand: zOutletBrandDto
 });
 
+export const zPeriodCloseCheckDto = z.object({
+    count: z.number(),
+    key: z.enum([
+        'outbox',
+        'rebuild',
+        'gst_returns'
+    ]),
+    missing: z.array(z.string()).optional(),
+    status: z.enum([
+        'ok',
+        'blocked',
+        'warning',
+        'not_applicable'
+    ]),
+    stockDifference: z.number().optional(),
+    unbalanced: z.array(z.string()).optional()
+});
+
+export const zPeriodCloseChecklistDto = z.object({
+    canClose: z.boolean(),
+    checks: z.array(zPeriodCloseCheckDto),
+    closable: z.boolean(),
+    from: z.string(),
+    lockedThrough: z.string().nullable(),
+    month: z.string(),
+    through: z.string()
+});
+
+export const zPeriodCloseDto = z.object({
+    closedAt: z.string(),
+    closedByName: z.string().nullable(),
+    closedThrough: z.string(),
+    gstConfirmed: z.boolean(),
+    id: z.string(),
+    month: z.string(),
+    reopenReason: z.string().nullable(),
+    reopenedAt: z.string().nullable(),
+    reopenedByName: z.string().nullable(),
+    status: z.enum(['closed', 'reopened'])
+});
+
+export const zPeriodCloseListResponseDto = z.object({
+    closes: z.array(zPeriodCloseDto),
+    lockedThrough: z.string().nullable()
+});
+
 export const zPeriodLockChangeDto = z.object({
     at: z.string(),
     byName: z.string().nullable(),
@@ -10013,6 +10243,17 @@ export const zPosTabDto = z.object({
     referenceId: z.string(),
     sortOrder: z.number(),
     type: z.enum(['category', 'group'])
+});
+
+export const zPostLedgerOpeningDto = z.object({
+    acceptStockDifference: z.boolean().optional(),
+    balancingTo: z.enum(['capital', 'retained_earnings']),
+    bank: z.number().gte(-999999999999.99).lte(999999999999.99),
+    capital: z.number().gte(0),
+    cash: z.number().gte(0),
+    debtors: z.array(zOpeningDebtorInputDto).max(5000),
+    goLiveDate: z.string(),
+    stockDeclared: z.number().gte(0).nullish()
 });
 
 export const zPostStockCountDto = z.object({
@@ -11527,6 +11768,7 @@ export const zReceivableOpenInvoiceDto = z.object({
     daysPastDue: z.number(),
     docDate: z.string(),
     dueDate: z.string(),
+    kind: z.enum(['invoice', 'opening']),
     label: z.string(),
     orderId: z.string(),
     outstanding: z.string(),
@@ -11555,7 +11797,8 @@ export const zReceivableStatementRowDto = z.object({
     kind: z.enum([
         'invoice',
         'credit_note',
-        'receipt'
+        'receipt',
+        'opening'
     ]),
     reference: z.string()
 });
@@ -12003,6 +12246,11 @@ export const zRenderedCampaignResponseDto = z.object({
     html: z.string(),
     subject: z.string(),
     text: z.string()
+});
+
+export const zReopenPeriodDto = z.object({
+    month: z.string(),
+    reason: z.string().min(10).max(500)
 });
 
 export const zReorderCategoriesDto = z.object({
@@ -13271,6 +13519,16 @@ export const zSalespersonSalesResponseDto = z.object({
 export const zSaveGroupOptionRecipeDto = z.object({
     lines: z.array(zRecipeLineInputDto),
     mode: z.enum(['replace', 'add'])
+});
+
+export const zSaveLedgerOpeningDto = z.object({
+    balancingTo: z.enum(['capital', 'retained_earnings']),
+    bank: z.number().gte(-999999999999.99).lte(999999999999.99),
+    capital: z.number().gte(0),
+    cash: z.number().gte(0),
+    debtors: z.array(zOpeningDebtorInputDto).max(5000),
+    goLiveDate: z.string(),
+    stockDeclared: z.number().gte(0).nullish()
 });
 
 export const zSaveOptionRecipeDto = z.object({
@@ -21363,6 +21621,33 @@ export const zLedgerControllerStatementExportQuery = z.object({
  */
 export const zLedgerControllerStatementExportResponse = z.string();
 
+export const zLedgerControllerBalanceSheetPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerBalanceSheetQuery = z.object({
+    asOf: z.string().optional(),
+    compareAsOf: z.string().optional(),
+    currency: z.string().optional()
+});
+
+export const zLedgerControllerBalanceSheetResponse = zBalanceSheetResponseDto;
+
+export const zLedgerControllerBalanceSheetExportPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerBalanceSheetExportQuery = z.object({
+    asOf: z.string().optional(),
+    compareAsOf: z.string().optional(),
+    currency: z.string().optional()
+});
+
+/**
+ * The report as CSV (one currency).
+ */
+export const zLedgerControllerBalanceSheetExportResponse = z.string();
+
 export const zLedgerControllerDayBookPath = z.object({
     businessId: z.string()
 });
@@ -21386,7 +21671,8 @@ export const zLedgerControllerDayBookQuery = z.object({
         'stock_movement',
         'supplier_opening',
         'wallet_entry',
-        'gift_voucher'
+        'gift_voucher',
+        'opening_balance'
     ]).optional(),
     limit: z.number().gte(1).lte(200).optional(),
     cursor: z.string().max(200).optional(),
@@ -21420,7 +21706,8 @@ export const zLedgerControllerDayBookExportQuery = z.object({
         'stock_movement',
         'supplier_opening',
         'wallet_entry',
-        'gift_voucher'
+        'gift_voucher',
+        'opening_balance'
     ]).optional(),
     from: z.string(),
     to: z.string(),
@@ -21432,11 +21719,65 @@ export const zLedgerControllerDayBookExportQuery = z.object({
  */
 export const zLedgerControllerDayBookExportResponse = z.string();
 
+export const zLedgerControllerOpeningPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerOpeningResponse = zLedgerOpeningResponseDto;
+
+export const zLedgerControllerSaveOpeningBody = zSaveLedgerOpeningDto;
+
+export const zLedgerControllerSaveOpeningPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerSaveOpeningResponse = zLedgerOpeningResponseDto;
+
+export const zLedgerControllerPostOpeningBody = zPostLedgerOpeningDto;
+
+export const zLedgerControllerPostOpeningPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerPostOpeningResponse = zLedgerOpeningResponseDto;
+
 export const zLedgerControllerOverviewPath = z.object({
     businessId: z.string()
 });
 
 export const zLedgerControllerOverviewResponse = zLedgerOverviewResponseDto;
+
+export const zLedgerControllerPeriodCloseChecklistPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerPeriodCloseChecklistQuery = z.object({
+    month: z.string().optional()
+});
+
+export const zLedgerControllerPeriodCloseChecklistResponse = zPeriodCloseChecklistDto;
+
+export const zLedgerControllerClosePeriodBody = zClosePeriodDto;
+
+export const zLedgerControllerClosePeriodPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerClosePeriodResponse = zPeriodCloseChecklistDto;
+
+export const zLedgerControllerPeriodClosesPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerPeriodClosesResponse = zPeriodCloseListResponseDto;
+
+export const zLedgerControllerReopenPeriodBody = zReopenPeriodDto;
+
+export const zLedgerControllerReopenPeriodPath = z.object({
+    businessId: z.string()
+});
+
+export const zLedgerControllerReopenPeriodResponse = zPeriodCloseListResponseDto;
 
 export const zLedgerControllerPeriodLockPath = z.object({
     businessId: z.string()
@@ -25593,6 +25934,31 @@ export const zFranchiseControllerRemoveBusinessPath = z.object({
 export const zFranchiseControllerCompletePath = z.object({
     id: z.string()
 });
+
+export const zHqControllerBalanceSheetPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerBalanceSheetQuery = z.object({
+    asOf: z.string().optional(),
+    businessId: z.uuid().optional()
+});
+
+export const zHqControllerBalanceSheetResponse = zHqBalanceSheetResponseDto;
+
+export const zHqControllerBalanceSheetExportPath = z.object({
+    id: z.string()
+});
+
+export const zHqControllerBalanceSheetExportQuery = z.object({
+    asOf: z.string().optional(),
+    businessId: z.uuid().optional()
+});
+
+/**
+ * The HQ balance sheet as CSV, one block per currency.
+ */
+export const zHqControllerBalanceSheetExportResponse = z.string();
 
 export const zHqControllerComparePath = z.object({
     id: z.string()

@@ -230,6 +230,12 @@ export class CustomerDsrService {
         .filter((id) => !walletOwners.includes(id));
       walletOwners.push(...frontier);
     }
+    // RX-45: what they owed when the business moved to Luna (ids and
+    // amounts) and how much receipts have paid of it.
+    const openingBalance = await this.prisma.customerOpeningBalance.findFirst({
+      where: { businessId, customerId },
+      select: { amount: true, paid: true, currency: true, asOf: true },
+    });
     const walletEntries = await this.prisma.walletEntry.findMany({
       where: { businessId, customerId: { in: walletOwners } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -499,6 +505,15 @@ export class CustomerDsrService {
           amount: roundMoney(Number(a.amount)),
         })),
       })),
+      // RX-45: their opening balance from the old system, if any.
+      openingBalance: openingBalance
+        ? {
+            currency: openingBalance.currency,
+            asOf: openingBalance.asOf.toISOString().slice(0, 10),
+            amount: roundMoney(Number(openingBalance.amount)),
+            paid: roundMoney(Number(openingBalance.paid)),
+          }
+        : null,
       // RX-48: their store credit and its statement (amounts and bill ids).
       storeCredit:
         wallet || walletEntries.length

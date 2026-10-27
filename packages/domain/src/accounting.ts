@@ -50,6 +50,9 @@ export const ACCOUNTING_DOC_TYPES = [
   // to the wallet post with the order they belong to.
   'wallet_entry',
   'gift_voucher',
+  // RX-45: a business's opening balances as at its go-live date, one journal
+  // entry (doc id = `ledger_openings.id`), enqueued when they are posted.
+  'opening_balance',
 ] as const;
 export type AccountingDocType = (typeof ACCOUNTING_DOC_TYPES)[number];
 
@@ -73,6 +76,7 @@ export const ACCOUNTING_DOC_TYPE_LANE: Readonly<Record<AccountingDocType, 'A' | 
   supplier_opening: 'A',
   wallet_entry: 'T',
   gift_voucher: 'T',
+  opening_balance: 'E',
 };
 
 export function isAccountingDocType(value: unknown): value is AccountingDocType {

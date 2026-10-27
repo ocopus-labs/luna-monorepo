@@ -2,7 +2,11 @@ import { Prisma } from '@prisma/client';
 import { RECEIVED_PAYMENT_STATUSES } from '@ocopus/domain';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { dec, ZERO, type Decimal } from 'src/lib/inventory';
-import type { ReceivableInvoice } from './receivable-core';
+import {
+  RECEIVABLE_OPENING_ID,
+  RECEIVABLE_OPENING_LABEL,
+  type ReceivableInvoice,
+} from './receivable-core';
 
 /**
  * RX-31: the rows a customer's receivable is computed from, read with any
@@ -93,6 +97,37 @@ export async function loadReceivableInvoices(
       LEFT JOIN al ON al.order_id = ch.order_id
      ORDER BY ch.customer_id, ch.order_id`);
   const out = new Map<string, ReceivableInvoice[]>();
+  // RX-45: a customer's opening balance from the old system reads as one
+  // more "invoice" (due on the go-live date), paid by receipts like any
+  // other (`paid` = what receipts allocated to it).
+  const openings = await db.$queryRaw<
+    Array<{
+      customer_id: string;
+      amount: Prisma.Decimal;
+      paid: Prisma.Decimal;
+      as_of: Date;
+    }>
+  >(Prisma.sql`
+    SELECT b.customer_id, b.amount, b.paid, b.as_of
+      FROM customer_opening_balances b
+     WHERE b.business_id = ${businessId}
+       AND b.currency = ${currency}
+       ${customerIds === null ? Prisma.empty : Prisma.sql`AND b.customer_id IN (${Prisma.join([...customerIds])})`}`);
+  for (const o of openings ?? []) {
+    const day = dateKey(o.as_of);
+    out.set(o.customer_id, [
+      {
+        orderId: RECEIVABLE_OPENING_ID,
+        kind: 'opening',
+        label: RECEIVABLE_OPENING_LABEL,
+        docDate: day,
+        dueDate: day,
+        charged: dec(o.amount),
+        refunded: ZERO,
+        allocated: dec(o.paid),
+      },
+    ]);
+  }
   for (const r of rows) {
     const docDate = formatDateOnlyInTz(r.first_at, timeZone);
     const list = out.get(r.customer_id) ?? [];

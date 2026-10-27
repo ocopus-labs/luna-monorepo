@@ -155,8 +155,18 @@ export function nothingToApply() {
 
 // ── Receivable and ageing ──────────────────────────────────────────────
 
+/**
+ * RX-45: the id a customer's opening balance goes by among their invoices
+ * (one per customer, so it never clashes): allocations naming it pay
+ * `customer_opening_balances.paid` (`target = 'opening'`, no order).
+ */
+export const RECEIVABLE_OPENING_ID = 'opening';
+export const RECEIVABLE_OPENING_LABEL = 'Opening balance';
+
 export interface ReceivableInvoice {
   orderId: string;
+  /** RX-45: `opening` for the customer's opening balance; else an invoice. */
+  kind?: 'invoice' | 'opening';
   label: string;
   docDate: string;
   dueDate: string;
@@ -256,7 +266,11 @@ export function availableCredit(limit: Decimal, balance: Decimal): Decimal {
 
 // ── Statement ──────────────────────────────────────────────────────────
 
-export type ReceivableStatementKind = 'invoice' | 'credit_note' | 'receipt';
+export type ReceivableStatementKind =
+  | 'opening'
+  | 'invoice'
+  | 'credit_note'
+  | 'receipt';
 
 export interface ReceivableStatementEntry {
   kind: ReceivableStatementKind;
@@ -286,6 +300,8 @@ export interface ReceivableStatement {
 }
 
 const KIND_ORDER: Record<ReceivableStatementKind, number> = {
+  // RX-45: the opening balance comes first on its day.
+  opening: -1,
   invoice: 0,
   credit_note: 1,
   receipt: 2,

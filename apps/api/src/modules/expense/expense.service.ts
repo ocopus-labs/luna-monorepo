@@ -13,8 +13,8 @@ import {
 } from 'src/lib/common/utils/export-audit.util';
 import { Prisma } from '@prisma/client';
 import { canDecideExpense, FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { touchAccounting } from 'src/lib/accounting';
+import { PrismaService } from 'src/modules/prisma';
+import { assertBooksOpen, touchAccounting } from 'src/lib/accounting';
 import {
   CreateExpenseCategoryDto,
   UpdateExpenseCategoryDto,
@@ -367,6 +367,8 @@ export class ExpenseService {
     });
 
     return this.prisma.$transaction(async (tx) => {
+      // RX-45: never into a closed month (409 PERIOD_CLOSED).
+      await assertBooksOpen(tx, businessId, dto.expenseDate);
       await this.assertUsableCategory(tx, businessId, dto.categoryId);
       const who = await approvalContext(tx, businessId, userId, actorRole);
       const decision = decideApproval(who.role, who.otherApprovers);
@@ -645,6 +647,14 @@ export class ExpenseService {
       assertDateKey(dto.expenseDate, 'expenseDate');
       assertDateKey(dto.recurringEndDate, 'recurringEndDate');
       const expenseDate = dto.expenseDate ?? dateKeyOf(existing.expenseDate);
+      // RX-45: an expense in a closed month stays as it is, and none moves
+      // into one (409 PERIOD_CLOSED).
+      await assertBooksOpen(
+        tx,
+        businessId,
+        dateKeyOf(existing.expenseDate),
+        dto.expenseDate,
+      );
       // A generated copy can't move onto a date another copy of the same
       // template already holds (unique per template and date).
       if (

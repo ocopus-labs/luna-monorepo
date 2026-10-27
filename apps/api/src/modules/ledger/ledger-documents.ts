@@ -18,6 +18,7 @@ import {
   projectGiftVoucher,
   projectWalletEntry,
 } from './projections/stored-value-projection';
+import { projectOpening } from './projections/opening-projection';
 import type { Dec } from './journal-math';
 
 /**
@@ -42,7 +43,8 @@ export interface DocumentUnit {
     | 'stock_movement'
     | 'customer_receipt'
     | 'wallet_entry'
-    | 'gift_voucher';
+    | 'gift_voucher'
+    | 'opening';
   id: string;
 }
 
@@ -104,6 +106,33 @@ export async function desiredForDocument(
         },
       });
       return projectSupplierOpening(s, ctx);
+    }
+    case 'opening': {
+      // RX-45: the opening balances; the debtors are the customers' posted
+      // opening receivables (the rows receivables read too).
+      const o = await tx.ledgerOpening.findFirst({
+        where: { id: unit.id, businessId },
+        select: {
+          id: true,
+          status: true,
+          currency: true,
+          goLiveDate: true,
+          cash: true,
+          bank: true,
+          capital: true,
+          balancingTo: true,
+          stockSuspense: true,
+          openingAdjustment: true,
+          balancingAmount: true,
+        },
+      });
+      if (!o) return [];
+      const debtors = await tx.customerOpeningBalance.findMany({
+        where: { businessId, currency: o.currency },
+        orderBy: { customerId: 'asc' },
+        select: { customerId: true, amount: true },
+      });
+      return projectOpening({ ...o, debtors }, ctx);
     }
     case 'customer_receipt': {
       const r = await tx.customerReceipt.findFirst({

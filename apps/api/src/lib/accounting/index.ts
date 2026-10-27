@@ -5,3 +5,10 @@ export {
   touchAccountingSql,
   type AccountingTouchRef,
 } from './touch-accounting';
+export {
+  assertBooksOpen,
+  holdBooksOpen,
+  booksLockedThrough,
+  isInClosedPeriod,
+  periodClosed,
+} from './books-period';

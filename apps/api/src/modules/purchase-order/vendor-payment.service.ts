@@ -19,7 +19,7 @@ import {
   type VendorPaymentSource,
   type VendorPaymentTarget,
 } from '@ocopus/domain';
-import { enqueueAccounting } from 'src/lib/accounting';
+import { assertBooksOpen, enqueueAccounting } from 'src/lib/accounting';
 import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
 import {
   formatDateOnlyInTz,
@@ -213,6 +213,8 @@ export class VendorPaymentService {
     try {
       id = await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`vpay:${businessId}`}))`;
+        // RX-45: never dated into a closed month (409 PERIOD_CLOSED).
+        await assertBooksOpen(tx, businessId, prep.paidOn);
         const supplier = await this.lockSupplier(
           tx,
           businessId,

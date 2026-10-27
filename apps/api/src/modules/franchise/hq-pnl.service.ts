@@ -15,7 +15,7 @@ import {
   pnlSpanDays,
   TRANSFER_SOURCE_TYPES,
 } from 'src/modules/ledger';
-import { hqOutletLinks } from './hq-outlet-access';
+import { hqOutletLinks, outletsWithBooks } from './hq-outlet-access';
 import {
   aggregateHqPnl,
   clipFrom,
@@ -119,7 +119,7 @@ export class HqPnlService {
     if (!reportable.length) return { ...base, outlets: [], currencies: [] };
 
     const ids = reportable.map((o) => o.businessId);
-    const [links, locks] = await Promise.all([
+    const [links, locks, booksOn] = await Promise.all([
       hqOutletLinks(this.prisma, scope, reportable),
       TenantContext.runCrossTenant(() =>
         this.prisma.ledgerPeriodLock.findMany({
@@ -127,6 +127,7 @@ export class HqPnlService {
           select: { businessId: true, lockedThrough: true },
         }),
       ),
+      outletsWithBooks(this.prisma, ids),
     ]);
     const lockOf = new Map(
       locks.map((l) => [
@@ -143,7 +144,13 @@ export class HqPnlService {
         currency: o.currency,
         coverage: o.coverage === 'grace' ? 'grace' : 'covered',
         graceUntil: o.graceUntil?.toISOString() ?? null,
-        link: links.get(o.businessId) ?? null,
+        // RX-45: the outlet's Books open only where its Books feature is
+        // on (the journal is kept regardless, so HQ has figures even when
+        // the outlet's own Books screens are switched off).
+        link: booksOn.has(o.businessId)
+          ? (links.get(o.businessId) ?? null)
+          : null,
+        booksOn: booksOn.has(o.businessId),
         timeZone: o.timeZone,
         from: clipFrom(from, to, first),
         comparisonFrom: cmp ? clipFrom(cmp.from, cmp.to, first) : null,

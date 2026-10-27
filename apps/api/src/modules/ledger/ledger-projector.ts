@@ -79,6 +79,8 @@ export const PROJECTED_DOC_TYPES = [
   // RX-48: wallet top-ups and gift vouchers (stored value liabilities).
   'wallet_entry',
   'gift_voucher',
+  // RX-45: the opening balances (one entry as at the go-live date).
+  'opening_balance',
 ] as const satisfies readonly AccountingDocType[];
 
 /** RX-29 units: one document each (a transfer is one unit per outlet). */
@@ -95,6 +97,7 @@ export const DOCUMENT_UNIT_KINDS = [
   // RX-48: stored value (one wallet entry / one voucher each).
   'wallet_entry',
   'gift_voucher',
+  'opening',
 ] as const;
 export type DocumentUnitKind = (typeof DOCUMENT_UNIT_KINDS)[number];
 
@@ -135,6 +138,7 @@ const DOC_UNIT: Partial<Record<AccountingDocType, DocumentUnitKind>> = {
   customer_receipt: 'customer_receipt',
   wallet_entry: 'wallet_entry',
   gift_voucher: 'gift_voucher',
+  opening_balance: 'opening',
 };
 
 /**
@@ -159,6 +163,7 @@ const UNIT_LOCK_TABLE: Record<
   customer_receipt: 'customer_receipts',
   wallet_entry: 'wallet_entries',
   gift_voucher: 'gift_vouchers',
+  opening: 'ledger_openings',
 };
 
 export interface UnitResult {
@@ -1065,6 +1070,12 @@ export class LedgerProjector {
         'customer_receipt',
         (after) =>
           Prisma.sql`SELECT id FROM customer_receipts WHERE business_id = ${b} AND id > ${after} ORDER BY id LIMIT ${page}`,
+      ],
+      // RX-45: the opening balances (a draft projects nothing).
+      [
+        'opening',
+        (after) =>
+          Prisma.sql`SELECT id FROM ledger_openings WHERE business_id = ${b} AND id > ${after} ORDER BY id LIMIT ${page}`,
       ],
       [
         'wallet_entry',

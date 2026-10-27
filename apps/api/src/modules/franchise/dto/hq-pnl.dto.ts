@@ -79,6 +79,12 @@ export class HqPnlOutletDto extends HqOversightOutletDto {
   lockedThrough: string | null;
   /** The whole period is on or before the lock: its figures are final. */
   locked: boolean;
+  /**
+   * RX-45: the outlet has its Books feature on. Off: `link` is null (its
+   * Books screens would say "Books are turned off"); HQ still reads its
+   * journal, which is kept regardless.
+   */
+  booksOn: boolean;
   @ApiProperty({ type: HqPnlTotalsDto, nullable: true })
   totals: HqPnlTotalsDto | null;
   @ApiProperty({ type: HqPnlTotalsDto, nullable: true })

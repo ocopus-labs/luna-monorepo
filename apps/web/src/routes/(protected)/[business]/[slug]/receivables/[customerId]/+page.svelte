@@ -309,12 +309,17 @@
                   {#each d.openInvoices as inv (inv.orderId)}
                     <Table.Row>
                       <Table.Cell>
-                        <Button
-                          variant="link"
-                          href={`${p.tenant}/orders/${inv.orderId}`}
-                          class="h-auto min-h-11 p-0 font-medium text-foreground"
-                          >{inv.label}</Button
-                        >
+                        {#if inv.kind === 'opening'}
+                          <!-- RX-45: the opening balance from the old system (no order). -->
+                          <span class="font-medium text-foreground">{m.finance_recv_kind_opening()}</span>
+                        {:else}
+                          <Button
+                            variant="link"
+                            href={`${p.tenant}/orders/${inv.orderId}`}
+                            class="h-auto min-h-11 p-0 font-medium text-foreground"
+                            >{inv.label}</Button
+                          >
+                        {/if}
                       </Table.Cell>
                       <Table.Cell class="tabular-nums">{formatDateKey(inv.dueDate)}</Table.Cell>
                       <Table.Cell

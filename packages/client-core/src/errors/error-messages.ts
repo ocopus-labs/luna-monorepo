@@ -436,6 +436,15 @@ export const ERROR_MESSAGES = {
   PERIOD_LOCK_INVALID: m.err_period_lock_invalid,
   LEDGER_POSTING_FAILED: m.err_ledger_posting_failed,
   LEDGER_POSTING_PENDING: m.err_ledger_posting_pending,
+  // RX-45: balance sheet, opening balances, period close.
+  PERIOD_CLOSED: m.err_period_closed,
+  PERIOD_REOPEN_REQUIRED: m.err_period_reopen_required,
+  PERIOD_CLOSE_INVALID: m.err_period_close_invalid,
+  PERIOD_CLOSE_BLOCKED: m.err_period_close_blocked,
+  PERIOD_REOPEN_INVALID: m.err_period_reopen_invalid,
+  LEDGER_OPENING_INVALID: m.err_ledger_opening_invalid,
+  LEDGER_OPENING_STOCK_MISMATCH: m.err_ledger_opening_stock_mismatch,
+  LEDGER_OPENING_BELOW_PAID: m.err_ledger_opening_below_paid,
   TALLY_CURRENCY_UNSUPPORTED: m.err_tally_currency_unsupported,
   // RX-31: receivables on account.
   ON_ACCOUNT_CUSTOMER_REQUIRED: m.err_on_account_customer_required,

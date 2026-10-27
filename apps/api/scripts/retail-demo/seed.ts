@@ -190,6 +190,8 @@ const NO_SHIFT = new Set([
   'platform_audit_logs',
   'journal_entries',
   'journal_lines',
+  // RX-45: a lock only moves forward (trigger).
+  'ledger_period_locks',
   'customer_consent_events',
   'sales_daily',
   'sales_daily_days',
@@ -381,6 +383,8 @@ const NO_PURGE = new Set([
   'franchise_audit_logs',
   'journal_entries',
   'journal_lines',
+  // RX-45: deleted with the journal, under maintenance.
+  'ledger_period_locks',
   'businesses',
 ]);
 
@@ -449,6 +453,11 @@ async function purgeOutlets(
     ),
     prisma.$executeRawUnsafe(
       `DELETE FROM journal_entries WHERE business_id = ANY($1::text[])`,
+      ids,
+    ),
+    // RX-45: a period lock only moves forward outside maintenance.
+    prisma.$executeRawUnsafe(
+      `DELETE FROM ledger_period_locks WHERE business_id = ANY($1::text[])`,
       ids,
     ),
   ]);

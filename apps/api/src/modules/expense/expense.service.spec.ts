@@ -1039,3 +1039,55 @@ describe('ExpenseService lists and export (BE-FIN-05, -16, -33)', () => {
     expect(rows).toHaveLength(1001);
   });
 });
+
+describe('ExpenseService and a closed month (RX-45 hard lock)', () => {
+  const closedThrough = (db: any, day: string) => {
+    db.ledgerPeriodLock = {
+      findUnique: jest.fn().mockResolvedValue({
+        lockedThrough: new Date(`${day}T00:00:00.000Z`),
+      }),
+    };
+    db.$executeRaw = jest.fn().mockResolvedValue(1);
+    return db;
+  };
+  const base = {
+    categoryId: 'cat-rent',
+    title: 'Rent',
+    amount: 100,
+    paymentMethod: 'bank_transfer' as const,
+  };
+
+  it('create on or before the lock: 409 PERIOD_CLOSED, nothing written; the next day is open', async () => {
+    const db = closedThrough(makeDb(), '2026-09-30');
+    const err = await service(db)
+      .create('r-1', { ...base, expenseDate: '2026-09-30' }, 'u-owner')
+      .catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('PERIOD_CLOSED');
+    expect(db.expenses).toHaveLength(0);
+    // The shared close lock is held while checking.
+    expect(String(db.$executeRaw.mock.calls[0][0].sql)).toContain(
+      'pg_advisory_xact_lock_shared',
+    );
+    await service(db).create('r-1', { ...base, expenseDate: '2026-10-01' }, 'u-owner');
+    expect(db.expenses).toHaveLength(1);
+  });
+
+  it('an expense in a closed month can’t be edited, and none moves into one', async () => {
+    const db = closedThrough(makeDb(), '2026-09-30');
+    seed(db, { id: 'old', expenseDate: D('2026-09-20') });
+    seed(db, { id: 'new', expenseDate: D('2026-10-05') });
+    expect(
+      codeOf(await service(db).update('r-1', 'old', { amount: 5 }, 'u-owner').catch((e: unknown) => e)),
+    ).toBe('PERIOD_CLOSED');
+    expect(
+      codeOf(
+        await service(db)
+          .update('r-1', 'new', { expenseDate: '2026-09-29' }, 'u-owner')
+          .catch((e: unknown) => e),
+      ),
+    ).toBe('PERIOD_CLOSED');
+    expect(db.expenses.find((e: any) => e.id === 'old').amount.toFixed(2)).toBe('1000.00');
+    await service(db).update('r-1', 'new', { amount: 7 }, 'u-owner');
+    expect(db.expenses.find((e: any) => e.id === 'new').amount.toFixed(2)).toBe('7.00');
+  });
+});

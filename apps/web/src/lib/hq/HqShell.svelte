@@ -60,6 +60,8 @@
     },
     // RX-44: profit and loss from the outlets' books.
     { id: 'pnl', href: `${base}/pnl`, label: m.hq_nav_pnl(), icon: 'books' },
+    // RX-45: the balance sheet from the outlets' books.
+    { id: 'balance-sheet', href: `${base}/balance-sheet`, label: m.hq_nav_bs(), icon: 'reports' },
     { id: 'team', href: `${base}/team`, label: m.hq_nav_team(), icon: 'team' },
     { id: 'activity', href: `${base}/activity`, label: m.hq_nav_activity(), icon: 'history' },
     { id: 'settings', href: `${base}/settings`, label: m.hq_nav_settings(), icon: 'settings' },

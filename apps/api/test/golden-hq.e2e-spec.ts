@@ -43,6 +43,11 @@
 //    warehouse → Gujarat transfer invoice (branch transfer sales, its cost,
 //    Gujarat's price difference); narrowed to the warehouse alone nothing
 //    is eliminated.
+//    RX-45 (8d, lane E): HQ balance sheet per outlet equals each outlet's
+//    own balance sheet, the brand block balances, the branch accounts
+//    between the outlets cancel to zero (all transfers closed) and are
+//    merged into one row; narrowed to the warehouse nothing cancels; a date
+//    before the outlets joined reads nothing.
 //    RX-47 (5g, lane S): a tee low at the store with a warehouse rule →
 //    suggestion up to max with the warehouse's on hand → a transfer request
 //    from the warehouse (requested, nothing moved; a retry replays); a belt
@@ -93,12 +98,15 @@ import {
   TransferService,
 } from 'src/modules/inventory';
 import {
+  HqBalanceSheetService,
   HqOversightService,
   HqPnlService,
   HqReportingService,
+  hqBalanceSheetCsv,
   hqPnlCsv,
 } from 'src/modules/franchise';
 import {
+  BalanceSheetService,
   LedgerProjector,
   LedgerService,
   PROJECTED_DOC_TYPES,
@@ -2306,6 +2314,67 @@ d(
       const csv = hqPnlCsv(hqPl);
       expect(csv.split('\n')[0]).toContain(`DC ${run}`);
       expect(csv).toContain('Eliminated (inter-branch)');
+    });
+
+    it('8d. RX-45 HQ balance sheet: each outlet column = its own balance sheet; the brand balances; the branch accounts between the outlets cancel', async () => {
+      const hq = new HqBalanceSheetService(prisma);
+      const books = new LedgerService(prisma);
+      const none = { list: async () => ({ totals: [] }) } as never;
+      const own = new BalanceSheetService(prisma, books, none, none);
+      const today = formatDateOnlyInTz(new Date(), TZ);
+      const report = await hq.balanceSheet(franchiseId, ownerId, { asOf: today });
+      expect(report.money).toBe(true);
+      expect(report.consoleOnly.map((o) => o.businessId)).toEqual([fz]);
+      const ids = report.outlets.map((o) => o.businessId);
+      expect(ids).toEqual(expect.arrayContaining([wh, st, gj]));
+      expect(ids).not.toContain(fz);
+      expect(ids).not.toContain(xx);
+      expect(report.currencies).toHaveLength(1);
+      const [inr] = report.currencies;
+      for (const b of [wh, st, gj]) {
+        const col = report.outlets.find((o) => o.businessId === b);
+        expect(col.included).toBe(true);
+        const mine = await own.balanceSheet(b, { asOf: today });
+        expect(mine.totals.balanced).toBe(true);
+        expect(col.totals).toMatchObject({
+          assets: mine.totals.assets.toFixed(2),
+          liabilities: mine.totals.liabilities.toFixed(2),
+          equity: mine.totals.equity.toFixed(2),
+          balanced: true,
+        });
+        // A Books link only where the outlet's Books are on.
+        if (!col.booksOn) expect(col.link).toBeNull();
+      }
+      expect(inr.consolidated.balanced).toBe(true);
+      // Every transfer between them is closed (RX-29 step 8): the branch
+      // accounts cancel exactly.
+      const branch = inr.rows.find((r) => r.key === 'inter_branch');
+      expect(branch).toBeDefined();
+      expect(Number(inr.eliminated)).toBeGreaterThan(0);
+      expect(branch.outletTotal).toBe('0.00');
+      expect(inr.interBranchDifference).toBe('0.00');
+      expect(inr.rows.some((r) => r.code.startsWith('inter_branch.'))).toBe(false);
+
+      // Narrowed to the warehouse alone: nothing to cancel against.
+      const whOnly = await hq.balanceSheet(franchiseId, ownerId, {
+        asOf: today,
+        businessId: wh,
+      });
+      expect(whOnly.outlets.map((o) => o.businessId)).toEqual([wh]);
+      expect(whOnly.currencies[0].rows.some((r) => r.key === 'inter_branch')).toBe(false);
+      expect(whOnly.currencies[0].eliminated).toBe('0.00');
+      expect(whOnly.currencies[0].consolidated.balanced).toBe(true);
+
+      // Before the outlets joined, nothing is read.
+      const early = await hq.balanceSheet(franchiseId, ownerId, {
+        asOf: shiftDateKey(today, -90),
+      });
+      expect(early.currencies).toEqual([]);
+      expect(early.outlets.every((o) => !o.included && o.totals === null)).toBe(true);
+
+      const csv = hqBalanceSheetCsv(report);
+      expect(csv.split('\n')[0]).toContain(`DC ${run}`);
+      expect(csv).toContain('Inter-branch difference (in transit)');
     });
 
     it('6. refuses an outlet without Enterprise coverage', async () => {

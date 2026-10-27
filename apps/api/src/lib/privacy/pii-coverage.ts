@@ -100,6 +100,9 @@ export const DSR_EXPORT_MAP: Readonly<Record<string, readonly CoverageRef[]>> =
     // RX-48: the customer's store credit and its statement (ids and amounts;
     // no contact details). Stored value the business owes: kept, not erased.
     CustomerWallet: [r(GUEST_EXPORT)],
+    // RX-45: the customer's opening balance from the old system (ids and
+    // amounts). An accounting record: kept, not erased.
+    CustomerOpeningBalance: [r(GUEST_EXPORT)],
     WalletEntry: [r(GUEST_EXPORT)],
 
     EndCustomer: [r(END_CUSTOMER_EXPORT)],

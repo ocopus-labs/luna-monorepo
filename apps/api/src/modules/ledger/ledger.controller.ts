@@ -1,8 +1,10 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   Param,
+  Post,
   Put,
   Query,
   Req,
@@ -38,8 +40,24 @@ import {
   SetPeriodLockDto,
   TrialBalanceResponseDto,
 } from './dto/ledger.dto';
-import { LedgerService } from './ledger.service';
 import {
+  BalanceSheetQueryDto,
+  BalanceSheetResponseDto,
+  ClosePeriodDto,
+  LedgerOpeningResponseDto,
+  PeriodCloseChecklistDto,
+  PeriodCloseListResponseDto,
+  PeriodCloseQueryDto,
+  PostLedgerOpeningDto,
+  ReopenPeriodDto,
+  SaveLedgerOpeningDto,
+} from './dto/books-rx45.dto';
+import { LedgerService } from './ledger.service';
+import { BalanceSheetService } from './balance-sheet.service';
+import { LedgerOpeningService } from './ledger-opening.service';
+import { PeriodCloseService, monthEnd } from './period-close.service';
+import {
+  balanceSheetCsv,
   dayBookCsv,
   profitAndLossCsv,
   statementCsv,
@@ -73,6 +91,16 @@ export const LEDGER_CLOSERS = [
 ] as const;
 
 /**
+ * RX-45: the owner side only: posting the opening balances and reopening a
+ * closed month (a manager or the accountant can't undo a close).
+ */
+export const LEDGER_OWNERS = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+] as const;
+
+/**
  * RX-28 books API (retail-erp-plan §6 Lane E): chart of accounts, day book,
  * ledger statement, trial balance, profit and loss, period lock. Gated by
  * `accounting-ledgers` (PRO, §8 Q8), which stays `backed: false` until the
@@ -84,7 +112,145 @@ export const LEDGER_CLOSERS = [
 @Sanitize()
 @RequireBusinessFeature('accounting-ledgers')
 export class LedgerController {
-  constructor(private readonly ledger: LedgerService) {}
+  constructor(
+    private readonly ledger: LedgerService,
+    private readonly balanceSheets: BalanceSheetService,
+    private readonly openings: LedgerOpeningService,
+    private readonly closes: PeriodCloseService,
+  ) {}
+
+  // ── RX-45: balance sheet ─────────────────────────────────────────────
+
+  @Get('balance-sheet')
+  @BusinessRoles(...LEDGER_READERS)
+  @ApiOkResponse({ type: BalanceSheetResponseDto })
+  balanceSheet(
+    @Param('businessId') businessId: string,
+    @Query() q: BalanceSheetQueryDto,
+  ): Promise<BalanceSheetResponseDto> {
+    return this.balanceSheets.balanceSheet(businessId, q);
+  }
+
+  @Get('balance-sheet/export')
+  @AllowClosingBusiness()
+  @ApiProduces('text/csv')
+  @ApiOkResponse(CSV_DOC)
+  @BusinessRoles(...LEDGER_READERS)
+  async balanceSheetExport(
+    @Param('businessId') businessId: string,
+    @Query() q: BalanceSheetQueryDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const bs = await this.balanceSheets.balanceSheet(businessId, q);
+    await this.audit(
+      req,
+      session,
+      businessId,
+      'ledger_balance_sheet',
+      {
+        to: bs.asOf,
+        filters: {
+          currency: bs.currency,
+          ...(bs.compareAsOf ? { compareAsOf: bs.compareAsOf } : {}),
+        },
+      },
+      bs.sections.reduce(
+        (n, s) => n + s.groups.reduce((m, g) => m + g.lines.length, 0),
+        0,
+      ),
+    );
+    return this.send(
+      res,
+      `balance-sheet-${bs.currency}-${bs.asOf}`,
+      balanceSheetCsv(bs),
+    );
+  }
+
+  // ── RX-45: opening balances ──────────────────────────────────────────
+
+  @Get('opening')
+  @BusinessRoles(...LEDGER_READERS)
+  @ApiOkResponse({ type: LedgerOpeningResponseDto })
+  opening(
+    @Param('businessId') businessId: string,
+  ): Promise<LedgerOpeningResponseDto> {
+    return this.openings.get(businessId);
+  }
+
+  /** Save a draft (MANAGER+ and the accountant); refused once posted. */
+  @Put('opening')
+  @BusinessRoles(...LEDGER_READERS)
+  @ApiOkResponse({ type: LedgerOpeningResponseDto })
+  saveOpening(
+    @Param('businessId') businessId: string,
+    @Body() dto: SaveLedgerOpeningDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<LedgerOpeningResponseDto> {
+    return this.openings.saveDraft(businessId, dto, this.actor(session, req));
+  }
+
+  /** Post (or re-post) as one journal entry: the owner only. */
+  @Post('opening/post')
+  @BusinessRoles(...LEDGER_OWNERS)
+  @ApiOkResponse({ type: LedgerOpeningResponseDto })
+  postOpening(
+    @Param('businessId') businessId: string,
+    @Body() dto: PostLedgerOpeningDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<LedgerOpeningResponseDto> {
+    return this.openings.post(businessId, dto, this.actor(session, req));
+  }
+
+  // ── RX-45: month close (hard lock) ───────────────────────────────────
+
+  /** The month-end checklist for a month (default: the next one to close). */
+  @Get('period-close')
+  @BusinessRoles(...LEDGER_READERS)
+  @ApiOkResponse({ type: PeriodCloseChecklistDto })
+  periodCloseChecklist(
+    @Param('businessId') businessId: string,
+    @Query() q: PeriodCloseQueryDto,
+  ): Promise<PeriodCloseChecklistDto> {
+    return this.closes.checklist(businessId, q.month);
+  }
+
+  @Get('period-close/history')
+  @BusinessRoles(...LEDGER_READERS)
+  @ApiOkResponse({ type: PeriodCloseListResponseDto })
+  periodCloses(
+    @Param('businessId') businessId: string,
+  ): Promise<PeriodCloseListResponseDto> {
+    return this.closes.list(businessId);
+  }
+
+  @Post('period-close')
+  @BusinessRoles(...LEDGER_CLOSERS)
+  @ApiOkResponse({ type: PeriodCloseChecklistDto })
+  closePeriod(
+    @Param('businessId') businessId: string,
+    @Body() dto: ClosePeriodDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<PeriodCloseChecklistDto> {
+    return this.closes.close(businessId, dto, this.actor(session, req));
+  }
+
+  /** Reopen a closed month (and the later ones): the owner, with a reason. */
+  @Post('period-close/reopen')
+  @BusinessRoles(...LEDGER_OWNERS)
+  @ApiOkResponse({ type: PeriodCloseListResponseDto })
+  reopenPeriod(
+    @Param('businessId') businessId: string,
+    @Body() dto: ReopenPeriodDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<PeriodCloseListResponseDto> {
+    return this.closes.reopen(businessId, dto, this.actor(session, req));
+  }
 
   /** What the books hold: currencies with entries, today, the period lock (RX-30). */
   @Get('overview')
@@ -310,17 +476,37 @@ export class LedgerController {
   @Put('period-lock')
   @BusinessRoles(...LEDGER_CLOSERS)
   @ApiOkResponse({ type: PeriodLockResponseDto })
-  setPeriodLock(
+  async setPeriodLock(
     @Param('businessId') businessId: string,
     @Body() dto: SetPeriodLockDto,
     @Session() session: UserSession,
     @Req() req: Request,
   ): Promise<PeriodLockResponseDto> {
-    return this.ledger.setPeriodLock(businessId, dto.lockedThrough, {
+    // RX-45: the lock is hard now, so it only moves through a month close
+    // (the checklist, the close row, the close lock): a month end closes
+    // that month; any other day is refused.
+    const day = dto.lockedThrough;
+    const month = day.slice(0, 7);
+    if (monthEnd(month) !== day) {
+      throw new BadRequestException({
+        code: 'PERIOD_CLOSE_INVALID',
+        message: 'The books close a whole month: pick a month end.',
+        details: { month, lockedThrough: day, reason: 'not_month_end' },
+      });
+    }
+    await this.closes.close(businessId, { month }, this.actor(session, req));
+    return this.ledger.periodLock(businessId);
+  }
+
+  private actor(session: UserSession, req: Request) {
+    const membership = (req as Request & { businessUser?: { role?: string } })
+      .businessUser;
+    return {
       userId: session.user.id,
+      role: membership?.role ?? null,
       ipAddress: resolveClientIp(req) ?? undefined,
       userAgent: req.headers['user-agent'],
-    });
+    };
   }
 
   private audit(

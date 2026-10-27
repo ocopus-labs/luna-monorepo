@@ -3965,6 +3965,55 @@ export const ERROR_CODES = {
     description:
       "RX-32: documents are still waiting to be posted to the books after the export posted what it could, so a Tally file would miss them; try again in a minute. `details` = {pending}.",
   },
+  // RX-45: balance sheet, opening balances, period close (hard lock).
+  PERIOD_CLOSED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-45: the books are closed through `lockedThrough` and this back-office document is dated on or before it (or an existing one dated there would change). Pick a later date, or the owner reopens the month. Sales, payments and returns at the till are never refused: they post on the first open day. `details` = {lockedThrough, date}.",
+  },
+  PERIOD_REOPEN_REQUIRED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-45: the period lock can't move back: a closed month is reopened only by the owner with a reason (`POST …/ledger/period-close/reopen`). `details` = {lockedThrough}.",
+  },
+  PERIOD_CLOSE_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-45: close a whole month (`YYYY-MM`) that has ended (business calendar) and isn't closed yet. `details` = {month, lockedThrough, reason}.",
+  },
+  PERIOD_CLOSE_BLOCKED: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-45: the month-end checklist fails (documents still waiting to post, the ledger rebuild found a difference, or GST returns not generated and not confirmed). `details` = {month, blocking: string[]}.",
+  },
+  PERIOD_REOPEN_INVALID: {
+    httpStatus: 400,
+    area: "finance",
+    description:
+      "RX-45: reopen a month that is closed, with a reason of at least 10 characters. `details` = {month, lockedThrough, reason}.",
+  },
+  LEDGER_OPENING_INVALID: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "RX-45: the opening balances are not valid (go-live date, an amount, a customer that isn't this business's, a customer twice). `details` = {reason, index?}.",
+  },
+  LEDGER_OPENING_STOCK_MISMATCH: {
+    httpStatus: 422,
+    area: "finance",
+    description:
+      "RX-45: the stock value from the old system differs from the stock on hand at average cost on the go-live date; fix the stock (count or adjust) or confirm the difference. `details` = {declared, onHand, difference}.",
+  },
+  LEDGER_OPENING_BELOW_PAID: {
+    httpStatus: 409,
+    area: "finance",
+    description:
+      "RX-45: a customer's opening balance can't go below what receipts already paid against it. `details` = {customerId, paid}.",
+  },
   TALLY_CURRENCY_UNSUPPORTED: {
     httpStatus: 400,
     area: "finance",

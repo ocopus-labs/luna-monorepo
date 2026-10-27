@@ -19,7 +19,11 @@ import { HqReportingService } from './hq-reporting.service';
 import { HqOversightService } from './hq-oversight.service';
 import { HqPnlService } from './hq-pnl.service';
 import { hqPnlCsv } from './hq-pnl';
+import { HqBalanceSheetService } from './hq-balance-sheet.service';
+import { hqBalanceSheetCsv } from './hq-balance-sheet';
 import {
+  HqBalanceSheetQueryDto,
+  HqBalanceSheetResponseDto,
   HqPnlQueryDto,
   HqPnlResponseDto,
   HqCompareQueryDto,
@@ -56,6 +60,7 @@ export class HqController {
     private readonly hq: HqReportingService,
     private readonly oversight: HqOversightService,
     private readonly pnl: HqPnlService,
+    private readonly balanceSheets: HqBalanceSheetService,
   ) {}
 
   @Get(':id/hq/today')
@@ -218,6 +223,69 @@ export class HqController {
       'Cache-Control': 'no-store',
     });
     return res.send(hqPnlCsv(report));
+  }
+
+  @Get(':id/hq/balance-sheet')
+  @ApiOperation({
+    summary:
+      'HQ balance sheet from the outlets’ journals as at a date: per outlet, and the brand per currency with branch accounts between the outlets merged',
+  })
+  @ApiOkResponse({ type: HqBalanceSheetResponseDto })
+  async balanceSheet(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Query() query: HqBalanceSheetQueryDto,
+  ): Promise<HqBalanceSheetResponseDto> {
+    return {
+      balanceSheet: await this.balanceSheets.balanceSheet(
+        id,
+        session.user.id,
+        query,
+      ),
+    };
+  }
+
+  /** The same report as CSV (one block per currency); audited at each outlet in it. */
+  @Get(':id/hq/balance-sheet/export')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'The HQ balance sheet as CSV, one block per currency.',
+    content: { 'text/csv': { schema: { type: 'string' } } },
+  })
+  async balanceSheetExport(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Query() query: HqBalanceSheetQueryDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const report = await this.balanceSheets.balanceSheet(
+      id,
+      session.user.id,
+      query,
+    );
+    if (!report.money) {
+      throw new ForbiddenException({
+        code: 'ROLE_REQUIRED',
+        message: 'Your HQ role does not see money figures.',
+      });
+    }
+    await this.balanceSheets.recordExport(report, {
+      userId: session.user.id,
+      format: 'csv',
+      rows: report.currencies.reduce((n, c) => n + c.rows.length, 0),
+      filters: { scope: 'hq', franchiseId: id },
+      ipAddress: resolveClientIp(req) ?? undefined,
+      userAgent: req.headers['user-agent'],
+    });
+    const name = `hq-balance-sheet-${report.asOf}`;
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, '_')}.csv"`,
+      'Cache-Control': 'no-store',
+    });
+    return res.send(hqBalanceSheetCsv(report));
   }
 
   @Get(':id/hq/purchasing')
