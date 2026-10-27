@@ -142,8 +142,8 @@ import {
   qrOrderingOf,
   qrPlaceFingerprint,
   qrRoundMayAutoAccept,
-  type QrOrderReplay,
   type QrOrderWrite,
+  type QrPlaceResponse,
   type QrTableGuard,
 } from './qr-place-order';
 import {
@@ -614,7 +614,7 @@ export class CustomerOrderService {
     slug: string,
     dto: CustomerPlaceOrderDto,
     device: QrDevice = mintDevice(),
-  ) {
+  ): Promise<QrPlaceResponse> {
     // The phone's burst slot is held from the check; a place that fails gives
     // it back (QA P2-11).
     const phoneHold: { release?: () => void } = {};
@@ -890,7 +890,7 @@ export class CustomerOrderService {
   private async insertQrOrderOrReplay(
     write: QrOrderWrite,
     phoneHold: { release?: () => void },
-  ): Promise<{ order: PlacedQrOrder } | { replay: QrOrderReplay }> {
+  ) {
     try {
       const order = await this.prisma.$transaction(async (tx) => {
         const daily = await assignDailyNumber(tx, write.businessId);
@@ -991,7 +991,7 @@ export class CustomerOrderService {
     businessId,
     idempotencyKey,
     fingerprint,
-  }: QrReplayKey): Promise<QrOrderReplay | null> {
+  }: QrReplayKey) {
     if (!idempotencyKey) return null;
     const order = await this.prisma.order.findUnique({
       where: { businessId_idempotencyKey: { businessId, idempotencyKey } },

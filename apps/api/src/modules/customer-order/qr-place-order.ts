@@ -201,11 +201,16 @@ export function publicPlacedOrder(order: PlacedOrderRow) {
   };
 }
 
-/** The response to a retried QR place (BE-01): the order already placed. */
-export interface QrOrderReplay {
+/**
+ * What a QR place answers: the guest's view of the order and its tracking
+ * token; `idempotentReplay` when a retry returned the order already placed
+ * (BE-01). An interface on purpose: the OpenAPI plugin documents the place
+ * route's 201 from this return type as a plain object.
+ */
+export interface QrPlaceResponse {
   order: ReturnType<typeof publicPlacedOrder>;
   trackingToken: string;
-  idempotentReplay: true;
+  idempotentReplay?: true;
 }
 
 /** What the table and anti-abuse guard established for a QR place. */
