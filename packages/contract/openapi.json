@@ -47383,6 +47383,863 @@
         },
         "type": "object"
       },
+      "RetailAbcClassDto": {
+        "properties": {
+          "abc": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "share": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "abc",
+          "count",
+          "value",
+          "share"
+        ],
+        "type": "object"
+      },
+      "RetailAbcCurrencyDto": {
+        "properties": {
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/RetailAbcClassDto"
+            },
+            "type": "array"
+          },
+          "count": {
+            "description": "Rows before the cap.",
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RetailAbcRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "rows",
+          "count",
+          "classes",
+          "total"
+        ],
+        "type": "object"
+      },
+      "RetailAbcResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "currencies": {
+            "description": "Revenue: one bucket per currency; margin: the business currency only.",
+            "items": {
+              "$ref": "#/components/schemas/RetailAbcCurrencyDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
+          },
+          "measure": {
+            "enum": [
+              "margin",
+              "revenue"
+            ],
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/RetailAbcThresholdsDto"
+          }
+        },
+        "required": [
+          "range",
+          "measure",
+          "thresholds",
+          "currencies",
+          "asOf",
+          "currency",
+          "by"
+        ],
+        "type": "object"
+      },
+      "RetailAbcRowDto": {
+        "properties": {
+          "abc": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ],
+            "type": "string"
+          },
+          "code": {
+            "description": "Style code (styles) or SKU (variants); null otherwise.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cumulative": {
+            "type": "number"
+          },
+          "key": {
+            "description": "Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock.",
+            "type": "string"
+          },
+          "linked": {
+            "description": "False for stock not linked to a catalog style (counted under its own stock category / SKU).",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "number"
+          },
+          "share": {
+            "type": "number"
+          },
+          "units": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rank",
+          "value",
+          "units",
+          "share",
+          "cumulative",
+          "abc",
+          "key",
+          "name",
+          "code",
+          "linked"
+        ],
+        "type": "object"
+      },
+      "RetailAbcThresholdsDto": {
+        "properties": {
+          "a": {
+            "type": "number"
+          },
+          "b": {
+            "type": "number"
+          },
+          "c": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "c"
+        ],
+        "type": "object"
+      },
+      "RetailAgeingResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "buckets": {
+            "description": "Bucket keys: `0-30`, `31-60`, …, `366+`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
+          },
+          "edges": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RetailAgeingRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/RetailAgeingRowDto"
+          }
+        },
+        "required": [
+          "buckets",
+          "edges",
+          "rows",
+          "total",
+          "asOf",
+          "currency",
+          "by"
+        ],
+        "type": "object"
+      },
+      "RetailAgeingRowDto": {
+        "properties": {
+          "bucketQty": {
+            "description": "Units per bucket, `buckets` order.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "bucketValue": {
+            "description": "Value per bucket at WAC, `buckets` order.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "code": {
+            "description": "Style code (styles) or SKU (variants); null otherwise.",
+            "nullable": true,
+            "type": "string"
+          },
+          "key": {
+            "description": "Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock.",
+            "type": "string"
+          },
+          "linked": {
+            "description": "False for stock not linked to a catalog style (counted under its own stock category / SKU).",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "oldestDays": {
+            "description": "Age of the oldest unit with a receipt date, days.",
+            "nullable": true,
+            "type": "number"
+          },
+          "onHand": {
+            "type": "number"
+          },
+          "unknownQty": {
+            "description": "Units older than every receipt on record.",
+            "type": "number"
+          },
+          "unknownValue": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "onHand",
+          "value",
+          "bucketQty",
+          "bucketValue",
+          "unknownQty",
+          "unknownValue",
+          "oldestDays",
+          "key",
+          "name",
+          "code",
+          "linked"
+        ],
+        "type": "object"
+      },
+      "RetailGmroiResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
+          },
+          "days": {
+            "type": "number"
+          },
+          "otherCurrencies": {
+            "description": "Sales in other currencies, left out (stock is valued in the business currency).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RetailGmroiRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/RetailGmroiRowDto"
+          },
+          "unmatchedRevenue": {
+            "description": "Sales left out because their style has no stock item of its own (a\nservice, a kit): no cost to set against them.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "range",
+          "days",
+          "rows",
+          "count",
+          "total",
+          "otherCurrencies",
+          "unmatchedRevenue",
+          "asOf",
+          "currency",
+          "by"
+        ],
+        "type": "object"
+      },
+      "RetailGmroiRowDto": {
+        "properties": {
+          "averageInventory": {
+            "description": "(opening + closing) ÷ 2.",
+            "type": "number"
+          },
+          "closingValue": {
+            "type": "number"
+          },
+          "code": {
+            "description": "Style code (styles) or SKU (variants); null otherwise.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cogs": {
+            "description": "Cost of sales at WAC (stock ledger).",
+            "type": "number"
+          },
+          "gmroi": {
+            "description": "margin ÷ average inventory for the period, 4 dp.",
+            "nullable": true,
+            "type": "number"
+          },
+          "gmroiAnnualised": {
+            "description": "The period GMROI × 365 ÷ days.",
+            "nullable": true,
+            "type": "number"
+          },
+          "key": {
+            "description": "Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock.",
+            "type": "string"
+          },
+          "linked": {
+            "description": "False for stock not linked to a catalog style (counted under its own stock category / SKU).",
+            "type": "boolean"
+          },
+          "margin": {
+            "type": "number"
+          },
+          "marginPct": {
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openingValue": {
+            "type": "number"
+          },
+          "revenue": {
+            "description": "Sales after line discounts (line value − line discounts and scheme\nshares, excl. tax; before bill-level discounts and refunds), by invoice\ntime, business currency, styles with their own stock items only.\nCost of sales is by stock movement time.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "revenue",
+          "cogs",
+          "margin",
+          "marginPct",
+          "openingValue",
+          "closingValue",
+          "averageInventory",
+          "gmroi",
+          "gmroiAnnualised",
+          "key",
+          "name",
+          "code",
+          "linked"
+        ],
+        "type": "object"
+      },
+      "RetailOptionDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "RetailOptionsResponseDto": {
+        "properties": {
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/RetailOptionDto"
+            },
+            "type": "array"
+          },
+          "collections": {
+            "description": "Catalog groups, used as collections / seasons.",
+            "items": {
+              "$ref": "#/components/schemas/RetailOptionDto"
+            },
+            "type": "array"
+          },
+          "styles": {
+            "description": "Live styles with variants on the size axis.",
+            "items": {
+              "$ref": "#/components/schemas/RetailStyleOptionDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories",
+          "collections",
+          "styles"
+        ],
+        "type": "object"
+      },
+      "RetailSellThroughResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "Rows before the cap.",
+            "type": "number"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RetailSellThroughRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/RetailSellThroughRowDto"
+          }
+        },
+        "required": [
+          "range",
+          "rows",
+          "count",
+          "total",
+          "asOf",
+          "currency",
+          "by"
+        ],
+        "type": "object"
+      },
+      "RetailSellThroughRowDto": {
+        "properties": {
+          "closing": {
+            "description": "On hand at the end of the period.",
+            "type": "number"
+          },
+          "code": {
+            "description": "Style code (styles) or SKU (variants); null otherwise.",
+            "nullable": true,
+            "type": "string"
+          },
+          "key": {
+            "description": "Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock.",
+            "type": "string"
+          },
+          "linked": {
+            "description": "False for stock not linked to a catalog style (counted under its own stock category / SKU).",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "opening": {
+            "description": "On hand at the start of the period (an item below zero counts as 0).",
+            "type": "number"
+          },
+          "received": {
+            "type": "number"
+          },
+          "sellThrough": {
+            "description": "sold ÷ (opening + received), 4 dp; null when nothing was available.",
+            "nullable": true,
+            "type": "number"
+          },
+          "sold": {
+            "description": "Sold less voids and restocked returns.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "opening",
+          "received",
+          "sold",
+          "closing",
+          "sellThrough",
+          "key",
+          "name",
+          "code",
+          "linked"
+        ],
+        "type": "object"
+      },
+      "RetailSizeCurveResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "axis": {
+            "type": "string"
+          },
+          "category": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RetailOptionDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "item": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RetailOptionDto"
+              }
+            ],
+            "description": "The style or category the curve is for (null = every sized style).",
+            "nullable": true,
+            "type": "object"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RetailSizeRowDto"
+            },
+            "type": "array"
+          },
+          "totalOnHand": {
+            "type": "number"
+          },
+          "totalSold": {
+            "type": "number"
+          },
+          "unsizedOnHand": {
+            "type": "number"
+          },
+          "unsizedSold": {
+            "description": "Units sold / on hand of variants without a value on the axis.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "range",
+          "axis",
+          "item",
+          "category",
+          "rows",
+          "totalSold",
+          "totalOnHand",
+          "unsizedSold",
+          "unsizedOnHand"
+        ],
+        "type": "object"
+      },
+      "RetailSizeRowDto": {
+        "properties": {
+          "gapPts": {
+            "description": "stockShare − soldShare, percentage points: above 0 = more stock than sales.",
+            "nullable": true,
+            "type": "number"
+          },
+          "onHand": {
+            "type": "number"
+          },
+          "size": {
+            "type": "string"
+          },
+          "sold": {
+            "type": "number"
+          },
+          "soldShare": {
+            "nullable": true,
+            "type": "number"
+          },
+          "stockShare": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "size",
+          "sold",
+          "onHand",
+          "soldShare",
+          "stockShare",
+          "gapPts"
+        ],
+        "type": "object"
+      },
+      "RetailStyleOptionDto": {
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "styleCode": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "styleCode",
+          "categoryId"
+        ],
+        "type": "object"
+      },
+      "RetailValuationParityDto": {
+        "properties": {
+          "books": {
+            "description": "Books \"Stock in hand\" balance through today; null when the books aren't kept.",
+            "nullable": true,
+            "type": "number"
+          },
+          "booksDifference": {
+            "description": "stockLedger − books; null without books. Non-zero while documents wait for the projector.",
+            "nullable": true,
+            "type": "number"
+          },
+          "complete": {
+            "description": "True when the filters cover every stock item (parity is only meaningful then).",
+            "type": "boolean"
+          },
+          "ledgerDifference": {
+            "description": "valuation − stockLedger (per-row rounding of WAC; negative stock valued at 0).",
+            "type": "number"
+          },
+          "offLedgerDifference": {
+            "type": "number"
+          },
+          "offLedgerItems": {
+            "description": "Stock items whose valuation differs from their own movements by 1 or\nmore: stock typed in or imported without a movement, or stock below zero\nvalued at 0. `offLedgerDifference` is Σ (valuation − ledger) over them.",
+            "type": "number"
+          },
+          "pendingDocuments": {
+            "description": "Accounting documents not yet projected into the books.",
+            "type": "number"
+          },
+          "roundingDifference": {
+            "description": "ledgerDifference − offLedgerDifference: per-row rounding of the WAC.",
+            "type": "number"
+          },
+          "stockLedger": {
+            "description": "Σ stock ledger movement values (perpetual stock value).",
+            "type": "number"
+          },
+          "valuation": {
+            "description": "Σ row values: the valuation at WAC.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "valuation",
+          "stockLedger",
+          "books",
+          "ledgerDifference",
+          "offLedgerItems",
+          "offLedgerDifference",
+          "roundingDifference",
+          "booksDifference",
+          "pendingDocuments",
+          "complete"
+        ],
+        "type": "object"
+      },
+      "RetailValuationResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "Rows before the cap.",
+            "type": "number"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
+          },
+          "parity": {
+            "$ref": "#/components/schemas/RetailValuationParityDto"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RetailValuationRowDto"
+            },
+            "type": "array"
+          },
+          "totalItems": {
+            "type": "number"
+          },
+          "totalOnHand": {
+            "type": "number"
+          },
+          "totalValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "count",
+          "totalItems",
+          "totalOnHand",
+          "totalValue",
+          "parity",
+          "asOf",
+          "currency",
+          "by"
+        ],
+        "type": "object"
+      },
+      "RetailValuationRowDto": {
+        "properties": {
+          "code": {
+            "description": "Style code (styles) or SKU (variants); null otherwise.",
+            "nullable": true,
+            "type": "string"
+          },
+          "items": {
+            "description": "Stock items in the row.",
+            "type": "number"
+          },
+          "key": {
+            "description": "Category id, style (catalog item) id, variant id, or `stock:`/`sku:` keys for unlinked stock.",
+            "type": "string"
+          },
+          "linked": {
+            "description": "False for stock not linked to a catalog style (counted under its own stock category / SKU).",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "negativeItems": {
+            "description": "Items below zero on hand (valued at 0).",
+            "type": "number"
+          },
+          "onHand": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Σ round(max(on hand, 0) × WAC, 2).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "onHand",
+          "value",
+          "negativeItems",
+          "key",
+          "name",
+          "code",
+          "linked"
+        ],
+        "type": "object"
+      },
       "RetryDeliveryDto": {
         "properties": {
           "driverId": {
@@ -71030,6 +71887,1383 @@
         },
         "tags": [
           "ReportBuilder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/retail/abc": {
+      "get": {
+        "operationId": "RetailReportsController_abc",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "category",
+                "style",
+                "variant"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One catalog category id.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One collection (catalog group) id: the season filter.",
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One style (catalog item id): the size curve's style.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Variant axis key for the size curve (default `size`).",
+            "in": "query",
+            "name": "axis",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,30}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ageing bucket edges in days, ascending (default `30,60,90,180,365`).",
+            "in": "query",
+            "name": "edges",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "pattern": "^\\d{1,4}(,\\d{1,4}){0,7}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC measure: net revenue (default) or gross margin.",
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "enum": [
+                "margin",
+                "revenue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: cumulative % that is class A (default 80).",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: the next % that is class B (default 15).",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailAbcResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "ABC classes by net revenue or margin (thresholds `a`, `b`).",
+        "tags": [
+          "RetailReports"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/retail/ageing": {
+      "get": {
+        "operationId": "RetailReportsController_ageing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "category",
+                "style",
+                "variant"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One catalog category id.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One collection (catalog group) id: the season filter.",
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One style (catalog item id): the size curve's style.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Variant axis key for the size curve (default `size`).",
+            "in": "query",
+            "name": "axis",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,30}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ageing bucket edges in days, ascending (default `30,60,90,180,365`).",
+            "in": "query",
+            "name": "edges",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "pattern": "^\\d{1,4}(,\\d{1,4}){0,7}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC measure: net revenue (default) or gross margin.",
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "enum": [
+                "margin",
+                "revenue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: cumulative % that is class A (default 80).",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: the next % that is class B (default 15).",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailAgeingResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "On-hand by age bucket from FIFO receipt layers.",
+        "tags": [
+          "RetailReports"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/retail/export": {
+      "get": {
+        "operationId": "RetailReportsController_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "category",
+                "style",
+                "variant"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One catalog category id.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One collection (catalog group) id: the season filter.",
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One style (catalog item id): the size curve's style.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Variant axis key for the size curve (default `size`).",
+            "in": "query",
+            "name": "axis",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,30}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ageing bucket edges in days, ascending (default `30,60,90,180,365`).",
+            "in": "query",
+            "name": "edges",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "pattern": "^\\d{1,4}(,\\d{1,4}){0,7}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC measure: net revenue (default) or gross margin.",
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "enum": [
+                "margin",
+                "revenue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: cumulative % that is class A (default 80).",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: the next % that is class B (default 15).",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "report",
+            "required": true,
+            "schema": {
+              "enum": [
+                "valuation",
+                "size-curve",
+                "sell-through",
+                "ageing",
+                "abc",
+                "gmroi"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "One report as CSV (every row, no cap); audited.",
+        "tags": [
+          "RetailReports"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/retail/gmroi": {
+      "get": {
+        "operationId": "RetailReportsController_gmroi",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "category",
+                "style",
+                "variant"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One catalog category id.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One collection (catalog group) id: the season filter.",
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One style (catalog item id): the size curve's style.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Variant axis key for the size curve (default `size`).",
+            "in": "query",
+            "name": "axis",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,30}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ageing bucket edges in days, ascending (default `30,60,90,180,365`).",
+            "in": "query",
+            "name": "edges",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "pattern": "^\\d{1,4}(,\\d{1,4}){0,7}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC measure: net revenue (default) or gross margin.",
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "enum": [
+                "margin",
+                "revenue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: cumulative % that is class A (default 80).",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: the next % that is class B (default 15).",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailGmroiResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Gross margin ÷ average inventory at cost, by category or style.",
+        "tags": [
+          "RetailReports"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/retail/options": {
+      "get": {
+        "operationId": "RetailReportsController_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "category",
+                "style",
+                "variant"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One catalog category id.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One collection (catalog group) id: the season filter.",
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One style (catalog item id): the size curve's style.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Variant axis key for the size curve (default `size`).",
+            "in": "query",
+            "name": "axis",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,30}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ageing bucket edges in days, ascending (default `30,60,90,180,365`).",
+            "in": "query",
+            "name": "edges",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "pattern": "^\\d{1,4}(,\\d{1,4}){0,7}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC measure: net revenue (default) or gross margin.",
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "enum": [
+                "margin",
+                "revenue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: cumulative % that is class A (default 80).",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: the next % that is class B (default 15).",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailOptionsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Categories, collections (seasons) and sized styles for the filters.",
+        "tags": [
+          "RetailReports"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/retail/sell-through": {
+      "get": {
+        "operationId": "RetailReportsController_sellThrough",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "category",
+                "style",
+                "variant"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One catalog category id.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One collection (catalog group) id: the season filter.",
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One style (catalog item id): the size curve's style.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Variant axis key for the size curve (default `size`).",
+            "in": "query",
+            "name": "axis",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,30}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ageing bucket edges in days, ascending (default `30,60,90,180,365`).",
+            "in": "query",
+            "name": "edges",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "pattern": "^\\d{1,4}(,\\d{1,4}){0,7}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC measure: net revenue (default) or gross margin.",
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "enum": [
+                "margin",
+                "revenue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: cumulative % that is class A (default 80).",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: the next % that is class B (default 15).",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailSellThroughResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Sold ÷ (opening + received) for the range, by style/category/variant.",
+        "tags": [
+          "RetailReports"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/retail/size-curve": {
+      "get": {
+        "operationId": "RetailReportsController_sizeCurve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "category",
+                "style",
+                "variant"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One catalog category id.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One collection (catalog group) id: the season filter.",
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One style (catalog item id): the size curve's style.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Variant axis key for the size curve (default `size`).",
+            "in": "query",
+            "name": "axis",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,30}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ageing bucket edges in days, ascending (default `30,60,90,180,365`).",
+            "in": "query",
+            "name": "edges",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "pattern": "^\\d{1,4}(,\\d{1,4}){0,7}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC measure: net revenue (default) or gross margin.",
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "enum": [
+                "margin",
+                "revenue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: cumulative % that is class A (default 80).",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: the next % that is class B (default 15).",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailSizeCurveResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Units sold vs on hand per size, for a style, a category or all.",
+        "tags": [
+          "RetailReports"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/retail/valuation": {
+      "get": {
+        "operationId": "RetailReportsController_valuation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per category, style or variant (default depends on the report;\nGMROI groups by category or style, and reads `variant` as style).",
+            "in": "query",
+            "name": "by",
+            "required": false,
+            "schema": {
+              "enum": [
+                "category",
+                "style",
+                "variant"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "One catalog category id.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One collection (catalog group) id: the season filter.",
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One style (catalog item id): the size curve's style.",
+            "in": "query",
+            "name": "item",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Variant axis key for the size curve (default `size`).",
+            "in": "query",
+            "name": "axis",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,30}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ageing bucket edges in days, ascending (default `30,60,90,180,365`).",
+            "in": "query",
+            "name": "edges",
+            "required": false,
+            "schema": {
+              "maxLength": 60,
+              "pattern": "^\\d{1,4}(,\\d{1,4}){0,7}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC measure: net revenue (default) or gross margin.",
+            "in": "query",
+            "name": "measure",
+            "required": false,
+            "schema": {
+              "enum": [
+                "margin",
+                "revenue"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: cumulative % that is class A (default 80).",
+            "in": "query",
+            "name": "a",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ABC: the next % that is class B (default 15).",
+            "in": "query",
+            "name": "b",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}(\\.\\d{1,2})?$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetailValuationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Stock at WAC by category/style/variant, with the books parity check.",
+        "tags": [
+          "RetailReports"
         ]
       }
     },

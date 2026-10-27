@@ -37,7 +37,7 @@ test.beforeAll(async () => {
   const ids = await seedCatalog(host, { name: 'Ethnic', requiresKitchen: false }, [
     { name: 'Cotton kurta', price: 1000 },
   ]);
-  kurtaId = ids['Cotton kurta'];
+  kurtaId = ids['Cotton kurta'] ?? '';
   await host.call('POST', `/api/v1/business/${host.business.id}/customers`, {
     name: customerName,
     phone: `98111${String(Date.now()).slice(-5)}`,

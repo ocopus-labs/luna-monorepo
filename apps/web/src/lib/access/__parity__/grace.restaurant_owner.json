@@ -1229,6 +1229,7 @@
       "assistant": true,
       "gst": true,
       "salespeople": false,
+      "retail": false,
       "exportsPage": true,
       "accountingHistory": true,
       "quick": {

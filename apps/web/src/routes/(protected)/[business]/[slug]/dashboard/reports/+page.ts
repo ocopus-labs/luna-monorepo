@@ -1,6 +1,7 @@
 import {
   OWNER_ROLES,
   getResourceLabel,
+  verticalOf,
   uiCapabilities,
   type UserRole,
 } from '@ocopus/domain/browser';
@@ -46,6 +47,8 @@ export const load: PageLoad = async ({ parent }) => {
       gst: allowed('gst.summary'),
       // RX-33: salesperson sales + commission (MANAGER+ and ACCOUNTANT).
       salespeople: allowed('analytics.salespeople'),
+      // RX-46: Reports › Retail (MANAGER+ and ACCOUNTANT), retail outlets only.
+      retail: allowed('analytics.retail') && verticalOf(type) === 'retail',
       exportsPage: allowed('exports.accounting'),
       accountingHistory: allowed('exports.accounting'),
       quick: {

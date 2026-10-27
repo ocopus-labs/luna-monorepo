@@ -626,6 +626,8 @@ export const UI_CAPABILITIES = {
   'analytics.report.export': gate('analytics/report/export'),
   // RX-33: salesperson sales + commission and sales by variant (payroll roles).
   'analytics.salespeople': gate('analytics/salespeople'),
+  // RX-46: Reports › Retail (MANAGER+ and ACCOUNTANT, full analytics).
+  'analytics.retail': gate('analytics/retail/valuation'),
   'analytics.query': gate('analytics/reports/query', 'POST'),
   'analytics.query.export': gate('analytics/reports/query/export', 'POST'),
   'analytics.saved': gate('analytics/reports/saved'),

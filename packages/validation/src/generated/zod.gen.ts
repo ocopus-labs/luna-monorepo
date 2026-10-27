@@ -12470,6 +12470,229 @@ export const zRestoreReviewDto = z.object({
     note: z.string().max(200).optional()
 });
 
+export const zRetailAbcClassDto = z.object({
+    abc: z.enum([
+        'A',
+        'B',
+        'C'
+    ]),
+    count: z.number(),
+    share: z.number(),
+    value: z.number()
+});
+
+export const zRetailAbcRowDto = z.object({
+    abc: z.enum([
+        'A',
+        'B',
+        'C'
+    ]),
+    code: z.string().nullable(),
+    cumulative: z.number(),
+    key: z.string(),
+    linked: z.boolean(),
+    name: z.string(),
+    rank: z.number(),
+    share: z.number(),
+    units: z.number(),
+    value: z.number()
+});
+
+export const zRetailAbcCurrencyDto = z.object({
+    classes: z.array(zRetailAbcClassDto),
+    count: z.number(),
+    currency: z.string(),
+    rows: z.array(zRetailAbcRowDto),
+    total: z.number()
+});
+
+export const zRetailAbcThresholdsDto = z.object({
+    a: z.number(),
+    b: z.number(),
+    c: z.number()
+});
+
+export const zRetailAbcResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
+    currencies: z.array(zRetailAbcCurrencyDto),
+    currency: z.string(),
+    measure: z.enum(['margin', 'revenue']),
+    range: zAnalyticsRangeDto,
+    thresholds: zRetailAbcThresholdsDto
+});
+
+export const zRetailAgeingRowDto = z.object({
+    bucketQty: z.array(z.number()),
+    bucketValue: z.array(z.number()),
+    code: z.string().nullable(),
+    key: z.string(),
+    linked: z.boolean(),
+    name: z.string(),
+    oldestDays: z.number().nullable(),
+    onHand: z.number(),
+    unknownQty: z.number(),
+    unknownValue: z.number(),
+    value: z.number()
+});
+
+export const zRetailAgeingResponseDto = z.object({
+    asOf: z.string(),
+    buckets: z.array(z.string()),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
+    currency: z.string(),
+    edges: z.array(z.number()),
+    rows: z.array(zRetailAgeingRowDto),
+    total: zRetailAgeingRowDto
+});
+
+export const zRetailGmroiRowDto = z.object({
+    averageInventory: z.number(),
+    closingValue: z.number(),
+    code: z.string().nullable(),
+    cogs: z.number(),
+    gmroi: z.number().nullable(),
+    gmroiAnnualised: z.number().nullable(),
+    key: z.string(),
+    linked: z.boolean(),
+    margin: z.number(),
+    marginPct: z.number().nullable(),
+    name: z.string(),
+    openingValue: z.number(),
+    revenue: z.number()
+});
+
+export const zRetailGmroiResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
+    count: z.number(),
+    currency: z.string(),
+    days: z.number(),
+    otherCurrencies: z.array(z.string()),
+    range: zAnalyticsRangeDto,
+    rows: z.array(zRetailGmroiRowDto),
+    total: zRetailGmroiRowDto,
+    unmatchedRevenue: z.number()
+});
+
+export const zRetailOptionDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zRetailSellThroughRowDto = z.object({
+    closing: z.number(),
+    code: z.string().nullable(),
+    key: z.string(),
+    linked: z.boolean(),
+    name: z.string(),
+    opening: z.number(),
+    received: z.number(),
+    sellThrough: z.number().nullable(),
+    sold: z.number()
+});
+
+export const zRetailSellThroughResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
+    count: z.number(),
+    currency: z.string(),
+    range: zAnalyticsRangeDto,
+    rows: z.array(zRetailSellThroughRowDto),
+    total: zRetailSellThroughRowDto
+});
+
+export const zRetailSizeRowDto = z.object({
+    gapPts: z.number().nullable(),
+    onHand: z.number(),
+    size: z.string(),
+    sold: z.number(),
+    soldShare: z.number().nullable(),
+    stockShare: z.number().nullable()
+});
+
+export const zRetailSizeCurveResponseDto = z.object({
+    asOf: z.string(),
+    axis: z.string(),
+    category: zRetailOptionDto.nullable(),
+    item: zRetailOptionDto.nullable(),
+    range: zAnalyticsRangeDto,
+    rows: z.array(zRetailSizeRowDto),
+    totalOnHand: z.number(),
+    totalSold: z.number(),
+    unsizedOnHand: z.number(),
+    unsizedSold: z.number()
+});
+
+export const zRetailStyleOptionDto = z.object({
+    categoryId: z.string(),
+    id: z.string(),
+    name: z.string(),
+    styleCode: z.string().nullable()
+});
+
+export const zRetailOptionsResponseDto = z.object({
+    categories: z.array(zRetailOptionDto),
+    collections: z.array(zRetailOptionDto),
+    styles: z.array(zRetailStyleOptionDto)
+});
+
+export const zRetailValuationParityDto = z.object({
+    books: z.number().nullable(),
+    booksDifference: z.number().nullable(),
+    complete: z.boolean(),
+    ledgerDifference: z.number(),
+    offLedgerDifference: z.number(),
+    offLedgerItems: z.number(),
+    pendingDocuments: z.number(),
+    roundingDifference: z.number(),
+    stockLedger: z.number(),
+    valuation: z.number()
+});
+
+export const zRetailValuationRowDto = z.object({
+    code: z.string().nullable(),
+    items: z.number(),
+    key: z.string(),
+    linked: z.boolean(),
+    name: z.string(),
+    negativeItems: z.number(),
+    onHand: z.number(),
+    value: z.number()
+});
+
+export const zRetailValuationResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
+    count: z.number(),
+    currency: z.string(),
+    parity: zRetailValuationParityDto,
+    rows: z.array(zRetailValuationRowDto),
+    totalItems: z.number(),
+    totalOnHand: z.number(),
+    totalValue: z.number()
+});
+
 export const zRetryDeliveryDto = z.object({
     driverId: z.string()
 });
@@ -18948,6 +19171,228 @@ export const zReportBuilderControllerRunSavedReportPath = z.object({
 });
 
 export const zReportBuilderControllerRunSavedReportResponse = zSavedReportRunResponseDto;
+
+export const zRetailReportsControllerAbcPath = z.object({
+    businessId: z.string()
+});
+
+export const zRetailReportsControllerAbcQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]).optional(),
+    category: z.string().optional(),
+    collection: z.string().optional(),
+    item: z.string().optional(),
+    axis: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/).optional(),
+    edges: z.string().max(60).regex(/^\d{1,4}(,\d{1,4}){0,7}$/).optional(),
+    measure: z.enum(['margin', 'revenue']).optional(),
+    a: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional()
+});
+
+export const zRetailReportsControllerAbcResponse = zRetailAbcResponseDto;
+
+export const zRetailReportsControllerAgeingPath = z.object({
+    businessId: z.string()
+});
+
+export const zRetailReportsControllerAgeingQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]).optional(),
+    category: z.string().optional(),
+    collection: z.string().optional(),
+    item: z.string().optional(),
+    axis: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/).optional(),
+    edges: z.string().max(60).regex(/^\d{1,4}(,\d{1,4}){0,7}$/).optional(),
+    measure: z.enum(['margin', 'revenue']).optional(),
+    a: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional()
+});
+
+export const zRetailReportsControllerAgeingResponse = zRetailAgeingResponseDto;
+
+export const zRetailReportsControllerExportPath = z.object({
+    businessId: z.string()
+});
+
+export const zRetailReportsControllerExportQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]).optional(),
+    category: z.string().optional(),
+    collection: z.string().optional(),
+    item: z.string().optional(),
+    axis: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/).optional(),
+    edges: z.string().max(60).regex(/^\d{1,4}(,\d{1,4}){0,7}$/).optional(),
+    measure: z.enum(['margin', 'revenue']).optional(),
+    a: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    report: z.enum([
+        'valuation',
+        'size-curve',
+        'sell-through',
+        'ageing',
+        'abc',
+        'gmroi'
+    ])
+});
+
+export const zRetailReportsControllerGmroiPath = z.object({
+    businessId: z.string()
+});
+
+export const zRetailReportsControllerGmroiQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]).optional(),
+    category: z.string().optional(),
+    collection: z.string().optional(),
+    item: z.string().optional(),
+    axis: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/).optional(),
+    edges: z.string().max(60).regex(/^\d{1,4}(,\d{1,4}){0,7}$/).optional(),
+    measure: z.enum(['margin', 'revenue']).optional(),
+    a: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional()
+});
+
+export const zRetailReportsControllerGmroiResponse = zRetailGmroiResponseDto;
+
+export const zRetailReportsControllerOptionsPath = z.object({
+    businessId: z.string()
+});
+
+export const zRetailReportsControllerOptionsQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]).optional(),
+    category: z.string().optional(),
+    collection: z.string().optional(),
+    item: z.string().optional(),
+    axis: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/).optional(),
+    edges: z.string().max(60).regex(/^\d{1,4}(,\d{1,4}){0,7}$/).optional(),
+    measure: z.enum(['margin', 'revenue']).optional(),
+    a: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional()
+});
+
+export const zRetailReportsControllerOptionsResponse = zRetailOptionsResponseDto;
+
+export const zRetailReportsControllerSellThroughPath = z.object({
+    businessId: z.string()
+});
+
+export const zRetailReportsControllerSellThroughQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]).optional(),
+    category: z.string().optional(),
+    collection: z.string().optional(),
+    item: z.string().optional(),
+    axis: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/).optional(),
+    edges: z.string().max(60).regex(/^\d{1,4}(,\d{1,4}){0,7}$/).optional(),
+    measure: z.enum(['margin', 'revenue']).optional(),
+    a: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional()
+});
+
+export const zRetailReportsControllerSellThroughResponse = zRetailSellThroughResponseDto;
+
+export const zRetailReportsControllerSizeCurvePath = z.object({
+    businessId: z.string()
+});
+
+export const zRetailReportsControllerSizeCurveQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]).optional(),
+    category: z.string().optional(),
+    collection: z.string().optional(),
+    item: z.string().optional(),
+    axis: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/).optional(),
+    edges: z.string().max(60).regex(/^\d{1,4}(,\d{1,4}){0,7}$/).optional(),
+    measure: z.enum(['margin', 'revenue']).optional(),
+    a: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional()
+});
+
+export const zRetailReportsControllerSizeCurveResponse = zRetailSizeCurveResponseDto;
+
+export const zRetailReportsControllerValuationPath = z.object({
+    businessId: z.string()
+});
+
+export const zRetailReportsControllerValuationQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]).optional(),
+    category: z.string().optional(),
+    collection: z.string().optional(),
+    item: z.string().optional(),
+    axis: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/).optional(),
+    edges: z.string().max(60).regex(/^\d{1,4}(,\d{1,4}){0,7}$/).optional(),
+    measure: z.enum(['margin', 'revenue']).optional(),
+    a: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
+    b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional()
+});
+
+export const zRetailReportsControllerValuationResponse = zRetailValuationResponseDto;
 
 export const zAnalyticsControllerGetSalesSummaryPath = z.object({
     businessId: z.string()

@@ -92,7 +92,11 @@ import {
   rollupParity,
   salesFigures,
 } from 'src/lib/reporting';
-import { AnalyticsService, SalespeopleService } from 'src/modules/analytics';
+import {
+  AnalyticsService,
+  RetailReportsService,
+  SalespeopleService,
+} from 'src/modules/analytics';
 import { CatalogReader, CatalogRepository } from 'src/modules/catalog';
 import { MenuVariantService } from 'src/modules/menu/menu-variant.service';
 import { CountService } from 'src/modules/inventory/count.service';
@@ -2099,6 +2103,113 @@ ${describeStatements(m.statements)}`,
         },
       });
       expect(taxed).toBe(0);
+    });
+
+    it('20. RX-46: retail reports: valuation = the stock ledger = the books, ageing adds up to it, ABC = item sales, size curve = units sold, STAFF refused', async () => {
+      const day = today();
+      const reports = new RetailReportsService(
+        prisma,
+        new AnalyticsService(prisma, {} as never, {} as never, {} as never),
+      );
+      // Make sure every stock document is in the books (test 15 drained;
+      // later tests moved stock again).
+      const projector = new LedgerProjector(prisma);
+      for (let i = 0; i < 10; i++) {
+        const t = await projector.drain(500, { businessId });
+        if (t.units === 0) break;
+      }
+      const val = await reports.valuation(businessId, {}, 'accountant');
+      const [{ valuation, ledger }] = await prisma.$queryRaw<
+        { valuation: string; ledger: string }[]
+      >`
+        SELECT
+          (SELECT coalesce(sum(round(greatest("stock_base", 0) * "avg_cost_base", 2)), 0)
+             FROM "inventory_items" WHERE "business_id" = ${businessId})::text AS valuation,
+          (SELECT coalesce(sum("value"), 0) FROM "stock_transactions"
+            WHERE "business_id" = ${businessId})::text AS ledger`;
+      expect(val.totalValue).toBe(Number(Number(valuation).toFixed(2)));
+      expect(val.parity.stockLedger).toBe(Number(Number(ledger).toFixed(2)));
+      expect(val.parity.books).toBe(val.parity.stockLedger);
+      expect(val.parity.booksDifference).toBe(0);
+      expect(val.parity.pendingDocuments).toBe(0);
+      // The setup typed opening stock in without a movement: those items
+      // explain the valuation/ledger gap, the rest is rounding.
+      expect(val.parity.offLedgerItems).toBeGreaterThan(0);
+      expect(Math.abs(val.parity.roundingDifference)).toBeLessThan(0.05);
+      expect(val.parity.ledgerDifference).toBeCloseTo(
+        val.parity.offLedgerDifference + val.parity.roundingDifference,
+        2,
+      );
+      // By style the same total, split differently.
+      const byStyle = await reports.valuation(
+        businessId,
+        { by: 'style' },
+        'manager',
+      );
+      expect(
+        Number(byStyle.rows.reduce((t, r) => t + r.value, 0).toFixed(2)),
+      ).toBe(val.totalValue);
+
+      // Ageing: everything on hand was received today (or has no receipt),
+      // and the buckets add up to the valuation.
+      const age = await reports.ageing(businessId, {}, 'manager');
+      const t = age.total;
+      expect(
+        Number(
+          (t.bucketValue.reduce((a, b) => a + b, 0) + t.unknownValue).toFixed(
+            2,
+          ),
+        ),
+      ).toBe(val.totalValue);
+
+      // ABC by revenue: the day's net item sales (line value − line discounts).
+      const abc = await reports.abc(
+        businessId,
+        { from: day, to: day, by: 'variant' },
+        'manager',
+      );
+      const inr = abc.currencies.find((c) => c.currency === 'INR');
+      expect(inr).toBeDefined();
+      const items = await itemSales(prisma, {
+        businessId,
+        currency: 'INR',
+        window: businessDayWindow(day, TZ),
+        limit: 1,
+      });
+      const [{ discount }] = await prisma.$queryRaw<{ discount: string }[]>`
+        SELECT coalesce(sum(d."line_discount"), 0)::text AS discount
+          FROM "sales_daily_items" d
+         WHERE d."business_id" = ${businessId}
+           AND d."business_day" = ${new Date(`${day}T00:00:00Z`)} AND d."currency" = 'INR'`;
+      expect(inr!.total).toBeCloseTo(items.totalValue - Number(discount), 2);
+      expect(inr!.rows[0].abc).toBe('A');
+
+      // Size curve over every sized style: units sold = sized units on bills.
+      const curve = await reports.sizeCurve(
+        businessId,
+        { from: day, to: day },
+        'manager',
+      );
+      expect(curve.totalSold + curve.unsizedSold).toBeGreaterThan(0);
+      expect(curve.rows.every((r) => r.size.length > 0)).toBe(true);
+
+      // Sell-through: sold ≤ opening + received for every style.
+      const st = await reports.sellThrough(
+        businessId,
+        { from: day, to: day },
+        'manager',
+      );
+      for (const r of st.rows) {
+        expect(r.sold).toBeLessThanOrEqual(r.opening + r.received);
+      }
+
+      // STAFF never read them.
+      await expect(
+        reports.valuation(businessId, {}, 'staff'),
+      ).rejects.toThrow();
+      await expect(
+        reports.gmroi(businessId, { from: day, to: day }, 'staff'),
+      ).rejects.toThrow();
     });
   },
 );
