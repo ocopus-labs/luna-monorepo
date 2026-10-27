@@ -1,0 +1,800 @@
+import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing';
+// CH-1 characterisation: pins what `OnlineOrderService` does today on the
+// branches the CH-1 refactor moves (checkout totals with coupon and delivery
+// fee, free-delivery rules, the order row and its in-transaction side
+// effects, the replay response, the gateway preconditions of the Stripe
+// intent and the Razorpay order, the quote's coupon and delivery lines).
+// Written before the refactor and kept green through it.
+// BND-3b: the services import these barrels; keep them to the names used.
+jest.mock('src/modules/order', () =>
+  require('../../../test/helpers/customer-order-barrels').orderBarrel(),
+);
+jest.mock('src/modules/tax', () =>
+  require('../../../test/helpers/customer-order-barrels').taxBarrel(),
+);
+jest.mock('src/modules/subscription', () =>
+  require('../../../test/helpers/customer-order-barrels').subscriptionBarrel(),
+);
+jest.mock('src/modules/inventory', () =>
+  require('../../../test/helpers/customer-order-barrels').inventoryBarrel(),
+);
+jest.mock('src/lib/billing/order-quota', () => ({
+  ...jest.requireActual('src/lib/billing/order-quota'),
+  consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
+}));
+jest.mock('src/lib/common/utils/daily-number.util', () => ({
+  assignDailyNumber: jest
+    .fn()
+    .mockResolvedValue({ dailyNumber: 7, businessDay: '2026-10-07' }),
+}));
+jest.mock('src/modules/prisma/prisma.service', () => ({
+  PrismaService: class PrismaService {},
+}));
+jest.mock('src/modules/order/order.gateway', () => ({
+  OrderGateway: class OrderGateway {},
+}));
+jest.mock('src/modules/subscription/usage-tracking.service', () => ({
+  UsageTrackingService: class UsageTrackingService {},
+}));
+jest.mock('src/modules/subscription/dodo/dodo.service', () => ({
+  DodoService: class DodoService {},
+}));
+jest.mock('src/modules/tax/tax.service', () => ({
+  TaxService: class TaxService {},
+}));
+jest.mock('src/modules/tax/utils/tax-calculator', () => ({
+  calculateTaxForOrder: jest.fn(),
+}));
+jest.mock('src/modules/payment-credentials', () => ({
+  PaymentCredentialsService: class PaymentCredentialsService {},
+}));
+jest.mock('src/modules/payment/gateways/stripe.gateway', () => ({
+  StripeGateway: class StripeGateway {},
+}));
+jest.mock('src/modules/payment', () => ({
+  ...require('../../../test/helpers/customer-order-barrels').paymentBarrel(),
+  RazorpayService: class RazorpayService {},
+  RazorpaySettlementService: class RazorpaySettlementService {},
+}));
+jest.mock('src/modules/customer-auth', () => ({
+  CustomerLinkerService: class CustomerLinkerService {},
+}));
+jest.mock('src/modules/coupon', () => ({
+  CouponService: class CouponService {},
+}));
+jest.mock('src/lib/crypto', () => ({
+  ...jest.requireActual('src/lib/crypto/contact-seal'),
+  buildEncryptedCustomerPii: () => ({ phone: 'enc' }),
+  customerPhoneIndex: () => 'idx',
+  findOrCreateCustomerByPhone: jest.requireActual('src/lib/crypto/customer-pii')
+    .findOrCreateCustomerByPhone,
+}));
+jest.mock('src/lib/common', () => ({
+  ...jest.requireActual('src/lib/common'),
+  ...jest.requireActual('src/lib/common/utils/idempotency.util'),
+  assertBusinessPubliclyUsable: jest.requireActual(
+    'src/lib/common/utils/access-cache.util',
+  ).assertBusinessPubliclyUsable,
+  generateOrderNumber: () => 'ORD-CH1',
+  generatePaymentNumber: () => 'PAY-TEST',
+  normalizePhone: (p: string) => p,
+  phoneKey: (p: string) => p,
+}));
+jest.mock('src/lib/billing/guest-feature', () => {
+  const testing = jest.requireActual<typeof GuestFeatureTesting>(
+    'src/lib/billing/guest-feature.testing',
+  );
+  return {
+    ...jest.requireActual<object>('src/lib/billing/guest-feature'),
+    loadGuestFeatureState: jest.fn(() =>
+      Promise.resolve(testing.grantedGuestAccess()),
+    ),
+  };
+});
+
+import {
+  BadRequestException,
+  ConflictException,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  OnlineOrderService,
+  assertOnlineOrderingConfig,
+} from './online-order.service';
+import { createFakeOrderStore } from '../../../test/helpers/fake-order-store';
+import { withStaleCatalogReads } from '../../../test/helpers/fake-catalog-raw';
+import { consumeOrderQuota } from 'src/lib/billing/order-quota';
+
+const none = {} as never;
+const MENU_ITEM = {
+  id: 'm-1',
+  name: 'Burger',
+  price: 100,
+  isAvailable: true,
+  categoryId: 'c-1',
+};
+
+const charge = (over: Record<string, unknown> = {}) => ({
+  fee: 40,
+  minOrderAmount: 0,
+  estimatedMinutes: 20,
+  zoneId: null,
+  zoneName: null,
+  source: 'band',
+  bandId: 'band-1',
+  bandMaxKm: 5,
+  distanceKm: 2.345,
+  ...over,
+});
+
+const coupon = (over: Record<string, unknown> = {}) => ({
+  coupon: {
+    id: 'cp-1',
+    code: 'SAVE20',
+    description: 'Twenty off',
+    discountType: 'fixed',
+    firstOrderOnly: false,
+    perCustomerLimit: null,
+  },
+  terms: { code: 'SAVE20', discountType: 'fixed', discountValue: 20 },
+  discountAmount: 20,
+  freeDelivery: false,
+  ...over,
+});
+
+function world(
+  opts: {
+    delivery?: Record<string, unknown>;
+    couponResult?: unknown;
+    couponError?: unknown;
+    charge?: Record<string, unknown>;
+  } = {},
+) {
+  const { store, insertOrder } = createFakeOrderStore(
+    withStaleCatalogReads({
+      business: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'r-1',
+          name: 'Shop',
+          status: 'active',
+          currency: 'INR',
+          timezone: 'Asia/Kolkata',
+          address: null,
+          enabledFeatures: [],
+          settings: {
+            ordering: {
+              onlineOrdering: {
+                enabled: true,
+                acceptsTakeaway: true,
+                acceptsDelivery: true,
+                acceptedPaymentMethods: ['cash'],
+                estimatedPrepTime: 25,
+                delivery: { codNeedsVerifiedPhone: false, ...opts.delivery },
+              },
+            },
+          },
+        }),
+      },
+      catalogHead: {
+        findFirst: jest.fn().mockResolvedValue({
+          categories: { items: [MENU_ITEM] },
+        }),
+      },
+      customer: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+        findUnique: jest.fn().mockResolvedValue({ id: 'cust-1' }),
+        create: jest.fn(),
+      },
+    }),
+  );
+  const gateway = { emitOrderCreated: jest.fn() };
+  const tax = { getSettings: jest.fn().mockResolvedValue({ enabled: false }) };
+  const delivery = {
+    getZones: jest.fn().mockResolvedValue([]),
+    resolveCharge: jest.fn().mockResolvedValue(charge(opts.charge)),
+    createPending: jest.fn().mockResolvedValue({}),
+    etaWindow: jest.fn(() => ({
+      from: new Date('2026-10-07T10:00:00.000Z'),
+      to: new Date('2026-10-07T10:15:00.000Z'),
+    })),
+  };
+  const couponService = {
+    validateAndCompute: opts.couponError
+      ? jest.fn().mockRejectedValue(opts.couponError)
+      : jest.fn().mockResolvedValue(opts.couponResult ?? coupon()),
+    recordRedemption: jest.fn().mockResolvedValue(undefined),
+  };
+  const events = { emit: jest.fn() };
+  const online = new OnlineOrderService(
+    store.client,
+    gateway as never,
+    none,
+    none,
+    tax as never,
+    delivery as never,
+    { getCredential: jest.fn().mockResolvedValue(null) } as never,
+    none,
+    none,
+    none,
+    couponService as never,
+    none,
+    undefined,
+    events as never,
+  );
+  return {
+    store,
+    insertOrder,
+    online,
+    delivery,
+    couponService,
+    events,
+    gateway,
+  };
+}
+
+const body = (over: Record<string, unknown> = {}) =>
+  ({
+    items: [{ menuItemId: 'm-1', name: 'Burger', quantity: 2, basePrice: 100 }],
+    orderType: 'delivery',
+    customerName: 'Asha',
+    customerPhone: '+919800000001',
+    paymentMethod: 'cash',
+    deliveryAddress: '12 MG Road',
+    deliveryNotes: 'Ring twice',
+    deliveryLocation: { lat: 12.9, lng: 77.6 },
+    couponCode: 'save20',
+    idempotencyKey: 'chk-ch1-1',
+    ...over,
+  }) as never;
+
+beforeEach(() => {
+  jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  (consumeOrderQuota as jest.Mock).mockClear();
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('CH-1 checkout: totals, order row and side effects', () => {
+  it('prices coupon then delivery fee and writes the order, delivery row and redemption in one transaction', async () => {
+    const { store, online, delivery, couponService, gateway } = world();
+
+    const result = await online.checkout('shop', body());
+
+    // Coupon is computed on the server subtotal (2 × 100).
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'save20',
+      {
+        subtotal: 200,
+        orderType: 'delivery',
+        endCustomerId: undefined,
+        isFirstOrder: true,
+        accountUnverified: false,
+      },
+    );
+    expect(delivery.resolveCharge).toHaveBeenCalledWith(
+      store.client,
+      'r-1',
+      { lat: 12.9, lng: 77.6 },
+      200,
+      null,
+    );
+    expect(store.orders).toHaveLength(1);
+    const row = store.orders[0];
+    expect(row).toMatchObject({
+      orderNumber: 'ORD-CH1',
+      dailyNumber: 7,
+      businessDay: '2026-10-07',
+      businessId: 'r-1',
+      currency: 'INR',
+      idempotencyKey: 'chk-ch1-1',
+      customerId: 'cust-1',
+      endCustomerId: null,
+      orderSource: 'online',
+      orderType: 'delivery',
+      orderChannel: 'online',
+      deliveryNotes: 'Ring twice',
+      paymentStatus: 'pending',
+      status: 'pending_approval',
+      priority: 'normal',
+      tableId: null,
+      staffId: null,
+    });
+    expect(row.pricing).toMatchObject({
+      subtotal: 200,
+      discountAmount: 20,
+      deliveryFee: 40,
+      total: 220,
+      coupon: { code: 'SAVE20' },
+    });
+    expect(row.balanceDue).toBe(row.pricing.total);
+    expect(row.discountsApplied).toEqual([
+      {
+        id: expect.any(String),
+        code: 'SAVE20',
+        couponId: 'cp-1',
+        type: 'fixed',
+        amount: 20,
+        freeDelivery: false,
+      },
+    ]);
+    expect(row.auditTrail[0]).toMatchObject({
+      action: 'order.create',
+      performedBy: 'customer',
+      details: {
+        orderType: 'delivery',
+        orderSource: 'online',
+        orderChannel: 'online',
+        itemCount: 1,
+        paymentMethod: 'cash',
+        hasDeliveryAddress: true,
+        couponCode: 'SAVE20',
+        discountAmount: 20,
+        deliveryFeeWaived: false,
+      },
+    });
+    expect(row.auditTrail[0].details).not.toHaveProperty('freeDeliveryAbove');
+    expect(row.trackingToken).toBe(result.trackingToken);
+
+    expect(delivery.createPending).toHaveBeenCalledWith(store.client, {
+      businessId: 'r-1',
+      orderId: row.id,
+      customerName: 'Asha',
+      customerPhone: '+919800000001',
+      customerAddress: '12 MG Road',
+      deliveryFee: 40,
+      feeTax: row.pricing.deliveryFeeTax ?? 0,
+      notes: 'Ring twice',
+      zoneId: null,
+      bandId: 'band-1',
+      estimatedMinutes: 20,
+      location: { lat: 12.9, lng: 77.6 },
+      prepMinutes: 25,
+    });
+    expect(couponService.recordRedemption).toHaveBeenCalledWith(store.client, {
+      couponId: 'cp-1',
+      businessId: 'r-1',
+      customerId: 'cust-1',
+      channel: 'online',
+      endCustomerId: null,
+      orderId: row.id,
+      discountAmount: 20,
+    });
+    const audit = store.sideEffects.filter((e) => e.table === 'auditLog');
+    expect(audit).toHaveLength(1);
+    expect(audit[0].data).toMatchObject({
+      businessId: 'r-1',
+      userId: null,
+      action: 'order.create',
+      resource: 'order',
+      resourceId: row.id,
+      details: {
+        orderNumber: 'ORD-CH1',
+        orderSource: 'online',
+        orderChannel: 'online',
+        orderType: 'delivery',
+        customerId: 'cust-1',
+        total: 220,
+      },
+    });
+    expect(consumeOrderQuota).toHaveBeenCalledWith(store.client, 'r-1', {
+      channel: 'online',
+    });
+    expect(gateway.emitOrderCreated).toHaveBeenCalledTimes(1);
+
+    expect(result).toMatchObject({
+      order: {
+        id: row.id,
+        orderNumber: 'ORD-CH1',
+        dailyNumber: 7,
+        status: 'pending_approval',
+        paymentStatus: 'pending',
+        orderType: 'delivery',
+        orderChannel: 'online',
+        deliveryAddress: '12 MG Road',
+        deliveryNotes: 'Ring twice',
+      },
+      estimatedPrepTime: 25,
+      coupon: { code: 'SAVE20', discountAmount: 20, freeDelivery: false },
+    });
+    expect(result).not.toHaveProperty('idempotentReplay');
+  });
+
+  it('a free-delivery coupon waives the fee and says so in the trail', async () => {
+    const { store, online } = world({
+      couponResult: coupon({ discountAmount: 0, freeDelivery: true }),
+    });
+    await online.checkout('shop', body());
+    const row = store.orders[0];
+    expect(row.pricing.deliveryFee ?? 0).toBe(0);
+    expect(row.pricing.total).toBe(200);
+    expect(row.discountsApplied[0]).toMatchObject({
+      type: 'free_delivery',
+      freeDelivery: true,
+      amount: 0,
+    });
+    expect(row.auditTrail[0].details).toMatchObject({
+      deliveryFeeWaived: true,
+    });
+  });
+
+  it('"free delivery above" applies on the items after the coupon', async () => {
+    const above = world({ delivery: { freeAbove: 150 } });
+    await above.online.checkout('shop', body());
+    expect(above.store.orders[0].pricing.deliveryFee ?? 0).toBe(0);
+    expect(above.store.orders[0].pricing.total).toBe(180);
+    expect(above.store.orders[0].auditTrail[0].details).toMatchObject({
+      freeDeliveryAbove: true,
+    });
+
+    // 200 − 20 = 180 is below 190: the fee stays.
+    const below = world({ delivery: { freeAbove: 190 } });
+    await below.online.checkout('shop', body({ idempotencyKey: 'chk-ch1-2' }));
+    expect(below.store.orders[0].pricing.deliveryFee).toBe(40);
+  });
+
+  it('takeaway without a coupon: no delivery row, no redemption, no coupon in the answer', async () => {
+    const { store, online, delivery, couponService } = world();
+    const result = await online.checkout(
+      'shop',
+      body({ orderType: 'takeaway', couponCode: undefined }),
+    );
+    expect(delivery.resolveCharge).not.toHaveBeenCalled();
+    expect(delivery.createPending).not.toHaveBeenCalled();
+    expect(couponService.validateAndCompute).not.toHaveBeenCalled();
+    expect(couponService.recordRedemption).not.toHaveBeenCalled();
+    expect(store.orders[0].pricing.total).toBe(200);
+    expect(store.orders[0].discountsApplied).toEqual([]);
+    expect(result).not.toHaveProperty('coupon');
+  });
+
+  it('a delivery order without an address is a 400 before anything is written', async () => {
+    const { store, online } = world();
+    const err = await online
+      .checkout('shop', body({ deliveryAddress: undefined }))
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(err.message).toBe(
+      'Delivery address is required for delivery orders',
+    );
+    expect(store.orders).toHaveLength(0);
+  });
+
+  it('a retry replays the coupon from the stored order', async () => {
+    const { online } = world();
+    const first = await online.checkout('shop', body());
+    const retry = await online.checkout('shop', body());
+    expect(retry).toMatchObject({
+      idempotentReplay: true,
+      trackingToken: first.trackingToken,
+      order: { id: first.order.id },
+      coupon: { code: 'SAVE20', discountAmount: 20, freeDelivery: false },
+    });
+  });
+
+  it('a unique violation with no winning order to replay rethrows it', async () => {
+    const { store, online } = world();
+    const dup = Object.assign(new Error('unique'), { code: 'P2002' });
+    store.client.$transaction = jest.fn().mockRejectedValue(dup);
+    await expect(online.checkout('shop', body())).rejects.toBe(dup);
+  });
+});
+
+describe('CH-1 quote: coupon and delivery lines', () => {
+  it('rounds the distance to 0.1 km and reports the fee, waiver and ETA', async () => {
+    const { online } = world();
+    const q = await online.quote('shop', body() as never);
+    expect(q.delivery).toMatchObject({
+      source: 'band',
+      bandId: 'band-1',
+      bandMaxKm: 5,
+      distanceKm: 2.3,
+      fee: 40,
+      feeWaived: false,
+      freeAboveApplied: false,
+      estimatedMinutes: 20,
+      etaFrom: '2026-10-07T10:00:00.000Z',
+      etaTo: '2026-10-07T10:15:00.000Z',
+    });
+    expect(q.pricing.total).toBe(220);
+    expect(q.coupon).toMatchObject({
+      code: 'SAVE20',
+      applied: true,
+      discountAmount: 20,
+      checkedAtPlace: false,
+    });
+    expect(q.cod).toMatchObject({ available: true, reason: null });
+  });
+
+  it('an unexpected coupon error fails the quote instead of becoming a line', async () => {
+    const boom = new Error('db down');
+    const { online } = world({ couponError: boom });
+    await expect(online.quote('shop', body() as never)).rejects.toBe(boom);
+  });
+
+  it('a refused coupon becomes a line and the cart is priced without it', async () => {
+    const { online } = world({
+      couponError: new BadRequestException('Coupon expired'),
+    });
+    const q = await online.quote('shop', body() as never);
+    expect(q.coupon).toEqual({
+      code: 'SAVE20',
+      applied: false,
+      reason: 'Coupon expired',
+    });
+    expect(q.pricing.total).toBe(240);
+  });
+});
+
+/** A `$transaction` that records `markPaymentStarted`'s write. */
+function lockedTx() {
+  const writes: any[] = [];
+  const tx = {
+    $queryRawUnsafe: jest.fn().mockResolvedValue([{ id: 'o-1' }]),
+    order: {
+      findFirst: jest.fn().mockResolvedValue({
+        timestamps: {},
+        status: 'pending_approval',
+        paymentStatus: 'pending',
+        balanceDue: 100,
+      }),
+      updateMany: jest.fn(async (args: any) => {
+        writes.push(args);
+        return { count: 1 };
+      }),
+    },
+  };
+  return { writes, $transaction: (fn: (t: typeof tx) => unknown) => fn(tx) };
+}
+
+function gatewayService(
+  order: Record<string, unknown> | null,
+  extra: { credential?: unknown } = {},
+) {
+  const locked = lockedTx();
+  const findFirst = jest.fn().mockResolvedValue(order);
+  const prisma = {
+    business: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ id: 'r-1', status: 'active', settings: {} }),
+    },
+    order: { findFirst },
+    $transaction: locked.$transaction,
+  };
+  const stripe = {
+    createPaymentIntentForBusiness: jest
+      .fn()
+      .mockResolvedValue({ intentId: 'pi_1', clientSecret: 'cs_1' }),
+  };
+  const razorpay = {
+    createOrderForBusiness: jest
+      .fn()
+      .mockResolvedValue({ id: 'order_rzp', amount: 25050, currency: 'INR' }),
+  };
+  const credentials = {
+    getCredential: jest
+      .fn()
+      .mockResolvedValue(
+        'credential' in extra
+          ? extra.credential
+          : { enabled: true, secretKey: 'sk' },
+      ),
+  };
+  const service = new OnlineOrderService(
+    prisma as never,
+    none,
+    none,
+    none,
+    none,
+    none,
+    credentials as never,
+    stripe as never,
+    razorpay as never,
+    none,
+    none,
+    none,
+  );
+  return { service, findFirst, stripe, razorpay, locked };
+}
+
+const payable = (over: Record<string, unknown> = {}) => ({
+  id: 'o-1',
+  orderNumber: 'ORD-1',
+  status: 'pending_approval',
+  paymentStatus: 'pending',
+  balanceDue: 250.5,
+  currency: 'INR',
+  pricing: { total: 250.5 },
+  ...over,
+});
+
+describe('CH-1 gateway preconditions: Stripe intent', () => {
+  it('looks the order up by business, live and still owing', async () => {
+    const { service, findFirst } = gatewayService(payable());
+    await service.createOnlineStripeIntent('cafe', { orderId: 'o-1' });
+    expect(findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'o-1',
+        businessId: 'r-1',
+        deletedAt: null,
+        paymentStatus: { in: ['pending', 'partial'] },
+      },
+    });
+  });
+
+  it('404s a missing order, 400s a cancelled one or one with nothing due', async () => {
+    const missing = gatewayService(null);
+    await expect(
+      missing.service.createOnlineStripeIntent('cafe', { orderId: 'o-1' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const cancelled = gatewayService(payable({ status: 'cancelled' }));
+    await expect(
+      cancelled.service.createOnlineStripeIntent('cafe', { orderId: 'o-1' }),
+    ).rejects.toThrow('This order was cancelled');
+
+    const nothingDue = gatewayService(payable({ balanceDue: 0 }));
+    await expect(
+      nothingDue.service.createOnlineStripeIntent('cafe', { orderId: 'o-1' }),
+    ).rejects.toThrow('Order has no payable amount');
+    for (const w of [missing, cancelled, nothingDue]) {
+      expect(w.stripe.createPaymentIntentForBusiness).not.toHaveBeenCalled();
+      expect(w.locked.writes).toHaveLength(0);
+    }
+  });
+
+  it('charges the rounded balance in INR when the order has no currency', async () => {
+    const { service, stripe } = gatewayService(
+      payable({ balanceDue: 99.999, currency: null }),
+    );
+    const result = await service.createOnlineStripeIntent('cafe', {
+      orderId: 'o-1',
+      customerEmail: 'a@example.in',
+    });
+    expect(stripe.createPaymentIntentForBusiness).toHaveBeenCalledWith('r-1', {
+      amount: 10000,
+      currency: 'INR',
+      orderId: 'o-1',
+      customerEmail: 'a@example.in',
+      metadata: { source: 'online_order', slug: 'cafe' },
+    });
+    expect(result).toEqual({
+      clientSecret: 'cs_1',
+      intentId: 'pi_1',
+      amount: 100,
+      currency: 'INR',
+    });
+  });
+});
+
+describe('CH-1 gateway preconditions: Razorpay order', () => {
+  const dto = (amount = 250.5, currency = 'INR') => ({
+    orderId: 'o-1',
+    amount,
+    currency,
+  });
+
+  it('looks the order up by business and pending payment status', async () => {
+    const { service, findFirst } = gatewayService(payable());
+    await service.createOnlineRazorpayOrder('cafe', dto());
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { id: 'o-1', businessId: 'r-1', paymentStatus: 'pending' },
+    });
+  });
+
+  it('creates the Razorpay order for the server total and marks the payment started', async () => {
+    const { service, razorpay, locked } = gatewayService(payable());
+    const result = await service.createOnlineRazorpayOrder(
+      'cafe',
+      dto(250.505, 'USD'),
+    );
+    expect(razorpay.createOrderForBusiness).toHaveBeenCalledWith('r-1', {
+      amount: 250.5,
+      currency: 'INR',
+      receipt: 'ORD-1',
+      notes: { source: 'online_order', slug: 'cafe', orderId: 'o-1' },
+    });
+    expect(result).toEqual({
+      orderId: 'order_rzp',
+      amount: 25050,
+      currency: 'INR',
+    });
+    expect(locked.writes[0]).toMatchObject({
+      where: { id: 'o-1', businessId: 'r-1' },
+      data: { timestamps: { paymentStartedVia: 'razorpay' } },
+    });
+  });
+
+  it('falls back to the client currency only when the order has none', async () => {
+    const { service, razorpay } = gatewayService(payable({ currency: null }));
+    await service.createOnlineRazorpayOrder('cafe', dto(250.5, 'INR'));
+    expect(razorpay.createOrderForBusiness).toHaveBeenCalledWith(
+      'r-1',
+      expect.objectContaining({ currency: 'INR' }),
+    );
+  });
+
+  it('refuses a cancelled order, a zero total and a stale amount, before any gateway call', async () => {
+    const cases: Array<[Record<string, unknown>, number, string]> = [
+      [{ status: 'cancelled' }, 250.5, 'This order was cancelled'],
+      [{ pricing: { total: 0 } }, 0, 'Order has no payable amount'],
+      [{ pricing: null }, 0, 'Order has no payable amount'],
+      [{}, 250.0, 'Amount mismatch'],
+    ];
+    for (const [over, amount, message] of cases) {
+      const w = gatewayService(payable(over));
+      const err = await w.service
+        .createOnlineRazorpayOrder('cafe', dto(amount))
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect(err.message).toBe(message);
+      expect(w.razorpay.createOrderForBusiness).not.toHaveBeenCalled();
+      expect(w.locked.writes).toHaveLength(0);
+    }
+  });
+
+  it('a business without its own Razorpay keys gets PAYMENTS_UNAVAILABLE and nothing is marked', async () => {
+    const w = gatewayService(payable(), { credential: { enabled: true } });
+    const err = await w.service
+      .createOnlineRazorpayOrder('cafe', dto())
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect(err.getResponse()).toMatchObject({ code: 'PAYMENTS_UNAVAILABLE' });
+    expect(w.locked.writes).toHaveLength(0);
+    expect(w.razorpay.createOrderForBusiness).not.toHaveBeenCalled();
+  });
+
+  it('404s an order that is not this business’s pending order', async () => {
+    const w = gatewayService(null);
+    await expect(
+      w.service.createOnlineRazorpayOrder('cafe', dto()),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('CH-1 assertOnlineOrderingConfig: gateway readiness message', () => {
+  const config = (over: Record<string, unknown> = {}) =>
+    ({
+      enabled: true,
+      acceptsTakeaway: true,
+      acceptsDelivery: false,
+      acceptedPaymentMethods: ['online'],
+      ...over,
+    }) as never;
+
+  it('names the missing webhook secret when that is why the gateway is not ready', () => {
+    const err = (() => {
+      try {
+        assertOnlineOrderingConfig(config(), {
+          ready: false,
+          status: 'webhook_secret_missing',
+        });
+      } catch (e) {
+        return e as ConflictException;
+      }
+    })();
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(err!.getResponse()).toMatchObject({
+      code: 'PAYMENT_GATEWAY_NOT_READY',
+      details: { status: 'webhook_secret_missing' },
+    });
+    expect(err!.message).toMatch(/webhook secret/);
+  });
+
+  it('a disabled store saves whatever its methods and readiness', () => {
+    expect(() =>
+      assertOnlineOrderingConfig(
+        config({
+          enabled: false,
+          acceptsTakeaway: false,
+          acceptedPaymentMethods: [],
+        }),
+        { ready: false, status: 'not_connected' },
+      ),
+    ).not.toThrow();
+  });
+});
