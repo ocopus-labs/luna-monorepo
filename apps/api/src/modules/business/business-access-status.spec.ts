@@ -112,7 +112,11 @@ const makeService = (opts: {
     subscription: { findMany: jest.fn().mockResolvedValue([]) },
     subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-    $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
+    $transaction: jest.fn((arg: unknown) =>
+      Array.isArray(arg)
+        ? Promise.all(arg)
+        : (arg as (tx: unknown) => unknown)(prisma),
+    ),
   };
   const service = new BusinessService(
     prisma as never,
@@ -192,6 +196,27 @@ describe('BusinessService.delete — closing period (compliance PR-3)', () => {
       again.service.delete('b-1', 'u-owner', new Date(now.getTime() + DAY)),
     ).resolves.toEqual({ closingPurgeAfter });
     expect(again.prisma.business.update).not.toHaveBeenCalled();
+  });
+
+  it('CH-3b: closes and revokes pending transfer invites in one transaction', async () => {
+    const { service, prisma } = makeService({});
+    await service.delete('b-1', 'u-owner');
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    const [ops] = prisma.$transaction.mock.calls[0] as [unknown[]];
+    expect(Array.isArray(ops)).toBe(true);
+    expect(ops).toHaveLength(2);
+    expect(prisma.business.update).toHaveBeenCalledTimes(1);
+    expect(prisma.franchiseInvite.updateMany).toHaveBeenCalledWith({
+      where: { businessId: 'b-1', kind: 'transfer', status: 'pending' },
+      data: { status: 'revoked' },
+    });
+  });
+
+  it('CH-3b: a failed closing transaction busts no cache', async () => {
+    const { service, prisma, cacheManager } = makeService({});
+    prisma.$transaction.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.delete('b-1', 'u-owner')).rejects.toThrow('db down');
+    expect(cacheManager.del).not.toHaveBeenCalled();
   });
 
   it('cancels an owner closure inside the period and restores the business', async () => {
@@ -285,9 +310,6 @@ describe('BusinessService.delete — closing period (compliance PR-3)', () => {
 describe('BusinessService.update — type change busts the guard feature cache (IDT-28)', () => {
   it('deletes biz-features when the type changes', async () => {
     const { service, cacheManager } = makeService({});
-    jest
-      .spyOn(service as never, 'revalidateFeaturesForType' as never)
-      .mockResolvedValue(undefined as never);
 
     await service.update('b-1', { type: 'salon' }, 'u-1');
 

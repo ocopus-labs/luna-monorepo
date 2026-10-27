@@ -464,16 +464,26 @@ const makeUpdate = (
   const settings = opts.settings ?? {};
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+    subscription: {
+      findMany: jest.fn().mockResolvedValue(subscriptionRows(opts.plan)),
+    },
+    subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     business: {
       findUnique: jest.fn(({ select }: any) =>
         Promise.resolve(
           select?.settings
             ? { settings }
-            : (opts.before ?? {
-                currency: 'INR',
-                franchiseId: null,
-                businessKind: 'store',
-              }),
+            : {
+                // CH-3b: the locked before-row also carries the type and
+                // features a type change revalidates from.
+                type: 'restaurant',
+                enabledFeatures: opts.enabledFeatures ?? CORE,
+                ...(opts.before ?? {
+                  currency: 'INR',
+                  franchiseId: null,
+                  businessKind: 'store',
+                }),
+              },
         ),
       ),
       update: jest.fn(({ data }: any) => {
@@ -522,7 +532,14 @@ const makeUpdate = (
     }),
   };
   const cloudinary = {
-    uploadImage: jest.fn().mockResolvedValue({ url: 'https://cdn/new.png' }),
+    uploadImage: jest.fn(() => {
+      order.push('upload');
+      return Promise.resolve({
+        url: 'https://cdn/new.png',
+        publicId: 'business-logos/new',
+      });
+    }),
+    deleteImage: jest.fn().mockResolvedValue(undefined),
   };
   const cache = cacheMock();
   cache.del.mockImplementation((key: string) => {
@@ -685,26 +702,32 @@ describe('CH-3 update: identity, address, contact, logo', () => {
 });
 
 describe('CH-3 update: business type change revalidates features', () => {
-  it('drops what the new type lacks, keeps core first, after the update and before the audit', async () => {
+  // CH-3b: the revalidated features are written by the update's own
+  // statement, inside its transaction under the row lock (was: a second,
+  // unlocked write after commit).
+  it('CH-3b: drops what the new type lacks, keeps core first, in the same locked write, before the audit', async () => {
     const m = makeUpdate({
       enabledFeatures: [...CORE, 'tables', 'coupons', 'team', 'reservations'],
       plan: 'growth',
     });
     await m.service.update('biz-1', { type: 'salon' } as any, 'u-1');
-    expect(m.prisma.business.update).toHaveBeenCalledWith({
-      where: { id: 'biz-1' },
-      data: { enabledFeatures: [...CORE, 'coupons', 'team'] },
+    expect(m.tx.business.update).toHaveBeenCalledTimes(1);
+    expect(updateData(m)).toEqual({
+      type: 'salon',
+      enabledFeatures: [...CORE, 'coupons', 'team'],
     });
-    const firstAudit = m.order.indexOf('audit');
-    expect(m.order.indexOf('tx.update')).toBeLessThan(
-      m.order.indexOf('findFirst'),
+    expect(m.tx.$queryRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('FOR UPDATE'),
+      'biz-1',
     );
-    expect(m.order.indexOf('revalidate.update')).toBeLessThan(firstAudit);
-    // The guard's feature cache is busted between the revalidation and the audit.
+    expect(m.prisma.business.update).not.toHaveBeenCalled();
+    expect(m.prisma.business.findFirst).not.toHaveBeenCalled();
+    // The guard's feature cache is busted after the write, before the audit.
+    const firstAudit = m.order.indexOf('audit');
     const featureBust = m.order.findIndex(
       (e, i) => e.startsWith('del:') && e.includes('feature') && i < firstAudit,
     );
-    expect(featureBust).toBeGreaterThan(m.order.indexOf('revalidate.update'));
+    expect(featureBust).toBeGreaterThan(m.order.indexOf('tx.update'));
   });
 
   it('on FREE keeps only the first freeExtraSlots picks, oldest first', async () => {
@@ -720,9 +743,13 @@ describe('CH-3 update: business type change revalidates features', () => {
       ],
     });
     await m.service.update('biz-1', { type: 'cafe' } as any, 'u-1');
-    expect(
-      m.prisma.business.update.mock.calls[0][0].data.enabledFeatures,
-    ).toEqual([...CORE, 'tables', 'reservations', 'expenses', 'kds']);
+    expect(updateData(m).enabledFeatures).toEqual([
+      ...CORE,
+      'tables',
+      'reservations',
+      'expenses',
+      'kds',
+    ]);
   });
 
   it('on a paid plan keeps every pick', async () => {
@@ -731,25 +758,141 @@ describe('CH-3 update: business type change revalidates features', () => {
       plan: 'growth',
     });
     await m.service.update('biz-1', { type: 'cafe' } as any, 'u-1');
-    expect(
-      m.prisma.business.update.mock.calls[0][0].data.enabledFeatures,
-    ).toEqual([...CORE, 'reservations', 'expenses', 'coupons']);
+    expect(updateData(m).enabledFeatures).toEqual([
+      ...CORE,
+      'reservations',
+      'expenses',
+      'coupons',
+    ]);
   });
 
   it('the same type sent again does not revalidate', async () => {
     const m = makeUpdate();
     await m.service.update('biz-1', { type: 'restaurant' } as any, 'u-1');
-    expect(m.prisma.business.findFirst).not.toHaveBeenCalled();
+    expect(m.prisma.subscription.findMany).not.toHaveBeenCalled();
     expect(m.prisma.business.update).not.toHaveBeenCalled();
     expect(updateData(m)).toEqual({ type: 'restaurant' });
   });
 
-  it('a business gone before revalidation writes nothing more', async () => {
-    const m = makeUpdate();
-    m.prisma.business.findFirst.mockResolvedValueOnce(null);
+  // CH-3b (replaces "a business gone before revalidation writes nothing
+  // more"): the type is compared with the row read under the lock, not the
+  // pre-transaction read, so a type that moved in between is still revalidated.
+  it('CH-3b: compares the type with the locked row, reading the plan then if it was not read before', async () => {
+    const m = makeUpdate({
+      enabledFeatures: [...CORE, 'tables', 'reservations'],
+    });
+    // Pre-read says cafe (no change, no plan read), the locked row says
+    // restaurant: the cafe set still applies.
+    m.prisma.business.findUnique.mockResolvedValueOnce({
+      ...ROW,
+      type: 'cafe',
+      settings: {},
+    });
     await m.service.update('biz-1', { type: 'cafe' } as any, 'u-1');
+    // Read on the transaction client, never a second pool connection.
+    expect(m.tx.subscription.findMany).toHaveBeenCalled();
+    expect(m.prisma.subscription.findMany).not.toHaveBeenCalled();
+    expect(updateData(m).enabledFeatures).toEqual(
+      expect.arrayContaining([...CORE, 'tables', 'reservations']),
+    );
+  });
+
+  it('CH-3b: a failing transaction keeps the old type and features, writes no audit and busts no cache', async () => {
+    const m = makeUpdate({ enabledFeatures: [...CORE, 'tables'] });
+    m.tx.business.update.mockRejectedValueOnce(new Error('db down'));
+    await expect(
+      m.service.update('biz-1', { type: 'salon' } as any, 'u-1'),
+    ).rejects.toThrow('db down');
     expect(m.prisma.business.update).not.toHaveBeenCalled();
-    expect(m.auditLog.create).toHaveBeenCalled();
+    expect(m.auditLog.create).not.toHaveBeenCalled();
+    expect(m.cache.del).not.toHaveBeenCalled();
+    expect(m.emitter.emit).not.toHaveBeenCalled();
+  });
+});
+
+describe('CH-3b update: the logo is uploaded last and dropped on failure', () => {
+  const LOGO = 'data:image/png;base64,A';
+
+  it.each([
+    [
+      'a bad Indian pincode',
+      { address: { street: 'x', country: 'IN', postalCode: '12' } },
+    ],
+    ['expectedVersion without an identity field', { expectedVersion: 1 }],
+    ['a malformed nested week', { settings: { businessHours: 'junk' } }],
+  ])('%s is refused before any upload', async (_label, extra) => {
+    const m = makeUpdate();
+    await expect(
+      m.service.update('biz-1', { logo: LOGO, ...extra } as any, 'u-1'),
+    ).rejects.toBeDefined();
+    expect(m.cloudinary.uploadImage).not.toHaveBeenCalled();
+    expect(m.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('uploads after the plan read and before the transaction', async () => {
+    const m = makeUpdate();
+    await m.service.update('biz-1', { logo: LOGO, type: 'cafe' } as any, 'u-1');
+    expect(m.order.indexOf('upload')).toBeLessThan(
+      m.order.indexOf('tx.update'),
+    );
+    expect(m.cloudinary.deleteImage).not.toHaveBeenCalled();
+  });
+
+  it('a version conflict inside the transaction deletes the uploaded logo and rethrows', async () => {
+    const m = makeUpdate(); // identity is at version 0
+    const err = await m.service
+      .update(
+        'biz-1',
+        { name: 'New', logo: LOGO, expectedVersion: 5 } as any,
+        'u-1',
+      )
+      .catch((e) => e);
+    expect(err.getResponse?.()).toMatchObject({ code: 'SETTINGS_CONFLICT' });
+    expect(m.cloudinary.deleteImage).toHaveBeenCalledWith('business-logos/new');
+    expect(m.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('a failed write deletes the uploaded logo; a plain URL deletes nothing', async () => {
+    const m = makeUpdate();
+    m.tx.business.update.mockRejectedValueOnce(new Error('db down'));
+    await expect(
+      m.service.update('biz-1', { logo: LOGO }, 'u-1'),
+    ).rejects.toThrow('db down');
+    expect(m.cloudinary.deleteImage).toHaveBeenCalledWith('business-logos/new');
+
+    const m2 = makeUpdate();
+    m2.tx.business.update.mockRejectedValueOnce(new Error('db down'));
+    await expect(
+      m2.service.update('biz-1', { logo: 'https://x/l.png' }, 'u-1'),
+    ).rejects.toThrow('db down');
+    expect(m2.cloudinary.deleteImage).not.toHaveBeenCalled();
+  });
+});
+
+describe('CH-3b address coordinates', () => {
+  it.each([
+    [
+      { lat: 0, lng: 72.8 },
+      { lat: 0, lng: 72.8 },
+    ],
+    [
+      { lat: 19, lng: 0 },
+      { lat: 19, lng: 0 },
+    ],
+    [
+      { lat: 0, lng: 0 },
+      { lat: 0, lng: 0 },
+    ],
+    [{ lat: 19 }, null],
+    [{}, null],
+  ])('stores %p as %p', async (coords, expected) => {
+    const m = makeUpdate();
+    await m.service.update(
+      'biz-1',
+      { address: { street: 'x', country: 'GB', ...coords } },
+      'u-1',
+    );
+    expect(updateData(m).address.coordinates).toEqual(expected);
   });
 });
 

@@ -15811,7 +15811,9 @@ export interface components {
         AddressDto: {
             city?: string;
             country: string;
+            /** @description Latitude in degrees, −90 to 90 (CH-3b: 0 is a real coordinate). */
             lat?: number;
+            /** @description Longitude in degrees, −180 to 180. */
             lng?: number;
             postalCode?: string;
             state?: string;

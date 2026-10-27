@@ -24,6 +24,7 @@ import { validate } from 'class-validator';
 import { BadRequestException } from '@nestjs/common';
 import { BusinessService, prepareSettingsChanges } from './business.service';
 import { CreateBusinessSettingsDto } from './dto/create-business.dto';
+import { UpdateBusinessDto } from './dto/update-business.dto';
 
 /**
  * `PATCH /business/:businessId` with a nested `settings` object (BE-SET-06).
@@ -244,35 +245,43 @@ describe('CreateBusinessSettingsDto validation', () => {
   });
 });
 
-describe('BusinessService.update nested settings at a warehouse (RX-08)', () => {
-  it('refuses a public order board with 409 WAREHOUSE_NO_SALES, nothing written', async () => {
+/**
+ * CH-3b: `update` no longer runs the RX-08 warehouse public-board check. It
+ * could never fire: the nested settings DTO has no `display`, so the global
+ * `ValidationPipe({ whitelist: true })` strips it before the service runs,
+ * and the board is switched only by `PATCH …/settings`, which keeps the
+ * check (business.service.spec RX-08). This pins the boundary that makes it
+ * so: if `display` is ever added to the nested DTO, this fails and the check
+ * must come back to `update`.
+ */
+describe('PATCH /business/:id nested settings cannot carry the order board (RX-08, CH-3b)', () => {
+  it('the whitelist strips `display` from the nested settings', async () => {
+    const dto = plainToInstance(UpdateBusinessDto, {
+      settings: {
+        timezone: 'Asia/Kolkata',
+        currency: 'INR',
+        display: { publicBoard: true },
+      },
+    });
+    const errors = await validate(dto, { whitelist: true });
+    expect(errors).toEqual([]);
+    expect(dto.settings).toBeDefined();
+    expect(dto.settings).not.toHaveProperty('display');
+  });
+
+  it('PATCH …/settings keeps the check: a warehouse is refused 409 WAREHOUSE_NO_SALES', async () => {
     const m = makeMocks();
     m.tx.business.findUnique.mockResolvedValue({
       settings: {},
       businessKind: 'warehouse',
     });
-    const err = await m.service
-      .update(
+    await expect(
+      m.service.updateSettings(
         'biz-1',
-        { settings: { display: { publicBoard: true } } } as any,
+        { display: { publicBoard: true } },
         'u-1',
-      )
-      .catch((e) => e);
-    expect(err.getResponse?.()).toMatchObject({ code: 'WAREHOUSE_NO_SALES' });
+      ),
+    ).rejects.toMatchObject({ response: { code: 'WAREHOUSE_NO_SALES' } });
     expect(m.tx.business.update).not.toHaveBeenCalled();
-  });
-
-  it('a store may turn its board on', async () => {
-    const m = makeMocks();
-    m.tx.business.findUnique.mockResolvedValue({
-      settings: {},
-      businessKind: 'store',
-    });
-    await m.service.update(
-      'biz-1',
-      { settings: { display: { publicBoard: true } } } as any,
-      'u-1',
-    );
-    expect(written(m).settings.display).toEqual({ publicBoard: true });
   });
 });

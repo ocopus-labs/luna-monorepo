@@ -57,12 +57,18 @@ export class AddressDto {
   @MaxLength(20)
   postalCode?: string;
 
+  /** Latitude in degrees, −90 to 90 (CH-3b: 0 is a real coordinate). */
   @IsNumber()
   @IsOptional()
+  @Min(-90)
+  @Max(90)
   lat?: number;
 
+  /** Longitude in degrees, −180 to 180. */
   @IsNumber()
   @IsOptional()
+  @Min(-180)
+  @Max(180)
   lng?: number;
 }
 
