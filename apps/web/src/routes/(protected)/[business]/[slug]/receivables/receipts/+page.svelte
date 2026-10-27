@@ -134,7 +134,11 @@
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <header class="flex flex-col gap-1">
-      <Button variant="link" href={backHref} class="h-auto self-start p-0 text-sm"
+      <Button
+        variant="ghost"
+        size="sm"
+        href={backHref}
+        class="-ml-3 self-start text-muted-foreground"
         ><Icon name="arrow-left" size={16} />{m.finance_recv_title()}</Button
       >
       <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
@@ -153,7 +157,6 @@
           value={from}
           max={to || undefined}
           onchange={(e) => setParam('from', e.currentTarget.value)}
-          class="h-11"
         />
       </Field.Root>
       <Field.Root class="w-full sm:w-44">
@@ -163,13 +166,11 @@
           value={to}
           min={from || undefined}
           onchange={(e) => setParam('to', e.currentTarget.value)}
-          class="h-11"
         />
       </Field.Root>
       <Field.Root class="w-full sm:w-44">
         <Field.Label>{m.finance_recv_method()}</Field.Label>
         <Select
-          aria-label={`${m.finance_recv_method()}: ${methodOptions.find((o) => o.value === (method || 'all'))?.label ?? ''}`}
           value={method || 'all'}
           options={methodOptions}
           onValueChange={(v) => setParam('method', v === 'all' ? '' : v)}
@@ -178,7 +179,6 @@
       <Field.Root class="w-full sm:w-44">
         <Field.Label>{m.finance_recv_status()}</Field.Label>
         <Select
-          aria-label={`${m.finance_recv_status()}: ${statusOptions.find((o) => o.value === status)?.label ?? ''}`}
           value={status}
           options={statusOptions}
           onValueChange={(v) => setParam('status', v)}
@@ -228,6 +228,9 @@
         {#if d.receipts.length === 0}
           <p class="border-y py-10 text-center text-sm text-muted-foreground">
             {m.finance_recv_receipts_no_match()}
+            <Button variant="link" class="px-1" href={`${p.tenant}/receivables/receipts`}
+              >{m.inv_show_all()}</Button
+            >
           </p>
         {:else}
           <Table.Root

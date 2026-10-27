@@ -444,6 +444,15 @@ describe('CustomerDsrService', () => {
         where: { businessId: 'r-1', customerId: 'c-1' },
         data: { note: null },
       });
+      // RX-31b: a void's reason is replaced (required while voided).
+      expect(tx.customerReceipt.updateMany).toHaveBeenCalledWith({
+        where: {
+          businessId: 'r-1',
+          customerId: 'c-1',
+          voidedAt: { not: null },
+        },
+        data: { voidReason: 'Removed on erasure' },
+      });
       // RX-49: measurements and notes on their alteration tickets go, and
       // nothing more is sent to them.
       expect(tx.alterationTicket.updateMany).toHaveBeenCalledWith({

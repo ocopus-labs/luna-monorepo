@@ -162,14 +162,13 @@
         <Field.Label>{m.finance_recv_reference()}</Field.Label>
         <Input bind:value={reference} maxlength={64} autocomplete="off" class="h-12" />
       </Field.Root>
-      <Field.Root invalid={touched && futureDate}>
+      <Field.Root invalid={touched && futureDate} disabled={intoDrawer}>
         <Field.Label>{m.finance_recv_received_on()}</Field.Label>
         <Input
           type="date"
           value={intoDrawer ? '' : receivedOn}
           oninput={(e) => (receivedOn = e.currentTarget.value)}
           max={today}
-          disabled={intoDrawer}
           class="h-12"
         />
         <Field.Description

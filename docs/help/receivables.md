@@ -2,7 +2,7 @@
 
 Some customers buy now and pay later: a regular, a company, a school. Luna keeps what each of them owes, when each bill falls due and what they have paid. You find it in *Finance › Receivables*.
 
-Owners and managers see receivables, set credit and record payments. The accountant can see receivables and statements but can't change credit or record a payment. Staff never see what a customer owes; at the till they only see whether a bill fits under the customer's credit.
+Owners and managers see receivables, set credit and record payments. The accountant can see receivables and statements and record payments (into cash in hand, not the till's drawer), but can't change credit or void a receipt. Staff never see what a customer owes; at the till they only see whether a bill fits under the customer's credit.
 
 Nothing goes on account until a manager gives a customer a credit limit. Selling on account needs a connection: it is not available while a till is offline.
 
@@ -62,20 +62,35 @@ Press a customer's name to open their account. It shows:
 
 The *Statement* section on the same page lists every movement on the account: *Bill on account*, *Credit note* and *Payment received*, with *Owed*, *Paid* and the running *Balance*. Pick *From* and *To* dates to choose the period; it starts with *Brought forward* and ends with *Closing balance*. When the customer has a GSTIN on their profile, it is shown at the top.
 
-The statement is on screen only. There is no print or download button yet.
+*PDF*, *Share* and *Email* above the statement give the customer a copy of the same period.
 
 ## Recording a payment from a customer
 
-Owners and managers can do this; the accountant can't.
+Owners, managers and the accountant can do this.
 
 1. Open the customer's account and press *Receive payment*.
 2. Enter the *Amount* and pick *How they paid*: *Cash*, *UPI*, *Card*, *Bank transfer* or *Cheque*.
 3. For cash, choose where it goes under *Cash goes to*: *Cash in hand* or *The till's cash drawer*. The drawer must be open; otherwise you'll see "The cash drawer isn't open. Open it, or record this into cash in hand."
 4. Add a *Reference (UTR or cheque number)*. It is required for a cheque.
-5. Press *Record payment*. You'll see the receipt number, for example "CR-0001 recorded".
+5. *Received on*: leave it empty for today, or pick the day the money actually came. An earlier day works while its month is open; a day in a closed month is refused ("The books are closed through …"), and a future day is never allowed. Cash into the till's drawer is always today.
+6. To keep the money as an advance instead of paying bills now, turn on *Keep as an advance*.
+7. Press *Record payment*. You'll see the receipt number, for example "CR-0001 recorded".
 
-The payment pays the oldest bills first. Anything left over stays on the account as an advance and lowers the balance.
+The payment pays the oldest bills first. Anything left over (or all of it, with *Keep as an advance*) stays on the account as an advance and lowers the balance.
 
 ## Applying an advance
 
-An advance shows as "Paid in advance" on the customer's account and is counted in their balance. There is no button in the app yet to choose which bills an advance pays; ask support if you need an advance applied to particular bills.
+An advance shows as "Paid in advance" on the customer's account and is counted in their balance. Under *Advances to apply* each receipt with money left on it has *Apply to bills*: it pays the oldest bills first, and what no bill needs stays an advance. You can do the same from the receipt's own page. Owners, managers and the accountant can apply an advance.
+
+## Receipts
+
+*Finance › Receivables › Receipts* (the *Receipts* button at the top of *Receivables*, or on a customer's account for just their receipts) lists every payment received on account, newest first. Filter by *From* and *To* date, *How they paid* and *Status* (*Standing*, *Advance left* or *Voided*). Press a receipt number to open it: how and when it was received, what it paid, any advance left, and *PDF* to download a printable receipt (the customer's name and, if registered, GSTIN; never their phone or address).
+
+## Voiding a receipt entered by mistake
+
+Owners and managers can void a receipt; the accountant can't.
+
+1. Open the receipt and press *Void receipt*.
+2. Say why it is being voided (required) and press *Void receipt*.
+
+The bills it paid are owed again, any advance left on it goes, and the books reverse it (on the first open day if its month is closed). Cash that went into the till's drawer comes back out of the same drawer session; if that session has already been closed, the receipt can't be voided ("This cash went into a drawer session that has since closed…"): record the cash going back another way. A voided receipt stays in the list, marked *Voided*, with who voided it, when and why. It can't be undone; record a new receipt if needed.

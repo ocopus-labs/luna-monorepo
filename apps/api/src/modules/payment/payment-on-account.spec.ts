@@ -280,7 +280,11 @@ describe('RX-31 on account at the till', () => {
       await codeOf(service.softDelete('r-1', res.payment.id, 'mgr-1')),
     ).toBe('ON_ACCOUNT_CUSTOMER_LOCKED');
     expect(count).toHaveBeenCalledWith({
-      where: { businessId: 'r-1', orderId: 'o-1' },
+      where: {
+        businessId: 'r-1',
+        orderId: 'o-1',
+        receipt: { voidedAt: null },
+      },
     });
     expect(lockCustomerForCredit).toHaveBeenCalledWith(
       expect.anything(),

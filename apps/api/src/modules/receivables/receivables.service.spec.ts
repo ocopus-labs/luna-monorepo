@@ -220,15 +220,20 @@ describe('RX-45 opening balances on account', () => {
     });
     await env.service.createReceipt(
       B,
-      { customerId: C, amount: 600, method: 'upi', idempotencyKey: 'key-00000045' },
+      {
+        customerId: C,
+        amount: 600,
+        method: 'upi',
+        idempotencyKey: 'key-00000045',
+      },
       MGR,
     );
-    expect(
-      env.allocations.map((a) => [a.target, a.orderId, a.amount]),
-    ).toEqual([
-      ['opening', null, '400.00'],
-      ['invoice', 'o-old', '200.00'],
-    ]);
+    expect(env.allocations.map((a) => [a.target, a.orderId, a.amount])).toEqual(
+      [
+        ['opening', null, '400.00'],
+        ['invoice', 'o-old', '200.00'],
+      ],
+    );
     expect(env.log).toContain('opening:paid');
     const upd = env.tx.$executeRaw.mock.calls.find((c: any) =>
       (Array.isArray(c[0]) ? c[0].join('?') : '').includes(

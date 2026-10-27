@@ -12,8 +12,9 @@ import type { CustomerReceiptDto } from './dto/receivables.dto';
  * every value comes from the receipt view (the server's amounts and
  * allocations) and the two parties' names and GSTINs. The customer appears
  * by name and, for a registered buyer, GSTIN only: never their phone, email
- * or address. A voided receipt prints with a VOID banner and its reason, so
- * a copy handed over before the void can't pass as a live one. Amounts are
+ * or address. A voided receipt prints with a VOID banner (never the reason,
+ * an internal note), so a copy handed over before the void can't pass as a
+ * live one. Amounts are
  * pre-formatted strings; the currency is named in the headers (the standard
  * PDF fonts have no ₹ glyph). Printed English (decision D1).
  */
@@ -123,7 +124,7 @@ export function customerReceiptPdfDoc(input: CustomerReceiptPdfInput) {
       ...(voided
         ? [
             {
-              text: `VOID${r.voidReason ? ` · ${r.voidReason}` : ''}`,
+              text: 'VOID',
               bold: true,
               color: VOID_INK,
               margin: [0, 0, 0, 12],

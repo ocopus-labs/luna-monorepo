@@ -383,8 +383,8 @@
           </section>
 
           {#if d.advances.length > 0}
-            <section class="flex flex-col gap-3 border-t pt-6" aria-labelledby="advances">
-              <h2 id="advances" class="text-base font-semibold text-foreground">
+            <section class="flex flex-col gap-3 border-t pt-6" aria-labelledby="cr-advances">
+              <h2 id="cr-advances" class="text-base font-semibold text-foreground">
                 {m.finance_recv_advances_heading()}
               </h2>
               <p class="text-sm text-muted-foreground">

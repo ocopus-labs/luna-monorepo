@@ -760,7 +760,7 @@ describe('RX-31b receipt PDF', () => {
     expect(text).not.toContain('VOID');
   });
 
-  it('a voided receipt prints marked VOID with its reason', () => {
+  it('a voided receipt prints marked VOID, never its (internal) reason', () => {
     const doc = customerReceiptPdfDoc({
       receipt: { ...receipt, status: 'voided', voidReason: 'Duplicate entry' },
       customerGstin: null,
@@ -768,6 +768,8 @@ describe('RX-31b receipt PDF', () => {
       business,
       renderedAt: new Date('2026-10-10T06:00:00Z'),
     });
-    expect(JSON.stringify(doc)).toContain('VOID · Duplicate entry');
+    const text = JSON.stringify(doc);
+    expect(text).toContain('"VOID"');
+    expect(text).not.toContain('Duplicate entry');
   });
 });
