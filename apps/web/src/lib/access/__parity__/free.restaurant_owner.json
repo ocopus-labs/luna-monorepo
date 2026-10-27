@@ -525,7 +525,9 @@
     "statement": true,
     "setCredit": true,
     "receive": true,
-    "drawerCash": true
+    "drawerCash": true,
+    "receipts": true,
+    "voidReceipt": true
   },
   "exports": {
     "read": true,

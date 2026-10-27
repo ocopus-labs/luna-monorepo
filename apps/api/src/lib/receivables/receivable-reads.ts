@@ -83,9 +83,13 @@ export async function loadReceivableInvoices(
          AND p.order_id IN (SELECT order_id FROM ch)
        GROUP BY p.order_id
     ), al AS (
+      -- RX-31b: a voided receipt's allocations stay as history only.
       SELECT a.order_id, sum(a.amount) AS allocated
         FROM customer_receipt_allocations a
+        JOIN customer_receipts cr
+          ON cr.id = a.receipt_id AND cr.business_id = a.business_id
        WHERE a.business_id = ${businessId}
+         AND cr.voided_at IS NULL
          AND a.order_id IN (SELECT order_id FROM ch)
        GROUP BY a.order_id
     )
@@ -150,7 +154,7 @@ export interface ReceiptTotals {
   advances: Decimal;
 }
 
-/** Σ receipts and Σ what they left unallocated, per customer. */
+/** Σ receipts and Σ what they left unallocated, per customer (voided ones never count, RX-31b). */
 export async function loadReceiptTotals(
   db: RawDb,
   businessId: string,
@@ -170,6 +174,7 @@ export async function loadReceiptTotals(
       FROM customer_receipts r
      WHERE r.business_id = ${businessId}
        AND r.currency = ${currency}
+       AND r.voided_at IS NULL
        ${customerIds === null ? Prisma.empty : Prisma.sql`AND r.customer_id IN (${Prisma.join([...customerIds])})`}
      GROUP BY r.customer_id`);
   return new Map(

@@ -75,6 +75,21 @@ export function canRecordReceivableReceipts(role: string | null | undefined): bo
 }
 
 /**
+ * RX-31b: void a receipt entered by mistake: MANAGER and above (never the
+ * accountant, who records them, nor STAFF). The reason is required.
+ */
+export function canVoidCustomerReceipt(role: string | null | undefined): boolean {
+  return canManageReceivables(role);
+}
+
+/** RX-31b: the longest void reason kept (500 characters). */
+export const CUSTOMER_RECEIPT_VOID_REASON_MAX = 500;
+
+/** RX-31b: a receipt stands (`active`) or was voided (the row stays). */
+export const CUSTOMER_RECEIPT_STATUSES = ['active', 'voided'] as const;
+export type CustomerReceiptStatus = (typeof CUSTOMER_RECEIPT_STATUSES)[number];
+
+/**
  * Read balances, statements and ageing (money totals): MANAGER and above
  * and ACCOUNTANT. Never STAFF.
  */

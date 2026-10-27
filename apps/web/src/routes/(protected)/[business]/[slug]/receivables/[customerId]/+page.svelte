@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    ApiError,
+    applyCustomerReceipt,
     emailReceivableStatement,
     fetchCustomerReceivable,
     fetchReceivableStatement,
@@ -16,6 +18,7 @@
   import {
     Alert,
     Button,
+    ConfirmDialog,
     Dialog,
     Field,
     Icon,
@@ -200,6 +203,41 @@
     }
   }
 
+  // ── Apply an advance (RX-31b; as a supplier advance, RX-07) ──
+  let applying = $state<{ id: string; number: string; amount: string } | null>(null);
+  let applyOpen = $state(false);
+  let applyBusy = $state(false);
+  let applyError = $state<string | null>(null);
+  let applyKey = $state(crypto.randomUUID());
+  async function apply() {
+    if (!p || !applying || applyBusy) return;
+    applyBusy = true;
+    applyError = null;
+    try {
+      const res = await applyCustomerReceipt(client, p.businessId, applying.id, {
+        idempotencyKey: applyKey,
+      });
+      await invalidateReceivables(queryClient, p.businessId);
+      toast.success(
+        m.finance_recv_toast_applied({
+          number: res.receipt.receiptNumber,
+          left: money(res.receipt.unallocatedAmount),
+        }),
+      );
+      applyOpen = false;
+      applying = null;
+      applyKey = crypto.randomUUID();
+    } catch (e) {
+      applyError = toPresentedError(e).message;
+      // A refusal is final for this attempt; a lost answer retries the same key.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+        applyKey = crypto.randomUUID();
+      }
+    } finally {
+      applyBusy = false;
+    }
+  }
+
   let receiveOpen = $state(false);
   const backHref = $derived(p ? `${p.tenant}/receivables` : '');
 </script>
@@ -227,11 +265,19 @@
           {#if r}{r.name}{:else}<Skeleton class="h-8 w-48" />{/if}
         </h1>
       </div>
-      {#if access.receive && r}
-        <Button onclick={() => (receiveOpen = true)} data-receive-open
-          ><Icon name="plus" size={16} />{m.finance_recv_receive()}</Button
+      <div class="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          href={`${p.tenant}/receivables/receipts?customer=${encodeURIComponent(customerId)}`}
+          data-customer-receipts
+          ><Icon name="receipts" size={16} />{m.finance_recv_receipts_link()}</Button
         >
-      {/if}
+        {#if access.receive && r}
+          <Button onclick={() => (receiveOpen = true)} data-receive-open
+            ><Icon name="plus" size={16} />{m.finance_recv_receive()}</Button
+          >
+        {/if}
+      </div>
     </header>
 
     <SectionView
@@ -311,7 +357,9 @@
                       <Table.Cell>
                         {#if inv.kind === 'opening'}
                           <!-- RX-45: the opening balance from the old system (no order). -->
-                          <span class="font-medium text-foreground">{m.finance_recv_kind_opening()}</span>
+                          <span class="font-medium text-foreground"
+                            >{m.finance_recv_kind_opening()}</span
+                          >
                         {:else}
                           <Button
                             variant="link"
@@ -332,14 +380,73 @@
                 </Table.Body>
               </Table.Root>
             {/if}
-            {#if d.advances.length > 0}
+          </section>
+
+          {#if d.advances.length > 0}
+            <section class="flex flex-col gap-3 border-t pt-6" aria-labelledby="advances">
+              <h2 id="advances" class="text-base font-semibold text-foreground">
+                {m.finance_recv_advances_heading()}
+              </h2>
               <p class="text-sm text-muted-foreground">
                 {m.finance_recv_advances({
                   amount: money(sumPaise(d.advances.map((a) => a.unallocated))),
                 })}
               </p>
-            {/if}
-          </section>
+              <Table.Root caption={m.finance_recv_advances_heading()}>
+                <Table.Header>
+                  <Table.Row>
+                    <Table.Head>{m.finance_recv_col_receipt()}</Table.Head>
+                    <Table.Head class="max-sm:hidden">{m.finance_recv_col_date()}</Table.Head>
+                    <Table.Head numeric class="max-sm:hidden">{m.finance_recv_amount()}</Table.Head>
+                    <Table.Head numeric>{m.finance_recv_col_left()}</Table.Head>
+                    {#if access.receive}<Table.Head
+                        ><span class="sr-only">{m.finance_recv_apply()}</span></Table.Head
+                      >{/if}
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {#each d.advances as a (a.receiptId)}
+                    <Table.Row>
+                      <Table.Cell>
+                        <Button
+                          variant="link"
+                          href={`${p.tenant}/receivables/receipts/${a.receiptId}`}
+                          class="h-auto min-h-11 p-0 font-medium text-foreground tabular-nums"
+                          >{a.receiptNumber}</Button
+                        >
+                      </Table.Cell>
+                      <Table.Cell class="tabular-nums max-sm:hidden"
+                        >{formatDateKey(a.receivedOn)}</Table.Cell
+                      >
+                      <Table.Cell numeric class="max-sm:hidden">{money(a.amount)}</Table.Cell>
+                      <Table.Cell numeric class="font-medium">{money(a.unallocated)}</Table.Cell>
+                      {#if access.receive}
+                        <Table.Cell class="text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={d.openInvoices.length === 0}
+                            onclick={() => {
+                              applyError = null;
+                              applying = {
+                                id: a.receiptId,
+                                number: a.receiptNumber,
+                                amount: a.unallocated,
+                              };
+                              applyOpen = true;
+                            }}>{m.finance_recv_apply()}</Button
+                          >
+                        </Table.Cell>
+                      {/if}
+                    </Table.Row>
+                  {/each}
+                </Table.Body>
+              </Table.Root>
+              {#if d.openInvoices.length === 0}
+                <p class="text-xs text-muted-foreground">{m.finance_recv_apply_nothing()}</p>
+              {/if}
+            </section>
+          {/if}
         </div>
       {/snippet}
     </SectionView>
@@ -496,6 +603,20 @@
     </Dialog.Root>
   {/if}
 
+  {#if access.receive}
+    <ConfirmDialog
+      bind:open={applyOpen}
+      title={m.finance_recv_apply_title({ number: applying?.number ?? '' })}
+      description={m.finance_recv_apply_desc({ amount: money(applying?.amount ?? '0') })}
+      confirmLabel={m.finance_recv_apply()}
+      busy={applyBusy}
+      onConfirm={apply}
+      onCancel={() => (applying = null)}
+    >
+      {#if applyError}<Alert tone="destructive">{applyError}</Alert>{/if}
+    </ConfirmDialog>
+  {/if}
+
   {#if access.receive && r}
     <ReceivePaymentDialog
       bind:open={receiveOpen}
@@ -505,6 +626,7 @@
       customerName={r.name}
       currency={r.currency}
       drawer={access.drawerCash}
+      today={detail.data?.asOf}
       onRecorded={(res) => {
         toast.success(m.finance_recv_recorded({ number: res.receipt.receiptNumber }));
         void invalidateReceivables(queryClient, p!.businessId);

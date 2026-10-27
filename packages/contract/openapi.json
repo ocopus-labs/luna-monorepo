@@ -17388,6 +17388,7 @@
             "type": "string"
           },
           "allocations": {
+            "description": "As recorded. On a voided receipt these allocations no longer count: the\nbills (and the opening balance) owe their amounts again.",
             "items": {
               "$ref": "#/components/schemas/CustomerReceiptAllocationDto"
             },
@@ -17443,7 +17444,28 @@
             "nullable": true,
             "type": "string"
           },
+          "status": {
+            "description": "RX-31b: `voided` once voided (the row stays).",
+            "enum": [
+              "active",
+              "voided"
+            ],
+            "type": "string"
+          },
           "unallocatedAmount": {
+            "type": "string"
+          },
+          "voidReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "voidedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "voidedByName": {
+            "description": "The voiding staff member's display name (looked up, never copied).",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -17462,7 +17484,11 @@
           "currency",
           "note",
           "allocations",
-          "createdAt"
+          "createdAt",
+          "status",
+          "voidedAt",
+          "voidedByName",
+          "voidReason"
         ],
         "type": "object"
       },
@@ -66170,6 +66196,18 @@
         ],
         "type": "object"
       },
+      "VoidCustomerReceiptDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "VoidVendorPaymentDto": {
         "properties": {
           "reason": {
@@ -97363,6 +97401,62 @@
             }
           },
           {
+            "description": "RX-31b: received on or after this business date.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RX-31b: received on or before this business date.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RX-31b: one method.",
+            "in": "query",
+            "name": "method",
+            "required": false,
+            "schema": {
+              "enum": [
+                "upi",
+                "card",
+                "cash",
+                "bank_transfer",
+                "cheque"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "RX-31b: `active` (not voided) or `voided`; omit for both.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "voided"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "RX-31b: only receipts with an advance left (unallocated, not voided).",
+            "in": "query",
+            "name": "advance",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,
@@ -97516,6 +97610,95 @@
           }
         },
         "summary": "Apply what is left of a receipt (its advance) to on-account bills.",
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/receipts/{receiptId}/pdf": {
+      "get": {
+        "operationId": "ReceivablesController_receiptPdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "receiptId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-31b: one receipt as a PDF (customer name and GSTIN only).",
+        "tags": [
+          "Receivables"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/receivables/receipts/{receiptId}/void": {
+      "post": {
+        "operationId": "ReceivablesController_voidReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "receiptId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidCustomerReceiptDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerReceiptResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "RX-31b: void a receipt entered by mistake (MANAGER+, reason required).\nIts bills owe again, its advance is gone, drawer cash comes back out of\nthe same open session and the books reverse it. Voiding twice is a 409.",
         "tags": [
           "Receivables"
         ]

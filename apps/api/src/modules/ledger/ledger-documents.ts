@@ -145,6 +145,7 @@ export async function desiredForDocument(
           method: true,
           amount: true,
           currency: true,
+          voidedAt: true,
         },
       });
       return projectCustomerReceipt(r, ctx);

@@ -327,6 +327,9 @@ export const UI_CAPABILITIES = {
   'receivables.statement': op('receivables/customers/:customerId/statement'),
   'receivables.credit.set': op('receivables/customers/:customerId/credit', 'PATCH'),
   'receivables.receipts.create': op('receivables/receipts', 'POST'),
+  // RX-31b: Finance › Receivables › Receipts; void one entered by mistake (MANAGER+).
+  'receivables.receipts.list': op('receivables/receipts'),
+  'receivables.receipts.void': op('receivables/receipts/:receiptId/void', 'POST'),
   /**
    * RX-48: gift vouchers and store credit (lists, statements, liability:
    * MANAGER+ and ACCOUNTANT; void and replace MANAGER+). STAFF never see totals.

@@ -218,4 +218,19 @@ describe('RX-31 customer receipt projection', () => {
       ),
     ).toThrow(/LEDGER_CURRENCY_MISMATCH/);
   });
+
+  it('RX-31b: a voided receipt wants no entry (the projector reverses its posting)', () => {
+    expect(
+      projectCustomerReceipt(
+        { ...receipt, voidedAt: new Date('2026-10-21T05:00:00Z') },
+        { currency: 'INR' },
+      ),
+    ).toEqual([]);
+    expect(
+      projectCustomerReceipt(
+        { ...receipt, voidedAt: null },
+        { currency: 'INR' },
+      ),
+    ).toHaveLength(1);
+  });
 });

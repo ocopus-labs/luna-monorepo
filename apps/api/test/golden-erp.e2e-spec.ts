@@ -119,6 +119,15 @@
 //     confirmed when not generated): an expense dated in it is refused, the
 //     lock can't move back (service and trigger), the journal refuses an
 //     entry there; the owner reopens with a reason, audited.
+// 29. RX-31b receivables follow-ups: a backdated receipt (last month, open)
+//     kept as an advance, applied to a new bill on account; a closed-month
+//     or future date is refused. Last month is then locked and the receipt
+//     voided (manager only, reason required): the bill owes again, the
+//     advance and receivable come back, the receipt's posting is reversed
+//     on the first open day (Tally: a REV- journal); a same-day receipt
+//     voided at once shows as a cancelled voucher; a second void is a 409;
+//     the trial balance balances and the customer's Debtors party = the
+//     receivable.
 //
 // Opt-in, and it refuses any database but pos_test:
 //
@@ -2638,6 +2647,327 @@ d(
       expect(audit?.details).toMatchObject({ month, reason: 'Late supplier bill arrived' });
       const history = await closes.list(businessId);
       expect(history.closes[0]).toMatchObject({ month, status: 'reopened' });
+    });
+
+    it('29. RX-31b: backdated advance applied; last month locked; void → bill owes again, reversal on the first open day, Tally REV- and cancelled; TB balances', async () => {
+      const tz = 'Asia/Kolkata';
+      const today = formatDateOnlyInTz(new Date(), tz);
+      const lastMonthEnd = (() => {
+        const d = new Date(`${today.slice(0, 7)}-01T00:00:00Z`);
+        d.setUTCDate(0);
+        return d.toISOString().slice(0, 10);
+      })();
+      const firstOpenDay = shiftKey(lastMonthEnd, 1);
+      const s = goldenServices(prisma);
+      const ledger = new LedgerService(prisma);
+      const receivables = new ReceivablesService(
+        prisma,
+        new CashDrawerService(prisma),
+        new PdfService(),
+        { send: async () => undefined } as never,
+      );
+      const ACT = { userId: ownerId, role: USER_ROLES.MANAGER };
+      const customer = await prisma.customer.findFirstOrThrow({
+        where: { businessId, name: `Kavya Stores ${run}` },
+        select: { id: true },
+      });
+      const projector = new LedgerProjector(prisma);
+      const drain = async () => {
+        for (let i = 0; i < 10; i++) {
+          const t = await projector.drain(500, {
+            businessId,
+            onError: (k, e) => {
+              throw new Error(
+                `${k}: ${e instanceof Error ? e.message : 'unknown'}`,
+              );
+            },
+          });
+          if (t.units === 0) break;
+        }
+      };
+      const partyBalance = async () => {
+        const r = await prisma.$queryRaw<{ net: Prisma.Decimal | null }[]>`
+          SELECT sum(l."debit" - l."credit") AS net FROM "journal_lines" l
+          JOIN "ledger_accounts" a ON a."id" = l."account_id" AND a."business_id" = l."business_id"
+          WHERE l."business_id" = ${businessId} AND a."code" = 'debtors'
+            AND l."party_type" = 'customer' AND l."party_id" = ${customer.id}`;
+        return Number(r[0].net ?? 0);
+      };
+      const balanced = async () =>
+        (
+          await ledger.trialBalance(businessId, {
+            asOf: formatDateOnlyInTz(new Date(Date.now() + 86_400_000), tz),
+          })
+        ).balanced;
+
+      // A new bill on account (the customer had paid everything off in 25).
+      const now = new Date();
+      const quota = orderQuotaHintOf(
+        await resolveEntitlement(prisma, businessId, now),
+        now,
+      );
+      const sale = (await s.orders.createOrder(
+        businessId,
+        ownerId,
+        'Omkar',
+        {
+          orderType: 'counter',
+          customerId: customer.id,
+          idempotencyKey: `golden-erp-${run}-oa-sale-29`,
+          items: [
+            {
+              menuItemId: 'm-kurta',
+              variantId: variantIds.M,
+              name: 'Linen kurta',
+              quantity: 1,
+              basePrice: 2400,
+            },
+          ],
+          settle: { payments: [{ method: 'on_account', amount: 2520 }] },
+        } as never,
+        { actorRole: 'staff', quota },
+      )) as any;
+      expect(sale.order.paymentStatus).toBe('paid');
+
+      // Backdating: a closed month and a future date are refused.
+      const base = {
+        customerId: customer.id,
+        amount: 1000,
+        method: 'upi' as const,
+        reference: '998877665544',
+      };
+      await expect(
+        receivables.createReceipt(
+          businessId,
+          {
+            ...base,
+            receivedOn: shiftKey(`${lastMonthEnd.slice(0, 7)}-01`, -1),
+            idempotencyKey: `golden-erp-${run}-cr-closed`,
+          },
+          ACT,
+        ),
+      ).rejects.toMatchObject({ response: { code: 'PERIOD_CLOSED' } });
+      await expect(
+        receivables.createReceipt(
+          businessId,
+          {
+            ...base,
+            receivedOn: shiftKey(today, 1),
+            idempotencyKey: `golden-erp-${run}-cr-future`,
+          },
+          ACT,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_RECEIPT_INVALID' },
+      });
+
+      // A receipt dated last month (still open), kept as an advance.
+      const { receipt: adv } = await receivables.createReceipt(
+        businessId,
+        {
+          ...base,
+          receivedOn: lastMonthEnd,
+          allocations: [],
+          idempotencyKey: `golden-erp-${run}-cr-advance`,
+        },
+        ACT,
+      );
+      expect(adv).toMatchObject({
+        receivedOn: lastMonthEnd,
+        allocations: [],
+        unallocatedAmount: '1000.00',
+        status: 'active',
+      });
+      let acct = await receivables.customerDetail(businessId, customer.id);
+      expect(acct.receivable.balance).toBe('1520.00');
+      expect(acct.advances.map((a) => a.receiptNumber)).toEqual([
+        adv.receiptNumber,
+      ]);
+      expect(acct.openInvoices.map((i) => i.outstanding)).toEqual(['2520.00']);
+
+      // The advance applied later: oldest bill first; a retry applies once.
+      const applied = await receivables.applyReceipt(
+        businessId,
+        adv.id,
+        { idempotencyKey: `golden-erp-${run}-cr-apply` },
+        ACT,
+      );
+      expect(applied.receipt).toMatchObject({
+        unallocatedAmount: '0.00',
+        allocations: [{ orderId: sale.order.id, amount: '1000.00' }],
+      });
+      const again = await receivables.applyReceipt(
+        businessId,
+        adv.id,
+        { idempotencyKey: `golden-erp-${run}-cr-apply` },
+        ACT,
+      );
+      expect(again.idempotentReplay).toBe(true);
+      acct = await receivables.customerDetail(businessId, customer.id);
+      expect(acct.openInvoices.map((i) => i.outstanding)).toEqual(['1520.00']);
+      expect(acct.advances).toEqual([]);
+      await drain();
+      expect(await balanced()).toBe(true);
+      expect(await partyBalance()).toBe(1520);
+
+      // Last month closes (the receipt is posted in it), then the void.
+      await ledger.setPeriodLock(businessId, lastMonthEnd, { userId: ownerId });
+      await expect(
+        receivables.voidReceipt(businessId, adv.id, 'Wrong customer', {
+          userId: ownerId,
+          role: USER_ROLES.ACCOUNTANT,
+        }),
+      ).rejects.toMatchObject({ response: { code: 'ROLE_REQUIRED' } });
+      await expect(
+        receivables.voidReceipt(businessId, adv.id, '  ', ACT),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_RECEIPT_VOID_REASON_REQUIRED' },
+      });
+      const { receipt: voided } = await receivables.voidReceipt(
+        businessId,
+        adv.id,
+        'Paid by another customer',
+        ACT,
+      );
+      expect(voided).toMatchObject({
+        status: 'voided',
+        voidReason: 'Paid by another customer',
+        unallocatedAmount: '0.00',
+        // what it had paid stays visible as history
+        allocations: [{ orderId: sale.order.id, amount: '1000.00' }],
+      });
+      expect(voided.voidedAt).toEqual(expect.any(String));
+      await expect(
+        receivables.voidReceipt(businessId, adv.id, 'again', ACT),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_RECEIPT_ALREADY_VOIDED' },
+      });
+      await expect(
+        receivables.applyReceipt(
+          businessId,
+          adv.id,
+          { idempotencyKey: `golden-erp-${run}-cr-apply-2` },
+          ACT,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'CUSTOMER_RECEIPT_ALREADY_VOIDED' },
+      });
+      await expect(
+        prisma.$executeRaw`UPDATE "customer_receipts" SET "void_reason" = NULL WHERE "id" = ${adv.id}`,
+      ).rejects.toThrow(/customer_receipts_void_check/);
+      // The bill owes again; the receivable is back; the statement skips it.
+      acct = await receivables.customerDetail(businessId, customer.id);
+      expect(acct.receivable.balance).toBe('2520.00');
+      expect(acct.openInvoices.map((i) => i.outstanding)).toEqual(['2520.00']);
+      expect(acct.advances).toEqual([]);
+      const st = await receivables.statement(businessId, customer.id, {});
+      expect(st.closing).toBe('2520.00');
+      expect(st.rows.some((r) => r.id === adv.id)).toBe(false);
+      const listed = await receivables.listReceipts(businessId, {
+        status: 'voided',
+        limit: 10,
+        offset: 0,
+      });
+      expect(listed.receipts.map((r) => r.receiptNumber)).toEqual([
+        adv.receiptNumber,
+      ]);
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, docType: 'customer_receipt', docId: adv.id },
+        }),
+      ).toBe(2);
+
+      // A same-day receipt voided at once (an open period): its posting and
+      // reversal share a day, so Tally cancels the voucher in place.
+      const { receipt: sameDay } = await receivables.createReceipt(
+        businessId,
+        {
+          ...base,
+          amount: 500,
+          idempotencyKey: `golden-erp-${run}-cr-sameday`,
+        },
+        ACT,
+      );
+      await drain();
+      await receivables.voidReceipt(
+        businessId,
+        sameDay.id,
+        'Duplicate entry',
+        ACT,
+      );
+
+      // Books: the closed-month receipt reverses on the first open day; all
+      // balances; the customer's party = the receivable; nothing to rebuild.
+      await drain();
+      expect(
+        await prisma.accountingOutbox.count({
+          where: { businessId, projectedAt: null },
+        }),
+      ).toBe(0);
+      const entriesOf = (id: string) =>
+        prisma.journalEntry.findMany({
+          where: { businessId, sourceType: 'customer_receipt', sourceId: id },
+          select: {
+            id: true,
+            kind: true,
+            entryDate: true,
+            reversesEntryId: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        });
+      const advEntries = await entriesOf(adv.id);
+      expect(advEntries.map((e) => e.kind)).toEqual(['posting', 'reversal']);
+      expect(advEntries[0].entryDate.toISOString().slice(0, 10)).toBe(
+        lastMonthEnd,
+      );
+      expect(advEntries[1].reversesEntryId).toBe(advEntries[0].id);
+      expect(advEntries[1].entryDate.toISOString().slice(0, 10)).toBe(
+        firstOpenDay,
+      );
+      const sameEntries = await entriesOf(sameDay.id);
+      expect(sameEntries.map((e) => e.kind)).toEqual(['posting', 'reversal']);
+      expect(sameEntries[1].entryDate.toISOString()).toBe(
+        sameEntries[0].entryDate.toISOString(),
+      );
+      expect(await balanced()).toBe(true);
+      expect(await partyBalance()).toBe(2520);
+      expect(
+        await projector.rebuildBusiness(businessId, { apply: true }),
+      ).toMatchObject({ posted: 0, reversed: 0 });
+
+      // Tally: the closed-month receipt stays, with a REV- journal on the
+      // first open day; the same-day one is cancelled in place.
+      const accounting = new AccountingService(prisma);
+      const made = await accounting.createExport(
+        businessId,
+        'tally',
+        '2026-01-01',
+        formatDateOnlyInTz(new Date(Date.now() + 86_400_000), tz),
+        { userId: ownerId },
+        { planChecked: true },
+      );
+      const xml = (
+        await accounting.downloadExport(
+          businessId,
+          made.id,
+          { userId: ownerId },
+          { provider: 'tally' },
+        )
+      ).buffer.toString('utf-8');
+      const vouchers = all(parseXml(xml), 'VOUCHER');
+      const byRemote = (id: string) =>
+        vouchers.filter((v) => v.attrs.REMOTEID === id);
+      const advPosting = byRemote(advEntries[0].id);
+      expect(advPosting).toHaveLength(1);
+      expect(childText(advPosting[0], 'ISCANCELLED')).toBe('No');
+      const advReversal = byRemote(advEntries[1].id);
+      expect(advReversal).toHaveLength(1);
+      expect(childText(advReversal[0], 'VOUCHERNUMBER')).toMatch(/^REV-/);
+      const samePosting = byRemote(sameEntries[0].id);
+      expect(samePosting).toHaveLength(1);
+      expect(childText(samePosting[0], 'ISCANCELLED')).toBe('Yes');
+      expect(byRemote(sameEntries[1].id)).toHaveLength(0);
+      expect(xml).not.toContain('9876543210');
     });
   },
 );

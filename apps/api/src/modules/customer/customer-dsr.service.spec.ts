@@ -626,6 +626,7 @@ describe('CustomerDsrService', () => {
           note: null,
           amount: 1200,
           allocations: [{ orderId: 'o-1', amount: 1200 }],
+          voided: null,
         },
       ]);
       // No ciphertext envelope leaks into the export.

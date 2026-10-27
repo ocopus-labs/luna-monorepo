@@ -51,6 +51,7 @@ import {
   ReceivablesQueryDto,
   ReceivablesResponseDto,
   UpdateCustomerCreditDto,
+  VoidCustomerReceiptDto,
 } from './dto/receivables.dto';
 
 /**
@@ -94,7 +95,8 @@ const actorOf = (session: UserSession, req: ReqLike): ReceivableActor => ({
  * owe on account, ageing (business time zone), the customer statement and
  * customer receipts. Money figures: reads for MANAGER+ and ACCOUNTANT;
  * receipts and applying an advance for MANAGER+ and ACCOUNTANT (QA-F3
- * ACC-3, bookkeeping); credit terms for MANAGER+. STAFF see
+ * ACC-3, bookkeeping); credit terms and voiding a receipt (RX-31b) for
+ * MANAGER+. STAFF see
  * only the till's credit check (whether a bill fits, never the room left).
  * Not gated on a feature: nothing goes on account until a manager gives a
  * customer a credit limit. Online only (the offline transport refuses
@@ -131,6 +133,11 @@ export class ReceivablesController {
     const { limit, offset } = clampPagination(query.limit, query.offset);
     return this.receivables.listReceipts(businessId, {
       customerId: query.customerId,
+      from: query.from,
+      to: query.to,
+      method: query.method,
+      status: query.status,
+      advance: !!query.advance,
       limit,
       offset,
     });
@@ -161,6 +168,57 @@ export class ReceivablesController {
     return {
       receipt: await this.receivables.findReceipt(businessId, receiptId),
     };
+  }
+
+  /** RX-31b: one receipt as a PDF (customer name and GSTIN only). */
+  @Get('receipts/:receiptId/pdf')
+  @AllowClosingBusiness()
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  async receiptPdf(
+    @Param('businessId') businessId: string,
+    @Param('receiptId', ParseUUIDPipe) receiptId: string,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.receivables.receiptPdf(
+      businessId,
+      receiptId,
+    );
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': buffer.length.toString(),
+      'Cache-Control': 'private, no-store',
+    });
+    return res.send(buffer);
+  }
+
+  /**
+   * RX-31b: void a receipt entered by mistake (MANAGER+, reason required).
+   * Its bills owe again, its advance is gone, drawer cash comes back out of
+   * the same open session and the books reverse it. Voiding twice is a 409.
+   */
+  @Post('receipts/:receiptId/void')
+  @HttpCode(HttpStatus.OK)
+  @BusinessRoles(...MANAGERS)
+  @ApiOkResponse({ type: CustomerReceiptResponseDto })
+  async voidReceipt(
+    @Param('businessId') businessId: string,
+    @Param('receiptId', ParseUUIDPipe) receiptId: string,
+    @Body() dto: VoidCustomerReceiptDto,
+    @Session() session: UserSession,
+    @Req() req: ReqLike,
+  ): Promise<CustomerReceiptResponseDto> {
+    return this.receivables.voidReceipt(
+      businessId,
+      receiptId,
+      dto.reason,
+      actorOf(session, req),
+    );
   }
 
   /** Apply what is left of a receipt (its advance) to on-account bills. */

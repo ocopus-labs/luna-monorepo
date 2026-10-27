@@ -206,6 +206,8 @@ export class CustomerDsrService {
         reference: true,
         note: true,
         amount: true,
+        voidedAt: true,
+        voidReason: true,
         allocations: { select: { orderId: true, amount: true } },
       },
     });
@@ -526,6 +528,10 @@ export class CustomerDsrService {
           orderId: a.orderId,
           amount: roundMoney(Number(a.amount)),
         })),
+        // RX-31b: a receipt voided as entered by mistake (it never counted).
+        voided: r.voidedAt
+          ? { at: r.voidedAt.toISOString(), reason: r.voidReason }
+          : null,
       })),
       // RX-45: their opening balance from the old system, if any.
       openingBalance: openingBalance
@@ -704,6 +710,12 @@ export class CustomerDsrService {
         await tx.customerReceipt.updateMany({
           where: { businessId, customerId },
           data: { note: null },
+        });
+        // RX-31b: a void's reason is free text too (required while voided,
+        // so it is replaced, never emptied).
+        await tx.customerReceipt.updateMany({
+          where: { businessId, customerId, voidedAt: { not: null } },
+          data: { voidReason: 'Removed on erasure' },
         });
         // RX-49: their measurements and the notes on their alteration
         // tickets go; the ticket (work, dates, the sale) stays with the sale.

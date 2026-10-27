@@ -35,6 +35,19 @@ export interface ReceivableFilters {
   readonly offset?: number;
 }
 
+/** RX-31b: Finance › Receivables › Receipts filters (all in the URL). */
+export interface CustomerReceiptFilters {
+  readonly customerId?: string;
+  readonly from?: string;
+  readonly to?: string;
+  readonly method?: Schema<'CustomerReceiptDto'>['method'];
+  readonly status?: 'active' | 'voided';
+  /** Only receipts with an advance left (never voided). */
+  readonly advance?: boolean;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
 export interface ReceivableRange {
   readonly from?: string;
   readonly to?: string;
@@ -49,8 +62,10 @@ export const receivableKeys = {
     ['biz', businessId, 'receivables', 'customer', customerId] as const,
   statement: (businessId: string, customerId: string, range: ReceivableRange = {}) =>
     ['biz', businessId, 'receivables', 'statement', customerId, range] as const,
-  receipts: (businessId: string, customerId = '') =>
-    ['biz', businessId, 'receivables', 'receipts', customerId] as const,
+  receipts: (businessId: string, filters: CustomerReceiptFilters = {}) =>
+    ['biz', businessId, 'receivables', 'receipts', filters] as const,
+  receipt: (businessId: string, receiptId: string) =>
+    ['biz', businessId, 'receivables', 'receipt', receiptId] as const,
   creditCheck: (businessId: string, customerId: string, amount: string) =>
     ['biz', businessId, 'receivables', 'credit-check', customerId, amount] as const,
 } as const;
@@ -144,17 +159,74 @@ export async function emailReceivableStatement(
   );
 }
 
+/** RX-31b: receipts, newest first, filtered by customer, date, method and status. */
 export async function fetchCustomerReceipts(
   client: PolicyClient,
   businessId: string,
-  customerId?: string,
+  filters: CustomerReceiptFilters = {},
 ): Promise<CustomerReceiptList> {
   return unwrap(
     client.api.GET('/api/v1/business/{businessId}/receivables/receipts', {
       params: {
         path: { businessId },
-        query: { ...(customerId ? { customerId } : {}), limit: 50, offset: 0 },
+        query: {
+          ...(filters.customerId ? { customerId: filters.customerId } : {}),
+          ...(filters.from ? { from: filters.from } : {}),
+          ...(filters.to ? { to: filters.to } : {}),
+          ...(filters.method ? { method: filters.method } : {}),
+          ...(filters.status ? { status: filters.status } : {}),
+          ...(filters.advance ? { advance: '1' } : {}),
+          limit: filters.limit ?? 25,
+          offset: filters.offset ?? 0,
+        },
       },
+    }),
+  );
+}
+
+/** RX-31b: one receipt with its allocations and, once voided, who, when and why. */
+export async function fetchCustomerReceipt(
+  client: PolicyClient,
+  businessId: string,
+  receiptId: string,
+): Promise<CustomerReceipt> {
+  const res = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/receivables/receipts/{receiptId}', {
+      params: { path: { businessId, receiptId } },
+    }),
+  );
+  return res.receipt;
+}
+
+/** RX-31b: one receipt as a PDF (customer name and GSTIN only). */
+export async function fetchCustomerReceiptPdf(
+  client: PolicyClient,
+  businessId: string,
+  receiptId: string,
+): Promise<Blob> {
+  const result = await client.api.GET(
+    '/api/v1/business/{businessId}/receivables/receipts/{receiptId}/pdf',
+    { params: { path: { businessId, receiptId } }, parseAs: 'blob' },
+  );
+  return (await unwrap(result as never)) as Blob;
+}
+
+/**
+ * RX-31b: void a receipt entered by mistake (MANAGER+, reason required). Its
+ * bills owe again, its advance goes, drawer cash leaves the same open session
+ * and the books reverse it. A second void is a 409
+ * `CUSTOMER_RECEIPT_ALREADY_VOIDED`.
+ */
+export async function voidCustomerReceipt(
+  client: PolicyClient,
+  businessId: string,
+  receiptId: string,
+  reason: string,
+): Promise<CustomerReceiptResult> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/receivables/receipts/{receiptId}/void', {
+      params: { path: { businessId, receiptId } },
+      body: { reason },
     }),
   );
 }

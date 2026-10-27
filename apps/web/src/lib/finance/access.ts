@@ -163,6 +163,10 @@ export interface ReceivablesAccess {
   readonly receive: boolean;
   /** QA-F3: may put a cash receipt into the till's drawer (not the accountant). */
   readonly drawerCash: boolean;
+  /** RX-31b: Finance › Receivables › Receipts (MANAGER+ and ACCOUNTANT). */
+  readonly receipts: boolean;
+  /** RX-31b: MANAGER+: void a receipt entered by mistake. */
+  readonly voidReceipt: boolean;
 }
 
 export interface FinancePage {

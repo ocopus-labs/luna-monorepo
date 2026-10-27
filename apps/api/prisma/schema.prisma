@@ -7235,6 +7235,15 @@ model CustomerReceipt {
   createdBy       String   @map("created_by")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// RX-31b: voided (entered by mistake). The row stays; its allocations
+  /// stay as history but no longer count (reads skip a voided receipt's
+  /// allocations; the opening balance's `paid` was given back in the void's
+  /// transaction).
+  voidedAt        DateTime? @map("voided_at") @db.Timestamptz(3)
+  /// The staff member's user id (no name copy).
+  voidedBy        String?   @map("voided_by")
+  /// Why it was voided (required, CHECK; scrubbed of contact details).
+  voidReason      String?   @map("void_reason")
 
   customer    Customer                    @relation(fields: [businessId, customerId], references: [businessId, id], onDelete: Restrict)
   allocations CustomerReceiptAllocation[]

@@ -3662,7 +3662,11 @@ export const zCustomerReceiptDto = z.object({
     receivedInto: z.enum(['cash_drawer', 'cash_in_hand']),
     receivedOn: z.string(),
     reference: z.string().nullable(),
-    unallocatedAmount: z.string()
+    status: z.enum(['active', 'voided']),
+    unallocatedAmount: z.string(),
+    voidReason: z.string().nullable(),
+    voidedAt: z.string().nullable(),
+    voidedByName: z.string().nullable()
 });
 
 export const zCustomerReceiptListResponseDto = z.object({
@@ -18259,6 +18263,10 @@ export const zReviewSummaryResponseDto = z.object({
     visits: zVisitSummaryDto
 });
 
+export const zVoidCustomerReceiptDto = z.object({
+    reason: z.string().max(500)
+});
+
 export const zVoidVendorPaymentDto = z.object({
     reason: z.string().max(500)
 });
@@ -24492,6 +24500,17 @@ export const zReceivablesControllerListReceiptsPath = z.object({
 
 export const zReceivablesControllerListReceiptsQuery = z.object({
     customerId: z.string().max(64).optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    method: z.enum([
+        'upi',
+        'card',
+        'cash',
+        'bank_transfer',
+        'cheque'
+    ]).optional(),
+    status: z.enum(['active', 'voided']).optional(),
+    advance: z.string().optional(),
     limit: z.number().optional(),
     offset: z.number().optional()
 });
@@ -24521,6 +24540,22 @@ export const zReceivablesControllerApplyReceiptPath = z.object({
 });
 
 export const zReceivablesControllerApplyReceiptResponse = zCustomerReceiptResponseDto;
+
+export const zReceivablesControllerReceiptPdfPath = z.object({
+    businessId: z.string(),
+    receiptId: z.string()
+});
+
+export const zReceivablesControllerReceiptPdfResponse = z.string();
+
+export const zReceivablesControllerVoidReceiptBody = zVoidCustomerReceiptDto;
+
+export const zReceivablesControllerVoidReceiptPath = z.object({
+    businessId: z.string(),
+    receiptId: z.string()
+});
+
+export const zReceivablesControllerVoidReceiptResponse = zCustomerReceiptResponseDto;
 
 export const zReplenishmentControllerDraftsBody = zCreateReplenishmentDraftsDto;
 
