@@ -8,15 +8,23 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
+  USER_ROLES,
+  franchiseRoleAtOutlet,
   promotionRuleProblem,
   type ScheduledPromotionRule,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
 import { AuditLogService } from 'src/lib/common';
-import { FRANCHISE_ROLES, recordFranchiseAudit } from 'src/lib/franchise';
+import {
+  FRANCHISE_ROLES,
+  hqScope,
+  recordFranchiseAudit,
+} from 'src/lib/franchise';
+import { TenantContext } from 'src/lib/tenant';
 import { FranchiseService } from 'src/modules/franchise';
 import {
   PROMOTION_RULE_SELECT,
+  brandSchemeWhere,
   groupOfferRows,
   offerReportSql,
   promotionRuleOf,
@@ -25,6 +33,7 @@ import {
 } from 'src/lib/promotions';
 import { resolveAnalyticsRange } from 'src/lib/reporting';
 import type {
+  BrandPromotionsReachDto,
   CreateSchemeDto,
   OfferReportDto,
   OfferReportQueryDto,
@@ -101,6 +110,15 @@ export class PromotionService {
 
   // ── Outlet ──────────────────────────────────────────────────────────────
 
+  /** The outlet's currency: brand schemes reach it only in that currency. */
+  private async currencyOf(businessId: string): Promise<string | null> {
+    const b = await this.prisma.business.findUnique({
+      where: { id: businessId },
+      select: { currency: true },
+    });
+    return b?.currency ?? null;
+  }
+
   /** The outlet's own schemes (paused ones too) and its brand's, oldest first. */
   async listForBusiness(businessId: string): Promise<SchemeDto[]> {
     const rows = await this.prisma.promotion.findMany({
@@ -108,7 +126,7 @@ export class PromotionService {
         archivedAt: null,
         OR: [
           { businessId },
-          { franchise: { catalog: { heads: { some: { businessId } } } } },
+          brandSchemeWhere(businessId, await this.currencyOf(businessId)),
         ],
       },
       select: ROW_SELECT,
@@ -243,7 +261,7 @@ export class PromotionService {
         archivedAt: null,
         OR: [
           { businessId },
-          { franchise: { catalog: { heads: { some: { businessId } } } } },
+          brandSchemeWhere(businessId, await this.currencyOf(businessId)),
         ],
       },
       select: ROW_SELECT,
@@ -281,6 +299,68 @@ export class PromotionService {
       brandTargetLabelsSql(franchiseId, ids),
     );
     return rows.map((r) => PromotionService.view(r, true, labels));
+  }
+
+  /**
+   * QA HQ-1: brand schemes apply only at outlets that have Promotions on
+   * (`loadBusinessPromotions` reads `enabledFeatures`), so HQ is told which
+   * of its stores have it off. Scoped like every HQ
+   * read (`hqScope`: membership, area-manager outlets, active only).
+   */
+  async reachForFranchise(
+    franchiseId: string,
+    userId: string,
+  ): Promise<BrandPromotionsReachDto> {
+    const scope = await hqScope(this.prisma, franchiseId, userId, {
+      activeOnly: true,
+    });
+    const stores = scope.outlets.filter((o) => o.kind !== 'warehouse');
+    if (stores.length === 0) {
+      return { brandStores: 0, promotionsOff: [] };
+    }
+    // Brand schemes reach only stores in the brand catalog's currency
+    // (`brandSchemeWhere`, the catalog scope's rule): a store in another
+    // currency, or any store of a brand with no catalog, gets none of them.
+    const currencies = [...new Set(stores.map((o) => o.currency))];
+    const priced = new Set<string>();
+    for (const currency of currencies) {
+      const brandIn = await this.prisma.franchise.count({
+        where: { id: franchiseId, catalog: { is: { currency } } },
+      });
+      if (brandIn > 0) priced.add(currency);
+    }
+    const eligible = stores.filter((o) => priced.has(o.currency));
+    if (eligible.length === 0) return { brandStores: 0, promotionsOff: [] };
+    const rows = await TenantContext.runCrossTenant(() =>
+      this.prisma.business.findMany({
+        where: {
+          id: { in: eligible.map((o) => o.businessId) },
+          franchiseId,
+        },
+        select: { id: true, type: true, enabledFeatures: true },
+      }),
+    );
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const onBrand = eligible.flatMap((o) => {
+      const row = byId.get(o.businessId);
+      return row ? [{ outlet: o, row }] : [];
+    });
+    return {
+      brandStores: onBrand.length,
+      promotionsOff: onBrand
+        .filter(({ row }) => !row.enabledFeatures.includes('promotions'))
+        .map(({ outlet: o, row }) => ({
+          businessId: o.businessId,
+          name: o.name,
+          type: row.type,
+          slug: o.slug,
+          canEnable:
+            franchiseRoleAtOutlet(scope.role, {
+              relation: o.relation,
+              hqAccess: o.hqAccess,
+            }) === USER_ROLES.FRANCHISE_OWNER,
+        })),
+    };
   }
 
   async createForFranchise(

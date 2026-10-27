@@ -31,6 +31,12 @@ const baseRow = (over: Record<string, any> = {}) => ({
 
 function setup(rows: Record<string, any>[] = []) {
   const prisma = {
+    // The outlet's currency (brand schemes reach it only in that currency).
+    business: {
+      findUnique: jest.fn<Promise<any>, [any]>(async () => ({
+        currency: 'INR',
+      })),
+    },
     promotion: {
       findMany: jest.fn<Promise<any>, [any]>(async () => rows),
       count: jest.fn<Promise<number>, [any]>(async () => 0),
@@ -132,7 +138,14 @@ describe('PromotionService (RX-21)', () => {
     const where = prisma.promotion.findMany.mock.calls[0][0].where;
     expect(where.OR).toEqual([
       { businessId: 'b-1' },
-      { franchise: { catalog: { heads: { some: { businessId: 'b-1' } } } } },
+      // QA HQ-1: brand membership is `franchise_id` (LOC-1), in the
+      // brand catalog's currency.
+      {
+        franchise: {
+          businesses: { some: { id: 'b-1' } },
+          catalog: { is: { currency: 'INR' } },
+        },
+      },
     ]);
     expect(list.map((p) => [p.id, p.scope, p.editable])).toEqual([
       ['p-1', 'outlet', true],

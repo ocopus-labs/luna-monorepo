@@ -17,6 +17,13 @@ export type OfferReport = Schema<'OfferReportDto'>;
 export type OfferReportRow = Schema<'OfferReportRowDto'>;
 export type HqOffers = Schema<'HqOffersDto'>;
 export type HqOfferRow = Schema<'HqOfferRowDto'>;
+/** QA HQ-1: the stores on the brand catalog with Promotions off. */
+export type BrandPromotionsReach = Schema<'BrandPromotionsReachDto'>;
+export interface BrandSchemeList {
+  readonly promotions: SchemeView[];
+  /** Null from an older server that doesn't report it. */
+  readonly reach: BrandPromotionsReach | null;
+}
 /** RX-22: the offers report's periods (each business's own days). */
 export const OFFER_PERIODS = ['today', 'yesterday', 'week', 'month', 'quarter'] as const;
 export type OfferPeriod = (typeof OFFER_PERIODS)[number];
@@ -114,15 +121,18 @@ export async function fetchSchemeReport(
 
 const fr = (franchiseId: string) => ({ params: { path: { franchiseId } } });
 
-/** The brand's schemes (any HQ member reads). */
+/**
+ * The brand's schemes (any HQ member reads), and (QA HQ-1) the caller's
+ * stores where they don't apply because Promotions is off.
+ */
 export async function fetchBrandSchemes(
   client: PolicyClient,
   franchiseId: string,
-): Promise<SchemeView[]> {
+): Promise<BrandSchemeList> {
   const r = await unwrap(
     client.api.GET('/api/v1/franchise/{franchiseId}/promotions', fr(franchiseId)),
   );
-  return r.promotions;
+  return { promotions: r.promotions, reach: r.reach ?? null };
 }
 
 /** A brand scheme (owner; 403 `FEATURE_NOT_IN_PLAN` without an Enterprise outlet). */

@@ -299,7 +299,7 @@
             <Button variant="ghost" size="sm" onclick={readPayments}>{m.common_retry()}</Button>
           {/if}
         </div>
-        <a href="{base}/settings/payment-credentials" class={actionClass}>
+        <a href="{base}/settings/payments/credentials" class={actionClass}>
           {m.onboarding_connect_gateway()}
           <Icon name="arrow-up-right" class="size-4" />
         </a>

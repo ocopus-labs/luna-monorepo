@@ -10404,6 +10404,19 @@ export const zOrderQuoteResponseDto = z.object({
     taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
 
+export const zPromotionsOffOutletDto = z.object({
+    businessId: z.string(),
+    canEnable: z.boolean(),
+    name: z.string(),
+    slug: z.string(),
+    type: z.string()
+});
+
+export const zBrandPromotionsReachDto = z.object({
+    brandStores: z.number(),
+    promotionsOff: z.array(zPromotionsOffOutletDto)
+});
+
 export const zPublicAnnouncementDto = z.object({
     content: z.string(),
     createdAt: z.iso.datetime(),
@@ -13107,7 +13120,8 @@ export const zSchemeDto = z.object({
 });
 
 export const zSchemeListResponseDto = z.object({
-    promotions: z.array(zSchemeDto)
+    promotions: z.array(zSchemeDto),
+    reach: zBrandPromotionsReachDto.optional()
 });
 
 export const zSchemeResponseDto = z.object({

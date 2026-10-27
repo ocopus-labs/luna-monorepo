@@ -81,6 +81,8 @@ const makeService = (membership: { role: Role } | null) => {
       findMany: jest
         .fn()
         .mockResolvedValue([{ id: 'b-1', name: 'Location 1' }]),
+      // QA ONB-4: the brand's oldest store (none by default).
+      findFirst: jest.fn().mockResolvedValue(null),
       // Present so the delegation tests can assert it is never called --
       // location rows must be written by BusinessService, not here.
       create: jest.fn(),
@@ -293,6 +295,58 @@ describe('FranchiseService.createBusiness', () => {
       // RX-35: the franchise audit row commits with the outlet.
       inTx: expect.any(Function),
     });
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ])(
+    'a new retail outlet follows the brand: sibling pricesIncludeTax %s -> %s (QA ONB-4)',
+    async (stored, expected) => {
+      const { service, prisma, businessService } = makeService({
+        role: 'franchise_owner',
+      });
+      businessService.create.mockResolvedValue({ id: 'biz-9' });
+      prisma.business.findFirst.mockResolvedValue({
+        settings:
+          stored === undefined ? {} : { tax: { pricesIncludeTax: stored } },
+      });
+      const dto = { ...(DTO as object), type: 'retail' } as never;
+
+      await service.createBusiness('f-1', dto, 'u-owner');
+
+      expect(prisma.business.findFirst).toHaveBeenCalledWith({
+        where: {
+          franchiseId: 'f-1',
+          type: 'retail',
+          currency: 'INR',
+          status: { not: 'deleted' },
+          NOT: { businessKind: 'warehouse' },
+        },
+        select: { settings: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      expect(businessService.create).toHaveBeenCalledWith(
+        dto,
+        'u-owner',
+        expect.objectContaining({ pricesIncludeTax: expected }),
+      );
+    },
+  );
+
+  it('the brand’s first outlet gets the type default (no override passed)', async () => {
+    const { service, businessService } = makeService({
+      role: 'franchise_owner',
+    });
+    businessService.create.mockResolvedValue({ id: 'biz-9' });
+    const dto = { ...(DTO as object), type: 'retail' } as never;
+
+    await service.createBusiness('f-1', dto, 'u-owner');
+
+    expect(businessService.create.mock.calls[0][2]).not.toHaveProperty(
+      'pricesIncludeTax',
+    );
   });
 
   it('does not write the restaurant row itself', async () => {

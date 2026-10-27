@@ -832,6 +832,37 @@ export class FranchiseService {
   }
 
   /**
+   * QA ONB-4: whether the brand's prices include GST, from its oldest live
+   * store of the same type (the brand catalog has one price per item, so
+   * every outlet must read it the same way). Undefined when the brand has no
+   * such store yet: the new outlet then gets the type's default.
+   */
+  private async brandPricesIncludeTax(
+    franchiseId: string,
+    type: string | undefined,
+    currency: string | undefined,
+  ): Promise<boolean | undefined> {
+    const sibling = await TenantContext.runCrossTenant(() =>
+      this.prisma.business.findFirst({
+        where: {
+          franchiseId,
+          type: type || 'restaurant',
+          // Only a sibling selling the same brand prices (same currency).
+          ...(currency ? { currency } : {}),
+          status: { not: 'deleted' },
+          NOT: { businessKind: 'warehouse' },
+        },
+        select: { settings: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+    );
+    if (!sibling) return undefined;
+    const tax = (sibling.settings as { tax?: { pricesIncludeTax?: unknown } })
+      ?.tax;
+    return tax?.pricesIncludeTax === true;
+  }
+
+  /**
    * Creates a new location under this franchise.
    *
    * Delegates to `BusinessService.create` rather than writing the row here.
@@ -863,10 +894,21 @@ export class FranchiseService {
     // the never-copy list (GSTIN and tax registration, invoice series and FY
     // counters, gateway credentials, team, customers, devices, orders) can
     // reach it from a sibling: it starts with what the DTO says and nothing
-    // else. The franchise audit row commits with it.
+    // else. The franchise audit row commits with it. The one thing it takes
+    // from the brand is a pricing convention, not a registration: whether
+    // prices include GST (QA ONB-4), so the shared brand catalog doesn't
+    // sell at ₹1,599 here and ₹1,886.82 at a sibling.
+    const brandPricesIncludeTax = await this.brandPricesIncludeTax(
+      franchiseId,
+      dto.type,
+      dto.settings?.currency,
+    );
     const business = await this.businessService.create(dto, userId, {
       franchiseId,
       configSource: 'hybrid',
+      ...(brandPricesIncludeTax !== undefined && {
+        pricesIncludeTax: brandPricesIncludeTax,
+      }),
       inTx: (tx, biz) =>
         recordFranchiseAudit(tx, {
           franchiseId,

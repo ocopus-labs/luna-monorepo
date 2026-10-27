@@ -28,9 +28,9 @@ export interface ToastOptions {
    */
   dismissLabel?: string;
   /**
-   * `top`: on small screens the toast stack moves to the top while this
-   * toast shows, so it never covers a work surface's bottom bar (the POS bill
-   * panel). Desktop keeps the bottom-right corner.
+   * `top`: the toast stack moves to the top while this toast shows (top-right
+   * on desktop), so a persistent toast never covers a bottom action bar (the
+   * POS bill panel, the setup wizard's Save and continue; QA ONB-8).
    */
   placement?: 'default' | 'top';
 }

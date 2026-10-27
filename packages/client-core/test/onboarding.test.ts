@@ -11,6 +11,7 @@ import {
   parseCsv,
   parseMenuCsv,
   parsePrice,
+  parseTaxSettings,
   paymentsReadiness,
   readStored,
   parseSignupSource,
@@ -327,5 +328,21 @@ describe('business palette (FND-FR-120)', () => {
     const base = { id: 'b1', name: 'A', slug: 'a', type: 'cafe' };
     expect(parseBusinessRecord({ ...base, settings: { palette: 'stone' } }).palette).toBe('stone');
     expect(parseBusinessRecord({ ...base, settings: {} }).palette).toBe('luna');
+  });
+});
+
+describe('tax settings for setup (QA ONB-4)', () => {
+  it('keeps a stored prices-include-GST choice, either way', () => {
+    expect(parseTaxSettings({ settings: { pricesIncludeTax: true } }).pricesIncludeTax).toBe(true);
+    expect(parseTaxSettings({ settings: { pricesIncludeTax: false } }).pricesIncludeTax).toBe(
+      false,
+    );
+  });
+
+  it('leaves it absent when never chosen, so setup can suggest one', () => {
+    expect('pricesIncludeTax' in parseTaxSettings({ settings: { enabled: true } })).toBe(false);
+    expect('pricesIncludeTax' in parseTaxSettings({ settings: { pricesIncludeTax: 'yes' } })).toBe(
+      false,
+    );
   });
 });

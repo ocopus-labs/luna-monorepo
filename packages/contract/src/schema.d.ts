@@ -16963,6 +16963,12 @@ export interface components {
             /** @description Outlets whose overrides the new policy cleared (their revision moved). */
             outletsUpdated: number;
         };
+        BrandPromotionsReachDto: {
+            /** @description Active stores of the brand in the caller's scope. */
+            brandStores: number;
+            /** @description Those with Promotions off, by name. */
+            promotionsOff: components["schemas"]["PromotionsOffOutletDto"][];
+        };
         BrandPublishOutletDto: {
             businessId: string;
             name: string;
@@ -27003,6 +27009,18 @@ export interface components {
             type: "percentage" | "fixed";
             value: number;
         };
+        PromotionsOffOutletDto: {
+            businessId: string;
+            /**
+             * @description The caller is the outlet's owner through HQ (a company outlet of the
+             *     franchise owner), so it can turn Promotions on there itself.
+             */
+            canEnable: boolean;
+            name: string;
+            slug: string;
+            /** @description For the outlet's URL (`/{type}/{slug}/settings/features`). */
+            type: string;
+        };
         PublicAnnouncementDto: {
             content: string;
             /** Format: date-time */
@@ -29440,6 +29458,8 @@ export interface components {
         };
         SchemeListResponseDto: {
             promotions: components["schemas"]["SchemeDto"][];
+            /** @description QA HQ-1: brand lists only; where the brand's schemes don't apply. */
+            reach?: components["schemas"]["BrandPromotionsReachDto"];
         };
         SchemeResponseDto: {
             promotion: components["schemas"]["SchemeDto"];

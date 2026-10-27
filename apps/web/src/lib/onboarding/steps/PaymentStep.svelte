@@ -71,7 +71,11 @@
   const savedMethods =
     business.paymentMethods?.filter((t) => (PAYMENT_TENDERS as readonly string[]).includes(t)) ??
     [];
-  let methods = $state<string[]>(savedMethods.length ? savedMethods : ['cash']);
+  // QA ONB-6: a new business starts with the tenders almost every shop takes
+  // at the till ticked (cash, card and, in India, UPI), not cash alone.
+  let methods = $state<string[]>(
+    savedMethods.length ? savedMethods : isInr ? ['cash', 'card', 'upi'] : ['cash', 'card'],
+  );
 
   // UPI (ONB-FR-20)
   let upiEnabled = $state(false);
@@ -94,6 +98,11 @@
   let placeOfSupply = $state(findIndianState(business.address.state)?.gstCode ?? '');
   let composition = $state(false);
   let eInvoice = $state(false);
+  // QA ONB-4: retail sells at the MRP on the tag, which includes GST. The
+  // server stores that default on a new retail business; this shows the
+  // stored value (read below), so a business created before keeps its own.
+  const retail = business.type === 'retail';
+  let pricesIncludeTax = $state(false);
 
   let load = $state<
     { status: 'loading' } | { status: 'error'; message: string } | { status: 'data' }
@@ -109,7 +118,7 @@
     (regime?.standardRates ?? [0, 5, 12, 18, 28]).map((r) => ({
       value: String(r),
       label: `${r}%`,
-      ...(r === 5 ? { hint: m.onboarding_pay_rate_hint() } : {}),
+      ...rateHint(r),
     })),
   );
   const stateOptions = $derived(
@@ -120,6 +129,16 @@
     })),
   );
 
+  /** QA ONB-5: retail hints follow the apparel slab; food service keeps its own. */
+  function rateHint(r: number): { hint?: string } {
+    if (retail) {
+      if (r === 5) return { hint: m.onboarding_pay_rate_hint_apparel() };
+      if (r === 18) return { hint: m.onboarding_pay_rate_hint_other_goods() };
+      return {};
+    }
+    return r === 5 ? { hint: m.onboarding_pay_rate_hint() } : {};
+  }
+
   async function read() {
     load = { status: 'loading' };
     try {
@@ -129,6 +148,7 @@
         isInr ? fetchUpiSettings(client, business.id) : Promise.resolve(null),
       ]);
       regimes = r;
+      pricesIncludeTax = tax.pricesIncludeTax ?? false;
       if (wizard.server.completed?.payment || tax.regime === 'gst_india') {
         collectTax = tax.enabled;
         if (tax.defaultTaxRate) rate = String(tax.defaultTaxRate);
@@ -243,6 +263,7 @@
                 enabled: true,
                 regime: regime.id as TaxSettingsInput['regime'],
                 defaultTaxRate: Number(rate),
+                pricesIncludeTax,
                 ...(gstin.value.trim()
                   ? { registrationNumber: gstin.value.trim().toUpperCase() }
                   : {}),
@@ -380,6 +401,9 @@
           <Field.Root required disabled={!can.saveTax || busy}>
             <Field.Label>{m.onboarding_pay_default_rate()}</Field.Label>
             <Select options={rateOptions} bind:value={rate} />
+            {#if retail}
+              <Field.Description>{m.onboarding_pay_apparel_note()}</Field.Description>
+            {/if}
           </Field.Root>
           <Field.Root disabled={!can.saveTax || busy}>
             <Field.Label>{regime?.registrationLabel ?? 'GSTIN'}</Field.Label>
@@ -429,6 +453,25 @@
             <Field.Description>{m.onboarding_pay_place_hint()}</Field.Description>
           </Field.Root>
         </div>
+        <Field.Root
+          orientation="horizontal"
+          class="flex-nowrap items-start gap-3"
+          disabled={!can.saveTax || busy}
+        >
+          <Switch bind:checked={pricesIncludeTax} class="mt-0.5" />
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <Field.Label class="font-normal"
+              >{retail
+                ? m.onboarding_pay_prices_include()
+                : m.onboarding_pay_prices_include_plain()}</Field.Label
+            >
+            <Field.Description>
+              {retail
+                ? m.onboarding_pay_prices_include_retail()
+                : m.onboarding_pay_prices_include_other()}
+            </Field.Description>
+          </div>
+        </Field.Root>
         <div class="flex flex-col gap-1">
           <Field.Root orientation="horizontal" disabled={!can.saveTax || busy}>
             <Switch bind:checked={composition} />

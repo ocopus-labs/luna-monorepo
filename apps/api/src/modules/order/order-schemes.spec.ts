@@ -116,11 +116,17 @@ const row = (over: PromoRow): PromoRow => ({
 /** A GST retail business in Karnataka with Promotions on (unless `features`). */
 function setup(promos: PromoRow[], features: string[] = ['promotions']) {
   const findMany = jest.fn(async ({ where }: any) => {
-    // Own rows and the brand's, through the catalog head; never all rows.
+    // Own rows and the brand's (franchise membership, LOC-1); never all rows.
     expect(where.archivedAt).toBeNull();
     expect(where.active).toBe(true);
     expect(where.OR[0]).toEqual({ businessId: 'r-1' });
-    expect(where.OR[1].franchise.catalog.heads.some.businessId).toBe('r-1');
+    // ... in the outlet's currency only (a ₹ scheme never reaches a £ till).
+    expect(where.OR[1]).toEqual({
+      franchise: {
+        businesses: { some: { id: 'r-1' } },
+        catalog: { is: { currency: 'INR' } },
+      },
+    });
     return promos;
   });
   const { store } = createFakeOrderStore({

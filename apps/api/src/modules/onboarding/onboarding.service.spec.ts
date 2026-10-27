@@ -23,6 +23,7 @@ describe('OnboardingService', () => {
       findMany: jest.Mock;
       update: jest.Mock;
     };
+    order: { findFirst: jest.Mock };
   };
 
   beforeEach(() => {
@@ -40,6 +41,8 @@ describe('OnboardingService', () => {
           }),
         ),
       },
+      // No sales unless a test says otherwise.
+      order: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     service = new OnboardingService(prisma as never);
   });
@@ -81,6 +84,35 @@ describe('OnboardingService', () => {
 
       expect(status.isComplete).toBe(true);
       expect(status.completedAt).toBe(when);
+    });
+
+    it('treats a business that has sold something as onboarded (QA DSH-3)', async () => {
+      prisma.order.findFirst.mockResolvedValue({ id: 'o-1' });
+
+      const status = await service.getStatus('biz-1');
+
+      expect(status.isComplete).toBe(true);
+      // The column is not invented: nobody launched the wizard.
+      expect(status.completedAt).toBeNull();
+      expect(prisma.order.findFirst).toHaveBeenCalledWith({
+        where: {
+          businessId: 'biz-1',
+          paymentStatus: { in: ['paid', 'partially_refunded', 'refunded'] },
+        },
+        select: { id: true },
+      });
+    });
+
+    it('stays incomplete with no sales, and skips the sales read once launched', async () => {
+      expect((await service.getStatus('biz-1')).isComplete).toBe(false);
+
+      prisma.order.findFirst.mockClear();
+      prisma.business.findUnique.mockResolvedValue({
+        onboardingState: {},
+        onboardingCompletedAt: new Date('2026-07-01T10:00:00Z'),
+      });
+      await service.getStatus('biz-1');
+      expect(prisma.order.findFirst).not.toHaveBeenCalled();
     });
   });
 
@@ -165,6 +197,28 @@ describe('OnboardingService', () => {
         'onboardingCompletedAt',
       );
     });
+
+    it('still stamps the timestamp on Launch for a business that already sells', async () => {
+      prisma.order.findFirst.mockResolvedValue({ id: 'o-1' });
+
+      await service.updateState('biz-1', { complete: true }, 'user-1');
+
+      const data = prisma.business.update.mock.calls[0][0].data;
+      expect(data.onboardingCompletedAt).toBeInstanceOf(Date);
+    });
+
+    it('reports a selling business as complete after a step save', async () => {
+      prisma.order.findFirst.mockResolvedValue({ id: 'o-1' });
+
+      const status = await service.updateState(
+        'biz-1',
+        { currentStepId: 'tables' },
+        'user-1',
+      );
+
+      expect(status.isComplete).toBe(true);
+      expect(status.completedAt).toBeNull();
+    });
   });
 
   describe('listIncompleteForOwner', () => {
@@ -175,6 +229,12 @@ describe('OnboardingService', () => {
         ownerId: 'user-1',
         onboardingCompletedAt: null,
         status: { not: 'deleted' },
+        // QA DSH-3: a business that has sold is live, not "setup in progress".
+        orders: {
+          none: {
+            paymentStatus: { in: ['paid', 'partially_refunded', 'refunded'] },
+          },
+        },
       });
     });
 

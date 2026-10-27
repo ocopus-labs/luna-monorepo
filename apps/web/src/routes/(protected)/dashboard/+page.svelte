@@ -51,6 +51,8 @@
       palette: b.palette ?? DEFAULT_BUSINESS_PALETTE,
       logo: b.logo ?? null,
       setup: incomplete.find((i) => i.id === b.id) ?? null,
+      // QA DSH-3: a business this user can open never offers only the wizard.
+      openable: true,
     }));
     const extra = incomplete
       .filter((i) => !listed.some((b) => b.id === i.id))
@@ -63,6 +65,7 @@
         palette: DEFAULT_BUSINESS_PALETTE,
         logo: null as string | null,
         setup: i,
+        openable: false,
       }));
     return [...extra, ...listed].sort((a, b) => Number(!!b.setup) - Number(!!a.setup));
   });
@@ -231,13 +234,20 @@
                     >
                   </p>
                 {/if}
-                <Button
-                  class="justify-self-start sm:justify-self-end"
-                  href="/business/setup?resume={encodeURIComponent(row.id)}"
-                >
-                  {m.account_home_continue_setup()}
-                  <Icon name="arrow-right" />
-                </Button>
+                <div class="flex flex-wrap gap-2 justify-self-start sm:justify-self-end">
+                  {#if row.openable}
+                    <Button
+                      variant="outline"
+                      href="{tenantBase(row.type, row.slug)}/dashboard"
+                      aria-label={m.account_home_open_named({ name: row.name })}
+                      >{m.common_open()}</Button
+                    >
+                  {/if}
+                  <Button href="/business/setup?resume={encodeURIComponent(row.id)}">
+                    {m.account_home_continue_setup()}
+                    <Icon name="arrow-right" />
+                  </Button>
+                </div>
               </div>
             {:else}
               <a
