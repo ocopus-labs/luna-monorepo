@@ -53,6 +53,7 @@ import {
   franchiseRoleSeesMoney,
   readFranchiseRole,
 } from './franchise.service';
+import { HqReportingService } from './hq-reporting.service';
 import {
   FranchiseSettingsDto,
   InviteFranchiseUserDto,
@@ -775,6 +776,20 @@ describe('B4 — analytics: per outlet clock and currency, money rules', () => {
           end: new Date('2026-10-16T08:30:00Z'),
         },
       ]);
+    });
+
+    it('QA HQ-6: HQ Today cuts both sides at now, so an open day alone is not partial there', async () => {
+      allRolled();
+      const { prisma } = mumbaiOnly();
+      const today = await new HqReportingService(prisma as never).today(
+        'f-1',
+        FOUNDER,
+        FRI,
+      );
+      expect(today.mode).toBe('same_weekday');
+      // The outlet joined long before last week: like for like.
+      expect(today.partial).toBe(false);
+      expect(today.currencies[0].outlets[0].partial).toBe(false);
     });
 
     it('a range entirely in the future reads an empty window', async () => {

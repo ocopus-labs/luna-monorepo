@@ -107,9 +107,16 @@
   const locked = $derived.by(() => {
     if (!view) return [];
     const offered = new Set(view.available.map((f) => f.slug));
+    // Locked = above the plan. A type feature the API doesn't offer for
+    // another reason (not built yet, `backed: false`) or that the plan
+    // already grants is left out: "Part of Growth" on Enterprise is wrong
+    // (QA HQ-5).
+    const aboveThePlan = (s: string) =>
+      getFeatureBySlug(s)?.backed !== false &&
+      !featureGranted(view.tier, s, undefined, view.grants);
     return [
       ...getFeatureTypeConfig(ws.type, ws.businessKind).availableFeatures.filter(
-        (s) => !offered.has(s) && !HIDDEN.has(s) && !core.includes(s),
+        (s) => !offered.has(s) && !HIDDEN.has(s) && !core.includes(s) && aboveThePlan(s),
       ),
       ...planOnly.map((f) => f.slug).filter((s) => !included.includes(s)),
     ]

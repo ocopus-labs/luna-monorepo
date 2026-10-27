@@ -37,6 +37,13 @@
   }
 
   let { stats, class: className }: Props = $props();
+  /**
+   * A figure longer than this ("₹9,88,350.00") steps the whole strip down on
+   * phones, where a column is half the screen, instead of being cut to
+   * "₹9,88,35…" (QA HQ-2). The whole strip, so the figures stay even.
+   */
+  const LONG_VALUE = 9;
+  const long = $derived(stats.some((s) => !s.loading && (s.value?.length ?? 0) > LONG_VALUE));
 </script>
 
 <dl
@@ -56,7 +63,10 @@
           <Skeleton class="h-4 w-28" />
         {:else}
           <span
-            class="truncate text-[2rem] leading-10 font-semibold tracking-tight text-foreground tabular-nums"
+            class={cn(
+              'truncate text-[2rem] leading-10 font-semibold tracking-tight text-foreground tabular-nums',
+              long && 'max-sm:text-[1.25rem] max-sm:leading-7',
+            )}
           >
             {stat.value ?? '—'}
           </span>

@@ -122,5 +122,15 @@ describe('HQ admin rules', () => {
     expect(activityLabel('franchise.invite_created', 'outlet')).toBe('created a join code');
     expect(activityLabel('franchise.invite_created', 'member')).toBe('invited a person to HQ');
     expect(activityLabel('franchise.something_new')).toBe('made a change');
+    // QA HQ-4: one outlet per publish row, named in its detail line.
+    expect(activityLabel('franchise.brand_published', undefined, 'published')).toBe(
+      'published the brand catalog',
+    );
+    expect(activityLabel('franchise.brand_published', undefined, 'skipped')).toBe(
+      'skipped an outlet while publishing the brand catalog',
+    );
+    expect(activityLabel('franchise.brand_published')).toBe(
+      'published the brand catalog to outlets',
+    );
   });
 });

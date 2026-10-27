@@ -94,6 +94,11 @@
       <div class="flex flex-col gap-10">
         {#if d.currencies.length > 0}
           <HqCompareView data={d} changeLabel={m.hq_col_vs_last_week()} testid="hq-today" />
+          {#if d.partial}
+            <p class="text-sm text-muted-foreground" data-testid="hq-today-partial-note">
+              {m.hq_today_partial_note()}
+            </p>
+          {/if}
         {/if}
         <NotCoveredList outlets={d.notCovered} />
       </div>

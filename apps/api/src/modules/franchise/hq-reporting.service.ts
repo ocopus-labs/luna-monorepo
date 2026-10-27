@@ -140,6 +140,7 @@ export class HqReportingService {
       userId,
       { compare: 'week' },
       now,
+      { openRangeIsPartial: false },
     );
   }
 

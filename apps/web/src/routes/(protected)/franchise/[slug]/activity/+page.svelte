@@ -159,7 +159,7 @@
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <span class="text-sm text-foreground">
                 <span class="font-medium">{e.actor?.name || m.hq_activity_someone()}</span>
-                {activityLabel(e.action, e.facts.kind)}
+                {activityLabel(e.action, e.facts.kind, e.facts.status)}
               </span>
               {#if extra}<span class="text-xs text-muted-foreground">{extra}</span>{/if}
             </div>

@@ -236,7 +236,13 @@ export class HqSalesReader {
     userId: string,
     query: AnalyticsRangeQuery & { compare?: CompareMode } = {},
     now: Date = new Date(),
+    opts: { openRangeIsPartial?: boolean } = {},
   ): Promise<FranchiseCompareDto> {
+    // HQ Today cuts both sides at now's time of day by design, so an open
+    // day alone isn't "partial" there (QA HQ-6); only a clipped join is.
+    const openPartial = opts.openRangeIsPartial ?? true;
+    const isPartial = (cutoff: unknown, joinedAt: Date, previousStart: Date) =>
+      (openPartial && cutoff !== null) || joinedAt > previousStart;
     const { money, outlets, coverage, notCovered } = await this.scopedRanges(
       franchiseId,
       userId,
@@ -339,7 +345,7 @@ export class HqSalesReader {
         // Also partial when the outlet joined after the comparison window
         // began (RX-34): that side is clipped, so its change is not like
         // for like.
-        partial: cmps[i].cutoff !== null || o.joinedAt > cmps[i].previous.start,
+        partial: isPartial(cmps[i].cutoff, o.joinedAt, cmps[i].previous.start),
         coverage: o.coverage,
         graceUntil: o.graceUntil?.toISOString() ?? null,
       };
@@ -392,8 +398,8 @@ export class HqSalesReader {
       asOf: now.toISOString(),
       money,
       mode: head.mode,
-      partial: cmps.some(
-        (c, i) => c.cutoff !== null || outlets[i].joinedAt > c.previous.start,
+      partial: cmps.some((c, i) =>
+        isPartial(c.cutoff, outlets[i].joinedAt, c.previous.start),
       ),
       currencies,
       coverage,
