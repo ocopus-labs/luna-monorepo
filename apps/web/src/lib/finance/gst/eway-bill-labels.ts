@@ -89,6 +89,8 @@ export function ewayImportErrorLabel(error: string | null): string {
       return m.finance_eway_import_error_missing();
     case 'value_mismatch':
       return m.finance_eway_import_error_value();
+    case 'cancel_not_requested':
+      return m.finance_gst_import_cancel_not_requested();
     default:
       return error ?? '';
   }

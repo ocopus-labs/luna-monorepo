@@ -21,6 +21,7 @@ import {
   exportsAccess,
   gstAccess,
   paymentsAccess,
+  receivablesAccess,
 } from './finance-access';
 import { inventoryAccess, inventoryEnabled } from './inventory-access';
 import { customerLoyaltyAccess, loyaltyAccess } from './loyalty-access';
@@ -177,6 +178,8 @@ async function surfaces(context: BusinessContext) {
     drawer: drawerAccess(set),
     expenses: expensesAccess(set),
     gst: gstAccess(context, set),
+    // QA-F3 ACC-3: receivables (receipts MANAGER+ and ACCOUNTANT).
+    receivables: receivablesAccess(set),
     exports: exportsAccess(context, set),
     books: booksAccess(set),
     catalog: catalogAccess(set),

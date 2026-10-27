@@ -207,24 +207,37 @@
       },
     ];
   });
+  // QA-F3 DSH-5: the bridge as labelled parts that add up to net sales;
+  // only tax added on top of the prices is a step (MRP tax is already in
+  // item sales). A part that is 0 isn't listed; item sales and net always are.
+  type BridgeRow = { id: string; sign: '' | '−' | '+' | '='; label: string; value: number };
   const reconciliation = $derived.by(() => {
     const c = r?.reconciliation;
     if (!c) return null;
-    const parts = {
-      items: fm(c.itemSales),
-      discounts: fm(c.discounts),
-      service: fm(c.serviceCharge),
-      tax: fm(c.tax),
-      refunds: fm(c.refunds),
-      net: fm(c.netSales),
+    const parts: BridgeRow[] = [
+      { id: 'lines', sign: '−', label: m.dash_rep_bridge_line_discounts(), value: c.lineDiscounts },
+      { id: 'discounts', sign: '−', label: m.dash_rep_bridge_discounts(), value: c.discounts },
+      { id: 'points', sign: '−', label: m.dash_rep_bridge_points(), value: c.pointsDiscount },
+      { id: 'service', sign: '+', label: m.dash_rep_service_charge(), value: c.serviceCharge },
+      { id: 'tax', sign: '+', label: m.dash_rep_bridge_tax_added(), value: c.taxAdded },
+      { id: 'delivery', sign: '+', label: m.dash_rep_bridge_delivery(), value: c.deliveryFees },
+      { id: 'refunds', sign: '−', label: m.dash_rep_bridge_refunds(), value: c.refunds },
+      {
+        id: 'other',
+        sign: c.other < 0 ? '−' : '+',
+        label: m.dash_rep_bridge_rounding(),
+        value: Math.abs(c.other),
+      },
+    ];
+    return {
+      rows: [
+        { id: 'items', sign: '', label: m.dash_rep_bridge_items(), value: c.itemSales },
+        ...parts.filter((p) => p.value !== 0),
+        { id: 'net', sign: '=', label: m.dash_net_sales(), value: c.netSales },
+      ] satisfies BridgeRow[],
+      included:
+        c.taxIncluded > 0 ? m.dash_rep_bridge_tax_included({ included: fm(c.taxIncluded) }) : null,
     };
-    return c.other !== 0
-      ? m.dash_rep_reconciliation_other({
-          ...parts,
-          sign: c.other < 0 ? '−' : '+',
-          other: fm(Math.abs(c.other)),
-        })
-      : m.dash_rep_reconciliation(parts);
   });
 
   // Daily.
@@ -424,9 +437,28 @@
     </p>
   {/if}
   {#if reconciliation}
-    <p class="text-[0.8125rem] leading-6 text-muted-foreground" data-reconciliation>
-      {reconciliation}
-    </p>
+    <div class="flex flex-col gap-1.5" data-reconciliation>
+      <p class="text-[0.8125rem] font-medium text-foreground">{m.dash_rep_bridge_title()}</p>
+      <dl class="flex flex-col text-[0.8125rem] leading-6 text-muted-foreground">
+        {#each reconciliation.rows as row (row.id)}
+          <div
+            class="flex items-baseline justify-between gap-6 {row.sign === '='
+              ? 'border-t pt-1 font-medium text-foreground'
+              : ''}"
+            data-bridge-row={row.id}
+          >
+            <dt class="flex min-w-0 gap-2">
+              <span class="w-3 shrink-0 text-center">{row.sign}</span>
+              <span>{row.label}</span>
+            </dt>
+            <dd class="shrink-0 text-right tabular-nums">{fm(row.value)}</dd>
+          </div>
+        {/each}
+      </dl>
+      {#if reconciliation.included}
+        <p class="text-xs text-muted-foreground">{reconciliation.included}</p>
+      {/if}
+    </div>
   {/if}
 {/snippet}
 
@@ -910,7 +942,18 @@
 
         <!-- Staff. -->
         <section aria-labelledby="staff-title" class="flex flex-col gap-4" data-section="staff">
-          {@render sectionHead('staff-title', m.dash_an_staff(), m.dash_rep_staff_sub())}
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            {@render sectionHead('staff-title', m.dash_an_staff(), m.dash_rep_staff_sub())}
+            <!-- QA-F3 DSH-4: RX-33 salespeople + commission, reachable from the full hub. -->
+            {#if access.salespeople}
+              <Button
+                href="{base}/dashboard/reports/salespeople?from={period.from}&to={period.to}"
+                variant="outline"
+                data-row="salespeople"
+                ><Icon name="team" size={16} />{m.dash_rep_salespeople()}</Button
+              >
+            {/if}
+          </div>
           <SectionView
             level={3}
             state={reportState}

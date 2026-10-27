@@ -34,6 +34,7 @@ export const load: PageLoad = async ({ parent }) => {
         openDrawer: allowed('home.openDrawer'),
         approvals: allowed('home.approvals'),
         inventory: allowed('home.inventory'),
+        transfers: allowed('home.transfers'),
         reservations: allowed('home.reservations'),
         team: allowed('home.team'),
         qr: allowed('home.qr'),

@@ -295,8 +295,8 @@
     "einvoiceWrite": true,
     "ewayBillWrite": false,
     "ewayBillRead": true,
-    "ewayBillFiles": false,
-    "einvoiceFiles": false,
+    "ewayBillFiles": true,
+    "einvoiceFiles": true,
     "reprintKot": false,
     "sendReceipt": false,
     "export": false,
@@ -424,18 +424,26 @@
     "gstr2b": true,
     "gstr2bImport": true,
     "einvoice": {
-      "read": false,
-      "export": false,
-      "import": false,
+      "read": true,
+      "export": true,
+      "import": true,
       "cancel": false
     },
     "ewayBill": {
-      "read": false,
-      "export": false,
-      "import": false,
+      "read": true,
+      "export": true,
+      "import": true,
       "transport": false,
       "cancel": false
     }
+  },
+  "receivables": {
+    "read": false,
+    "reason": "feature_unavailable_for_type",
+    "statement": false,
+    "setCredit": false,
+    "receive": false,
+    "drawerCash": false
   },
   "exports": {
     "read": true,
@@ -851,6 +859,7 @@
         "openDrawer": false,
         "approvals": false,
         "inventory": true,
+        "transfers": true,
         "reservations": false,
         "team": true,
         "qr": false,

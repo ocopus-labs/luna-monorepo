@@ -37,6 +37,8 @@
     customerId: string;
     customerName: string;
     currency: string;
+    /** QA-F3: offer "into the drawer" (not to the accountant). */
+    drawer?: boolean;
     onRecorded: (result: CustomerReceiptResult) => void;
   }
   let {
@@ -46,6 +48,7 @@
     customerId,
     customerName,
     currency,
+    drawer = true,
     onRecorded,
   }: Props = $props();
 
@@ -125,7 +128,7 @@
           onValueChange={(v) => (method = v as CustomerReceiptMethod)}
         />
       </Field.Root>
-      {#if method === 'cash'}
+      {#if method === 'cash' && drawer}
         <Field.Root>
           <Field.Label>{m.finance_recv_into()}</Field.Label>
           <SegmentedControl

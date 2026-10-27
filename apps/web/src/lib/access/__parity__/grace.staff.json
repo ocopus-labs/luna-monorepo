@@ -559,6 +559,14 @@
       "cancel": false
     }
   },
+  "receivables": {
+    "read": false,
+    "reason": "role",
+    "statement": false,
+    "setCredit": false,
+    "receive": false,
+    "drawerCash": true
+  },
   "exports": {
     "read": false,
     "reason": "role",
@@ -991,6 +999,7 @@
         "openDrawer": true,
         "approvals": false,
         "inventory": true,
+        "transfers": false,
         "reservations": true,
         "team": true,
         "qr": true,

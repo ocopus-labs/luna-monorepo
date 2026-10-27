@@ -526,91 +526,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/analytics/home.service.ts",
-    "to": "src/modules/cash-drawer/cash-drawer.service.ts",
-    "unresolvedTo": "src/modules/cash-drawer/cash-drawer.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/home.service.ts",
-    "to": "src/modules/expense/expense.service.ts",
-    "unresolvedTo": "src/modules/expense/expense.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/home.service.ts",
-    "to": "src/modules/inventory/inventory.service.ts",
-    "unresolvedTo": "src/modules/inventory/inventory.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/home.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/home.service.ts",
-    "to": "src/modules/team/team-clock.service.ts",
-    "unresolvedTo": "src/modules/team/team-clock.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/analytics/owner-home.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
@@ -663,40 +578,6 @@
   {
     "type": "dependency",
     "from": "src/modules/analytics/reports/report-builder.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/reports/reports.service.ts",
-    "to": "src/modules/payment/payment.service.ts",
-    "unresolvedTo": "src/modules/payment/payment.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/analytics/reports/reports.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
     "dependencyTypes": [
@@ -2203,23 +2084,6 @@
   {
     "type": "dependency",
     "from": "src/modules/health/prisma.health.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "src/modules/prisma/prisma.service",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/modules/inventory/inventory.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",
     "dependencyTypes": [

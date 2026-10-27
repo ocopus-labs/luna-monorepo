@@ -27,7 +27,11 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { EWAY_BILL_ROLES, EwayBillService } from './eway-bill.service';
+import {
+  EWAY_BILL_FILE_ROLES,
+  EWAY_BILL_ROLES,
+  EwayBillService,
+} from './eway-bill.service';
 import { EwayBillFileInterceptor } from './eway-bill-file.interceptor';
 import {
   EwayBillCancelDto,
@@ -59,7 +63,9 @@ const EWAY_BILL_READ_ROLES = [
 
 /**
  * RX-25: e-way bill by manual bulk upload (Finance › GST › E-way bill).
- * MANAGER+ and the `einvoice` feature ("E-invoice and e-way bill"); the
+ * The `einvoice` feature ("E-invoice and e-way bill"). The documents, the
+ * portal files and the import are MANAGER+ and ACCOUNTANT (QA-F3 ACC-2);
+ * transport details, a hand-keyed number and cancelling stay MANAGER+; the
  * one-order status is open to the GST page roles.
  */
 @Controller('business/:businessId/tax/eway-bill')
@@ -74,7 +80,7 @@ export class EwayBillController {
    * names, GSTINs or addresses.
    */
   @Get('bulk/documents')
-  @BusinessRoles(...EWAY_BILL_ROLES)
+  @BusinessRoles(...EWAY_BILL_FILE_ROLES)
   @RequireBusinessFeature('einvoice')
   @ApiOkResponse({ type: EwayBillDocumentsResponseDto })
   async documents(
@@ -116,7 +122,7 @@ export class EwayBillController {
    */
   @Post('bulk/export')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(...EWAY_BILL_ROLES)
+  @BusinessRoles(...EWAY_BILL_FILE_ROLES)
   @RequireBusinessFeature('einvoice')
   @Throttle({ long: { ttl: 60000, limit: 20 } })
   @ApiOkResponse({ type: EwayBillExportResponseDto })
@@ -131,7 +137,7 @@ export class EwayBillController {
   /** The portal's bulk vehicle-update (Part-B) JSON for the vehicle changes waiting. */
   @Post('bulk/part-b-export')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(...EWAY_BILL_ROLES)
+  @BusinessRoles(...EWAY_BILL_FILE_ROLES)
   @RequireBusinessFeature('einvoice')
   @Throttle({ long: { ttl: 60000, limit: 20 } })
   @ApiOkResponse({ type: EwayBillPartBExportResponseDto })
@@ -149,7 +155,7 @@ export class EwayBillController {
    */
   @Post('bulk/import')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(...EWAY_BILL_ROLES)
+  @BusinessRoles(...EWAY_BILL_FILE_ROLES)
   @RequireBusinessFeature('einvoice')
   @Throttle({ long: { ttl: 60000, limit: 20 } })
   @UseInterceptors(EwayBillFileInterceptor)
@@ -168,7 +174,7 @@ export class EwayBillController {
 
   /** The bills marked for cancellation, as the portal's cancel body per bill. */
   @Get('bulk/cancel-list')
-  @BusinessRoles(...EWAY_BILL_ROLES)
+  @BusinessRoles(...EWAY_BILL_FILE_ROLES)
   @RequireBusinessFeature('einvoice')
   @ApiOkResponse({ type: EwayBillCancelListResponseDto })
   async cancelList(

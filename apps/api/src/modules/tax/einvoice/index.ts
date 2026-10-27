@@ -7,6 +7,7 @@ export { EinvoiceController } from './einvoice.controller';
 export {
   EinvoiceDocumentsService,
   EINVOICE_BULK_ROLES,
+  EINVOICE_CANCEL_ROLES,
 } from './einvoice-documents.service';
 export {
   EINVOICE_IRP_PROVIDER,

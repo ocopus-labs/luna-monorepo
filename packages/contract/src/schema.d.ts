@@ -7714,7 +7714,8 @@ export interface paths {
          * The per-order receipt (BE-POS-07): every line, the server's tax lines and
          *     every payment on the order (a split lists each). No customer contact
          *     data; a B2B invoice's `einvoice.signedQrCode` carries the buyer GSTIN as
-         *     the IRP signed it (printed on the invoice, RX-24).
+         *     the IRP signed it (printed on the invoice, RX-24). ACCOUNTANT reads it
+         *     too (QA-F3 ACC-4: the invoice they report); no print or send for them.
          */
         get: operations["OrderController_getOrderReceipt"];
         put?: never;
@@ -20769,7 +20770,7 @@ export interface components {
             docType: "INV" | "CRN" | "DBN" | null;
             documentId: string | null;
             /** @enum {string|null} */
-            error: "not_found" | "gstin_mismatch" | "irn_invalid" | "irn_conflict" | "ambiguous" | "missing_fields" | "value_mismatch" | "qr_mismatch" | null;
+            error: "not_found" | "gstin_mismatch" | "irn_invalid" | "irn_conflict" | "ambiguous" | "missing_fields" | "value_mismatch" | "qr_mismatch" | "cancel_not_requested" | null;
             /** @enum {string} */
             outcome: "generated" | "unchanged" | "cancelled" | "failed" | "error";
             row: number;
@@ -21073,7 +21074,7 @@ export interface components {
             docType: "INV" | "BIL" | "CHL" | "OTH" | null;
             documentId: string | null;
             /** @enum {string|null} */
-            error: "not_found" | "gstin_mismatch" | "ewb_invalid" | "ewb_conflict" | "ambiguous" | "missing_fields" | "value_mismatch" | null;
+            error: "not_found" | "gstin_mismatch" | "ewb_invalid" | "ewb_conflict" | "ambiguous" | "missing_fields" | "value_mismatch" | "cancel_not_requested" | null;
             /** @enum {string} */
             outcome: "generated" | "updated" | "unchanged" | "cancelled" | "failed" | "error";
             row: number;
@@ -22690,11 +22691,18 @@ export interface components {
             openOrders: number;
             reservations: components["schemas"]["HomeReservationsDto"] | null;
             tables: components["schemas"]["HomeTablesDto"] | null;
+            /** @description QA-F3: MANAGER+ with `stock-transfers` on; null otherwise. */
+            transfers: components["schemas"]["HomeTransfersDto"] | null;
         };
         HomeLowStockDto: {
+            /** @description `low` + `out`: what to reorder. */
             count: number;
             /** @description The first five, lowest first. Names and quantities only; no cost. */
             items: components["schemas"]["HomeLowStockItemDto"][];
+            /** @description QA-F3: the Stock page's Low tab (tracked, 0 < stock ≤ par). */
+            low: number;
+            /** @description QA-F3: the Stock page's Out tab (stock exactly 0). */
+            out: number;
         };
         HomeLowStockItemDto: {
             id: string;
@@ -22763,6 +22771,10 @@ export interface components {
         HomeTradingHoursDto: {
             first: number;
             last: number;
+        };
+        HomeTransfersDto: {
+            approved: number;
+            requested: number;
         };
         HqActivityActorDto: {
             name: string;
@@ -28459,13 +28471,25 @@ export interface components {
             result: components["schemas"]["ReportResultDto"];
         };
         ReportReconciliationDto: {
+            deliveryFees: number;
+            /** @description Order (bill) discounts. */
             discounts: number;
+            /** @description Σ gross line values (`totalPrice`): before any discount. */
             itemSales: number;
+            /** @description RX-20 line discounts + RX-21 scheme shares. */
+            lineDiscounts: number;
             netSales: number;
             other: number;
+            /** @description Loyalty points redeemed. */
+            pointsDiscount: number;
             refunds: number;
             serviceCharge: number;
+            /** @description All tax on the period's invoices. */
             tax: number;
+            /** @description `tax − taxIncluded`: tax added on top of the prices. */
+            taxAdded: number;
+            /** @description The part of `tax` already inside tax-inclusive line prices. */
+            taxIncluded: number;
         };
         ReportResultDto: {
             columns: components["schemas"]["ReportColumnDto"][];

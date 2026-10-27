@@ -121,9 +121,9 @@
       : null,
   );
   const settingsHref = $derived(p ? `${p.tenant}/settings/tax` : null);
-  // RX-24: the bulk e-invoice screen (MANAGER+, `einvoice` feature on).
+  // RX-24: the bulk e-invoice screen (MANAGER+ and ACCOUNTANT, `einvoice` on).
   const einvoiceHref = $derived(p && access?.einvoice.read ? `${p.tenant}/gst/einvoice` : null);
-  // RX-25: the e-way bill screen (MANAGER+, `einvoice` feature on).
+  // RX-25: the e-way bill screen (MANAGER+ and ACCOUNTANT, `einvoice` on).
   const ewayBillHref = $derived(p && access?.ewayBill.read ? `${p.tenant}/gst/eway-bill` : null);
   // RX-26: GSTR-1 per GSTIN (the GST report roles; never plan-gated).
   const gstr1Href = $derived(p && access?.gstr1 ? `${p.tenant}/gst/gstr1` : null);

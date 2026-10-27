@@ -360,6 +360,7 @@
       customerId={r.customerId}
       customerName={r.name}
       currency={r.currency}
+      drawer={access.drawerCash}
       onRecorded={(res) => {
         toast.success(m.finance_recv_recorded({ number: res.receipt.receiptNumber }));
         void invalidateReceivables(queryClient, p!.businessId);

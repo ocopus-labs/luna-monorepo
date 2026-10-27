@@ -243,6 +243,49 @@ describe('RX-31 customer receipts', () => {
     ).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
   });
 
+  it('QA-F3 ACC-3: the ACCOUNTANT records a receipt but can’t change credit terms', async () => {
+    const env = setup();
+    const ACC = { userId: 'u-3', role: USER_ROLES.ACCOUNTANT };
+    const res = await env.service.createReceipt(
+      B,
+      {
+        customerId: C,
+        amount: 300,
+        method: 'upi',
+        idempotencyKey: 'key-acct-0001',
+      },
+      ACC,
+    );
+    expect(env.created).toHaveLength(1);
+    expect(res.receipt).toBeDefined();
+    await expect(
+      env.service.updateCredit(B, C, { creditLimit: 5000 } as never, ACC),
+    ).rejects.toMatchObject({ response: { code: 'ROLE_REQUIRED' } });
+    // Not into the till's drawer: that's for whoever runs it.
+    await expect(
+      env.service.createReceipt(
+        B,
+        {
+          customerId: C,
+          amount: 100,
+          method: 'cash',
+          receivedInto: 'cash_drawer',
+          idempotencyKey: 'key-acct-0002',
+        },
+        ACC,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ROLE_REQUIRED' } });
+    expect(env.drawers.recordTransaction).not.toHaveBeenCalled();
+    await expect(
+      env.service.applyReceipt(
+        B,
+        '00000000-0000-4000-8000-000000000001',
+        { idempotencyKey: 'key-staff-apply' } as never,
+        { userId: 'u-2', role: USER_ROLES.STAFF },
+      ),
+    ).rejects.toMatchObject({ response: { code: 'ROLE_REQUIRED' } });
+  });
+
   it('STAFF can’t record a receipt; cash-only fields and cheque numbers are checked', async () => {
     const env = setup();
     await expect(

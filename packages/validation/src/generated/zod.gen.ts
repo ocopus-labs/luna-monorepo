@@ -4296,7 +4296,8 @@ export const zEinvoiceImportRowDto = z.object({
         'ambiguous',
         'missing_fields',
         'value_mismatch',
-        'qr_mismatch'
+        'qr_mismatch',
+        'cancel_not_requested'
     ]),
     outcome: z.enum([
         'generated',
@@ -4582,7 +4583,8 @@ export const zEwayBillImportRowDto = z.object({
         'ewb_conflict',
         'ambiguous',
         'missing_fields',
-        'value_mismatch'
+        'value_mismatch',
+        'cancel_not_requested'
     ]),
     outcome: z.enum([
         'generated',
@@ -6297,7 +6299,9 @@ export const zHomeLowStockItemDto = z.object({
 
 export const zHomeLowStockDto = z.object({
     count: z.number(),
-    items: z.array(zHomeLowStockItemDto)
+    items: z.array(zHomeLowStockItemDto),
+    low: z.number(),
+    out: z.number()
 });
 
 export const zHomeOnDutyDto = z.object({
@@ -6335,17 +6339,6 @@ export const zHomeTablesDto = z.object({
     totalSeats: z.number()
 });
 
-export const zHomeLiveDto = z.object({
-    approvals: zHomeApprovalsDto.nullable(),
-    drawer: zHomeDrawerDto.nullable(),
-    kitchen: zHomeKitchenDto.nullable(),
-    lowStock: zHomeLowStockDto.nullable(),
-    onDuty: zHomeOnDutyDto.nullable(),
-    openOrders: z.number(),
-    reservations: zHomeReservationsDto.nullable(),
-    tables: zHomeTablesDto.nullable()
-});
-
 export const zHomeTopItemDto = z.object({
     image: z.string().nullable(),
     key: z.string(),
@@ -6363,6 +6356,23 @@ export const zHomeHoursDto = z.object({
     comparison: zAnalyticsComparisonDto,
     currentHour: z.number().nullable(),
     tradingHours: zHomeTradingHoursDto.nullable()
+});
+
+export const zHomeTransfersDto = z.object({
+    approved: z.number(),
+    requested: z.number()
+});
+
+export const zHomeLiveDto = z.object({
+    approvals: zHomeApprovalsDto.nullable(),
+    drawer: zHomeDrawerDto.nullable(),
+    kitchen: zHomeKitchenDto.nullable(),
+    lowStock: zHomeLowStockDto.nullable(),
+    onDuty: zHomeOnDutyDto.nullable(),
+    openOrders: z.number(),
+    reservations: zHomeReservationsDto.nullable(),
+    tables: zHomeTablesDto.nullable(),
+    transfers: zHomeTransfersDto.nullable()
 });
 
 export const zHomeResponseDto = z.object({
@@ -12076,13 +12086,18 @@ export const zReportQueryDto = z.object({
 });
 
 export const zReportReconciliationDto = z.object({
+    deliveryFees: z.number(),
     discounts: z.number(),
     itemSales: z.number(),
+    lineDiscounts: z.number(),
     netSales: z.number(),
     other: z.number(),
+    pointsDiscount: z.number(),
     refunds: z.number(),
     serviceCharge: z.number(),
-    tax: z.number()
+    tax: z.number(),
+    taxAdded: z.number(),
+    taxIncluded: z.number()
 });
 
 export const zReportResultMetaDto = z.object({

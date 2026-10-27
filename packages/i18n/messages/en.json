@@ -3192,7 +3192,7 @@
   "dash_an_week": "Week",
   "dash_an_weekday_hour": "{noun} by weekday and hour, {range}",
   "dash_an_what_sold": "What sold",
-  "dash_an_what_sold_sub": "Item sales are line values before order discounts and refunds, excluding tax",
+  "dash_an_what_sold_sub": "Item sales are line prices before discounts and refunds (they include tax when prices include GST)",
   "dash_an_with_bill": "{customers} with a bill",
   "dash_approval_approve": "Approve",
   "dash_approval_asked_at": "{name} asked at {time}.",
@@ -3627,22 +3627,10 @@
       }
     }
   ],
-  "dash_now_items": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} item",
-        "countPlural=other": "{count} items"
-      }
-    }
-  ],
   "dash_now_low_stock": "Low stock",
+  "dash_now_out_low": "{out} out · {low} low",
+  "dash_now_transfers": "Stock requests",
+  "dash_now_transfers_value": "{requested} to approve · {approved} to send",
   "dash_now_more_after": "{count} more after this today",
   "dash_now_needs_you": "Needs you",
   "dash_now_next_booking": "Next booking",
@@ -3912,7 +3900,17 @@
   "dash_rep_inventory_body": "Stock on hand and par levels right now. Not tied to the selected dates.",
   "dash_rep_item": "Item",
   "dash_rep_item_sales_caption": "Item sales, {range}",
-  "dash_rep_items_sub": "Before order discounts and refunds, excluding tax",
+  "dash_rep_items_sub": "Before discounts and refunds, at the line price (includes tax when prices include GST)",
+  "dash_rep_bridge_title": "How net sales adds up",
+  "dash_rep_bridge_items": "Item sales, before discounts",
+  "dash_rep_bridge_line_discounts": "Line discounts and offers",
+  "dash_rep_bridge_discounts": "Bill discounts",
+  "dash_rep_bridge_points": "Loyalty points used",
+  "dash_rep_bridge_tax_added": "Tax added on top of prices",
+  "dash_rep_bridge_delivery": "Delivery fees",
+  "dash_rep_bridge_refunds": "Returns and refunds",
+  "dash_rep_bridge_rounding": "Rounding",
+  "dash_rep_bridge_tax_included": "{included} of tax is already inside the item prices (prices include GST), so it isn’t added again.",
   "dash_rep_locked_body": "Sales summaries, daily figures, items, categories, payment methods, staff, saved reports and the report builder.",
   "dash_rep_method": "Method",
   "dash_rep_methods": "Payment methods",
@@ -3940,8 +3938,6 @@
   "dash_rep_quick_exports": "Quick exports",
   "dash_rep_quick_sub": "CSV files for the selected dates. Each file holds up to 50,000 rows; choose a shorter range for more.",
   "dash_rep_range_as_of": "{range} · as of {time}",
-  "dash_rep_reconciliation": "Item sales {items} − discounts {discounts} + service charge {service} + tax {tax} − refunds {refunds} = net sales {net}",
-  "dash_rep_reconciliation_other": "Item sales {items} − discounts {discounts} + service charge {service} + tax {tax} − refunds {refunds} {sign} other {other} = net sales {net}",
   "dash_rep_refunded_counts": "A refunded bill still counts",
   "dash_rep_run": "Run",
   "dash_rep_sales": "Sales",
@@ -5521,6 +5517,7 @@
   "finance_einvoice_import_missing": "No IRN or error in this row",
   "finance_einvoice_import_not_found": "No invoice or credit note with this number on this GSTIN",
   "finance_einvoice_import_qr_mismatch": "The signed QR in this row is for another document",
+  "finance_gst_import_cancel_not_requested": "Not marked for cancellation. Ask a manager to mark it first, then import again.",
   "finance_einvoice_import_row": "Row {row}",
   "finance_einvoice_import_summary": "IRN recorded: {generated} · already recorded: {unchanged} · cancelled: {cancelled} · refused by the portal: {failed} · not matched: {errors}",
   "finance_einvoice_import_value_mismatch": "The IRN was issued for a different invoice value",

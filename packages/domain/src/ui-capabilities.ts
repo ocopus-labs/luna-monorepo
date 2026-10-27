@@ -304,8 +304,8 @@ export const UI_CAPABILITIES = {
   'books.tally.history': op('ledger/tally/exports'),
   'books.tally.export': op('ledger/tally/exports', 'POST'),
   /**
-   * RX-31: receivables on account (MANAGER+ and ACCOUNTANT read; credit
-   * terms and receipts MANAGER+). STAFF never (money).
+   * RX-31: receivables on account (MANAGER+ and ACCOUNTANT read and record
+   * receipts, QA-F3; credit terms MANAGER+). STAFF never (money).
    */
   'receivables.read': op('receivables'),
   'receivables.statement': op('receivables/customers/:customerId/statement'),
@@ -589,6 +589,8 @@ export const UI_CAPABILITIES = {
   'home.openDrawer': gate('cash-drawer/open', 'POST'),
   'home.approvals': gate('expenses/pending', 'GET', ['expenses']),
   'home.inventory': gate('inventory', 'GET', ['inventory']),
+  // QA-F3 DSH-6: the "Stock requests" line links to the transfers list.
+  'home.transfers': gate('inventory/transfers', 'GET', ['stock-transfers']),
   'home.reservations': gate('reservations', 'GET', ['reservations']),
   'home.team': gate('team', 'GET', TEAM),
   'home.qr': gate('tables', 'GET', QR),

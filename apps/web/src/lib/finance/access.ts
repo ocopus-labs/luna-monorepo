@@ -134,8 +134,10 @@ export interface ReceivablesAccess {
   readonly statement: boolean;
   /** MANAGER+: credit limit and credit days. */
   readonly setCredit: boolean;
-  /** MANAGER+: record a payment against an account, apply an advance. */
+  /** MANAGER+ and ACCOUNTANT (QA-F3): record a payment, apply an advance. */
   readonly receive: boolean;
+  /** QA-F3: may put a cash receipt into the till's drawer (not the accountant). */
+  readonly drawerCash: boolean;
 }
 
 export interface FinancePage {

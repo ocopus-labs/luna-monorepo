@@ -242,11 +242,29 @@ function rawItemLinesSql(q: ItemQuery): Prisma.Sql {
   );
 }
 
+/**
+ * A line's item name without its variant: a variant line is named
+ * `<item> · <variant label>` (`pricing-order-line-pricing.ts`), so the
+ * suffix comes off exactly when the line carries that label. Other names
+ * (no variant, a legacy rolled-up row without the label) are kept as sold.
+ * Needs the `lines` columns `name` and `variant_label`.
+ */
+export const ITEM_BASE_NAME_SQL = Prisma.sql`(CASE
+    WHEN variant_label IS NOT NULL
+     AND length(name) > length(variant_label) + 3
+     AND right(name, length(variant_label) + 3) = ' · ' || variant_label
+    THEN left(name, length(name) - length(variant_label) - 3)
+    ELSE name END)`;
+
 export interface ItemSalesRow {
   /** `menuItemId`, or `name:<name>` for a line without one. */
   key: string;
   menuItemId: string | null;
-  /** The latest name the item was sold under. */
+  /**
+   * The latest name the item was sold under, without a variant suffix (a
+   * variant line is stored as `<item> · <variant label>`; QA-F3 DSH-1: the
+   * row is the whole item, so it never carries one variant's label).
+   */
   name: string;
   categoryId: string | null;
   /** The item's current photo on the menu, or null (none, or since removed). */
@@ -268,7 +286,8 @@ export interface ItemSales {
 /**
  * M16: item sales over the window's invoices (business currency), from
  * non-cancelled lines only (BE-ANA-05), grouped by `menuItemId` so a renamed
- * item stays one row (latest name). Quantities are numeric (fractional
+ * item stays one row (latest name) and its variants are one row named for
+ * the item (`ITEM_BASE_NAME_SQL`), never for whichever variant sold last. Quantities are numeric (fractional
  * quantities allowed); a line without a positive quantity counts as 1, as
  * the GST HSN summary counts it.
  */
@@ -297,7 +316,7 @@ export async function itemSales(
     WITH lines AS (${itemLinesSql(q)}), grouped AS (
       SELECT key,
              (array_agg(menu_item_id ORDER BY ts DESC))[1] AS menu_item_id,
-             (array_agg(name ORDER BY ts DESC))[1] AS name,
+             (array_agg(${ITEM_BASE_NAME_SQL} ORDER BY ts DESC))[1] AS name,
              (array_agg(category_id ORDER BY ts DESC))[1] AS category_id,
              SUM(quantity) AS quantity,
              SUM(value) AS value

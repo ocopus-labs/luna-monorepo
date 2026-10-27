@@ -565,7 +565,8 @@ export class OrderController {
    * The per-order receipt (BE-POS-07): every line, the server's tax lines and
    * every payment on the order (a split lists each). No customer contact
    * data; a B2B invoice's `einvoice.signedQrCode` carries the buyer GSTIN as
-   * the IRP signed it (printed on the invoice, RX-24).
+   * the IRP signed it (printed on the invoice, RX-24). ACCOUNTANT reads it
+   * too (QA-F3 ACC-4: the invoice they report); no print or send for them.
    */
   @Get(':orderId/receipt')
   @ApiOkResponse({ type: OrderReceiptResponseDto })
@@ -575,6 +576,7 @@ export class OrderController {
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
     USER_ROLES.STAFF,
+    USER_ROLES.ACCOUNTANT,
   )
   async getOrderReceipt(
     @Param('businessId') businessId: string,

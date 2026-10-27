@@ -3192,7 +3192,7 @@
   "dash_an_week": "आठवडा",
   "dash_an_weekday_hour": "आठवड्याचा दिवस आणि तासानुसार {noun}, {range}",
   "dash_an_what_sold": "काय विकले",
-  "dash_an_what_sold_sub": "आयटम विक्री म्हणजे ऑर्डर सूट आणि रिफंडपूर्वीचे लाइन मूल्य, कराशिवाय",
+  "dash_an_what_sold_sub": "आयटम विक्री म्हणजे सूट आणि रिफंडपूर्वीच्या लाइन किमती (किमती GST सह असल्यास कर समाविष्ट)",
   "dash_an_with_bill": "{customers} ज्यांचे बिल झाले",
   "dash_approval_approve": "मंजूर करा",
   "dash_approval_asked_at": "{name} यांनी {time} ला मागितले.",
@@ -3627,22 +3627,10 @@
       }
     }
   ],
-  "dash_now_items": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} आयटम",
-        "countPlural=other": "{count} आयटम"
-      }
-    }
-  ],
   "dash_now_low_stock": "कमी स्टॉक",
+  "dash_now_out_low": "{out} संपले · {low} कमी",
+  "dash_now_transfers": "स्टॉक विनंत्या",
+  "dash_now_transfers_value": "{requested} मंजूर करायच्या · {approved} पाठवायच्या",
   "dash_now_more_after": "आज यानंतर आणखी {count}",
   "dash_now_needs_you": "तुमची गरज",
   "dash_now_next_booking": "पुढील बुकिंग",
@@ -3912,7 +3900,17 @@
   "dash_rep_inventory_body": "आत्ताचा उपलब्ध स्टॉक आणि पार लेव्हल. निवडलेल्या तारखांशी जोडलेले नाही.",
   "dash_rep_item": "आयटम",
   "dash_rep_item_sales_caption": "आयटम विक्री, {range}",
-  "dash_rep_items_sub": "ऑर्डर सूट आणि रिफंडपूर्वी, कराशिवाय",
+  "dash_rep_items_sub": "सूट आणि रिफंडपूर्वी, लाइनच्या किमतीवर (किमती GST सह असल्यास कर समाविष्ट)",
+  "dash_rep_bridge_title": "निव्वळ विक्रीचा हिशेब",
+  "dash_rep_bridge_items": "आयटम विक्री, सूटपूर्वी",
+  "dash_rep_bridge_line_discounts": "लाइन सूट आणि ऑफर",
+  "dash_rep_bridge_discounts": "बिल सूट",
+  "dash_rep_bridge_points": "वापरलेले लॉयल्टी पॉइंट",
+  "dash_rep_bridge_tax_added": "किमतींवर जोडलेला कर",
+  "dash_rep_bridge_delivery": "डिलिव्हरी शुल्क",
+  "dash_rep_bridge_refunds": "परतावा आणि रिफंड",
+  "dash_rep_bridge_rounding": "राउंडिंग",
+  "dash_rep_bridge_tax_included": "{included} कर आयटमच्या किमतींमध्ये आधीच आहे (किमती GST सह), म्हणून तो पुन्हा जोडलेला नाही.",
   "dash_rep_locked_body": "विक्री सारांश, दैनिक आकडे, आयटम, कॅटेगरी, पेमेंट पद्धती, स्टाफ, सेव्ह केलेले रिपोर्ट आणि रिपोर्ट बिल्डर.",
   "dash_rep_method": "पद्धत",
   "dash_rep_methods": "पेमेंट पद्धती",
@@ -3940,8 +3938,6 @@
   "dash_rep_quick_exports": "झटपट एक्सपोर्ट",
   "dash_rep_quick_sub": "निवडलेल्या तारखांच्या CSV फाइल्स. प्रत्येक फाइलमध्ये 50,000 ओळींपर्यंत; जास्तसाठी कमी कालावधी निवडा.",
   "dash_rep_range_as_of": "{range} · {time} पर्यंत",
-  "dash_rep_reconciliation": "आयटम विक्री {items} − सूट {discounts} + सर्व्हिस चार्ज {service} + कर {tax} − रिफंड {refunds} = निव्वळ विक्री {net}",
-  "dash_rep_reconciliation_other": "आयटम विक्री {items} − सूट {discounts} + सर्व्हिस चार्ज {service} + कर {tax} − रिफंड {refunds} {sign} इतर {other} = निव्वळ विक्री {net}",
   "dash_rep_refunded_counts": "रिफंड झालेले बिलही मोजले जाते",
   "dash_rep_run": "चालवा",
   "dash_rep_sales": "विक्री",
@@ -5521,6 +5517,7 @@
   "finance_einvoice_import_missing": "या ओळीत IRN किंवा त्रुटी नाही",
   "finance_einvoice_import_not_found": "या GSTIN वर या क्रमांकाचे इनव्हॉइस किंवा क्रेडिट नोट नाही",
   "finance_einvoice_import_qr_mismatch": "या ओळीतील स्वाक्षरी केलेला QR दुसऱ्या दस्तऐवजाचा आहे",
+  "finance_gst_import_cancel_not_requested": "रद्द करण्यासाठी चिन्हांकित नाही. आधी मॅनेजरकडून चिन्हांकित करून घ्या, मग पुन्हा इम्पोर्ट करा.",
   "finance_einvoice_import_row": "ओळ {row}",
   "finance_einvoice_import_summary": "IRN नोंदवले: {generated} · आधीच नोंदवलेले: {unchanged} · रद्द: {cancelled} · पोर्टलने नाकारले: {failed} · जुळले नाहीत: {errors}",
   "finance_einvoice_import_value_mismatch": "IRN दुसऱ्या इनव्हॉइस रकमेसाठी जारी झाला होता",

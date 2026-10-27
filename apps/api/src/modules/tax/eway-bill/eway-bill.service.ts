@@ -120,12 +120,28 @@ import {
  * till's `expectedUpdatedAt` token) doesn't move under a cashier.
  */
 
-/** Who runs the e-way bill flow, here and on a sibling outlet. */
+/**
+ * Who changes an e-way bill (transport details, a hand-keyed number, a
+ * cancellation), here and on a sibling outlet: MANAGER and above.
+ */
 export const EWAY_BILL_ROLES = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.MANAGER,
+];
+
+/**
+ * QA-F3 (ACC-2): who reads the documents, downloads the portal files
+ * (generation, Part-B, cancel list) and imports the portal result: the
+ * managers plus ACCOUNTANT (bookkeeping, retail-erp-plan lane D). STAFF never.
+ */
+export const EWAY_BILL_FILE_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.ACCOUNTANT,
 ];
 
 const LIST_LIMIT = 2000;
@@ -152,6 +168,13 @@ interface Ctx {
   /** The GSTIN is on e-invoicing: B2B invoices take the IRP channel. */
   einvoicing: boolean;
   outlets: Outlet[];
+  /**
+   * QA-F3: outlets where the caller may cancel (owner or MANAGER+). An
+   * ACCOUNTANT's import elsewhere only confirms a cancellation a manager
+   * already asked for (`cancel_requested`); a caller with no membership row
+   * here (a platform admin) counts as a manager of this business.
+   */
+  cancelOutlets: Set<string>;
 }
 
 interface Buyer {
@@ -333,10 +356,16 @@ export class EwayBillService {
   /**
    * The caller's GSTIN and the outlets on it they manage: this business,
    * plus the `sameGstinBusinesses` siblings (same owner / same franchise
-   * company) where the caller is the owner or an active MANAGER+ member,
-   * still on this GSTIN, active and with the `einvoice` feature on.
+   * company) where the caller is the owner or an active member in one of
+   * `roles` (MANAGER+ by default; the file flow passes
+   * `EWAY_BILL_FILE_ROLES`), still on this GSTIN, active and with the
+   * `einvoice` feature on.
    */
-  private async context(businessId: string, userId: string): Promise<Ctx> {
+  private async context(
+    businessId: string,
+    userId: string,
+    roles: readonly string[] = EWAY_BILL_ROLES,
+  ): Promise<Ctx> {
     const settings = await this.taxService.getSettings(businessId);
     const gstin =
       settings.enabled && settings.regime === 'gst_india'
@@ -361,7 +390,7 @@ export class EwayBillService {
             userId,
             businessId: { in: siblingIds },
             status: 'active',
-            role: { in: EWAY_BILL_ROLES },
+            role: { in: [...roles] },
           },
           select: { businessId: true },
         })
@@ -369,6 +398,19 @@ export class EwayBillService {
     const allowed = new Set(managed.map((m) => m.businessId));
     for (const s of siblings) if (s.ownerId === userId) allowed.add(s.id);
     const ids = [businessId, ...siblingIds.filter((id) => allowed.has(id))];
+    // QA-F3: where this caller may cancel (owner or MANAGER+).
+    const memberRows = await this.prisma.businessUser.findMany({
+      where: { userId, businessId: { in: ids }, status: 'active' },
+      select: { businessId: true, role: true },
+    });
+    const cancelOutlets = new Set(
+      memberRows
+        .filter((m) => (EWAY_BILL_ROLES as readonly string[]).includes(m.role))
+        .map((m) => m.businessId),
+    );
+    if (!memberRows.some((m) => m.businessId === businessId)) {
+      cancelOutlets.add(businessId);
+    }
     const rows = await this.prisma.business.findMany({
       where: { id: { in: ids } },
       select: {
@@ -376,12 +418,14 @@ export class EwayBillService {
         name: true,
         type: true,
         timezone: true,
+        ownerId: true,
         address: true,
         settings: true,
         status: true,
         enabledFeatures: true,
       },
     });
+    for (const r of rows) if (r.ownerId === userId) cancelOutlets.add(r.id);
     const outlets = ids
       .map((id) => rows.find((r) => r.id === id))
       .filter((r): r is NonNullable<typeof r> => !!r)
@@ -413,6 +457,7 @@ export class EwayBillService {
       stateCode: gstin.stateCode,
       einvoicing: settings.gstConfig?.eInvoiceEnabled === true,
       outlets,
+      cancelOutlets,
     };
   }
 
@@ -878,7 +923,7 @@ export class EwayBillService {
     range: EwayBillRange & { all?: boolean },
   ): Promise<EwayBillDocumentsView> {
     this.assertRange(range);
-    const ctx = await this.context(businessId, userId);
+    const ctx = await this.context(businessId, userId, EWAY_BILL_FILE_ROLES);
     const all = await crossOutlet(() =>
       this.candidates(ctx, range, !!range.all),
     );
@@ -1139,7 +1184,7 @@ export class EwayBillService {
     input: EwayBillRange & { includeExported?: boolean },
   ): Promise<EwayBillExportResult> {
     this.assertRange(input);
-    const ctx = await this.context(businessId, userId);
+    const ctx = await this.context(businessId, userId, EWAY_BILL_FILE_ROLES);
     return crossOutlet(() => this.exportFor(ctx, businessId, userId, input));
   }
 
@@ -1249,7 +1294,7 @@ export class EwayBillService {
     businessId: string,
     userId: string,
   ): Promise<EwayBillPartBExportResult> {
-    const ctx = await this.context(businessId, userId);
+    const ctx = await this.context(businessId, userId, EWAY_BILL_FILE_ROLES);
     return crossOutlet(async () => {
       const docs = await this.prisma.ewayBillDocument.findMany({
         where: {
@@ -1349,7 +1394,7 @@ export class EwayBillService {
         details: { maxBytes: EWAY_BILL_IMPORT_MAX_BYTES },
       });
     }
-    const ctx = await this.context(businessId, userId);
+    const ctx = await this.context(businessId, userId, EWAY_BILL_FILE_ROLES);
     let rows: EwbResponseRow[];
     try {
       rows = await parseEwbResponse(file.buffer, file.originalname ?? '');
@@ -1529,6 +1574,14 @@ export class EwayBillService {
       if (doc.ewbNo !== ewbNo)
         return fail(doc.ewbNo ? 'ewb_conflict' : 'not_found', doc.id);
       if (doc.status === 'cancelled') return result('unchanged', doc.id);
+      // QA-F3: cancelling is MANAGER+; an accountant's file only confirms one
+      // a manager marked for cancellation.
+      if (
+        doc.status !== 'cancel_requested' &&
+        !ctx.cancelOutlets.has(doc.businessId)
+      ) {
+        return fail('cancel_not_requested', doc.id);
+      }
       await this.markCancelled(doc, userId, row.cancelDate ?? new Date());
       return result('cancelled', doc.id);
     }
@@ -1841,7 +1894,7 @@ export class EwayBillService {
 
   /** The bills marked for cancellation on the caller's GSTIN, as the portal's cancel body. */
   async cancelList(businessId: string, userId: string, now: Date = new Date()) {
-    const ctx = await this.context(businessId, userId);
+    const ctx = await this.context(businessId, userId, EWAY_BILL_FILE_ROLES);
     // `await` inside: a Prisma query is lazy and must run in the scope.
     const docs = await crossOutlet(
       async () =>

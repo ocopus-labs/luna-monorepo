@@ -715,6 +715,14 @@
       "cancel": false
     }
   },
+  "receivables": {
+    "read": true,
+    "reason": null,
+    "statement": true,
+    "setCredit": true,
+    "receive": true,
+    "drawerCash": true
+  },
   "exports": {
     "read": true,
     "reason": null,
@@ -1151,6 +1159,7 @@
         "openDrawer": true,
         "approvals": true,
         "inventory": true,
+        "transfers": false,
         "reservations": true,
         "team": true,
         "qr": true,

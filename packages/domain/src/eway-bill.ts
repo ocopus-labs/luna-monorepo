@@ -470,6 +470,8 @@ export const EWAY_BILL_IMPORT_ROW_ERRORS = [
   "ambiguous",
   "missing_fields",
   "value_mismatch",
+  /** QA-F3: a cancellation only a manager may make (not marked for cancellation). */
+  "cancel_not_requested",
 ] as const;
 export type EwayBillImportRowError = (typeof EWAY_BILL_IMPORT_ROW_ERRORS)[number];
 

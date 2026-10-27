@@ -33,6 +33,8 @@ export interface NowContext {
     openDrawer: boolean;
     approvals: boolean;
     inventory: boolean;
+    /** QA-F3: the stock transfers list (`inventory/transfers`). */
+    transfers: boolean;
     reservations: boolean;
     team: boolean;
   };
@@ -43,11 +45,11 @@ export interface NowContext {
 export interface NowRows {
   /** Desktop order (§6.1). */
   all: LiveListItem[];
-  /** Mobile order: the four most urgent first (kitchen, drawer, approvals, low stock). */
+  /** Mobile order: the most urgent first (kitchen, drawer, approvals, stock requests, low stock). */
   urgent: LiveListItem[];
 }
 
-const URGENT = ['kitchen', 'drawer', 'approvals', 'lowStock'];
+const URGENT = ['kitchen', 'drawer', 'approvals', 'transfers', 'lowStock'];
 
 export function nowRows(
   home: HomeData,
@@ -162,12 +164,38 @@ export function nowRows(
       value: s
         ? s.count === 0
           ? m.dash_now_all_stocked()
-          : m.dash_now_items({ count: s.count })
+          : m.dash_now_out_low({ out: s.out, low: s.low })
         : null,
       hint: s && s.count > 0 ? lowStockWords(s.items) : null,
       status: s && s.count > 0 ? { word: m.dash_now_reorder(), tone: 'warning' } : null,
-      href: href(ctx.links.inventory, '/inventory?status=low'),
+      // QA-F3 DSH-2: the Stock page's own tabs (Out first: it can't be sold).
+      href: href(
+        ctx.links.inventory,
+        s && s.out > 0 ? '/inventory?status=out_of_stock' : '/inventory?status=low_stock',
+      ),
       ...retry('lowStock'),
+    });
+  }
+
+  // QA-F3 DSH-6: store requests waiting on this outlet (a warehouse / DC).
+  if (live.transfers || failed.has('transfers')) {
+    const t = live.transfers;
+    const waiting = t ? t.requested + t.approved : 0;
+    rows.push({
+      id: 'transfers',
+      icon: 'transfer',
+      label: m.dash_now_transfers(),
+      value: t
+        ? waiting === 0
+          ? m.dash_now_none_waiting()
+          : m.dash_now_transfers_value({ requested: t.requested, approved: t.approved })
+        : null,
+      status: waiting > 0 ? { word: m.dash_now_needs_you(), tone: 'warning' } : null,
+      href: href(
+        ctx.links.transfers,
+        `/inventory/transfers?direction=out&status=${t && t.requested === 0 && t.approved > 0 ? 'approved' : 'requested'}`,
+      ),
+      ...retry('transfers'),
     });
   }
 

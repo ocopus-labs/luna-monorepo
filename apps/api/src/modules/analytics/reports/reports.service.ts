@@ -1,11 +1,12 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ORDER_SOURCE_LABELS, USER_ROLES } from '@ocopus/domain';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { PaymentService } from 'src/modules/payment/payment.service';
+import { PrismaService } from 'src/modules/prisma';
+import { PaymentService } from 'src/modules/payment';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import {
   categorySales,
+  invoiceAdjustments,
   itemSales,
   money,
   rolledSalesByDay,
@@ -86,7 +87,7 @@ export class ReportsService {
         }
       : { businessId, currency: ctx.currency, window: range };
 
-    const [figures, itemTotals, daily, cats, bySource, pay, staff] =
+    const [figures, itemTotals, daily, cats, bySource, pay, staff, adj] =
       await Promise.all([
         rolledSalesFigures(this.prisma, rq, plan),
         // The reconciliation needs Σ item sales over every item.
@@ -102,16 +103,24 @@ export class ReportsService {
               to: range.to,
             })
           : null,
-        full
-          ? this.analytics.staffRows(businessId, ctx.currency, range)
-          : null,
+        full ? this.analytics.staffRows(businessId, ctx.currency, range) : null,
+        // QA-F3 DSH-5: the bridge's other labelled parts (same invoices).
+        invoiceAdjustments(this.prisma, {
+          scope: businessId,
+          currency: ctx.currency,
+          window: range,
+        }),
       ]);
 
     const D = (n: number) => new Prisma.Decimal(n);
+    const taxAdded = money(D(figures.invoiceTax).minus(adj.taxIncluded));
     const explained = D(itemTotals.totalValue)
+      .minus(adj.lineDiscounts)
       .minus(figures.discounts)
+      .minus(adj.pointsDiscount)
       .plus(figures.serviceCharge)
-      .plus(figures.invoiceTax)
+      .plus(taxAdded)
+      .plus(adj.deliveryFees)
       .minus(figures.refunds);
 
     const summary = pay?.summary;
@@ -133,9 +142,14 @@ export class ReportsService {
       excluded: figures.excluded,
       reconciliation: {
         itemSales: itemTotals.totalValue,
+        lineDiscounts: adj.lineDiscounts,
         discounts: figures.discounts,
+        pointsDiscount: adj.pointsDiscount,
         serviceCharge: figures.serviceCharge,
         tax: figures.invoiceTax,
+        taxIncluded: adj.taxIncluded,
+        taxAdded,
+        deliveryFees: adj.deliveryFees,
         refunds: figures.refunds,
         other: money(D(figures.netSales).minus(explained)),
         netSales: figures.netSales,
@@ -257,13 +271,23 @@ export class ReportsService {
       ]);
     }
     const rec = r.reconciliation;
+    // QA-F3 DSH-5: the same labelled parts as the hub; the signed amounts
+    // sum to net sales. Tax inside MRP prices is a note, not a step.
     add('Reconciliation', 'Item sales', rec.itemSales);
-    add('Reconciliation', 'Discounts', -rec.discounts);
+    if (rec.lineDiscounts !== 0)
+      add('Reconciliation', 'Line discounts and offers', -rec.lineDiscounts);
+    add('Reconciliation', 'Bill discounts', -rec.discounts);
+    if (rec.pointsDiscount !== 0)
+      add('Reconciliation', 'Loyalty points used', -rec.pointsDiscount);
     add('Reconciliation', 'Service charge', rec.serviceCharge);
-    add('Reconciliation', 'Tax', rec.tax);
+    add('Reconciliation', 'Tax added on top of prices', rec.taxAdded);
+    if (rec.deliveryFees !== 0)
+      add('Reconciliation', 'Delivery fees', rec.deliveryFees);
     add('Reconciliation', 'Refunds', -rec.refunds);
-    if (rec.other !== 0) add('Reconciliation', 'Other adjustments', rec.other);
+    if (rec.other !== 0) add('Reconciliation', 'Rounding', rec.other);
     add('Reconciliation', 'Net sales', rec.netSales);
+    if (rec.taxIncluded !== 0)
+      add('Reconciliation note', 'Tax already inside prices', rec.taxIncluded);
     for (const d of r.daily ?? []) {
       add(`Daily ${d.date}`, 'Bills', d.bills, false);
       add(`Daily ${d.date}`, 'Gross sales', d.grossSales);

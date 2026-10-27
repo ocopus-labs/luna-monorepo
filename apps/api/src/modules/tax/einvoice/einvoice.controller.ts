@@ -23,6 +23,7 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import { EinvoiceDeadlineService } from './einvoice-deadline.service';
 import {
   EINVOICE_BULK_ROLES,
+  EINVOICE_CANCEL_ROLES,
   EinvoiceDocumentsService,
 } from './einvoice-documents.service';
 import { EinvoiceFileInterceptor } from './einvoice-file.interceptor';
@@ -186,7 +187,7 @@ export class EinvoiceController {
    */
   @Post('documents/:documentId/cancel')
   @HttpCode(HttpStatus.OK)
-  @BusinessRoles(...EINVOICE_BULK_ROLES)
+  @BusinessRoles(...EINVOICE_CANCEL_ROLES)
   @RequireBusinessFeature('einvoice')
   @ApiOkResponse({ type: EinvoiceCancelResponseDto })
   async cancel(
