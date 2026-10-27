@@ -103,7 +103,7 @@ export class RetailRowKeyDto {
   linked: boolean;
 }
 
-class RetailBaseDto {
+export class RetailBaseDto {
   asOf: string;
   /** The business currency: stock is valued in it. */
   currency: string;

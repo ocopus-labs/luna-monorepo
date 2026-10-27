@@ -12513,7 +12513,14 @@ export const zRetailAbcThresholdsDto = z.object({
 });
 
 export const zRetailAbcResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
     currencies: z.array(zRetailAbcCurrencyDto),
+    currency: z.string(),
     measure: z.enum(['margin', 'revenue']),
     range: zAnalyticsRangeDto,
     thresholds: zRetailAbcThresholdsDto
@@ -12534,7 +12541,14 @@ export const zRetailAgeingRowDto = z.object({
 });
 
 export const zRetailAgeingResponseDto = z.object({
+    asOf: z.string(),
     buckets: z.array(z.string()),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
+    currency: z.string(),
     edges: z.array(z.number()),
     rows: z.array(zRetailAgeingRowDto),
     total: zRetailAgeingRowDto
@@ -12557,7 +12571,14 @@ export const zRetailGmroiRowDto = z.object({
 });
 
 export const zRetailGmroiResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
     count: z.number(),
+    currency: z.string(),
     days: z.number(),
     otherCurrencies: z.array(z.string()),
     range: zAnalyticsRangeDto,
@@ -12583,7 +12604,14 @@ export const zRetailSellThroughRowDto = z.object({
 });
 
 export const zRetailSellThroughResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
     count: z.number(),
+    currency: z.string(),
     range: zAnalyticsRangeDto,
     rows: z.array(zRetailSellThroughRowDto),
     total: zRetailSellThroughRowDto
@@ -12646,6 +12674,13 @@ export const zRetailValuationRowDto = z.object({
 });
 
 export const zRetailValuationResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'category',
+        'style',
+        'variant'
+    ]),
+    currency: z.string(),
     parity: zRetailValuationParityDto,
     rows: z.array(zRetailValuationRowDto),
     totalItems: z.number(),

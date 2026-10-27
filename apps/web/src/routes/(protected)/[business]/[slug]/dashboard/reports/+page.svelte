@@ -6,6 +6,7 @@
   import { page } from '$app/state';
   import {
     ANALYTICS_PRESETS,
+    RETAIL_REPORTS,
     accountingDownloadPath,
     analyticsPeriodFromParams,
     analyticsPresetPeriod,
@@ -58,6 +59,7 @@
   import { rangeLabel as filingRange } from '$lib/finance/gst/format';
   import SectionView from '$lib/section/SectionView.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
+  import { reportDesc, reportTitle, usesPeriod } from '$lib/reports/retail/labels';
   import ItemThumb from '$lib/catalog/ItemThumb.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -462,6 +464,34 @@
   {/if}
 {/snippet}
 
+{#snippet retailSection(a: NonNullable<typeof access>)}
+  {#if a.retail}
+    <!-- RX-46: Reports › Retail, one row per report. -->
+    <section aria-labelledby="retail-title" class="flex flex-col gap-4" data-section="retail">
+      {@render sectionHead('retail-title', m.dash_rr_section(), m.dash_rr_section_sub())}
+      <ul class="flex flex-col divide-y border-y">
+        {#each RETAIL_REPORTS as id (id)}
+          <li
+            class="flex flex-wrap items-center justify-between gap-4 py-3.5"
+            data-row="retail-{id}"
+          >
+            <div class="flex min-w-0 flex-col">
+              <span class="font-medium text-foreground">{reportTitle(id)}</span>
+              <span class="text-[0.8125rem] text-muted-foreground">{reportDesc(id)}</span>
+            </div>
+            <Button
+              href="{base}/dashboard/reports/retail/{id}{usesPeriod(id)
+                ? `?from=${period.from}&to=${period.to}`
+                : ''}"
+              variant="outline"><Icon name="reports" size={16} />{m.dash_rr_open()}</Button
+            >
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+{/snippet}
+
 {#snippet books(a: NonNullable<typeof access>, biz: NonNullable<typeof business>)}
   <section aria-labelledby="books-title" class="flex flex-col gap-4" data-section="books">
     {@render sectionHead('books-title', m.dash_rep_for_books(), null)}
@@ -650,6 +680,7 @@
       {#if !full}
         <!-- an16: the accountant hub. GST and Exports, nothing else. -->
         {@render books(access, business)}
+        {@render retailSection(access)}
       {:else if reportState.status !== 'error'}
         <!-- Daily. (A failed report shows its error once, in the summary.) -->
         <section aria-labelledby="daily-title" class="flex flex-col gap-4" data-section="daily">
@@ -1000,6 +1031,8 @@
             {/snippet}
           </SectionView>
         </section>
+
+        {@render retailSection(access)}
 
         <!-- an14: quick exports. -->
         {@render quickExports()}

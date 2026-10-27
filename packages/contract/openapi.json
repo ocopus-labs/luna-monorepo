@@ -47447,12 +47447,27 @@
       },
       "RetailAbcResponseDto": {
         "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
           "currencies": {
             "description": "Revenue: one bucket per currency; margin: the business currency only.",
             "items": {
               "$ref": "#/components/schemas/RetailAbcCurrencyDto"
             },
             "type": "array"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
           },
           "measure": {
             "enum": [
@@ -47472,7 +47487,10 @@
           "range",
           "measure",
           "thresholds",
-          "currencies"
+          "currencies",
+          "asOf",
+          "currency",
+          "by"
         ],
         "type": "object"
       },
@@ -47553,12 +47571,27 @@
       },
       "RetailAgeingResponseDto": {
         "properties": {
+          "asOf": {
+            "type": "string"
+          },
           "buckets": {
             "description": "Bucket keys: `0-30`, `31-60`, …, `366+`.",
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
           },
           "edges": {
             "items": {
@@ -47580,7 +47613,10 @@
           "buckets",
           "edges",
           "rows",
-          "total"
+          "total",
+          "asOf",
+          "currency",
+          "by"
         ],
         "type": "object"
       },
@@ -47652,8 +47688,23 @@
       },
       "RetailGmroiResponseDto": {
         "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
           "count": {
             "type": "number"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
           },
           "days": {
             "type": "number"
@@ -47684,7 +47735,10 @@
           "rows",
           "count",
           "total",
-          "otherCurrencies"
+          "otherCurrencies",
+          "asOf",
+          "currency",
+          "by"
         ],
         "type": "object"
       },
@@ -47806,9 +47860,24 @@
       },
       "RetailSellThroughResponseDto": {
         "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
           "count": {
             "description": "Rows before the cap.",
             "type": "number"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
           },
           "range": {
             "$ref": "#/components/schemas/AnalyticsRangeDto"
@@ -47827,7 +47896,10 @@
           "range",
           "rows",
           "count",
-          "total"
+          "total",
+          "asOf",
+          "currency",
+          "by"
         ],
         "type": "object"
       },
@@ -48052,6 +48124,21 @@
       },
       "RetailValuationResponseDto": {
         "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "category",
+              "style",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "description": "The business currency: stock is valued in it.",
+            "type": "string"
+          },
           "parity": {
             "$ref": "#/components/schemas/RetailValuationParityDto"
           },
@@ -48076,7 +48163,10 @@
           "totalItems",
           "totalOnHand",
           "totalValue",
-          "parity"
+          "parity",
+          "asOf",
+          "currency",
+          "by"
         ],
         "type": "object"
       },

@@ -917,6 +917,7 @@
       "assistant": false,
       "gst": true,
       "salespeople": true,
+      "retail": true,
       "exportsPage": true,
       "accountingHistory": true,
       "quick": {

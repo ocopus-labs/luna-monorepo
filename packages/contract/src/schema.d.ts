@@ -29272,8 +29272,13 @@ export interface components {
             total: number;
         };
         RetailAbcResponseDto: {
+            asOf: string;
+            /** @enum {string} */
+            by: "category" | "style" | "variant";
             /** @description Revenue: one bucket per currency; margin: the business currency only. */
             currencies: components["schemas"]["RetailAbcCurrencyDto"][];
+            /** @description The business currency: stock is valued in it. */
+            currency: string;
             /** @enum {string} */
             measure: "margin" | "revenue";
             range: components["schemas"]["AnalyticsRangeDto"];
@@ -29301,8 +29306,13 @@ export interface components {
             c: number;
         };
         RetailAgeingResponseDto: {
+            asOf: string;
             /** @description Bucket keys: `0-30`, `31-60`, …, `366+`. */
             buckets: string[];
+            /** @enum {string} */
+            by: "category" | "style" | "variant";
+            /** @description The business currency: stock is valued in it. */
+            currency: string;
             edges: number[];
             rows: components["schemas"]["RetailAgeingRowDto"][];
             total: components["schemas"]["RetailAgeingRowDto"];
@@ -29328,7 +29338,12 @@ export interface components {
             value: number;
         };
         RetailGmroiResponseDto: {
+            asOf: string;
+            /** @enum {string} */
+            by: "category" | "style" | "variant";
             count: number;
+            /** @description The business currency: stock is valued in it. */
+            currency: string;
             days: number;
             /** @description Sales in other currencies, left out (stock is valued in the business currency). */
             otherCurrencies: string[];
@@ -29371,8 +29386,13 @@ export interface components {
             styles: components["schemas"]["RetailStyleOptionDto"][];
         };
         RetailSellThroughResponseDto: {
+            asOf: string;
+            /** @enum {string} */
+            by: "category" | "style" | "variant";
             /** @description Rows before the cap. */
             count: number;
+            /** @description The business currency: stock is valued in it. */
+            currency: string;
             range: components["schemas"]["AnalyticsRangeDto"];
             rows: components["schemas"]["RetailSellThroughRowDto"][];
             total: components["schemas"]["RetailSellThroughRowDto"];
@@ -29441,6 +29461,11 @@ export interface components {
             valuation: number;
         };
         RetailValuationResponseDto: {
+            asOf: string;
+            /** @enum {string} */
+            by: "category" | "style" | "variant";
+            /** @description The business currency: stock is valued in it. */
+            currency: string;
             parity: components["schemas"]["RetailValuationParityDto"];
             rows: components["schemas"]["RetailValuationRowDto"][];
             totalItems: number;
