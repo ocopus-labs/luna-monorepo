@@ -1,18 +1,10 @@
 <script lang="ts" module>
-  export interface TrendDatum {
-    /** Stable id ("2026-10-08"). */
-    id: string;
-    /** Axis label ("8 Oct", "14:00"). */
-    label: string;
-    /** Long label for the text equivalent ("Thu, 8 Oct"). */
-    longLabel?: string;
-    /** This period's value (a server figure); null = no data yet. */
-    value: number | null;
-    /** The comparison period's value: the ghost. */
-    ghost?: number | null;
-    /** Preformatted for the tooltip and the table. */
-    display: { value: string; ghost?: string };
-  }
+  import { chartParts } from './engine/chart-parts';
+  import type { TrendDatum as TrendDatumOf } from './options/trend';
+
+  export type TrendDatum = TrendDatumOf;
+
+  const PARTS = [chartParts.cartesian];
 </script>
 
 <script lang="ts">
@@ -20,15 +12,8 @@
   import { cn } from '../utils';
   import { m } from '@ocopus/i18n/messages';
   import EChart from './engine/EChart.svelte';
-  import {
-    categoryAxis,
-    gridBase,
-    motion,
-    tooltipBase,
-    tooltipHtml,
-    valueAxis,
-    type ChartTheme,
-  } from './engine/theme';
+  import type { ChartTheme } from './engine/theme';
+  import { trendHasGhost, trendHasTail, trendOption } from './options/trend';
 
   /**
    * A daily (or hourly) series as a line with a soft area and an optional
@@ -66,126 +51,11 @@
   }: Props = $props();
 
   const colour = $derived(chartToneVar(tone));
-  const hasGhost = $derived(!!ghostLabel && data.some((d) => d.ghost !== undefined));
-  const tail = $derived(pendingTail && data.length > 1);
+  const hasGhost = $derived(trendHasGhost({ data, ghostLabel }));
+  const tail = $derived(trendHasTail({ data, pendingTail }));
 
   function option(t: ChartTheme) {
-    const c = t.color(colour);
-    const rows = data.map((d) => ({
-      label: d.label,
-      title: d.longLabel ?? d.label,
-      value: d.value,
-      ghost: d.ghost ?? null,
-      display: { ...d.display },
-    }));
-    const last = rows.length - 1;
-    const open = tail;
-    const ghost = hasGhost;
-    const line = {
-      type: 'line',
-      smooth: 0.3,
-      smoothMonotone: 'x',
-      showSymbol: false,
-      symbol: 'circle',
-      symbolSize: 7,
-      connectNulls: false,
-      itemStyle: { color: c, borderColor: t.background, borderWidth: 2 },
-      emphasis: { disabled: true },
-    };
-    const fade = {
-      type: 'linear',
-      x: 0,
-      y: 0,
-      x2: 0,
-      y2: 1,
-      colorStops: [
-        { offset: 0, color: t.alpha(c, 0.1) },
-        { offset: 1, color: t.alpha(c, 0) },
-      ],
-    };
-    return {
-      ...motion(t, 1),
-      textStyle: { fontFamily: t.font },
-      grid: gridBase(),
-      xAxis: {
-        ...categoryAxis(
-          t,
-          rows.map((d) => d.label),
-        ),
-        boundaryGap: false,
-        axisPointer: { type: 'line', lineStyle: { color: t.border, width: 1 } },
-      },
-      yAxis: valueAxis(t, formatTick),
-      tooltip: {
-        ...tooltipBase(t),
-        formatter: (items: unknown) => {
-          const i = (items as { dataIndex: number }[])[0]?.dataIndex ?? -1;
-          const d = rows[i];
-          if (!d) return '';
-          const out = [
-            {
-              label: valueLabel,
-              value:
-                open && i === last
-                  ? m.ui_chart_so_far({ value: d.display.value })
-                  : d.display.value,
-              swatch: c,
-            },
-          ];
-          if (ghost && d.display.ghost)
-            out.push({
-              label: ghostLabel ?? '',
-              value: d.display.ghost,
-              swatch: c,
-              hatched: true,
-              dashed: true,
-            } as (typeof out)[number]);
-          return tooltipHtml(d.title, out);
-        },
-      },
-      series: [
-        ...(ghost
-          ? [
-              {
-                ...line,
-                name: ghostLabel ?? '',
-                data: rows.map((d) => d.ghost),
-                lineStyle: { color: c, width: 1.25, type: [4, 4], opacity: 0.7 },
-                areaStyle: {
-                  color: t.hatch(c, {
-                    base: 0.04,
-                    stripe: 0.2,
-                    period: 20,
-                    width: 10,
-                    angle: Math.PI / 9,
-                  }),
-                },
-                z: 1,
-              },
-            ]
-          : []),
-        {
-          ...line,
-          name: valueLabel,
-          data: rows.map((d, i) => (open && i === last ? null : d.value)),
-          lineStyle: { color: c, width: 1.75 },
-          areaStyle: { color: fade },
-          z: 3,
-        },
-        ...(open
-          ? [
-              {
-                ...line,
-                name: m.ui_chart_so_far({ value: valueLabel }),
-                data: rows.map((d, i) => (i >= last - 1 ? d.value : null)),
-                lineStyle: { color: c, width: 1.75, type: [4, 3] },
-                areaStyle: { color: t.dots(c) },
-                z: 2,
-              },
-            ]
-          : []),
-      ],
-    };
+    return trendOption(t, { data, valueLabel, ghostLabel, tone, pendingTail, formatTick });
   }
 
   // Keyboard read-out (the tooltip for keyboard users): the chart is one tab
@@ -238,7 +108,7 @@
     }}
   >
     <div aria-hidden="true">
-      <EChart {option} class="h-56 w-full" />
+      <EChart parts={PARTS} {option} class="h-56 w-full" />
     </div>
   </div>
   <!-- Always mounted, so the first value is announced; hidden until focused. -->

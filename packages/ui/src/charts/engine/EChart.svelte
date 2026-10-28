@@ -5,12 +5,17 @@
   import { cn } from '../../utils';
   import Skeleton from '../../skeleton/Skeleton.svelte';
   import { createTheme, signature, type ChartTheme } from './theme';
+  import { loadEngine, type PartLoader } from './chart-parts';
 
   /**
    * The one ECharts host every chart draws through (canvas renderer).
    *
-   * - The engine is a lazily imported chunk (`./runtime`): pages without a
-   *   chart never download it, and the page paints before it parses.
+   * - The engine is lazily imported chunks: the core (`./runtime`) plus the
+   *   `parts` the option needs (`chartParts.cartesian`, `chartParts.radial`,
+   *   …, see `./chart-parts.ts`), loaded in parallel and registered before
+   *   `init`. Pages without a chart never download any of it, a page with a
+   *   bar chart never downloads the pie or the map, and the page paints
+   *   before they parse.
    * - `option` builds the option from the resolved token colours. It runs
    *   inside an effect, so whatever it reads (the caller's data) re-applies
    *   it with `setOption`; the chart is never re-created for new data.
@@ -23,6 +28,11 @@
    * equivalent and a keyboard read-out.
    */
   interface Props {
+    /**
+     * The series and components the option uses, as part loaders
+     * (`[chartParts.cartesian]`). Read once, when the chart mounts.
+     */
+    parts: readonly PartLoader[];
     option: (theme: ChartTheme) => EChartsCoreOption;
     /** Sizing classes (`h-56 w-full`); the box keeps them before drawing. */
     class?: string;
@@ -30,7 +40,7 @@
     placeholder?: boolean;
   }
 
-  let { option, class: className, placeholder = true }: Props = $props();
+  let { parts, option, class: className, placeholder = true }: Props = $props();
 
   let host: HTMLDivElement;
   // Never a $state: an ECharts instance must not become a deep proxy.
@@ -75,8 +85,8 @@
       if (e.key === 'Escape') chart?.dispatchAction({ type: 'hideTip' });
     };
 
-    void import('./runtime')
-      .then(({ initChart }) => {
+    void loadEngine(parts)
+      .then((initChart) => {
         if (disposed) return;
         chart = initChart(host);
         chart.on('rendered', () => {
@@ -117,7 +127,12 @@
   });
 </script>
 
-<div class={cn('relative', className)} data-echart data-drawn={drawn || undefined}>
+<div
+  class={cn('relative', className)}
+  data-echart
+  data-drawn={drawn || undefined}
+  data-failed={failed || undefined}
+>
   <div bind:this={host} class="absolute inset-0"></div>
   {#if failed}
     <p class="absolute inset-0 grid place-items-center text-xs text-muted-foreground">

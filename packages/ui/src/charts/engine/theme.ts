@@ -63,6 +63,12 @@ function parseRgba(c: string): [number, number, number, number] | null {
   return [p[0] ?? 0, p[1] ?? 0, p[2] ?? 0, p[3] ?? 1];
 }
 
+/** `rgba` of a resolved colour at `alpha` (multiplied into its own alpha). */
+export function withAlpha(resolved: string, alpha: number): string {
+  const p = parseRgba(resolved);
+  return p ? `rgba(${p[0]},${p[1]},${p[2]},${+(p[3] * alpha).toFixed(3)})` : resolved;
+}
+
 /**
  * Reads the page's tokens through a probe element inside the chart (so a
  * scoped `[data-palette]` applies) and normalises every colour to `rgba()`
@@ -97,10 +103,7 @@ export function createTheme(host: HTMLElement): ChartTheme {
     cache.set(css, out);
     return out;
   };
-  const alpha = (resolved: string, a: number): string => {
-    const p = parseRgba(resolved);
-    return p ? `rgba(${p[0]},${p[1]},${p[2]},${+(p[3] * a).toFixed(3)})` : resolved;
-  };
+  const alpha = withAlpha;
   const dpr = Math.max(1, Math.round(globalThis.devicePixelRatio || 1));
   const patterns = new Map<string, PatternFill>();
 

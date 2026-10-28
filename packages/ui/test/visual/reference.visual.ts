@@ -12,12 +12,13 @@ import { expect, test, type Page } from '@playwright/test';
  *
  * VIZ-1 adds the ECharts canvases (*Analytics/Chart kit* and the Finance
  * BarChart story), so a change to the engine or its parts that moves a pixel
- * of an existing chart fails here.
+ * of an existing chart fails here, plus the *Charts/EChart engine* demos of
+ * the lazily loaded parts.
  */
 
 const STATIC = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'storybook-static-fast');
 const GROUPS =
-  /^(?:reference-|page-kpigrid-and-kpi--|page-datatable-v2--|analytics-chart-kit--|finance-components--bar-chart)/;
+  /^(?:reference-|page-kpigrid-and-kpi--|page-datatable-v2--|analytics-chart-kit--|finance-components--bar-chart|charts-echart-engine--)/;
 
 interface IndexEntry {
   id: string;
@@ -37,9 +38,13 @@ async function settle(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   // ECharts canvases draw after their lazy engine chunks arrive.
   await page
-    .waitForFunction(() => !document.querySelector('[data-echart]:not([data-drawn])'), null, {
-      timeout: 10_000,
-    })
+    .waitForFunction(
+      () => !document.querySelector('[data-echart]:not([data-drawn]):not([data-failed])'),
+      null,
+      {
+        timeout: 10_000,
+      },
+    )
     .catch(() => undefined);
   // Two frames: Svelte effects and the KpiGrid container queries settle.
   await page.evaluate(
@@ -61,6 +66,7 @@ test('the fast build has the stories the baselines cover', () => {
     'page-datatable',
     'analytics-chart-kit',
     'finance-components--bar-chart',
+    'charts-echart-engine',
   ]) {
     expect(
       list.some((s) => s.id.startsWith(prefix)),
