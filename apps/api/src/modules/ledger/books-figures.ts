@@ -114,12 +114,9 @@ export async function pendingPostings(
  */
 export async function accountBalanceAsOf(
   db: Db,
-  businessId: string,
-  code: string,
-  currency: string,
-  dateKey: string,
-  excludeUnitKey: string | null = null,
+  q: AccountBalanceQuery,
 ): Promise<Dec> {
+  const { businessId, code, currency, dateKey, excludeUnitKey = null } = q;
   const [row] = await db.$queryRaw<Array<{ bal: unknown }>>(Prisma.sql`
     SELECT COALESCE(SUM(l.debit - l.credit), 0) AS bal
       FROM journal_lines l
@@ -129,6 +126,16 @@ export async function accountBalanceAsOf(
        AND e.currency = ${currency} AND e.entry_date <= ${dateKey}::date
        ${excludeUnitKey ? Prisma.sql`AND e.unit_key <> ${excludeUnitKey}` : Prisma.empty}`);
   return paisa(dec(row?.bal ?? 0));
+}
+
+/** One account's balance query: its code, in one currency, through a day. */
+export interface AccountBalanceQuery {
+  businessId: string;
+  code: string;
+  currency: string;
+  dateKey: string;
+  /** Leave one unit's entries out (e.g. the opening's own). */
+  excludeUnitKey?: string | null;
 }
 
 /** Σ debit − credit of every line on one party sub-ledger kind of an account (as of today). */

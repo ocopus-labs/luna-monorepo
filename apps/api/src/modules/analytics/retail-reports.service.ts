@@ -231,9 +231,11 @@ export class RetailReportsService {
     for (const f of facts) {
       if (!f.onHand.greaterThan(0)) continue;
       const a = fifoAgeing(
-        f.onHand,
-        f.avgCost,
-        layerOf.get(f.id) ?? [],
+        {
+          onHand: f.onHand,
+          avgCost: f.avgCost,
+          receiptsNewestFirst: layerOf.get(f.id) ?? [],
+        },
         r.today,
         edges,
       );
@@ -882,26 +884,33 @@ export function saleKey(
   by: RetailGrouping,
   idx: NameIndex,
 ): RetailRowKeyDto {
+  if (by === 'category') return saleCategoryKey(s, idx);
+  if (by === 'style') return saleStyleKey(s, idx);
+  return saleVariantKey(s, idx);
+}
+
+function saleCategoryKey(s: RetailSalesRow, idx: NameIndex): RetailRowKeyDto {
+  const cat = idx.styles.get(s.key)?.categoryId ?? s.categoryId;
+  if (!cat) return { key: 'none', name: '', code: null, linked: false };
+  return {
+    key: cat,
+    name: idx.categories.get(cat) ?? '',
+    code: null,
+    linked: true,
+  };
+}
+
+function saleStyleKey(s: RetailSalesRow, idx: NameIndex): RetailRowKeyDto {
   const style = idx.styles.get(s.key);
-  if (by === 'category') {
-    const cat = style?.categoryId ?? s.categoryId;
-    return cat
-      ? {
-          key: cat,
-          name: idx.categories.get(cat) ?? '',
-          code: null,
-          linked: true,
-        }
-      : { key: 'none', name: '', code: null, linked: false };
-  }
-  if (by === 'style') {
-    return {
-      key: s.key,
-      name: style?.name || s.name || '',
-      code: style?.code ?? null,
-      linked: !!style,
-    };
-  }
+  return {
+    key: s.key,
+    name: style?.name || s.name || '',
+    code: style?.code ?? null,
+    linked: !!style,
+  };
+}
+
+function saleVariantKey(s: RetailSalesRow, idx: NameIndex): RetailRowKeyDto {
   const v = s.variantId ? idx.variants.get(s.variantId) : undefined;
   return {
     key: s.variantId ?? s.key,

@@ -43,6 +43,14 @@ describe('ageing buckets', () => {
     expect(parseAgeEdges('60,30')).toBeNull();
     expect(parseAgeEdges('0,30')).toBeNull();
     expect(parseAgeEdges('a')).toBeNull();
+    // CS-1 characterization: blanks, equal edges, too many, too long.
+    expect(parseAgeEdges('  ')).toEqual([30, 60, 90, 180, 365]);
+    expect(parseAgeEdges(' 7 , 14 ')).toEqual([7, 14]);
+    expect(parseAgeEdges('30,30')).toBeNull();
+    expect(parseAgeEdges('1,2,3,4,5,6,7,8')).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(parseAgeEdges('1,2,3,4,5,6,7,8,9')).toBeNull();
+    expect(parseAgeEdges('10000')).toBeNull();
+    expect(parseAgeEdges('30,')).toBeNull();
     expect(ageBucketKeys([30, 60, 90])).toEqual([
       '0-30',
       '31-60',
@@ -76,13 +84,15 @@ describe('fifoAgeing', () => {
     // Values: 5 × 100.333333 = 501.67, 4 × = 401.33, 3 × = 301.00;
     // Σ 1204.00 = round(12 × 100.333333, 2).
     const a = fifoAgeing(
-      12,
-      '100.333333',
-      [
-        { day: '2026-10-20', qty: 5 },
-        { day: '2026-09-10', qty: 4 },
-        { day: '2026-06-01', qty: 10 },
-      ],
+      {
+        onHand: 12,
+        avgCost: '100.333333',
+        receiptsNewestFirst: [
+          { day: '2026-10-20', qty: 5 },
+          { day: '2026-09-10', qty: 4 },
+          { day: '2026-06-01', qty: 10 },
+        ],
+      },
       today,
       edges,
     );
@@ -104,13 +114,15 @@ describe('fifoAgeing', () => {
     // round(99.999999) = 100.00, so the first (largest, tied) bucket gets
     // the 0.01.
     const a = fifoAgeing(
-      3,
-      '33.333333',
-      [
-        { day: '2026-10-27', qty: 1 },
-        { day: '2026-09-15', qty: 1 },
-        { day: '2026-08-01', qty: 1 },
-      ],
+      {
+        onHand: 3,
+        avgCost: '33.333333',
+        receiptsNewestFirst: [
+          { day: '2026-10-27', qty: 1 },
+          { day: '2026-09-15', qty: 1 },
+          { day: '2026-08-01', qty: 1 },
+        ],
+      },
       today,
       edges,
     );
@@ -125,17 +137,91 @@ describe('fifoAgeing', () => {
 
   it('calls on-hand older than every receipt "no receipt on record"', () => {
     // 10 on hand, one receipt of 3: 7 have no receipt date.
-    const a = fifoAgeing(10, 50, [{ day: '2026-10-01', qty: 3 }], today, edges);
+    const a = fifoAgeing(
+      {
+        onHand: 10,
+        avgCost: 50,
+        receiptsNewestFirst: [{ day: '2026-10-01', qty: 3 }],
+      },
+      today,
+      edges,
+    );
     expect(Number(a.qty[0])).toBe(3); // 26 days
     expect(Number(a.unknownQty)).toBe(7);
     expect(a.unknownValue.toFixed(2)).toBe('350.00');
   });
 
   it('gives nothing for stock at or below zero', () => {
-    const a = fifoAgeing(-4, 50, [{ day: '2026-10-01', qty: 3 }], today, edges);
+    const a = fifoAgeing(
+      {
+        onHand: -4,
+        avgCost: 50,
+        receiptsNewestFirst: [{ day: '2026-10-01', qty: 3 }],
+      },
+      today,
+      edges,
+    );
     expect(a.qty.every((q) => q.isZero())).toBe(true);
     expect(a.unknownQty.isZero()).toBe(true);
     expect(a.oldestDays).toBeNull();
+  });
+
+  // CS-1 characterization of where the rounding remainder goes.
+  it('puts the remainder on the first biggest bucket, not an earlier smaller one', () => {
+    // 1 + 3 + 3 units at 0.335 (0, 42 and 118 days): 0.34 + 1.01 + 1.01 =
+    // 2.36, valuation round(2.345) = 2.35 → −0.01 on the first 1.01 bucket.
+    const a = fifoAgeing(
+      {
+        onHand: 7,
+        avgCost: '0.335',
+        receiptsNewestFirst: [
+          { day: '2026-10-27', qty: 1 },
+          { day: '2026-09-15', qty: 3 },
+          { day: '2026-07-01', qty: 3 },
+        ],
+      },
+      today,
+      edges,
+    );
+    expect(a.value.map((v) => v.toFixed(2)).slice(0, 4)).toEqual([
+      '0.34',
+      '1.00',
+      '0.00',
+      '1.01',
+    ]);
+    expect(a.unknownValue.toFixed(2)).toBe('0.00');
+  });
+
+  it('puts the remainder on "unknown" when it is the biggest', () => {
+    // 1 unit with a receipt, 3 without, at 0.335: 0.34 + 1.01 = 1.35;
+    // valuation round(1.34) = 1.34 → −0.01 on unknown (the biggest).
+    const a = fifoAgeing(
+      {
+        onHand: 4,
+        avgCost: '0.335',
+        receiptsNewestFirst: [{ day: '2026-10-27', qty: 1 }],
+      },
+      today,
+      edges,
+    );
+    expect(a.value[0].toFixed(2)).toBe('0.34');
+    expect(a.unknownValue.toFixed(2)).toBe('1.00');
+  });
+
+  it('gives a tie with "unknown" to the first bucket holding units', () => {
+    // 1 unit in the first bucket, 1 with no receipt, at 0.335: 0.34 + 0.34
+    // = 0.68; valuation round(0.67) = 0.67 → −0.01 on the tied bucket.
+    const a = fifoAgeing(
+      {
+        onHand: 2,
+        avgCost: '0.335',
+        receiptsNewestFirst: [{ day: '2026-10-27', qty: 1 }],
+      },
+      today,
+      edges,
+    );
+    expect(a.value[0].toFixed(2)).toBe('0.33');
+    expect(a.unknownValue.toFixed(2)).toBe('0.34');
   });
 });
 

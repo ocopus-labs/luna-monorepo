@@ -109,13 +109,21 @@ export function matchedBranchBalances(
     for (let j = i + 1; j < ids.length; j++) {
       const a = balanceOf(ids[i], ids[j]);
       const b = balanceOf(ids[j], ids[i]);
-      if (a.isZero() || b.isZero() || a.isNegative() === b.isNegative())
-        continue;
-      matched = matched.plus(a.abs().lt(b.abs()) ? a.abs() : b.abs());
+      matched = matched.plus(cancelledPart(a, b));
     }
   }
   return paisa(matched);
 }
+
+/** What two opposite-signed balances cancel (the smaller size), else 0. */
+function cancelledPart(a: Dec, b: Dec): Dec {
+  if (a.isZero() || b.isZero()) return ZERO();
+  if (a.isNegative() === b.isNegative()) return ZERO();
+  return a.abs().lt(b.abs()) ? a.abs() : b.abs();
+}
+
+type Section = BsLine<BsSumRow>['section'];
+type OutletLines = Map<string, Array<BsLine<BsSumRow>>>;
 
 export function aggregateHqBalanceSheet(input: {
   outlets: readonly HqBsOutletCtx[];
@@ -125,27 +133,62 @@ export function aggregateHqBalanceSheet(input: {
   outlets: HqBalanceSheetOutletDto[];
   currencies: HqBalanceSheetCurrencyDto[];
 } {
-  const rowsOf = new Map<string, { all: BsSumRow[]; year: BsSumRow[] }>();
-  for (const o of input.outlets)
-    if (o.included) rowsOf.set(o.businessId, { all: [], year: [] });
-  for (const r of input.sums) {
+  const linesOf = outletLines(input.outlets, input.sums);
+  const outlets = input.outlets.map((o) =>
+    outletColumn(o, input.money, linesOf),
+  );
+  if (!input.money) return { outlets, currencies: [] };
+  const currencies = currencyBlocks(input.outlets).map(([currency, cols]) =>
+    currencyBlock(
+      currency,
+      cols.map((o) => o.businessId),
+      linesOf,
+    ),
+  );
+  return { outlets, currencies };
+}
+
+/** Each included outlet's balance sheet lines (its own figures only). */
+function outletLines(
+  outlets: readonly HqBsOutletCtx[],
+  sums: readonly HqBsSumRow[],
+): OutletLines {
+  const rowsOf = new Map(
+    outlets
+      .filter((o) => o.included)
+      .map((o) => [
+        o.businessId,
+        { all: [] as BsSumRow[], year: [] as BsSumRow[] },
+      ]),
+  );
+  for (const r of sums) {
     const s = rowsOf.get(r.business_id);
     if (!s) continue; // never a figure for an outlet outside the report
-    s[r.win === 'year' ? 'year' : 'all'].push({
-      id: r.id,
-      code: r.code,
-      name: r.name,
-      type: r.type,
-      group_code: r.group_code,
-      debit: dec(r.debit),
-      credit: dec(r.credit),
-    });
+    s[r.win === 'year' ? 'year' : 'all'].push(sumRow(r));
   }
-  const linesOf = new Map<string, Array<BsLine<BsSumRow>>>();
-  for (const [id, s] of rowsOf)
+  const linesOf: OutletLines = new Map();
+  for (const [id, s] of rowsOf) {
     linesOf.set(id, balanceSheetLines(s.all, s.year));
+  }
+  return linesOf;
+}
 
-  const outlets = input.outlets.map((o): HqBalanceSheetOutletDto => ({
+const sumRow = (r: HqBsSumRow): BsSumRow => ({
+  id: r.id,
+  code: r.code,
+  name: r.name,
+  type: r.type,
+  group_code: r.group_code,
+  debit: dec(r.debit),
+  credit: dec(r.credit),
+});
+
+function outletColumn(
+  o: HqBsOutletCtx,
+  money: boolean,
+  linesOf: OutletLines,
+): HqBalanceSheetOutletDto {
+  return {
     businessId: o.businessId,
     name: o.name,
     kind: o.kind,
@@ -156,117 +199,168 @@ export function aggregateHqBalanceSheet(input: {
     included: o.included,
     booksOn: o.booksOn ?? true,
     lockedThrough: o.lockedThrough,
-    totals:
-      input.money && o.included
-        ? hqTotalsDto(bsTotals(linesOf.get(o.businessId) ?? []))
-        : null,
-  }));
-  if (!input.money) return { outlets, currencies: [] };
+    totals: money && o.included ? outletTotals(linesOf, o.businessId) : null,
+  };
+}
 
+const outletTotals = (linesOf: OutletLines, id: string) =>
+  hqTotalsDto(bsTotals(linesOf.get(id) ?? []));
+
+/** Included outlets by currency, currencies in code order. */
+function currencyBlocks(
+  outlets: readonly HqBsOutletCtx[],
+): Array<[string, HqBsOutletCtx[]]> {
   const byCurrency = new Map<string, HqBsOutletCtx[]>();
-  for (const o of input.outlets) {
+  for (const o of outlets) {
     if (!o.included) continue;
     byCurrency.set(o.currency, [...(byCurrency.get(o.currency) ?? []), o]);
   }
-  const currencies: HqBalanceSheetCurrencyDto[] = [];
-  for (const [currency, cols] of [...byCurrency].sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
-    const ids = cols.map((o) => o.businessId);
-    const inBlock = new Set(ids);
-    const index = new Map(ids.map((id, i) => [id, i]));
-    interface Acc {
-      key: string;
-      code: string;
-      name: string;
-      section: BsLine<BsSumRow>['section'];
-      group: string;
-      kind: string;
-      amounts: Dec[];
-    }
-    const rows = new Map<string, Acc>();
-    const branch = new Map<string, Dec>(); // `${outlet}|${counterpart}`
-    const all: Array<{ section: BsLine<BsSumRow>['section']; amount: Dec }> =
-      [];
-    for (const id of ids) {
-      for (const l of linesOf.get(id) ?? []) {
-        all.push(l);
-        const other = l.account ? interBranchCounterpart(l.account.code) : null;
-        const merged = other !== null && inBlock.has(other);
-        if (merged) {
-          branch.set(
-            `${id}|${other}`,
-            (branch.get(`${id}|${other}`) ?? ZERO()).plus(l.amount),
-          );
-        }
-        const key = merged ? INTER_BRANCH_ROW : l.key;
-        const acc = rows.get(key) ?? {
-          key,
-          code: merged ? '' : (l.account?.code ?? ''),
-          name: merged
-            ? 'Branch accounts (between these outlets)'
-            : (l.account?.name ?? ''),
-          section: l.section,
-          group: l.group,
-          kind: merged ? INTER_BRANCH_ROW : l.kind,
-          amounts: ids.map(() => ZERO()),
-        };
-        acc.amounts[index.get(id)] = acc.amounts[index.get(id)].plus(l.amount);
-        rows.set(key, acc);
-      }
-    }
-    const eliminated = matchedBranchBalances(
-      ids,
-      (a, b) => branch.get(`${a}|${b}`) ?? ZERO(),
-    );
-    const difference = paisa(
-      [...branch.values()].reduce((t, v) => t.plus(v), ZERO()),
-    );
-    const out: HqBalanceSheetRowDto[] = [...rows.values()]
-      .filter((r) => r.kind !== 'account' || r.amounts.some((a) => !a.isZero()))
-      .map((r) => {
-        const total = r.amounts.reduce((t, a) => t.plus(a), ZERO());
-        return {
-          key: r.key,
-          code: r.code,
-          name: r.name,
-          section: r.section,
-          group: r.group,
-          kind: r.kind,
-          amounts: r.amounts.map(m2),
-          outletTotal: m2(total),
-          eliminated: r.key === INTER_BRANCH_ROW ? m2(eliminated) : '0.00',
-        };
-      })
-      .sort(
-        (a, b) =>
-          sectionRank(a.section) - sectionRank(b.section) ||
-          a.group.localeCompare(b.group) ||
-          kindRank(a.kind) - kindRank(b.kind) ||
-          a.code.localeCompare(b.code),
-      );
-    currencies.push({
-      currency,
-      outletIds: ids,
-      rows: out,
-      consolidated: hqTotalsDto(bsTotals(all)),
-      eliminated: m2(eliminated),
-      interBranchDifference: m2(difference),
-    });
-  }
-  return { outlets, currencies };
+  return [...byCurrency].sort(([a], [b]) => a.localeCompare(b));
 }
 
-const sectionRank = (s: string) =>
-  s === 'assets' ? 0 : s === 'liabilities' ? 1 : 2;
-const kindRank = (k: string) =>
-  k === 'current_year_profit'
-    ? 3
-    : k === 'profit_brought_forward'
-      ? 2
-      : k === INTER_BRANCH_ROW
-        ? 1
-        : 0;
+/** One consolidated row being built: a head, or the merged branch accounts. */
+interface BlockRow {
+  key: string;
+  code: string;
+  name: string;
+  section: Section;
+  group: string;
+  kind: string;
+  amounts: Dec[];
+}
+
+/** A currency block's rows, branch balances and every line (for the totals). */
+interface BlockAcc {
+  ids: readonly string[];
+  index: ReadonlyMap<string, number>;
+  rows: Map<string, BlockRow>;
+  /** `${outlet}|${counterpart}` → the outlet's balance on that branch account. */
+  branch: Map<string, Dec>;
+  all: Array<{ section: Section; amount: Dec }>;
+}
+
+function currencyBlock(
+  currency: string,
+  ids: string[],
+  linesOf: OutletLines,
+): HqBalanceSheetCurrencyDto {
+  const acc: BlockAcc = {
+    ids,
+    index: new Map(ids.map((id, i) => [id, i])),
+    rows: new Map(),
+    branch: new Map(),
+    all: [],
+  };
+  const inBlock = new Set(ids);
+  for (const id of ids) {
+    for (const l of linesOf.get(id) ?? []) addBlockLine(acc, id, l, inBlock);
+  }
+  const eliminated = matchedBranchBalances(
+    ids,
+    (a, b) => acc.branch.get(`${a}|${b}`) ?? ZERO(),
+  );
+  const difference = paisa(
+    [...acc.branch.values()].reduce((t, v) => t.plus(v), ZERO()),
+  );
+  const rows = [...acc.rows.values()]
+    .filter(isShownRow)
+    .map((r) => rowDto(r, eliminated))
+    .sort(compareRows);
+  return {
+    currency,
+    outletIds: ids,
+    rows,
+    consolidated: hqTotalsDto(bsTotals(acc.all)),
+    eliminated: m2(eliminated),
+    interBranchDifference: m2(difference),
+  };
+}
+
+/** Adds one outlet line to its row (a branch account between columns merges). */
+function addBlockLine(
+  acc: BlockAcc,
+  id: string,
+  l: BsLine<BsSumRow>,
+  inBlock: ReadonlySet<string>,
+): void {
+  acc.all.push(l);
+  const other = l.account ? interBranchCounterpart(l.account.code) : null;
+  const merged = other !== null && inBlock.has(other);
+  if (merged) {
+    const k = `${id}|${other}`;
+    acc.branch.set(k, (acc.branch.get(k) ?? ZERO()).plus(l.amount));
+  }
+  const key = merged ? INTER_BRANCH_ROW : l.key;
+  const row = acc.rows.get(key) ?? newBlockRow(key, l, merged, acc.ids);
+  const i = acc.index.get(id);
+  row.amounts[i] = row.amounts[i].plus(l.amount);
+  acc.rows.set(key, row);
+}
+
+function newBlockRow(
+  key: string,
+  l: BsLine<BsSumRow>,
+  merged: boolean,
+  ids: readonly string[],
+): BlockRow {
+  const head = merged
+    ? {
+        code: '',
+        name: 'Branch accounts (between these outlets)',
+        kind: INTER_BRANCH_ROW,
+      }
+    : {
+        code: l.account?.code ?? '',
+        name: l.account?.name ?? '',
+        kind: l.kind as string,
+      };
+  return {
+    key,
+    code: head.code,
+    name: head.name,
+    section: l.section,
+    group: l.group,
+    kind: head.kind,
+    amounts: ids.map(() => ZERO()),
+  };
+}
+
+/** A head with nothing at any outlet is left out (computed rows always show). */
+const isShownRow = (r: BlockRow) =>
+  r.kind !== 'account' || r.amounts.some((a) => !a.isZero());
+
+function rowDto(r: BlockRow, eliminated: Dec): HqBalanceSheetRowDto {
+  const total = r.amounts.reduce((t, a) => t.plus(a), ZERO());
+  return {
+    key: r.key,
+    code: r.code,
+    name: r.name,
+    section: r.section,
+    group: r.group,
+    kind: r.kind,
+    amounts: r.amounts.map(m2),
+    outletTotal: m2(total),
+    eliminated: r.key === INTER_BRANCH_ROW ? m2(eliminated) : '0.00',
+  };
+}
+
+const compareRows = (a: HqBalanceSheetRowDto, b: HqBalanceSheetRowDto) =>
+  sectionRank(a.section) - sectionRank(b.section) ||
+  a.group.localeCompare(b.group) ||
+  kindRank(a.kind) - kindRank(b.kind) ||
+  a.code.localeCompare(b.code);
+
+const SECTION_RANK = new Map([
+  ['assets', 0],
+  ['liabilities', 1],
+]);
+const sectionRank = (s: string) => SECTION_RANK.get(s) ?? 2;
+const KIND_RANK = new Map([
+  ['current_year_profit', 3],
+  ['profit_brought_forward', 2],
+  [INTER_BRANCH_ROW, 1],
+]);
+const kindRank = (k: string) => KIND_RANK.get(k) ?? 0;
 
 /** The report as CSV: one block per currency, a column per outlet. */
 export function hqBalanceSheetCsv(report: {

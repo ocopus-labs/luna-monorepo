@@ -22,57 +22,42 @@ export function usesPeriod(report: RetailReportId): boolean {
   return report !== 'ageing' && report !== 'valuation';
 }
 
+/** Each report's title, Reports hub line and page definition. */
+const REPORT_COPY: Readonly<
+  Record<RetailReportId, { title: () => string; desc: () => string; lead: () => string }>
+> = {
+  'sell-through': {
+    title: m.dash_rr_sell_through,
+    desc: m.dash_rr_sell_through_desc,
+    lead: m.dash_rr_lead_sell_through,
+  },
+  'size-curve': {
+    title: m.dash_rr_size_curve,
+    desc: m.dash_rr_size_curve_desc,
+    lead: m.dash_rr_lead_size_curve,
+  },
+  ageing: { title: m.dash_rr_ageing, desc: m.dash_rr_ageing_desc, lead: m.dash_rr_lead_ageing },
+  abc: { title: m.dash_rr_abc, desc: m.dash_rr_abc_desc, lead: m.dash_rr_lead_abc },
+  valuation: {
+    title: m.dash_rr_valuation,
+    desc: m.dash_rr_valuation_desc,
+    lead: m.dash_rr_lead_valuation,
+  },
+  gmroi: { title: m.dash_rr_gmroi, desc: m.dash_rr_gmroi_desc, lead: m.dash_rr_lead_gmroi },
+};
+
 export function reportTitle(report: RetailReportId): string {
-  switch (report) {
-    case 'sell-through':
-      return m.dash_rr_sell_through();
-    case 'size-curve':
-      return m.dash_rr_size_curve();
-    case 'ageing':
-      return m.dash_rr_ageing();
-    case 'abc':
-      return m.dash_rr_abc();
-    case 'valuation':
-      return m.dash_rr_valuation();
-    case 'gmroi':
-      return m.dash_rr_gmroi();
-  }
+  return REPORT_COPY[report].title();
 }
 
 /** One line for the Reports hub row. */
 export function reportDesc(report: RetailReportId): string {
-  switch (report) {
-    case 'sell-through':
-      return m.dash_rr_sell_through_desc();
-    case 'size-curve':
-      return m.dash_rr_size_curve_desc();
-    case 'ageing':
-      return m.dash_rr_ageing_desc();
-    case 'abc':
-      return m.dash_rr_abc_desc();
-    case 'valuation':
-      return m.dash_rr_valuation_desc();
-    case 'gmroi':
-      return m.dash_rr_gmroi_desc();
-  }
+  return REPORT_COPY[report].desc();
 }
 
 /** The definition under the page title. */
 export function reportLead(report: RetailReportId): string {
-  switch (report) {
-    case 'sell-through':
-      return m.dash_rr_lead_sell_through();
-    case 'size-curve':
-      return m.dash_rr_lead_size_curve();
-    case 'ageing':
-      return m.dash_rr_lead_ageing();
-    case 'abc':
-      return m.dash_rr_lead_abc();
-    case 'valuation':
-      return m.dash_rr_lead_valuation();
-    case 'gmroi':
-      return m.dash_rr_lead_gmroi();
-  }
+  return REPORT_COPY[report].lead();
 }
 
 export function groupingLabel(by: RetailGrouping): string {

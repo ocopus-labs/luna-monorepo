@@ -133,148 +133,121 @@ const MOVES = [
   },
 ];
 
+const LAYERS = [
+  // i1: 4 on hand → 2 from 20 Oct (7 days), 2 from 1 Sep (56 days).
+  {
+    id: 'i1',
+    layers: [
+      ['2026-10-20', '2'],
+      ['2026-09-01', '5'],
+    ],
+  },
+  // i3: 100 from 1 Jan (299 days).
+  { id: 'i3', layers: [['2026-01-01', '100']] },
+];
+const SALES = [
+  {
+    currency: 'INR',
+    key: 's1',
+    variant: 'v1',
+    name: 'Oxford Shirt',
+    category_id: 'c1',
+    quantity: '8',
+    net: '1600',
+  },
+  {
+    currency: 'INR',
+    key: 's1',
+    variant: 'v2',
+    name: 'Oxford Shirt',
+    category_id: 'c1',
+    quantity: '4',
+    net: '800',
+  },
+  {
+    currency: 'USD',
+    key: 's1',
+    variant: 'v1',
+    name: 'Oxford Shirt',
+    category_id: 'c1',
+    quantity: '1',
+    net: '30',
+  },
+  // A service line: no stock item of its own, so no cost on record.
+  {
+    currency: 'INR',
+    key: 'svc',
+    variant: '',
+    name: 'Alteration',
+    category_id: null,
+    quantity: '1',
+    net: '500',
+  },
+];
+const BOOKS = [
+  {
+    ledger: '1050.01',
+    books: '1000',
+    has_books: true,
+    pending: 2,
+    off_items: 0,
+    off_value: '0',
+  },
+];
+const AXIS_VALUES = [
+  { id: 'v1', item_id: 's1', category_id: 'c1', value: 'S', sort_order: 0 },
+  { id: 'v2', item_id: 's1', category_id: 'c1', value: 'M', sort_order: 1 },
+  { id: 'v9', item_id: 's1', category_id: 'c1', value: 'L', sort_order: 2 },
+];
+const OPTIONS = [
+  {
+    kind: 'category',
+    id: 'c1',
+    name: 'Shirts',
+    style_code: null,
+    category_id: null,
+  },
+  {
+    kind: 'collection',
+    id: 'g1',
+    name: 'Diwali 2026',
+    style_code: null,
+    category_id: null,
+  },
+  {
+    kind: 'style',
+    id: 's1',
+    name: 'Oxford Shirt',
+    style_code: 'MOXF01',
+    category_id: 'c1',
+  },
+];
+
+/**
+ * Rows per statement, by a fragment of its SQL (first match wins; the books
+ * figures go first because they also value stock items).
+ */
+const FIXTURES: ReadonlyArray<[string, unknown[]]> = [
+  ['accounting_outbox', BOOKS],
+  ['round(greatest(i.stock_base, 0)', ITEMS],
+  ['FROM recipes r', LINKS],
+  ['FROM catalog_items ci', STYLES],
+  ['SELECT v.catalog_id, v.id, v.item_id, v.sort_order', VARIANTS],
+  ['FROM catalog_variant_values vv', VALUES],
+  ['AS q_start', MOVES],
+  ['FROM catalog_group_items g', [{ catalog_id: 'cat', item_id: 's2' }]],
+  ['json_build_array(day::text', LAYERS],
+  ['WITH lines AS', SALES],
+  ['FROM catalog_variants v', AXIS_VALUES],
+  ['catalog_item_axes', OPTIONS],
+];
+
 function makeService() {
   const statements: Prisma.Sql[] = [];
   const $queryRaw = jest.fn((sql: Prisma.Sql) => {
     statements.push(sql);
-    const text = sql.sql;
-    if (
-      text.includes('round(greatest(i.stock_base, 0)') &&
-      !text.includes('accounting_outbox')
-    ) {
-      return Promise.resolve(ITEMS);
-    }
-    if (text.includes('FROM recipes r')) return Promise.resolve(LINKS);
-    if (text.includes('FROM catalog_items ci')) return Promise.resolve(STYLES);
-    if (text.includes('SELECT v.catalog_id, v.id, v.item_id, v.sort_order')) {
-      return Promise.resolve(VARIANTS);
-    }
-    if (text.includes('FROM catalog_variant_values vv')) {
-      return Promise.resolve(VALUES);
-    }
-    if (text.includes('AS q_start')) return Promise.resolve(MOVES);
-    if (text.includes('FROM catalog_group_items g')) {
-      return Promise.resolve([{ catalog_id: 'cat', item_id: 's2' }]);
-    }
-
-    if (text.includes('json_build_array(day::text')) {
-      return Promise.resolve([
-        // i1: 4 on hand → 2 from 20 Oct (7 days), 2 from 1 Sep (56 days).
-        {
-          id: 'i1',
-          layers: [
-            ['2026-10-20', '2'],
-            ['2026-09-01', '5'],
-          ],
-        },
-        // i3: 100 from 1 Jan (299 days).
-        { id: 'i3', layers: [['2026-01-01', '100']] },
-      ]);
-    }
-    if (text.includes('WITH lines AS')) {
-      return Promise.resolve([
-        {
-          currency: 'INR',
-          key: 's1',
-          variant: 'v1',
-          name: 'Oxford Shirt',
-          category_id: 'c1',
-          quantity: '8',
-          net: '1600',
-        },
-        {
-          currency: 'INR',
-          key: 's1',
-          variant: 'v2',
-          name: 'Oxford Shirt',
-          category_id: 'c1',
-          quantity: '4',
-          net: '800',
-        },
-        {
-          currency: 'USD',
-          key: 's1',
-          variant: 'v1',
-          name: 'Oxford Shirt',
-          category_id: 'c1',
-          quantity: '1',
-          net: '30',
-        },
-        // A service line: no stock item of its own, so no cost on record.
-        {
-          currency: 'INR',
-          key: 'svc',
-          variant: '',
-          name: 'Alteration',
-          category_id: null,
-          quantity: '1',
-          net: '500',
-        },
-      ]);
-    }
-    if (text.includes('accounting_outbox')) {
-      return Promise.resolve([
-        {
-          ledger: '1050.01',
-          books: '1000',
-          has_books: true,
-          pending: 2,
-          off_items: 0,
-          off_value: '0',
-        },
-      ]);
-    }
-    if (text.includes('FROM catalog_variants v')) {
-      return Promise.resolve([
-        {
-          id: 'v1',
-          item_id: 's1',
-          category_id: 'c1',
-          value: 'S',
-          sort_order: 0,
-        },
-        {
-          id: 'v2',
-          item_id: 's1',
-          category_id: 'c1',
-          value: 'M',
-          sort_order: 1,
-        },
-        {
-          id: 'v9',
-          item_id: 's1',
-          category_id: 'c1',
-          value: 'L',
-          sort_order: 2,
-        },
-      ]);
-    }
-    if (text.includes('catalog_item_axes')) {
-      return Promise.resolve([
-        {
-          kind: 'category',
-          id: 'c1',
-          name: 'Shirts',
-          style_code: null,
-          category_id: null,
-        },
-        {
-          kind: 'collection',
-          id: 'g1',
-          name: 'Diwali 2026',
-          style_code: null,
-          category_id: null,
-        },
-        {
-          kind: 'style',
-          id: 's1',
-          name: 'Oxford Shirt',
-          style_code: 'MOXF01',
-          category_id: 'c1',
-        },
-      ]);
-    }
-    return Promise.resolve([]);
+    const hit = FIXTURES.find(([fragment]) => sql.sql.includes(fragment));
+    return Promise.resolve(hit ? hit[1] : []);
   });
   const prisma = { $queryRaw } as never;
   const analytics = {
@@ -660,5 +633,120 @@ describe('joinStockFacts (CAT-9 link rule)', () => {
     expect(
       joinStockFacts({ ...base, links }, { itemId: 'sv' }).map((x) => x.id),
     ).toEqual(['a']);
+  });
+
+  // CS-1 characterization: the category and collection filters, and every
+  // field of a linked, a base-linked and an unlinked fact.
+  const twoLinks = [
+    {
+      recipe_id: 'r1',
+      item_id: 'sv',
+      variant_id: 'v1',
+      inventory_item_id: 'a',
+    },
+    {
+      recipe_id: 'r2',
+      item_id: 'plain',
+      variant_id: null,
+      inventory_item_id: 'b',
+    },
+  ];
+
+  it('applies the category filter and drops unlinked stock under it', () => {
+    const styles = [style('sv'), { ...style('plain'), category_id: 'other' }];
+    const ids = (f: { categoryId: string }) =>
+      joinStockFacts({ ...base, styles, links: twoLinks }, f).map((x) => x.id);
+    expect(ids({ categoryId: 'c' })).toEqual(['a']);
+    expect(ids({ categoryId: 'other' })).toEqual(['b']);
+  });
+
+  it('keeps only styles in the collection; an empty collection keeps nothing', () => {
+    const ids = (collection: Set<string> | null) =>
+      joinStockFacts({ ...base, links: twoLinks, collection }).map((x) => x.id);
+    expect(ids(new Set(['cat|plain']))).toEqual(['b']);
+    expect(ids(new Set())).toEqual([]);
+    expect(ids(null)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  const moveOfA = {
+    inventory_item_id: 'a',
+    q_start: '-6',
+    q_end: '1',
+    v_start: '-600',
+    v_end: '100',
+    received: '2',
+    sold: '8',
+    cogs: '800',
+  };
+  /** Every field of the variant-linked fact `a` (decimals as strings). */
+  const linkedA = {
+    id: 'a',
+    sku: 'a',
+    name: 'a',
+    stockCategory: 'Retail',
+    baseUnit: 'pc',
+    isActive: true,
+    onHand: '1',
+    avgCost: '1',
+    value: '1',
+    itemId: 'sv',
+    variantId: 'v1',
+    styleName: 'sv',
+    styleCode: 'SV01',
+    categoryId: 'c',
+    categoryName: 'C',
+    axisValue: 'M',
+    variantOrder: 3,
+    qtySinceStart: '-6',
+    qtySinceEnd: '1',
+    valueSinceStart: '-600',
+    valueSinceEnd: '100',
+    received: '2',
+    sold: '8',
+    cogs: '800',
+  };
+  const plain = (x: object) =>
+    Object.fromEntries(
+      Object.entries(x).map(([k, v]) => [
+        k,
+        v instanceof Prisma.Decimal ? v.toString() : v,
+      ]),
+    );
+
+  it('maps dimensions, axis value and movements', () => {
+    const f = joinStockFacts({
+      ...base,
+      styles: [{ ...style('sv'), style_code: 'SV01' }, style('plain')],
+      variants: [{ catalog_id: 'cat', id: 'v1', item_id: 'sv', sort_order: 3 }],
+      values: [{ catalog_id: 'cat', variant_id: 'v1', value: ' M ' }],
+      moves: [moveOfA],
+      links: twoLinks,
+    });
+    expect(f.map(plain)).toEqual([
+      linkedA,
+      expect.objectContaining({
+        id: 'b',
+        itemId: 'plain',
+        variantId: null,
+        axisValue: null,
+        variantOrder: null,
+        categoryId: 'c',
+        received: '0',
+      }),
+      expect.objectContaining({
+        id: 'c',
+        itemId: null,
+        variantId: null,
+        styleName: null,
+        styleCode: null,
+        categoryId: null,
+        categoryName: null,
+        axisValue: null,
+        variantOrder: null,
+        cogs: '0',
+      }),
+      expect.objectContaining({ id: 'd', itemId: null }),
+    ]);
+    expect(Object.keys(f[2])).toHaveLength(24);
   });
 });

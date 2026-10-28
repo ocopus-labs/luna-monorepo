@@ -189,6 +189,18 @@ const groupRank = (section: BsSection, group: string) => {
   return i < 0 ? GROUP_ORDER[section].length : i;
 };
 
+const SECTIONS = ['assets', 'liabilities', 'equity'] as const;
+
+type BsGroup<A> = BsGrouped<A>['groups'][number];
+type BsGroupLine<A> = BsGroup<A>['lines'][number];
+
+/** One shown line with where it goes. */
+interface BsRow<A> {
+  section: BsSection;
+  group: string;
+  line: BsGroupLine<A>;
+}
+
 /**
  * Sections → groups → lines, current figures beside an optional comparison
  * (merged by `key`). A head with nothing on either date is left out; the two
@@ -198,70 +210,116 @@ export function groupBalanceSheet<A>(
   current: ReadonlyArray<BsLine<A>>,
   comparison: ReadonlyArray<BsLine<A>> | null,
 ): Array<BsGrouped<A>> {
-  const cmpBy = new Map((comparison ?? []).map((l) => [l.key, l]));
-  const all = new Map<string, BsLine<A>>();
-  for (const l of current) all.set(l.key, l);
-  for (const l of comparison ?? []) {
-    if (!all.has(l.key)) all.set(l.key, { ...l, amount: ZERO() });
-  }
-  const curBy = new Map(current.map((l) => [l.key, l]));
-  const out: Array<BsGrouped<A>> = [];
-  for (const section of ['assets', 'liabilities', 'equity'] as const) {
-    const byGroup = new Map<string, BsGrouped<A>['groups'][number]>();
-    for (const [key, l] of all) {
-      if (l.section !== section) continue;
-      const amount = curBy.get(key)?.amount ?? ZERO();
-      const cmp = comparison ? (cmpBy.get(key)?.amount ?? ZERO()) : null;
-      if (
-        l.kind === 'account' &&
-        amount.isZero() &&
-        (cmp === null || cmp.isZero())
-      )
-        continue;
-      const g = byGroup.get(l.group) ?? {
-        group: l.group,
-        total: ZERO(),
-        comparison: comparison ? ZERO() : null,
-        lines: [],
-      };
-      g.total = g.total.plus(amount);
-      if (g.comparison && cmp) g.comparison = g.comparison.plus(cmp);
-      g.lines.push({
-        kind: l.kind,
-        account: l.account,
-        amount,
-        comparison: cmp,
-      });
-      byGroup.set(l.group, g);
-    }
-    const groups = [...byGroup.values()].sort(
-      (a, b) =>
-        groupRank(section, a.group) - groupRank(section, b.group) ||
-        a.group.localeCompare(b.group),
-    );
-    for (const g of groups) {
-      g.lines.sort((a, b) => {
-        // Computed lines: brought forward, then the current year.
-        if (a.kind !== 'account' || b.kind !== 'account') {
-          const r = (k: BsLineKind) =>
-            k === 'account' ? 0 : k === 'profit_brought_forward' ? 1 : 2;
-          return r(a.kind) - r(b.kind);
-        }
-        const ca = (a.account as { code?: string } | null)?.code ?? '';
-        const cb = (b.account as { code?: string } | null)?.code ?? '';
-        return ca.localeCompare(cb);
-      });
-    }
-    out.push({
-      section,
-      total: groups.reduce((t, g) => t.plus(g.total), ZERO()),
-      comparison: comparison
-        ? groups.reduce((t, g) => t.plus(g.comparison ?? ZERO()), ZERO())
-        : null,
-      groups,
+  const rows = mergedRows(current, comparison);
+  return SECTIONS.map((section) =>
+    groupSection(section, rows, comparison !== null),
+  );
+}
+
+/** Every line on either date, current amount beside the comparison's. */
+function mergedRows<A>(
+  current: ReadonlyArray<BsLine<A>>,
+  comparison: ReadonlyArray<BsLine<A>> | null,
+): Array<BsRow<A>> {
+  const curBy = byKey(current);
+  const cmpBy = comparison ? byKey(comparison) : null;
+  const rows: Array<BsRow<A>> = [];
+  for (const [key, l] of unionByKey(current, comparison ?? [])) {
+    const amount = amountAt(curBy, key);
+    const cmp = cmpBy ? amountAt(cmpBy, key) : null;
+    if (isEmptyHead(l.kind, amount, cmp)) continue;
+    rows.push({
+      section: l.section,
+      group: l.group,
+      line: { kind: l.kind, account: l.account, amount, comparison: cmp },
     });
   }
-  return out;
+  return rows;
+}
+
+const byKey = <A>(lines: ReadonlyArray<BsLine<A>>) =>
+  new Map(lines.map((l) => [l.key, l]));
+
+const amountAt = <A>(by: ReadonlyMap<string, BsLine<A>>, key: string) =>
+  by.get(key)?.amount ?? ZERO();
+
+/** Current lines, then the comparison's lines the current date doesn't have. */
+function unionByKey<A>(
+  current: ReadonlyArray<BsLine<A>>,
+  comparison: ReadonlyArray<BsLine<A>>,
+): Map<string, BsLine<A>> {
+  const all = new Map<string, BsLine<A>>();
+  for (const l of current) all.set(l.key, l);
+  for (const l of comparison) {
+    if (!all.has(l.key)) all.set(l.key, { ...l, amount: ZERO() });
+  }
+  return all;
+}
+
+/** A head with nothing on either date (the profit lines always show). */
+function isEmptyHead(kind: BsLineKind, amount: Dec, cmp: Dec | null): boolean {
+  if (kind !== 'account' || !amount.isZero()) return false;
+  return cmp === null || cmp.isZero();
+}
+
+/** One section's groups (chart order) and lines (by code), with totals. */
+function groupSection<A>(
+  section: BsSection,
+  rows: ReadonlyArray<BsRow<A>>,
+  hasComparison: boolean,
+): BsGrouped<A> {
+  const byGroup = new Map<string, BsGroup<A>>();
+  for (const r of rows) {
+    if (r.section !== section) continue;
+    const g = byGroup.get(r.group) ?? {
+      group: r.group,
+      total: ZERO(),
+      comparison: hasComparison ? ZERO() : null,
+      lines: [],
+    };
+    addLine(g, r.line);
+    byGroup.set(r.group, g);
+  }
+  const groups = [...byGroup.values()].sort(
+    (a, b) =>
+      groupRank(section, a.group) - groupRank(section, b.group) ||
+      a.group.localeCompare(b.group),
+  );
+  for (const g of groups) g.lines.sort(compareLines);
+  return {
+    section,
+    total: groups.reduce((t, g) => t.plus(g.total), ZERO()),
+    comparison: hasComparison
+      ? groups.reduce((t, g) => t.plus(g.comparison ?? ZERO()), ZERO())
+      : null,
+    groups,
+  };
+}
+
+function addLine<A>(g: BsGroup<A>, line: BsGroupLine<A>): void {
+  g.total = g.total.plus(line.amount);
+  if (g.comparison && line.comparison) {
+    g.comparison = g.comparison.plus(line.comparison);
+  }
+  g.lines.push(line);
+}
+
+/** Computed lines after the heads: brought forward, then the current year. */
+const LINE_RANK: Record<BsLineKind, number> = {
+  account: 0,
+  profit_brought_forward: 1,
+  current_year_profit: 2,
+};
+
+const accountCode = (account: unknown) =>
+  (account as { code?: string } | null)?.code ?? '';
+
+/** Heads by code; the computed lines after them in `LINE_RANK` order. */
+function compareLines<A>(a: BsGroupLine<A>, b: BsGroupLine<A>): number {
+  if (a.kind !== 'account' || b.kind !== 'account') {
+    return LINE_RANK[a.kind] - LINE_RANK[b.kind];
+  }
+  return accountCode(a.account).localeCompare(accountCode(b.account));
 }
 
 /** First day of the financial year `date` (`YYYY-MM-DD`) falls in. */

@@ -66,11 +66,14 @@ function randomJournal(seed: number, n: number): Entry[] {
   return out;
 }
 
+const inRange = (date: string, to: string, from?: string) =>
+  date <= to && !(from && date < from);
+
 /** What `LedgerService.sums` returns, over `[from, to]`. */
 function sums(entries: Entry[], to: string, from?: string): BsSumRow[] {
   const by = new Map<string, BsSumRow>();
   for (const e of entries) {
-    if (e.date > to || (from && e.date < from)) continue;
+    if (!inRange(e.date, to, from)) continue;
     for (const l of e.lines) {
       const cur = by.get(l.account.code) ?? {
         id: `id-${l.account.code}`,
@@ -88,6 +91,14 @@ function sums(entries: Entry[], to: string, from?: string): BsSumRow[] {
   }
   return [...by.values()];
 }
+
+const CSV_TOTALS = {
+  assets: 100,
+  liabilities: 0,
+  equity: 100,
+  liabilitiesAndEquity: 100,
+  balanced: true,
+};
 
 describe('balance sheet (RX-45)', () => {
   it('A = L + E on random journals, at any date, with the year split', () => {
@@ -285,13 +296,7 @@ describe('balance sheet (RX-45)', () => {
           ],
         },
       ],
-      totals: {
-        assets: 100,
-        liabilities: 0,
-        equity: 100,
-        liabilitiesAndEquity: 100,
-        balanced: true,
-      },
+      totals: CSV_TOTALS,
       comparisonTotals: null,
       checks: [],
       pending: 0,

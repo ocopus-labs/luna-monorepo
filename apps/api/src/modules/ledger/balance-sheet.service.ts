@@ -12,10 +12,13 @@ import {
   bsTotals,
   financialYearStart,
   groupBalanceSheet,
+  type BsGrouped,
+  type BsSumRow,
   type BsTotals,
 } from './balance-sheet';
 import {
   booksBusiness,
+  type BooksBusiness,
   partyControlBalance,
   pendingPostings,
   stockLedgerValueAsOf,
@@ -70,28 +73,10 @@ export class BalanceSheetService {
     const currency = q.currency ?? biz.currency;
     const asOf = q.asOf ?? biz.today;
     const compareAsOf = q.compareAsOf ?? null;
-    for (const k of [asOf, compareAsOf]) {
-      if (k !== null && !validKey(k)) {
-        throw new BadRequestException({
-          code: 'LEDGER_RANGE_INVALID',
-          message: 'Pick a valid date as YYYY-MM-DD.',
-          details: { asOf, compareAsOf },
-        });
-      }
-    }
-    const linesAt = async (day: string) => {
-      const yearStart = financialYearStart(day, biz.fyStartMonth);
-      const [toDate, thisYear] = await Promise.all([
-        this.ledger.sums(businessId, currency, day),
-        this.ledger.sums(businessId, currency, day, yearStart),
-      ]);
-      return {
-        yearStart,
-        lines: balanceSheetLines(toDate, thisYear),
-      };
-    };
-    const cur = await linesAt(asOf);
-    const cmp = compareAsOf ? await linesAt(compareAsOf) : null;
+    assertDates(asOf, compareAsOf);
+    const at = { biz, currency };
+    const cur = await this.linesAt(at, asOf);
+    const cmp = compareAsOf ? await this.linesAt(at, compareAsOf) : null;
     const grouped = groupBalanceSheet(cur.lines, cmp?.lines ?? null);
     const [lock, pending, checks] = await Promise.all([
       this.ledger.periodLock(businessId),
@@ -103,36 +88,28 @@ export class BalanceSheetService {
       asOf,
       compareAsOf,
       yearStart: cur.yearStart,
-      sections: grouped.map((s) => ({
-        section: s.section,
-        total: num(s.total),
-        comparison: s.comparison === null ? null : num(s.comparison),
-        groups: s.groups.map((g) => ({
-          group: g.group,
-          total: num(g.total),
-          comparison: g.comparison === null ? null : num(g.comparison),
-          lines: g.lines.map((l) => ({
-            kind: l.kind,
-            account: l.account
-              ? {
-                  id: l.account.id,
-                  code: l.account.code,
-                  name: l.account.name,
-                  type: l.account.type,
-                  group: l.account.group_code,
-                }
-              : null,
-            amount: num(l.amount),
-            comparison: l.comparison === null ? null : num(l.comparison),
-          })),
-        })),
-      })),
+      sections: grouped.map(sectionDto),
       totals: totalsDto(bsTotals(cur.lines)),
       comparisonTotals: cmp ? totalsDto(bsTotals(cmp.lines)) : null,
       checks,
       pending: pending.pending + pending.failing,
       lockedThrough: lock.lockedThrough,
     };
+  }
+
+  /** One date's balance sheet lines and the year start its profit line uses. */
+  private async linesAt(
+    at: { biz: BooksBusiness; currency: string },
+    day: string,
+  ) {
+    const { businessId } = at.biz;
+    const currency = at.currency;
+    const yearStart = financialYearStart(day, at.biz.fyStartMonth);
+    const [toDate, thisYear] = await Promise.all([
+      this.ledger.sums(businessId, currency, day),
+      this.ledger.sums(businessId, currency, day, yearStart),
+    ]);
+    return { yearStart, lines: balanceSheetLines(toDate, thisYear) };
   }
 
   /** The control accounts against their own screens (business currency only). */
@@ -145,7 +122,12 @@ export class BalanceSheetService {
     if (currency !== biz.currency) return [];
     const out: BalanceSheetCheckDto[] = [];
     const [stockBooks, stockLedger] = await Promise.all([
-      accountBalanceAsOf(this.prisma, businessId, 'inventory', currency, asOf),
+      accountBalanceAsOf(this.prisma, {
+        businessId,
+        code: 'inventory',
+        currency,
+        dateKey: asOf,
+      }),
       stockLedgerValueAsOf(this.prisma, businessId, asOf, biz.timeZone),
     ]);
     out.push(check('stock', stockBooks, stockLedger));
@@ -194,5 +176,51 @@ function check(
     books: num(books),
     source: num(source),
     matches: paisa(books).equals(paisa(source)),
+  };
+}
+
+function assertDates(asOf: string, compareAsOf: string | null): void {
+  const bad = [asOf, compareAsOf].some((k) => k !== null && !validKey(k));
+  if (!bad) return;
+  throw new BadRequestException({
+    code: 'LEDGER_RANGE_INVALID',
+    message: 'Pick a valid date as YYYY-MM-DD.',
+    details: { asOf, compareAsOf },
+  });
+}
+
+const optNum = (d: Dec | null) => (d === null ? null : num(d));
+
+type Grouped = BsGrouped<BsSumRow>;
+type GroupedLine = Grouped['groups'][number]['lines'][number];
+
+function sectionDto(s: Grouped) {
+  return {
+    section: s.section,
+    total: num(s.total),
+    comparison: optNum(s.comparison),
+    groups: s.groups.map((g) => ({
+      group: g.group,
+      total: num(g.total),
+      comparison: optNum(g.comparison),
+      lines: g.lines.map(lineDto),
+    })),
+  };
+}
+
+function lineDto(l: GroupedLine) {
+  return {
+    kind: l.kind,
+    account: l.account
+      ? {
+          id: l.account.id,
+          code: l.account.code,
+          name: l.account.name,
+          type: l.account.type,
+          group: l.account.group_code,
+        }
+      : null,
+    amount: num(l.amount),
+    comparison: optNum(l.comparison),
   };
 }

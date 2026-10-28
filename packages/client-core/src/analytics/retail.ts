@@ -67,10 +67,13 @@ export function retailQuery(p: RetailParams): RetailParams {
   const out: Record<string, string> = {};
   for (const k of KEYS) {
     const v = p[k];
-    if (v !== undefined && v !== null && v !== '') out[k] = String(v);
+    if (isSet(v)) out[k] = String(v);
   }
   return out as RetailParams;
 }
+
+/** A filter that is set: not absent, null or empty. */
+const isSet = (v: RetailParams[keyof RetailParams] | null): v is string => v != null && v !== '';
 
 export const retailKeys = {
   all: (businessId: string) => ['biz', businessId, 'analytics', 'retail'] as const,
@@ -99,77 +102,54 @@ export async function fetchRetailOptions(
   );
 }
 
-export async function fetchRetailValuation(
-  client: PolicyClient,
-  businessId: string,
-  p: RetailParams,
-): Promise<RetailValuationData> {
-  return unwrap(
-    client.api.GET('/api/v1/business/{businessId}/analytics/retail/valuation', {
-      params: { path: path(businessId), query: retailQuery(p) },
-    }),
-  );
-}
+/** A report request: the outlet and the filters that are set. */
+const reportInit = ({ businessId, p }: { businessId: string; p: RetailParams }) => ({
+  params: { path: path(businessId), query: retailQuery(p) },
+});
 
-export async function fetchRetailAgeing(
-  client: PolicyClient,
-  businessId: string,
-  p: RetailParams,
-): Promise<RetailAgeingData> {
-  return unwrap(
-    client.api.GET('/api/v1/business/{businessId}/analytics/retail/ageing', {
-      params: { path: path(businessId), query: retailQuery(p) },
-    }),
-  );
-}
+const REPORTS = '/api/v1/business/{businessId}/analytics/retail';
 
-export async function fetchRetailSellThrough(
+export const fetchRetailValuation = async (
   client: PolicyClient,
   businessId: string,
   p: RetailParams,
-): Promise<RetailSellThroughData> {
-  return unwrap(
-    client.api.GET('/api/v1/business/{businessId}/analytics/retail/sell-through', {
-      params: { path: path(businessId), query: retailQuery(p) },
-    }),
-  );
-}
+): Promise<RetailValuationData> =>
+  unwrap(client.api.GET(`${REPORTS}/valuation` as const, reportInit({ businessId, p })));
 
-export async function fetchRetailGmroi(
+export const fetchRetailAgeing = async (
   client: PolicyClient,
   businessId: string,
   p: RetailParams,
-): Promise<RetailGmroiData> {
-  return unwrap(
-    client.api.GET('/api/v1/business/{businessId}/analytics/retail/gmroi', {
-      params: { path: path(businessId), query: retailQuery(p) },
-    }),
-  );
-}
+): Promise<RetailAgeingData> =>
+  unwrap(client.api.GET(`${REPORTS}/ageing` as const, reportInit({ businessId, p })));
 
-export async function fetchRetailAbc(
+export const fetchRetailSellThrough = async (
   client: PolicyClient,
   businessId: string,
   p: RetailParams,
-): Promise<RetailAbcData> {
-  return unwrap(
-    client.api.GET('/api/v1/business/{businessId}/analytics/retail/abc', {
-      params: { path: path(businessId), query: retailQuery(p) },
-    }),
-  );
-}
+): Promise<RetailSellThroughData> =>
+  unwrap(client.api.GET(`${REPORTS}/sell-through` as const, reportInit({ businessId, p })));
 
-export async function fetchRetailSizeCurve(
+export const fetchRetailGmroi = async (
   client: PolicyClient,
   businessId: string,
   p: RetailParams,
-): Promise<RetailSizeCurveData> {
-  return unwrap(
-    client.api.GET('/api/v1/business/{businessId}/analytics/retail/size-curve', {
-      params: { path: path(businessId), query: retailQuery(p) },
-    }),
-  );
-}
+): Promise<RetailGmroiData> =>
+  unwrap(client.api.GET(`${REPORTS}/gmroi` as const, reportInit({ businessId, p })));
+
+export const fetchRetailAbc = async (
+  client: PolicyClient,
+  businessId: string,
+  p: RetailParams,
+): Promise<RetailAbcData> =>
+  unwrap(client.api.GET(`${REPORTS}/abc` as const, reportInit({ businessId, p })));
+
+export const fetchRetailSizeCurve = async (
+  client: PolicyClient,
+  businessId: string,
+  p: RetailParams,
+): Promise<RetailSizeCurveData> =>
+  unwrap(client.api.GET(`${REPORTS}/size-curve` as const, reportInit({ businessId, p })));
 
 /** Same-origin path of one retail report as CSV (every row; audited). */
 export function retailExportPath(
