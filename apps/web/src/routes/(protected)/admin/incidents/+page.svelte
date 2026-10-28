@@ -15,13 +15,22 @@
     type IncidentSeverity,
     type IncidentStatus,
   } from '@ocopus/domain/browser';
-  import { Badge, Button, ErrorState, Field, Icon, Select, StatusBadge, Table } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    Field,
+    Icon,
+    PageHeader,
+    Select,
+    StatusBadge,
+    Table,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import IncidentCreateDialog from '$lib/admin/incidents/IncidentCreateDialog.svelte';
   import { severityTone, statusTone } from '$lib/admin/incidents/incident-view';
   import Pager from '$lib/admin/Pager.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
   import SortHead from '$lib/admin/list/SortHead.svelte';
@@ -99,8 +108,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Incidents"
-    lead="The breach register. Log an incident as soon as it’s suspected: CERT-In’s six hours run from when we first notice it."
+    description="The breach register. Log an incident as soon as it’s suspected: CERT-In’s six hours run from when we first notice it."
   >
     {#snippet actions()}
       <Button onclick={() => (creating = true)}><Icon name="plus" /> Log incident</Button>

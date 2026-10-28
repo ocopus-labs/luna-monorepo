@@ -7,9 +7,8 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { DSR_KIND_LABELS, type DsrKind } from '@ocopus/domain/browser';
-  import { Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
+  import { Button, ErrorState, Icon, PageHeader, Skeleton } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import PrivacyRequestPanel from '$lib/privacy/PrivacyRequestPanel.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -74,8 +73,9 @@
   {:else if detail.data}
     {@const r = detail.data}
     <PageHeader
+      class="pb-8 sm:pb-10"
       title={DSR_KIND_LABELS[r.kind as DsrKind] ?? r.kind}
-      lead={(r.businessId ?? r.restaurantId)
+      description={(r.businessId ?? r.restaurantId)
         ? 'A guest’s request: the restaurant decides and replies; we help it answer on time.'
         : 'Luna answers this one as the data fiduciary.'}
     />

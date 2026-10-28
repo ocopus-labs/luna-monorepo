@@ -15,8 +15,16 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Button, ConfirmDialog, EmptyState, Icon, Skeleton, toast } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Badge,
+    Button,
+    ConfirmDialog,
+    EmptyState,
+    Icon,
+    PageHeader,
+    Skeleton,
+    toast,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
@@ -168,7 +176,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_promotions()} lead={m.settings_promo_lead()}>
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_promotions()}
+  description={m.settings_promo_lead()}
+>
   {#snippet actions()}
     <Button variant="outline" href="{ws.base}/promotions/report" data-offers-report-link
       ><Icon name="analytics" /> {m.settings_promo_report_link()}</Button

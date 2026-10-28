@@ -18,12 +18,12 @@
     ConfirmDialog,
     EmptyState,
     IconButton,
+    PageHeader,
     Skeleton,
     toast,
   } from '@ocopus/ui';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
@@ -169,7 +169,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_kitchen_stations()} lead={m.settings_kds_lead()}>
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_kitchen_stations()}
+  description={m.settings_kds_lead()}
+>
   {#snippet actions()}
     {#if canEdit && stations.data && active.length > 0}
       <Button onclick={() => openSheet(null)}>{m.settings_kds_add_station()}</Button>

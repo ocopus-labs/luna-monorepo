@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Icon } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { Icon, PageHeader } from '@ocopus/ui';
   import { catalogPage, readOnlyReason } from '$lib/catalog/access';
   import CatalogTabs from '$lib/catalog/CatalogTabs.svelte';
   import type { LayoutProps } from './$types';

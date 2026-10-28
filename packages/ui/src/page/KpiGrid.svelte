@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import ErrorState from '../error-state/ErrorState.svelte';
   import { cn } from '../utils';
 
   /**
-   * The page summary (UI-1 draft, archetypes.md §3): one raised surface, the
+   * The page summary (archetypes.md §3): one raised surface, the
    * only one a page has. A `lead` figure on the left carries the page's
    * answer; up to five secondary `Kpi`s sit in a grid on the right with
    * hairlines between them. Four to six figures in all; more belong in a
@@ -17,7 +19,13 @@
    * tiles flow in one even row. Tiles in a row stretch to the same height, their visual and
    * action sit at the bottom. In a two-column grid an odd last tile spans
    * the row instead of leaving a hole, and a quiet tile (`Kpi quietLine`)
-   * is one line across the whole grid.
+   * is one line across the whole grid. The rules are stated (and tested)
+   * in `kpi-layout.ts`; keep the style block below in step with it.
+   *
+   * States: `loading` marks the surface busy (pass `Kpi loading` tiles of
+   * the same shape inside); `error` replaces the figures with one
+   * `ErrorState` when the whole summary failed (a single failed figure is
+   * `Kpi value={null} onRetry` instead).
    */
   interface Props {
     /** Accessible name of the figure list ("Purchasing summary"). */
@@ -30,6 +38,10 @@
     plain?: boolean;
     /** Always put the lead above the tiles (a summary in a narrow column). */
     stack?: boolean;
+    /** First load: the surface is busy and announces it. */
+    loading?: boolean;
+    /** The whole summary failed. */
+    error?: { message: string; onRetry?: () => void; retrying?: boolean } | null;
     class?: string;
   }
 
@@ -40,6 +52,8 @@
     cellMin = '15rem',
     plain = false,
     stack = false,
+    loading = false,
+    error = null,
     class: className,
   }: Props = $props();
 </script>
@@ -47,39 +61,56 @@
 <section
   aria-label={label}
   data-slot="kpi-grid"
+  aria-busy={loading || undefined}
   class={cn(
     '@container',
     !plain && 'overflow-hidden rounded-[1.125rem] border bg-card shadow-xs',
     className,
   )}
 >
-  <dl class={cn('kpi-dl grid', stack && 'kpi-stacked')}>
-    {#if lead}
-      <div
-        data-lead=""
-        class={cn('flex flex-col justify-between', plain ? 'pb-6' : 'p-6', children && 'border-b')}
-      >
-        {@render lead()}
-      </div>
-    {/if}
-    {#if children}
-      <!-- Hairlines between cells: each cell draws its right and bottom edge;
-           the 1 px overhang clips the ones on the outside. -->
-      <div class="kpi-cells-box min-w-0 overflow-hidden">
+  {#if loading}<span class="sr-only">{m.ui_kpi_loading({ label })}</span>{/if}
+  {#if error}
+    <ErrorState
+      level={3}
+      title={m.ui_kpi_error_title({ label })}
+      message={error.message}
+      onRetry={error.onRetry}
+      retrying={error.retrying ?? false}
+      class={cn('items-start text-left', !plain && 'p-6')}
+    />
+  {:else}
+    <div class={cn('kpi-dl grid', stack && 'kpi-stacked')}>
+      {#if lead}
         <div
+          data-lead=""
           class={cn(
-            'kpi-cells -mr-px -mb-px grid h-[calc(100%+1px)] content-stretch',
-            '[&>[data-slot=kpi]]:px-6 [&>[data-slot=kpi]]:py-5',
-            '[&>[data-quiet]]:col-span-full [&>[data-quiet]]:py-3.5',
-            '[&>[data-slot=kpi]]:shadow-[inset_-1px_-1px_0_var(--color-border)]',
+            'flex flex-col justify-between',
+            plain ? 'pb-6' : 'p-6',
+            children && 'border-b',
           )}
-          style:grid-template-columns={`repeat(auto-fit, minmax(${cellMin}, 1fr))`}
         >
-          {@render children()}
+          {@render lead()}
         </div>
-      </div>
-    {/if}
-  </dl>
+      {/if}
+      {#if children}
+        <!-- Hairlines between cells: each cell draws its right and bottom edge;
+           the 1 px overhang clips the ones on the outside. -->
+        <div class="kpi-cells-box min-w-0 overflow-hidden">
+          <div
+            class={cn(
+              'kpi-cells -mr-px -mb-px grid h-[calc(100%+1px)] content-stretch',
+              '[&>[data-slot=kpi]]:px-6 [&>[data-slot=kpi]]:py-5',
+              '[&>[data-quiet]]:col-span-full [&>[data-quiet]]:py-3.5',
+              '[&>[data-slot=kpi]]:shadow-[inset_-1px_-1px_0_var(--color-border)]',
+            )}
+            style:grid-template-columns={`repeat(auto-fit, minmax(${cellMin}, 1fr))`}
+          >
+            {@render children()}
+          </div>
+        </div>
+      {/if}
+    </div>
+  {/if}
 </section>
 
 <style>

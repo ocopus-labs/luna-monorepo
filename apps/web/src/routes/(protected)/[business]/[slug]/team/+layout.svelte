@@ -2,10 +2,9 @@
   import { m } from '@ocopus/i18n/messages';
   import { teamExportPath } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Button, Icon, PageTabs, Skeleton, Tooltip, cn } from '@ocopus/ui';
+  import { Button, Icon, PageHeader, PageTabs, Skeleton, Tooltip, cn } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { publicEnv } from '$lib/env';
@@ -145,7 +144,7 @@
 {#if !t || !business}
   {@render children()}
 {:else if !t.access.read}
-  <PageHeader title={m.nav_team()} />
+  <PageHeader class="pb-8 sm:pb-10" title={m.nav_team()} />
   {#if t.access.reason === 'feature_disabled' || t.access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"

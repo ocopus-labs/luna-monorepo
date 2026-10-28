@@ -9,12 +9,11 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Dialog, toast } from '@ocopus/ui';
+  import { Alert, Button, Dialog, ListSkeleton, toast } from '@ocopus/ui';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import HqPlanNotice from './HqPlanNotice.svelte';
-  import HqRowsSkeleton from './HqRowsSkeleton.svelte';
   import { hqWriteFailure, type HqWriteFailure } from './admin';
 
   /**
@@ -85,7 +84,7 @@
       onRetry={() => candidates.refetch()}
       retrying={candidates.isFetching}
     >
-      {#snippet loading()}<HqRowsSkeleton rows={2} />{/snippet}
+      {#snippet loading()}<ListSkeleton rows={2} />{/snippet}
       {#snippet empty()}
         <p class="text-sm text-muted-foreground">{m.hq_wizard_no_candidates()}</p>
       {/snippet}

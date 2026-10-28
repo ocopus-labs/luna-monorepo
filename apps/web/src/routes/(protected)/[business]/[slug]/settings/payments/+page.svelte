@@ -12,15 +12,13 @@
   import { UPI_VPA_PATTERN } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, Field, Icon, Input, Switch } from '@ocopus/ui';
+  import { Button, Field, FormSkeleton, Icon, Input, PageHeader, Switch } from '@ocopus/ui';
   import type { Snippet } from 'svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import SaveBar from '$lib/settings/SaveBar.svelte';
@@ -188,7 +186,11 @@
   </li>
 {/snippet}
 
-<PageHeader title={m.settings_rail_payments()} lead={m.settings_pay_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_payments()}
+  description={m.settings_pay_lead()}
+/>
 
 <SettingsBlock id="upi" title={m.settings_pay_upi()} description={m.settings_pay_upi_desc()}>
   {#if upiQuery.isError}

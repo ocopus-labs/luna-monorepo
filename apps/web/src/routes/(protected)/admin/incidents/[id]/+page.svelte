@@ -31,6 +31,7 @@
     Field,
     Icon,
     Input,
+    PageHeader,
     Select,
     Skeleton,
     StatusBadge,
@@ -38,7 +39,6 @@
     toast,
   } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import TenantNoticeDialog from '$lib/admin/incidents/TenantNoticeDialog.svelte';
   import {
     CLOCK_STATE_LABELS,

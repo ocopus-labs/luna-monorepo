@@ -19967,5 +19967,12 @@
   "finance_recv_received_on_drawer": "गल्ले में नकद आज ही मिलता है।",
   "finance_recv_received_on_future": "रसीद पर आगे की तारीख नहीं हो सकती।",
   "finance_recv_keep_advance": "अग्रिम के रूप में रखें",
-  "finance_recv_keep_advance_help": "अभी बिलों पर न लगाएँ; बाद में खाते से लगाएँ।"
+  "finance_recv_keep_advance_help": "अभी बिलों पर न लगाएँ; बाद में खाते से लगाएँ।",
+  "ui_page_names_more": "{names} और {count} अन्य",
+  "ui_kpi_retry": "{label} फिर से लोड करें",
+  "ui_kpi_loading": "{label} लोड हो रहा है",
+  "ui_kpi_error_title": "{label} लोड नहीं हो सका",
+  "ui_section_loading": "{label} लोड हो रहा है",
+  "ui_section_error_title": "{label} लोड नहीं हो सका",
+  "ui_cell_none": "कोई नहीं"
 }

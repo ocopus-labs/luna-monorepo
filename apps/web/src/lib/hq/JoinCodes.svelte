@@ -20,13 +20,13 @@
     EmptyState,
     Field,
     Icon,
+    ListSkeleton,
     RadioGroup,
     toast,
   } from '@ocopus/ui';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import HqPlanNotice from './HqPlanNotice.svelte';
-  import HqRowsSkeleton from './HqRowsSkeleton.svelte';
   import { hqAccessLabel, hqAccessOptions, hqWriteFailure, inviteStatusLabel } from './admin';
   import type { HqWriteFailure } from './admin';
 
@@ -127,7 +127,7 @@
     onRetry={() => codes.refetch()}
     retrying={codes.isFetching}
   >
-    {#snippet loading()}<HqRowsSkeleton rows={2} plain />{/snippet}
+    {#snippet loading()}<ListSkeleton rows={2} plain />{/snippet}
     {#snippet empty()}
       <EmptyState align="start" level={3} title={m.hq_codes_empty()} />
     {/snippet}

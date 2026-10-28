@@ -23,19 +23,19 @@
     DropdownMenu,
     EmptyState,
     Field,
+    FormSkeleton,
     Icon,
     IconButton,
+    PageHeader,
     Skeleton,
     StatusBadge,
     Switch,
     TimeInput,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { MANAGERS_PLUS } from '$lib/settings/access';
@@ -221,7 +221,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_notifications()} lead={m.settings_notif_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_notifications()}
+  description={m.settings_notif_lead()}
+/>
 
 {#if settings.isError}
   <SectionError

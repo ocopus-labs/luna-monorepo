@@ -15,15 +15,15 @@
     Field,
     FigureStrip,
     Input,
+    PageHeader,
     Select,
     Skeleton,
     Table,
     type Figure,
+    TableSkeleton,
   } from '@ocopus/ui';
   import { TrendChart, type TrendDatum } from '@ocopus/ui/charts';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { businessTypeLabel } from '$lib/admin/format';
   import { setUrlParams } from '$lib/admin/url';
   import { dayLabel, dayLongLabel, daysBetween, istDay, shiftDay } from '$lib/admin/months';
@@ -231,7 +231,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title="Analytics"
-    lead="What businesses on the platform sold, per currency, each on its own business day. This is their money, not platform revenue."
+    description="What businesses on the platform sold, per currency, each on its own business day. This is their money, not platform revenue."
     class="pb-0 sm:pb-0"
   />
 

@@ -18,16 +18,16 @@
     ErrorState,
     Field,
     Icon,
+    PageHeader,
     Select,
     StatusBadge,
     Table,
+    TableSkeleton,
     toast,
   } from '@ocopus/ui';
   import { SvelteSet } from 'svelte/reactivity';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import Pager from '$lib/admin/Pager.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { businessStatusView, businessTypeLabel, dateOrDash } from '$lib/admin/format';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
@@ -145,8 +145,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Businesses"
-    lead="Every business on the platform with its owner, plan and billing state. Each business is billed on its own."
+    description="Every business on the platform with its owner, plan and billing state. Each business is billed on its own."
   >
     {#snippet actions()}
       <Button variant="outline" href={exportHref} download

@@ -7,13 +7,22 @@
     type LabelSettings,
   } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, Field, Icon, IconButton, Input, Select, Switch, Textarea } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Button,
+    Field,
+    FormSkeleton,
+    Icon,
+    IconButton,
+    Input,
+    PageHeader,
+    Select,
+    Switch,
+    Textarea,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { tagBusiness } from '$lib/labels/tags';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import SaveBar from '$lib/settings/SaveBar.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
@@ -156,7 +165,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_price_tags()} lead={m.settings_tags_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_price_tags()}
+  description={m.settings_tags_lead()}
+/>
 
 {#if business.isError}
   <SectionError

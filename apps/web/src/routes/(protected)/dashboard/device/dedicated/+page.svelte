@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { KioskSettingsScreen } from '@ocopus/capacitor-device';
-  import { Button, CopyButton, Icon, StatusBadge } from '@ocopus/ui';
+  import { Button, CopyButton, Icon, PageHeader, StatusBadge } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { kioskState } from '$lib/device/kiosk.svelte';
   import { publicEnv } from '$lib/env';
@@ -67,9 +66,9 @@
   <Icon name="arrow-left" size={16} />{m.device_page_title()}
 </a>
 
-<PageHeader
+<PageHeader class="pb-8 sm:pb-10"
   title={m.device_page_dedicated_link()}
-  lead={m.device_dedicated_lead({ app: appName })}
+  description={m.device_dedicated_lead({ app: appName })}
 />
 
 {#if kiosk?.lockTaskMode && kiosk.lockTaskMode !== 'none'}

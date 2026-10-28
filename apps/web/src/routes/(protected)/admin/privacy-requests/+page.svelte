@@ -13,11 +13,18 @@
     DSR_SUBJECT_KINDS,
     DSR_SUBJECT_KIND_LABELS,
   } from '@ocopus/domain/browser';
-  import { Badge, Button, ErrorState, Field, Icon, Select } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    Field,
+    Icon,
+    PageHeader,
+    Select,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import Pager from '$lib/admin/Pager.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
   import { listFreshness, livePoll, pageVisibility } from '$lib/admin/list/freshness.svelte';
@@ -107,8 +114,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Privacy requests"
-    lead="People asking for a copy of their data, a correction, erasure, or with a grievance. The law gives 90 days (30 under GDPR); we email at 75 %."
+    description="People asking for a copy of their data, a correction, erasure, or with a grievance. The law gives 90 days (30 under GDPR); we email at 75 %."
   >
     {#snippet actions()}
       <Button variant="outline" onclick={() => (logging = true)}

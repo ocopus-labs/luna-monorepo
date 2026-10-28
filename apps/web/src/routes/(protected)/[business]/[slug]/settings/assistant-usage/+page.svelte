@@ -13,6 +13,7 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { assistantDisclosure } from '@ocopus/domain/browser';
   import {
+    PageHeader,
     PeriodStepper,
     SegmentedControl,
     Skeleton,
@@ -23,7 +24,6 @@
   import { BarChart, type BarDatum } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
@@ -205,8 +205,9 @@
 >
 
 <PageHeader
+  class="pb-8 sm:pb-10"
   title={m.settings_rail_assistant_usage()}
-  lead={owner ? m.settings_usage_lead_owner() : m.settings_usage_lead_other()}
+  description={owner ? m.settings_usage_lead_owner() : m.settings_usage_lead_other()}
 >
   {#snippet actions()}
     <PeriodStepper

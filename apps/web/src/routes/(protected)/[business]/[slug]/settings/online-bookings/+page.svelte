@@ -18,8 +18,10 @@
     Button,
     CopyButton,
     Field,
+    FormSkeleton,
     Icon,
     Input,
+    PageHeader,
     QrCode,
     RadioGroup,
     Select,
@@ -27,7 +29,6 @@
     Textarea,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { minutesWords } from '$lib/bookings/words';
   import { publicEnv } from '$lib/env';
   import { absoluteGuestLink } from '$lib/guest-host';
@@ -36,7 +37,6 @@
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import { downloadQrPng } from '$lib/settings/online/qr-png';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
@@ -250,7 +250,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_online_bookings()} lead={m.settings_booking_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_online_bookings()}
+  description={m.settings_booking_lead()}
+/>
 
 {#if query.data && !query.data.hoursConfigured}
   <div class="mb-6" data-testid="booking-hours-missing">

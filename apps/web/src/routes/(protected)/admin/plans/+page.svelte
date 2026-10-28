@@ -6,10 +6,18 @@
     planLimitText,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { Badge, Button, EmptyState, ErrorState, Icon, StatusBadge, Table } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    EmptyState,
+    ErrorState,
+    Icon,
+    PageHeader,
+    StatusBadge,
+    Table,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import { TIER_LABELS, planSlugToTier } from '@ocopus/domain/browser';
-  import PageHeader from '$lib/account/PageHeader.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { publicEnv } from '$lib/env';
@@ -43,8 +51,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Plans"
-    lead="Prices are per business, per month, before GST. A plan with subscribers can’t change its price, product or limits: create a new version and move people with Change plan."
+    description="Prices are per business, per month, before GST. A plan with subscribers can’t change its price, product or limits: create a new version and move people with Change plan."
   >
     {#snippet actions()}
       <UpdatedStamp

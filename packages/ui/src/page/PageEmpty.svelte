@@ -1,13 +1,24 @@
+<script lang="ts" module>
+  import type { IconName } from '../icons/registry';
+
+  /** One action of an empty state: a link (`href`) or a button (`onclick`). */
+  export interface PageEmptyAction {
+    label: string;
+    href?: string;
+    onclick?: () => void;
+    icon?: IconName;
+  }
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { m } from '@ocopus/i18n/messages';
   import Button from '../button/Button.svelte';
   import Icon from '../icons/Icon.svelte';
-  import type { IconName } from '../icons/registry';
   import { cn } from '../utils';
 
   /**
-   * EmptyState v2 (UI-1 draft, archetypes.md §5). Four kinds, never a wall
+   * EmptyState v2 (archetypes.md §5). Four kinds, never a wall
    * of zeros:
    *
    * - `first-run`: nothing exists yet. Says what will appear here and the
@@ -19,7 +30,9 @@
    *   has it, one action. No plan jargon beyond the plan's name.
    * - `restricted`: the person's role can't see it. Who can, no action.
    *
-   * Pass the action only when the person may take it.
+   * Pass the action only when the person may take it: `action` (the one
+   * next step, filled) and `secondary` (one quiet alternative), or a custom
+   * `actions` snippet.
    */
   interface Props {
     kind: 'first-run' | 'filtered' | 'locked' | 'restricted';
@@ -27,6 +40,10 @@
     description?: string;
     icon?: IconName;
     actions?: Snippet;
+    /** The one next step (`first-run`: filled; `locked`: outline). */
+    action?: PageEmptyAction | null;
+    /** At most one quiet alternative. */
+    secondary?: PageEmptyAction | null;
     /** `filtered`: clears the filters (the default action). */
     onClear?: () => void;
     /** `first-run`: a hatched sketch of what will be here. */
@@ -41,6 +58,8 @@
     description,
     icon,
     actions,
+    action = null,
+    secondary = null,
     onClear,
     preview,
     level = 3,
@@ -57,7 +76,29 @@
             ? 'eye-off'
             : 'info'),
   );
+  const hasButtons = $derived(!!actions || !!action || !!secondary);
 </script>
+
+{#snippet button(a: PageEmptyAction, variant: 'primary' | 'outline' | 'ghost', size: 'sm' | 'md')}
+  {#if a.href}
+    <Button href={a.href} {variant} {size}>
+      {#if a.icon}<Icon name={a.icon} size={16} />{/if}{a.label}
+    </Button>
+  {:else}
+    <Button onclick={a.onclick} {variant} {size}>
+      {#if a.icon}<Icon name={a.icon} size={16} />{/if}{a.label}
+    </Button>
+  {/if}
+{/snippet}
+
+{#snippet buttons(size: 'sm' | 'md')}
+  {#if actions}
+    {@render actions()}
+  {:else}
+    {#if action}{@render button(action, kind === 'first-run' ? 'primary' : 'outline', size)}{/if}
+    {#if secondary}{@render button(secondary, 'ghost', size)}{/if}
+  {/if}
+{/snippet}
 
 {#if kind === 'filtered' || kind === 'restricted'}
   <div
@@ -82,8 +123,8 @@
           {description}
         </p>{/if}
     </div>
-    {#if actions}
-      <div class="flex flex-wrap gap-2">{@render actions()}</div>
+    {#if hasButtons}
+      <div class="flex flex-wrap gap-2">{@render buttons('sm')}</div>
     {:else if kind === 'filtered' && onClear}
       <Button variant="outline" size="sm" onclick={onClear}>
         <Icon name="close" size={16} />{m.ui_datatable_clear_filters()}
@@ -122,7 +163,7 @@
           </p>
         {/if}
       </div>
-      {#if actions}<div class="flex flex-wrap gap-2">{@render actions()}</div>{/if}
+      {#if hasButtons}<div class="flex flex-wrap gap-2">{@render buttons('md')}</div>{/if}
     </div>
     {#if preview}
       <div aria-hidden="true" class="pointer-events-none min-w-0 text-border select-none">

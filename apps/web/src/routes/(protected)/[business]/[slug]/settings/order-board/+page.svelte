@@ -2,13 +2,22 @@
   import { saveBusinessSettings, settingsKeys, toPresentedError } from '@ocopus/client-core';
   import { DISPLAY_READY_WINDOW_CHOICES } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, CopyButton, Field, Icon, Input, QrCode, Select, Switch } from '@ocopus/ui';
+  import {
+    Button,
+    CopyButton,
+    Field,
+    FormSkeleton,
+    Icon,
+    Input,
+    PageHeader,
+    QrCode,
+    Select,
+    Switch,
+  } from '@ocopus/ui';
   import { browser } from '$app/environment';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import SaveBar from '$lib/settings/SaveBar.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
@@ -80,7 +89,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_order_board()} lead={m.settings_board_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_order_board()}
+  description={m.settings_board_lead()}
+/>
 
 {#if business.isError}
   <SectionError

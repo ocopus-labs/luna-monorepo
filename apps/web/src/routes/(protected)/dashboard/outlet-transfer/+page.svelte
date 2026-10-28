@@ -7,9 +7,8 @@
     type TransferConsent,
   } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Checkbox, Field, Input, RadioGroup, toast } from '@ocopus/ui';
+  import { Alert, Button, Checkbox, Field, Input, PageHeader, RadioGroup, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -72,7 +71,11 @@
   ><title>{m.account_outlet_transfer_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head
 >
 
-<PageHeader title={m.account_outlet_transfer_title()} lead={m.account_outlet_transfer_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.account_outlet_transfer_title()}
+  description={m.account_outlet_transfer_lead()}
+/>
 
 <SettingsSection
   id="outlet-transfer"

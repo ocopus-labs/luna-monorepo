@@ -21,7 +21,7 @@
   import { chartToneClass } from '../charts/tones';
 
   /**
-   * Buckets of one whole as one bar (UI-1 draft; ageing, days on the road):
+   * Buckets of one whole as one bar (archetypes.md §3; ageing, days on the road):
    * replaces rows of equal text tiles. The bar shows the proportions; the
    * legend under it carries every amount in text, aligned in columns so the
    * figures line up. Empty buckets are left out of both; with one bucket
@@ -96,7 +96,9 @@
             )}
             title={b.exact && b.exact !== b.display ? b.exact : undefined}
           >
-            {b.value > 0 ? b.display : '—'}
+            {#if b.exact && b.exact !== b.display}<span aria-hidden="true">{b.display}</span><span
+                class="sr-only">{b.exact}</span
+              >{:else}{b.value > 0 ? b.display : '—'}{/if}
             {#if b.value > 0}<span class="ml-1 text-xs font-normal text-muted-foreground"
                 >{pct(b.value)}</span
               >{/if}

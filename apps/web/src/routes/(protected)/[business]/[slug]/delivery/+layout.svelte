@@ -3,9 +3,8 @@
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { driverStats } from '@ocopus/client-core';
   import { isTerminalDeliveryStatus } from '@ocopus/domain/browser';
-  import { Alert, Button, ConnectionIndicator, PageTabs } from '@ocopus/ui';
+  import { Alert, Button, ConnectionIndicator, PageHeader, PageTabs } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { deliveryPage } from '$lib/delivery/access';
@@ -98,7 +97,7 @@
 {#if !d || !business}
   {@render children()}
 {:else if !d.access.read}
-  <PageHeader title={m.nav_delivery()} />
+  <PageHeader class="pb-8 sm:pb-10" title={m.nav_delivery()} />
   {#if d.access.reason === 'feature_disabled' || d.access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"

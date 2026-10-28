@@ -6,10 +6,19 @@
     type AdminUserQuery,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { Badge, Button, ErrorState, Field, Icon, Select, StatusBadge, Table } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    Field,
+    Icon,
+    PageHeader,
+    Select,
+    StatusBadge,
+    Table,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import Pager from '$lib/admin/Pager.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { dateOrDash, roleLabel } from '$lib/admin/format';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
@@ -92,8 +101,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Users"
-    lead="Every account on the platform. Business roles live on each business; the platform role is user or super admin."
+    description="Every account on the platform. Business roles live on each business; the platform role is user or super admin."
   >
     {#snippet actions()}
       <Button variant="outline" href={exportHref} download

@@ -22,16 +22,16 @@
     Field,
     Icon,
     IconButton,
+    PageHeader,
     Select,
     StatusBadge,
     Table,
+    TableSkeleton,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import AnnouncementEditor from '$lib/admin/AnnouncementEditor.svelte';
   import Pager from '$lib/admin/Pager.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { dateOrDash } from '$lib/admin/format';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
@@ -157,8 +157,9 @@
 <svelte:head><title>Announcements · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
 <PageHeader
+  class="pb-8 sm:pb-10"
   title="Announcements"
-  lead="In-app notices for everyone, business owners, or managers and staff. People can dismiss them; nothing is emailed."
+  description="In-app notices for everyone, business owners, or managers and staff. People can dismiss them; nothing is emailed."
 >
   {#snippet actions()}
     <Button onclick={() => edit(null)}><Icon name="plus" size={16} /> New announcement</Button>

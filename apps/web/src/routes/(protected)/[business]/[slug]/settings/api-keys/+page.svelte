@@ -27,13 +27,13 @@
     Icon,
     IconButton,
     Input,
+    PageHeader,
     Skeleton,
     Table,
     toast,
     type ActivityEntry,
   } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
@@ -229,7 +229,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_api_keys()} lead={m.settings_keys_lead({ name: ws.name })}>
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_api_keys()}
+  description={m.settings_keys_lead({ name: ws.name })}
+>
   {#snippet actions()}
     {#if access.apiKeysCreate && list && !planOff}
       <Button

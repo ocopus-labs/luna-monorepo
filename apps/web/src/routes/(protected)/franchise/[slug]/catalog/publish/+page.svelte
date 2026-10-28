@@ -10,11 +10,19 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Badge, Button, EmptyState, Icon, Progress, Spinner } from '@ocopus/ui';
+  import {
+    Alert,
+    Badge,
+    Button,
+    EmptyState,
+    Icon,
+    ListSkeleton,
+    Progress,
+    Spinner,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
   import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
-  import HqRowsSkeleton from '$lib/hq/HqRowsSkeleton.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
@@ -130,7 +138,7 @@
     onRetry={() => preview.refetch()}
     retrying={preview.isFetching}
   >
-    {#snippet loading()}<HqRowsSkeleton />{/snippet}
+    {#snippet loading()}<ListSkeleton />{/snippet}
     {#snippet empty()}
       <EmptyState
         align="start"

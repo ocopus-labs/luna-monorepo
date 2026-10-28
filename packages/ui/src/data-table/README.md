@@ -229,3 +229,13 @@ The table scrolls sideways in its own region, never the page. Pin the select
 and primary columns with `stickyFirstColumn` (`'mobile'` = below `sm` only),
 hide minor columns with `meta.hideOnMobile`, or pass `cardRow` for a stacked
 row below `sm` (hairline rows, not boxed cards).
+
+## v2 page behaviours (UI-2, `docs/frontend/design/archetypes.md` §4, §8–9)
+
+- **Figure columns.** `moneyColumn({ id, header, amount, currency, sub?, tone? })` shows whole units in the row's own currency (never compact), `countColumn({ count, unit? })` en-IN digits, `textColumn({ value, sub?, tag?, primary? })` the name with one muted sub-line. Zeros are a quiet "—" read as "none". All sort on the raw number and export the exact decimal.
+- **Sticky name column**: `stickyFirstColumn` (the select column too).
+- **Folded zero rows**: split with `foldRows(rows, isEmpty)` and pass `folded={m.…({ count, names: namesText(names) })}`; the sentence sits under the table.
+- **Row menu links**: `actionsColumn` items take `href` (navigates through the router) or `onSelect`.
+- **Bulk bar in place**: `selectionPlacement="toolbar"` puts "3 selected · actions · Clear" where the toolbar was (List pages); the default stays the floating bar.
+- **Filtered empty** is one `PageEmpty kind="filtered"` line with Clear filters (override with `noResults`).
+- Sortable headers are 40 px tall.

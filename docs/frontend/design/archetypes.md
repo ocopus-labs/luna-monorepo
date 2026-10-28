@@ -2,7 +2,7 @@
 
 Every staff, HQ and admin page is one of five archetypes: **Overview**, **Report**, **List**, **Detail** and **Settings form**. Each is built only from the shared parts in `packages/ui/src/page/`, so a new page looks right because of how it's built. Guest pages and the POS till/KDS have their own visual direction and are out of scope, except where they reuse the table, empty and figure parts.
 
-Status: **draft for approval** (UI-1, plan `tmp-inv/ui-system-plan.md`). The reference pages are Storybook stories under `packages/ui/src/reference/` (*Reference/…*). UI-2 hardens the parts and UI-4..n move pages onto them. Before/after shots: `tmp-inv/ui1/index.md`.
+Status: **approved** (UI-1, user 2026-10-28) and **built** (UI-2: the parts below are the shared, tested components in `@ocopus/ui`). The reference pages are Storybook stories under `packages/ui/src/reference/` (*Reference/…*); every part has its own stories under *Page/…*. UI-4..n move pages onto them: follow §9, "How to build a page". Before/after shots: `tmp-inv/ui1/index.md`.
 
 ## 0. The look, and why it isn't generic
 
@@ -94,7 +94,7 @@ Numbers are always `tabular-nums` and `en-IN` in every language.
 | Between page blocks | 40 px (`gap-10`); List/Detail header → body 24–32 px |
 | Inside a section | title → content 16 px; content → footnote 12 px |
 | Summary surface | 24 px padding for the lead, 20 × 24 px for each figure cell, 1 px hairlines between cells, radius 18 px |
-| Table rows | 56 px (`h-14`), so 40 px targets fit at 1280 × 800. A pointer-only dense mode (40 px) is UI-2's `density="compact"`. |
+| Table rows | 56 px (`h-14`), so 40 px targets fit at 1280 × 800. A pointer-only dense mode (40 px) is `DataTable density="compact"`. |
 | Settings rows | at least 48 px, 16 px vertical padding, hairline between rows; groups 32 px apart with a rule |
 
 ## 3. KPI rules
@@ -113,7 +113,7 @@ Numbers are always `tabular-nums` and `en-IN` in every language.
 
 ## 4. Table rules
 
-The reference pages use the `Table` primitives plus `Cell`. UI-2 builds these behaviours into `DataTable` v2 so that pages just turn them on.
+These behaviours are built into the shared `DataTable` (v2, UI-2): a page turns them on with props and the figure-column helpers (§9). Hand-built `<table>`s are migration debt.
 
 - **Sticky first column** (the record's name, plus the select checkbox on a List): `sticky left-0 bg-background`, and on a selected row `in-data-[selected]:bg-accent`.
 - **Numbers are right-aligned and tabular**, header included (`numeric`). Units go in the value ("38 pcs") or the header, never in a column of their own.
@@ -153,20 +153,173 @@ The reference pages use the `Table` primitives plus `Cell`. UI-2 builds these be
 - **Settings say what happens**, and the "What happens" summary at the top repeats the saved rules as plain sentences.
 - Every word in a `packages/ui` component goes through `@ocopus/i18n` (en + hi/mr drafts). Story data is literal.
 
-## 8. Parts (UI-1 drafts, `packages/ui/src/page/`)
 
-| Part | Replaces (from UI-0) |
-|---|---|
-| `PageHeader` | `account/PageHeader`, `hq/CoverageHeader`, `inventory/InventoryHeader`, `catalog/EditorHeader`, … |
-| `KpiGrid`, `Kpi`, `MiniBar` | `StatStrip` on summary pages, `analytics/OutletsStrip`, `reviews/ReviewSummaryStrip`, hand-made KPI rows in `hq/*View` and books |
-| `Section` | `account/SettingsSection`, `onboarding/FormSection`, per-domain sections |
-| `Cell` | 3-line cells, hand-rolled sub-lines |
-| `BucketBar` | ageing / days-on-the-road text tiles |
-| `PageEmpty` | `billing/PlanLockedNotice`, `hq/HqPlanNotice`, `hq/NotCoveredList`, `admin/list/ListEmpty`, `*Notice` |
-| `FilterBar` | `admin/list/ListToolbar` (search, filters, count) |
-| `FactList` | the facts grids on PO and Return detail |
-| `ActionList` | the dashboard "Now" list, the GST action list. The sentence takes the full width and the verb goes on its own line under it, so a 19 rem column never squeezes the text |
-| `SettingsGroup`, `SettingRow`, `FormFooter` | `settings/*` form layouts, the PO new sticky footer |
-| `moneyText`, `countText`, `allZero` | per-domain `money()` / `count()` display helpers (formatting only; the app's `formatMoney` stays the source of currency rules) |
+## 8. Parts (`@ocopus/ui`, source in `packages/ui/src/page/` and `data-table/`)
 
-UI-2 keeps their APIs where possible. It adds `DataTable` v2 presets (sticky first column, folded zero rows, exceptions-only status column, bulk bar in the filter row) and tests, and promotes `section/StateNotice` and `SectionView` into `packages/ui`.
+Import everything from `@ocopus/ui`. Every word the parts draw themselves goes through `@ocopus/i18n` (en + hi/mr drafts); everything a page passes in is already translated.
+
+| Part | Props (the ones that matter) | States it handles | Replaces |
+|---|---|---|---|
+| `PageHeader` | `title`, `description?`, `back?: {href,label}`; snippets `leading`, `status`, `meta`, `actions` (secondary first, one primary), `tabs` | — (one `h1` per page) | `account/PageHeader` (deleted in UI-2); `hq/CoverageHeader`, `inventory/InventoryHeader`, `catalog/EditorHeader`, `campaigns/CampaignsHeader`, `loyalty/LoyaltyHeader` in UI-4 |
+| `KpiGrid` | `label`, snippet `lead`, children = `Kpi`s, `stack?`, `plain?`, `cellMin?` (15 rem), `loading?`, `error?: {message, onRetry?, retrying?}` | loading (busy and announced), whole-summary error | `StatStrip` on summary pages, `analytics/OutletsStrip`, `reviews/ReviewSummaryStrip`, hand-made KPI rows |
+| `Kpi` | `label`; money: `amount` + `currency` (compact from ₹1L, exact on hover, focus and for screen readers) or a preformatted `value` + `exact`; `emphasis: 'lead' \| 'default'`, `sub`, `subTone`, `delta` (from `deltaText`), `tone`, `action: {href, label}`, children = the context visual | `loading`; its own failure (`value={null}` + `onRetry`); `restricted` (counts-only roles: "Shown to owners"); `quietLine` (a zero that needs nothing) | — |
+| `MiniBar`, `BucketBar` | `label`, `segments` / `buckets` (`{id, label, value, display, exact?, tone, hatched?}`), `total` (BucketBar) | zero parts dropped; one part left = the bar alone, no legend | ageing and days-on-the-road text tiles |
+| `Section` | `title?`, `count?`, `description?`, `level?`, `id?`; snippets `actions`, `footnote`, children | `loading` (busy and announced); `error` (partial error: this section only, its footnote hidden) | per-domain page sections |
+| `PageEmpty` | `kind: 'first-run' \| 'filtered' \| 'locked' \| 'restricted'`, `title`, `description?`, `action?` and `secondary?` (`{label, href? or onclick?, icon?}`) or snippet `actions`, `onClear` (filtered), snippet `preview` (first-run, hatched) | the four empty kinds | `billing/PlanLockedNotice`, `hq/HqPlanNotice`, `admin/list/ListEmpty`, the `*Notice` parts (UI-4) |
+| `DataTable` (v2) | `model` (`createDataTable`), `label`, `status`, `stickyFirstColumn`, `density`, `selectionPlacement: 'floating' \| 'toolbar'`, `folded`, `rowHref`; snippets `empty`, `noResults`, `selectionBar`, `toolbarEnd`; server mode = `mode: 'server'` + `rowCount` + `onStateChange` | loading rows (same columns and height), error + Retry, first run (`empty`), filtered (one `PageEmpty` line + Clear filters) | hand-built `<table>`s, the `admin/list/*` toolbar, sort and empty parts, `hq/HqOutletList` |
+| `moneyColumn`, `countColumn`, `textColumn`, `actionsColumn` | money: `amount(row)` + `currency(row)`; count: `count(row)`, `unit`; all: `sub(row)`, `tone(row)`, `def` (extra column fields); text: `primary`, `tag(row)`; actions: items with `href` or `onSelect`, `variant: 'destructive'`, `separatorBefore` | zeros quiet ("—", read as "none"), whole units, sort on the raw number, CSV the exact decimal | 3-line cells, bare text row actions |
+| `Cell` | `value` / `sub` / `exact`, or `amount` + `currency`, or `count` + `unit`; `tone`, `tag`, `strong`, `showZero` | zero quiet | hand-rolled sub-lines in custom cells |
+| `FilterBar` | snippets `search`, `filters`, `end`, `bulk`; `count`, `selected`, `onClearSelection` | becomes the bulk bar while `selected > 0` | `admin/list/ListToolbar` (UI-4: it is bound to the admin list state) |
+| `FactList` | `label`, `facts: {id, label, value, exact?, sub?, tone?}[]` | `loading` (`skeleton` facts) | the facts grids on PO and Return detail |
+| `ActionList` | `label`, `items: {id, icon, title, detail?, tone?, href?, action?}[]` | `loading`, `empty` sentence | the dashboard "Now" list, the GST action list |
+| `SettingsGroup`, `SettingRow`, `FormFooter` | group: `title`, `description?`, snippet `footnote`; row: `label`, `description?`, snippet `control`, `layout`, `indent`, `disabled`, `error`; footer: `changes`, `saving`, `error`, `onSave`, `onDiscard` | unsaved count in words, save failed, disabled dependants | `settings/*` form layouts, the PO new sticky footer |
+| `TableSkeleton`, `ListSkeleton`, `FormSkeleton` | table: `headers` or `columns: {label?, numeric?}[]`, `rows`, `density`, `label?`; list: `rows`, `plain`, `mark`; form: `rows`, `toggles` | — | `admin/TableSkeleton`, `hq/HqRowsSkeleton`, `settings/FormSkeleton` (all deleted in UI-2) |
+| Format helpers | `moneyText(v, currency, {compactFrom?, minor?})`, `cellMoneyText(v, currency)`, `countText`, `isZero`, `allZero`, `deltaText(current, basis, {vs, higherIsBetter?})`, `foldRows(rows, isEmpty)`, `namesText(names, max = 3)`, `kpiGridLayout()` (the KpiGrid rules as a function) | — | per-domain `money()` / `count()` display helpers (formatting only; `formatMoney` stays the source of currency rules) |
+
+**Money is always in the outlet's own currency.** Every money helper takes the ISO code (`business.currency`); there is no ₹ default. INR compacts in lakh and crore (₹21.1L, ₹3.4Cr), other currencies in K, M and B (AED 150K, $1.3M), with the currency's own minor digits in the exact form (JPY 0, KWD 3). Digits are always `en-IN`. Summaries compact from one lakh (`moneyText`), tables never do (`cellMoneyText`, `moneyColumn`). Never sum across currencies on the client (the `currency-and-time` skill).
+
+**Accessibility, built in.** Each `Kpi` is its own `<dl>` pair. A compact figure is a focusable span with the exact amount in a tooltip and in `sr-only` text. Sections are labelled regions. Loading parts are `aria-busy` with a spoken "Loading …", and skeletons are `aria-hidden`. Every control is at least 40 px (sort headers 40 px, the row menu 36 px drawn with a 44 px hit area, Retry 40 px). Motion is `motion-safe:` only (the skeleton pulse, spinners). Colour is never the only signal: a tone comes with a dot, an arrow or words.
+
+**Not shared yet** (left for the UI-4 PRs, which migrate each domain): `section/StateNotice` and `section/SectionView` stay in the app. `SectionView` binds client-core's `SectionState` and the app's offline status, which `packages/ui` may not import. `StateNotice` maps onto a different `PageEmpty` kind at each call site (first run, locked or restricted), so each page picks its kind as it moves.
+
+## 9. How to build a page
+
+Every archetype is a `PageHeader`, then its blocks, 40 px apart (`flex flex-col gap-10`; 24–32 px on List and Detail). Data comes from client-core queries, and each block renders its own loading, error and empty state.
+
+### Overview
+
+```svelte
+<script lang="ts">
+  import { ActionList, Kpi, KpiGrid, PageHeader, Section, countText, deltaText } from '@ocopus/ui';
+  const cur = $derived(business.currency);
+  const vs = $derived(deltaText(today.netSales, lastWeek.netSales, { vs: m.home_vs_last_week() }));
+</script>
+
+<div class="flex flex-col gap-10">
+  <PageHeader title={business.name}>
+    {#snippet actions()}<Button href="{tenant}/pos">{m.home_new_sale()}</Button>{/snippet}
+  </PageHeader>
+  <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_19rem]">
+    <KpiGrid label={m.home_today()} stack loading={home.isPending}>
+      {#snippet lead()}
+        <Kpi emphasis="lead" label={m.home_net_sales()} amount={today.netSales} currency={cur}
+             delta={vs} loading={home.isPending} />
+      {/snippet}
+      <Kpi label={m.home_bills()} value={countText(today.bills)} loading={home.isPending} />
+      <!-- 3–5 tiles; each carries a MiniBar, a delta or a status -->
+    </KpiGrid>
+    <Section title={m.home_needs_you()}>
+      <ActionList label={m.home_needs_you()} items={needs} loading={home.isPending}
+                  empty={m.home_nothing_needs_you()} />
+    </Section>
+  </div>
+</div>
+```
+
+### Report
+
+```svelte
+<script lang="ts">
+  import {
+    DataTable, KpiGrid, PageHeader, Section, actionsColumn, allZero, createDataTable,
+    foldRows, moneyColumn, namesText, textColumn,
+  } from '@ocopus/ui';
+  const split = $derived(foldRows(outlets, (o) => allZero([o.balance, o.openPoValue])));
+  const model = createDataTable<Outlet>({
+    get data() { return split.rows; },
+    getRowId: (o) => o.businessId,
+    features: { sorting: true },
+    columns: [
+      textColumn({ id: 'name', header: m.hq_outlet(), value: (o) => o.name, sub: (o) => o.city, primary: true }),
+      moneyColumn({ id: 'owed', header: m.hq_owed(), amount: (o) => o.balance, currency: (o) => o.currency }),
+      moneyColumn({ id: 'overdue', header: m.hq_past_due(), amount: (o) => o.overdue, currency: (o) => o.currency,
+                    tone: (o) => (Number(o.overdue) > 0 ? 'warning' : 'default') }),
+      actionsColumn({ label: (o) => o.name,
+                      actions: (o) => [{ label: m.hq_open_pos(), href: `/restaurant/${o.slug}/purchasing` }] }),
+    ],
+  });
+</script>
+
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.hq_purchasing()} description={m.hq_purchasing_lead()}>
+    {#snippet meta()}{m.hq_outlets_updated({ count, time })}{/snippet}
+  </PageHeader>
+  <KpiGrid label={m.hq_purchasing_summary()} loading={q.isPending} error={summaryError}>…</KpiGrid>
+  <Section title={m.hq_by_outlet()} count={split.rows.length}>
+    <DataTable {model} label={m.hq_by_outlet()} stickyFirstColumn {status}
+      folded={split.folded.length
+        ? m.hq_nothing_open({ count: split.folded.length, names: namesText(split.folded.map((o) => o.name)) })
+        : null} />
+  </Section>
+</div>
+```
+
+### List
+
+```svelte
+<div class="flex flex-col gap-6">
+  <PageHeader title={m.catalog_products()}>
+    {#snippet actions()}
+      <Button variant="outline">{m.catalog_import()}</Button><Button>{m.catalog_add()}</Button>
+    {/snippet}
+  </PageHeader>
+  <DataTable {model} label={m.catalog_products()} stickyFirstColumn selectionPlacement="toolbar"
+             {status} rowHref={(p) => `${tenant}/menu/items/${p.id}`}>
+    {#snippet empty()}
+      <PageEmpty kind="first-run" title={m.catalog_empty_title()} description={m.catalog_empty_body()}
+                 action={{ label: m.catalog_add(), href: `${tenant}/menu/items/new`, icon: 'plus' }} />
+    {/snippet}
+    {#snippet selectionBar({ ids })}
+      <Button variant="ghost" size="sm" onclick={() => printTags(ids)}>{m.catalog_print_tags()}</Button>
+    {/snippet}
+  </DataTable>
+</div>
+```
+
+Server lists: `createDataTable({ mode: 'server', rowCount: page.total, onStateChange: (next) => goto('?' + tableStateToSearchParams(next)) })`, and read the URL back with `searchParamsToTableState`.
+
+### Detail
+
+```svelte
+<div class="flex flex-col gap-8">
+  <PageHeader title={item.name} back={{ href: `${tenant}/menu/items`, label: m.catalog_products() }}>
+    {#snippet status()}{#if item.hidden}<Badge>{m.catalog_hidden()}</Badge>{/if}{/snippet}
+    {#snippet actions()}<Button href="{tenant}/menu/items/{item.id}/edit">{m.common_edit()}</Button>{/snippet}
+  </PageHeader>
+  <FactList label={m.catalog_facts()} {facts} loading={q.isPending} />
+  <Section title={m.catalog_sizes_colours()}>
+    {#if canSeeStock}
+      <DataTable {model} label={m.catalog_sizes_colours()} stickyFirstColumn />
+    {:else}
+      <PageEmpty kind="restricted" title={m.catalog_stock_restricted()} />
+    {/if}
+  </Section>
+</div>
+```
+
+### Settings form
+
+```svelte
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.settings_inventory()} description={m.settings_inventory_lead()} />
+  {#if q.isPending}
+    <FormSkeleton rows={4} toggles />
+  {:else if locked}
+    <PageEmpty kind="locked" title={m.settings_inventory_locked()}
+               action={{ label: m.billing_see_plans(), href: `${tenant}/settings/billing` }} />
+  {:else}
+    <SettingsGroup title={m.settings_stock_on_sale()} description={m.settings_stock_on_sale_lead()}>
+      <SettingRow label={m.settings_take_stock()} description={m.settings_take_stock_lead()}>
+        {#snippet control()}<Switch bind:checked={form.deduct} />{/snippet}
+      </SettingRow>
+      <SettingRow indent disabled={!form.deduct} label={m.settings_low_at()} error={errors.low}>
+        {#snippet control()}<Input inputmode="numeric" bind:value={form.low} class="w-20 text-right" />{/snippet}
+      </SettingRow>
+    </SettingsGroup>
+    <FormFooter changes={form.changes} saving={save.isPending} error={saveError}
+                onSave={submit} onDiscard={reset} />
+  {/if}
+</div>
+```
+
+Before a page ships: one `h1`; at most one primary action; 4–6 figures with one lead; no money without its currency; tables on `DataTable` with the figure columns; all-zero rows folded; every block has its loading, error and empty state; no sideways scroll at 1280 × 800; nothing under 40 px.

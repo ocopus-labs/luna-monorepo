@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { PageHeader } from '@ocopus/ui';
   import { getFeatureLabel } from '@ocopus/domain/browser';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { LayoutProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
@@ -27,7 +27,7 @@
 </svelte:head>
 
 {#if access && !access.read && business}
-  <PageHeader title={label} />
+  <PageHeader class="pb-8 sm:pb-10" title={label} />
   {#if access.reason === 'feature_disabled' || access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"

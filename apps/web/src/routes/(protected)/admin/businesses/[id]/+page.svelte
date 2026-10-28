@@ -31,6 +31,7 @@
     Skeleton,
     StatusBadge,
     Table,
+    TableSkeleton,
     Textarea,
     toast,
   } from '@ocopus/ui';
@@ -43,7 +44,6 @@
   import GuestBrandingResetDialog from '$lib/admin/GuestBrandingResetDialog.svelte';
   import Pager from '$lib/admin/Pager.svelte';
   import SubscriptionDrawer from '$lib/admin/SubscriptionDrawer.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import {
     businessStatusView,
     businessTypeLabel,

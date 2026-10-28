@@ -15,13 +15,11 @@
     type AggregatorChannel,
   } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Field, Icon, Input, Switch } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { Field, FormSkeleton, Icon, Input, PageHeader, Switch } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import { appDotClass } from '$lib/orders/AppOrderChip.svelte';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { MANAGERS_PLUS } from '$lib/settings/access';
@@ -117,7 +115,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_online_apps()} lead={m.settings_apps_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_online_apps()}
+  description={m.settings_apps_lead()}
+/>
 
 {#if settings.isError}
   <SectionError

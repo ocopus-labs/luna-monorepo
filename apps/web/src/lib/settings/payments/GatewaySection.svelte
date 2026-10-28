@@ -24,6 +24,7 @@
     ConfirmDialog,
     CopyButton,
     Field,
+    FormSkeleton,
     Icon,
     Input,
     PasswordInput,
@@ -35,7 +36,6 @@
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { gatewayIssueText } from '$lib/settings/money-labels';
   import { SectionForm, type PageForms } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';

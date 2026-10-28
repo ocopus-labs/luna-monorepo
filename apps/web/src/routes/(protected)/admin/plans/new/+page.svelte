@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Icon } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { Icon, PageHeader } from '@ocopus/ui';
   import PlanEditor from '$lib/admin/PlanEditor.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -19,8 +18,9 @@
     ><Icon name="arrow-left" size={16} /> Plans</a
   >
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="New plan"
-    lead="A plan is billed per business. It needs a Dodo subscription product at the same price before owners can buy it."
+    description="A plan is billed per business. It needs a Dodo subscription product at the same price before owners can buy it."
   />
   <PlanEditor {client} plan={null} />
 </div>

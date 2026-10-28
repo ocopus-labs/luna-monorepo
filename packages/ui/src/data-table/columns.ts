@@ -2,6 +2,7 @@ import type { ColumnDef } from '@tanstack/table-core';
 import { m } from '@ocopus/i18n/messages';
 import { renderComponent } from './render';
 import RowActions, { type RowAction } from './RowActions.svelte';
+import Cell from '../page/Cell.svelte';
 import './types';
 
 export type { RowAction };
@@ -43,6 +44,111 @@ export function actionsColumn<T>(options: {
       renderComponent(RowActions, {
         actions: options.actions(row.original),
         label: options.label(row.original),
+      }),
+  };
+}
+
+// ── v2 figure columns (UI-2, archetypes.md §4) ───────────────────────────
+// One value and at most one muted sub-line per cell, figures right-aligned
+// in tabular digits, zeros quiet ("—", read as "none"). Sorting uses the
+// raw number; CSV export the exact decimal string.
+
+interface FigureColumnOptions<T> {
+  id: string;
+  header: string;
+  /** The muted line under the value ("2 POs · 1 late"); `null` for none. */
+  sub?: (row: T) => string | null | undefined;
+  /** Colour the value when it is the exception (past due). */
+  tone?: (row: T) => 'default' | 'warning' | 'destructive' | 'success';
+  /** Extra column-def fields (size, enableSorting, meta.hideOnMobile, …). */
+  def?: Partial<ColumnDef<T>>;
+}
+
+const numberOf = (v: number | string | null | undefined): number => {
+  if (v === null || v === undefined || v === '') return 0;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/**
+ * A money column in the outlet's own currency: whole units, never compact
+ * (`₹74,02,044`), zero quiet. `currency` is a getter-friendly function so a
+ * column follows the business it shows.
+ */
+export function moneyColumn<T>(
+  options: FigureColumnOptions<T> & {
+    amount: (row: T) => number | string | null | undefined;
+    currency: (row: T) => string;
+  },
+): ColumnDef<T> {
+  const { id, header, amount, currency, sub, tone, def } = options;
+  return {
+    id,
+    header,
+    accessorFn: (row) => numberOf(amount(row)),
+    ...def,
+    meta: {
+      label: header,
+      numeric: true,
+      exportValue: (row: T) => String(amount(row) ?? ''),
+      ...def?.meta,
+    },
+    cell: ({ row }) =>
+      renderComponent(Cell, {
+        amount: amount(row.original) ?? null,
+        currency: currency(row.original),
+        sub: sub?.(row.original) ?? null,
+        tone: tone?.(row.original) ?? 'default',
+      }),
+  };
+}
+
+/** A count column ("38 pcs"): en-IN digits, right-aligned, zero quiet. */
+export function countColumn<T>(
+  options: FigureColumnOptions<T> & {
+    count: (row: T) => number | string | null | undefined;
+    unit?: string;
+  },
+): ColumnDef<T> {
+  const { id, header, count, unit, sub, tone, def } = options;
+  return {
+    id,
+    header,
+    accessorFn: (row) => numberOf(count(row)),
+    ...def,
+    meta: { label: header, numeric: true, ...def?.meta },
+    cell: ({ row }) =>
+      renderComponent(Cell, {
+        count: count(row.original) ?? null,
+        unit,
+        sub: sub?.(row.original) ?? null,
+        tone: tone?.(row.original) ?? 'default',
+      }),
+  };
+}
+
+/** A text column with an optional sub-line and an exceptions-only `tag` ("Hidden from the POS"). */
+export function textColumn<T>(
+  options: Omit<FigureColumnOptions<T>, 'tone'> & {
+    value: (row: T) => string | null | undefined;
+    tag?: (row: T) => string | null | undefined;
+    /** The record's name column (bold, the row link, sticky with `stickyFirstColumn`). */
+    primary?: boolean;
+  },
+): ColumnDef<T> {
+  const { id, header, value, sub, tag, primary = false, def } = options;
+  return {
+    id,
+    header,
+    accessorFn: (row) => value(row) ?? '',
+    ...def,
+    meta: { label: header, primary, ...def?.meta },
+    cell: ({ row }) =>
+      renderComponent(Cell, {
+        value: value(row.original) ?? null,
+        sub: sub?.(row.original) ?? null,
+        tag: tag?.(row.original) ?? null,
+        strong: primary,
       }),
   };
 }

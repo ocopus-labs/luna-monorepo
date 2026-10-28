@@ -10,10 +10,18 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, EmptyState, Field, Input, SegmentedControl, Switch, toast } from '@ocopus/ui';
+  import {
+    Button,
+    EmptyState,
+    Field,
+    Input,
+    PageHeader,
+    SegmentedControl,
+    Switch,
+    toast,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqStockSkeleton from '$lib/hq/HqStockSkeleton.svelte';
@@ -120,7 +128,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_stock_title()} lead={m.hq_stock_lead()} />
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_stock_title()} description={m.hq_stock_lead()} />
   {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
 
   <!-- RX-43: out of stock, low and over the outlets' own reorder levels. -->

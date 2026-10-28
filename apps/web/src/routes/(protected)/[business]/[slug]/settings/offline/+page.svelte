@@ -15,12 +15,20 @@
     STAFF_MAX_DISCOUNT_PERCENT as STAFF_PCT,
     type OfflineTender,
   } from '@ocopus/domain/browser';
-  import { Checkbox, Field, Input, MoneyInput, Select, StatusBadge, Switch } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Checkbox,
+    Field,
+    FormSkeleton,
+    Input,
+    MoneyInput,
+    PageHeader,
+    Select,
+    StatusBadge,
+    Switch,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { OWNERS_ONLY } from '$lib/settings/access';
@@ -169,7 +177,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_offline()} lead={m.settings_off_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_offline()}
+  description={m.settings_off_lead()}
+/>
 
 {#if settings.isError}
   <SectionError

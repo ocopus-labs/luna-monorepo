@@ -33,19 +33,19 @@
     Button,
     ConfirmDialog,
     Field,
+    FormSkeleton,
     Icon,
     Input,
+    PageHeader,
     RadioGroup,
     Select,
     Switch,
     toast,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { FEATURES_OWNERS } from '$lib/settings/access';
   import { PICK_SLUGS } from '$lib/billing/plan-features';
@@ -338,7 +338,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_features()} lead={m.settings_features_lead({ name: ws.name })} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_features()}
+  description={m.settings_features_lead({ name: ws.name })}
+/>
 
 {#if features.isError}
   <SectionError

@@ -4,7 +4,7 @@
   import { cn } from '../utils';
 
   /**
-   * One setting (UI-1 draft): its label and what it does on the left, the
+   * One setting: its label and what it does on the left, the
    * control on the right (`inline`: a switch, a select, a short number), or
    * the control under the words (`stacked`: a wide input). The control gets
    * its id and `aria-describedby` from the row's `Field`. `indent` marks a

@@ -23,12 +23,12 @@
     SegmentedControl,
     Select,
     Table,
+    TableSkeleton,
     Textarea,
     toast,
   } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import Pager from './Pager.svelte';
-  import TableSkeleton from './TableSkeleton.svelte';
   import ListEmpty from './list/ListEmpty.svelte';
   import ListToolbar from './list/ListToolbar.svelte';
   import SortHead from './list/SortHead.svelte';

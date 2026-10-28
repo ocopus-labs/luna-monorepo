@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PageHeader } from '@ocopus/ui';
   import { getFeatureLabel } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { navItemLabel, roleName } from '$lib/i18n/labels';
@@ -9,7 +10,6 @@
   import { askForAlerts } from '$lib/device/alerts';
   import { deviceProfile } from '$lib/device/profile.svelte';
   import { useWakeLock } from '$lib/display/kiosk.svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { posPage } from '$lib/pos/access';
   import PosRegister from '$lib/pos/PosRegister.svelte';
   import { useTenders } from '$lib/pos/tenders-query.svelte';
@@ -100,7 +100,7 @@
   {/key}
 {:else if pos && business}
   <!-- Not a work surface: the shell's normal page column (shellFocus is off). -->
-  <PageHeader title={label} />
+  <PageHeader class="pb-8 sm:pb-10" title={label} />
   {#if pos.access.reason === 'feature_disabled' || pos.access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"

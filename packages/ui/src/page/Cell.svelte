@@ -1,20 +1,36 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
   import Badge from '../badge/Badge.svelte';
   import Tooltip from '../tooltip/Tooltip.svelte';
   import { cn } from '../utils';
+  import { cellMoneyText, countText, toNumber } from './format';
 
   /**
-   * One table cell's content (UI-1 draft, archetypes.md §4): one value and at
+   * One table cell's content (archetypes.md §4): one value and at
    * most one muted sub-line. Two lines, never three. Numbers are tabular and
    * right-aligned (`numeric`); a zero on a row that has other figures is
    * drawn quiet (`quiet`), so the eye lands on what is there.
    *
    * `exact` is the full figure when `value` is compact ("₹18.4L"): a
    * tooltip and the accessible text.
+   *
+   * Figures from the server: `amount` + `currency` (whole units, never
+   * compact: tables compare digit by digit) or `count`. Both are numeric
+   * and right-aligned, and a zero is drawn as a quiet "—" (read as "none")
+   * unless `showZero` is set.
    */
   interface Props {
     value?: string | null;
+    /** A money figure (decimal string); needs `currency`. */
+    amount?: number | string | null;
+    /** ISO currency of `amount` (the outlet's own). */
+    currency?: string;
+    /** A count ("38"); `unit` is appended ("38 pcs"). */
+    count?: number | string | null;
+    unit?: string;
+    /** Draw a zero figure as "0" instead of a quiet "—". */
+    showZero?: boolean;
     sub?: string | null;
     exact?: string | null;
     numeric?: boolean;
@@ -30,11 +46,16 @@
   }
 
   let {
-    value = null,
+    value: valueProp = null,
+    amount,
+    currency,
+    count,
+    unit,
+    showZero = false,
     sub = null,
     exact = null,
-    numeric = false,
-    quiet = false,
+    numeric: numericProp = false,
+    quiet: quietProp = false,
     tone = 'default',
     strong = false,
     tag = null,
@@ -42,6 +63,20 @@
     class: className,
   }: Props = $props();
 
+  const figure = $derived(amount !== undefined || count !== undefined);
+  const raw = $derived(amount !== undefined ? amount : count);
+  const zero = $derived(figure && toNumber(raw) === 0 && !showZero);
+  const value = $derived.by(() => {
+    if (amount !== undefined)
+      return currency ? (cellMoneyText(amount, currency)?.short ?? null) : null;
+    if (count !== undefined) {
+      const n = toNumber(count);
+      return n === null ? null : unit ? `${countText(n)} ${unit}` : countText(n);
+    }
+    return valueProp;
+  });
+  const numeric = $derived(numericProp || figure);
+  const quiet = $derived(quietProp || zero);
   const valueClass = $derived(
     cn(
       'block text-sm leading-5 whitespace-nowrap',
@@ -58,6 +93,10 @@
 <div class={cn('flex min-w-0 flex-col gap-0.5', numeric && 'items-end text-right', className)}>
   {#if children}
     <span class={valueClass}>{@render children()}</span>
+  {:else if zero || (figure && value === null)}
+    <span class={valueClass}
+      ><span aria-hidden="true">—</span><span class="sr-only">{m.ui_cell_none()}</span></span
+    >
   {:else if exact && exact !== value}
     <Tooltip content={exact}>
       {#snippet trigger(props)}

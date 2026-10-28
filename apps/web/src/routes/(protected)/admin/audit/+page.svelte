@@ -17,14 +17,14 @@
     Field,
     Icon,
     IconButton,
+    PageHeader,
     Select,
     Table,
     type IconName,
+    TableSkeleton,
   } from '@ocopus/ui';
   import { SvelteSet } from 'svelte/reactivity';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import AuditChainCheck from '$lib/admin/AuditChainCheck.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
   import SortHead from '$lib/admin/list/SortHead.svelte';
@@ -149,8 +149,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Audit log"
-    lead="Every admin action and every change made in a support session, with who, why and what changed. Nothing here can be edited or deleted."
+    description="Every admin action and every change made in a support session, with who, why and what changed. Nothing here can be edited or deleted."
   >
     {#snippet actions()}
       <Button variant="outline" href={exportHref} download

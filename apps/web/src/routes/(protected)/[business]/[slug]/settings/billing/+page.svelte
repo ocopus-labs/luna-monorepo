@@ -29,11 +29,10 @@
     type RazorpaySubscriptionResponse,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Alert, Button, ErrorState, Icon, Skeleton, toast } from '@ocopus/ui';
+  import { Alert, Button, ErrorState, Icon, PageHeader, Skeleton, toast } from '@ocopus/ui';
   import { goto, invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import AutopayCheckoutDialog from '$lib/billing/AutopayCheckoutDialog.svelte';
   import BillingDetailsForm from '$lib/billing/BillingDetailsForm.svelte';
   import InvoiceList from '$lib/billing/InvoiceList.svelte';
@@ -341,7 +340,11 @@
 {/snippet}
 
 <div class="flex flex-col">
-  <PageHeader title={m.billing_page_title()} lead={m.billing_page_lead()} />
+  <PageHeader
+    class="pb-8 sm:pb-10"
+    title={m.billing_page_title()}
+    description={m.billing_page_lead()}
+  />
 
   <div class="flex flex-col gap-4">
     {#if actionError}

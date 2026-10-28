@@ -9,10 +9,17 @@
     formatTime,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { ErrorState, FigureStrip, Icon, Skeleton, StatusBadge, type Figure } from '@ocopus/ui';
+  import {
+    ErrorState,
+    FigureStrip,
+    Icon,
+    PageHeader,
+    Skeleton,
+    StatusBadge,
+    type Figure,
+  } from '@ocopus/ui';
   import { BarChart, type BarDatum } from '@ocopus/ui/charts';
   import { onMount } from 'svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { count } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -130,7 +137,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title="Monitoring"
-    lead="Today across the platform (IST) and the API’s health. Both refresh every 10 seconds while this tab is open."
+    description="Today across the platform (IST) and the API’s health. Both refresh every 10 seconds while this tab is open."
     class="pb-0 sm:pb-0"
   >
     {#snippet actions()}

@@ -14,15 +14,16 @@
     Checkbox,
     CopyButton,
     Field,
+    FormSkeleton,
     Icon,
     Input,
     MoneyInput,
+    PageHeader,
     QrCode,
     RadioGroup,
     Switch,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { absoluteGuestLink } from '$lib/guest-host';
@@ -35,7 +36,6 @@
     settingsWorkspace,
     taxQuery,
   } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import { onlineMethodLabel, readinessText } from '$lib/settings/money-labels';
   import { downloadQrPng } from '$lib/settings/online/qr-png';
@@ -173,7 +173,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_online_ordering()} lead={m.settings_online_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_online_ordering()}
+  description={m.settings_online_lead()}
+/>
 
 {#if storedOnlineBroken && readiness.data}
   <div class="mb-6" data-testid="readiness-strip">

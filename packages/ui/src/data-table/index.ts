@@ -13,7 +13,14 @@ export {
   type DataTableModel,
   type DataTableOptions,
 } from './create-data-table.svelte';
-export { ACTIONS_COLUMN_ID, actionsColumn, type RowAction } from './columns';
+export {
+  ACTIONS_COLUMN_ID,
+  actionsColumn,
+  countColumn,
+  moneyColumn,
+  textColumn,
+  type RowAction,
+} from './columns';
 export { columnLabel } from './column-label';
 export {
   RenderComponentConfig,

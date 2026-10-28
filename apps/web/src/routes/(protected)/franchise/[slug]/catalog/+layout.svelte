@@ -2,12 +2,10 @@
   import type { Snippet } from 'svelte';
   import { isBrandOwner, toSectionState } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, Icon, PageTabs } from '@ocopus/ui';
+  import { Button, Icon, ListSkeleton, PageHeader, PageTabs } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import BrandCatalogStart from '$lib/hq/BrandCatalogStart.svelte';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
-  import HqRowsSkeleton from '$lib/hq/HqRowsSkeleton.svelte';
   import { brandCatalogQuery } from '$lib/hq/catalog-query.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import type { LayoutProps } from './$types';
@@ -43,7 +41,7 @@
   {#if editor}
     {@render children()}
   {:else}
-    <PageHeader class="pb-0 sm:pb-0" title={m.hq_cat_title()} lead={m.hq_cat_lead()}>
+    <PageHeader class="pb-0 sm:pb-0" title={m.hq_cat_title()} description={m.hq_cat_lead()}>
       {#snippet actions()}
         {#if writable && catalog.data}
           <Button href="{base}/items/new" data-testid="hq-cat-new-item"
@@ -59,7 +57,7 @@
       onRetry={() => catalog.refetch()}
       retrying={catalog.isFetching}
     >
-      {#snippet loading()}<HqRowsSkeleton rows={6} plain />{/snippet}
+      {#snippet loading()}<ListSkeleton rows={6} plain />{/snippet}
       {#snippet empty()}<BrandCatalogStart brandId={brand.id} {owner} />{/snippet}
       {#snippet data()}
         <PageTabs {tabs} label={m.hq_cat_sections()} class="border-b" />

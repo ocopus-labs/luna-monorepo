@@ -20,13 +20,13 @@
     Button,
     ErrorState,
     Icon,
+    PageHeader,
     StatusBadge,
     Switch,
     Table,
+    TableSkeleton,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { count } from '$lib/billing/copy';
@@ -153,7 +153,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title="AI providers"
-    lead="The providers and models the assistant can use, for every business. Keys are set in the API’s environment, never here."
+    description="The providers and models the assistant can use, for every business. Keys are set in the API’s environment, never here."
     class="pb-0 sm:pb-0"
   >
     {#snippet actions()}

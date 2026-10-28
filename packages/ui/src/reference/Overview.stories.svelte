@@ -280,7 +280,7 @@
         emphasis="lead"
         label="Net sales"
         value={failed ? null : (rupees(s?.netSales ?? null)?.short ?? null)}
-        exact={failed ? null : (moneyText(s?.netSales ?? null)?.exact ?? null)}
+        exact={failed ? null : (moneyText(s?.netSales ?? null, 'INR')?.exact ?? null)}
         onRetry={() => {}}
         delta={!failed && s?.previousNetSales
           ? {
@@ -326,7 +326,7 @@
     <Kpi
       label="Average bill"
       value={rupees(s?.averageBill ?? null)?.short ?? null}
-      exact={moneyText(s?.averageBill ?? null, 'INR', { compactFrom: Infinity, paise: true })
+      exact={moneyText(s?.averageBill ?? null, 'INR', { compactFrom: Infinity, minor: true })
         ?.exact}
       delta={s?.previousAverageBill
         ? {

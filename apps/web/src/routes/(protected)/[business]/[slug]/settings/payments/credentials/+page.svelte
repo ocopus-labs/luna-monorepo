@@ -3,9 +3,8 @@
   import { BUSINESS_GATEWAYS } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert } from '@ocopus/ui';
+  import { Alert, PageHeader } from '@ocopus/ui';
   import { browser } from '$app/environment';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { readinessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms } from '$lib/settings/form.svelte';
@@ -48,7 +47,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_credentials()} lead={m.settings_pay_gw_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_credentials()}
+  description={m.settings_pay_gw_lead()}
+/>
 
 {#if missingWebhook}
   <div class="mb-6" data-testid="readiness-strip">

@@ -25,6 +25,7 @@
     Button,
     EmptyState,
     Icon,
+    PageHeader,
     SegmentedControl,
     StatStrip,
     Table,
@@ -33,7 +34,6 @@
     type Stat,
   } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { saveFile } from '$lib/files/save';
   import BooksRange from '$lib/finance/books/BooksRange.svelte';
@@ -226,7 +226,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_pl_title()} lead={m.hq_pl_lead()} />
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_pl_title()} description={m.hq_pl_lead()} />
   {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
 
   <div class="flex flex-wrap items-center gap-2 pt-2">

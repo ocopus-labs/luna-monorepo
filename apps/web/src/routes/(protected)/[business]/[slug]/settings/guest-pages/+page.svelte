@@ -48,10 +48,12 @@
     Checkbox,
     Field,
     FileButton,
+    FormSkeleton,
     Icon,
     IconButton,
     Img,
     Input,
+    PageHeader,
     RadioGroup,
     SegmentedControl,
     Select,
@@ -62,7 +64,6 @@
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { LOCALE_NAMES } from '@ocopus/i18n';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { absoluteGuestLink } from '$lib/guest-host';
   import { cloudImage } from '$lib/media/image';
@@ -70,7 +71,6 @@
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm, type FieldErrors } from '$lib/settings/form.svelte';
   import PaletteSwatch from '$lib/settings/PaletteSwatch.svelte';
   import { PALETTE_OPTIONS } from '$lib/settings/palettes';
@@ -575,7 +575,7 @@
 
 <svelte:head><title>{m.settings_guest_title()} · {m.settings_guest_settings()} · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
-<PageHeader title={m.settings_guest_title()} lead={m.settings_guest_lead()}>
+<PageHeader class="pb-8 sm:pb-10" title={m.settings_guest_title()} description={m.settings_guest_lead()}>
   {#snippet actions()}
     <Button variant="outline" size="sm" href={onlineUrl} target="_blank" rel="noopener">
       <Icon name="arrow-up-right" size={16} />

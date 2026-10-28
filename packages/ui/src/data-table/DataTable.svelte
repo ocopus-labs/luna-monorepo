@@ -11,8 +11,8 @@
   import Button from '../button/Button.svelte';
   import Checkbox from '../checkbox/Checkbox.svelte';
   import ErrorState from '../error-state/ErrorState.svelte';
-  import Icon from '../icons/Icon.svelte';
   import IconButton from '../icon-button/IconButton.svelte';
+  import PageEmpty from '../page/PageEmpty.svelte';
   import Skeleton from '../skeleton/Skeleton.svelte';
   import { Table } from '../table';
   import { cn } from '../utils';
@@ -38,6 +38,13 @@
    * Home/End, PageUp/PageDown, Space selects, Enter opens the row link), and
    * sort, filter and page changes announced politely. It scrolls sideways in
    * its own region, so a wide table never widens the page.
+   *
+   * v2 (UI-2, archetypes.md §4): one value + one sub-line per cell
+   * (`moneyColumn`/`countColumn`/`textColumn`, or `Cell` in a custom cell),
+   * quiet zeros, rows with nothing in them folded into one `folded` sentence
+   * under the table (`foldRows` + `namesText`), the bulk bar in the
+   * toolbar's place (`selectionPlacement="toolbar"`), link items in the row
+   * menu, 40 px sort headers, and filtered-empty as one `PageEmpty` line.
    */
   interface SelectionContext<R> {
     count: number;
@@ -84,6 +91,18 @@
     virtual?: boolean | { estimateRowHeight?: number; overscan?: number };
     /** Skeleton rows while loading. */
     skeletonRows?: number;
+    /**
+     * Where the bulk bar goes while rows are selected: `floating` (stuck to
+     * the bottom of the view, the default) or `toolbar` (it replaces the
+     * toolbar row, so it stays where the eye already is: List pages).
+     */
+    selectionPlacement?: 'floating' | 'toolbar';
+    /**
+     * Rows left out because they have nothing to show, as one sentence under
+     * the table ("Nothing open at 6 outlets: Andheri, Bandra, Colaba and 3
+     * more"). Build it with `foldRows` and `namesText`.
+     */
+    folded?: string | null;
     class?: string;
   }
 
@@ -109,6 +128,8 @@
     stickyFirstColumn = false,
     virtual = false,
     skeletonRows = 8,
+    selectionPlacement = 'floating',
+    folded = null,
     class: className,
   }: Props = $props();
 
@@ -365,7 +386,9 @@
 {/snippet}
 
 <div class={cn('flex min-w-0 flex-col gap-4', className)} data-data-table>
-  {#if showToolbar}
+  {#if f.selection && model.selectedCount > 0 && selectionPlacement === 'toolbar'}
+    {@render bulkBar(false)}
+  {:else if showToolbar}
     <DataTableToolbar {model} {exportFilename} end={toolbarEnd} />
   {/if}
 
@@ -429,19 +452,14 @@
     {#if noResults}
       {@render noResults()}
     {:else}
-      <div class="flex flex-col items-start gap-3 py-8" data-no-results>
-        <span
-          class="flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground"
-        >
-          <Icon name="search" variant="duotone" size={24} />
-        </span>
-        <div class="flex flex-col gap-1">
-          <h2 class="text-lg font-semibold tracking-tight">{m.ui_datatable_no_results_title()}</h2>
-          <p class="text-sm text-muted-foreground">{m.ui_datatable_no_results_body()}</p>
-        </div>
-        <Button variant="outline" onclick={() => model.resetFilters()}
-          >{m.ui_datatable_clear_filters()}</Button
-        >
+      <div data-no-results>
+        <PageEmpty
+          kind="filtered"
+          level={2}
+          title={m.ui_datatable_no_results_title()}
+          description={m.ui_datatable_no_results_body()}
+          onClear={() => model.resetFilters()}
+        />
       </div>
     {/if}
   {:else if status === 'empty' || noRows}
@@ -516,34 +534,49 @@
     </div>
   {/if}
 
+  {#if folded && status === 'data' && !noRows}
+    <p class="-mt-1 text-xs leading-[1.125rem] text-pretty text-muted-foreground" data-folded>
+      {folded}
+    </p>
+  {/if}
+
   {#if f.pagination && status === 'data' && !noRows}
     <DataTablePagination {model} />
   {/if}
 
-  {#if f.selection && model.selectedCount > 0}
-    <div
-      class="sticky bottom-24 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 pl-4 shadow-lg md:bottom-4"
-      role="region"
-      aria-label={m.ui_datatable_selected_rows()}
-      data-selection-bar
-    >
-      <p class="mr-auto text-sm font-medium tabular-nums" aria-live="polite">
-        {m.ui_datatable_selected_count({ count: model.selectedCount })}
-      </p>
-      {#if model.canSelectAllMatching && model.selectedCount < model.total}
-        <Button variant="ghost" size="sm" onclick={() => model.selectAllMatching()}>
-          {m.ui_datatable_select_all_count({ count: model.total })}
-        </Button>
-      {/if}
-      {@render selectionBar?.({
-        count: model.selectedCount,
-        ids: model.selectedIds,
-        rows: model.selectedRows,
-        clear: () => model.clearSelection(),
-      })}
-      <Button variant="ghost" size="sm" onclick={() => model.clearSelection()}
-        >{m.common_clear()}</Button
-      >
-    </div>
+  {#if f.selection && model.selectedCount > 0 && selectionPlacement === 'floating'}
+    {@render bulkBar(true)}
   {/if}
 </div>
+
+{#snippet bulkBar(floating: boolean)}
+  <div
+    class={cn(
+      'flex flex-wrap items-center gap-2 rounded-xl',
+      floating
+        ? 'sticky bottom-24 z-20 border bg-card p-2 pl-4 shadow-lg md:bottom-4'
+        : 'min-h-11 bg-accent px-3 py-1 text-accent-foreground',
+    )}
+    role="region"
+    aria-label={m.ui_datatable_selected_rows()}
+    data-selection-bar
+  >
+    <p class="mr-auto text-sm font-medium tabular-nums" aria-live="polite">
+      {m.ui_datatable_selected_count({ count: model.selectedCount })}
+    </p>
+    {#if model.canSelectAllMatching && model.selectedCount < model.total}
+      <Button variant="ghost" size="sm" onclick={() => model.selectAllMatching()}>
+        {m.ui_datatable_select_all_count({ count: model.total })}
+      </Button>
+    {/if}
+    {@render selectionBar?.({
+      count: model.selectedCount,
+      ids: model.selectedIds,
+      rows: model.selectedRows,
+      clear: () => model.clearSelection(),
+    })}
+    <Button variant="ghost" size="sm" onclick={() => model.clearSelection()}
+      >{m.common_clear()}</Button
+    >
+  </div>
+{/snippet}

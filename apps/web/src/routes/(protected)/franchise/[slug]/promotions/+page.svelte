@@ -12,15 +12,23 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Badge, Button, ConfirmDialog, EmptyState, Icon, toast } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Alert,
+    Badge,
+    Button,
+    ConfirmDialog,
+    EmptyState,
+    Icon,
+    ListSkeleton,
+    PageHeader,
+    toast,
+  } from '@ocopus/ui';
   import { tenantBase } from '$lib/tenant/paths';
   import { publicEnv } from '$lib/env';
   import { hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
   import { brandCatalogQuery } from '$lib/hq/catalog-query.svelte';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
-  import HqRowsSkeleton from '$lib/hq/HqRowsSkeleton.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import PromotionSheet from '$lib/settings/promotions/PromotionSheet.svelte';
@@ -164,7 +172,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_promo_title()} lead={m.hq_promo_lead()}>
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_promo_title()} description={m.hq_promo_lead()}>
     {#snippet actions()}
       <Button
         variant="outline"
@@ -186,7 +194,7 @@
     onRetry={() => list.refetch()}
     retrying={list.isFetching}
   >
-    {#snippet loading()}<HqRowsSkeleton plain rows={3} />{/snippet}
+    {#snippet loading()}<ListSkeleton plain rows={3} />{/snippet}
     {#snippet empty()}
       <EmptyState
         icon="tag"

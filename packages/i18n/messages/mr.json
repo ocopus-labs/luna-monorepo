@@ -19967,5 +19967,12 @@
   "finance_recv_received_on_drawer": "गल्ल्यात रोकड आजच मिळते.",
   "finance_recv_received_on_future": "पावतीवर पुढची तारीख टाकता येत नाही.",
   "finance_recv_keep_advance": "आगाऊ म्हणून ठेवा",
-  "finance_recv_keep_advance_help": "आता बिलांवर लागू करू नका; नंतर खात्यातून लागू करा."
+  "finance_recv_keep_advance_help": "आता बिलांवर लागू करू नका; नंतर खात्यातून लागू करा.",
+  "ui_page_names_more": "{names} आणि आणखी {count}",
+  "ui_kpi_retry": "{label} पुन्हा लोड करा",
+  "ui_kpi_loading": "{label} लोड होत आहे",
+  "ui_kpi_error_title": "{label} लोड होऊ शकले नाही",
+  "ui_section_loading": "{label} लोड होत आहे",
+  "ui_section_error_title": "{label} लोड होऊ शकले नाही",
+  "ui_cell_none": "काही नाही"
 }

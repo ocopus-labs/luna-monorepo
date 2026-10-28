@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { m } from '@ocopus/i18n/messages';
+  import ErrorState from '../error-state/ErrorState.svelte';
   import { cn } from '../utils';
 
   /**
-   * A titled part of a page (UI-1 draft, archetypes.md §2). No box: the
+   * A titled part of a page (archetypes.md §2). No box: the
    * section sits on the page surface, its title row above the content and
    * its footnote directly under it, so a note is never detached from what it
    * explains.
@@ -14,6 +16,11 @@
    *   footnote
    *
    * Sections are separated by the page's own gap (40 px), not by rules.
+   *
+   * States: `loading` marks the section busy and announces it (render a
+   * skeleton of the same shape as `children`); `error` replaces the content
+   * with an `ErrorState` and Retry while the rest of the page renders
+   * (partial error). Empty and locked content are `PageEmpty` children.
    */
   interface Props {
     title?: string;
@@ -27,6 +34,9 @@
     /** Heading level in the page outline. */
     level?: 2 | 3;
     id?: string;
+    loading?: boolean;
+    /** This section's own load failed. */
+    error?: { message: string; onRetry?: () => void; retrying?: boolean } | null;
     children: Snippet;
     class?: string;
   }
@@ -39,17 +49,21 @@
     footnote,
     level = 2,
     id,
+    loading = false,
+    error = null,
     children,
     class: className,
   }: Props = $props();
 
-  const headingId = $derived(id ? `${id}-title` : undefined);
+  const uid = $props.id();
+  const headingId = $derived(`${id ?? uid}-title`);
 </script>
 
 <section
   {id}
   data-slot="section"
   aria-labelledby={title ? headingId : undefined}
+  aria-busy={loading || undefined}
   class={cn('flex min-w-0 flex-col gap-4', className)}
 >
   {#if title || actions}
@@ -78,8 +92,22 @@
         </div>{/if}
     </div>
   {/if}
-  <div class="min-w-0">{@render children()}</div>
-  {#if footnote}
+  {#if loading}<span class="sr-only">{m.ui_section_loading({ label: title ?? '' })}</span>{/if}
+  <div class="min-w-0">
+    {#if error}
+      <ErrorState
+        level={level === 2 ? 3 : 4}
+        title={title ? m.ui_section_error_title({ label: title }) : undefined}
+        message={error.message}
+        onRetry={error.onRetry}
+        retrying={error.retrying ?? false}
+        class="items-start text-left"
+      />
+    {:else}
+      {@render children()}
+    {/if}
+  </div>
+  {#if footnote && !error}
     <div class="-mt-1 text-xs leading-[1.125rem] text-pretty text-muted-foreground">
       {@render footnote()}
     </div>

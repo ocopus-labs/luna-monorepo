@@ -13,10 +13,17 @@
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { kindLabel } from '$lib/privacy/labels';
-  import { Badge, ErrorState, Field, Select, Sheet, Skeleton } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Badge,
+    ErrorState,
+    Field,
+    PageHeader,
+    Select,
+    Sheet,
+    Skeleton,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import Pager from '$lib/admin/Pager.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
@@ -105,7 +112,11 @@
 <svelte:head><title>{m.privacy_settings_head_title({ business: ws.name })}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader title={m.privacy_settings_title()} lead={m.privacy_settings_lead()} />
+  <PageHeader
+    class="pb-8 sm:pb-10"
+    title={m.privacy_settings_title()}
+    description={m.privacy_settings_lead()}
+  />
 
   <p class="mb-4 max-w-2xl text-sm leading-6 text-muted-foreground">
     <RichText text={m.privacy_settings_how({ path: slot('path') })}

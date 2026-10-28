@@ -14,13 +14,11 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, EmptyState, Icon } from '@ocopus/ui';
+  import { Alert, Button, EmptyState, Icon, ListSkeleton, PageHeader } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
-  import HqRowsSkeleton from '$lib/hq/HqRowsSkeleton.svelte';
   import { activityLabel } from '$lib/hq/admin';
   import { roleLabel } from '$lib/hq/format';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -105,7 +103,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_activity_title()} lead={m.hq_activity_lead()}>
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_activity_title()} description={m.hq_activity_lead()}>
     {#snippet actions()}
       {#if owner}
         <Button variant="outline" onclick={verify} loading={verifying} data-testid="hq-verify"
@@ -138,7 +136,7 @@
     onRetry={() => activity.refetch()}
     retrying={activity.isFetching}
   >
-    {#snippet loading()}<HqRowsSkeleton rows={6} plain />{/snippet}
+    {#snippet loading()}<ListSkeleton rows={6} plain />{/snippet}
     {#snippet empty()}
       <EmptyState align="start" icon="history" title={m.hq_activity_empty()} />
       {#if pageNo > 0}

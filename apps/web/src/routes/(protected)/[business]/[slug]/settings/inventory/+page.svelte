@@ -17,12 +17,19 @@
   } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { toleranceGroupLabel } from '$lib/inventory/labels';
-  import { Alert, Field, Input, MoneyInput, Select, Switch } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Alert,
+    Field,
+    FormSkeleton,
+    Input,
+    MoneyInput,
+    PageHeader,
+    Select,
+    Switch,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { MANAGERS_PLUS } from '$lib/settings/access';
@@ -256,7 +263,7 @@
   ></svelte:head
 >
 
-<PageHeader title={m.inv_title()} lead={m.inv_settings_lead()} />
+<PageHeader class="pb-8 sm:pb-10" title={m.inv_title()} description={m.inv_settings_lead()} />
 
 {#if settings.error instanceof ApiError && settings.error.code === 'FEATURE_DISABLED'}
   <StateNotice

@@ -27,12 +27,12 @@
     Field,
     Icon,
     Input,
+    ListSkeleton,
+    PageHeader,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
-  import HqRowsSkeleton from '$lib/hq/HqRowsSkeleton.svelte';
   import { brandSupplierSkipLabel, brandSupplierResultLabel } from '$lib/hq/suppliers';
   import SupplierFormDialog from '$lib/inventory/SupplierFormDialog.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -198,7 +198,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_sup_title()} lead={m.hq_sup_lead()}>
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_sup_title()} description={m.hq_sup_lead()}>
     {#snippet actions()}
       {#if canEdit}
         <Button
@@ -225,7 +225,7 @@
     onRetry={() => query.refetch()}
     retrying={query.isFetching}
   >
-    {#snippet loading()}<HqRowsSkeleton />{/snippet}
+    {#snippet loading()}<ListSkeleton />{/snippet}
     {#snippet empty()}
       <EmptyState
         align="start"

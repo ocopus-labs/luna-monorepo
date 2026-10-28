@@ -9,10 +9,9 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, EmptyState, Icon, SegmentedControl } from '@ocopus/ui';
+  import { Button, EmptyState, Icon, PageHeader, SegmentedControl } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqCompareSkeleton from '$lib/hq/HqCompareSkeleton.svelte';
@@ -66,7 +65,11 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.settings_offers_title()} lead={m.hq_offers_lead()}>
+  <PageHeader
+    class="pb-0 sm:pb-0"
+    title={m.settings_offers_title()}
+    description={m.hq_offers_lead()}
+  >
     {#snippet actions()}
       <Button variant="ghost" href="/franchise/{encodeURIComponent(brand.slug)}/promotions"
         ><Icon name="arrow-left" /> {m.hq_nav_promotions()}</Button

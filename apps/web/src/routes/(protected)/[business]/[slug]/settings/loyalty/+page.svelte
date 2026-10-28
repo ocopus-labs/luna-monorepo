@@ -9,13 +9,21 @@
     type LoyaltyProgramme,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Button, Field, Input, MoneyInput, RadioGroup, Switch } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Alert,
+    Button,
+    Field,
+    FormSkeleton,
+    Input,
+    MoneyInput,
+    PageHeader,
+    RadioGroup,
+    Switch,
+  } from '@ocopus/ui';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { MANAGERS_PLUS } from '$lib/settings/access';
@@ -151,7 +159,7 @@
   ></svelte:head
 >
 
-<PageHeader title={m.loyalty_title()} lead={m.loyalty_set_lead()} />
+<PageHeader class="pb-8 sm:pb-10" title={m.loyalty_title()} description={m.loyalty_set_lead()} />
 
 {#if programme.error instanceof ApiError && programme.error.code === 'FEATURE_DISABLED'}
   <StateNotice

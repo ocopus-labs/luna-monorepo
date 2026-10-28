@@ -9,9 +9,8 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, ConfirmDialog, Field, Input, toast } from '@ocopus/ui';
+  import { Alert, Button, ConfirmDialog, Field, Input, PageHeader, toast } from '@ocopus/ui';
   import { goto, invalidate } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
@@ -96,7 +95,11 @@
 >
 
 {#if brand}
-  <PageHeader title={m.hq_settings_title()} lead={m.hq_settings_lead()} />
+  <PageHeader
+    class="pb-8 sm:pb-10"
+    title={m.hq_settings_title()}
+    description={m.hq_settings_lead()}
+  />
 
   <div class="flex flex-col">
     <SettingsSection

@@ -12,14 +12,23 @@
   } from '@ocopus/client-core';
   import { WEEKDAYS, type Weekday } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Field, Icon, MoneyInput, RadioGroup, Switch, TimeInput } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Alert,
+    Button,
+    Field,
+    FormSkeleton,
+    Icon,
+    MoneyInput,
+    PageHeader,
+    RadioGroup,
+    Switch,
+    TimeInput,
+  } from '@ocopus/ui';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { onlineStoreQuery, settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import SaveBar from '$lib/settings/SaveBar.svelte';
@@ -147,7 +156,7 @@
   ><title>{m.settings_head({ section: m.settings_rail_delivery(), app: env.PUBLIC_APP_NAME })}</title></svelte:head
 >
 
-<PageHeader title={m.settings_rail_delivery()} lead={m.settings_delivery_lead()} />
+<PageHeader class="pb-8 sm:pb-10" title={m.settings_rail_delivery()} description={m.settings_delivery_lead()} />
 
 {#if store.isError}
   <SectionError

@@ -19,7 +19,7 @@
   import { chartToneClass } from '../charts/tones';
 
   /**
-   * The context visual of a secondary `Kpi` (UI-1 draft, archetypes.md §3):
+   * The context visual of a secondary `Kpi` (archetypes.md §3):
    * a 6 px bar of the figure's parts (receipts by age, orders by state) and
    * one line of legend with each part's words and amount. Parts that are
    * zero are left out of both. Plain markup; the legend carries the meaning.

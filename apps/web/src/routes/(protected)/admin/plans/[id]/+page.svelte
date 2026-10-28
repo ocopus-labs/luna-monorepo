@@ -1,9 +1,8 @@
 <script lang="ts">
   import { adminConsoleKeys, fetchAdminPlan } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { ErrorState, Icon, Skeleton } from '@ocopus/ui';
+  import { ErrorState, Icon, PageHeader, Skeleton } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import PlanEditor from '$lib/admin/PlanEditor.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';

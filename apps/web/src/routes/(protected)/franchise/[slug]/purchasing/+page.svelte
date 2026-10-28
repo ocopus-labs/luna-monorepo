@@ -10,8 +10,7 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Button, EmptyState, StatStrip, Table, type Stat } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { Badge, Button, EmptyState, PageHeader, StatStrip, Table, type Stat } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqOutletList, {
@@ -199,7 +198,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_pu_title()} lead={m.hq_pu_lead()} />
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_pu_title()} description={m.hq_pu_lead()} />
   {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
 
   <SectionView
