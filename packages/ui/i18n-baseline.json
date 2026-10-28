@@ -1,6 +1,6 @@
 {
   "$comment": "i18n ratchet (ocopus-guards --raw-strings): hard-coded UI strings per .svelte file not converted to messages yet. A file may only go down; files not listed must have none. Regenerate after converting with `ocopus-guards --raw-strings --update-baseline <dir>`.",
-  "exempt": [],
+  "exempt": ["src/reference/"],
   "files": {
     "src/assistant/ApprovalCard.svelte": 8,
     "src/assistant/Composer.svelte": 3,

@@ -16893,6 +16893,22 @@
   "ui_load_failed_retry": "लोड झाले नाही. पुन्हा प्रयत्न करा",
   "ui_offline_message": "सेव्ह करण्यासाठी एकदा इंटरनेटशी कनेक्ट करा. इंटरनेट परत आल्यावर हे आपोआप अपडेट होईल.",
   "ui_offline_title": "अजून या डिव्हाइसवर सेव्ह केलेले नाही",
+  "ui_page_form_saved": "सर्व बदल सेव्ह झाले",
+  "ui_page_form_unsaved": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} बदल सेव्ह झाला नाही",
+        "countPlural=other": "{count} बदल सेव्ह झाले नाहीत"
+      }
+    }
+  ],
   "ui_password_hide": "पासवर्ड लपवा",
   "ui_password_show": "पासवर्ड दाखवा",
   "ui_period_choose": "कालावधी निवडा",

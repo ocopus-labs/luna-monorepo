@@ -236,3 +236,6 @@ export {
   type ValueFormat,
 } from './assistant/envelope';
 export { parseMarkdown, safeHref, type Block, type Inline } from './assistant/markdown';
+
+// Page archetypes (UI-1 drafts; docs/frontend/design/archetypes.md)
+export * from './page';
