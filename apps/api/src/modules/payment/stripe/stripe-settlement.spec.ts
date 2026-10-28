@@ -16,6 +16,10 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 jest.mock('src/modules/tax/tax.service', () => ({
   TaxService: class TaxService {},
 }));
+// The settlement services import TaxService through the tax barrel.
+jest.mock('src/modules/tax', () => ({
+  TaxService: class TaxService {},
+}));
 jest.mock('src/lib/common', () => ({
   generatePaymentNumber: () => `PAY-${Math.random().toString(36).slice(2)}`,
   BusinessRoles: () => () => undefined,
@@ -379,9 +383,10 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
     expect(res.json).toHaveBeenCalledWith({ received: true });
     expect(rows()).toHaveLength(1);
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
-    expect(
-      db.webhookEvents.find((e) => e.businessId === 'r-1'),
-    ).toMatchObject({ eventId: 'stripe:r-1:evt_1', status: 'processed' });
+    expect(db.webhookEvents.find((e) => e.businessId === 'r-1')).toMatchObject({
+      eventId: 'stripe:r-1:evt_1',
+      status: 'processed',
+    });
 
     // And a redelivery to A's endpoint is deduplicated on A's key.
     const again = makeRes();
@@ -444,6 +449,63 @@ describe('POS Stripe (ORD-31)', () => {
       }),
     );
     expect(result).toMatchObject({ amount: 500 });
+  });
+
+  it.each([
+    ['INR', 123.45, 12345],
+    ['JPY', 1200, 1200],
+    ['KWD', 3.25, 3250],
+    ['ISK', 5, 500],
+  ])(
+    "CH-1c: a %s create-intent sends Stripe's minor units and the confirm settles exactly (%s → %s)",
+    async (currency, major, minor) => {
+      const { pos, gateway, rows, order } = setup({
+        status: 'active',
+        currency,
+        balanceDue: major,
+        pricing: { total: major },
+      });
+      const created = await pos.createPaymentIntent('r-1', {
+        orderId: ORDER_ID,
+      } as never);
+      expect(gateway.createPaymentIntentForBusiness).toHaveBeenCalledWith(
+        'r-1',
+        expect.objectContaining({ amount: minor, currency }),
+      );
+      expect(created).toMatchObject({ amount: major, currency });
+
+      gateway.retrievePaymentIntentForBusiness.mockResolvedValue(
+        intent({
+          amount: minor,
+          amountReceived: minor,
+          currency,
+          metadata: { orderId: ORDER_ID, businessId: 'r-1', source: 'pos' },
+        }),
+      );
+      await pos.confirmPayment(
+        'r-1',
+        { intentId: INTENT, orderId: ORDER_ID } as never,
+        { user: { id: 'staff-1' } } as never,
+      );
+      expect(rows()[0]).toMatchObject({ amount: major, currency });
+      expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+    },
+  );
+
+  it('CH-1c: create-intent refuses a currency Stripe cannot charge, before any attempt starts', async () => {
+    const { pos, gateway, db } = setup({ status: 'active', currency: 'IQD' });
+    const canStart = jest.spyOn(
+      GatewayAttemptService.prototype,
+      'assertCanStart',
+    );
+    await expect(
+      pos.createPaymentIntent('r-1', { orderId: ORDER_ID } as never),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PAYMENTS_UNAVAILABLE' }),
+    });
+    expect(canStart).not.toHaveBeenCalled();
+    expect(gateway.createPaymentIntentForBusiness).not.toHaveBeenCalled();
+    expect(db.payments).toHaveLength(0);
   });
 
   it("create-intent refuses more than the balance and another tenant's order", async () => {

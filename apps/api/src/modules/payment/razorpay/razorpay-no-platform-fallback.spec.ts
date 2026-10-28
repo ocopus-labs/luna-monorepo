@@ -227,9 +227,14 @@ describe('RazorpayService: a business with its own credentials', () => {
 
   it("refunds on the business's account", async () => {
     const { service } = serviceWith(PLATFORM_ENV, BUSINESS_CRED);
-    const refund = await service.createRefundForBusiness('b-1', 'pay_1', 120, {
-      refund_key: 'k',
-    });
+    const refund = await service.createRefundForBusiness(
+      'b-1',
+      'pay_1',
+      { amount: 120, currency: 'INR' },
+      {
+        refund_key: 'k',
+      },
+    );
     expect(refund.id).toBe('rfnd_rzp_test_business');
     expect(clientFor('rzp_test_business').payments.refund).toHaveBeenCalledWith(
       'pay_1',
@@ -238,6 +243,66 @@ describe('RazorpayService: a business with its own credentials', () => {
         amount: 12000,
       },
     );
+  });
+});
+
+describe('RazorpayService: CH-1c amounts in the currency’s smallest unit', () => {
+  it.each([
+    ['INR', 123.45, 12345],
+    ['JPY', 1200, 1200],
+    ['KWD', 3.25, 3250],
+  ])('%s: order %s → %s, refund the same', async (currency, major, minor) => {
+    const { service } = serviceWith(PLATFORM_ENV, BUSINESS_CRED);
+    await service.createOrderForBusiness('b-1', {
+      amount: major,
+      currency,
+      receipt: 'R-1',
+    });
+    await service.createRefundForBusiness('b-1', 'pay_1', {
+      amount: major,
+      currency,
+    });
+    const business = clientFor('rzp_test_business')!;
+    expect(business.orders.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: minor, currency }),
+    );
+    expect(business.payments.refund).toHaveBeenCalledWith('pay_1', {
+      notes: {},
+      amount: minor,
+    });
+  });
+
+  it('INR stays exactly ×100 (byte-identical), INR when no currency is given', async () => {
+    const { service } = serviceWith(PLATFORM_ENV, BUSINESS_CRED);
+    await service.createOrderForBusiness('b-1', { amount: 250.5 });
+    await service.createQrCodeForBusiness('b-1', { amount: 99.99 });
+    const business = clientFor('rzp_test_business')!;
+    expect(business.orders.create).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 25050, currency: 'INR' }),
+    );
+    expect(business.qrCode.create).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_amount: 9999 }),
+    );
+  });
+
+  it('a full refund (no money) sends no amount', async () => {
+    const { service } = serviceWith(PLATFORM_ENV, BUSINESS_CRED);
+    await service.createRefundForBusiness('b-1', 'pay_1');
+    expect(
+      clientFor('rzp_test_business')!.payments.refund,
+    ).toHaveBeenCalledWith('pay_1', { notes: {} });
+  });
+
+  it('refuses a currency Razorpay cannot charge before calling it', async () => {
+    const { service } = serviceWith(PLATFORM_ENV, BUSINESS_CRED);
+    await expect(
+      service.createOrderForBusiness('b-1', { amount: 10, currency: 'LYD' }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PAYMENTS_UNAVAILABLE' }),
+    });
+    expect(
+      clientFor('rzp_test_business')!.orders.create,
+    ).not.toHaveBeenCalled();
   });
 });
 
@@ -252,7 +317,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     expect(service.legacyPlatformRefundsEnabled).toBe(false);
     expect(clients).toHaveLength(0);
     await expect(
-      service.createRefundForBusiness('b-1', 'pay_old', 100),
+      service.createRefundForBusiness('b-1', 'pay_old', {
+        amount: 100,
+        currency: 'INR',
+      }),
     ).rejects.toEqual(notConfigured);
     await expect(
       service.findRefundByKeyForBusiness('b-1', 'pay_old', 'k'),
@@ -266,7 +334,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     );
     expect(service.legacyPlatformRefundsEnabled).toBe(false);
     await expect(
-      service.createRefundForBusiness('b-1', 'pay_old', 100),
+      service.createRefundForBusiness('b-1', 'pay_old', {
+        amount: 100,
+        currency: 'INR',
+      }),
     ).rejects.toEqual(notConfigured);
   });
 
@@ -276,7 +347,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     await expect(
       service.findRefundByKeyForBusiness('b-1', 'pay_old', 'k'),
     ).resolves.toBeNull();
-    const refund = await service.createRefundForBusiness('b-1', 'pay_old', 100);
+    const refund = await service.createRefundForBusiness('b-1', 'pay_old', {
+      amount: 100,
+      currency: 'INR',
+    });
     expect(refund.id).toBe('rfnd_rzp_test_platform');
     const platform = clientFor('rzp_test_platform');
     expect(platform.payments.fetchMultipleRefund).toHaveBeenCalledWith(
@@ -297,7 +371,10 @@ describe('RazorpayService: legacy platform refunds', () => {
       statusCode: 400,
       error: { description: 'The id provided does not exist' },
     });
-    const refund = await service.createRefundForBusiness('b-1', 'pay_old', 100);
+    const refund = await service.createRefundForBusiness('b-1', 'pay_old', {
+      amount: 100,
+      currency: 'INR',
+    });
     expect(refund.id).toBe('rfnd_rzp_test_platform');
   });
 
@@ -307,7 +384,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     const business = clientFor('rzp_test_business');
     business.payments.refund.mockRejectedValueOnce({ statusCode: 502 });
     await expect(
-      service.createRefundForBusiness('b-1', 'pay_1', 100),
+      service.createRefundForBusiness('b-1', 'pay_1', {
+        amount: 100,
+        currency: 'INR',
+      }),
     ).rejects.toEqual({ statusCode: 502 });
     expect(
       clientFor('rzp_test_platform').payments.refund,
@@ -339,7 +419,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     };
     business.payments.refund.mockRejectedValueOnce(refusal);
     await expect(
-      service.createRefundForBusiness('b-1', 'pay_1', 100),
+      service.createRefundForBusiness('b-1', 'pay_1', {
+        amount: 100,
+        currency: 'INR',
+      }),
     ).rejects.toBe(refusal);
     expect(platform.payments.refund).not.toHaveBeenCalled();
   });
@@ -350,7 +433,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     business.payments.refund.mockRejectedValueOnce(businessError);
     platform.payments.refund.mockRejectedValueOnce({ ...NOT_HERE });
     await expect(
-      service.createRefundForBusiness('b-1', 'pay_1', 100),
+      service.createRefundForBusiness('b-1', 'pay_1', {
+        amount: 100,
+        currency: 'INR',
+      }),
     ).rejects.toBe(businessError);
   });
 
@@ -360,7 +446,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     const lost = { statusCode: 502 };
     platform.payments.refund.mockRejectedValueOnce(lost);
     await expect(
-      service.createRefundForBusiness('b-1', 'pay_old', 100),
+      service.createRefundForBusiness('b-1', 'pay_old', {
+        amount: 100,
+        currency: 'INR',
+      }),
     ).rejects.toBe(lost);
   });
 
@@ -373,7 +462,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     };
     platform.payments.refund.mockRejectedValueOnce(refusal);
     await expect(
-      service.createRefundForBusiness('b-1', 'pay_old', 100),
+      service.createRefundForBusiness('b-1', 'pay_old', {
+        amount: 100,
+        currency: 'INR',
+      }),
     ).rejects.toBe(refusal);
   });
 
@@ -392,7 +484,10 @@ describe('RazorpayService: legacy platform refunds', () => {
     const lost = { statusCode: 503 };
     clientFor('rzp_test_platform').payments.refund.mockRejectedValueOnce(lost);
     await expect(
-      service.createRefundForBusiness('b-1', 'pay_old', 100),
+      service.createRefundForBusiness('b-1', 'pay_old', {
+        amount: 100,
+        currency: 'INR',
+      }),
     ).rejects.toBe(lost);
   });
 

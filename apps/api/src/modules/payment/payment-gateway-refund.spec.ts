@@ -178,7 +178,7 @@ describe('processRefund through the gateway (ORD-05)', () => {
     expect(razorpay.createRefundForBusiness).toHaveBeenCalledWith(
       'r-1',
       'pay_rzp_1',
-      40,
+      { amount: 40, currency: 'INR' },
       expect.objectContaining({ refund_key: 'refund:p-rzp:1' }),
     );
     expect(result).toMatchObject({ gatewayRefundId: 'rfnd_1' });
@@ -238,6 +238,68 @@ describe('processRefund through the gateway (ORD-05)', () => {
     });
     expect(order()).toMatchObject({ paymentStatus: 'refunded', balanceDue: 0 });
   });
+
+  it.each([
+    ['INR', 100, 40.5, 4050],
+    ['JPY', 1200, 500, 500],
+    ['KWD', 3.25, 1.25, 1250],
+  ])(
+    'CH-1c: Stripe refunds a %s payment in its own minor unit',
+    async (currency, paid, refundAmount, minor) => {
+      const { db, service, stripe } = setup({
+        orders: [
+          seedOrder({ currency, pricing: { subtotal: paid, total: paid } }),
+        ],
+        payments: [
+          rzpPayment({
+            id: 'p-st',
+            amount: paid,
+            currency,
+            method: 'card',
+            gateway: 'stripe',
+            gatewayType: 'stripe',
+            gatewayPaymentId: 'pi_1',
+          }),
+        ],
+      });
+
+      await service.processRefund('r-1', 'p-st', 'mgr-1', {
+        amount: refundAmount,
+        idempotencyKey: rk(),
+        refundMethod: 'card',
+      });
+
+      expect(stripe.refundForBusiness).toHaveBeenCalledWith(
+        'r-1',
+        expect.objectContaining({ paymentIntentId: 'pi_1', amount: minor }),
+      );
+      expect(db.refunds[0]).toMatchObject({
+        status: 'completed',
+        amount: refundAmount,
+      });
+    },
+  );
+
+  it.each(['INR', 'JPY', 'KWD'])(
+    'CH-1c: Razorpay is handed the %s refund in major units with the payment currency',
+    async (currency) => {
+      const { service, razorpay } = setup({
+        orders: [seedOrder({ currency })],
+        payments: [rzpPayment({ currency })],
+      });
+      await service.processRefund('r-1', 'p-rzp', 'mgr-1', {
+        amount: 40,
+        idempotencyKey: rk(),
+        refundMethod: 'upi',
+      });
+      expect(razorpay.createRefundForBusiness).toHaveBeenCalledWith(
+        'r-1',
+        'pay_rzp_1',
+        { amount: 40, currency },
+        expect.objectContaining({ refund_key: 'refund:p-rzp:1' }),
+      );
+    },
+  );
 
   it('a definitive gateway refusal records nothing applied and returns a clear error', async () => {
     const razorpay = {

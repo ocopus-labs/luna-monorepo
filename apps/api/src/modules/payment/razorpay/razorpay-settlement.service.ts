@@ -7,12 +7,13 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { TaxService } from 'src/modules/tax/tax.service';
+import { PrismaService } from 'src/modules/prisma';
+import { TaxService } from 'src/modules/tax';
 import { generatePaymentNumber } from 'src/lib/common';
 import {
   CONTACT_RESTAURANT_MESSAGE,
   findRecordedPayment,
+  fromGatewayMinorUnits,
   GatewayChargeNotTakenException,
   recordUnappliedCaptureAlert,
   roundMoney,
@@ -40,6 +41,16 @@ interface RazorpayPaymentEntity {
   status?: string;
   method?: string;
   currency?: string;
+}
+
+/** A Razorpay payment's amount in major units of its currency (INR ÷ 100). */
+function capturedMajor(
+  rzpPayment: Pick<RazorpayPaymentEntity, 'amount'>,
+  currency: string | null | undefined,
+): number {
+  return roundMoney(
+    fromGatewayMinorUnits('razorpay', Number(rzpPayment.amount), currency),
+  );
 }
 
 export interface RazorpaySettlementInput {
@@ -279,11 +290,12 @@ export class RazorpaySettlementService {
     },
   ): Promise<RazorpaySettlementResult> {
     const { rzpOrder, rzpPayment } = gateway;
-    // Razorpay amounts are in the smallest unit (paise for INR).
-    const capturedAmount = roundMoney(Number(rzpPayment.amount) / 100);
     const capturedCurrency = String(
       rzpPayment.currency || rzpOrder.currency || 'INR',
     ).toUpperCase();
+    // Razorpay amounts are in the currency's smallest unit (CH-1c: paise,
+    // whole yen, fils), the same table the charge was sent with.
+    const capturedAmount = capturedMajor(rzpPayment, capturedCurrency);
     const { method, gatewayMethod } = normalizeRazorpayMethod(
       rzpPayment.method,
     );
@@ -358,7 +370,7 @@ export class RazorpaySettlementService {
     orderId: string,
     rzpPayment: RazorpayPaymentEntity,
   ) {
-    const amount = roundMoney(Number(rzpPayment.amount) / 100);
+    const amount = capturedMajor(rzpPayment, rzpPayment.currency);
     this.logger.error(
       `UNAPPLIED CAPTURE: Razorpay payment ${rzpPayment.id} (${amount} ${rzpPayment.currency ?? ''}) was captured for order ${orderId}, which no longer exists. Refund it from the Razorpay dashboard.`,
     );

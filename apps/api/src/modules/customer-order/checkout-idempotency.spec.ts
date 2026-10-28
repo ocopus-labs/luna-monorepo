@@ -128,6 +128,7 @@ function world(
     razorpay?: { enabled: boolean; secretKey?: string } | null;
     stripe?: { enabled: boolean; secretKey?: string } | null;
     menuItems?: object[];
+    currency?: string;
   } = {},
 ) {
   const { store, insertOrder } = createFakeOrderStore(
@@ -137,7 +138,7 @@ function world(
           id: 'r-1',
           name: 'Shop',
           status: 'active',
-          currency: 'INR',
+          currency: opts.currency ?? 'INR',
           settings: {
             taxRate: '5',
             ordering: {
@@ -368,6 +369,44 @@ describe('online checkout — payment method (BE-RZP-20)', () => {
       expect(store.sideEffects).toHaveLength(0);
     },
   );
+
+  it.each([
+    [
+      'razorpay',
+      'LYD',
+      { razorpay: { enabled: true, secretKey: 'rzp_secret' } },
+    ],
+    ['stripe', 'IQD', { stripe: { enabled: true, secretKey: 'sk_test_x' } }],
+  ] as const)(
+    'CH-1c: refuses `%s` in %s (a currency it cannot charge), before an unpayable order exists',
+    async (method, currency, keys) => {
+      const { online, store, credentials } = world({
+        accepted: ['cash', 'online'],
+        currency,
+        ...keys,
+      });
+      await expect(
+        online.checkout('shop', withMethod(method)),
+      ).rejects.toMatchObject({ response: { code: 'PAYMENTS_UNAVAILABLE' } });
+      expect(store.orders).toHaveLength(0);
+      expect(store.sideEffects).toHaveLength(0);
+      // Refused on the currency alone: the keys are not even read.
+      expect(credentials.getCredential).not.toHaveBeenCalled();
+    },
+  );
+
+  it('CH-1c: JPY and KWD businesses still take `razorpay` and `stripe` online', async () => {
+    for (const currency of ['JPY', 'KWD']) {
+      const w = world({
+        accepted: ['online'],
+        currency,
+        razorpay: ownKeys,
+        stripe: { enabled: true, secretKey: 'sk_test_x' },
+      });
+      await w.online.checkout('shop', withMethod('razorpay'));
+      expect(w.store.orders).toHaveLength(1);
+    }
+  });
 
   it('a replay returns the placed order even after the keys are removed', async () => {
     const w = world({ accepted: ['cash', 'online'], razorpay: ownKeys });

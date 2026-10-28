@@ -19,6 +19,10 @@ jest.mock('src/lib/common', () => ({
 jest.mock('src/modules/tax/tax.service', () => ({
   TaxService: class TaxService {},
 }));
+// The settlement services import TaxService through the tax barrel.
+jest.mock('src/modules/tax', () => ({
+  TaxService: class TaxService {},
+}));
 
 import { Logger } from '@nestjs/common';
 import { RazorpayWebhookController } from './razorpay.controller';
@@ -219,9 +223,7 @@ describe('Razorpay webhook settlement', () => {
     expect(res.json).toHaveBeenCalledWith({ received: true });
     expect(rows()).toHaveLength(1);
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
-    expect(
-      db.webhookEvents.find((e) => e.businessId === 'r-1'),
-    ).toMatchObject({
+    expect(db.webhookEvents.find((e) => e.businessId === 'r-1')).toMatchObject({
       eventId: `razorpay:r-1:payment.captured:${RZP_PAYMENT}`,
       status: 'processed',
     });
@@ -378,5 +380,83 @@ describe('Razorpay webhook settlement', () => {
     expect(db.webhookEvents).toHaveLength(1);
     expect(db.webhookEvents[0]).toMatchObject({ status: 'processed' });
     expect(db.payments).toHaveLength(1);
+  });
+});
+
+describe('Razorpay settlement: CH-1c currency minor units', () => {
+  beforeEach(() => {
+    jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  /** A world whose order, Razorpay order and payment are in `currency`. */
+  function inCurrency(currency: string, major: number, minor: number) {
+    const w = setup();
+    Object.assign(w.order(), {
+      currency,
+      balanceDue: major,
+      pricing: { total: major },
+    });
+    const rzp = { amount: minor, currency };
+    w.razorpay.fetchOrderForBusiness.mockResolvedValue({
+      id: RZP_ORDER,
+      ...rzp,
+      notes: { orderId: ORDER_ID, source: 'online_order' },
+    });
+    w.razorpay.fetchPaymentForBusiness.mockResolvedValue({
+      id: RZP_PAYMENT,
+      order_id: RZP_ORDER,
+      ...rzp,
+      status: 'captured',
+      method: 'card',
+    });
+    return w;
+  }
+
+  it.each([
+    ['INR', 500, 50000],
+    ['INR', 123.45, 12345],
+    ['JPY', 1200, 1200],
+    ['KWD', 3.25, 3250],
+  ])(
+    'a %s capture of the charged minor units settles the order exactly (%s ← %s)',
+    async (currency, major, minor) => {
+      const { verify, order, rows } = inCurrency(currency, major, minor);
+      const result = await verify();
+      expect(result).toMatchObject({ refundRequired: false, excessAmount: 0 });
+      expect(rows()[0]).toMatchObject({ amount: major, currency });
+      expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+    },
+  );
+
+  it('captures an authorized KWD payment with its own minor units and currency', async () => {
+    const w = inCurrency('KWD', 3.25, 3250);
+    w.razorpay.fetchPaymentForBusiness.mockResolvedValueOnce({
+      id: RZP_PAYMENT,
+      order_id: RZP_ORDER,
+      amount: 3250,
+      currency: 'KWD',
+      status: 'authorized',
+      method: 'card',
+    });
+    w.razorpay.capturePaymentForBusiness.mockResolvedValue({
+      id: RZP_PAYMENT,
+      order_id: RZP_ORDER,
+      amount: 3250,
+      currency: 'KWD',
+      status: 'captured',
+      method: 'card',
+    });
+    await w.verify();
+    expect(w.razorpay.capturePaymentForBusiness).toHaveBeenCalledWith(
+      'r-1',
+      RZP_PAYMENT,
+      3250,
+      'KWD',
+    );
+    expect(w.rows()[0]).toMatchObject({ amount: 3.25 });
+    expect(w.order()).toMatchObject({ paymentStatus: 'paid' });
   });
 });

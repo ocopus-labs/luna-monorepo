@@ -7,21 +7,21 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   emitOrderMoneyChanged,
   OrderMoneyChangedEvent,
 } from 'src/lib/events/order.events';
-import { TaxService } from 'src/modules/tax/tax.service';
+import { TaxService } from 'src/modules/tax';
 import { generatePaymentNumber } from 'src/lib/common';
 import {
   CONTACT_RESTAURANT_MESSAGE,
   findRecordedPayment,
   GatewayChargeNotTakenException,
   recordUnappliedCaptureAlert,
-  roundMoney,
   settleGatewayPayment,
+  stripeReceivedAmount,
 } from 'src/lib/payments';
 import { StripeGateway } from '../gateways/stripe.gateway';
 import type { PaymentIntentSnapshot } from '../gateways/payment-gateway.interface';
@@ -155,7 +155,7 @@ export class StripeSettlementService {
       );
     }
 
-    const amount = roundMoney(intent.amountReceived / 100);
+    const amount = stripeReceivedAmount(intent);
     if (!(amount > 0)) {
       throw new BadRequestException('Payment has no received amount');
     }
