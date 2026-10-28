@@ -10,7 +10,7 @@ import { FakeBillingGateway } from './fake-billing-gateway';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { Prisma, Subscription } from '@prisma/client';
 import { planSlugToTier } from '@ocopus/domain';
-import { PrismaService } from '../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   billingConfig,
   DAY_MS,

@@ -3164,20 +3164,6 @@
   },
   {
     "type": "dependency",
-    "from": "src/modules/subscription/billing-webhook.service.ts",
-    "to": "src/modules/prisma/prisma.service.ts",
-    "unresolvedTo": "../prisma/prisma.service",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-deep-module-import"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "src/modules/subscription/dodo/dodo-webhook-retry.service.ts",
     "to": "src/modules/prisma/prisma.service.ts",
     "unresolvedTo": "src/modules/prisma/prisma.service",

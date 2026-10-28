@@ -870,7 +870,8 @@ describe('retryWebhookEvent', () => {
         after: {
           outcome: 'error',
           error: 'boom for [email]',
-          claimReleased: true,
+          eventStatus: 'failed',
+          markedFailedHere: true,
         },
       }),
     );
@@ -890,8 +891,59 @@ describe('retryWebhookEvent', () => {
     await h.svc.retryWebhookEvent('wh-1', CTX);
     expect(dataOf(h.tx.platformAuditLog.create, 1)).toMatchObject({
       action: 'admin.webhook.retry.outcome',
-      after: { outcome: 'error', error: 'timeout', claimReleased: false },
+      after: {
+        outcome: 'error',
+        error: 'timeout',
+        eventStatus: 'failed',
+        markedFailedHere: false,
+      },
     });
+  });
+
+  it('CH-4c: a throw after the handler committed is recorded with the processed status', async () => {
+    const h = retryService('failed');
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    h.billingWebhooks.process.mockRejectedValue(new Error('cache down'));
+    h.tx.webhookEvent.findUnique.mockResolvedValue({ status: 'processed' });
+    await h.svc.retryWebhookEvent('wh-1', CTX);
+    expect(h.tx.webhookEvent.findUnique).toHaveBeenCalledWith({
+      where: { id: 'wh-1' },
+      select: { status: true },
+    });
+    expect(dataOf(h.tx.platformAuditLog.create, 1)).toMatchObject({
+      after: { eventStatus: 'processed', markedFailedHere: false },
+    });
+  });
+
+  it('CH-4c: the claim attempt is read inside the claim transaction', async () => {
+    const h = retryService('failed');
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    h.tx.webhookEvent.findUniqueOrThrow.mockResolvedValue({ attempts: 7 });
+    h.billingWebhooks.process.mockRejectedValue(new Error('x'));
+    await h.svc.retryWebhookEvent('wh-1', CTX);
+    expect(order(h.billingWebhooks.reclaim)).toBeLessThan(
+      order(h.tx.webhookEvent.findUniqueOrThrow),
+    );
+    expect(argOf(h.tx.webhookEvent.updateMany).where).toEqual({
+      id: 'wh-1',
+      status: 'processing',
+      attempts: 7,
+    });
+  });
+
+  it('CH-4c: a failing failure record is logged; the retry still answers', async () => {
+    const h = retryService('failed');
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    h.billingWebhooks.process.mockRejectedValue(new Error('timeout'));
+    h.tx.webhookEvent.updateMany.mockRejectedValue(new Error('db down'));
+    await expect(h.svc.retryWebhookEvent('wh-1', CTX)).resolves.toEqual(
+      RETRIED,
+    );
+    expect(error).toHaveBeenCalledWith(
+      'Admin retry of webhook wh-1: recording the failure failed: db down',
+    );
   });
 
   it('a successful retry writes no outcome row', async () => {

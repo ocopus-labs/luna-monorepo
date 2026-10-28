@@ -314,6 +314,15 @@ describe('updatePlan', () => {
     },
   );
 
+  it('CH-4c: a frozen price is refused without a Dodo call', async () => {
+    const h = planService(basic({ dodoProductId: 'pdt_basic' }));
+    h.prisma.subscription.count.mockResolvedValue(2);
+    await expect(
+      h.svc.updatePlan('plan-basic', { priceMonthly: 599 }, CTX),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(h.gateway.describeProduct).not.toHaveBeenCalled();
+  });
+
   it('CH-4c: the Dodo product check runs after the name/slug checks', async () => {
     const h = planService(basic({ dodoProductId: 'pdt_basic' }));
     await h.svc.updatePlan(

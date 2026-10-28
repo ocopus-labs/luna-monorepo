@@ -51,6 +51,7 @@ export function makeTx() {
     },
     webhookEvent: {
       findUniqueOrThrow: resolved({ attempts: 3 }),
+      findUnique: resolved({ status: 'failed' }),
       updateMany: resolved({ count: 0 }),
     },
     auditLog: { create: resolved({}) },

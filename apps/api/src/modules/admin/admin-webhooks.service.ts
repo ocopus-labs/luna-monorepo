@@ -296,7 +296,12 @@ export class AdminWebhooksService {
     try {
       return await this.deps.billingWebhooks.process(id);
     } catch (error) {
-      await this.recordRetryFailure(attempts, event, ctx, error);
+      await this.recordRetryFailure(attempts, event, ctx, error).catch(
+        (recordError: unknown) =>
+          this.deps.logger.error(
+            `Admin retry of webhook ${id}: recording the failure failed: ${scrubContactDetails(firstLine(recordError))}`,
+          ),
+      );
       return 'failed';
     }
   }
@@ -328,6 +333,12 @@ export class AdminWebhooksService {
           nextAttemptAt: null,
         },
       });
+      // The event's own status says what happened: a handler that threw
+      // after committing (a cache or email step) leaves it `processed`.
+      const now = await tx.webhookEvent.findUnique({
+        where: { id: event.id },
+        select: { status: true },
+      });
       await adminAudit(tx, ctx, {
         action: 'admin.webhook.retry.outcome',
         targetType: 'webhook_event',
@@ -336,7 +347,8 @@ export class AdminWebhooksService {
         after: {
           outcome: 'error',
           error: message,
-          claimReleased: stuck.count === 1,
+          eventStatus: now?.status ?? null,
+          markedFailedHere: stuck.count === 1,
         },
       });
     });
