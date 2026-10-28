@@ -8,11 +8,13 @@
   import type { ColumnDef } from '@tanstack/table-core';
   import RefTable from './RefTable.svelte';
   import BarList from '../charts/BarList.svelte';
+  import Sparkline from '../charts/Sparkline.svelte';
   import {
     ActionList,
     Cell,
     Kpi,
     KpiGrid,
+    MiniBar,
     PageEmpty,
     PageHeader,
     Section,
@@ -272,7 +274,7 @@
 
 {#snippet sales(h: Home, failed: boolean)}
   {@const s = h.sales}
-  <KpiGrid label="Today’s sales" cellMin="8.5rem">
+  <KpiGrid label="Today’s sales">
     {#snippet lead()}
       <Kpi
         emphasis="lead"
@@ -305,15 +307,95 @@
     <Kpi
       label="Bills"
       value={countText(s?.bills)}
-      sub={s?.previousBills ? `${s.previousBills} last Wed` : null}
-    />
+      delta={s?.previousBills
+        ? {
+            text: `${s.bills - s.previousBills > 0 ? '+' : ''}${s.bills - s.previousBills} vs last Wed`,
+            tone: s.bills >= s.previousBills ? 'success' : 'destructive',
+            direction: s.bills >= s.previousBills ? 'up' : 'down',
+          }
+        : null}
+      action={{ href: '#orders', label: 'All orders' }}
+    >
+      <Sparkline
+        values={h.hours.buckets
+          .filter((b) => b.hour <= (h.hours.currentHour ?? 23))
+          .map((b) => b.orders)}
+        class="h-6 w-full"
+      />
+    </Kpi>
     <Kpi
       label="Average bill"
       value={rupees(s?.averageBill ?? null)?.short ?? null}
       exact={moneyText(s?.averageBill ?? null, 'INR', { compactFrom: Infinity, paise: true })
         ?.exact}
-    />
-    <Kpi label="Pieces sold" value={countText(s?.itemsSold)} sub="5 returned this week" />
+      delta={s?.previousAverageBill
+        ? {
+            text: `${pct(s.averageBill, s.previousAverageBill)}% vs ${rupees(s.previousAverageBill)?.short}`,
+            tone: 'neutral',
+            direction: s.averageBill >= s.previousAverageBill ? 'up' : 'down',
+          }
+        : null}
+    >
+      <MiniBar
+        label="Bills by size"
+        segments={s
+          ? [
+              {
+                id: 's',
+                label: 'Under ₹1,000',
+                value: s.billSizes.under1k,
+                display: String(s.billSizes.under1k),
+                tone: 1,
+                hatched: true,
+              },
+              {
+                id: 'm',
+                label: '₹1,000–3,000',
+                value: s.billSizes.to3k,
+                display: String(s.billSizes.to3k),
+                tone: 1,
+              },
+              {
+                id: 'l',
+                label: 'Over ₹3,000',
+                value: s.billSizes.over3k,
+                display: String(s.billSizes.over3k),
+                tone: 3,
+              },
+            ]
+          : []}
+      />
+    </Kpi>
+    <Kpi
+      label="Pieces sold"
+      value={countText(s?.itemsSold)}
+      sub={s?.piecesReturned
+        ? `${s.piecesReturned} returned today · 5 this week`
+        : '5 returned this week'}
+      action={{ href: '#returns', label: 'Returns' }}
+    >
+      <MiniBar
+        label="Pieces sold and returned today"
+        segments={s
+          ? [
+              {
+                id: 'kept',
+                label: 'Kept',
+                value: s.itemsSold - s.piecesReturned,
+                display: String(s.itemsSold - s.piecesReturned),
+                tone: 1,
+              },
+              {
+                id: 'ret',
+                label: 'Returned',
+                value: s.piecesReturned,
+                display: String(s.piecesReturned),
+                tone: 'warning',
+              },
+            ]
+          : []}
+      />
+    </Kpi>
   </KpiGrid>
 {/snippet}
 
@@ -392,7 +474,7 @@
       {@render header(view.home, view.status === 'loading')}
       {#if view.status === 'loading'}
         <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_19rem]">
-          <KpiGrid label="Today’s sales" cellMin="8.5rem">
+          <KpiGrid label="Today’s sales">
             {#snippet lead()}
               <Kpi emphasis="lead" label="Net sales" value="" loading>
                 <Skeleton class="h-16 w-full" />

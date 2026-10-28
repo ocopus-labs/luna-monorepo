@@ -15,6 +15,7 @@
     Cell,
     Kpi,
     KpiGrid,
+    MiniBar,
     PageEmpty,
     PageHeader,
     Section,
@@ -22,6 +23,7 @@
     countText,
     moneyText,
     type Bucket,
+    type MiniSegment,
   } from '../page';
   import RefShell from './RefShell.svelte';
   import { HQ_BUSINESS, HQ_NAV, OWNER } from './shell-data';
@@ -62,6 +64,37 @@
     });
   const compact = (v: string | null) => moneyText(v);
   const n = (v: string | null) => Number(v ?? 0);
+
+  type Part = { value: string; count: number };
+  type Tone = MiniSegment['tone'];
+  /** A money part of a context bar. */
+  const part = (id: string, label: string, p: Part, tone: Tone, hatched = false) => ({
+    id,
+    label,
+    value: n(p.value),
+    display: compact(p.value)?.short ?? '',
+    tone,
+    hatched,
+  });
+  /** A count part, for roles that see no money. */
+  const count = (id: string, label: string, p: Part, tone: Tone, hatched = false) => ({
+    id,
+    label,
+    value: p.count,
+    display: countText(p.count),
+    tone,
+    hatched,
+  });
+  /** Advances split by age: recent hatched, over 30 days in warning. */
+  function advanceParts(total: string, old: string): MiniSegment[] {
+    const recent = String(n(total) - n(old));
+    return [
+      part('recent', 'Under 30 days', { value: recent, count: 0 }, 1, true),
+      part('old', 'Over 30 days', { value: old, count: 0 }, 'warning'),
+    ];
+  }
+  const daysSince = (asOf: string, iso: string | null) =>
+    iso ? Math.floor((Date.parse(asOf) - Date.parse(iso)) / 86_400_000) : 0;
 
   function isQuiet(o: PurchasingOutlet): boolean {
     return (
@@ -208,6 +241,7 @@
 
 {#snippet summary(d: Purchasing)}
   {@const c = d.currencies[0]}
+  {@const k = d.breakdown}
   {@const late = d.outlets.filter((o) => o.suppliersOverdue > 0).length}
   {@const lateSuppliers = d.outlets.reduce((s, o) => s + o.suppliersOverdue, 0)}
   {@const openPos = d.outlets.reduce((s, o) => s + o.openPos, 0)}
@@ -219,8 +253,10 @@
       .map((o) => o.oldestReceiptToBill)
       .filter(Boolean)
       .sort()[0] ?? null}
+  {@const oldDays = daysSince(d.asOf, oldest)}
+  {@const oldText = `oldest ${day(oldest)}${oldDays > 30 ? `, ${oldDays} days` : ''}`}
   {#if d.money && c}
-    <KpiGrid label="Purchasing summary" cellMin="17rem">
+    <KpiGrid label="Purchasing summary">
       {#snippet lead()}
         <Kpi
           emphasis="lead"
@@ -230,6 +266,7 @@
           sub={n(c.overdue) > 0
             ? `${compact(c.overdue)?.short} past due · ${lateSuppliers} suppliers at ${late} outlets`
             : 'Nothing past due'}
+          subTone={n(c.overdue) > 0 ? 'warning' : 'default'}
         >
           <BucketBar
             label="What is owed, by days past due"
@@ -242,30 +279,64 @@
         label="Received, not billed yet"
         value={compact(c.receiptsToBillValue)?.short ?? null}
         exact={compact(c.receiptsToBillValue)?.exact}
-        sub={`${receipts} receipts · oldest ${day(oldest)}`}
-      />
+        sub={`${receipts} receipts · ${oldText}`}
+        subTone={oldDays > 30 ? 'warning' : 'default'}
+        action={receipts ? { href: '#bills', label: 'Bill receipts' } : null}
+      >
+        <MiniBar
+          label="Receipts not billed, by age"
+          segments={[
+            part('week', 'This week', k.receiptsByAge.thisWeek, 1, true),
+            part('month', '1–4 weeks', k.receiptsByAge.weeks1to4, 1),
+            part('older', 'Older', k.receiptsByAge.older, 'warning'),
+          ]}
+        />
+      </Kpi>
       <Kpi
         label="On order"
         value={compact(c.openPoValue)?.short ?? null}
         exact={compact(c.openPoValue)?.exact}
         sub={`${openPos} purchase orders${latePos ? ` · ${latePos} late` : ''}`}
-      />
-      <Kpi
-        label="Waiting for your approval"
-        value={countText(approvals)}
-        sub={approvals ? 'At Trendz DC Bhiwandi' : null}
-        tone={approvals ? 'warning' : 'default'}
-        quiet={approvals === 0}
-        href={approvals ? '#approve' : null}
-        hrefLabel="Review"
-      />
-      <Kpi
-        label="Advances paid"
-        value={compact(c.advances)?.short ?? null}
-        exact={compact(c.advances)?.exact}
-        sub="Not set against a bill yet"
-        quiet={n(c.advances) === 0}
-      />
+        subTone={latePos ? 'warning' : 'default'}
+        action={{ href: '#pos', label: 'Open purchase orders' }}
+      >
+        <MiniBar
+          label="Purchase orders by state"
+          segments={[
+            part('sent', 'Sent', k.posByState.sent, 1, true),
+            part('partly', 'Partly received', k.posByState.partlyReceived, 1),
+            part('late', 'Late', k.posByState.late, 'warning'),
+          ]}
+        />
+      </Kpi>
+      {#if n(c.advances) > 0}
+        <Kpi
+          label="Advances paid"
+          value={compact(c.advances)?.short ?? null}
+          exact={compact(c.advances)?.exact}
+          sub={n(k.advancesOver30Days) > 0
+            ? `${compact(k.advancesOver30Days)?.short} unused for over 30 days`
+            : 'Not set against a bill yet'}
+          subTone={n(k.advancesOver30Days) > 0 ? 'warning' : 'default'}
+          action={{ href: '#advances', label: 'Set against bills' }}
+        >
+          <MiniBar
+            label="Advances by age"
+            segments={advanceParts(c.advances, k.advancesOver30Days)}
+          />
+        </Kpi>
+      {/if}
+      {#if approvals}
+        <Kpi
+          label="Waiting for your approval"
+          value={countText(approvals)}
+          tone="warning"
+          sub="1 purchase order at Trendz DC Bhiwandi"
+          action={{ href: '#approve', label: 'Review' }}
+        />
+      {:else}
+        <Kpi label="Waiting for your approval" value="0" quietLine="Nothing to approve" />
+      {/if}
     </KpiGrid>
   {:else}
     <!-- Counts only: the role sees no money. Same grid, no empty money slots. -->
@@ -276,21 +347,49 @@
           label="Purchase orders open"
           value={countText(openPos)}
           sub={latePos ? `${latePos} past their expected date` : 'None late'}
-        />
+          subTone={latePos ? 'warning' : 'default'}
+        >
+          <MiniBar
+            label="Purchase orders by state"
+            segments={[
+              count('sent', 'Sent', k.posByState.sent, 1, true),
+              count('partly', 'Partly received', k.posByState.partlyReceived, 1),
+              count('late', 'Late', k.posByState.late, 'warning'),
+            ]}
+          />
+        </Kpi>
       {/snippet}
-      <Kpi label="Receipts to bill" value={countText(receipts)} sub={`Oldest ${day(oldest)}`} />
+      <Kpi
+        label="Receipts to bill"
+        value={countText(receipts)}
+        sub={oldText}
+        subTone={oldDays > 30 ? 'warning' : 'default'}
+      >
+        <MiniBar
+          label="Receipts not billed, by age"
+          segments={[
+            count('week', 'This week', k.receiptsByAge.thisWeek, 1, true),
+            count('month', '1–4 weeks', k.receiptsByAge.weeks1to4, 1),
+            count('older', 'Older', k.receiptsByAge.older, 'warning'),
+          ]}
+        />
+      </Kpi>
       <Kpi
         label="Suppliers past due"
         value={countText(lateSuppliers)}
-        sub={`At ${late} outlets`}
+        sub={`At ${late} outlets · amounts are with the brand owner`}
         tone="warning"
       />
-      <Kpi
-        label="Waiting for approval"
-        value={countText(approvals)}
-        sub="An owner approves"
-        quiet={approvals === 0}
-      />
+      {#if approvals}
+        <Kpi
+          label="Waiting for an owner"
+          value={countText(approvals)}
+          sub="An owner approves purchase orders"
+          tone="warning"
+        />
+      {:else}
+        <Kpi label="Waiting for an owner" value="0" quietLine="Nothing waiting" />
+      {/if}
     </KpiGrid>
   {/if}
 {/snippet}
@@ -485,4 +584,8 @@
 
 <Story name="Plan covers 7 of 9 outlets">
   {#snippet template()}{@render page({ data: PURCHASING_PARTLY_COVERED })}{/snippet}
+</Story>
+
+<Story name="Calm (nothing past due, nothing to approve)">
+  {#snippet template()}{@render page({ data: PURCHASING_CALM })}{/snippet}
 </Story>

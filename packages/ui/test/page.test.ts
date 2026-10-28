@@ -41,7 +41,7 @@ describe('moneyText (UI-1 compact INR)', () => {
 });
 
 describe('page parts', () => {
-  it('BucketBar says every amount in text, and a dash for an empty bucket', async () => {
+  it('BucketBar says every amount in text and leaves empty buckets out', async () => {
     const { container, getByRole } = render(BucketBar, {
       props: {
         label: 'What is owed, by days past due',
@@ -55,9 +55,24 @@ describe('page parts', () => {
     });
     expect(getByRole('figure', { name: 'What is owed, by days past due' })).toBeTruthy();
     const values = [...container.querySelectorAll('dd')].map((d) => d.textContent?.trim());
+    expect(values).toHaveLength(2);
     expect(values[0]).toContain('₹60');
-    expect(values[2]).toBe('—');
+    expect(container.textContent).not.toContain('Over 90 days');
     await expectAccessible(container);
+  });
+
+  it('BucketBar with one bucket left draws the bar alone, no legend', () => {
+    const { container } = render(BucketBar, {
+      props: {
+        label: 'Owed',
+        total: 100,
+        buckets: [
+          { id: 'a', label: 'Not due yet', value: 100, display: '₹100', tone: 1, hatched: true },
+          { id: 'b', label: '1–30 days late', value: 0, display: '₹0', tone: 'warning' },
+        ],
+      },
+    });
+    expect(container.querySelector('dl')).toBeNull();
   });
 
   it('FactList renders label and value pairs', async () => {

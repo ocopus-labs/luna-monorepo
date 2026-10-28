@@ -10,11 +10,13 @@
    * table.
    *
    * The grid reflows by its own width (container queries), never by
-   * shrinking a number: at 1280 px with the sidebar, four secondaries go
-   * 2 × 2 beside the lead; under ~44 rem the lead stacks above them.
-   *
-   * `aside` takes the right-hand column instead of secondaries (an action
-   * list on an overview).
+   * shrinking a number or wrapping a label: a secondary tile is never
+   * narrower than `cellMin` (15 rem, 240 px), so four of them go 2 × 2
+   * beside the lead at 1280 and 1440 px; under ~44 rem the lead stacks
+   * above them. Tiles in a row stretch to the same height, their visual and
+   * action sit at the bottom. In a two-column grid an odd last tile spans
+   * the row instead of leaving a hole, and a quiet tile (`Kpi quietLine`)
+   * is one line across the whole grid.
    */
   interface Props {
     /** Accessible name of the figure list ("Purchasing summary"). */
@@ -32,7 +34,7 @@
     label,
     lead,
     children,
-    cellMin = '10.5rem',
+    cellMin = '15rem',
     plain = false,
     class: className,
   }: Props = $props();
@@ -62,11 +64,12 @@
     {#if children}
       <!-- Hairlines between cells: each cell draws its right and bottom edge;
            the 1 px overhang clips the ones on the outside. -->
-      <div class="min-w-0 overflow-hidden">
+      <div class="kpi-cells-box min-w-0 overflow-hidden">
         <div
           class={cn(
-            '-mr-px -mb-px grid h-[calc(100%+1px)] content-stretch',
+            'kpi-cells -mr-px -mb-px grid h-[calc(100%+1px)] content-stretch',
             '[&>[data-slot=kpi]]:px-6 [&>[data-slot=kpi]]:py-5',
+            '[&>[data-quiet]]:col-span-full [&>[data-quiet]]:py-3.5',
             '[&>[data-slot=kpi]]:shadow-[inset_-1px_-1px_0_var(--color-border)]',
           )}
           style:grid-template-columns={`repeat(auto-fit, minmax(${cellMin}, 1fr))`}
@@ -77,3 +80,17 @@
     {/if}
   </dl>
 </section>
+
+<style>
+  .kpi-cells-box {
+    container: kpi-cells / inline-size;
+  }
+  /* Two columns (2 × 240 px up to 3 × 240 px): an odd last figure spans
+     the row, so the grid never shows an empty cell. */
+  @container kpi-cells (min-width: 30rem) and (max-width: 44.99rem) {
+    .kpi-cells
+      > :global(:nth-child(odd of :not([data-quiet])):nth-last-child(1 of :not([data-quiet]))) {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

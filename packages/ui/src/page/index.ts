@@ -5,7 +5,8 @@
  */
 export { default as PageHeader } from './PageHeader.svelte';
 export { default as KpiGrid } from './KpiGrid.svelte';
-export { default as Kpi, type KpiDelta } from './Kpi.svelte';
+export { default as Kpi, type KpiAction, type KpiDelta } from './Kpi.svelte';
+export { default as MiniBar, type MiniSegment } from './MiniBar.svelte';
 export { default as Section } from './Section.svelte';
 export { default as Cell } from './Cell.svelte';
 export { default as PageEmpty } from './PageEmpty.svelte';

@@ -11,7 +11,7 @@
     /** `attention` items come first and carry a warning mark. */
     tone?: 'attention' | 'calm';
     href?: string | null;
-    /** The verb on the right ("Set levels"); the whole row is the link. */
+    /** The verb under the sentence ("Set levels"); the whole row is the link. */
     action?: string | null;
   }
 </script>
@@ -24,7 +24,9 @@
    * An overview's "needs you" list (UI-1 draft; from GST overview): things
    * to act on first, then calm status lines. Sentences, not label + zero
    * ("Nobody clocked in", not "On duty 0"). Each row is one link, 56 px
-   * tall, with the verb on the right. Rows the person can't act on have no
+   * tall: the sentence takes the full width, the verb sits on its own line
+   * under it, and only a chevron is on the right, so a narrow column never
+   * squeezes the sentence into 3–4 lines. Rows the person can't act on have no
    * `href`.
    */
   interface Props {
@@ -68,16 +70,17 @@
               >{item.detail}</span
             >
           {/if}
+          {#if item.href && item.action}
+            <span
+              class={cn(
+                'mt-1 text-[0.8125rem] leading-5 font-medium underline-offset-4 group-hover:underline',
+                attention ? 'text-foreground' : 'text-muted-foreground',
+              )}>{item.action}</span
+            >
+          {/if}
         </span>
         {#if item.href}
-          <span
-            class={cn(
-              'flex shrink-0 items-center gap-0.5 text-[0.8125rem] font-medium',
-              attention ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground',
-            )}
-          >
-            {item.action ?? ''}<Icon name="chevron-right" size={16} />
-          </span>
+          <Icon name="chevron-right" size={16} class="shrink-0 text-muted-foreground" />
         {/if}
       </svelte:element>
     </li>

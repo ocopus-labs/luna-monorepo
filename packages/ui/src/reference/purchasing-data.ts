@@ -60,8 +60,20 @@ export interface CentralPo {
   branches: number;
 }
 
+/**
+ * PROPOSED, not in `HqPurchasingDto` yet: the breakdowns the summary's
+ * context bars need. Each is a sum the API already has the rows for
+ * (receipts' dates, PO states, advance dates); UI-2 / the API PR adds them.
+ */
+export interface PurchasingBreakdown {
+  receiptsByAge: Record<'thisWeek' | 'weeks1to4' | 'older', { value: string; count: number }>;
+  posByState: Record<'sent' | 'partlyReceived' | 'late', { value: string; count: number }>;
+  advancesOver30Days: string;
+}
+
 export interface Purchasing {
   asOf: string;
+  breakdown: PurchasingBreakdown;
   money: boolean;
   outlets: PurchasingOutlet[];
   currencies: PurchasingCurrency[];
@@ -102,6 +114,19 @@ function quiet(businessId: string, name: string): PurchasingOutlet {
 
 export const PURCHASING: Purchasing = {
   asOf: '2026-10-28T10:42:00+05:30',
+  breakdown: {
+    receiptsByAge: {
+      thisWeek: { value: '988356.00', count: 6 },
+      weeks1to4: { value: '6130000.00', count: 6 },
+      older: { value: '1272044.00', count: 2 },
+    },
+    posByState: {
+      sent: { value: '128750.00', count: 2 },
+      partlyReceived: { value: '161000.00', count: 1 },
+      late: { value: '189198.10', count: 1 },
+    },
+    advancesOver30Days: '50000.00',
+  },
   money: true,
   outlets: [
     {
@@ -116,7 +141,7 @@ export const PURCHASING: Purchasing = {
       draftPos: 0,
       receiptsToBill: 8,
       receiptsToBillValue: '7402044.00',
-      oldestReceiptToBill: '2026-10-21',
+      oldestReceiptToBill: '2026-09-19',
       balance: '1841206.50',
       overdue: '412800.00',
       advances: '74000.00',
@@ -243,8 +268,15 @@ export const PURCHASING_COUNTS: Purchasing = {
 };
 
 /** A brand whose outlets have bought nothing through Luna yet. */
+const ZERO_PART = { value: '0.00', count: 0 };
+
 export const PURCHASING_FIRST_RUN: Purchasing = {
   ...PURCHASING,
+  breakdown: {
+    receiptsByAge: { thisWeek: ZERO_PART, weeks1to4: ZERO_PART, older: ZERO_PART },
+    posByState: { sent: ZERO_PART, partlyReceived: ZERO_PART, late: ZERO_PART },
+    advancesOver30Days: '0.00',
+  },
   outlets: PURCHASING.outlets.map((o) => quiet(o.businessId, o.name)),
   currencies: [
     {
@@ -274,6 +306,19 @@ export const PURCHASING_PARTLY_COVERED: Purchasing = {
 /** Nothing late, past due or waiting: "Needs attention" filters every row out. */
 export const PURCHASING_CALM: Purchasing = {
   ...PURCHASING,
+  breakdown: {
+    receiptsByAge: {
+      thisWeek: { value: '988356.00', count: 6 },
+      weeks1to4: { value: '7402044.00', count: 8 },
+      older: ZERO_PART,
+    },
+    posByState: {
+      sent: { value: '128750.00', count: 2 },
+      partlyReceived: { value: '350198.10', count: 2 },
+      late: ZERO_PART,
+    },
+    advancesOver30Days: '0.00',
+  },
   outlets: PURCHASING.outlets.map((o) => ({
     ...o,
     awaitingApproval: 0,

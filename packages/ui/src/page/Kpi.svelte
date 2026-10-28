@@ -1,10 +1,15 @@
 <script lang="ts" module>
   export interface KpiDelta {
-    /** Preformatted comparison ("+41 % vs last Wed"). Never "New": no basis = no delta. */
+    /** Preformatted comparison ("+41% vs last Wed"). Never "New": no basis = no delta. */
     text: string;
     /** Whether the change is good, bad or neither; never colour alone (an arrow too). */
     tone: 'success' | 'destructive' | 'neutral';
     direction: 'up' | 'down' | 'flat';
+  }
+
+  export interface KpiAction {
+    href: string;
+    label: string;
   }
 </script>
 
@@ -20,18 +25,18 @@
    * One figure in a `KpiGrid` (UI-1 draft, archetypes.md §3). Renders a
    * `dt`/`dd` pair, so it lives inside the grid's `<dl>`.
    *
-   * - `value` is preformatted and shown whole: no ellipsis, no truncation.
-   *   Pass the compact form (`moneyText().short`, "₹18.4L") and the exact one
-   *   in `exact`; the exact amount is the tooltip and what a screen reader
-   *   hears.
-   * - `emphasis="lead"`: the page's one hero figure (44 px). Everything else
-   *   is `default` (26 px).
-   * - `sub`: one muted line of context ("2 purchase orders"), not a second
-   *   figure competing with the first.
-   * - `quiet`: a zero or not-applicable figure on a page that has data,
-   *   drawn muted so the eye skips it.
-   * - `children`: a visual under the figure (sparkline, stacked bar). The
-   *   number stays the meaning; the visual is decoration.
+   * Top: the label (one line) and the figure, shown whole: no ellipsis.
+   * Pass the compact form (`moneyText().short`, "₹18.4L") and the exact one
+   * in `exact` (tooltip + what a screen reader hears). Under it one `sub`
+   * line, coloured by `subTone` when it is the warning ("oldest 19 Sep").
+   * Bottom (pushed down, so every tile in a row ends level): the context
+   * visual (`children`: a `MiniBar`, a sparkline) and the `action` link
+   * when there is something to do.
+   *
+   * Every secondary figure carries context: a visual, a comparison
+   * (`delta`) or a coloured status. A zero that needs no action is never
+   * drawn big: pass `quietLine` ("Nothing to approve") and the tile becomes
+   * one quiet line across the grid.
    */
   interface Props {
     label: string;
@@ -40,12 +45,13 @@
     exact?: string | null;
     emphasis?: 'lead' | 'default';
     sub?: string | null;
+    subTone?: 'default' | 'warning' | 'destructive';
     delta?: KpiDelta | null;
-    /** Colour the figure for an exception (overdue money). */
+    /** An exception figure (overdue money, approvals waiting): coloured, with a marker. */
     tone?: 'default' | 'warning' | 'destructive';
-    quiet?: boolean;
-    href?: string | null;
-    hrefLabel?: string;
+    /** Replaces the figure with one quiet line ("Nothing to approve"). */
+    quietLine?: string | null;
+    action?: KpiAction | null;
     loading?: boolean;
     onRetry?: (() => void) | null;
     children?: Snippet;
@@ -58,11 +64,11 @@
     exact = null,
     emphasis = 'default',
     sub = null,
+    subTone = 'default',
     delta = null,
     tone = 'default',
-    quiet = false,
-    href = null,
-    hrefLabel,
+    quietLine = null,
+    action = null,
     loading = false,
     onRetry = null,
     children,
@@ -71,97 +77,145 @@
 
   const lead = $derived(emphasis === 'lead');
   const showExact = $derived(!!exact && exact !== value);
+  const TONE_TEXT = {
+    default: 'text-foreground',
+    warning: 'text-warning-soft-foreground',
+    destructive: 'text-destructive',
+  } as const;
+  const SUB_TEXT = {
+    default: 'text-muted-foreground',
+    warning: 'font-medium text-warning-soft-foreground',
+    destructive: 'font-medium text-destructive',
+  } as const;
+  const DELTA_TEXT = {
+    success: 'text-success',
+    destructive: 'text-destructive',
+    neutral: 'text-muted-foreground',
+  } as const;
   const figureClass = $derived(
     cn(
       'font-semibold whitespace-nowrap tabular-nums',
       lead
         ? 'text-[2.75rem] leading-[3rem] tracking-[-0.035em]'
         : 'text-[1.625rem] leading-8 tracking-[-0.02em]',
-      quiet ? 'text-muted-foreground' : 'text-foreground',
-      tone === 'warning' && !quiet && 'text-warning-soft-foreground',
-      tone === 'destructive' && !quiet && 'text-destructive',
+      TONE_TEXT[tone],
     ),
   );
 </script>
 
-<div
-  data-slot="kpi"
-  data-emphasis={emphasis}
-  class={cn('flex min-w-0 flex-col', lead ? 'gap-2' : 'gap-1.5', className)}
->
-  <dt
-    class={cn(
-      'text-[0.8125rem] leading-[1.125rem] text-pretty',
-      lead ? 'font-medium text-foreground' : 'text-muted-foreground',
-    )}
-  >
-    {label}
-  </dt>
-  <dd class="flex min-w-0 flex-col gap-1.5">
-    {#if loading}
-      <Skeleton class={lead ? 'h-12 w-44' : 'h-8 w-24'} />
-      <Skeleton class="h-4 w-28" />
-    {:else if value === null}
-      <span class={figureClass}>—</span>
-      <span class="flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]">
-        <span class="inline-flex items-center gap-1 text-warning-soft-foreground">
-          <Icon name="warning" size={16} />{m.ui_stat_failed()}
-        </span>
-        {#if onRetry}
-          <button
-            type="button"
-            class="inline-flex h-10 cursor-pointer items-center font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-            onclick={() => onRetry?.()}>{m.common_retry()}</button
-          >
-        {/if}
-      </span>
-    {:else}
-      {#if showExact}
-        <Tooltip content={exact ?? ''}>
-          {#snippet trigger(props)}
-            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-            <span
-              {...props}
-              tabindex="0"
-              class={cn(
-                figureClass,
-                'w-fit cursor-default rounded-sm decoration-border decoration-dotted underline-offset-[6px] hover:underline focus-visible:outline-2 focus-visible:outline-ring',
-              )}><span aria-hidden="true">{value}</span><span class="sr-only">{exact}</span></span
-            >
-          {/snippet}
-        </Tooltip>
-      {:else}
-        <span class={figureClass}>{value}</span>
-      {/if}
-      {#if sub || delta || href}
+{#snippet figure()}
+  {#if showExact}
+    <Tooltip content={exact ?? ''}>
+      {#snippet trigger(props)}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <span
-          class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] leading-[1.125rem] text-muted-foreground"
+          {...props}
+          tabindex="0"
+          class={cn(
+            figureClass,
+            'w-fit cursor-default rounded-sm decoration-border decoration-dotted underline-offset-[6px] hover:underline focus-visible:outline-2 focus-visible:outline-ring',
+          )}><span aria-hidden="true">{value}</span><span class="sr-only">{exact}</span></span
         >
-          {#if delta}
-            <span
-              class={cn(
-                'inline-flex items-center gap-1 font-medium tabular-nums',
-                delta.tone === 'success' && 'text-success',
-                delta.tone === 'destructive' && 'text-destructive',
-              )}
-            >
-              {#if delta.direction !== 'flat'}
-                <Icon name={delta.direction === 'up' ? 'arrow-up' : 'arrow-down'} size={16} />
-              {/if}
-              {delta.text}
-            </span>
-          {/if}
-          {#if sub}<span class="tabular-nums">{sub}</span>{/if}
-          {#if href}
-            <a
-              {href}
-              class="inline-flex items-center gap-0.5 font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-              >{hrefLabel ?? m.ui_stat_view()}<Icon name="chevron-right" size={16} /></a
-            >
-          {/if}
-        </span>
-      {/if}
-      {#if children}<div class={lead ? 'mt-3' : 'mt-1'}>{@render children()}</div>{/if}
+      {/snippet}
+    </Tooltip>
+  {:else}
+    <span class={figureClass}>{value}</span>
+  {/if}
+{/snippet}
+
+{#snippet failed()}
+  <span class={figureClass}>—</span>
+  <span class="flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]">
+    <span class="inline-flex items-center gap-1 text-warning-soft-foreground">
+      <Icon name="warning" size={16} />{m.ui_stat_failed()}
+    </span>
+    {#if onRetry}
+      <button
+        type="button"
+        class="inline-flex h-10 cursor-pointer items-center font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        onclick={() => onRetry?.()}>{m.common_retry()}</button
+      >
     {/if}
-  </dd>
-</div>
+  </span>
+{/snippet}
+
+{#if quietLine}
+  <div
+    data-slot="kpi"
+    data-quiet=""
+    class={cn('flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1', className)}
+  >
+    <dt class="text-[0.8125rem] leading-5 whitespace-nowrap text-muted-foreground">{label}</dt>
+    <dd class="flex items-center gap-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
+      <Icon name="check" size={16} />{quietLine}
+    </dd>
+  </div>
+{:else}
+  <div
+    data-slot="kpi"
+    data-emphasis={emphasis}
+    class={cn('flex h-full min-w-0 flex-col', lead ? 'gap-2' : 'gap-1.5', className)}
+  >
+    <dt
+      class={cn(
+        'flex items-center gap-1.5 text-[0.8125rem] leading-[1.125rem]',
+        lead
+          ? 'font-medium text-pretty text-foreground'
+          : 'whitespace-nowrap text-muted-foreground',
+      )}
+    >
+      {#if tone !== 'default'}
+        <span
+          aria-hidden="true"
+          class={cn(
+            'size-1.5 shrink-0 rounded-full',
+            tone === 'warning' ? 'bg-warning' : 'bg-destructive',
+          )}
+        ></span>
+      {/if}
+      {label}
+    </dt>
+    <dd class="flex min-w-0 flex-1 flex-col gap-1.5">
+      {#if loading}
+        <Skeleton class={lead ? 'h-12 w-44' : 'h-8 w-24'} />
+        <Skeleton class="h-4 w-28" />
+      {:else if value === null}
+        {@render failed()}
+      {:else}
+        {@render figure()}
+        {#if sub || delta}
+          <span
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] leading-[1.125rem]"
+          >
+            {#if delta}
+              <span
+                class={cn(
+                  'inline-flex items-center gap-1 font-medium tabular-nums',
+                  DELTA_TEXT[delta.tone],
+                )}
+              >
+                {#if delta.direction !== 'flat'}
+                  <Icon name={delta.direction === 'up' ? 'arrow-up' : 'arrow-down'} size={16} />
+                {/if}
+                {delta.text}
+              </span>
+            {/if}
+            {#if sub}<span class={cn('tabular-nums', SUB_TEXT[subTone])}>{sub}</span>{/if}
+          </span>
+        {/if}
+        {#if children || action}
+          <div class={cn('mt-auto flex flex-col gap-3', lead ? 'pt-3' : 'pt-4')}>
+            {#if children}{@render children()}{/if}
+            {#if action}
+              <a
+                href={action.href}
+                class="-my-2 inline-flex min-h-10 w-fit items-center gap-0.5 text-[0.8125rem] font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                >{action.label}<Icon name="chevron-right" size={16} /></a
+              >
+            {/if}
+          </div>
+        {/if}
+      {/if}
+    </dd>
+  </div>
+{/if}

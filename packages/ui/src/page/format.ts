@@ -25,8 +25,9 @@ export interface MoneyText {
 }
 
 function toNumber(value: number | string | null | undefined): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(value);
+  // `null`, `undefined` and '' all mean "no figure" (Number('') would be 0).
+  if (value == null || value === '') return null;
+  const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 

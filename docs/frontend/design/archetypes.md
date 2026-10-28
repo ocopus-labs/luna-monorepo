@@ -16,6 +16,16 @@ The shell stays as it is: a dark tinted canvas (`bg-canvas`), the sidebar as its
 
 What we leave out on purpose: eyebrow labels over sections, pill rows, gradients and glows, filler intros, KPI tiles for figures nobody acts on, and "New" as a comparison.
 
+## Decisions (user 2026-10-28)
+
+The open questions from the first review, answered "keep defaults":
+
+1. **One raised surface.** The summary (`KpiGrid`) is the only bordered, raised surface on a page. Everything else stays flat, separated by thin dividers.
+2. **Compact rupees in summaries only.** Summary figures use the compact form from ₹1 lakh up (₹21.1L, exact amount on hover and for screen readers). Tables always show whole rupees.
+3. **Overview layout.** At 1280 px and wider, "Needs you" sits in a right-hand column, and the store's own sales come first on the left.
+4. **Detail pages open read-first**, with an Edit button. The product page is not an always-open form.
+5. **Lime as text in light mode.** Wherever lime is used as text, light mode uses the darker olive `primary-ink` token, which meets AA contrast. `text-primary` already maps to it. Lime stays for fills, bars and the primary button. Dark mode is unchanged.
+
 ## 1. The five archetypes
 
 | Archetype | Use it when | Don't use it when | Reference story | Rebuilt from (UI-0 score) |
@@ -90,12 +100,16 @@ Numbers are always `tabular-nums` and `en-IN` in every language.
 ## 3. KPI rules
 
 - **Four to six figures per page, one of them the lead.** More belong in a table. The lead answers the page's question ("How much do we owe?", "How are today's sales?"). The rest are figures a person acts on. A figure that is always zero, or that duplicates another (Money taken = Net sales), is dropped. Counts that explain a figure go in its `sub` line ("14 receipts · oldest 21 Oct") and don't get a tile of their own.
-- **Never truncate a number.** Figures are `whitespace-nowrap`, and the grid reflows with container queries (`@container`, `auto-fit minmax(10.5rem, 1fr)`). A lead and four figures go 1 + 2 × 2 at 1280 px, and the lead stacks above them under 44 rem. A number is never shrunk with an ellipsis.
+- **Never truncate a number, never wrap a label.** Figures and secondary labels are `whitespace-nowrap`. The grid reflows with container queries (`@container`, `auto-fit minmax(15rem, 1fr)`): a secondary tile is never narrower than 240 px. A lead and four figures go 1 + 2 × 2 at 1280 and 1440 px, and the lead stacks above them under 44 rem. In a two-column grid an odd last tile spans the row, so there is never an empty cell. A number is never shrunk with an ellipsis.
 - **Compact INR from ₹1 lakh**, with the exact value on hover and for screen readers: `moneyText(v)` → `₹18.4L` / `₹3.4Cr`. The exact `₹18,41,206.50` is in a tooltip and `sr-only` text, and the figure has a dotted underline on hover so you can see it is shortened. Below ₹1 lakh show whole rupees (`₹98,450`), and paise only where they matter (average bill in its tooltip). **Tables show whole rupees, not the compact form** (`compactFrom: Infinity`), because a column has room and you compare digit by digit.
-- **Primary vs secondary emphasis**: `emphasis="lead"` is 44 px with a foreground label and room for a visual (a bucket bar, hour bars, a sparkline). `default` is 26 px with a muted label. `tone="warning" | "destructive"` is only for an exception figure (past due, waiting for you). `quiet` draws a zero muted instead of hiding it, when the figure matters to the page anyway.
+- **Primary vs secondary emphasis**: `emphasis="lead"` is 44 px with a foreground label and room for a visual (a bucket bar, hour bars, a sparkline). `default` is 26 px with a muted label. `tone="warning" | "destructive"` colours an exception figure (past due, waiting for you) and puts a status dot before its label. `subTone` colours only the sub-line when that line is the warning ("oldest 19 Sep, 39 days").
+- **Every secondary figure carries context**: at least one of a mini visual (`MiniBar`: the figure's parts in the same hatching language, e.g. receipts by age, purchase orders by state, advances under/over 30 days; or a `Sparkline`), a comparison (`delta`), or a status in warning/destructive. A bare number and a caption is not a tile.
+- **Tiles use their full height**: label and figure at the top, the context visual and the `action` link pinned to the bottom (`Kpi action={{ href, label }}`: "Bill receipts ›", "Open purchase orders ›", "Review ›"). Every tile in a row ends level. An action appears only when there is something to do.
+- **The zero rule**: a figure of zero that needs no action is never drawn big. It collapses into one quiet line across the grid (`Kpi quietLine="Nothing to approve"`), or is left out and the grid reflows. A zero that *is* news (no sales by 2 pm) stays a figure, with its context.
 - **Deltas** are words plus an arrow plus a status colour ("↑ +18% vs last Wed at this time"). With no basis there is no delta: never "New", never "∞%".
 - A figure whose own load failed shows "—" with *Couldn't load* and *Retry*, while the others render.
-- **Buckets are one bar** (`BucketBar`): ageing, days on the road. The bar shows the proportions, and a legend grid under it carries every amount. Not-yet-due is hatched; the overdue buckets go from warning to destructive. It replaces rows of equal text tiles.
+- **Buckets are one bar** (`BucketBar`): ageing, days on the road. The bar shows the proportions, and a legend under it carries the amount of every bucket **that isn't zero**. Not-yet-due is hatched; the overdue buckets go from warning to destructive. When only one bucket is left (nothing past due), the bar is drawn alone and the figure's line says "Nothing past due" once: never rows of "—". It replaces rows of equal text tiles.
+- **Context needs data.** Several context bars on the reference pages use breakdowns the API doesn't return yet. They are marked `PROPOSED` in the story data: `HqPurchasingDto` receipts by age, POs by state, and advances over 30 days; the home DTO's bills by size and pieces returned. Each is a sum over rows the API already has. They ship with the page migration, as an API change in the same PR; until then a tile falls back to a comparison or a coloured status.
 
 ## 4. Table rules
 
@@ -144,14 +158,14 @@ The reference pages use the `Table` primitives plus `Cell`. UI-2 builds these be
 | Part | Replaces (from UI-0) |
 |---|---|
 | `PageHeader` | `account/PageHeader`, `hq/CoverageHeader`, `inventory/InventoryHeader`, `catalog/EditorHeader`, … |
-| `KpiGrid`, `Kpi` | `StatStrip` on summary pages, `analytics/OutletsStrip`, `reviews/ReviewSummaryStrip`, hand-made KPI rows in `hq/*View` and books |
+| `KpiGrid`, `Kpi`, `MiniBar` | `StatStrip` on summary pages, `analytics/OutletsStrip`, `reviews/ReviewSummaryStrip`, hand-made KPI rows in `hq/*View` and books |
 | `Section` | `account/SettingsSection`, `onboarding/FormSection`, per-domain sections |
 | `Cell` | 3-line cells, hand-rolled sub-lines |
 | `BucketBar` | ageing / days-on-the-road text tiles |
 | `PageEmpty` | `billing/PlanLockedNotice`, `hq/HqPlanNotice`, `hq/NotCoveredList`, `admin/list/ListEmpty`, `*Notice` |
 | `FilterBar` | `admin/list/ListToolbar` (search, filters, count) |
 | `FactList` | the facts grids on PO and Return detail |
-| `ActionList` | the dashboard "Now" list, the GST action list |
+| `ActionList` | the dashboard "Now" list, the GST action list. The sentence takes the full width and the verb goes on its own line under it, so a 19 rem column never squeezes the text |
 | `SettingsGroup`, `SettingRow`, `FormFooter` | `settings/*` form layouts, the PO new sticky footer |
 | `moneyText`, `countText`, `allZero` | per-domain `money()` / `count()` display helpers (formatting only; the app's `formatMoney` stays the source of currency rules) |
 

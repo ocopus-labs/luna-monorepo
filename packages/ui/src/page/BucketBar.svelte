@@ -24,7 +24,9 @@
    * Buckets of one whole as one bar (UI-1 draft; ageing, days on the road):
    * replaces rows of equal text tiles. The bar shows the proportions; the
    * legend under it carries every amount in text, aligned in columns so the
-   * figures line up. Hatched = not due yet / pending. Plain markup, no chart
+   * figures line up. Empty buckets are left out of both; with one bucket
+   * left there is no legend (the figure's own line says it: "Nothing past
+   * due"), never a row of dashes. Hatched = not due yet / pending. Plain markup, no chart
    * engine (VIZ adopts it later). The shares are display geometry against
    * the server's `total`.
    */
@@ -63,37 +65,39 @@
       <span class="block h-full flex-1 rounded-[3px] bg-muted"></span>
     {/each}
   </div>
-  <dl
-    class="grid gap-x-4 gap-y-3"
-    style:grid-template-columns="repeat(auto-fit, minmax(6.5rem, 1fr))"
-  >
-    {#each buckets as b (b.id)}
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <dt class="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
-          <span
-            aria-hidden="true"
+  {#if shown.length > 1}
+    <dl
+      class="grid gap-x-4 gap-y-3"
+      style:grid-template-columns="repeat(auto-fit, minmax(6.5rem, 1fr))"
+    >
+      {#each shown as b (b.id)}
+        <div class="flex min-w-0 flex-col gap-0.5">
+          <dt class="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+            <span
+              aria-hidden="true"
+              class={cn(
+                'inline-block size-2.5 shrink-0 rounded-[2px]',
+                chartToneClass(b.tone),
+                b.hatched ? 'hatch' : 'bg-current',
+                b.value <= 0 && 'opacity-40',
+              )}
+            ></span>
+            {b.label}
+          </dt>
+          <dd
             class={cn(
-              'inline-block size-2.5 shrink-0 rounded-[2px]',
-              chartToneClass(b.tone),
-              b.hatched ? 'hatch' : 'bg-current',
-              b.value <= 0 && 'opacity-40',
+              'text-sm leading-5 font-medium whitespace-nowrap tabular-nums',
+              b.value > 0 ? 'text-foreground' : 'text-muted-foreground',
             )}
-          ></span>
-          {b.label}
-        </dt>
-        <dd
-          class={cn(
-            'text-sm leading-5 font-medium whitespace-nowrap tabular-nums',
-            b.value > 0 ? 'text-foreground' : 'text-muted-foreground',
-          )}
-          title={b.exact && b.exact !== b.display ? b.exact : undefined}
-        >
-          {b.value > 0 ? b.display : '—'}
-          {#if b.value > 0}<span class="ml-1 text-xs font-normal text-muted-foreground"
-              >{pct(b.value)}</span
-            >{/if}
-        </dd>
-      </div>
-    {/each}
-  </dl>
+            title={b.exact && b.exact !== b.display ? b.exact : undefined}
+          >
+            {b.value > 0 ? b.display : '—'}
+            {#if b.value > 0}<span class="ml-1 text-xs font-normal text-muted-foreground"
+                >{pct(b.value)}</span
+              >{/if}
+          </dd>
+        </div>
+      {/each}
+    </dl>
+  {/if}
 </figure>
