@@ -229,7 +229,6 @@ import {
 } from 'src/lib/promotions';
 import { asHttpOrderItemErrors } from './order-modifier-validation';
 import {
-  decryptField,
   openContact,
   presentOrderContact,
   presentOrdersContact,
@@ -301,249 +300,57 @@ import {
   ORDER_TABLE_SELECT,
 } from 'src/lib/tables/table-projection';
 
-/**
- * Provenance and links another *service* stamps on an order it is creating.
- *
- * Deliberately not part of `CreateOrderDto`: nothing here is validated by the
- * request pipe, because nothing here may ever come from a request body. A
- * client that could set `appointmentId` could attach its order to someone
- * else's booking; a client that could set `orderSource` could launder a
- * walk-in into booked revenue. `OrderController` does not pass this argument
- * at all.
- */
-/**
- * Columns a list or KDS read leaves out (perf PR 2): the audit trail (it
- * grows with every change, ~1.8 KB an order, and only the order detail shows
- * it) and guest feedback. Neither is in the list contract (`OrderDto`).
- */
-export const ORDER_LIST_OMIT = {
-  auditTrail: true,
-  feedback: true,
-} as const satisfies Prisma.OrderOmit;
+import {
+  ITEM_STATUS_TRANSITIONS,
+  ITEM_STATUSES,
+  NON_USER_ACTORS,
+  ORDER_LIST_OMIT,
+  ORDER_OUTLET_SELECT,
+  RECALL_WINDOW_MINUTES,
+  SELLING_ROLES,
+  SETTLED_ORDER_PAYMENT_STATUSES,
+} from './config/order.config';
+import type {
+  CreateOrderContext,
+  CreateOrderOptions,
+  ItemStatus,
+  OfflineKotPrint,
+  OrderActor,
+  OrderListFilters,
+  QuoteLine,
+  SalespeopleOnOrder,
+  SalespersonMember,
+} from './interfaces/order-service.interface';
+import { plainCustomerGstin } from './order-customer-gstin';
+import type {
+  KotPrintRequest,
+  ManagerApprovalCheck,
+  RepricedOrderRef,
+  RepricedOrderWrite,
+  StockReconcileRequest,
+  StockScope,
+} from './interfaces/order-call-options.interface';
 
-/** Request facts a staff route passes to `createOrder`. */
-export interface CreateOrderContext {
-  ipAddress?: string;
-  userAgent?: string;
-  actorRole?: string;
-  /**
-   * The plan's order limit from the business's cached access state (perf
-   * PR 2); without it `createOrder` resolves the plan before its transaction.
-   */
-  quota?: OrderQuotaHint | null;
-}
-
-/**
- * The restaurant columns `createOrder` reads, once, before pricing: currency,
- * pricing and inventory settings, features, timezone, and the tax
- * registration inputs (address, type).
- */
+// CH-5: the declarations live in config/ and interfaces/; these re-exports
+// keep everything this file always exported importable from it.
+export {
+  ORDER_LIST_OMIT,
+  ORDER_OUTLET_SELECT,
+  RECALL_WINDOW_MINUTES,
+} from './config/order.config';
+export type {
+  CreateOrderContext,
+  CreateOrderOptions,
+  OfflineKotPrint,
+  OrderActor,
+  OrderListFilters,
+  QuoteLine,
+} from './interfaces/order-service.interface';
 /** BE-DLV-07: a manager's delivery fee on a till order, as audited. */
 export type { DeliveryFeeOverrideRecord } from 'src/lib/orders/order-lifecycle';
-
-export const ORDER_OUTLET_SELECT = {
-  currency: true,
-  settings: true,
-  enabledFeatures: true,
-  timezone: true,
-  address: true,
-  type: true,
-} as const satisfies Prisma.BusinessSelect;
-
-/** RX-20: a salesperson named on an order, as `resolveSalespeople` read them. */
-interface SalespersonMember {
-  /** `business_users.id` (what `staff_commissions` references). */
-  memberId: string;
-  rate: CommissionRate | null;
-}
-
-/**
- * QA POS-8: the roles the till offers as a salesperson. Not the accountant,
- * nor a franchise owner (on every company outlet's team); an owner only
- * outside a chain (`getSalespeople`).
- */
-const SELLING_ROLES: ReadonlySet<string> = new Set([
-  USER_ROLES.RESTAURANT_OWNER,
-  USER_ROLES.MANAGER,
-  USER_ROLES.STAFF,
-]);
-
-/** RX-20: the salespeople on an order (user ids), checked against the team. */
-interface SalespeopleOnOrder {
-  salesStaffId: string | null;
-  /** Per submitted line, its own seller (null = the order's). */
-  soldBy: (string | null)[];
-  /** By user id. */
-  members: Map<string, SalespersonMember>;
-  /** Ids a synced offline sale named that aren't active members (dropped). */
-  dropped: string[];
-}
-
-export interface CreateOrderOptions {
-  /** Overrides the `pos` column default. `appointment` is the first non-POS caller inside the till. */
-  orderSource?: string;
-  /** Free-text analytics dimension alongside `orderType`. */
-  orderChannel?: string;
-  /**
-   * Claim this appointment for the order being created, in the same
-   * transaction that creates it.
-   *
-   * Doing it here rather than in a follow-up write is the whole point:
-   * `Appointment.orderId` is unique, so two tills checking the same
-   * appointment out at once must produce one order, not two. The claim is a
-   * conditional `updateMany` on `orderId: null`; the loser matches no rows,
-   * throws, and takes its own half-written order down with it. A post-commit
-   * link would instead leave an orphan order with real money attached to it.
-   */
-  appointmentId?: string;
-  /**
-   * Who performed each line, as `BusinessUser` ids aligned to `dto.items` by
-   * index. Drives commission; a `null` entry earns nothing.
-   *
-   * Index alignment rather than a field on `OrderItemDto` is on purpose.
-   * `items` is the validated request body, and a client that could name the
-   * performing staff could route another member's commission to itself. This
-   * sits in the options argument, which no controller passes and no request can
-   * reach — and the one caller that does pass it builds both arrays in the same
-   * loop, so the alignment is local rather than a contract across a boundary.
-   */
-  performedBy?: (string | null)[];
-  /**
-   * Bill for work already performed, even if the catalog has since marked the
-   * service unavailable.
-   *
-   * The availability flag means "do not let anyone order this now" — a
-   * treatment withdrawn because the stylist who performed it has left. It
-   * cannot mean "never invoice the appointment where it was performed
-   * yesterday", which is what refusing here would amount to. Prices are still
-   * validated; only the availability gate is lifted.
-   */
-  allowUnavailableItems?: boolean;
-  /**
-   * OFF-03a: the order replays an offline command (built by the sync
-   * endpoint from a verified, signed command; never from a request body).
-   * Client-minted order and line ids, price-book pricing, stock-outs and
-   * 86'd items sold and flagged, an unseatable table left unseated, offline
-   * discount caps instead of a manager token, and the `sync_commands` row
-   * written in the order transaction.
-   */
-  offline?: OfflineContext;
-}
-
-/** OFF-03a: a KOT a device printed locally (`order.kot` payload). */
-export interface OfflineKotPrint {
-  /** Device time of the print, ISO. */
-  printedAt?: string;
-  /** The order lines the ticket carried. */
-  lineIds?: string[];
-}
-
-/** One line of a quote, as the server priced it (`POST /orders/quote`). */
-export interface QuoteLine {
-  lineIndex: number;
-  menuItemId: string;
-  /** CAT-9: the variant priced. */
-  variantId?: string;
-  name: string;
-  quantity: number;
-  basePrice: number;
-  modifierUnitPrice: number;
-  totalPrice: number;
-  taxRate: number;
-  /** RX-20: what the line's own discount takes off `totalPrice`. */
-  lineDiscountAmount?: number;
-  /** RX-21: the scheme that took the most off the line. */
-  promotionId?: string;
-  /** RX-21: its name, for the till. */
-  promotionName?: string;
-  /** RX-21: what schemes took off `totalPrice` (before the line discount). */
-  promotionAmount?: number;
-}
-
-/** Who is acting, for checks that depend on the member's role. */
-/** Filters on `GET …/orders` and `GET …/orders/summary`. */
-export interface OrderListFilters {
-  status?: string;
-  paymentStatus?: string;
-  orderType?: string;
-  fromDate?: Date;
-  toDate?: Date;
-  completedFrom?: Date;
-  completedTo?: Date;
-  /** RX-20: sold by this team member (user id): the order's salesperson or a line's. */
-  salesStaffId?: string;
-}
-
-/** `auditTrail.performedBy` values that are not user ids (BE-ORD-04). */
-const NON_USER_ACTORS: Record<string, string> = {
-  customer: 'Customer',
-  system: 'System',
-  staff: 'Staff member',
-  razorpay: 'Razorpay',
-  stripe: 'Stripe',
-  dodo: 'Dodo',
-};
-
-export interface OrderActor {
-  role?: string | null;
-  /** The signed-in user; manager approvals are bound to them. */
-  userId?: string | null;
-  /** Display name, for a table session an accept starts (BE-OO-25). */
-  name?: string | null;
-}
-
-type ItemStatus = OrderItem['status'];
-const ITEM_STATUSES = [
-  'pending',
-  'preparing',
-  'ready',
-  'served',
-  'cancelled',
-] as const;
-
-/**
- * Allowed item status moves (ORD-08). The kitchen may step between pending /
- * preparing / ready to correct a mistake; `served` and `cancelled` are
- * terminal. Cancelling goes through cancelItem, which re-prices the order, so
- * nothing can be un-cancelled (and served free) through the status endpoint.
- */
-const ITEM_STATUS_TRANSITIONS: Record<string, ItemStatus[]> = {
-  pending: ['preparing', 'ready', 'served'],
-  preparing: ['pending', 'ready', 'served'],
-  ready: ['preparing', 'served'],
-  served: [],
-  cancelled: [],
-};
-
 /** Largest discount (percent of subtotal) STAFF may give without a manager (`@ocopus/domain`). */
 export { STAFF_MAX_DISCOUNT_PERCENT };
-
-/** BE-ORD-08: a completed order can be recalled for this long. */
-export const RECALL_WINDOW_MINUTES = 10;
-
-/** Order payment statuses meaning the bill is settled. */
-const SETTLED_ORDER_PAYMENT_STATUSES = [
-  'paid',
-  'partially_refunded',
-  'refunded',
-];
-
-/**
- * The customer's GSTIN in plaintext, or null (BE-CUS-09). `Customer.taxId` is
- * AES-GCM ciphertext at rest (`iv:tag:data`), and the place-of-supply state
- * code is the first two digits of the *plaintext*, so it is decrypted first,
- * as `tax/utils/return-data.ts` does. A failed decrypt (wrong key) hands back
- * the `iv:tag:data` value; that is treated as unknown (null, a local buyer)
- * rather than letting base64 that happens to start with two digits pick a
- * random state.
- */
-export function plainCustomerGstin(
-  stored: string | null | undefined,
-): string | null {
-  if (!stored) return null;
-  const plain = decryptField(stored);
-  return plain.includes(':') ? null : plain;
-}
+export { plainCustomerGstin } from './order-customer-gstin';
 
 @Injectable()
 export class OrderService {
@@ -846,22 +653,17 @@ export class OrderService {
    */
   private async reconcileStock(
     tx: Prisma.TransactionClient,
-    businessId: string,
-    orderId: string,
-    staffId: string | null,
-    removed: readonly OrderItem[] = [],
-    knownFlags?: InventoryFlags,
-    /** CAT-6: the lines' pricing menu items, already read in this request. */
-    knownMenuItems?: MenuResponse['items'],
+    req: StockReconcileRequest,
   ): Promise<CatalogStockStateChange[]> {
+    const { businessId, orderId, staffId, removed = [] } = req;
     const result = await this.orderConsumption.reconcile(
       tx,
       businessId,
       orderId,
       { userId: staffId, name: null },
       removed as unknown as ConsumableLine[],
-      knownFlags,
-      knownMenuItems,
+      req.knownFlags,
+      req.knownMenuItems,
     );
     return result.stockStates;
   }
@@ -971,12 +773,11 @@ export class OrderService {
    */
   private async withStock<T extends { order: unknown }>(
     tx: Prisma.TransactionClient,
-    businessId: string,
-    orderId: string,
-    staffId: string | null,
     written: T,
+    scope: StockScope,
     removed: readonly OrderItem[] = [],
   ): Promise<T & { stockStates: CatalogStockStateChange[] }> {
+    const { businessId, orderId, staffId } = scope;
     const r = await this.orderConsumption.reconcile(
       tx,
       businessId,
@@ -1955,13 +1756,9 @@ export class OrderService {
    * usable by this cashier for this exact discount.
    */
   private checkManagerApproval(
-    businessId: string,
-    token: string,
-    discount: { type: 'percentage' | 'fixed'; value: number },
-    subtotal: number,
-    actor?: OrderActor,
-    orderId?: string,
+    check: ManagerApprovalCheck,
   ): Promise<ApprovalGrant> {
+    const { businessId, token, discount, subtotal, actor, orderId } = check;
     return findUsableManagerApproval(this.prisma, {
       businessId,
       token,
@@ -2581,13 +2378,11 @@ export class OrderService {
             ...(prev && { previousPoints: prev.points }),
           },
         });
-        const written = await this.writeRepricedOrder(
-          tx,
-          existing,
-          staffId,
-          { pricing: next, auditTrail },
-          { promotionsSettled: true },
-        );
+        const written = await this.writeRepricedOrder(tx, existing, staffId, {
+          pricing: next,
+          auditTrail,
+          promotionsSettled: true,
+        });
         return { order: written.order, changed: true };
       },
     );
@@ -2714,13 +2509,12 @@ export class OrderService {
             userId: staffId,
           });
         }
-        const written = await this.writeRepricedOrder(
-          tx,
-          existing,
-          staffId,
-          { pricing: next, auditTrail, discountsApplied },
-          { promotionsSettled: true },
-        );
+        const written = await this.writeRepricedOrder(tx, existing, staffId, {
+          pricing: next,
+          auditTrail,
+          discountsApplied,
+          promotionsSettled: true,
+        });
         return { order: written.order, changed: true };
       },
     );
@@ -2891,13 +2685,13 @@ export class OrderService {
         !!dto.managerApprovalToken,
       );
       if (needsApproval) {
-        await this.checkManagerApproval(
+        await this.checkManagerApproval({
           businessId,
-          dto.managerApprovalToken!,
-          bill.discount,
-          bill.subtotal,
+          token: dto.managerApprovalToken!,
+          discount: bill.discount,
+          subtotal: bill.subtotal,
           actor,
-        );
+        });
       }
     }
 
@@ -3410,13 +3204,13 @@ export class OrderService {
         !!dto.managerApprovalToken,
       );
       if (needsApproval) {
-        approval = await this.checkManagerApproval(
+        approval = await this.checkManagerApproval({
           businessId,
-          dto.managerApprovalToken!,
-          bill.discount,
-          bill.subtotal,
+          token: dto.managerApprovalToken!,
+          discount: bill.discount,
+          subtotal: bill.subtotal,
           actor,
-        );
+        });
       }
     }
 
@@ -4270,15 +4064,13 @@ export class OrderService {
       // A business that doesn't take sales from stock has nothing to do for
       // a new order (its fresh lines carry no snapshot to reverse).
       if (p.stock && p.inventory?.consumes !== false) {
-        p.stock.states = await this.reconcileStock(
-          tx,
+        p.stock.states = await this.reconcileStock(tx, {
           businessId,
-          created.id,
+          orderId: created.id,
           staffId,
-          [],
-          p.inventory,
-          p.stockMenuItems,
-        );
+          knownFlags: p.inventory,
+          knownMenuItems: p.stockMenuItems,
+        });
       }
 
       // ORD-3: the instant sale, in this transaction: its tenders (cash into
@@ -5261,27 +5053,11 @@ export class OrderService {
    */
   private async writeRepricedOrder(
     tx: Prisma.TransactionClient,
-    order: {
-      id: string;
-      businessId: string;
-      orderNumber: string;
-      // RX-20: present on the order rows every caller passes.
-      salesStaffId?: string | null;
-      items?: unknown;
-      currency?: string;
-      createdAt?: Date;
-    },
+    order: RepricedOrderRef,
     staffId: string,
-    data: {
-      pricing: OrderPricing;
-      auditTrail: OrderAuditEntry[];
-      items?: OrderItem[];
-      discountsApplied?: OrderDiscount[];
-      status?: string;
-      timestamps?: OrderTimestamps;
-    },
-    opts: { promotionsSettled?: boolean } = {},
+    write: RepricedOrderWrite,
   ) {
+    const { promotionsSettled, ...data } = write;
     // Coupon and points follow the re-price, in this transaction: what
     // dropped off is given back; a cancelled order gives everything back.
     if (data.status === 'cancelled') {
@@ -5292,7 +5068,7 @@ export class OrderService {
         staffId,
         'order_cancelled',
       );
-    } else if (!opts.promotionsSettled) {
+    } else if (!promotionsSettled) {
       await this.settleRepricedPromotionsTx(tx, order, staffId, data);
     }
     const state = await recomputeOrderPaymentState(
@@ -6221,12 +5997,11 @@ export class OrderService {
         // Stock follows the lines, not completion (BE-INV-07, D2): an accept
         // takes the recipes, a cancel returns (or wastes) them, completing
         // or recalling changes nothing. Idempotent under this lock.
-        const stockStates = await this.reconcileStock(
-          tx,
+        const stockStates = await this.reconcileStock(tx, {
           businessId,
           orderId,
-          auditUserId,
-        );
+          staffId: auditUserId,
+        });
 
         const updated = await tx.order.findFirst({
           where: { id: orderId, businessId },
@@ -6725,9 +6500,6 @@ export class OrderService {
 
         const written = await this.withStock(
           tx,
-          businessId,
-          existing.id,
-          staffId,
           await this.writeRepricedOrder(tx, existing, staffId, {
             items: allItems,
             pricing,
@@ -6737,6 +6509,7 @@ export class OrderService {
               timestamps: moved.timestamps,
             }),
           }),
+          { businessId, orderId: existing.id, staffId },
         );
         return { ...written, moved, previousStatus: existing.status };
       },
@@ -6910,14 +6683,12 @@ export class OrderService {
 
         return this.withStock(
           tx,
-          businessId,
-          existing.id,
-          staffId,
           await this.writeRepricedOrder(tx, existing, staffId, {
             items,
             pricing,
             auditTrail,
           }),
+          { businessId, orderId: existing.id, staffId },
         );
       },
     );
@@ -7288,14 +7059,12 @@ export class OrderService {
         // had started it (D3).
         return this.withStock(
           tx,
-          businessId,
-          existing.id,
-          staffId,
           await this.writeRepricedOrder(tx, existing, staffId, {
             items: filteredItems,
             pricing,
             auditTrail,
           }),
+          { businessId, orderId: existing.id, staffId },
           [
             {
               ...itemToRemove,
@@ -7526,9 +7295,6 @@ export class OrderService {
           });
           const written = await this.withStock(
             tx,
-            businessId,
-            existing.id,
-            staffId,
             await this.writeRepricedOrder(tx, existing, staffId, {
               items,
               pricing,
@@ -7536,6 +7302,7 @@ export class OrderService {
               status: 'cancelled',
               timestamps,
             }),
+            { businessId, orderId: existing.id, staffId },
           );
           // The shared release rule (QA P1-1): the table pack's `onSettle`
           // (ORD-2; a cancelled QR order leaves the host's session).
@@ -7566,9 +7333,6 @@ export class OrderService {
         const derived = this.applyDerivedStatus(items, existing, auditTrail);
         const written = await this.withStock(
           tx,
-          businessId,
-          existing.id,
-          staffId,
           await this.writeRepricedOrder(tx, existing, staffId, {
             items,
             pricing,
@@ -7578,6 +7342,7 @@ export class OrderService {
               timestamps: derived.timestamps,
             }),
           }),
+          { businessId, orderId: existing.id, staffId },
         );
         return {
           ...written,
@@ -8807,14 +8572,14 @@ export class OrderService {
     offline?: OfflineContext,
     kot?: OfflineKotPrint,
   ) {
-    return this.recordKotPrint(
+    return this.recordKotPrint({
       businessId,
       orderId,
       staffId,
-      false,
+      reprint: false,
       offline,
       kot,
-    );
+    });
   }
 
   /** A KOT reprint, audited as `order.kot_reprinted`. */
@@ -8825,14 +8590,14 @@ export class OrderService {
     offline?: OfflineContext,
     kot?: OfflineKotPrint,
   ) {
-    return this.recordKotPrint(
+    return this.recordKotPrint({
       businessId,
       orderId,
       staffId,
-      true,
+      reprint: true,
       offline,
       kot,
-    );
+    });
   }
 
   /**
@@ -8844,14 +8609,9 @@ export class OrderService {
    * `order.kot`): the print time and the lines are the device's, and only
    * those lines are stamped.
    */
-  private async recordKotPrint(
-    businessId: string,
-    orderId: string,
-    staffId: string,
-    reprintRequested: boolean,
-    offline?: OfflineContext,
-    kot?: OfflineKotPrint,
-  ) {
+  private async recordKotPrint(req: KotPrintRequest) {
+    const { businessId, orderId, staffId, offline, kot } = req;
+    const reprintRequested = req.reprint;
     const now = new Date().toISOString();
     const printedAt =
       offline && kot?.printedAt

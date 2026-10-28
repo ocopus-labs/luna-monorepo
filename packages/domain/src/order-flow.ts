@@ -10,8 +10,9 @@ import { orderFlowOf } from './orders';
 /**
  * Order and item state machines (PRD 04 §5.1, ORD-FR-01). These mirror the
  * API (`apps/api/src/modules/order/order.service.ts`: `validTransitions` in
- * `updateOrderStatus` and `ITEM_STATUS_TRANSITIONS`); `order-flow.test.ts`
- * reads that file and fails when the two drift. The web app offers only the
+ * `updateOrderStatus`; `order/config/order.config.ts`:
+ * `ITEM_STATUS_TRANSITIONS`); `order-flow.test.ts` reads those files and
+ * fails when the two drift. The web app offers only the
  * moves these tables allow, so a transition 400 is a bug, not a UX state.
  */
 
