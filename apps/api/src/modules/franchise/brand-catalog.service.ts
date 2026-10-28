@@ -141,16 +141,34 @@ export class BrandCatalogService {
     return out;
   }
 
+  /**
+   * The brand catalog for HQ. UI-0: a brand that hasn't started one is an
+   * explicit `started: false` (200), not a 404 the web had to read as "not
+   * started" (and that logged an error on every visit).
+   */
   async get(
     franchiseId: string,
     userId: string,
-  ): Promise<{ catalog: BrandCatalogInfo; menu: MenuResponse }> {
+  ): Promise<
+    | { started: true; catalog: BrandCatalogInfo; menu: MenuResponse }
+    | { started: false; catalog: null; menu: null }
+  > {
     await this.franchises.validateFranchiseAccess(
       userId,
       franchiseId,
       FRANCHISE_ROLES.MEMBER,
     );
-    return this.brand.readBrandCatalog(franchiseId);
+    try {
+      return {
+        started: true,
+        ...(await this.brand.readBrandCatalog(franchiseId)),
+      };
+    } catch (e) {
+      if (e instanceof NotFoundException) {
+        return { started: false, catalog: null, menu: null };
+      }
+      throw e;
+    }
   }
 
   async create(

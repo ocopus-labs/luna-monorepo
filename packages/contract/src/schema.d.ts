@@ -7013,7 +7013,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** RX-13: each stock-linked variant's on-hand (the matrix grid, read-only). */
+        /**
+         * RX-13: each stock-linked variant's on-hand (the matrix grid, read-only).
+         *     UI-0: quantities only (no cost or value), so every member of this outlet
+         *     reads it, as they read the item and the stock list: STAFF see what is on
+         *     the shelf, the accountant reads stock. Writes stay MANAGER+.
+         */
         get: operations["MenuVariantController_variantStock"];
         put?: never;
         post?: never;
@@ -17882,9 +17887,11 @@ export interface components {
             pricePolicy: "free" | "band" | "locked";
         };
         BrandCatalogResponseDto: {
-            catalog: components["schemas"]["BrandCatalogInfoDto"];
+            catalog: components["schemas"]["BrandCatalogInfoDto"] | null;
             /** @description The brand rows as a menu (ids shared by every member outlet). */
-            menu: components["schemas"]["MenuResponseDto"];
+            menu: components["schemas"]["MenuResponseDto"] | null;
+            /** @description False until HQ starts the brand catalog (then `catalog` and `menu` are null). */
+            started: boolean;
         };
         BrandLinkOutletDto: {
             businessId: string;

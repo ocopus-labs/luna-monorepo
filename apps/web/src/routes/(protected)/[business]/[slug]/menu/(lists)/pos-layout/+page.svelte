@@ -42,17 +42,25 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
+  // UI-0: `ready` reads the three states behind each other (`&&`), and
+  // TanStack's tracked results only notify on properties already read, so a
+  // query that resolved before it was read never woke the page and the
+  // skeleton stayed for good. These three notify on every change.
+  const NOTIFY_ALL = { notifyOnChangeProps: 'all' as const };
   const layout = createQuery(() => ({
     queryKey: catalogKeys.posLayout(businessId),
     queryFn: () => fetchPosLayout(client, businessId),
+    ...NOTIFY_ALL,
   }));
   const categories = createQuery(() => ({
     queryKey: catalogKeys.categories(businessId),
     queryFn: () => fetchCatalogCategories(client, businessId),
+    ...NOTIFY_ALL,
   }));
   const groups = createQuery(() => ({
     queryKey: catalogKeys.quickGroups(businessId),
     queryFn: () => fetchQuickGroups(client, businessId),
+    ...NOTIFY_ALL,
   }));
 
   interface Entry {

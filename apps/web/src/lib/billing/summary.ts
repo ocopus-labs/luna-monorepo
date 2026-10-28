@@ -5,6 +5,7 @@ import {
   USAGE_METRIC_LIMIT,
   businessPlanAction,
   isFreePlan,
+  isGrantedPlan,
   type BusinessBilling,
   type BusinessPlanAction,
   type Plan,
@@ -198,7 +199,9 @@ function checkoutNote(b: BusinessBilling, now = Date.now()): string {
 export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[]): PlanChoice {
   const action = businessPlanAction(b, plan, plans);
   const provisional = !b.hasPaidSubscription && (b.entitled === 'trial' || b.entitled === 'comp');
-  const marked = provisional ? plan.slug === b.plan.slug : action.kind === 'current';
+  // A granted plan (UI-0): the card of the plan in use is marked, not Free.
+  const granted = !b.hasPaidSubscription && isGrantedPlan(b);
+  const marked = provisional || granted ? plan.slug === b.plan.slug : action.kind === 'current';
   const end = b.currentPeriodEnd ? billingDate(b.currentPeriodEnd) : null;
   const provisionalAt = b.entitled === 'trial' ? b.trialEndsAt : b.compUntil;
   const currentOrder =
@@ -213,11 +216,18 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
   let note: string | null = null;
   switch (action.kind) {
     case 'current':
-      note = provisional
-        ? provisionalAt
-          ? m.billing_choice_where_goes_after({ date: billingDate(provisionalAt) })
-          : m.billing_choice_where_goes()
-        : m.billing_choice_on_plan();
+      note = granted
+        ? b.grantsValidUntil
+          ? m.billing_choice_own_plan_granted_until({
+              plan: b.plan.displayName,
+              date: billingDate(b.grantsValidUntil),
+            })
+          : m.billing_choice_own_plan_granted({ plan: b.plan.displayName })
+        : provisional
+          ? provisionalAt
+            ? m.billing_choice_where_goes_after({ date: billingDate(provisionalAt) })
+            : m.billing_choice_where_goes()
+          : m.billing_choice_on_plan();
       break;
     case 'checkout':
       label =
@@ -270,9 +280,11 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
     badge: marked
       ? b.entitled === 'trial'
         ? m.billing_badge_on_trial()
-        : b.entitled === 'comp'
-          ? m.billing_badge_free_now()
-          : m.billing_badge_current()
+        : granted
+          ? m.billing_badge_granted()
+          : b.entitled === 'comp'
+            ? m.billing_badge_free_now()
+            : m.billing_badge_current()
       : null,
     label,
     note,

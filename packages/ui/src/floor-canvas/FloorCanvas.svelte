@@ -113,6 +113,8 @@
   }: Props = $props();
 
   const PAD = 40;
+  /** The least of the room (layout units) the view fit shows on each axis. */
+  const MIN_SPAN = 480;
   let boxW = $state(0);
   let boxH = $state(0);
   let zoom = $state(1);
@@ -126,12 +128,28 @@
     }
     const u = unionBounds(rects);
     if (!u || mode === 'edit') return { left: 0, top: 0, right: area.width, bottom: area.height };
-    return {
-      left: Math.max(0, u.left - PAD),
-      top: Math.max(0, u.top - PAD),
-      right: Math.min(area.width, u.right + PAD),
-      bottom: Math.min(area.height, u.bottom + PAD),
+    // Never zoom closer than MIN_SPAN of the room: one or two small tables
+    // otherwise filled the whole screen (UI-0). The PAD margin around the
+    // room stays in view, so seats of a table on the room's edge aren't cut.
+    const span = (lo: number, hi: number, max: number): [number, number] => {
+      const min = -PAD;
+      const limit = max + PAD;
+      const want = Math.min(limit - min, Math.max(hi - lo, MIN_SPAN));
+      const mid = (lo + hi) / 2;
+      const from = Math.min(Math.max(min, mid - want / 2), limit - want);
+      return [from, from + want];
     };
+    const [left, right] = span(
+      Math.max(-PAD, u.left - PAD),
+      Math.min(area.width + PAD, u.right + PAD),
+      area.width,
+    );
+    const [top, bottom] = span(
+      Math.max(-PAD, u.top - PAD),
+      Math.min(area.height + PAD, u.bottom + PAD),
+      area.height,
+    );
+    return { left, top, right, bottom };
   });
   const contentW = $derived(content.right - content.left);
   const contentH = $derived(content.bottom - content.top);

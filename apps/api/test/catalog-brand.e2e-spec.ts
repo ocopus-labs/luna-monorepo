@@ -323,7 +323,7 @@ d('CAT-8a brand catalog API on pos_test', () => {
     });
     await brand.create(brandG, 'INR', hq);
     // A viewer reads it; an outlet manager without membership can't.
-    expect((await brand.get(brandF, viewer)).catalog.id).toBe(created.id);
+    expect((await brand.get(brandF, viewer)).catalog?.id).toBe(created.id);
     expect(await codeOf(brand.get(brandF, stranger))).toMatchObject({
       status: 403,
     });

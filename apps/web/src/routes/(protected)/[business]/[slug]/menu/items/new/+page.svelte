@@ -40,12 +40,16 @@
     queryKey: catalogKeys.categories(businessId),
     queryFn: () => fetchCatalogCategories(client, businessId),
     enabled: browser && catalog.access.editItems,
+    // Read behind another query's state (`a || b`): notify on every change (UI-0).
+    notifyOnChangeProps: 'all',
   }));
   const source = createQuery(() => ({
     queryKey: catalogKeys.item(businessId, fromId ?? ''),
     queryFn: () => fetchCatalogItem(client, businessId, fromId ?? ''),
     enabled: browser && !!fromId && catalog.access.editItems,
     refetchOnWindowFocus: false,
+    // Read behind another query's state (`a || b`): notify on every change (UI-0).
+    notifyOnChangeProps: 'all',
   }));
   const groups = createQuery(() => ({
     queryKey: catalogKeys.modifierGroups(businessId),

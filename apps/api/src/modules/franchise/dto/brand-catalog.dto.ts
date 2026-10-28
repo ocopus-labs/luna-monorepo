@@ -62,9 +62,13 @@ export class BrandCatalogInfoDto {
 }
 
 export class BrandCatalogResponseDto {
-  catalog!: BrandCatalogInfoDto;
+  /** False until HQ starts the brand catalog (then `catalog` and `menu` are null). */
+  started!: boolean;
+  @ApiProperty({ type: BrandCatalogInfoDto, nullable: true })
+  catalog!: BrandCatalogInfoDto | null;
   /** The brand rows as a menu (ids shared by every member outlet). */
-  menu!: MenuResponseDto;
+  @ApiProperty({ type: MenuResponseDto, nullable: true })
+  menu!: MenuResponseDto | null;
 }
 
 export class BrandCatalogCreatedResponseDto {

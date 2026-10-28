@@ -145,6 +145,38 @@ export function floorTable(
   };
 }
 
+/** Gap between tables laid out side by side (layout units). */
+const SPREAD_GAP = 120;
+
+/**
+ * Tables that were never placed all sit on the same spot (a new table starts
+ * at 0,0), so the plan drew one tile with every label on top of each other
+ * and zoomed onto it (UI-0). For the view only (nothing is saved), each table
+ * after the first on an occupied spot goes in a row from that spot, wrapping
+ * inside the room's width. Placed tables are left exactly where they are.
+ */
+export function spreadStacked<T extends { x: number; y: number; width: number; height: number }>(
+  tables: readonly T[],
+  areaWidth: number,
+): T[] {
+  const spot = (t: { x: number; y: number }) => `${Math.round(t.x)}:${Math.round(t.y)}`;
+  const counts = new Map<string, number>();
+  for (const t of tables) counts.set(spot(t), (counts.get(spot(t)) ?? 0) + 1);
+  if ([...counts.values()].every((n) => n < 2)) return [...tables];
+  const seen = new Map<string, number>();
+  return tables.map((t) => {
+    const key = spot(t);
+    if ((counts.get(key) ?? 0) < 2) return t;
+    const i = seen.get(key) ?? 0;
+    seen.set(key, i + 1);
+    if (i === 0) return t;
+    const cellW = t.width + SPREAD_GAP;
+    const cellH = t.height + SPREAD_GAP;
+    const perRow = Math.max(1, Math.floor((Math.max(areaWidth, cellW) - t.x) / cellW));
+    return { ...t, x: t.x + (i % perRow) * cellW, y: t.y + Math.floor(i / perRow) * cellH };
+  });
+}
+
 /** "42m", "1h 12". */
 export const compactMinutes = (min: number): string =>
   min < 60

@@ -57,10 +57,14 @@
     queryKey: queryKeys.account.businesses(),
     queryFn: () => fetchBusinesses(client),
     staleTime: 0,
+    // Read behind another query's state (`a || b`): notify on every change (UI-0).
+    notifyOnChangeProps: 'all',
   }));
   const franchises = createQuery(() => ({
     queryKey: queryKeys.account.franchises(),
     queryFn: () => fetchFranchiseOwnership(client),
+    // Read behind another query's state (`a || b`): notify on every change (UI-0).
+    notifyOnChangeProps: 'all',
     staleTime: 0,
   }));
 

@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { BrandCatalogService } from './brand-catalog.service';
 import { BrandPublishService } from './brand-publish.service';
 import { BrandCatalogController } from './brand-catalog.controller';
@@ -105,6 +105,27 @@ describe('BrandCatalogService (CAT-8a)', () => {
       'fr-1',
       FRANCHISE_ROLES.MEMBER,
     );
+  });
+
+  it('UI-0: a brand with no catalog yet is started: false, not a 404', async () => {
+    const { svc, brand } = setup();
+    expect(await svc.get('fr-1', 'u-2')).toEqual({
+      started: true,
+      catalog: {},
+      menu: {},
+    });
+    brand.readBrandCatalog.mockImplementationOnce(() =>
+      Promise.reject(new NotFoundException('This brand has no menu yet.')),
+    );
+    expect(await svc.get('fr-1', 'u-2')).toEqual({
+      started: false,
+      catalog: null,
+      menu: null,
+    });
+    brand.readBrandCatalog.mockImplementationOnce(() =>
+      Promise.reject(new Error('db down')),
+    );
+    await expect(svc.get('fr-1', 'u-2')).rejects.toThrow('db down');
   });
 
   it('a refused caller reaches nothing', async () => {

@@ -54,6 +54,12 @@ const MANAGERS = [
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.MANAGER,
 ] as const;
+/** Who reads variant on-hand (quantities, never cost). */
+export const VARIANT_STOCK_READERS = [
+  ...MANAGERS,
+  USER_ROLES.STAFF,
+  USER_ROLES.ACCOUNTANT,
+] as const;
 
 /**
  * CAT-9 variants (foundations plan §3.8 "CAT-9"):
@@ -137,10 +143,15 @@ export class MenuVariantController {
     };
   }
 
-  /** RX-13: each stock-linked variant's on-hand (the matrix grid, read-only). */
+  /**
+   * RX-13: each stock-linked variant's on-hand (the matrix grid, read-only).
+   * UI-0: quantities only (no cost or value), so every member of this outlet
+   * reads it, as they read the item and the stock list: STAFF see what is on
+   * the shelf, the accountant reads stock. Writes stay MANAGER+.
+   */
   @Get('menu/items/:itemId/variants/stock')
   @RequireBusinessFeature('menu', 'services')
-  @BusinessRoles(...MANAGERS)
+  @BusinessRoles(...VARIANT_STOCK_READERS)
   @ApiOkResponse({ type: VariantStockResponseDto })
   async variantStock(
     @Param('businessId') businessId: string,

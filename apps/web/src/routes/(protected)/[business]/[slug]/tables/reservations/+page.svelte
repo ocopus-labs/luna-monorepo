@@ -150,8 +150,13 @@
   const day = createQuery(() => ({
     ...dayReservationsQuery(w, date),
     enabled: r.read && timelineOn,
+    // Read behind another query's state (`a || b`): notify on every change (UI-0).
+    notifyOnChangeProps: 'all',
   }));
-  const tables = createQuery(() => tablesQuery(w));
+  const tables = createQuery(() => ({
+    ...tablesQuery(w),
+    notifyOnChangeProps: 'all' as const,
+  }));
 
   // ── Next up (TBL-FR-46) ─────────────────────────────────────────────
   const nextUp = $derived.by(() => {
@@ -755,7 +760,9 @@
                           >
                           {#if b.source === 'online'}
                             <!-- CX12: booked from the guest pages. -->
-                            <Badge class="shrink-0" data-testid="res-online">{m.tables_online_badge()}</Badge>
+                            <Badge class="shrink-0" data-testid="res-online"
+                              >{m.tables_online_badge()}</Badge
+                            >
                           {/if}
                         </span>
                         <span class="truncate text-[0.8125rem] text-muted-foreground tabular-nums">
@@ -839,8 +846,13 @@
                           {m.tables_res_requests()}
                         </dt>
                         <dd>{b.specialRequests}</dd>{/if}
-                      {#if b.phone || b.phoneMasked}<dt class="text-muted-foreground">{m.common_phone()}</dt>
-                        <dd class="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="res-phone">
+                      {#if b.phone || b.phoneMasked}<dt class="text-muted-foreground">
+                          {m.common_phone()}
+                        </dt>
+                        <dd
+                          class="flex flex-wrap items-center gap-x-3 gap-y-1"
+                          data-testid="res-phone"
+                        >
                           <span class="tabular-nums">{b.phone ?? b.phoneMasked}</span>
                           {#if b.phone}
                             <!-- CX13: the full number (and the call) is MANAGER+ only. -->
@@ -858,7 +870,9 @@
                             <span class="text-muted-foreground">{m.tables_res_phone_masked()}</span>
                           {/if}
                         </dd>{/if}
-                      {#if b.email || b.emailMasked}<dt class="text-muted-foreground">{m.auth_email()}</dt>
+                      {#if b.email || b.emailMasked}<dt class="text-muted-foreground">
+                          {m.auth_email()}
+                        </dt>
                         <dd>{b.email ?? b.emailMasked}</dd>{/if}
                       <dt class="text-muted-foreground">{m.tables_res_length()}</dt>
                       <dd>{m.tables_minutes({ minutes: String(b.durationMin) })}</dd>
@@ -1055,7 +1069,10 @@
           </Button>
         </p>
       {:else if b.phoneMasked}
-        <p class="text-sm"><span class="tabular-nums">{b.phoneMasked}</span> · <span class="text-muted-foreground">{m.tables_res_phone_masked()}</span></p>
+        <p class="text-sm">
+          <span class="tabular-nums">{b.phoneMasked}</span> ·
+          <span class="text-muted-foreground">{m.tables_res_phone_masked()}</span>
+        </p>
       {/if}
       <Dialog.Footer>
         {#if r.write && !a.graceReadOnly}
