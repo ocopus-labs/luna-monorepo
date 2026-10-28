@@ -323,3 +323,42 @@ Server lists: `createDataTable({ mode: 'server', rowCount: page.total, onStateCh
 ```
 
 Before a page ships: one `h1`; at most one primary action; 4–6 figures with one lead; no money without its currency; tables on `DataTable` with the figure columns; all-zero rows folded; every block has its loading, error and empty state; no sideways scroll at 1280 × 800; nothing under 40 px.
+
+## 10. Guardrails
+
+UI-3 adds three checks so pages can't drift away from the shared parts again. Two of them are ratchets: the debt that exists today is written down in a baseline file, a new violation fails, and the baseline may only shrink. When a UI-4 PR fixes something, the check prints **"baseline can shrink"**. Regenerate the baseline and commit the smaller file. Regenerating refuses to add or raise an entry, so the only way past a failure is to fix the code. Two PRs that both shrink the same baseline don't block each other: whoever merges second regenerates it after rebasing.
+
+### Structure guard (`lint:guards`)
+
+`apps/web/scripts/check-ui-structure.mjs` runs in `pnpm --filter web lint:guards`, which runs first in `lint`, right after `ocopus-guards`. Baseline: `apps/web/ui-structure-baseline.json`. The script header documents each heuristic.
+
+| Rule | Fails on | Use instead | Baseline at UI-3 |
+|---|---|---|---|
+| <a id="raw-tables"></a>Raw tables | a `<table>` in `src/routes/**` or `src/lib/**` | `DataTable` with `moneyColumn` / `countColumn` / `textColumn` (§4, §8) | 29 tables in 25 files |
+| <a id="page-headers"></a>Page headers | an `<h1>` in a staff, HQ or admin `+page.svelte` (not `(store)`, `(public)`, `(auth)` or the till) | `PageHeader` (§9) | 66 in 57 pages |
+| <a id="private-copies"></a>Private copies | (1) a file on the list gains an importer; (2) a **new** `src/lib` component shaped like a shared part: `*PageHeader*`, a `*Header` that renders an `h1`, `*Skeleton*` (unless it only composes `TableSkeleton` / `ListSkeleton` / `FormSkeleton`), `*Empty*` or a plan/locked/state `*Notice`, `*Kpi*` or `*Strip`, `*Toolbar` | `PageHeader`, the shared skeletons, `PageEmpty`, `KpiGrid` + `Kpi`, `FilterBar` (§8) | 65 files, 343 importers (the UI-2 list; `section/SectionView` is exempt because it binds client-core `SectionState`) |
+| <a id="kpi-count"></a>KPI count | a `KpiGrid` with more than 6 `Kpi` children | one lead and at most 5 more (§3) | none: always fails |
+
+Fix it: use the part in the "Use instead" column, then `pnpm --filter web lint:ui-structure --update` and commit the smaller baseline. Never raise an entry by hand: the check compares the file with its copy on `origin/dev` (`UI_STRUCTURE_BASE_REF`) and fails with "baseline grew".
+
+### Page structure (golden web)
+
+`apps/web/tests/golden/page-structure.spec.ts` runs with the golden web suite (`tools/golden/run-golden.sh web`, pos_test only). It seeds its own Trendz demo copy (`RETAIL_DEMO_NS=ps`) if it's missing. It opens 17 pages: the five reference pages (HQ Purchasing, Store dashboard, Products, Product detail, Settings › Inventory) and 12 high-traffic ones from the UI-0 audit. It opens each at 1280 × 800 and 1440 × 900 and fails on:
+
+- numeric or currency text cut by an ellipsis, a clip or a line clamp;
+- the page, or any table's scroller, scrolling sideways;
+- more targets under 40 px in the main area at 1280 × 800 than the page's count in `page-structure.baseline.json`.
+
+The first two are meant to be zero. A page that fails them today is listed under `known` in the baseline, with the count its UI-4 PR has to take to zero. After a fix, run it with `PAGE_STRUCTURE_UPDATE=1` to lower the counts. A page added to the list gets its first entry that way too.
+
+### Visual baselines (Storybook)
+
+`packages/ui/test/visual/reference.visual.ts` screenshots every story of the five reference pages, *Page/KpiGrid and Kpi* and *Page/DataTable v2*, at 1280 × 800, full page. It shoots each in light and dark (a story pinned to dark is shot once), and compares the shots with the PNGs in `test/visual/__screenshots__/`. The tolerance is 100 pixels per shot (colour threshold 0.2). Repeat runs on one machine differ by 0 pixels, and a 0.01 em letter-spacing change in one page title is about 620 pixels, so it fails. The shots come from the **fast** static Storybook: `svelte-docgen` is off (it was 97 % of the 43-minute full build), and `--test` skips the docs pages. Everything else is the same build.
+
+```bash
+pnpm --filter @ocopus/ui build-storybook:fast   # ~1 min cold, ~30 s warm → storybook-static-fast/
+pnpm --filter @ocopus/ui test:visual            # compare (serves the build on :6341)
+pnpm --filter @ocopus/ui test:visual:update     # rewrite the PNGs after an intended change
+```
+
+Update the baselines only for an intended visual change. Rebuild the fast Storybook first, then look at the PNG diff in the PR before committing it. The baselines are per platform (`-win32` in the name), because font rasterising differs between systems; a Linux runner records its own set once with `test:visual:update`.
