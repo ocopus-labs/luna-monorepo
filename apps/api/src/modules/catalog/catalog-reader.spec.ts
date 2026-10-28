@@ -99,6 +99,26 @@ describe('CatalogReader (CAT-4)', () => {
     }
   });
 
+  it('UI-4b stock=out narrows to linked items with nothing on hand, in this business only', async () => {
+    const d = db(fresh({ total: 0, order: [] }));
+    await readItemsPage(d as never, BIZ, {
+      limit: 10,
+      offset: 0,
+      stock: 'out',
+    });
+    const [sql] = d.statements;
+    const t = sql.sql.replace(/\s+/g, ' ');
+    expect(t).toContain('AND NOT EXISTS ( SELECT 1 FROM recipes r');
+    expect(t).toContain('AND i.stock_base > 0');
+    expect(t).toContain('WHERE r.business_id = ? AND r.menu_item_id = t.id');
+    expect(isCatalogScoped(sql, BIZ)).toBe(true);
+    expect(sql.values).not.toContain('biz-2');
+    // Without the filter nothing joins recipes.
+    const plain = db(fresh({ total: 0, order: [] }));
+    await readItemsPage(plain as never, BIZ, { limit: 10, offset: 0 });
+    expect(plain.statements[0].sql).not.toContain('FROM recipes r');
+  });
+
   it('narrowed reads load the own twins of selected brand rows (LOC-1: local wins whatever the basket)', async () => {
     const d = db(fresh({ total: 0, order: [] }));
     await readPricingMenu(d as never, BIZ, ['i-1']);

@@ -2,6 +2,8 @@
   import {
     createReplenishmentDrafts,
     deleteReplenishmentRule,
+    fetchInventoryStats,
+    inventoryKeys,
     fetchReplenishmentRules,
     fetchReplenishmentSuggestions,
     invalidateReplenishment,
@@ -18,23 +20,32 @@
     Badge,
     Button,
     Checkbox,
+    cn,
     ConfirmDialog,
-    EmptyState,
+    DataTable,
     Field,
     Icon,
     Input,
+    ListSkeleton,
+    PageEmpty,
+    PageHeader,
+    Section,
     SegmentedControl,
-    Skeleton,
     Switch,
-    Table,
-    cn,
+    actionsColumn,
+    countText,
+    createDataTable,
+    renderSnippet,
+    textColumn,
     toast,
+    type ColumnDef,
   } from '@ocopus/ui';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import ReorderRuleDialog from '$lib/inventory/ReorderRuleDialog.svelte';
   import {
     draftFailure,
@@ -48,8 +59,7 @@
     sourceLabel,
   } from '$lib/inventory/replenishment';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -59,6 +69,11 @@
    * comes from (a warehouse → one transfer request; a supplier → one draft
    * PO). The manager ticks and edits quantities, then creates drafts:
    * nothing is sent or approved here. The Rules view sets the rules.
+   *
+   * UI-4b: with no rules the first run names the real cause from the stock
+   * figures ("48 products are out of stock. No reorder rules are set, so
+   * nothing is reordered on its own"), never "Nothing to restock". Rules
+   * are a `DataTable` with selection (edit several at once) and row menus.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -87,6 +102,17 @@
     toSectionState(suggestions, { isEmpty: (d) => d.ruleCount === 0 }),
   );
   const rulesSection = $derived(toSectionState(rules, { isEmpty: (d) => d.length === 0 }));
+  const vertical = $derived(businessVertical());
+  // The first run's cause: how much is out or low with nothing reordering it.
+  const noRules = $derived(suggestions.isSuccess && suggestions.data.ruleCount === 0);
+  const stats = createQuery(() => ({
+    queryKey: inventoryKeys.stats(p?.businessId ?? ''),
+    queryFn: () => fetchInventoryStats(client, p!.businessId),
+    enabled: !!p && !!access?.reorder && noRules,
+  }));
+  const needing = $derived(
+    stats.data ? stats.data.outOfStockCount + stats.data.lowStockCount : null,
+  );
   const featureHref = $derived(
     p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
   );
@@ -154,7 +180,6 @@
   let ruleOpen = $state(false);
   let ruleItems = $state<Array<{ id: string; name: string }>>([]);
   let ruleEditing = $state<ReplenishmentRule | null>(null);
-  let selectedRules = $state<Set<string>>(new Set());
   let removing = $state<ReplenishmentRule | null>(null);
   let removeBusy = $state(false);
 
@@ -162,20 +187,6 @@
     ruleItems = items;
     ruleEditing = rule;
     ruleOpen = true;
-  }
-  function editSelected() {
-    const list = (rules.data ?? []).filter((r) => selectedRules.has(r.inventoryItemId));
-    if (!list.length) return;
-    openRule(
-      list.map((r) => ({ id: r.inventoryItemId, name: r.itemName })),
-      list.length === 1 ? (list[0] ?? null) : null,
-    );
-  }
-  function selectRule(id: string, on: boolean) {
-    const next = new Set(selectedRules);
-    if (on) next.add(id);
-    else next.delete(id);
-    selectedRules = next;
   }
   async function removeRule() {
     if (!p || !removing || removeBusy) return;
@@ -230,6 +241,71 @@
   const coming = (l: ReplenishmentSuggestion) =>
     Number(l.onOrder) + Number(l.inbound) - Number(l.committed);
   const tenantHref = (path: string) => `${p!.tenant}${path}`;
+
+  const ruleColumns = $derived<ColumnDef<ReplenishmentRule>[]>([
+    textColumn<ReplenishmentRule>({
+      id: 'item',
+      header: m.inv_ro_col_item(),
+      primary: true,
+      value: (r) => r.itemName,
+      sub: (r) => [r.sku, modeLabel(r.mode)].filter(Boolean).join(' · '),
+      tag: (r) => (r.enabled ? null : m.inv_ro_paused()),
+      def: { size: 280 },
+    }),
+    textColumn<ReplenishmentRule>({
+      id: 'levels',
+      header: m.inv_ro_col_levels(),
+      value: (r) => ruleLevels(r),
+    }),
+    textColumn<ReplenishmentRule>({
+      id: 'source',
+      header: m.inv_ro_col_source(),
+      value: (r) => ruleSource(r),
+      def: { meta: { headerClass: 'max-lg:hidden', cellClass: 'max-lg:hidden' } },
+    }),
+    ...(access?.reorderRules
+      ? [
+          actionsColumn<ReplenishmentRule>({
+            label: (r) => r.itemName,
+            actions: (r) => [
+              {
+                label: m.inv_ro_edit(),
+                icon: 'edit',
+                onSelect: () => openRule([{ id: r.inventoryItemId, name: r.itemName }], r),
+              },
+              {
+                label: m.inv_ro_remove(),
+                icon: 'trash',
+                variant: 'destructive',
+                separatorBefore: true,
+                onSelect: () => (removing = r),
+              },
+            ],
+          }),
+        ]
+      : []),
+  ]);
+  const ruleModel = createDataTable<ReplenishmentRule>({
+    get data() {
+      return rules.data ?? [];
+    },
+    get columns() {
+      return ruleColumns;
+    },
+    getRowId: (r) => r.inventoryItemId,
+    get features() {
+      return { selection: !!access?.reorderRules, pagination: { pageSizes: [25, 50, 100] } };
+    },
+    initialState: { pagination: { pageIndex: 0, pageSize: 50 } },
+  });
+  function editRules(ids: readonly string[]) {
+    const list = (rules.data ?? []).filter((r) => ids.includes(r.inventoryItemId));
+    if (!list.length) return;
+    openRule(
+      list.map((r) => ({ id: r.inventoryItemId, name: r.itemName })),
+      list.length === 1 ? (list[0] ?? null) : null,
+    );
+  }
 </script>
 
 <svelte:head
@@ -240,38 +316,32 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.reorder}
-  <InventoryHeader
-    page={p}
-    {access}
-    current="reorder"
-    title={m.inv_tab_reorder()}
-    lead={m.inv_ro_lead()}
-  />
-  {#if access.reorderReason === 'plan' || access.reorderReason === 'feature_disabled'}
-    <PlanLockedNotice
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.inv_tab_reorder()} description={m.inv_ro_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="reorder" />{/snippet}
+    </PageHeader>
+    <InventoryGate
+      page={p}
+      reason={access.reorderReason === 'feature_disabled' ? 'plan' : access.reorderReason}
       feature="inventory-automation"
-      tenant={p.tenant}
       owner={access.canEnableFeature}
       body={m.inv_ro_plan_body()}
+      forbiddenTitle={m.inv_ro_forbidden_title()}
+      forbiddenBody={m.inv_ro_forbidden_body({ business: p.businessName })}
     />
-  {:else}
-    <StateNotice
-      icon="forbidden"
-      title={m.inv_ro_forbidden_title()}
-      body={m.inv_ro_forbidden_body({ business: p.businessName })}
-    />
-  {/if}
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 md:pb-8">
-    <InventoryHeader page={p} {access} current="reorder" lead={m.inv_ro_lead()}>
+    <PageHeader title={m.inv_tab_reorder()} description={m.inv_ro_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="reorder" />{/snippet}
       {#snippet actions()}
-        {#if access.reorderRules}
+        {#if access.reorderRules && !noRules}
           <Button variant="outline" onclick={() => openRule([], null)}
             ><Icon name="plus" size={16} />{m.inv_ro_add_rule()}</Button
           >
         {/if}
       {/snippet}
-    </InventoryHeader>
+    </PageHeader>
 
     <div class="flex flex-wrap items-center justify-between gap-4">
       <SegmentedControl
@@ -291,7 +361,7 @@
               showAll = v;
             }}
           />
-          <Field.Label>{m.inv_ro_show_all()}</Field.Label>
+          <Field.Label>{m.inv_ui_ro_show_all()}</Field.Label>
         </Field.Root>
       {/if}
     </div>
@@ -353,32 +423,25 @@
         onRetry={() => suggestions.refetch()}
         retrying={suggestions.isFetching}
       >
-        {#snippet loading()}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2, 3, 4] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="size-5" /><Skeleton class="h-4 w-48" /><Skeleton
-                  class="h-4 w-20 max-md:hidden"
-                /><Skeleton class="ml-auto h-10 w-24" />
-              </div>
-            {/each}
-          </div>
-        {/snippet}
+        {#snippet loading()}<ListSkeleton rows={5} plain />{/snippet}
         {#snippet empty()}
-          <EmptyState
+          <PageEmpty
+            kind="first-run"
             icon="cart"
-            align="start"
-            title={m.inv_ro_empty_title()}
-            description={m.inv_ro_empty_desc()}
-          >
-            {#snippet actions()}
-              {#if access.reorderRules}
-                <Button onclick={() => openRule([], null)}
-                  ><Icon name="plus" size={16} />{m.inv_ro_add_rule()}</Button
-                >
-              {/if}
-            {/snippet}
-          </EmptyState>
+            title={needing
+              ? m.inv_ui_ro_needing_title({ vertical, count: countText(needing) })
+              : m.inv_ro_empty_title()}
+            description={needing ? m.inv_ui_ro_needing_body() : m.inv_ro_empty_desc()}
+            action={access.reorderRules
+              ? { label: m.inv_ro_add_rule(), icon: 'plus', onclick: () => openRule([], null) }
+              : null}
+            secondary={needing
+              ? {
+                  label: m.inv_ui_ro_see_items(),
+                  href: tenantHref('/inventory?status=out_of_stock'),
+                }
+              : null}
+          />
         {/snippet}
         {#snippet data(d)}
           <div class="flex flex-col gap-8">
@@ -388,9 +451,9 @@
                 : ''}
             </p>
             {#if d.lines.length === 0}
-              <EmptyState
+              <PageEmpty
+                kind="first-run"
                 icon="check-circle"
-                align="start"
                 title={m.inv_ro_all_good_title()}
                 description={m.inv_ro_all_good_desc({ count: d.ruleCount })}
               />
@@ -434,8 +497,7 @@
                                 ? ` · ${salesRateText(l.dailyDemand)}`
                                 : ''}{#if l.warehouse?.onHand != null}
                                 · {m.inv_ro_at_warehouse({ qty: qtyText(l.warehouse.onHand) })}{/if}
-                              {#if problem}<span class="block text-warning-soft-foreground"
-                                  >{problem}</span
+                              {#if problem}<span class="block text-warning-ink">{problem}</span
                                 >{/if}
                             </Field.Description>
                           </div>
@@ -493,113 +555,36 @@
         onRetry={() => rules.refetch()}
         retrying={rules.isFetching}
       >
-        {#snippet loading()}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2, 3] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="size-5" /><Skeleton class="h-4 w-48" /><Skeleton
-                  class="h-4 w-32 max-md:hidden"
-                /><Skeleton class="ml-auto h-4 w-24" />
-              </div>
-            {/each}
-          </div>
-        {/snippet}
+        {#snippet loading()}<ListSkeleton rows={4} plain />{/snippet}
         {#snippet empty()}
-          <EmptyState
+          <PageEmpty
+            kind="first-run"
             icon="cart"
-            align="start"
             title={m.inv_ro_rules_empty_title()}
             description={m.inv_ro_empty_desc()}
-          >
-            {#snippet actions()}
-              {#if access.reorderRules}
-                <Button onclick={() => openRule([], null)}
-                  ><Icon name="plus" size={16} />{m.inv_ro_add_rule()}</Button
-                >
-              {/if}
-            {/snippet}
-          </EmptyState>
+            action={access.reorderRules
+              ? { label: m.inv_ro_add_rule(), icon: 'plus', onclick: () => openRule([], null) }
+              : null}
+          />
         {/snippet}
-        {#snippet data(list)}
-          <div class="flex flex-col gap-4">
-            {#if access.reorderRules && selectedRules.size > 0}
-              <div class="flex items-center gap-3">
-                <span class="text-sm text-muted-foreground"
-                  >{m.inv_ro_items_count({ count: selectedRules.size })}</span
-                >
-                <Button variant="outline" size="sm" onclick={editSelected}
+        {#snippet data()}
+          <Section title={m.inv_ro_view_rules()} count={rules.data?.length ?? null}>
+            <DataTable
+              model={ruleModel}
+              label={m.inv_ro_rules_caption()}
+              stickyFirstColumn
+              selectionPlacement="toolbar"
+            >
+              {#snippet selectionBar({ rows })}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onclick={() => editRules(rows.map((r) => r.inventoryItemId))}
                   ><Icon name="edit" size={16} />{m.inv_ro_edit_selected()}</Button
                 >
-              </div>
-            {/if}
-            <Table.Root caption={m.inv_ro_rules_caption()}>
-              <Table.Header>
-                <Table.Row>
-                  {#if access.reorderRules}<Table.Head class="w-10"
-                      ><span class="sr-only">{m.inv_ro_select()}</span></Table.Head
-                    >{/if}
-                  <Table.Head>{m.inv_ro_col_item()}</Table.Head>
-                  <Table.Head class="max-md:hidden">{m.inv_ro_col_levels()}</Table.Head>
-                  <Table.Head class="max-lg:hidden">{m.inv_ro_col_source()}</Table.Head>
-                  <Table.Head>{m.inv_ro_col_status()}</Table.Head>
-                  {#if access.reorderRules}<Table.Head
-                      ><span class="sr-only">{m.inv_ro_actions()}</span></Table.Head
-                    >{/if}
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {#each list as r (r.id)}
-                  <Table.Row data-rule={r.inventoryItemId}>
-                    {#if access.reorderRules}
-                      <Table.Cell>
-                        <Checkbox
-                          aria-label={m.inv_ro_select_item({ item: r.itemName })}
-                          checked={selectedRules.has(r.inventoryItemId)}
-                          onCheckedChange={(v) => selectRule(r.inventoryItemId, v === true)}
-                        />
-                      </Table.Cell>
-                    {/if}
-                    <Table.Cell>
-                      <span class="flex flex-col">
-                        <span class="font-medium text-foreground">{r.itemName}</span>
-                        <span class="text-xs text-muted-foreground"
-                          >{r.sku}{r.sku ? ' · ' : ''}{modeLabel(r.mode)}</span
-                        >
-                      </span>
-                    </Table.Cell>
-                    <Table.Cell class="text-muted-foreground tabular-nums max-md:hidden"
-                      >{ruleLevels(r)}</Table.Cell
-                    >
-                    <Table.Cell class="text-muted-foreground max-lg:hidden"
-                      >{ruleSource(r)}</Table.Cell
-                    >
-                    <Table.Cell
-                      ><Badge tone={r.enabled ? 'success' : 'neutral'}
-                        >{r.enabled ? m.inv_ro_on() : m.inv_ro_paused()}</Badge
-                      ></Table.Cell
-                    >
-                    {#if access.reorderRules}
-                      <Table.Cell class="text-right whitespace-nowrap">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={m.inv_ro_edit_item({ item: r.itemName })}
-                          onclick={() => openRule([{ id: r.inventoryItemId, name: r.itemName }], r)}
-                          >{m.inv_ro_edit()}</Button
-                        >
-                        <Button
-                          variant="destructive-ghost"
-                          size="sm"
-                          aria-label={m.inv_ro_remove_item({ item: r.itemName })}
-                          onclick={() => (removing = r)}>{m.inv_ro_remove()}</Button
-                        >
-                      </Table.Cell>
-                    {/if}
-                  </Table.Row>
-                {/each}
-              </Table.Body>
-            </Table.Root>
-          </div>
+              {/snippet}
+            </DataTable>
+          </Section>
         {/snippet}
       </SectionView>
     {/if}

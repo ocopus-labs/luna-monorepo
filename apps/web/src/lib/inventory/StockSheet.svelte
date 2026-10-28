@@ -24,11 +24,15 @@
     Button,
     ConfirmDialog,
     ErrorState,
+    FactList,
     Icon,
+    ListSkeleton,
     Sheet,
     Skeleton,
     toast,
+    type Fact,
   } from '@ocopus/ui';
+  import { businessVertical } from '$lib/i18n/vertical';
   import type { InventoryAccess, InventoryPage } from './access';
   import {
     categoryLabel,
@@ -39,15 +43,16 @@
     type MovementKind,
   } from './format';
   import { m } from '@ocopus/i18n/messages';
-  import { daysLeftText, unitFamilyLabel } from './labels';
+  import { daysText, unitFamilyLabel } from './labels';
   import ItemForm from './ItemForm.svelte';
   import MovementDialog from './MovementDialog.svelte';
   import StockElsewhere from './StockElsewhere.svelte';
 
   /**
-   * One stock item (inventory-brief §5.1 item sheet): on hand big, quick
-   * actions by role, label/value rows, "Used in" from the recipes (read-only,
-   * links to the catalog) and the paged movements. `?new=1` and Edit open the
+   * One stock item (inventory-brief §5.1 item sheet; UI-4b): the facts row
+   * (on hand, reorder level, days of cover, value or last count), quick
+   * actions by role, the details, "Used in" (a shop: "Sold as") from the
+   * recipes (read-only, links to the catalog) and the paged movements. `?new=1` and Edit open the
    * item form in the same sheet. Costs only for the roles that see them.
    */
   interface Props {
@@ -98,6 +103,7 @@
     toSectionState(moves, { isEmpty: (d) => d.movements.length === 0 }),
   );
 
+  const vertical = $derived(businessVertical());
   const it = $derived(item.data);
   const status = $derived(it ? stockStatus(it.status, it.trackStock) : null);
   const q = (base: string | null | undefined) =>
@@ -124,6 +130,35 @@
       archiving = false;
     }
   }
+
+  const facts = $derived.by<Fact[]>(() => {
+    if (!it) return [];
+    const out: Fact[] = [
+      {
+        id: 'onHand',
+        label: m.inv_on_hand(),
+        value: it.trackStock ? q(it.stockBase) : m.inv_status_not_tracked(),
+        tone: it.trackStock && Number(it.stockBase) < 0 ? 'destructive' : 'default',
+      },
+    ];
+    if (it.trackStock) {
+      out.push({
+        id: 'par',
+        label: m.inv_ui_reorder_level(),
+        value: Number(it.parBase) > 0 ? q(it.parBase) : m.inv_ui_not_set(),
+      });
+      if (it.daysLeft) out.push({ id: 'days', label: m.inv_ui_days_of_cover(), value: daysText(it.daysLeft) });
+    }
+    if (access.seeCost && it.value)
+      out.push({ id: 'value', label: m.inv_value_on_hand(), value: signedMoneyLabel(it.value, p.currency) });
+    else
+      out.push({
+        id: 'counted',
+        label: m.inv_last_counted(),
+        value: it.lastCountedAt ? formatDate(it.lastCountedAt, { timeZone: p.timezone }) : m.inv_never(),
+      });
+    return out;
+  });
 
   const tolerance = $derived.by(() => {
     if (!it) return '';
@@ -162,17 +197,11 @@
         />
       </div>
     {:else if item.isPending}
-      <div class="flex flex-col gap-4 p-6" aria-busy="true">
+      <div class="flex flex-col gap-5 p-6" aria-busy="true">
         <Sheet.Title class="sr-only">{m.inv_sheet_loading()}</Sheet.Title>
-        <Skeleton class="h-6 w-40" /><Skeleton class="h-10 w-32" /><Skeleton class="h-5 w-48" />
-        <div class="flex gap-2">
-          {#each [0, 1, 2] as i (i)}<Skeleton class="h-11 w-28 rounded-lg" />{/each}
-        </div>
-        <div class="divide-y">
-          {#each [0, 1, 2, 3, 4, 5] as i (i)}<div class="flex justify-between py-3">
-              <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-28" />
-            </div>{/each}
-        </div>
+        <Skeleton class="h-6 w-48" />
+        <FactList label={m.inv_stock_item()} facts={[]} loading skeleton={3} />
+        <ListSkeleton rows={6} plain />
       </div>
     {:else if item.isError || !it}
       <div class="p-6">
@@ -213,22 +242,12 @@
           {#if status}<Badge tone={status.tone}>{status.label}</Badge>{/if}
           {#if !it.isActive}<Badge tone="neutral">{m.inv_archived()}</Badge>{/if}
         </div>
-        <div class="flex flex-wrap items-baseline gap-x-5 gap-y-1">
-          <p
-            class="text-[2rem] leading-10 font-semibold tracking-[-0.03em] text-foreground tabular-nums"
-          >
-            {it.trackStock ? q(it.stockBase) : m.inv_status_not_tracked()}
-          </p>
-          {#if it.trackStock}
-            <Sheet.Description class="text-sm text-muted-foreground tabular-nums">
-              {m.inv_sheet_low_below({ qty: q(it.parBase), days: daysLeftText(it.daysLeft) })}
-            </Sheet.Description>
-          {:else}
-            <Sheet.Description class="text-sm text-muted-foreground"
-              >{m.inv_sheet_untracked()}</Sheet.Description
-            >
-          {/if}
-        </div>
+        <Sheet.Description class="-mt-2 text-sm text-muted-foreground"
+          >{it.trackStock
+            ? [categoryLabel(it.category), it.sku].join(' · ')
+            : m.inv_sheet_untracked()}</Sheet.Description
+        >
+        <FactList label={m.inv_stock_item()} {facts} />
         {#if status?.hint}<p class="text-sm text-destructive-soft-foreground">{status.hint}</p>{/if}
         {#if access.stockElsewhere && it.trackStock}
           <StockElsewhere
@@ -246,7 +265,7 @@
                 ><Icon name="plus" size={16} />{m.inv_add_stock()}</Button
               >
               <Button variant="outline" onclick={() => act('waste')}
-                ><Icon name="trash" size={16} />{m.inv_log_waste()}</Button
+                ><Icon name="trash" size={16} />{m.inv_ui_write_off_action({ vertical })}</Button
               >
             {/if}
             {#if access.adjust}
@@ -301,11 +320,14 @@
               m.inv_units(),
               describeUnits(it.units, it.baseUnit),
             )}{/if}
-          {@render row(
-            m.inv_yield(),
-            m.inv_yield_usable({ pct: it.yieldPct.replace(/\.00$/, '') }),
-          )}
-          {@render row(m.inv_tolerance(), tolerance)}
+          {#if vertical !== 'retail'}
+            <!-- Restaurant words: a shop's pieces have no yield or count tolerance band. -->
+            {@render row(
+              m.inv_yield(),
+              m.inv_yield_usable({ pct: it.yieldPct.replace(/\.00$/, '') }),
+            )}
+            {@render row(m.inv_tolerance(), tolerance)}
+          {/if}
           {#if access.seeCost}
             {@render row(
               m.inv_avg_cost(),
@@ -315,21 +337,21 @@
               m.inv_last_cost(),
               unitCostLabel(it.lastCostBase, it.displayUnit, it.baseUnit, p.currency),
             )}
-            {#if it.value}{@render row(
-                m.inv_value_on_hand(),
-                signedMoneyLabel(it.value, p.currency),
-              )}{/if}
+            {/if}
+          {#if access.seeCost && it.value}
+            {@render row(
+              m.inv_last_counted(),
+              it.lastCountedAt
+                ? formatDate(it.lastCountedAt, { timeZone: p.timezone })
+                : m.inv_never(),
+            )}
           {/if}
-          {@render row(
-            m.inv_last_counted(),
-            it.lastCountedAt
-              ? formatDate(it.lastCountedAt, { timeZone: p.timezone })
-              : m.inv_never(),
-          )}
         </dl>
 
         <section class="flex flex-col gap-2 border-t px-6 py-5" aria-labelledby="used-h">
-          <h3 id="used-h" class="text-sm font-semibold text-foreground">{m.inv_used_in()}</h3>
+          <h3 id="used-h" class="text-sm font-semibold text-foreground">
+            {m.inv_ui_used_in({ vertical })}
+          </h3>
           <SectionView
             state={usedInSection}
             noun={m.inv_noun_recipes()}
@@ -337,10 +359,10 @@
             onRetry={() => usedIn.refetch()}
             retrying={usedIn.isFetching}
           >
-            {#snippet loading()}<Skeleton class="h-5 w-48" /><Skeleton class="h-5 w-40" />{/snippet}
+            {#snippet loading()}<ListSkeleton rows={2} plain />{/snippet}
             {#snippet empty()}
               <p class="text-sm text-muted-foreground">
-                {m.inv_sheet_used_in_empty()}
+                {m.inv_ui_used_in_empty({ vertical })}
               </p>
             {/snippet}
             {#snippet data(rows)}
@@ -396,11 +418,7 @@
             onRetry={() => moves.refetch()}
             retrying={moves.isFetching}
           >
-            {#snippet loading()}
-              {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-2">
-                  <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-16" />
-                </div>{/each}
-            {/snippet}
+            {#snippet loading()}<ListSkeleton rows={4} plain />{/snippet}
             {#snippet empty()}<p class="text-sm text-muted-foreground">
                 {m.inv_sheet_moves_empty()}
               </p>{/snippet}

@@ -2,7 +2,7 @@
   import { QueryClientProvider } from '@ocopus/client-core/svelte';
   import type { createQueryClient, OutletBrandItem } from '@ocopus/client-core';
   import type { CatalogPage } from '../access';
-  import BrandItemPanel from '../BrandItemPanel.svelte';
+  import BrandItemOverrides from '../BrandItemOverrides.svelte';
 
   /**
    * Tests only: the brand item panel with an `item` the test can replace
@@ -26,5 +26,5 @@
 </script>
 
 <QueryClientProvider {client}>
-  <BrandItemPanel {catalog} {item} brandName="Kurta Co" canEdit={true} />
+  <BrandItemOverrides {catalog} {item} brandName="Kurta Co" canEdit={true} />
 </QueryClientProvider>

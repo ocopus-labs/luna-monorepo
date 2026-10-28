@@ -427,6 +427,61 @@ export class VariantStockResponseDto {
   variants: VariantStockDto[];
 }
 
+/**
+ * UI-4b `GET …/menu/stock-summary?ids=`: one item's stock as the Products
+ * list shows it ("81 pcs · 3 of 20 sold out"). Quantities only, never cost
+ * or value, so every member reads it (as `variants/stock`).
+ */
+export class ItemStockSummaryDto {
+  menuItemId: string;
+  /** The item's current variants (0 for a plain item). */
+  variants: number;
+  /** Variants (or, for a plain item, the item itself: 0/1) with a stock link. */
+  linked: number;
+  /** Σ on hand over the links, in the stock items' base unit, decimal string. */
+  onHand: string;
+  /** The display unit when every link shares one (`piece`), else null. */
+  unit: string | null;
+  /** Links with nothing on hand. */
+  soldOut: number;
+}
+
+export class ItemStockSummaryResponseDto {
+  /** Only items with at least one stock link. */
+  items: ItemStockSummaryDto[];
+}
+
+/** UI-4b: one variant's pieces sold in the window. */
+export class VariantSalesDto {
+  /** '' for lines sold without a variant. */
+  variantId: string;
+  quantity: string;
+}
+
+/** UI-4b: net sales of one item in one currency (money roles only). */
+export class ItemSalesCurrencyDto {
+  currency: string;
+  /** Line value less line discounts, excl. tax, decimal string. */
+  net: string;
+}
+
+/**
+ * UI-4b `GET …/menu/items/:itemId/variants/sales`: what one item sold over
+ * the last `days` business days (invoices, cancelled lines excluded; returns
+ * not netted), per variant, for the product page and its size × colour grid.
+ */
+export class ItemSalesResponseDto {
+  days: number;
+  /** Inclusive `YYYY-MM-DD` business days. */
+  from: string;
+  to: string;
+  /** Σ quantity, decimal string. */
+  quantity: string;
+  variants: VariantSalesDto[];
+  /** MANAGER+ and ACCOUNTANT only; absent for STAFF. Never summed across currencies. */
+  currencies?: ItemSalesCurrencyDto[];
+}
+
 /** Bulk availability and bulk price: the items that changed. */
 export class MenuItemBulkResponseDto {
   message: string;

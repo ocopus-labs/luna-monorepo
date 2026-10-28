@@ -40,13 +40,18 @@ import {
   CatalogLookupResponseDto,
   GenerateVariantsDto,
   GenerateVariantsResponseDto,
+  ItemSalesQueryDto,
+  ItemSalesResponseDto,
+  ItemStockSummaryResponseDto,
   MenuItemMutationResponseDto,
+  StockSummaryQueryDto,
   VariantStockResponseDto,
   SetItemVariantsDto,
   UpdateVariantDto,
 } from './dto';
 import { MenuVariantService } from './menu-variant.service';
 import { MenuVariantGenerateService } from './menu-variant-generate.service';
+import { MenuStockReadService } from './menu-stock-reads.service';
 
 const MANAGERS = [
   USER_ROLES.SUPER_ADMIN,
@@ -81,6 +86,7 @@ export class MenuVariantController {
   constructor(
     private readonly variants: MenuVariantService,
     private readonly generator: MenuVariantGenerateService,
+    private readonly stockReads: MenuStockReadService,
   ) {}
 
   private static ctx(req: Request) {
@@ -158,6 +164,47 @@ export class MenuVariantController {
     @Param('itemId') itemId: string,
   ): Promise<VariantStockResponseDto> {
     return { variants: await this.generator.variantStock(businessId, itemId) };
+  }
+
+  /**
+   * UI-4b: stock per item for one Products list page ("81 pcs · 3 of 20
+   * sold out"). Quantities only, so the same readers as `variants/stock`.
+   */
+  @Get('menu/stock-summary')
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(...VARIANT_STOCK_READERS)
+  @ApiOkResponse({ type: ItemStockSummaryResponseDto })
+  async stockSummary(
+    @Param('businessId') businessId: string,
+    @Query() query: StockSummaryQueryDto,
+  ): Promise<ItemStockSummaryResponseDto> {
+    return {
+      items: await this.stockReads.stockSummary(businessId, query.ids),
+    };
+  }
+
+  /**
+   * UI-4b: one item's sales over the last `days` business days, per
+   * variant (the product page's facts and its size × colour grid). Pieces
+   * for every reader; the net amount only for MANAGER+ and ACCOUNTANT
+   * (STAFF never see money).
+   */
+  @Get('menu/items/:itemId/variants/sales')
+  @RequireBusinessFeature('menu', 'services')
+  @BusinessRoles(...VARIANT_STOCK_READERS)
+  @ApiOkResponse({ type: ItemSalesResponseDto })
+  async itemSales(
+    @Param('businessId') businessId: string,
+    @Param('itemId') itemId: string,
+    @Query() query: ItemSalesQueryDto,
+    @CurrentBusinessUser() member: RequestBusinessUser,
+  ): Promise<ItemSalesResponseDto> {
+    return this.stockReads.itemSales(
+      businessId,
+      itemId,
+      member?.role,
+      query.days ?? 30,
+    );
   }
 
   @Patch('menu/items/:itemId/variants/:variantId')

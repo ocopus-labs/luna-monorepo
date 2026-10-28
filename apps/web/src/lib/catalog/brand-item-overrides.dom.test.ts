@@ -11,8 +11,8 @@ vi.mock('$lib/session/staff', () => ({ browserStaffClient: () => holder.client }
 import { createQueryClient, createStaffClient, type OutletBrandItem } from '@ocopus/client-core';
 import QueryHarness from '$lib/returns/test/QueryHarness.svelte';
 import type { CatalogPage } from './access';
-import BrandItemPanel from './BrandItemPanel.svelte';
-import BrandPanelHarness from './test/BrandPanelHarness.svelte';
+import BrandItemOverrides from './BrandItemOverrides.svelte';
+import BrandOverridesHarness from './test/BrandOverridesHarness.svelte';
 
 /**
  * RX-40 outlet side of a brand item: the "Brand item" chip, brand fields
@@ -83,7 +83,7 @@ function render(i: OutletBrandItem, reply: (path: string) => Response = () => ok
     target,
     props: {
       client: createQueryClient(),
-      component: BrandItemPanel as never,
+      component: BrandItemOverrides as never,
       props: { catalog, item: i, brandName: 'Kurta Co', canEdit: true },
     },
   });
@@ -110,7 +110,11 @@ function typeInto(input: HTMLInputElement, value: string) {
   flushSync();
 }
 
-describe('BrandItemPanel', () => {
+/** The shared FormFooter's Save (the last button of the footer). */
+const saveButton = (t: HTMLElement) =>
+  t.querySelector<HTMLButtonElement>('[data-slot="form-footer"] button:last-of-type')!;
+
+describe('BrandItemOverrides', () => {
   it('shows the chip, the brand fields and the band, with no axe violations', async () => {
     const { target } = render(item());
     expect(target.querySelector('[data-brand-chip]')?.textContent).toContain('Brand item');
@@ -146,7 +150,7 @@ describe('BrandItemPanel', () => {
     const price = target.querySelector<HTMLInputElement>('[data-testid="brand-price"]')!;
     typeInto(price, '1500');
     expect(target.textContent).toContain('A price is outside your brand’s range');
-    target.querySelector<HTMLButtonElement>('[data-testid="brand-save"]')!.click();
+    saveButton(target).click();
     await settle();
     expect(sent).toHaveLength(1);
     expect(sent[0]!.method).toBe('PUT');
@@ -169,7 +173,7 @@ describe('BrandItemPanel', () => {
     const target = document.createElement('main');
     document.body.appendChild(target);
     let set: (item: OutletBrandItem) => void = () => undefined;
-    app = mount(BrandPanelHarness, {
+    app = mount(BrandOverridesHarness, {
       target,
       props: {
         client: createQueryClient(),
@@ -191,7 +195,7 @@ describe('BrandItemPanel', () => {
         flushSync();
       },
       save: async () => {
-        field('brand-save').click();
+        saveButton(target).click();
         await settle();
       },
     };

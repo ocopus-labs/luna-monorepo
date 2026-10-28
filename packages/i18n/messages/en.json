@@ -1648,15 +1648,12 @@
       }
     }
   ],
-  "catalog_add_item": "Add item",
   "catalog_add_option": "Add option",
   "catalog_add_size": "Add size",
   "catalog_add_spice": "Add spice level",
   "catalog_addons": "Add-ons",
   "catalog_addons_hint": "Guests pick any, such as extra cheese.",
   "catalog_all_categories": "All categories",
-  "catalog_all_saved": "All changes saved",
-  "catalog_any_availability": "Any availability",
   "catalog_availability": "Availability",
   "catalog_availability_desc": [
     {
@@ -1674,7 +1671,6 @@
       }
     }
   ],
-  "catalog_available": "Available",
   "catalog_available_to_order": "Available to order",
   "catalog_back_to_items": "Back to items",
   "catalog_barcode": "Barcode",
@@ -1684,7 +1680,6 @@
   "catalog_brand_here": "At this outlet",
   "catalog_brand_here_desc": "Your price and availability here. Leave the price blank to sell at the brand price.",
   "catalog_brand_hidden_desc": "Items from {brand} that this outlet doesn’t sell.",
-  "catalog_brand_hidden_title": "Hidden brand items ({count})",
   "catalog_brand_hide_here": "Hide at this outlet",
   "catalog_brand_hide_locked": "Your brand doesn’t let outlets hide its items.",
   "catalog_brand_item": "Brand item",
@@ -1935,6 +1930,53 @@
   "catalog_cats_none_title": "No categories yet",
   "catalog_cats_order_failed": "Couldn't save the order",
   "catalog_cats_order_saved": "Order saved. The POS tabs follow it.",
+  "catalog_cats_order_hint": "The POS tabs and your online sections follow this order.",
+  "catalog_cats_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} category",
+        "countPlural=other": "{count} categories"
+      }
+    }
+  ],
+  "catalog_cats_products_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} product",
+        "countPlural=other": "{count} products"
+      }
+    }
+  ],
+  "catalog_cats_view": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "View items",
+        "vertical=services": "View services",
+        "vertical=retail": "View products",
+        "vertical=*": "View items"
+      }
+    }
+  ],
   "catalog_choose_category": "Choose a category",
   "catalog_choose_group": "Choose a group",
   "catalog_col_category": "Category",
@@ -2010,9 +2052,6 @@
   "catalog_example_full": "Full",
   "catalog_example_medium": "Medium",
   "catalog_example_onion": "Onion",
-  "catalog_filtering_first": "Filtering the first 200 items",
-  "catalog_first_item_body": "Give it a name, a price and a category. It shows on your POS as soon as you save.",
-  "catalog_first_item_title": "Add your first item",
   "catalog_food_cost": "Food cost",
   "catalog_food_non_veg": "Non-veg",
   "catalog_food_non_veg_desc": "Brown triangle",
@@ -2151,7 +2190,6 @@
   "catalog_in_effect": "In effect:",
   "catalog_item": "Item",
   "catalog_item_added_toast": "{name} added",
-  "catalog_item_available_aria": "{name} available",
   "catalog_item_barcode_used": "Already used by {name}.",
   "catalog_item_basics": "Basics",
   "catalog_item_basics_desc": [
@@ -2406,14 +2444,12 @@
   "catalog_opt_row_price": "{list} {n} extra price",
   "catalog_optional": "(optional)",
   "catalog_options_more": "{names} and {count} more",
-  "catalog_order_changed": "The order changed",
   "catalog_out_stock": "Out (stock)",
   "catalog_photo": "Photo",
   "catalog_photo_hint": "JPEG, PNG or WebP. We resize it to 1600 px before it uploads.",
   "catalog_photo_of": "Photo of {name}",
   "catalog_photo_of_this_item": "Photo of this item",
   "catalog_pos_add_to": "Add {name} to the POS",
-  "catalog_pos_changed": "The tabs changed",
   "catalog_pos_default": "No custom layout yet: the POS shows every visible category in category order.",
   "catalog_pos_deleted_tab": "Deleted tab",
   "catalog_pos_lead": "The tabs across the top of the POS, left to right. Staff see these on every till; the same order shows when you edit from the POS.",
@@ -2428,12 +2464,10 @@
   "catalog_pos_quick_group": "Quick group",
   "catalog_pos_removed_on_save": "Removed on save",
   "catalog_pos_save_failed": "Couldn't save the tabs",
-  "catalog_pos_save_tabs": "Save tabs",
   "catalog_pos_save_to_keep": "Save to keep this order even as categories change",
   "catalog_pos_saved": "POS tabs saved",
   "catalog_pos_take_off": "Take {name} off the POS",
   "catalog_pos_take_off_this": "Take this tab off the POS",
-  "catalog_pos_unsaved": "Unsaved POS tabs",
   "catalog_prep_time": "Prep time (minutes)",
   "catalog_price": "Price",
   "catalog_quantity_of": "Quantity of {name}",
@@ -2638,7 +2672,6 @@
   "catalog_rec_uses_own": "Its own rows, instead of the recipe above.",
   "catalog_rec_uses_scaled": "Uses the recipe above × {factor}.",
   "catalog_recipe_any": "Recipe: Any",
-  "catalog_recipe_failed_retry": "Recipe data didn’t load. Retry",
   "catalog_removal_label": "Ingredient that can be left out",
   "catalog_removals": "Can be left out",
   "catalog_removals_empty": "Nothing yet, such as onion or garlic.",
@@ -2684,8 +2717,6 @@
   "catalog_rule_pick_range": "Pick {min}–{max}",
   "catalog_rule_pick_up_to": "Pick up to {max}",
   "catalog_rule_pick_up_to_one": "Pick up to 1",
-  "catalog_save_changes": "Save changes",
-  "catalog_save_order": "Save order",
   "catalog_search_items": "Search items",
   "catalog_search_menu": [
     {
@@ -2761,8 +2792,6 @@
   "catalog_tr_title": "Names in other languages",
   "catalog_unlink_deleted": "Unlink deleted group",
   "catalog_unlink_named": "Unlink {name}",
-  "catalog_unsaved_changes": "Unsaved changes",
-  "catalog_unsaved_order": "Unsaved order",
   "catalog_upload_photo": "Upload photo",
   "catalog_uploading_photo": "Uploading photo…",
   "catalog_uploading_photo_label": "Uploading photo",
@@ -2822,7 +2851,6 @@
   "catalog_item_sku": "SKU",
   "catalog_item_style": "Style code",
   "catalog_vegan": "Vegan",
-  "catalog_view_items": "View items",
   "common_add": "Add",
   "common_all": "All",
   "common_apply": "Apply",
@@ -6941,7 +6969,6 @@
   "hq_ro_first_title": "Nothing is suggested yet: no outlet has reorder levels",
   "hq_ro_from_supplier": "From a supplier",
   "hq_ro_from_warehouse": "From the warehouse",
-  "inv_actions": "Actions",
   "inv_active": "Active",
   "inv_actual": "Actual",
   "inv_add_item": "Add item",
@@ -6981,14 +7008,11 @@
   "inv_bank_replace": "Replace",
   "inv_bank_show": "Show bank details",
   "inv_bank_will_remove": "The bank details will be removed when you save.",
-  "inv_batch": "Batch",
-  "inv_batch_yield": "Yield",
   "inv_batches": "Batches",
   "inv_batches_caption": "Recent batches, newest first",
   "inv_batches_empty": "No batches yet. Each one you produce shows here with its yield against the recipe.",
   "inv_blind_count": "Blind count",
   "inv_blind_count_help": "Staff counting don’t see what the records expect, so they count what’s there.",
-  "inv_by": "By",
   "inv_by_category": "By category",
   "inv_by_reason": "By reason",
   "inv_cancel_count": "Cancel count",
@@ -7011,7 +7035,6 @@
   "inv_categories": "Categories",
   "inv_category": "Category",
   "inv_category_default": "Category default",
-  "inv_category_is": "Category: {name}",
   "inv_cc_days": [
     {
       "declarations": [
@@ -7036,7 +7059,6 @@
   "inv_cc_unit_dozen": "dozen",
   "inv_cc_unit_pack": "pack",
   "inv_city": "City",
-  "inv_clear_filters": "Clear filters",
   "inv_contact": "Contact",
   "inv_contact_person": "Contact person",
   "inv_cost": "Cost",
@@ -7069,7 +7091,6 @@
       }
     }
   ],
-  "inv_count_needed_title": "Negative on hand: sales used more than the last count.",
   "inv_count_not_counted": "Not counted",
   "inv_count_number": "Count {number}",
   "inv_count_of": "{counted} of {total}",
@@ -7157,7 +7178,6 @@
   "inv_counts_lead": "Count the shelf. Small differences are absorbed; real gaps ask for a reason.",
   "inv_counts_lead_short": "Stock counts.",
   "inv_counts_not_counted_in": "not counted in {days} days",
-  "inv_counts_off_body": "Turn on Inventory in Settings → Features to count stock.",
   "inv_credit_days": "Credit days",
   "inv_credit_days_desc": "Bills fall due this many days after the bill date.",
   "inv_credit_days_n": [
@@ -7192,7 +7212,6 @@
       }
     }
   ],
-  "inv_days_left_col": "Days left",
   "inv_days_left_raw": "{label} left",
   "inv_days_left_under": "Under a day left",
   "inv_days_n": [
@@ -7234,7 +7253,6 @@
       }
     }
   ],
-  "inv_entries_word": "entries",
   "inv_err_0_to_100": "Enter 0 to 100.",
   "inv_err_1_to_100": "Enter 1 to 100.",
   "inv_err_amount": "Enter an amount.",
@@ -7257,29 +7275,10 @@
   "inv_family_weight": "Weight",
   "inv_fix_marked_row": "Fix the marked row.",
   "inv_forbidden_body": "Your role in {business} doesn’t include stock. Ask an owner if you need it.",
-  "inv_forbidden_body_short": "Your role in {business} doesn’t include stock.",
-  "inv_forbidden_title": "You can’t open Inventory",
   "inv_go_to_counts": "Go to counts",
   "inv_grace_read_only": "Extras are read-only during the plan grace period. Stock keeps its numbers; changes wait.",
   "inv_gstin": "GSTIN",
   "inv_identity": "Tax and identity",
-  "inv_in_14_days": "in 14 days",
-  "inv_in_stock_list": "in stock list",
-  "inv_ingredients_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} ingredient",
-        "countPlural=other": "{count} ingredients"
-      }
-    }
-  ],
   "inv_item": "Item",
   "inv_item_add_unit": "Add a unit",
   "inv_item_barcode": "Barcode",
@@ -7335,7 +7334,6 @@
   "inv_keep_counting": "Keep counting",
   "inv_keep_it": "Keep it",
   "inv_kind": "Kind",
-  "inv_kind_is": "Kind: {name}",
   "inv_kind_prep": "Prep",
   "inv_kind_prep_help": "Made in the kitchen and used in dishes: gravy, dough.",
   "inv_kind_raw": "Raw",
@@ -7367,7 +7365,6 @@
   ],
   "inv_loading": "Loading…",
   "inv_log": "Log",
-  "inv_log_waste": "Log waste",
   "inv_mark_sent": "Mark as sent",
   "inv_money": "Payables",
   "inv_move_add": "Added",
@@ -7404,7 +7401,6 @@
   "inv_move_sale_reversal": "Returned",
   "inv_move_set_on_hand_to": "Set on hand to",
   "inv_move_sold_over_stock": "sold over stock",
-  "inv_move_thrown_away": "Thrown away",
   "inv_move_transfer_in": "Received from branch",
   "inv_move_transfer_out": "Sent to branch",
   "inv_move_waste": "Waste",
@@ -7432,26 +7428,16 @@
   "inv_note_optional": "Note (optional)",
   "inv_notes": "Notes",
   "inv_nothing_called": "Nothing called “{q}”",
-  "inv_nothing_matches": "Nothing matches",
   "inv_nothing_matches_desc": "Try another tab or clear the filters.",
-  "inv_noun_batches": "batches",
-  "inv_noun_counts": "counts",
   "inv_noun_its_purchase_orders": "its purchase orders",
   "inv_noun_movements": "movements",
-  "inv_noun_prep_items": "prep items",
   "inv_noun_purchase_orders": "purchase orders",
   "inv_noun_recipes": "recipes",
-  "inv_noun_stock": "stock",
   "inv_noun_suppliers": "suppliers",
   "inv_noun_the_count": "the count",
-  "inv_noun_the_figures": "the figures",
   "inv_noun_the_purchase_order": "the purchase order",
   "inv_noun_the_recipe": "the recipe",
   "inv_noun_the_supplier": "the supplier",
-  "inv_noun_variance_report": "the variance report",
-  "inv_noun_wastage_log": "the wastage log",
-  "inv_off_body": "An owner can turn on Inventory in Settings → Features.",
-  "inv_off_body_owner": "Turn on Inventory in Settings → Features to track stock, cost your dishes and stop selling what has run out.",
   "inv_off_body_short": "Turn on Inventory in Settings → Features.",
   "inv_off_title": "Inventory is turned off",
   "inv_older": "Older",
@@ -7464,12 +7450,10 @@
   "inv_opening_balance_as_of": "{amount} as of {date}",
   "inv_opening_balance_desc": "What you owed this supplier when you started on Luna. Negative if you paid an advance.",
   "inv_opening_balance_on": "As of",
-  "inv_order_lower": "order {number}",
   "inv_order_total": "Order total",
   "inv_ordered": "Ordered",
   "inv_other": "Other",
   "inv_outside": "Outside",
-  "inv_outside_band": "Outside band",
   "inv_page_n": "Page {page}",
   "inv_page_title": "Inventory · {business}",
   "inv_pages": "Pages",
@@ -7480,8 +7464,6 @@
   "inv_pick_reason": "Pick a reason",
   "inv_picked_count": "{count} picked",
   "inv_pincode": "PIN code",
-  "inv_plan_body": "Track stock, cost your dishes and stop selling what has run out.",
-  "inv_planned": "Planned",
   "inv_po": "PO",
   "inv_po_add_an_item": "Add an item",
   "inv_po_add_by_variant": "Add by size and colour",
@@ -7694,7 +7676,6 @@
   "inv_prep_add_item": "Add a prep item",
   "inv_prep_batch_against": "{pct} against {qty}",
   "inv_prep_batch_cost": "{amount} a batch · {unitCost}",
-  "inv_prep_batch_qty": "Batch {qty}",
   "inv_prep_costs_note": "Costs are at today’s average and update when you save.",
   "inv_prep_empty_desc": "A prep item is something the kitchen makes and dishes use: makhani gravy, pizza dough, a stock. Add one with the kind Prep, give it a batch recipe, then produce it here.",
   "inv_prep_empty_title": "No prep items yet",
@@ -7703,16 +7684,12 @@
   "inv_prep_forbidden_title": "You can’t open prep",
   "inv_prep_ingredients_of": "{name} ingredients",
   "inv_prep_lead": "Gravies, doughs and stocks the kitchen makes: produce a batch to turn ingredients into prep.",
-  "inv_prep_lead_short": "What the kitchen makes.",
-  "inv_prep_made_at": "made {when}",
   "inv_prep_made_from": "Made from",
-  "inv_prep_never_made": "never made",
   "inv_prep_no_ingredients": "No ingredients yet.",
   "inv_prep_no_ingredients_add": "No ingredients yet. Add what goes into one batch.",
   "inv_prep_no_recipe": "No recipe yet.",
   "inv_prep_one_batch_makes": "One batch makes",
   "inv_prep_one_batch_makes_qty": "One batch makes {qty}",
-  "inv_prep_produce_why": "Produce {name}: {why}",
   "inv_prep_recipe_lead": "What one batch is made from. Producing a batch takes this from stock and puts the actual yield on the shelf.",
   "inv_prep_recipe_title": "{name}: batch recipe",
   "inv_prep_remove_desc": "It can’t be produced until it has a recipe again. Stock and past batches stay.",
@@ -7951,22 +7928,11 @@
   "inv_search_suppliers": "Search suppliers",
   "inv_searching": "Searching…",
   "inv_sending": "Sending…",
-  "inv_settings_approval": "Approval outside tolerance",
-  "inv_settings_approval_off": "Off. Any manager posts; lines outside tolerance still need a reason.",
-  "inv_settings_approval_on": "On. A manager posts lines outside tolerance, and not a count where they entered every such line themselves.",
   "inv_settings_bands": "Tolerance bands",
-  "inv_settings_bands_caption": "Tolerance band per group",
   "inv_settings_bands_desc": "The band is the larger of a % of what was used since the last count and a fixed amount. Things counted in pieces are exact by default. An item's own band, set on the item, wins.",
-  "inv_settings_blind": "Blind counts for staff",
-  "inv_settings_blind_help": "Staff counting a blind count don’t see what the records expect, so they count what’s there.",
   "inv_settings_block": "Show sold out",
   "inv_settings_closes_within": "Closes a weighed line within (± %)",
   "inv_settings_closes_within_help": "9.85 kg of 10 kg is −1.5 %: inside 2 %, so the line closes. Things counted in pieces are exact.",
-  "inv_settings_counts": "Counts and variance",
-  "inv_settings_counts_desc": "Weighing is never exact: small differences inside a line's band are absorbed when a count is posted. Lines outside it need a reason.",
-  "inv_settings_deduct": "Deduct stock from sales",
-  "inv_settings_deduct_off": "Off. Stock only changes when you add, waste, adjust or count. Recipes still cost your dishes.",
-  "inv_settings_deduct_on": "On. Sales take their recipes from stock.",
   "inv_settings_default": "Default",
   "inv_settings_err_0_20": "Enter 0 to 20.",
   "inv_settings_err_0_50": "Enter 0 to 50.",
@@ -7980,54 +7946,20 @@
   "inv_settings_food_cost_help": "A dish above it is marked “High” beside its food cost on the item’s Recipe section.",
   "inv_settings_grace_body": "Extras are read-only during the plan grace period. Stock keeps running; changes wait until the plan is upgraded.",
   "inv_settings_grace_title": "Extras are read-only",
-  "inv_settings_group": "Group",
   "inv_settings_group_abs": "{group}: at least, in {unit}",
   "inv_settings_group_pct": "{group}: % of usage",
   "inv_settings_ignore": "Ignore stock",
   "inv_settings_keep_selling": "Keep selling",
-  "inv_settings_lead": "How sales take stock, and what happens when something runs out.",
-  "inv_settings_low_at": "Low at",
   "inv_settings_off_body": "Turn on Inventory in Features to track stock and stop selling what has run out.",
-  "inv_settings_online_help": "What customers ordering for takeaway or delivery see.",
-  "inv_settings_online_title": "Online store",
   "inv_settings_or_at_least": "Or at least",
-  "inv_settings_over_max": "Accept over-deliveries up to (+ %)",
-  "inv_settings_over_max_help": "With a reason. More than this is refused.",
-  "inv_settings_pct_of_sales": "{pct}% of sales",
-  "inv_settings_po_approval": "Owner approval above",
-  "inv_settings_po_approval_help": "A purchase order above this total (with GST) waits for an owner before it goes to the supplier. 0 = off.",
-  "inv_settings_portions_or_fewer": "{count} portions or fewer",
-  "inv_settings_pos_help": "When a dish is out by stock, staff see it and can still sell it after a confirm.",
-  "inv_settings_pos_title": "Till (POS)",
   "inv_settings_pos_warn": "Warn, sell on confirm",
   "inv_settings_prep_field": "Prep yield without a note (± %)",
   "inv_settings_prep_help": "A batch that comes out further from the recipe than this asks why.",
-  "inv_settings_prep_yield": "Prep yield",
-  "inv_settings_prep_yield_value": "±{pct}% without a note",
   "inv_settings_qr_help": "What diners ordering at the table see for a dish that is out by stock.",
   "inv_settings_qr_title": "Table QR",
-  "inv_settings_receiving": "Receiving and prep",
-  "inv_settings_receiving_desc": "Deliveries are weighed, and batches rarely come out exactly as the recipe says. These bands decide what closes on its own and what needs a reason or a note.",
-  "inv_settings_receiving_off": "Off. A line closes only when all of it arrives or someone closes it short, and over-deliveries have no limit (they still need a reason).",
-  "inv_settings_receiving_on": "On. A line weighed close to what was ordered closes itself; a bigger delivery than the limit is refused until the order is raised.",
-  "inv_settings_receiving_tol": "Receiving tolerance",
-  "inv_settings_receiving_value": "±{pct}% closes a line, up to +{over}% over",
-  "inv_settings_runs_out": "When a dish runs out",
-  "inv_settings_runs_out_desc": "A dish is out when its recipe can't be made from what's on hand. A dish you mark sold out yourself stays sold out whatever the stock says.",
-  "inv_settings_sales": "Sales",
-  "inv_settings_sales_desc": "Each dish's recipe comes out of stock when the order is placed (or a QR order accepted), and goes back if the line is cancelled before the kitchen starts it.",
-  "inv_settings_show_low_at": "Show “low” at",
-  "inv_settings_show_low_help": "Portions left or fewer. The till shows “5 left”.",
-  "inv_settings_tell_owner": "Tell the owner at",
-  "inv_settings_tell_owner_help": "A posted count this far off in total, either way. 0 never alerts.",
-  "inv_settings_variance_target": "Variance target",
-  "inv_settings_variance_target_field": "Variance target (% of sales)",
-  "inv_settings_variance_target_help": "The variance report reads “above target” past it.",
-  "inv_settings_what": "the inventory settings",
   "inv_sheet_a_prep_item": "A prep item",
   "inv_sheet_load_error": "Couldn’t load this item",
   "inv_sheet_loading": "Loading the item…",
-  "inv_sheet_low_below": "Low below {qty} · {days}",
   "inv_sheet_move_pages": "Movement pages",
   "inv_sheet_moves_empty": "Nothing has moved yet.",
   "inv_sheet_moves_of": "Movements of {name}",
@@ -8042,7 +7974,6 @@
   "inv_sheet_tol_or": "{pct} or {abs}",
   "inv_sheet_unit_value": "{family} · shown in {unit}",
   "inv_sheet_untracked": "Costed in recipes, never moved.",
-  "inv_sheet_used_in_empty": "No recipe uses it yet. Add it to a dish in the menu.",
   "inv_short": "Short",
   "inv_show_all": "Show all",
   "inv_sku": "SKU",
@@ -8071,7 +8002,6 @@
   "inv_start_stale_help": "Anything not counted in this many days, or never.",
   "inv_start_title": "Start a count",
   "inv_start_what": "What to count",
-  "inv_started": "Started",
   "inv_state": "State",
   "inv_state_from_gstin": "Taken from the GSTIN.",
   "inv_state_needed_desc": "Needed for the right GST split on purchases.",
@@ -8088,7 +8018,6 @@
   "inv_step_review": "Review",
   "inv_steps": "Steps",
   "inv_stock_counts": "Stock counts",
-  "inv_stock_empty_desc": "Add what you buy and use: flour by the bag, paneer by the kg, cans by the case. Recipes on your dishes then take from it.",
   "inv_stock_empty_title": "No stock items yet",
   "inv_stock_item": "Stock item",
   "inv_stock_items": "Stock items",
@@ -8111,7 +8040,6 @@
   ],
   "inv_stock_status": "Stock status",
   "inv_stock_value": "Stock value",
-  "inv_stock_value_title": "On hand × average cost, items with stock.",
   "inv_submit_anyway": "Submit anyway",
   "inv_submit_count": "Submit count",
   "inv_supplier": "Supplier",
@@ -8182,7 +8110,6 @@
     }
   ],
   "inv_terms": "Terms",
-  "inv_time": "Time",
   "inv_title": "Inventory",
   "inv_toast_added": "{name} added",
   "inv_toast_archived": "{name} archived",
@@ -8197,11 +8124,9 @@
   "inv_total": "Total",
   "inv_unit": "Unit",
   "inv_units": "Units",
-  "inv_used_in": "Used in",
   "inv_value": "Value",
   "inv_value_on_hand": "Value on hand",
   "inv_var_actual_cost": "Actual cost",
-  "inv_var_actual_title": "Theoretical cost less the counted variance.",
   "inv_var_archived_in_recipes": "archived, still in recipes",
   "inv_var_by_category_label": "Variance by category, {label}",
   "inv_var_by_item": "Variance by item",
@@ -8223,7 +8148,6 @@
     }
   ],
   "inv_var_covered": "{pct}% covered",
-  "inv_var_empty_desc": "Variance needs sales with recipes and a posted count. Start a count, post it, and this fills in.",
   "inv_var_empty_title": "Nothing to compare yet",
   "inv_var_every_dish_recipe": "Every dish sold has a recipe.",
   "inv_var_exact_between": "Exact between the counts on {from} and {to}.",
@@ -8234,49 +8158,28 @@
   "inv_var_hint_within": "{pct}% of sales · within the {target}% target",
   "inv_var_how": "How this is calculated",
   "inv_var_how_actual": "Actual usage = opening + received − closing. Variance = counted − expected.",
-  "inv_var_how_band": "A count line inside its band (a share of what was used since the last count, or a small fixed amount) is absorbed: weighing is never exact. A positive variance (more on the shelf than expected) usually means a recipe uses too much on paper or a delivery wasn’t entered.",
-  "inv_var_how_expected": "Expected = opening + received − recipe usage of sales − logged waste ± adjustments.",
   "inv_var_items_caption": "Variance by item, largest first",
-  "inv_var_lead": "What the recipes say you used, against what the counts found.",
-  "inv_var_lead_short": "Theoretical vs actual.",
-  "inv_var_minus_sales": "− Sales",
-  "inv_var_minus_waste": "− Waste",
   "inv_var_no_category_off": "No category is off in this period.",
-  "inv_var_no_count": "No count posted in this range: variance shows once one is.",
   "inv_var_no_recipe_note": "These dishes take nothing from stock, so the report can’t see what they used. Add a recipe to bring them in.",
   "inv_var_no_recipe_sales": "Sales without a recipe",
   "inv_var_no_sales": "no sales in the period",
   "inv_var_of_used": "of {amount} used",
-  "inv_var_opening": "Opening",
   "inv_var_pct_of_usage": "{pct}% of usage",
-  "inv_var_plus_received": "+ Received",
   "inv_var_sales_covered": "{pct}% of sales covered",
   "inv_var_since_one": "Since last count, {from}",
   "inv_var_since_preset": "Since last count",
   "inv_var_since_range": "Since last count, {from} – {to}",
-  "inv_var_sold": "sold {qty}",
   "inv_var_strip": "Variance, {label}",
-  "inv_var_theoretical": "Theoretical",
-  "inv_var_theoretical_cost": "Theoretical cost",
-  "inv_var_theoretical_title": "What the recipes of the dishes sold should have used.",
-  "inv_var_title": "Counted − expected, at average cost, for counts posted in the period.",
   "inv_var_week_of": "Week of {day}",
   "inv_verdict_over": "Over",
   "inv_verdict_short_open": "Short · kept open",
   "inv_verdict_within": "Within tolerance",
-  "inv_waste_by_reason_label": "Waste by reason, {label}",
   "inv_waste_caption": "Waste logged, newest first",
-  "inv_waste_empty_desc": "Log what's thrown away (spoiled, burnt, dropped) so the variance report can tell waste from loss.",
-  "inv_waste_empty_title": "No waste logged {period}",
   "inv_waste_err_pick_item": "Pick the item that was thrown away.",
   "inv_waste_forbidden_title": "You can’t open wastage",
   "inv_waste_items_error": "Couldn’t load stock items. Close and try again.",
-  "inv_waste_lead": "What was thrown away, and why.",
-  "inv_waste_lead_short": "What was thrown away.",
-  "inv_waste_logged": "Waste logged",
   "inv_waste_pick_lead": "What was thrown away? You enter how much and why next.",
   "inv_waste_strip": "Wastage, {label}",
-  "inv_within_band": "Within band",
   "inv_yield": "Yield",
   "inv_yield_usable": "{pct} % usable",
   "kds_all_caught_up": "All caught up",
@@ -17791,7 +17694,6 @@
   "inv_settings_receipt_cost": "Receipt price tolerance, %",
   "inv_settings_receipt_cost_help": "On an order an owner approved, a delivery can be billed at most this much above the approved price. Above it, only an owner can accept it.",
   "err_grn_approval_required": "This receipt is above the approval limit. Raise a purchase order for an owner to approve, or ask an owner to receive it.",
-  "inv_settings_owner_only": "Only an owner can change this.",
   "err_label_size_chart_invalid": "The size chart takes up to 60 sizes, each with a measurement of up to 40 characters.",
   "catalog_tags_open": "Print tags",
   "catalog_tags_received_open": "Print labels for received qty",
@@ -17829,6 +17731,552 @@
   "catalog_tags_sheet_title": "Price tags · {subject}",
   "catalog_tags_failed": "The tags didn’t print",
   "catalog_tags_no_printer": "No label printer is set up on this device.",
+  "catalog_ed_stock_per_variant": "Each size and colour is counted on its own, from its own stock. Stock and sales show on the product's page.",
+  "catalog_ed_variant_on_sale": "On sale",
+  "catalog_ed_variant_hidden": "Hidden",
+  "catalog_ed_brand_lead": "From {brand}. Set this outlet's price and whether it sells here.",
+  "catalog_ed_new_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Name, category and price are enough to sell it. Add the rest now or later.",
+        "vertical=services": "Name, category and price are enough to sell it. Add the rest now or later.",
+        "vertical=retail": "Name, category and price are enough to sell it. Add its sizes and colours here, or after you save.",
+        "vertical=*": "Name, category and price are enough to sell it. Add the rest now or later."
+      }
+    }
+  ],
+  "catalog_layout_on_desc": "The till shows these tabs, in this order. Drag a row to move it.",
+  "catalog_layout_off_desc": "Not a tab on the till yet. Add one to show it.",
+  "catalog_layout_remove": "Remove",
+  "catalog_layout_add": "Add",
+  "catalog_layout_need_one": "Keep at least one tab on the till.",
+  "catalog_list_meta_count": [
+    {
+      "declarations": [
+        "input vertical",
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "vertical",
+        "countPlural"
+      ],
+      "match": {
+        "vertical=restaurant, countPlural=one": "{shown} item",
+        "vertical=restaurant, countPlural=other": "{shown} items",
+        "vertical=services, countPlural=one": "{shown} service",
+        "vertical=services, countPlural=other": "{shown} services",
+        "vertical=retail, countPlural=one": "{shown} product",
+        "vertical=retail, countPlural=other": "{shown} products",
+        "vertical=*, countPlural=one": "{shown} item",
+        "vertical=*, countPlural=other": "{shown} items"
+      }
+    }
+  ],
+  "catalog_list_variants_count": [
+    {
+      "declarations": [
+        "input vertical",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "vertical",
+        "countPlural"
+      ],
+      "match": {
+        "vertical=restaurant, countPlural=one": "{count} variant",
+        "vertical=restaurant, countPlural=other": "{count} variants",
+        "vertical=services, countPlural=one": "{count} variant",
+        "vertical=services, countPlural=other": "{count} variants",
+        "vertical=retail, countPlural=one": "{count} size or colour",
+        "vertical=retail, countPlural=other": "{count} sizes and colours",
+        "vertical=*, countPlural=one": "{count} variant",
+        "vertical=*, countPlural=other": "{count} variants"
+      }
+    }
+  ],
+  "catalog_list_col_stock": "In stock",
+  "catalog_list_pcs": "{count} pcs",
+  "catalog_list_sold_out_of": "{count} of {total} sold out",
+  "catalog_list_tag_hidden": "Hidden from the till",
+  "catalog_list_hide_till": "Hide from the till",
+  "catalog_list_show_till": "Show on the till",
+  "catalog_list_hidden_toast": "{name} is hidden from the till",
+  "catalog_list_shown_toast": "{name} is back on the till",
+  "catalog_list_delete_failed": "{name} wasn’t deleted",
+  "catalog_list_stock_failed": "Stock didn’t load. Retry",
+  "catalog_list_view_label": "Show",
+  "catalog_list_brand_hidden": "Hidden {brand} items",
+  "catalog_list_search": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Name or barcode",
+        "vertical=services": "Name or code",
+        "vertical=retail": "Name, style code or barcode",
+        "vertical=*": "Name, SKU or barcode"
+      }
+    }
+  ],
+  "catalog_list_search_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Search looks at names, descriptions and barcodes.",
+        "vertical=services": "Search looks at names, descriptions and codes.",
+        "vertical=retail": "Search looks at names, style codes, SKUs and barcodes, each size’s too.",
+        "vertical=*": "Search looks at names, SKUs and barcodes."
+      }
+    }
+  ],
+  "catalog_list_add": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add item",
+        "vertical=services": "Add service",
+        "vertical=retail": "Add product",
+        "vertical=*": "Add item"
+      }
+    }
+  ],
+  "catalog_list_first_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add your first item",
+        "vertical=services": "Add your first service",
+        "vertical=retail": "Add the products you sell",
+        "vertical=*": "Add your first item"
+      }
+    }
+  ],
+  "catalog_list_first_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Give it a name, a price and a category. It shows on your POS as soon as you save.",
+        "vertical=services": "Give it a name, a price and a category. It shows on your POS as soon as you save.",
+        "vertical=retail": "A product can come in sizes and colours, each with its own price, barcode and stock. It shows on the till as soon as you save.",
+        "vertical=*": "Give it a name, a price and a category. It shows on your POS as soon as you save."
+      }
+    }
+  ],
+  "catalog_list_error": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "The server didn’t answer. Nothing has changed on your menu; try again in a moment.",
+        "vertical=services": "The server didn’t answer. Nothing has changed in your services; try again in a moment.",
+        "vertical=retail": "The server didn’t answer. Nothing has changed in your products; try again in a moment.",
+        "vertical=*": "The server didn’t answer. Nothing has changed in your catalog; try again in a moment."
+      }
+    }
+  ],
+  "catalog_list_no_match": [
+    {
+      "declarations": [
+        "input vertical",
+        "input q"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No items match “{q}”",
+        "vertical=services": "No services match “{q}”",
+        "vertical=retail": "No products match “{q}”",
+        "vertical=*": "No items match “{q}”"
+      }
+    }
+  ],
+  "catalog_list_no_match_in": [
+    {
+      "declarations": [
+        "input vertical",
+        "input q",
+        "input category"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No items match “{q}” in {category}",
+        "vertical=services": "No services match “{q}” in {category}",
+        "vertical=retail": "No products match “{q}” in {category}",
+        "vertical=*": "No items match “{q}” in {category}"
+      }
+    }
+  ],
+  "catalog_list_no_match_filters": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No items match these filters",
+        "vertical=services": "No services match these filters",
+        "vertical=retail": "No products match these filters",
+        "vertical=*": "No items match these filters"
+      }
+    }
+  ],
+  "catalog_list_none_out": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Nothing is out of stock",
+        "vertical=services": "Nothing is out of stock",
+        "vertical=retail": "No product is sold out",
+        "vertical=*": "Nothing is out of stock"
+      }
+    }
+  ],
+  "catalog_list_none_hidden": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No item is hidden from the till",
+        "vertical=services": "No service is hidden from the till",
+        "vertical=retail": "No product is hidden from the till",
+        "vertical=*": "No item is hidden from the till"
+      }
+    }
+  ],
+  "catalog_list_tags_subject": [
+    {
+      "declarations": [
+        "input vertical",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "vertical",
+        "countPlural"
+      ],
+      "match": {
+        "vertical=restaurant, countPlural=one": "{count} item",
+        "vertical=restaurant, countPlural=other": "{count} items",
+        "vertical=services, countPlural=one": "{count} service",
+        "vertical=services, countPlural=other": "{count} services",
+        "vertical=retail, countPlural=one": "{count} product",
+        "vertical=retail, countPlural=other": "{count} products",
+        "vertical=*, countPlural=one": "{count} item",
+        "vertical=*, countPlural=other": "{count} items"
+      }
+    }
+  ],
+  "catalog_detail_price_varies": "some sizes cost more",
+  "catalog_detail_price_up_to": "Some sizes cost up to {amount}",
+  "catalog_detail_variants_label": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Variants",
+        "vertical=services": "Variants",
+        "vertical=retail": "Sizes and colours",
+        "vertical=*": "Variants"
+      }
+    }
+  ],
+  "catalog_detail_in_stock_here": "In stock here",
+  "catalog_detail_in_stock_n": "{count} in stock",
+  "catalog_detail_sold_out_count": "{count} sold out",
+  "catalog_detail_sold_30": "Sold, last 30 days",
+  "catalog_detail_sold_30_short": "Sold, 30 days",
+  "catalog_detail_sold_n": "{count} sold",
+  "catalog_detail_sold_note": "Pieces on bills in the last 30 days; returns aren’t taken off.",
+  "catalog_detail_all_in_stock": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Every variant in stock",
+        "vertical=services": "Every variant in stock",
+        "vertical=retail": "Every size in stock",
+        "vertical=*": "Every variant in stock"
+      }
+    }
+  ],
+  "catalog_detail_mrp_same": "MRP the same",
+  "catalog_detail_mrp_varies": "MRP differs by size",
+  "catalog_detail_mrp": "MRP {amount}",
+  "catalog_detail_total": "Total",
+  "catalog_detail_stock_none": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Not linked to a stock item, so sales don’t change stock",
+        "vertical=services": "Not linked to a stock item, so sales don’t change stock",
+        "vertical=retail": "Not linked to stock yet, so sales don’t change what you have",
+        "vertical=*": "Not linked to a stock item, so sales don’t change stock"
+      }
+    }
+  ],
+  "catalog_detail_stock_each": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Each variant is counted on its own",
+        "vertical=services": "Each variant is counted on its own",
+        "vertical=retail": "Each size and colour is counted on its own",
+        "vertical=*": "Each variant is counted on its own"
+      }
+    }
+  ],
+  "catalog_detail_stock_one": "Each sale takes one out of stock",
+  "catalog_detail_stock_restricted": "Stock is shown to members of this outlet.",
+  "catalog_detail_stock_error": "Stock didn’t load. The product is still on sale.",
+  "catalog_detail_stock_label": "Stock",
+  "catalog_detail_not_offered": "Not made",
+  "catalog_detail_cell_aria": "{name}: {state}",
+  "catalog_detail_hidden_short": "Hidden",
+  "catalog_detail_error_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "This item didn’t load",
+        "vertical=services": "This service didn’t load",
+        "vertical=retail": "This product didn’t load",
+        "vertical=*": "This item didn’t load"
+      }
+    }
+  ],
+  "catalog_detail_error_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "It is still on sale at the till. Try again in a moment.",
+        "vertical=services": "It can still be booked and billed. Try again in a moment.",
+        "vertical=retail": "It is still on sale at the till. Try again in a moment.",
+        "vertical=*": "It is still on sale at the till. Try again in a moment."
+      }
+    }
+  ],
+  "catalog_detail_facts": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Item facts",
+        "vertical=services": "Service facts",
+        "vertical=retail": "Product facts",
+        "vertical=*": "Item facts"
+      }
+    }
+  ],
+  "catalog_detail_on_sale": "On sale",
+  "catalog_detail_hsn_rate": "HSN {code}, {rate}% GST",
+  "catalog_detail_hsn": "HSN {code}",
+  "catalog_detail_changed": "Changed {when}",
+  "catalog_detail_more": "More for {name}",
+  "catalog_detail_grid_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Stock by variant",
+        "vertical=services": "Stock by variant",
+        "vertical=retail": "Stock by size and colour",
+        "vertical=*": "Stock by variant"
+      }
+    }
+  ],
+  "catalog_detail_grid_sold_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Sold by variant, last 30 days",
+        "vertical=services": "Sold by variant, last 30 days",
+        "vertical=retail": "Sold by size and colour, last 30 days",
+        "vertical=*": "Sold by variant, last 30 days"
+      }
+    }
+  ],
+  "catalog_detail_grid_price_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Prices by variant",
+        "vertical=services": "Prices by variant",
+        "vertical=retail": "Prices by size and colour",
+        "vertical=*": "Prices by variant"
+      }
+    }
+  ],
+  "catalog_detail_grid_lead": "Pick a cell for its barcode, price and stock at other branches.",
+  "catalog_detail_grid_metric": "Show in the grid",
+  "catalog_detail_none_out": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No variant is out of stock",
+        "vertical=services": "No variant is out of stock",
+        "vertical=retail": "Every size and colour is in stock here",
+        "vertical=*": "No variant is out of stock"
+      }
+    }
+  ],
+  "catalog_detail_here": "{count} here",
+  "catalog_detail_barcode": "Barcode",
+  "catalog_detail_elsewhere": "At other branches",
+  "catalog_detail_edit_one": "Edit sizes and colours",
+  "catalog_detail_legend_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Not made or hidden",
+        "vertical=services": "Not offered or hidden",
+        "vertical=retail": "Not made in this size, or hidden",
+        "vertical=*": "Not offered or hidden"
+      }
+    }
+  ],
+  "catalog_detail_about": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "About this item",
+        "vertical=services": "About this service",
+        "vertical=retail": "About this product",
+        "vertical=*": "About this item"
+      }
+    }
+  ],
+  "catalog_detail_description": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Description on the menu and online",
+        "vertical=services": "Description on bookings and online",
+        "vertical=retail": "Description on the bill and online",
+        "vertical=*": "Description on the bill and online"
+      }
+    }
+  ],
+  "catalog_detail_no_description": "No description yet",
+  "catalog_detail_other_names": "Hindi and Marathi names",
+  "catalog_detail_tax": "Tax",
+  "catalog_detail_tax_default": "The business’s default rate",
+  "catalog_detail_sku": "SKU",
   "print_dialog_prints": "Prints",
   "print_dialog_prints_hint": "Label printers speak their own language: TSC and most desktop label printers use TSPL, Zebra uses ZPL.",
   "print_dialog_prints_receipts": "Receipts and kitchen tickets",
@@ -18935,7 +19383,6 @@
   "inv_ro_view_label": "Reorder view",
   "inv_ro_view_suggest": "Suggestions",
   "inv_ro_view_rules": "Rules",
-  "inv_ro_show_all": "Show items that need nothing",
   "inv_ro_noun": "reorder suggestions",
   "inv_ro_rules_noun": "reorder rules",
   "inv_ro_empty_title": "No reorder rules yet",
@@ -19131,17 +19578,12 @@
   "inv_ro_err_items": "Tick at least one item.",
   "inv_ro_edit_selected": "Edit selected",
   "inv_ro_rules_caption": "Reorder rules",
-  "inv_ro_select": "Select",
-  "inv_ro_select_item": "Select {item}",
   "inv_ro_col_item": "Item",
   "inv_ro_col_levels": "Levels",
   "inv_ro_col_source": "Comes from",
-  "inv_ro_col_status": "Status",
-  "inv_ro_actions": "Actions",
   "inv_ro_rule_velocity": "Last {days} days · {lead}-day lead · {cover} days cover",
   "inv_ro_rule_minmax": "Min {min} · max {max}",
   "inv_ro_rule_point": "At {point}, order {qty}",
-  "inv_ro_on": "On",
   "inv_ro_paused": "Paused",
   "inv_ro_edit": "Edit",
   "inv_ro_remove": "Remove",
@@ -19230,8 +19672,6 @@
   "err_replenish_warehouse_unavailable": "This outlet can't take stock from that warehouse. Pick another source.",
   "err_replenish_rule_missing": "One item has no reorder rule here. Set a rule for it first.",
   "err_replenish_line_invalid": "Each item needs a quantity above zero, once.",
-  "inv_ro_edit_item": "Edit {item}",
-  "inv_ro_remove_item": "Remove {item}",
   "finance_gstr3b_open": "GSTR-3B",
   "finance_gstr3b_lead": "The month’s summary return for your GSTIN: sales from GSTR-1, input tax credit from purchase bills, debit notes and transfer invoices, and the tax to pay after credit. Your CA files it on the GST portal.",
   "finance_gstr3b_download": "Reference JSON",
@@ -19504,6 +19944,298 @@
   "settings_promo_pause_named": "Pause {name}",
   "settings_promo_resume_named": "Resume {name}",
   "settings_promo_archive_named": "Remove {name}",
+  "settings_inv_lead": "How sales, counts and deliveries change your stock.",
+  "settings_inv_summary_title": "What happens at {business}",
+  "settings_inv_sum_deduct_on": [
+    {
+      "declarations": [
+        "input vertical",
+        "input low"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Every order takes its recipe out of stock. {low} portions or fewer shows as low on the till.",
+        "vertical=services": "Every sale takes what it uses out of stock. {low} or fewer left shows as low on the till.",
+        "vertical=retail": "Every sale takes its pieces out of stock. {low} or fewer left shows as low on the till.",
+        "vertical=*": "Every sale takes what it uses out of stock. {low} or fewer left shows as low on the till."
+      }
+    }
+  ],
+  "settings_inv_sum_deduct_off": "Sales don’t change stock. It changes only when you receive, write off, adjust or count.",
+  "settings_inv_sum_till_warn": "When something runs out, the till warns and sells after a confirm.",
+  "settings_inv_sum_till_off": "The till ignores stock and keeps selling.",
+  "settings_inv_sum_online_block": "Your online store shows it as sold out.",
+  "settings_inv_sum_online_warn": "Your online store keeps selling it.",
+  "settings_inv_sum_online_off": "Your online store ignores stock.",
+  "settings_inv_sum_counts": "A count off by more than {pct}% of sales needs a manager.",
+  "settings_inv_sum_counts_free": "Any manager posts a count; lines outside the band still need a reason.",
+  "settings_inv_sum_alert": "You hear about a count off by more than {amount}.",
+  "settings_inv_sum_po": "Purchase orders over {amount} wait for the owner before they go to the supplier.",
+  "settings_inv_g_sell": "When you sell",
+  "settings_inv_g_sell_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Each dish's recipe comes out of stock when the order is placed (or a QR order accepted), and goes back if the line is cancelled before the kitchen starts it.",
+        "vertical=services": "How a sale changes what you have.",
+        "vertical=retail": "How a sale at the till or online changes what you have.",
+        "vertical=*": "How a sale changes what you have."
+      }
+    }
+  ],
+  "settings_inv_g_out": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "When a dish runs out",
+        "vertical=services": "When something runs out",
+        "vertical=retail": "When something runs out",
+        "vertical=*": "When something runs out"
+      }
+    }
+  ],
+  "settings_inv_g_out_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A dish is out when its recipe can't be made from what's on hand. A dish you mark sold out yourself stays sold out whatever the stock says.",
+        "vertical=services": "What staff and customers see for something with no stock left.",
+        "vertical=retail": "What staff and shoppers see for a size with no stock left. A product you hide yourself stays hidden whatever the stock says.",
+        "vertical=*": "What staff and customers see for something with no stock left."
+      }
+    }
+  ],
+  "settings_inv_g_counts": "Stock counts",
+  "settings_inv_g_counts_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Weighing is never exact: small differences inside a line's band are absorbed when a count is posted. Lines outside it need a reason.",
+        "vertical=services": "Counting is never exact. These decide what closes on its own and what needs someone to look.",
+        "vertical=retail": "Counting is never exact. These decide what closes on its own and what needs someone to look.",
+        "vertical=*": "Counting is never exact. These decide what closes on its own and what needs someone to look."
+      }
+    }
+  ],
+  "settings_inv_g_deliveries": "Deliveries and supplier bills",
+  "settings_inv_g_deliveries_desc": "How closely what arrives, and what the supplier bills, must match the purchase order.",
+  "settings_inv_deduct": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Deduct stock from sales",
+        "vertical=services": "Take stock on each sale",
+        "vertical=retail": "Take stock on each sale",
+        "vertical=*": "Take stock on each sale"
+      }
+    }
+  ],
+  "settings_inv_deduct_on": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "On. Sales take their recipes from stock.",
+        "vertical=services": "Each sale comes out of this outlet’s stock, and goes back if it is cancelled or returned.",
+        "vertical=retail": "Each size and colour sold comes out of this store’s stock, and goes back if the sale is cancelled or returned.",
+        "vertical=*": "Each sale comes out of this outlet’s stock, and goes back if it is cancelled or returned."
+      }
+    }
+  ],
+  "settings_inv_deduct_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Off. Stock only changes when you add, waste, adjust or count. Recipes still cost your dishes.",
+        "vertical=services": "Off. Stock changes only when you receive, write off, adjust or count.",
+        "vertical=retail": "Off. Stock changes only when you receive, write off, adjust or count.",
+        "vertical=*": "Off. Stock changes only when you receive, write off, adjust or count."
+      }
+    }
+  ],
+  "settings_inv_low": "Show as low at",
+  "settings_inv_low_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Portions left or fewer. The till shows “5 left”.",
+        "vertical=services": "The till shows “3 left” from this many down.",
+        "vertical=retail": "The till shows “3 left” from this many pieces down.",
+        "vertical=*": "The till shows “3 left” from this many down."
+      }
+    }
+  ],
+  "settings_inv_unit": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "portions",
+        "vertical=services": "left",
+        "vertical=retail": "pcs",
+        "vertical=*": "left"
+      }
+    }
+  ],
+  "settings_inv_till": "At the till",
+  "settings_inv_till_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "When a dish is out by stock, staff see it and can still sell it after a confirm.",
+        "vertical=services": "Staff see it’s out and can still sell it after a confirm.",
+        "vertical=retail": "Staff see it’s out and can still sell it after a confirm.",
+        "vertical=*": "Staff see it’s out and can still sell it after a confirm."
+      }
+    }
+  ],
+  "settings_inv_online": "On your online store",
+  "settings_inv_online_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "What customers ordering for takeaway or delivery see.",
+        "vertical=services": "What customers booking online see.",
+        "vertical=retail": "What shoppers on your online store see.",
+        "vertical=*": "What customers ordering online see."
+      }
+    }
+  ],
+  "settings_inv_approval": "Manager approves counts that are off",
+  "settings_inv_approval_desc": "A count outside the target below waits for a manager, unless they counted every such line themselves.",
+  "settings_inv_blind": "Hide expected numbers from staff",
+  "settings_inv_blind_desc": "Staff count what’s on the shelf without seeing what the records say.",
+  "settings_inv_target": "Target",
+  "settings_inv_target_desc": "A count off by more than this share of the period’s sales is marked above target.",
+  "settings_inv_unit_pct_sales": "% of sales",
+  "settings_inv_alert": "Tell me about counts off by more than",
+  "settings_inv_alert_desc": "Either way: missing or extra stock. 0 for no alert.",
+  "settings_inv_receiving": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Receiving tolerance",
+        "vertical=services": "Check deliveries against the order",
+        "vertical=retail": "Check deliveries against the order",
+        "vertical=*": "Check deliveries against the order"
+      }
+    }
+  ],
+  "settings_inv_receiving_on": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "On. A line weighed close to what was ordered closes itself; a bigger delivery than the limit is refused until the order is raised.",
+        "vertical=services": "On. A delivery bigger than the limit below is refused until the order is raised.",
+        "vertical=retail": "On. A delivery bigger than the limit below is refused until the order is raised.",
+        "vertical=*": "On. A delivery bigger than the limit below is refused until the order is raised."
+      }
+    }
+  ],
+  "settings_inv_receiving_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Off. A line closes only when all of it arrives or someone closes it short, and over-deliveries have no limit (they still need a reason).",
+        "vertical=services": "Off. Deliveries have no limit; extra pieces still need a reason.",
+        "vertical=retail": "Off. Deliveries have no limit; extra pieces still need a reason.",
+        "vertical=*": "Off. Deliveries have no limit; extra still needs a reason."
+      }
+    }
+  ],
+  "settings_inv_over_max": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Accept over-deliveries up to (+ %)",
+        "vertical=services": "Accept extra up to",
+        "vertical=retail": "Accept extra pieces up to",
+        "vertical=*": "Accept extra up to"
+      }
+    }
+  ],
+  "settings_inv_over_max_desc": "With a reason. A bigger delivery is refused until the order is raised.",
+  "settings_inv_po": "Owner approves purchase orders over",
+  "settings_inv_po_desc": "Including GST. Below this, a manager’s order goes straight to the supplier. 0 = off.",
+  "settings_inv_pieces_note": "Products counted in pieces must arrive exactly as ordered; the tolerances apply to the bill’s price and quantity.",
+  "settings_inv_owner_only": "Only an owner can change this.",
+  "settings_inv_read_only": "You can see these rules. A manager or owner changes them.",
+  "settings_inv_error": "The inventory rules didn’t load. Stock keeps working as before.",
   "hq_nav_transfers": "Transfers",
   "hq_nav_purchasing": "Purchasing",
   "hq_tr_title": "Transfers",
@@ -20633,6 +21365,405 @@
   "hq_sup_toast_deleted": "Deleted {name} from the brand",
   "inv_ca_noun": "branch allocation",
   "inv_ca_doc_numbered": "{kind} · {number}",
+  "inv_ui_tab_purchasing": "Purchasing",
+  "inv_ui_does": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Track stock, cost your dishes and stop selling what has run out.",
+        "vertical=services": "Track stock, count it and stop selling what has run out.",
+        "vertical=retail": "Track every size and colour, count the shelf and stop selling what has run out.",
+        "vertical=*": "Track stock, count it and stop selling what has run out."
+      }
+    }
+  ],
+  "inv_ui_off_title": "{feature} is turned off",
+  "inv_ui_off_body": "An owner can turn on {feature} in Settings › Features.",
+  "inv_ui_off_body_owner": [
+    {
+      "declarations": [
+        "input vertical",
+        "input feature"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Turn on {feature} in Settings › Features to track stock, cost your dishes and stop selling what has run out.",
+        "vertical=services": "Turn on {feature} in Settings › Features to track stock and stop selling what has run out.",
+        "vertical=retail": "Turn on {feature} in Settings › Features to track every size and colour and stop selling what has run out.",
+        "vertical=*": "Turn on {feature} in Settings › Features to track stock and stop selling what has run out."
+      }
+    }
+  ],
+  "inv_ui_forbidden_title": "Your role doesn’t include {feature}",
+  "inv_ui_summary": "Stock summary",
+  "inv_ui_value_sub": "{count} items at average cost",
+  "inv_ui_value_by_category": "Stock value by category",
+  "inv_ui_value_by_category_desc": "At average cost, largest first.",
+  "inv_ui_items_tracked": "Items you track",
+  "inv_ui_in_stock_n": "{count} in stock",
+  "inv_ui_in_stock": "In stock",
+  "inv_ui_health": "Stock health",
+  "inv_ui_out_or_low": "Out or low",
+  "inv_ui_out_low_sub": "{out} out · {low} low",
+  "inv_ui_no_levels_sub": "No reorder levels set, so nothing shows as low",
+  "inv_ui_no_match": "No stock items match these filters",
+  "inv_ui_no_match_q": "No stock items match “{q}”",
+  "inv_ui_nothing_out": "Nothing is out or low",
+  "inv_ui_show_out": "Show what’s out",
+  "inv_ui_show_low": "Show what’s low",
+  "inv_ui_show_these": "Show these",
+  "inv_ui_set_levels": "Set reorder levels",
+  "inv_ui_count_needed_sub": "Below zero: count these first",
+  "inv_ui_count_more": "More for count {number}",
+  "inv_ui_none_below_zero": "Nothing is below zero",
+  "inv_ui_not_counted": "Not counted in 14 days",
+  "inv_ui_not_set": "Not set",
+  "inv_ui_of_tracked": "of {count} you track",
+  "inv_ui_all_counted": "Everything was counted in the last 14 days",
+  "inv_ui_start_count": "Start a count",
+  "inv_ui_reorder_level": "Reorder level",
+  "inv_ui_list_no_levels": "No item has a reorder level yet, so nothing is marked low. Set levels in Reorder.",
+  "inv_ui_stock_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Add what you buy and use: flour by the bag, paneer by the kg, cans by the case. Recipes on your dishes then take from it.",
+        "vertical=services": "Add what you buy and sell. Each sale then takes from it.",
+        "vertical=retail": "Each size and colour of a product gets its own stock item when you add sizes and colours. Add other things you sell by the piece here.",
+        "vertical=*": "Add what you buy and sell. Each sale then takes from it."
+      }
+    }
+  ],
+  "inv_ui_days_of_cover": "Lasts about",
+  "inv_ui_write_off_action": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Log waste",
+        "vertical=services": "Write off",
+        "vertical=retail": "Write off",
+        "vertical=*": "Write off"
+      }
+    }
+  ],
+  "inv_ui_used_in": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Used in",
+        "vertical=services": "Used in",
+        "vertical=retail": "Sold as",
+        "vertical=*": "Used in"
+      }
+    }
+  ],
+  "inv_ui_used_in_empty": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No recipe uses it yet. Add it to a dish in the menu.",
+        "vertical=services": "Nothing in the catalog uses it yet.",
+        "vertical=retail": "No product sells it yet. Sizes and colours link their own stock item when you add them.",
+        "vertical=*": "Nothing in the catalog uses it yet."
+      }
+    }
+  ],
+  "inv_ui_count": "Count",
+  "inv_ui_started_by": "Started {date} · {name}",
+  "inv_ui_written_off_qty": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Thrown away",
+        "vertical=services": "Written off",
+        "vertical=retail": "Written off",
+        "vertical=*": "Written off"
+      }
+    }
+  ],
+  "inv_ui_waste_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "What was thrown away, and why.",
+        "vertical=services": "Stock written off as damaged or lost, and why.",
+        "vertical=retail": "Damaged or lost pieces you wrote off, and why.",
+        "vertical=*": "Stock written off as damaged or lost, and why."
+      }
+    }
+  ],
+  "inv_ui_waste_empty_title": [
+    {
+      "declarations": [
+        "input vertical",
+        "input period"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No waste logged {period}",
+        "vertical=services": "Nothing written off {period}",
+        "vertical=retail": "Nothing written off {period}",
+        "vertical=*": "Nothing written off {period}"
+      }
+    }
+  ],
+  "inv_ui_waste_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Log what's thrown away (spoiled, burnt, dropped) so the variance report can tell waste from loss.",
+        "vertical=services": "Write off what's damaged or lost so the variance report can tell it apart from unexplained loss.",
+        "vertical=retail": "Write off damaged or lost pieces here, so a count can tell them apart from pieces that went missing.",
+        "vertical=*": "Write off what's damaged or lost so the variance report can tell it apart from unexplained loss."
+      }
+    }
+  ],
+  "inv_ui_waste_total": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Waste",
+        "vertical=services": "Written off",
+        "vertical=retail": "Written off",
+        "vertical=*": "Written off"
+      }
+    }
+  ],
+  "inv_ui_waste_count": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Waste logged",
+        "vertical=services": "Write-offs",
+        "vertical=retail": "Write-offs",
+        "vertical=*": "Write-offs"
+      }
+    }
+  ],
+  "inv_ui_var_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "What the recipes say you used, against what the counts found.",
+        "vertical=services": "What sales and write-offs say should be on the shelf, against what the counts found.",
+        "vertical=retail": "What sales and write-offs say should be on the shelf, against what the counts found.",
+        "vertical=*": "What sales and write-offs say should be on the shelf, against what the counts found."
+      }
+    }
+  ],
+  "inv_ui_var_expected_sub": [
+    {
+      "declarations": [
+        "input vertical",
+        "input opening",
+        "input sold"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "opening {opening} · used {sold}",
+        "vertical=services": "opening {opening} · sold {sold}",
+        "vertical=retail": "opening {opening} · sold {sold}",
+        "vertical=*": "opening {opening} · sold {sold}"
+      }
+    }
+  ],
+  "inv_ui_var_no_count_title": "No count posted in this range",
+  "inv_ui_var_no_count_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Variance compares what the recipes say you used with a count of the shelf. Post a count and this fills in; until then every figure would read ₹0.",
+        "vertical=services": "Variance compares what sales and write-offs say should be on the shelf with a count. Post a count and this fills in; until then every figure would read ₹0.",
+        "vertical=retail": "Variance compares what sales and write-offs say should be on the shelf with a count. Post a count and this fills in; until then every figure would read ₹0.",
+        "vertical=*": "Variance compares what sales and write-offs say should be on the shelf with a count. Post a count and this fills in; until then every figure would read ₹0."
+      }
+    }
+  ],
+  "inv_ui_var_no_waste": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "No waste logged in this range",
+        "vertical=services": "Nothing written off in this range",
+        "vertical=retail": "Nothing written off in this range",
+        "vertical=*": "Nothing written off in this range"
+      }
+    }
+  ],
+  "inv_ui_var_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Variance needs sales with recipes and a posted count. Start a count, post it, and this fills in.",
+        "vertical=services": "Nothing was sold or counted in this range. Pick another range, or count the shelf.",
+        "vertical=retail": "Nothing was sold or counted in this range. Pick another range, or count the shelf.",
+        "vertical=*": "Nothing was sold or counted in this range. Pick another range, or count the shelf."
+      }
+    }
+  ],
+  "inv_ui_var_theoretical": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Theoretical cost",
+        "vertical=services": "Expected use at cost",
+        "vertical=retail": "Expected use at cost",
+        "vertical=*": "Expected use at cost"
+      }
+    }
+  ],
+  "inv_ui_var_theoretical_sub": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "What the recipes of the dishes sold should have used",
+        "vertical=services": "What sales took, at average cost",
+        "vertical=retail": "What sales took, at average cost",
+        "vertical=*": "What sales took, at average cost"
+      }
+    }
+  ],
+  "inv_ui_var_actual_sub": "After the counted difference",
+  "inv_ui_var_how_expected": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "Expected = opening + received − recipe usage of sales − logged waste ± adjustments.",
+        "vertical=services": "Expected = opening + received − sold − written off ± adjustments.",
+        "vertical=retail": "Expected = opening + received − sold − written off ± adjustments.",
+        "vertical=*": "Expected = opening + received − sold − written off ± adjustments."
+      }
+    }
+  ],
+  "inv_ui_var_how_band": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "A count line inside its band (a share of what was used since the last count, or a small fixed amount) is absorbed: weighing is never exact. A positive variance (more on the shelf than expected) usually means a recipe uses too much on paper or a delivery wasn’t entered.",
+        "vertical=services": "A count line inside its band is absorbed. A positive variance (more on the shelf than expected) usually means a delivery or a return wasn’t entered; a negative one, pieces that left without a sale or a write-off.",
+        "vertical=retail": "A count line inside its band is absorbed. A positive variance (more on the shelf than expected) usually means a delivery or a return wasn’t entered; a negative one, pieces that left without a sale or a write-off.",
+        "vertical=*": "A count line inside its band is absorbed. A positive variance (more on the shelf than expected) usually means a delivery or a return wasn’t entered; a negative one, pieces that left without a sale or a write-off."
+      }
+    }
+  ],
+  "inv_ui_prep_batch_sub": "Batch {qty} · {count} ingredients",
+  "inv_ui_open_stock_item": "Open stock item",
+  "inv_ui_ro_show_all": "Also show items that are stocked",
+  "inv_ui_ro_needing_title": [
+    {
+      "declarations": [
+        "input vertical",
+        "input count"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{count} items are out of stock or low",
+        "vertical=services": "{count} items are out of stock or low",
+        "vertical=retail": "{count} products are out of stock or low",
+        "vertical=*": "{count} items are out of stock or low"
+      }
+    }
+  ],
+  "inv_ui_ro_needing_body": "No reorder rules are set, so nothing is reordered on its own. Add a rule: a fixed reorder point, or levels from recent sales.",
+  "inv_ui_ro_see_items": "See what’s out",
   "hq_sup_unlink_title": "Unlink {name}?",
   "hq_sup_unlink_body": "The outlet keeps this supplier as its own, with its bills and payments, but your later changes no longer reach it.",
   "hq_sup_skipped_row": "{name}: {reason}",

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     fetchInventoryItem,
     fetchInventoryList,
@@ -82,7 +83,7 @@
   <Dialog.Content class="max-w-md">
     <form class="flex flex-col gap-5" onsubmit={next} novalidate>
       <Dialog.Header>
-        <Dialog.Title>{m.inv_log_waste()}</Dialog.Title>
+        <Dialog.Title>{m.inv_ui_write_off_action({ vertical: businessVertical() })}</Dialog.Title>
         <Dialog.Description>{m.inv_waste_pick_lead()}</Dialog.Description>
       </Dialog.Header>
       <Field.Root invalid={!!error && !picked} required>

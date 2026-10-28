@@ -11,10 +11,7 @@
       "smallTargets": 127
     },
     "product-detail": {
-      "smallTargets": 37,
-      "known": {
-        "tableOverflow": 1
-      }
+      "smallTargets": 37
     },
     "settings-inventory": {
       "smallTargets": 4

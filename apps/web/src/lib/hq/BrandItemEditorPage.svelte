@@ -9,8 +9,7 @@
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
   import { menuItemDraftSchema, type MenuItemDraft } from '@ocopus/validation';
-  import { ErrorState, PageEmpty, PageHeader } from '@ocopus/ui';
-  import EditorSkeleton from '$lib/catalog/EditorSkeleton.svelte';
+  import { ErrorState, FormSkeleton, PageEmpty, PageHeader } from '@ocopus/ui';
   import { DraftForm } from '$lib/catalog/form.svelte';
   import { brandCatalogHost } from '$lib/catalog/host';
   import ItemEditor from '$lib/catalog/ItemEditor.svelte';
@@ -29,8 +28,8 @@
    * UI-4a: the shared `PageHeader` (with its back link) and `PageEmpty` /
    * `ErrorState` for the states. It stays a component, not a shared part:
    * both HQ item routes (new and edit) bind the brand catalog host to the
-   * shared `ItemEditor` through it. `EditorSkeleton` is the catalog
-   * domain's editor-shaped skeleton (the outlet editor uses it too).
+   * shared `ItemEditor` through it. Loading is the shared `FormSkeleton`
+   * (UI-4b deleted the catalog's own editor skeleton).
    */
   interface Props {
     brand: BrandSummary;
@@ -128,6 +127,6 @@
       />
     {/key}
   {:else}
-    <EditorSkeleton />
+    <FormSkeleton rows={6} />
   {/if}
 </div>

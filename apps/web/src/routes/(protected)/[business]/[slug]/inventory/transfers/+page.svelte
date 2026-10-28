@@ -9,12 +9,22 @@
     type TransferFilters,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Badge, Button, EmptyState, Icon, Select, Skeleton, Table, cn } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    cn,
+    EmptyState,
+    Icon,
+    PageHeader,
+    Select,
+    Skeleton,
+    Table,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import {
     TRANSFER_STATUS_FILTERS,
     counterparty,
@@ -117,13 +127,9 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.transfers}
-  <InventoryHeader
-    page={p}
-    {access}
-    current="transfers"
-    title={m.inv_tab_transfers()}
-    lead={m.inv_tr_lead()}
-  />
+  <PageHeader title={m.inv_tab_transfers()} description={m.inv_tr_lead()}>
+    {#snippet tabs()}<InventoryTabs page={p} {access} current="transfers" />{/snippet}
+  </PageHeader>
   {#if access.transfersReason === 'plan'}
     <PlanLockedNotice feature="stock-transfers" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
@@ -141,7 +147,8 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="transfers" lead={m.inv_tr_lead()}>
+    <PageHeader title={m.inv_tab_transfers()} description={m.inv_tr_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="transfers" />{/snippet}
       {#snippet actions()}
         {#if access.manageTransfers}
           <Button href={newHref} class="max-sm:hidden"
@@ -149,7 +156,7 @@
           >
         {/if}
       {/snippet}
-    </InventoryHeader>
+    </PageHeader>
 
     <div class="flex flex-wrap items-end gap-3">
       <Select

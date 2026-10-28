@@ -74,9 +74,22 @@ export class InventoryMutationResponseDto {
   item: InventoryItemDto;
 }
 
+/** UI-4b: one category's stock value (cost roles only). */
+export class InventoryCategoryValueDto {
+  category: string;
+  /** Active items in the category. */
+  items: number;
+  /** Σ on hand × average cost, in the business currency (decimal string). */
+  value: string;
+}
+
 export class InventoryStatsDto {
   totalItems: number;
   activeItems: number;
+  /** UI-4b: active items whose stock is tracked (the health bar's whole). */
+  trackedItems: number;
+  /** UI-4b: tracked items above their reorder level (or any stock, with none set). */
+  inStockCount: number;
   lowStockCount: number;
   outOfStockCount: number;
   /** Negative on hand, or never counted. */
@@ -84,9 +97,13 @@ export class InventoryStatsDto {
   /** Not counted in the last 14 days (or never). */
   notCountedCount: number;
   expiringCount: number;
+  /** UI-4b: tracked items with a reorder level above zero. */
+  reorderLevelsSet: number;
   categoryBreakdown: Record<string, number>;
   /** Cost roles only: Σ on hand × average, rounded per row in SQL. */
   stockValue?: string;
+  /** UI-4b, cost roles only: stock value per category, largest first. */
+  valueByCategory?: InventoryCategoryValueDto[];
 }
 
 export class InventoryStatsResponseDto {

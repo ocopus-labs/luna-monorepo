@@ -17,26 +17,35 @@
     Badge,
     Button,
     DropdownMenu,
+    FormFooter,
     Icon,
     IconButton,
+    ListSkeleton,
+    PageEmpty,
+    PageHeader,
     ReorderList,
-    Skeleton,
     toast,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
-  import { catalogPage } from '$lib/catalog/access';
+  import { catalogPage, readOnlyReason } from '$lib/catalog/access';
+  import CatalogTabs from '$lib/catalog/CatalogTabs.svelte';
   import CategorySheet from '$lib/catalog/CategorySheet.svelte';
   import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
   import { businessVertical } from '$lib/i18n/vertical';
 
   /**
+   * UI-4b: List archetype on the shared parts: `PageHeader` with the catalog
+   * tabs and the one primary (Add category), the shared `ReorderList` rows
+   * (drag order is the POS tab order, so this stays a sortable list rather
+   * than a sortable `DataTable`), `ListSkeleton`, `PageEmpty` and a
+   * `FormFooter` for the new order. Row actions are in the row menu.
+   *
    * Categories (PRD 08 §5.5): plain rows in POS order. Managers drag a row
    * or move it with the keyboard, then save the new order in one request
    * (CAT-FR-32); that order is the POS tab order. Create and edit open a side
@@ -50,6 +59,7 @@
   const catalog = $derived(catalogPage(data)!);
   const access = $derived(catalog.access);
   const businessId = $derived(catalog.businessId);
+  const readOnly = $derived(readOnlyReason(access, vertical));
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
@@ -146,15 +156,26 @@
   ></svelte:head
 >
 
-<div class="flex min-w-0 flex-col gap-5">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <p class="max-w-xl text-sm text-muted-foreground">
-      {m.catalog_cats_lead({ vertical })}
-    </p>
-    {#if access.editCategories && categories.isSuccess && categories.data.length > 0}
-      <Button onclick={openCreate}><Icon name="plus" /> {m.catalog_cat_add()}</Button>
-    {/if}
-  </div>
+<div class="flex min-w-0 flex-col gap-6">
+  <PageHeader
+    title={m.catalog_tab_categories()}
+    description={readOnly ?? m.catalog_cats_lead({ vertical })}
+  >
+    {#snippet meta()}
+      {#if categories.isSuccess && categories.data.length > 0}
+        <span>{m.catalog_cats_count({ count: categories.data.length })}</span>
+      {/if}
+    {/snippet}
+    {#snippet actions()}
+      {#if access.editCategories && categories.isSuccess && categories.data.length > 0}
+        <Button onclick={openCreate}><Icon name="plus" size={16} />{m.catalog_cat_add()}</Button>
+      {/if}
+    {/snippet}
+    {#snippet tabs()}<CatalogTabs
+        {catalog}
+        counts={{ categories: categories.data?.length ?? null }}
+      />{/snippet}
+  </PageHeader>
 
   <SectionView
     state={section}
@@ -162,37 +183,23 @@
     onRetry={() => categories.refetch()}
     retrying={categories.isFetching}
   >
-    {#snippet loading()}
-      <div class="flex flex-col divide-y border-y">
-        {#each Array.from({ length: 6 }, (_, i) => i) as i (i)}
-          <div class="flex h-16 items-center gap-3">
-            <Skeleton class="size-9 rounded-lg" />
-            <div class="flex flex-1 flex-col gap-2">
-              <Skeleton class="h-3.5 w-40" />
-              <Skeleton class="h-3 w-64 max-w-full" />
-            </div>
-            <Skeleton class="size-9 rounded-lg" />
-          </div>
-        {/each}
-      </div>
-    {/snippet}
+    {#snippet loading()}<ListSkeleton rows={6} />{/snippet}
 
     {#snippet empty()}
       {#if access.editCategories}
-        <StateNotice
+        <PageEmpty
+          kind="first-run"
           icon="layers"
           title={m.catalog_cats_first_title()}
-          body={m.catalog_cats_first_body({ vertical })}
-        >
-          {#snippet actions()}
-            <Button onclick={openCreate}><Icon name="plus" /> {m.catalog_cat_add()}</Button>
-          {/snippet}
-        </StateNotice>
+          description={m.catalog_cats_first_body({ vertical })}
+          action={{ label: m.catalog_cat_add(), icon: 'plus', onclick: openCreate }}
+        />
       {:else}
-        <StateNotice
+        <PageEmpty
+          kind="restricted"
           icon="layers"
           title={m.catalog_cats_none_title()}
-          body={m.catalog_cats_none_body({ vertical })}
+          description={m.catalog_cats_none_body({ vertical })}
         />
       {/if}
     {/snippet}
@@ -209,32 +216,25 @@
           class="divide-y"
         >
           {#snippet row({ item: category, index, handle })}
-            <div class="flex min-h-16 items-center gap-3 py-2">
+            {@const st = stationOf.get(category.id)}
+            <div class="flex min-h-14 items-center gap-3 py-2" data-category-row={category.name}>
               {#if access.reorderCategories}{@render handle()}{/if}
               <span class="w-6 text-right text-sm text-muted-foreground tabular-nums"
                 >{index + 1}</span
               >
               <div class="flex min-w-0 flex-1 flex-col">
                 <span class="flex min-w-0 items-center gap-2">
-                  {#if access.editCategories}
-                    <a
-                      href="?edit={category.id}"
-                      class="truncate font-medium hover:underline focus-visible:underline focus-visible:outline-none"
-                      onclick={(event) => {
-                        event.preventDefault();
-                        openEdit(category);
-                      }}>{category.name}</a
-                    >
-                  {:else}
-                    <span class="truncate font-medium">{category.name}</span>
-                  {/if}
-                  {#if !category.isActive}<Badge>{m.catalog_hidden()}</Badge>{/if}
+                  <a
+                    href="{catalog.base}/items?categoryId={category.id}"
+                    class="truncate font-medium text-foreground hover:underline focus-visible:underline focus-visible:outline-none"
+                    >{category.name}</a
+                  >
+                  {#if !category.isActive}<Badge tone="neutral">{m.catalog_hidden()}</Badge>{/if}
                 </span>
-                {#if readyMark(category) || stationOf.has(category.id) || category.description}
-                  {@const st = stationOf.get(category.id)}
-                  <span class="flex min-w-0 items-center gap-x-3 text-sm text-muted-foreground">
+                {#if readyMark(category) || st || category.description}
+                  <span class="flex min-w-0 items-center gap-x-3 text-xs text-muted-foreground">
                     {#if readyMark(category)}
-                      <ReadyToServeMark class="shrink-0 text-sm" />
+                      <ReadyToServeMark class="shrink-0 text-xs" />
                     {:else if st}
                       <span class="inline-flex shrink-0 items-center gap-1.5">
                         <span
@@ -250,67 +250,62 @@
                 {/if}
               </div>
               {#if category.itemCount !== null}
-                <span class="text-sm text-muted-foreground tabular-nums"
-                  >{m.catalog_item_count({ count: category.itemCount })}</span
+                <span
+                  class="w-28 shrink-0 text-right text-sm tabular-nums {category.itemCount === 0
+                    ? 'text-muted-foreground'
+                    : 'text-foreground'}"
+                  >{category.itemCount === 0
+                    ? '—'
+                    : vertical === 'retail'
+                      ? m.catalog_cats_products_count({ count: category.itemCount })
+                      : m.catalog_item_count({ count: category.itemCount })}</span
                 >
               {/if}
-              <a
-                href="{catalog.base}/items?categoryId={category.id}"
-                class="hidden h-9 items-center rounded-lg px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring sm:inline-flex"
-                >{m.catalog_view_items()}</a
-              >
-              {#if access.editCategories}
-                <DropdownMenu.Root>
-                  <DropdownMenu.Trigger>
-                    {#snippet child({ props })}
-                      <IconButton
-                        {...props}
-                        icon="more"
-                        label={m.catalog_actions_for({ name: category.name })}
-                      />
-                    {/snippet}
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Content align="end">
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger>
+                  {#snippet child({ props })}
+                    <IconButton
+                      {...props}
+                      icon="more"
+                      variant="ghost"
+                      label={m.catalog_actions_for({ name: category.name })}
+                    />
+                  {/snippet}
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Content align="end">
+                  <DropdownMenu.Item
+                    onSelect={() => goto(`${catalog.base}/items?categoryId=${category.id}`)}
+                  >
+                    <Icon name="menu" />
+                    {m.catalog_cats_view({ vertical })}
+                  </DropdownMenu.Item>
+                  {#if access.editCategories}
                     <DropdownMenu.Item onSelect={() => openEdit(category)}>
                       <Icon name="edit" />
                       {m.common_edit()}
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      onSelect={() => goto(`${catalog.base}/items?categoryId=${category.id}`)}
-                    >
-                      <Icon name="menu" />
-                      {m.catalog_view_items()}
                     </DropdownMenu.Item>
                     <DropdownMenu.Separator />
                     <DropdownMenu.Item onSelect={() => askDelete(category)} variant="destructive">
                       <Icon name="trash" />
                       {m.common_delete()}
                     </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Root>
-              {/if}
+                  {/if}
+                </DropdownMenu.Content>
+              </DropdownMenu.Root>
             </div>
           {/snippet}
         </ReorderList>
       </div>
       {#if access.reorderCategories && reordered}
-        <div
-          class="sticky bottom-24 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-2 pl-4 shadow-lg md:bottom-4"
-          role="region"
-          aria-label={m.catalog_unsaved_order()}
+        <FormFooter
+          changes={1}
+          saving={savingOrder}
+          onSave={saveOrder}
+          onDiscard={() => (order = (categories.data ?? []).map((c) => c.id))}
+          class="max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
         >
-          <p class="mr-auto text-sm font-medium">{m.catalog_order_changed()}</p>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={savingOrder}
-            onclick={() => (order = (categories.data ?? []).map((c) => c.id))}
-            >{m.common_undo()}</Button
-          >
-          <Button size="sm" loading={savingOrder} onclick={saveOrder}
-            >{savingOrder ? m.common_saving() : m.catalog_save_order()}</Button
-          >
-        </div>
+          {#snippet summary()}{m.catalog_cats_order_hint()}{/snippet}
+        </FormFooter>
       {/if}
     {/snippet}
   </SectionView>

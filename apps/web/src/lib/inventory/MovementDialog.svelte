@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { businessVertical } from '$lib/i18n/vertical';
   import {
     ApiError,
     costPerUnit,
@@ -130,7 +131,7 @@
     kind === 'add'
       ? m.inv_add_stock()
       : kind === 'waste'
-        ? m.inv_log_waste()
+        ? m.inv_ui_write_off_action({ vertical: businessVertical() })
         : m.inv_adjust_on_hand(),
   );
   const show = (base: string) => formatQuantity(base, item.baseUnit, item.displayUnit);
@@ -186,7 +187,7 @@
         label={kind === 'adjust'
           ? m.inv_move_set_on_hand_to()
           : kind === 'waste'
-            ? m.inv_move_thrown_away()
+            ? m.inv_ui_written_off_qty({ vertical: businessVertical() })
             : m.inv_quantity()}
         bind:qty
         bind:unit
@@ -256,7 +257,7 @@
             : kind === 'add'
               ? m.inv_add_stock()
               : kind === 'waste'
-                ? m.inv_log_waste()
+                ? m.inv_ui_write_off_action({ vertical: businessVertical() })
                 : m.common_save()}
         </Button>
       </Dialog.Footer>

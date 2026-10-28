@@ -29,9 +29,20 @@ describe('MenuVariantController roles', () => {
     );
   });
 
+  it('UI-4b stock summary and item sales: the variant stock readers', () => {
+    expect(roles('stockSummary')).toEqual([...VARIANT_STOCK_READERS]);
+    expect(roles('itemSales')).toEqual([...VARIANT_STOCK_READERS]);
+  });
+
   it('every variant write stays MANAGER+', () => {
+    const reads = new Set([
+      'constructor',
+      'variantStock',
+      'stockSummary',
+      'itemSales',
+    ]);
     const writes = Object.getOwnPropertyNames(MenuVariantController.prototype)
-      .filter((n) => n !== 'constructor' && n !== 'variantStock')
+      .filter((n) => !reads.has(n))
       .filter((n) => Reflect.getMetadata(BUSINESS_ROLES_KEY, proto[n]));
     expect(writes.length).toBeGreaterThan(0);
     for (const n of writes) {

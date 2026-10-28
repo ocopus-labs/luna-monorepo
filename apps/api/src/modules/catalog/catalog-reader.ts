@@ -717,6 +717,11 @@ export interface ItemsPageQuery {
   q?: string;
   categoryId?: string;
   isAvailable?: boolean;
+  /**
+   * UI-4b: `out` = items whose stock links (single-line variant or item
+   * recipes) all have nothing on hand: the Products list's "Sold out".
+   */
+  stock?: 'out';
   limit: number;
   offset: number;
 }
@@ -727,6 +732,23 @@ export interface ItemsPageQuery {
  * item's `sortOrder` then creation (the old JSON array order) then id,
  * counted, in one statement. An empty page when there is no head.
  */
+/**
+ * UI-4b: the item has at least one stock link (a variant's or the item's own
+ * one-line recipe, this outlet's) and none of them has anything on hand.
+ * Index probes on `recipes (business_id, menu_item_id)` per matched item.
+ */
+function soldOutSql(businessId: string): Prisma.Sql {
+  const linked = (extra: Prisma.Sql) => Prisma.sql`EXISTS (
+      SELECT 1 FROM recipes r
+        JOIN recipe_lines l ON l.business_id = r.business_id AND l.recipe_id = r.id
+        JOIN inventory_items i ON i.business_id = l.business_id AND i.id = l.inventory_item_id
+       WHERE r.business_id = ${businessId} AND r.menu_item_id = t.id
+         AND r.owner_type IN ('catalog_item', 'catalog_option')
+         AND (SELECT count(*) FROM recipe_lines c WHERE c.business_id = r.business_id AND c.recipe_id = r.id) = 1
+         ${extra})`;
+  return Prisma.sql`(${linked(Prisma.empty)} AND NOT ${linked(Prisma.sql`AND i.stock_base > 0`)})`;
+}
+
 export async function readItemsPage(
   db: RawDb,
   businessId: string,
@@ -738,7 +760,13 @@ export async function readItemsPage(
   ];
   if (query.pattern !== undefined) {
     conds.push(
-      Prisma.sql`(t.name ILIKE ${query.pattern} OR t.description ILIKE ${query.pattern} OR t.barcode ILIKE ${query.pattern})`,
+      // UI-4b: also the style code, the SKU and a variant's barcode or SKU
+      // (a shop searches by the tag it holds).
+      Prisma.sql`(t.name ILIKE ${query.pattern} OR t.description ILIKE ${query.pattern} OR t.barcode ILIKE ${query.pattern}
+        OR t.sku ILIKE ${query.pattern} OR t.style_code ILIKE ${query.pattern}
+        OR EXISTS (SELECT 1 FROM catalog_variants v
+                    WHERE v.catalog_id = t.catalog_id AND v.item_id = t.id
+                      AND (v.barcode ILIKE ${query.pattern} OR v.sku ILIKE ${query.pattern})))`,
     );
   }
   if (query.categoryId !== undefined) {
@@ -751,6 +779,7 @@ export async function readItemsPage(
   } else if (query.isAvailable === false) {
     conds.push(Prisma.sql`COALESCE(o.is_available, t.is_available) = false`);
   }
+  if (query.stock === 'out') conds.push(soldOutSql(businessId));
   const ctes = [
     headCte(businessId),
     Prisma.sql`catalog_match AS (

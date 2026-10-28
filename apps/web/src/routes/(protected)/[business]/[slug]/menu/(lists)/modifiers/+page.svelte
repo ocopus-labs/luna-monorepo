@@ -14,6 +14,8 @@
     Button,
     DataTable,
     Icon,
+    PageEmpty,
+    PageHeader,
     actionsColumn,
     createDataTable,
     renderSnippet,
@@ -23,9 +25,9 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
-  import { catalogPage } from '$lib/catalog/access';
+  import { catalogPage, readOnlyReason } from '$lib/catalog/access';
+  import CatalogTabs from '$lib/catalog/CatalogTabs.svelte';
   import ModifierGroupSheet from '$lib/catalog/ModifierGroupSheet.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
@@ -35,7 +37,9 @@
    * The modifier-group library (PRD 08 CAT-FR-33/34): shared choice sets
    * linked to items, on the shared data table in client mode (a short list,
    * sortable by name or size). A row opens its sheet through `?edit=<id>`,
-   * so the editor is a real link and Back closes it. Shown only where items
+   * so the editor is a real link and Back closes it. UI-4b: `PageHeader`
+   * with the catalog tabs and the one primary; the lead line shows only
+   * beside a list (the empty state says it once); `PageEmpty` states. Shown only where items
    * can link groups (BE-43), so it is never a dead editor.
    */
   let { data }: PageProps = $props();
@@ -43,6 +47,7 @@
   const catalog = $derived(catalogPage(data)!);
   const access = $derived(catalog.access);
   const businessId = $derived(catalog.businessId);
+  const readOnly = $derived(readOnlyReason(access, vertical));
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
@@ -51,6 +56,7 @@
     queryFn: () => fetchModifierGroups(client, businessId),
   }));
   const section = $derived(toSectionState(groups));
+  const hasGroups = $derived(groups.isSuccess && groups.data.length > 0);
 
   // The sheet follows the URL: `?new=1` or `?edit=<id>`.
   const editId = $derived(access.editModifierGroups ? page.url.searchParams.get('edit') : null);
@@ -167,16 +173,24 @@
   ></svelte:head
 >
 
-<div class="flex min-w-0 flex-col gap-5">
-  <p class="max-w-xl text-sm text-muted-foreground">
-    {m.catalog_mods_lead()}
-  </p>
+<div class="flex min-w-0 flex-col gap-6">
+  <PageHeader
+    title={m.catalog_tab_modifiers()}
+    description={readOnly ?? (hasGroups ? m.catalog_mods_lead() : undefined)}
+  >
+    {#snippet actions()}
+      {#if access.editModifierGroups && hasGroups}
+        <Button href="{listHref}?new=1"><Icon name="plus" size={16} />{m.catalog_grp_add()}</Button>
+      {/if}
+    {/snippet}
+    {#snippet tabs()}<CatalogTabs {catalog} />{/snippet}
+  </PageHeader>
 
   {#if section.status === 'forbidden'}
-    <StateNotice
-      icon="forbidden"
+    <PageEmpty
+      kind="restricted"
       title={m.catalog_mods_forbidden_title()}
-      body={m.catalog_mods_forbidden_body()}
+      description={m.catalog_mods_forbidden_body()}
     />
   {:else}
     <DataTable
@@ -194,27 +208,24 @@
       retrying={groups.isFetching}
       rowHref={access.editModifierGroups ? (g) => `${listHref}?edit=${g.id}` : undefined}
       rowLabel={(g) => g.name}
+      stickyFirstColumn
       skeletonRows={4}
     >
-      {#snippet toolbarEnd()}
-        {#if access.editModifierGroups && groups.isSuccess && groups.data.length > 0}
-          <Button href="{listHref}?new=1"><Icon name="plus" /> {m.catalog_grp_add()}</Button>
-        {/if}
-      {/snippet}
       {#snippet empty()}
         {#if access.editModifierGroups}
-          <StateNotice
+          <PageEmpty
+            kind="first-run"
             icon="layers"
             title={m.catalog_mods_none_title()}
-            body={m.catalog_mods_none_body({ vertical })}
-            href="{listHref}?new=1"
-            action={m.catalog_grp_add()}
+            description={m.catalog_mods_none_body({ vertical })}
+            action={{ label: m.catalog_grp_add(), href: `${listHref}?new=1`, icon: 'plus' }}
           />
         {:else}
-          <StateNotice
+          <PageEmpty
+            kind="restricted"
             icon="layers"
             title={m.catalog_mods_none_title()}
-            body={m.catalog_mods_none_reader()}
+            description={m.catalog_mods_none_reader()}
           />
         {/if}
       {/snippet}

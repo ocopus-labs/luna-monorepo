@@ -5,44 +5,64 @@
     fetchInventorySettings,
     formatDate,
     inventoryKeys,
-    signedMoneyLabel,
     toSectionState,
     type StockCountSummary,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Button, EmptyState, Icon, Skeleton, cn, type BadgeTone } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    Cell,
+    DataTable,
+    Icon,
+    PageEmpty,
+    PageHeader,
+    countColumn,
+    createDataTable,
+    moneyColumn,
+    renderSnippet,
+    searchParamsToTableState,
+    tableStateToSearchParams,
+    textColumn,
+    type BadgeTone,
+    type ColumnDef,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { inventoryPage } from '$lib/inventory/access';
   import { categoryLabel } from '$lib/inventory/format';
   import { countStatusLabel, countTypeLabel } from '$lib/inventory/labels';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import StartCountDialog from '$lib/inventory/StartCountDialog.svelte';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   /**
-   * Counts (inventory-brief §5.4): every count with its type, scope, who
-   * started it, status, the lines outside tolerance and (cost roles) the
-   * posted variance. Managers start one here; a row opens it.
+   * Counts (inventory-brief §5.4; UI-4b List): every count with its type,
+   * scope, who started it, where it stands, the lines outside tolerance and
+   * (cost roles) the posted variance, on the shared `DataTable` (server
+   * pages in the URL). Managers start one here; a row opens it.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
   const access = $derived(data.inventory);
   const client = browserStaffClient();
   const PAGE_SIZE = 25;
-  const pageNo = $derived(Math.max(1, Number(page.url.searchParams.get('page')) || 1));
-  const filters = $derived({ limit: PAGE_SIZE, offset: (pageNo - 1) * PAGE_SIZE });
+  const URL_STATE = { defaultPageSize: PAGE_SIZE };
+  const view = $derived(searchParamsToTableState(page.url.searchParams, URL_STATE));
+  const filters = $derived({
+    limit: view.pagination.pageSize,
+    offset: view.pagination.pageIndex * view.pagination.pageSize,
+  });
 
   const counts = createQuery(() => ({
     queryKey: countKeys.list(p?.businessId ?? '', filters),
     queryFn: () => fetchCounts(client, p!.businessId, filters),
     enabled: !!p && !!access?.counts,
     refetchOnWindowFocus: true,
+    placeholderData: (prev: Awaited<ReturnType<typeof fetchCounts>> | undefined) => prev,
   }));
   const settings = createQuery(() => ({
     queryKey: inventoryKeys.settings(p?.businessId ?? ''),
@@ -50,17 +70,11 @@
     enabled: !!p && !!access?.startCount,
   }));
   const section = $derived(toSectionState(counts, { isEmpty: (d) => d.counts.length === 0 }));
-  const featureHref = $derived(
-    p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
-  );
   let starting = $state(false);
+  // First run shows its own Start count; the header doesn't repeat it.
+  const firstRun = $derived(counts.isSuccess && counts.data.total === 0);
 
-  const STATUS_TONE: Record<string, BadgeTone> = {
-    counting: 'info',
-    submitted: 'warning',
-    posted: 'success',
-    cancelled: 'neutral',
-  };
+  const STATUS_TONE: Record<string, BadgeTone> = { counting: 'info', submitted: 'warning' };
   function scopeOf(c: StockCountSummary): string {
     if (c.type === 'full') return m.inv_counts_every_item();
     const parts: string[] = [];
@@ -73,9 +87,98 @@
     return parts.join(' · ') || m.inv_items_count({ count: c.lineCount });
   }
   const day = (iso: string) => formatDate(iso, { timeZone: p?.timezone });
-  const open = (c: StockCountSummary) => goto(`${p!.tenant}/inventory/counts/${c.id}`);
-  const total = $derived(counts.data?.total ?? 0);
+
+  const columns = $derived<ColumnDef<StockCountSummary>[]>([
+    textColumn<StockCountSummary>({
+      id: 'number',
+      header: m.inv_ui_count(),
+      primary: true,
+      value: (c) => m.inv_count_number({ number: c.number }),
+      sub: (c) =>
+        c.blind ? m.inv_count_type_blind({ type: countTypeLabel(c.type) }) : countTypeLabel(c.type),
+      def: { size: 200 },
+    }),
+    textColumn<StockCountSummary>({
+      id: 'scope',
+      header: m.inv_scope(),
+      value: (c) => scopeOf(c),
+      sub: (c) => m.inv_ui_started_by({ date: day(c.startedAt), name: c.startedBy }),
+    }),
+    {
+      id: 'status',
+      header: m.inv_status(),
+      meta: { label: m.inv_status() },
+      cell: ({ row }) => renderSnippet(statusCell, row.original),
+    },
+    countColumn<StockCountSummary>({
+      id: 'outside',
+      header: m.inv_outside(),
+      count: (c) => c.outsideCount,
+      tone: (c) => ((c.outsideCount ?? 0) > 0 ? 'warning' : 'default'),
+    }),
+    ...(access?.seeCost && p
+      ? [
+          moneyColumn<StockCountSummary>({
+            id: 'variance',
+            header: m.inv_tab_variance(),
+            amount: (c) => c.varianceValue ?? null,
+            currency: () => p!.currency,
+          }),
+        ]
+      : []),
+  ]);
+
+  const model = createDataTable<StockCountSummary>({
+    get data() {
+      return counts.data?.counts ?? [];
+    },
+    get rowCount() {
+      return counts.data?.total ?? 0;
+    },
+    get columns() {
+      return columns;
+    },
+    getRowId: (c) => c.id,
+    mode: 'server',
+    features: { pagination: { pageSizes: [25, 50, 100] } },
+    state: {
+      get pagination() {
+        return view.pagination;
+      },
+    },
+    onStateChange: (next) => {
+      const search = tableStateToSearchParams(next, URL_STATE, page.url.searchParams);
+      void goto(`?${search}`, { keepFocus: true, noScroll: true });
+    },
+  });
+  const tableStatus = $derived(
+    section.status === 'loading'
+      ? 'loading'
+      : section.status === 'empty'
+        ? 'empty'
+        : section.status === 'data'
+          ? 'data'
+          : 'error',
+  );
+  const errorMessage = $derived('error' in section ? section.error.message : undefined);
 </script>
+
+{#snippet statusCell(c: StockCountSummary)}
+  {#if c.status === 'posted'}
+    <Cell value={countStatusLabel(c.status)} sub={c.postedAt ? day(c.postedAt) : null} />
+  {:else if c.status === 'cancelled'}
+    <Cell quiet value={countStatusLabel(c.status)} />
+  {:else}
+    <span class="flex flex-col items-start gap-1">
+      <Badge tone={STATUS_TONE[c.status] ?? 'neutral'}>{countStatusLabel(c.status)}</Badge>
+      {#if c.status === 'counting'}
+        <span class="text-xs text-muted-foreground tabular-nums"
+          >{m.inv_count_of({ counted: c.countedCount, total: c.lineCount })}</span
+        >
+      {/if}
+    </span>
+  {/if}
+{/snippet}
 
 <svelte:head
   ><title>{m.inv_tab_counts()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
@@ -85,218 +188,65 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.counts}
-  <InventoryHeader
-    page={p}
-    {access}
-    current="counts"
-    title={m.inv_tab_counts()}
-    lead={m.inv_counts_lead_short()}
-  />
-  {#if access.reason === 'plan'}
-    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
-  {:else}
-    <StateNotice
-      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled'
-        ? m.inv_off_title()
-        : m.inv_counts_forbidden_title()}
-      body={access.reason === 'feature_disabled'
-        ? m.inv_counts_off_body()
-        : m.inv_counts_forbidden_body({ business: p.businessName })}
-      href={featureHref}
-      action={m.inv_open_features()}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.inv_tab_counts()} description={m.inv_counts_lead_short()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="counts" />{/snippet}
+    </PageHeader>
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_counts_forbidden_title()}
+      forbiddenBody={m.inv_counts_forbidden_body({ business: p.businessName })}
     />
-  {/if}
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="counts" lead={m.inv_counts_lead()}>
+    <PageHeader title={m.inv_tab_counts()} description={m.inv_counts_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="counts" />{/snippet}
       {#snippet actions()}
-        {#if access.startCount}
+        {#if access.startCount && !firstRun}
           <Button onclick={() => (starting = true)} class="max-sm:hidden"
             ><Icon name="plus" size={16} />{m.inv_start_count()}</Button
           >
         {/if}
       {/snippet}
-    </InventoryHeader>
+    </PageHeader>
 
-    <SectionView
-      state={section}
-      noun={m.inv_noun_counts()}
-      featureLabel={m.inv_title()}
-      {featureHref}
+    <DataTable
+      {model}
+      label={m.inv_stock_counts()}
+      status={tableStatus}
+      {errorMessage}
       onRetry={() => counts.refetch()}
       retrying={counts.isFetching}
+      rowHref={(c) => `${p.tenant}/inventory/counts/${c.id}`}
+      rowLabel={(c) => m.inv_count_number({ number: c.number })}
+      stickyFirstColumn
+      skeletonRows={6}
     >
-      {#snippet loading()}
-        <div class="divide-y border-y">
-          {#each [0, 1, 2, 3, 4] as i (i)}
-            <div class="flex items-center gap-4 py-4">
-              <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-40 max-md:hidden" /><Skeleton
-                class="ml-auto h-5 w-20 rounded-full"
-              /><Skeleton class="h-4 w-20 max-md:hidden" />
-            </div>
-          {/each}
-        </div>
-      {/snippet}
       {#snippet empty()}
-        <EmptyState
+        <PageEmpty
+          kind="first-run"
           icon="inventory"
-          align="start"
           title={m.inv_counts_empty_title()}
           description={m.inv_counts_empty_desc()}
-        >
-          {#snippet actions()}
-            {#if access.startCount}
-              <Button onclick={() => (starting = true)}
-                ><Icon name="plus" size={16} />{m.inv_start_count()}</Button
-              >
-            {/if}
-          {/snippet}
-        </EmptyState>
+          action={access.startCount
+            ? { label: m.inv_start_count(), icon: 'plus', onclick: () => (starting = true) }
+            : null}
+        />
       {/snippet}
-      {#snippet data(d)}
-        <div class="overflow-x-auto max-md:hidden">
-          <table
-            class={cn('w-full border-collapse text-[0.875rem]', counts.isFetching && 'opacity-70')}
-          >
-            <caption class="sr-only">{m.inv_stock_counts()}</caption>
-            <thead>
-              <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                <th scope="col" class="py-2 pr-3 font-medium">{m.inv_move_count_variance()}</th>
-                <th scope="col" class="py-2 pr-3 font-medium">{m.inv_scope()}</th>
-                <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">{m.inv_started()}</th>
-                <th scope="col" class="py-2 pr-3 font-medium">{m.inv_status()}</th>
-                <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_outside()}</th>
-                {#if access.seeCost}
-                  <th scope="col" class="py-2 pr-3 text-right font-medium"
-                    >{m.inv_tab_variance()}</th
-                  >
-                {/if}
-                <th scope="col" class="py-2 text-right font-medium max-lg:hidden"
-                  >{m.inv_count_status_posted()}</th
-                >
-              </tr>
-            </thead>
-            <tbody class="divide-y">
-              {#each d.counts as c (c.id)}
-                <tr class="transition-colors hover:bg-muted/50">
-                  <td class="py-1.5 pr-3">
-                    <Button
-                      variant="ghost"
-                      href={`${p.tenant}/inventory/counts/${c.id}`}
-                      class="h-auto min-h-11 flex-col items-start justify-center gap-0 px-2 py-1.5 text-left font-medium text-foreground"
-                    >
-                      <span>{m.inv_count_number({ number: c.number })}</span>
-                      <span class="text-xs font-normal text-muted-foreground"
-                        >{c.blind
-                          ? m.inv_count_type_blind({ type: countTypeLabel(c.type) })
-                          : countTypeLabel(c.type)}</span
-                      >
-                    </Button>
-                  </td>
-                  <td class="max-w-64 py-3 pr-3 text-muted-foreground">
-                    <span class="line-clamp-2">{scopeOf(c)}</span>
-                  </td>
-                  <td class="py-3 pr-3 text-muted-foreground max-lg:hidden">
-                    {day(c.startedAt)} · {c.startedBy}
-                  </td>
-                  <td class="py-3 pr-3">
-                    <Badge tone={STATUS_TONE[c.status]}>{countStatusLabel(c.status)}</Badge>
-                    {#if c.status === 'counting'}
-                      <span class="ml-1 text-xs text-muted-foreground tabular-nums"
-                        >{m.inv_count_of({ counted: c.countedCount, total: c.lineCount })}</span
-                      >
-                    {/if}
-                  </td>
-                  <td class="py-3 pr-3 text-right tabular-nums">
-                    {#if c.outsideCount === null}
-                      <span class="text-muted-foreground">—</span>
-                    {:else}
-                      <span
-                        class={c.outsideCount > 0
-                          ? 'font-medium text-foreground'
-                          : 'text-muted-foreground'}>{c.outsideCount}</span
-                      >
-                    {/if}
-                  </td>
-                  {#if access.seeCost}
-                    <td class="py-3 pr-3 text-right font-medium text-foreground tabular-nums">
-                      {#if c.varianceValue}{signedMoneyLabel(
-                          c.varianceValue,
-                          p.currency,
-                        )}{:else}<span class="font-normal text-muted-foreground">—</span>{/if}
-                    </td>
-                  {/if}
-                  <td class="py-3 text-right text-muted-foreground tabular-nums max-lg:hidden">
-                    {c.postedAt ? day(c.postedAt) : '—'}
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-        <ul class="divide-y border-y md:hidden" aria-label={m.inv_stock_counts()}>
-          {#each d.counts as c (c.id)}
-            <li>
-              <Button
-                variant="ghost"
-                class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                onclick={() => open(c)}
-              >
-                <span class="flex min-w-0 flex-col gap-1">
-                  <span class="text-[0.9375rem] font-medium text-foreground">
-                    {m.inv_count_number({ number: c.number })} · {countTypeLabel(c.type)}
-                  </span>
-                  <span class="truncate text-xs text-muted-foreground">
-                    {scopeOf(c)} · {day(c.startedAt)}
-                  </span>
-                </span>
-                <span class="flex shrink-0 flex-col items-end gap-1">
-                  <Badge tone={STATUS_TONE[c.status]}>{countStatusLabel(c.status)}</Badge>
-                  {#if access.seeCost && c.varianceValue}
-                    <span class="text-sm text-foreground tabular-nums"
-                      >{signedMoneyLabel(c.varianceValue, p.currency)}</span
-                    >
-                  {/if}
-                </span>
-              </Button>
-            </li>
-          {/each}
-        </ul>
-        {#if total > PAGE_SIZE}
-          <nav
-            class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-            aria-label={m.inv_pages()}
-          >
-            <span class="tabular-nums" role="status">{m.inv_page_n({ page: pageNo })}</span>
-            <span class="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pageNo <= 1}
-                href={`?page=${pageNo - 1}`}
-                ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
-              >
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pageNo * PAGE_SIZE >= total}
-                href={`?page=${pageNo + 1}`}
-                >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
-              >
-            </span>
-          </nav>
-        {/if}
-      {/snippet}
-    </SectionView>
+    </DataTable>
   </div>
 
   {#if access.startCount}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="touch" onclick={() => (starting = true)}
-        ><Icon name="plus" size={16} />{m.inv_start_count()}</Button
-      >
-    </div>
+    {#if !firstRun}
+      <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
+        <Button class="w-full" size="touch" onclick={() => (starting = true)}
+          ><Icon name="plus" size={16} />{m.inv_start_count()}</Button
+        >
+      </div>
+    {/if}
     <StartCountDialog
       bind:open={starting}
       businessId={p.businessId}

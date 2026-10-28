@@ -1648,15 +1648,12 @@
       }
     }
   ],
-  "catalog_add_item": "आयटम जोडा",
   "catalog_add_option": "पर्याय जोडा",
   "catalog_add_size": "साइझ जोडा",
   "catalog_add_spice": "तिखटपणा जोडा",
   "catalog_addons": "ॲड-ऑन",
   "catalog_addons_hint": "ग्राहक कोणतेही निवडू शकतात, जसे एक्स्ट्रा चीज.",
   "catalog_all_categories": "सर्व कॅटेगरी",
-  "catalog_all_saved": "सर्व बदल सेव्ह झाले",
-  "catalog_any_availability": "कोणतीही उपलब्धता",
   "catalog_availability": "उपलब्धता",
   "catalog_availability_desc": [
     {
@@ -1674,7 +1671,6 @@
       }
     }
   ],
-  "catalog_available": "उपलब्ध",
   "catalog_available_to_order": "ऑर्डरसाठी उपलब्ध",
   "catalog_back_to_items": "आयटमवर परत",
   "catalog_barcode": "बारकोड",
@@ -1684,7 +1680,6 @@
   "catalog_brand_here": "या आउटलेटवर",
   "catalog_brand_here_desc": "येथील तुमची किंमत आणि उपलब्धता. ब्रँड किमतीला विकण्यासाठी किंमत रिकामी ठेवा.",
   "catalog_brand_hidden_desc": "{brand} चे आयटम जे हे आउटलेट विकत नाही.",
-  "catalog_brand_hidden_title": "लपवलेले ब्रँड आयटम ({count})",
   "catalog_brand_hide_here": "या आउटलेटवर लपवा",
   "catalog_brand_hide_locked": "तुमचा ब्रँड आउटलेटना त्याचे आयटम लपवू देत नाही.",
   "catalog_brand_item": "ब्रँड आयटम",
@@ -1935,6 +1930,53 @@
   "catalog_cats_none_title": "अजून कॅटेगरी नाहीत",
   "catalog_cats_order_failed": "क्रम सेव्ह करता आला नाही",
   "catalog_cats_order_saved": "क्रम सेव्ह झाला. POS चे टॅब याच क्रमाने असतील.",
+  "catalog_cats_order_hint": "POS चे टॅब आणि तुमचे ऑनलाइन विभाग याच क्रमाने दिसतात.",
+  "catalog_cats_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} कॅटेगरी",
+        "countPlural=other": "{count} कॅटेगरी"
+      }
+    }
+  ],
+  "catalog_cats_products_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} प्रॉडक्ट",
+        "countPlural=other": "{count} प्रॉडक्ट"
+      }
+    }
+  ],
+  "catalog_cats_view": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आयटम पहा",
+        "vertical=services": "सेवा पहा",
+        "vertical=retail": "प्रॉडक्ट पहा",
+        "vertical=*": "आयटम पहा"
+      }
+    }
+  ],
   "catalog_choose_category": "कॅटेगरी निवडा",
   "catalog_choose_group": "ग्रुप निवडा",
   "catalog_col_category": "कॅटेगरी",
@@ -2010,9 +2052,6 @@
   "catalog_example_full": "फुल",
   "catalog_example_medium": "मध्यम",
   "catalog_example_onion": "कांदा",
-  "catalog_filtering_first": "पहिले 200 आयटम फिल्टर होत आहेत",
-  "catalog_first_item_body": "त्याला नाव, किंमत आणि कॅटेगरी द्या. सेव्ह करताच तो तुमच्या POS वर दिसेल.",
-  "catalog_first_item_title": "तुमचा पहिला आयटम जोडा",
   "catalog_food_cost": "फूड कॉस्ट",
   "catalog_food_non_veg": "नॉन-व्हेज",
   "catalog_food_non_veg_desc": "तपकिरी त्रिकोण",
@@ -2151,7 +2190,6 @@
   "catalog_in_effect": "लागू:",
   "catalog_item": "आयटम",
   "catalog_item_added_toast": "{name} जोडले",
-  "catalog_item_available_aria": "{name} उपलब्ध",
   "catalog_item_barcode_used": "{name} साठी आधीच वापरला आहे.",
   "catalog_item_basics": "मूलभूत माहिती",
   "catalog_item_basics_desc": [
@@ -2406,14 +2444,12 @@
   "catalog_opt_row_price": "{list} {n} अतिरिक्त किंमत",
   "catalog_optional": "(पर्यायी)",
   "catalog_options_more": "{names} आणि आणखी {count}",
-  "catalog_order_changed": "क्रम बदलला",
   "catalog_out_stock": "संपले (स्टॉक)",
   "catalog_photo": "फोटो",
   "catalog_photo_hint": "JPEG, PNG किंवा WebP. अपलोड करण्यापूर्वी आम्ही तो 1600 px करतो.",
   "catalog_photo_of": "{name} चा फोटो",
   "catalog_photo_of_this_item": "या आयटमचा फोटो",
   "catalog_pos_add_to": "{name} POS मध्ये जोडा",
-  "catalog_pos_changed": "टॅब बदलले",
   "catalog_pos_default": "अजून स्वतःचा लेआउट नाही: POS प्रत्येक दिसणारी कॅटेगरी कॅटेगरी क्रमाने दाखवतो.",
   "catalog_pos_deleted_tab": "डिलीट केलेला टॅब",
   "catalog_pos_lead": "POS च्या वर डावीकडून उजवीकडे टॅब. स्टाफ हे प्रत्येक काउंटरवर पाहतो; POS वरून एडिट करतानाही हाच क्रम दिसतो.",
@@ -2428,12 +2464,10 @@
   "catalog_pos_quick_group": "क्विक ग्रुप",
   "catalog_pos_removed_on_save": "सेव्ह केल्यावर काढले जाईल",
   "catalog_pos_save_failed": "टॅब सेव्ह करता आले नाहीत",
-  "catalog_pos_save_tabs": "टॅब सेव्ह करा",
   "catalog_pos_save_to_keep": "कॅटेगरी बदलल्या तरी हा क्रम ठेवण्यासाठी सेव्ह करा",
   "catalog_pos_saved": "POS टॅब सेव्ह झाले",
   "catalog_pos_take_off": "{name} POS वरून काढा",
   "catalog_pos_take_off_this": "हा टॅब POS वरून काढा",
-  "catalog_pos_unsaved": "सेव्ह न झालेले POS टॅब",
   "catalog_prep_time": "तयारीचा वेळ (मिनिटे)",
   "catalog_price": "किंमत",
   "catalog_quantity_of": "{name} चे प्रमाण",
@@ -2638,7 +2672,6 @@
   "catalog_rec_uses_own": "वरच्या रेसिपीऐवजी स्वतःच्या ओळी.",
   "catalog_rec_uses_scaled": "वरची रेसिपी × {factor} वापरली जाते.",
   "catalog_recipe_any": "रेसिपी: कोणतीही",
-  "catalog_recipe_failed_retry": "रेसिपी डेटा लोड झाला नाही. पुन्हा प्रयत्न करा",
   "catalog_removal_label": "वगळता येणारे साहित्य",
   "catalog_removals": "वगळता येते",
   "catalog_removals_empty": "अजून काही नाही, जसे कांदा किंवा लसूण.",
@@ -2684,8 +2717,6 @@
   "catalog_rule_pick_range": "{min}–{max} निवडा",
   "catalog_rule_pick_up_to": "जास्तीत जास्त {max} निवडा",
   "catalog_rule_pick_up_to_one": "जास्तीत जास्त 1 निवडा",
-  "catalog_save_changes": "बदल सेव्ह करा",
-  "catalog_save_order": "क्रम सेव्ह करा",
   "catalog_search_items": "आयटम शोधा",
   "catalog_search_menu": [
     {
@@ -2761,8 +2792,6 @@
   "catalog_tr_title": "इतर भाषांमधील नावे",
   "catalog_unlink_deleted": "डिलीट केलेला ग्रुप अनलिंक करा",
   "catalog_unlink_named": "{name} अनलिंक करा",
-  "catalog_unsaved_changes": "बदल सेव्ह झाले नाहीत",
-  "catalog_unsaved_order": "क्रम सेव्ह झाला नाही",
   "catalog_upload_photo": "फोटो अपलोड करा",
   "catalog_uploading_photo": "फोटो अपलोड होत आहे…",
   "catalog_uploading_photo_label": "फोटो अपलोड होत आहे",
@@ -2822,7 +2851,6 @@
   "catalog_item_sku": "SKU",
   "catalog_item_style": "स्टाइल कोड",
   "catalog_vegan": "व्हिगन",
-  "catalog_view_items": "आयटम पाहा",
   "common_add": "जोडा",
   "common_all": "सर्व",
   "common_apply": "लागू करा",
@@ -6941,7 +6969,6 @@
   "hq_ro_first_title": "अजून कोणतीही सूचना नाही: कोणत्याही आउटलेटवर पुनर्मागणी पातळी नाही",
   "hq_ro_from_supplier": "पुरवठादाराकडून",
   "hq_ro_from_warehouse": "गोदामातून",
-  "inv_actions": "क्रिया",
   "inv_active": "सक्रिय",
   "inv_actual": "प्रत्यक्ष",
   "inv_add_item": "आयटम जोडा",
@@ -6981,14 +7008,11 @@
   "inv_bank_replace": "बदला",
   "inv_bank_show": "बँक तपशील दाखवा",
   "inv_bank_will_remove": "सेव्ह केल्यावर बँक तपशील काढले जातील.",
-  "inv_batch": "बॅच",
-  "inv_batch_yield": "उत्पादन",
   "inv_batches": "बॅच",
   "inv_batches_caption": "अलीकडील बॅच, नवीन आधी",
   "inv_batches_empty": "अजून बॅच नाहीत. तुम्ही बनवलेली प्रत्येक बॅच रेसिपीच्या तुलनेतील उत्पादनासह इथे दिसेल.",
   "inv_blind_count": "ब्लाइंड मोजणी",
   "inv_blind_count_help": "मोजणारे स्टाफ रेकॉर्डमधील आकडा पाहत नाहीत, म्हणून जे आहे तेच मोजतात.",
-  "inv_by": "कोणी",
   "inv_by_category": "कॅटेगरीनुसार",
   "inv_by_reason": "कारणानुसार",
   "inv_cancel_count": "मोजणी रद्द करा",
@@ -7011,7 +7035,6 @@
   "inv_categories": "कॅटेगरी",
   "inv_category": "कॅटेगरी",
   "inv_category_default": "कॅटेगरीचे डिफॉल्ट",
-  "inv_category_is": "कॅटेगरी: {name}",
   "inv_cc_days": [
     {
       "declarations": [
@@ -7036,7 +7059,6 @@
   "inv_cc_unit_dozen": "डझन",
   "inv_cc_unit_pack": "पॅक",
   "inv_city": "शहर",
-  "inv_clear_filters": "फिल्टर काढा",
   "inv_contact": "संपर्क",
   "inv_contact_person": "संपर्क व्यक्ती",
   "inv_cost": "किंमत",
@@ -7069,7 +7091,6 @@
       }
     }
   ],
-  "inv_count_needed_title": "उपलब्ध स्टॉक उणे: विक्रीत मागील मोजणीपेक्षा जास्त वापरले.",
   "inv_count_not_counted": "मोजले नाही",
   "inv_count_number": "मोजणी {number}",
   "inv_count_of": "{total} पैकी {counted}",
@@ -7157,7 +7178,6 @@
   "inv_counts_lead": "शेल्फ मोजा. लहान फरक सामावले जातात; मोठ्या फरकासाठी कारण विचारले जाते.",
   "inv_counts_lead_short": "स्टॉक मोजणी.",
   "inv_counts_not_counted_in": "{days} दिवसांत न मोजलेले",
-  "inv_counts_off_body": "स्टॉक मोजण्यासाठी सेटिंग्ज → फीचर्समध्ये स्टॉक चालू करा.",
   "inv_credit_days": "उधारीचे दिवस",
   "inv_credit_days_desc": "बिलाच्या तारखेनंतर इतक्या दिवसांनी बिल भरायचे असते.",
   "inv_credit_days_n": [
@@ -7192,7 +7212,6 @@
       }
     }
   ],
-  "inv_days_left_col": "उरलेले दिवस",
   "inv_days_left_raw": "{label} बाकी",
   "inv_days_left_under": "एका दिवसापेक्षा कमी बाकी",
   "inv_days_n": [
@@ -7234,7 +7253,6 @@
       }
     }
   ],
-  "inv_entries_word": "नोंदी",
   "inv_err_0_to_100": "0 ते 100 भरा.",
   "inv_err_1_to_100": "1 ते 100 भरा.",
   "inv_err_amount": "रक्कम भरा.",
@@ -7257,29 +7275,10 @@
   "inv_family_weight": "वजन",
   "inv_fix_marked_row": "खूण केलेली ओळ दुरुस्त करा.",
   "inv_forbidden_body": "{business} मधील तुमच्या भूमिकेत स्टॉक नाही. गरज असल्यास मालकाला विचारा.",
-  "inv_forbidden_body_short": "{business} मधील तुमच्या भूमिकेत स्टॉक नाही.",
-  "inv_forbidden_title": "तुम्ही स्टॉक उघडू शकत नाही",
   "inv_go_to_counts": "मोजणीकडे जा",
   "inv_grace_read_only": "प्लॅनच्या ग्रेस कालावधीत एक्स्ट्रा फीचर्स फक्त पाहण्यासाठी आहेत. स्टॉकचे आकडे राहतात; बदल थांबतात.",
   "inv_gstin": "GSTIN",
   "inv_identity": "कर आणि ओळख",
-  "inv_in_14_days": "14 दिवसांत",
-  "inv_in_stock_list": "स्टॉक यादीत",
-  "inv_ingredients_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} साहित्य",
-        "countPlural=other": "{count} साहित्य"
-      }
-    }
-  ],
   "inv_item": "आयटम",
   "inv_item_add_unit": "युनिट जोडा",
   "inv_item_barcode": "बारकोड",
@@ -7335,7 +7334,6 @@
   "inv_keep_counting": "मोजणी सुरू ठेवा",
   "inv_keep_it": "राहू द्या",
   "inv_kind": "प्रकार",
-  "inv_kind_is": "प्रकार: {name}",
   "inv_kind_prep": "प्रेप",
   "inv_kind_prep_help": "किचनमध्ये बनवून डिशमध्ये वापरतो: ग्रेव्ही, मळलेले पीठ.",
   "inv_kind_raw": "कच्चा",
@@ -7367,7 +7365,6 @@
   ],
   "inv_loading": "लोड होत आहे…",
   "inv_log": "नोंद",
-  "inv_log_waste": "नासाडी नोंदवा",
   "inv_mark_sent": "पाठवले म्हणून नोंदवा",
   "inv_money": "देय रक्कम",
   "inv_move_add": "जोडले",
@@ -7404,7 +7401,6 @@
   "inv_move_sale_reversal": "परत",
   "inv_move_set_on_hand_to": "उपलब्ध स्टॉक इतका करा",
   "inv_move_sold_over_stock": "स्टॉकपेक्षा जास्त विकले",
-  "inv_move_thrown_away": "फेकून दिलेले",
   "inv_move_transfer_in": "शाखेकडून मिळाले",
   "inv_move_transfer_out": "शाखेला पाठवले",
   "inv_move_waste": "नासाडी",
@@ -7432,26 +7428,16 @@
   "inv_note_optional": "नोंद (ऐच्छिक)",
   "inv_notes": "नोंदी",
   "inv_nothing_called": "“{q}” नावाचे काही नाही",
-  "inv_nothing_matches": "काहीही जुळले नाही",
   "inv_nothing_matches_desc": "दुसरा टॅब पहा किंवा फिल्टर काढा.",
-  "inv_noun_batches": "बॅच",
-  "inv_noun_counts": "मोजण्या",
   "inv_noun_its_purchase_orders": "याचे खरेदी ऑर्डर",
   "inv_noun_movements": "स्टॉक हालचाली",
-  "inv_noun_prep_items": "प्रेप आयटम",
   "inv_noun_purchase_orders": "खरेदी ऑर्डर",
   "inv_noun_recipes": "रेसिपी",
-  "inv_noun_stock": "स्टॉक",
   "inv_noun_suppliers": "सप्लायर",
   "inv_noun_the_count": "मोजणी",
-  "inv_noun_the_figures": "आकडे",
   "inv_noun_the_purchase_order": "खरेदी ऑर्डर",
   "inv_noun_the_recipe": "रेसिपी",
   "inv_noun_the_supplier": "सप्लायर",
-  "inv_noun_variance_report": "फरक रिपोर्ट",
-  "inv_noun_wastage_log": "नासाडी नोंद",
-  "inv_off_body": "मालक सेटिंग्ज → फीचर्समध्ये स्टॉक चालू करू शकतात.",
-  "inv_off_body_owner": "स्टॉक ट्रॅक करण्यासाठी, डिशची किंमत काढण्यासाठी आणि संपलेले विकणे थांबवण्यासाठी सेटिंग्ज → फीचर्समध्ये स्टॉक चालू करा.",
   "inv_off_body_short": "सेटिंग्ज → फीचर्समध्ये स्टॉक चालू करा.",
   "inv_off_title": "स्टॉक बंद आहे",
   "inv_older": "जुने",
@@ -7464,12 +7450,10 @@
   "inv_opening_balance_as_of": "{date} पर्यंत {amount}",
   "inv_opening_balance_desc": "Luna सुरू करताना या सप्लायरची तुमच्याकडे किती थकबाकी होती. आगाऊ रक्कम दिली असेल तर वजा.",
   "inv_opening_balance_on": "तारखेपर्यंत",
-  "inv_order_lower": "ऑर्डर {number}",
   "inv_order_total": "ऑर्डर एकूण",
   "inv_ordered": "ऑर्डर केले",
   "inv_other": "इतर",
   "inv_outside": "बाहेर",
-  "inv_outside_band": "मर्यादेबाहेर",
   "inv_page_n": "पान {page}",
   "inv_page_title": "स्टॉक · {business}",
   "inv_pages": "पाने",
@@ -7480,8 +7464,6 @@
   "inv_pick_reason": "कारण निवडा",
   "inv_picked_count": "{count} निवडले",
   "inv_pincode": "पिन कोड",
-  "inv_plan_body": "स्टॉक ट्रॅक करा, डिशची किंमत काढा आणि संपलेले विकणे थांबवा.",
-  "inv_planned": "नियोजित",
   "inv_po": "PO",
   "inv_po_add_an_item": "आयटम जोडा",
   "inv_po_add_by_variant": "साइज आणि रंगानुसार जोडा",
@@ -7694,7 +7676,6 @@
   "inv_prep_add_item": "प्रेप आयटम जोडा",
   "inv_prep_batch_against": "{qty} च्या तुलनेत {pct}",
   "inv_prep_batch_cost": "{amount} प्रति बॅच · {unitCost}",
-  "inv_prep_batch_qty": "बॅच {qty}",
   "inv_prep_costs_note": "किंमती आजच्या सरासरीनुसार आहेत आणि सेव्ह केल्यावर अपडेट होतात.",
   "inv_prep_empty_desc": "प्रेप आयटम म्हणजे किचन बनवते आणि डिशमध्ये वापरले जाते: मखनी ग्रेव्ही, पिझ्झा पीठ, स्टॉक. प्रकार प्रेप निवडून एक जोडा, बॅच रेसिपी द्या, मग इथे बनवा.",
   "inv_prep_empty_title": "अजून प्रेप आयटम नाहीत",
@@ -7703,16 +7684,12 @@
   "inv_prep_forbidden_title": "तुम्ही प्रेप उघडू शकत नाही",
   "inv_prep_ingredients_of": "{name} चे साहित्य",
   "inv_prep_lead": "किचनमध्ये बनणाऱ्या ग्रेव्ही, पीठ आणि स्टॉक: साहित्याचे प्रेप बनवण्यासाठी बॅच बनवा.",
-  "inv_prep_lead_short": "किचन काय बनवते.",
-  "inv_prep_made_at": "{when} बनवले",
   "inv_prep_made_from": "कशापासून बनते",
-  "inv_prep_never_made": "कधीच बनवले नाही",
   "inv_prep_no_ingredients": "अजून साहित्य नाही.",
   "inv_prep_no_ingredients_add": "अजून साहित्य नाही. एका बॅचमध्ये जे लागते ते जोडा.",
   "inv_prep_no_recipe": "अजून रेसिपी नाही.",
   "inv_prep_one_batch_makes": "एका बॅचमध्ये बनते",
   "inv_prep_one_batch_makes_qty": "एका बॅचमध्ये {qty} बनते",
-  "inv_prep_produce_why": "{name} बनवा: {why}",
   "inv_prep_recipe_lead": "एक बॅच कशापासून बनते. बॅच बनवल्यावर हे स्टॉकमधून वजा होते आणि प्रत्यक्ष बनलेले शेल्फवर जमा होते.",
   "inv_prep_recipe_title": "{name}: बॅच रेसिपी",
   "inv_prep_remove_desc": "पुन्हा रेसिपी जोडेपर्यंत हे बनवता येणार नाही. स्टॉक आणि जुन्या बॅच राहतील.",
@@ -7951,22 +7928,11 @@
   "inv_search_suppliers": "सप्लायर शोधा",
   "inv_searching": "शोधत आहे…",
   "inv_sending": "पाठवत आहे…",
-  "inv_settings_approval": "मर्यादेबाहेर मंजुरी",
-  "inv_settings_approval_off": "बंद. कोणताही मॅनेजर पोस्ट करू शकतो; मर्यादेबाहेरील ओळींसाठी तरीही कारण हवे.",
-  "inv_settings_approval_on": "चालू. मर्यादेबाहेरील ओळी मॅनेजर पोस्ट करतात, पण अशी प्रत्येक ओळ त्यांनी स्वतः नोंदवलेली मोजणी नाही.",
   "inv_settings_bands": "सूट मर्यादा",
-  "inv_settings_bands_caption": "प्रत्येक गटाची सूट मर्यादा",
   "inv_settings_bands_desc": "मर्यादा म्हणजे मागील मोजणीपासूनच्या वापराचा % आणि एक ठरावीक प्रमाण यांपैकी जे मोठे ते. नगांमध्ये मोजलेल्या वस्तू डिफॉल्टने अचूक असतात. आयटमवर ठरवलेली त्याची स्वतःची मर्यादा लागू होते.",
-  "inv_settings_blind": "स्टाफसाठी ब्लाइंड मोजणी",
-  "inv_settings_blind_help": "ब्लाइंड मोजणी करणारे स्टाफ रेकॉर्डमधील आकडा पाहत नाहीत, म्हणून जे आहे तेच मोजतात.",
   "inv_settings_block": "संपले दाखवा",
   "inv_settings_closes_within": "वजन केलेली ओळ इतक्यात बंद (± %)",
   "inv_settings_closes_within_help": "10 kg पैकी 9.85 kg म्हणजे −1.5 %: 2 % च्या आत, म्हणून ओळ बंद होते. नगांमध्ये मोजलेल्या वस्तू अचूक असतात.",
-  "inv_settings_counts": "मोजणी आणि फरक",
-  "inv_settings_counts_desc": "वजन कधीच पूर्ण अचूक नसते: मोजणी पोस्ट केल्यावर ओळीच्या मर्यादेतील लहान फरक स्वीकारले जातात. मर्यादेबाहेरील ओळींसाठी कारण हवे.",
-  "inv_settings_deduct": "विक्रीतून स्टॉक वजा करा",
-  "inv_settings_deduct_off": "बंद. स्टॉक फक्त जोडणे, नासाडी, ॲडजस्ट किंवा मोजणीने बदलतो. रेसिपीमुळे डिशची किंमत तरीही निघते.",
-  "inv_settings_deduct_on": "चालू. विक्री तिची रेसिपी स्टॉकमधून घेते.",
   "inv_settings_default": "डिफॉल्ट",
   "inv_settings_err_0_20": "0 ते 20 भरा.",
   "inv_settings_err_0_50": "0 ते 50 भरा.",
@@ -7980,54 +7946,20 @@
   "inv_settings_food_cost_help": "यापेक्षा जास्त असलेल्या डिशच्या फूड कॉस्टजवळ, आयटमच्या रेसिपी विभागात “जास्त” दिसते.",
   "inv_settings_grace_body": "प्लॅनच्या ग्रेस कालावधीत एक्स्ट्रा फीचर्स फक्त पाहण्यासाठी आहेत. स्टॉक सुरू राहतो; प्लॅन अपग्रेड होईपर्यंत बदल थांबतात.",
   "inv_settings_grace_title": "एक्स्ट्रा फक्त पाहण्यासाठी",
-  "inv_settings_group": "गट",
   "inv_settings_group_abs": "{group}: किमान, {unit} मध्ये",
   "inv_settings_group_pct": "{group}: वापराच्या %",
   "inv_settings_ignore": "स्टॉककडे दुर्लक्ष करा",
   "inv_settings_keep_selling": "विकत राहा",
-  "inv_settings_lead": "विक्री स्टॉक कसा घटवते, आणि काही संपल्यावर काय होते.",
-  "inv_settings_low_at": "कमी केव्हा",
   "inv_settings_off_body": "स्टॉक ट्रॅक करण्यासाठी आणि संपलेले विकणे थांबवण्यासाठी फीचर्समध्ये स्टॉक चालू करा.",
-  "inv_settings_online_help": "पार्सल किंवा डिलिव्हरीसाठी ऑर्डर करणाऱ्या ग्राहकांना काय दिसते.",
-  "inv_settings_online_title": "ऑनलाइन स्टोअर",
   "inv_settings_or_at_least": "किंवा किमान",
-  "inv_settings_over_max": "जास्त डिलिव्हरी इतक्यापर्यंत स्वीकारा (+ %)",
-  "inv_settings_over_max_help": "कारणासह. यापेक्षा जास्त नाकारले जाते.",
-  "inv_settings_pct_of_sales": "विक्रीच्या {pct}%",
-  "inv_settings_po_approval": "यापेक्षा जास्त असल्यास मालकाची मंजुरी",
-  "inv_settings_po_approval_help": "या एकूण रकमेपेक्षा (GST सह) जास्त परचेस ऑर्डर सप्लायरला जाण्यापूर्वी मालकाच्या मंजुरीची वाट पाहील. 0 = बंद.",
-  "inv_settings_portions_or_fewer": "{count} पोर्शन किंवा कमी",
-  "inv_settings_pos_help": "स्टॉकनुसार डिश संपली असल्यास स्टाफला दिसते आणि खात्री करून तरीही विकू शकतात.",
-  "inv_settings_pos_title": "काउंटर (POS)",
   "inv_settings_pos_warn": "सूचना, खात्री केल्यावर विका",
   "inv_settings_prep_field": "नोंदीशिवाय प्रेप उत्पादन (± %)",
   "inv_settings_prep_help": "रेसिपीपेक्षा यापेक्षा जास्त वेगळी बनलेल्या बॅचसाठी कारण विचारले जाते.",
-  "inv_settings_prep_yield": "प्रेप उत्पादन",
-  "inv_settings_prep_yield_value": "±{pct}% नोंदीशिवाय",
   "inv_settings_qr_help": "टेबलवरून ऑर्डर करणाऱ्या ग्राहकांना स्टॉक संपलेल्या डिशसाठी काय दिसते.",
   "inv_settings_qr_title": "टेबल QR",
-  "inv_settings_receiving": "माल घेणे आणि प्रेप",
-  "inv_settings_receiving_desc": "डिलिव्हरीचे वजन केले जाते, आणि बॅच क्वचितच अगदी रेसिपीइतकी बनते. या मर्यादा ठरवतात की काय आपोआप बंद होईल आणि कशासाठी कारण किंवा नोंद हवी.",
-  "inv_settings_receiving_off": "बंद. संपूर्ण माल आल्यावर किंवा कोणी कमी असताना बंद केल्यावरच ओळ बंद होते, आणि जास्त डिलिव्हरीला मर्यादा नाही (तरीही कारण हवे).",
-  "inv_settings_receiving_on": "चालू. ऑर्डरच्या जवळपास वजन झालेली ओळ आपोआप बंद होते; मर्यादेपेक्षा मोठी डिलिव्हरी ऑर्डर वाढवेपर्यंत नाकारली जाते.",
-  "inv_settings_receiving_tol": "माल घेण्याची सूट",
-  "inv_settings_receiving_value": "±{pct}% वर ओळ बंद, +{over}% पर्यंत जास्त",
-  "inv_settings_runs_out": "डिश संपल्यावर",
-  "inv_settings_runs_out_desc": "उपलब्ध स्टॉकमधून रेसिपी बनू शकत नसेल तेव्हा डिश संपली मानली जाते. तुम्ही स्वतः संपली म्हणून खूण केलेली डिश, स्टॉक काहीही असो, संपलेलीच राहते.",
-  "inv_settings_sales": "विक्री",
-  "inv_settings_sales_desc": "ऑर्डर दिल्यावर (किंवा QR ऑर्डर स्वीकारल्यावर) प्रत्येक डिशची रेसिपी स्टॉकमधून वजा होते, आणि किचनने सुरू करण्यापूर्वी ओळ रद्द झाल्यास परत येते.",
-  "inv_settings_show_low_at": "“कमी” केव्हा दाखवा",
-  "inv_settings_show_low_help": "इतके किंवा कमी पोर्शन उरल्यावर. काउंटरवर “5 उरले” दिसते.",
-  "inv_settings_tell_owner": "मालकाला इतक्यावर कळवा",
-  "inv_settings_tell_owner_help": "पोस्ट केलेली मोजणी एकूण इतकी कमी किंवा जास्त असल्यास. 0 वर कधीच अलर्ट नाही.",
-  "inv_settings_variance_target": "फरक लक्ष्य",
-  "inv_settings_variance_target_field": "फरक लक्ष्य (विक्रीच्या %)",
-  "inv_settings_variance_target_help": "याच्या पलीकडे गेल्यावर फरक रिपोर्टमध्ये “लक्ष्यापेक्षा जास्त” दिसते.",
-  "inv_settings_what": "स्टॉक सेटिंग्ज",
   "inv_sheet_a_prep_item": "एक प्रेप आयटम",
   "inv_sheet_load_error": "हा आयटम लोड झाला नाही",
   "inv_sheet_loading": "आयटम लोड होत आहे…",
-  "inv_sheet_low_below": "{qty} खाली कमी · {days}",
   "inv_sheet_move_pages": "हालचालींची पाने",
   "inv_sheet_moves_empty": "अजून काही हालचाल नाही.",
   "inv_sheet_moves_of": "{name} च्या हालचाली",
@@ -8042,7 +7974,6 @@
   "inv_sheet_tol_or": "{pct} किंवा {abs}",
   "inv_sheet_unit_value": "{family} · {unit} मध्ये दिसते",
   "inv_sheet_untracked": "रेसिपीत किंमत धरली जाते, स्टॉक हलत नाही.",
-  "inv_sheet_used_in_empty": "अजून कोणत्याही रेसिपीत वापरले जात नाही. मेनूमधील डिशमध्ये जोडा.",
   "inv_short": "कमी",
   "inv_show_all": "सर्व दाखवा",
   "inv_sku": "SKU",
@@ -8071,7 +8002,6 @@
   "inv_start_stale_help": "इतक्या दिवसांत न मोजलेले, किंवा कधीच न मोजलेले.",
   "inv_start_title": "मोजणी सुरू करा",
   "inv_start_what": "काय मोजायचे",
-  "inv_started": "सुरू",
   "inv_state": "स्थिती",
   "inv_state_from_gstin": "GSTIN मधून घेतले.",
   "inv_state_needed_desc": "खरेदीवर योग्य GST विभागणीसाठी आवश्यक.",
@@ -8088,7 +8018,6 @@
   "inv_step_review": "तपासा",
   "inv_steps": "पायऱ्या",
   "inv_stock_counts": "स्टॉक मोजणी",
-  "inv_stock_empty_desc": "तुम्ही जे खरेदी करता आणि वापरता ते जोडा: पीठ पोत्याने, पनीर kg ने, कॅन पेटीने. मग तुमच्या डिशच्या रेसिपी यातूनच घेतील.",
   "inv_stock_empty_title": "अजून स्टॉक आयटम नाहीत",
   "inv_stock_item": "स्टॉक आयटम",
   "inv_stock_items": "स्टॉक आयटम",
@@ -8111,7 +8040,6 @@
   ],
   "inv_stock_status": "स्टॉक स्थिती",
   "inv_stock_value": "स्टॉकचे मूल्य",
-  "inv_stock_value_title": "उपलब्ध × सरासरी किंमत, स्टॉक असलेले आयटम.",
   "inv_submit_anyway": "तरीही सबमिट करा",
   "inv_submit_count": "मोजणी सबमिट करा",
   "inv_supplier": "सप्लायर",
@@ -8182,7 +8110,6 @@
     }
   ],
   "inv_terms": "अटी",
-  "inv_time": "वेळ",
   "inv_title": "स्टॉक",
   "inv_toast_added": "{name} जोडले",
   "inv_toast_archived": "{name} आर्काइव्ह केले",
@@ -8197,11 +8124,9 @@
   "inv_total": "एकूण",
   "inv_unit": "युनिट",
   "inv_units": "युनिट्स",
-  "inv_used_in": "कुठे वापरले जाते",
   "inv_value": "मूल्य",
   "inv_value_on_hand": "उपलब्ध स्टॉकचे मूल्य",
   "inv_var_actual_cost": "प्रत्यक्ष खर्च",
-  "inv_var_actual_title": "रेसिपी खर्चातून मोजणीतील फरक वजा करून.",
   "inv_var_archived_in_recipes": "आर्काइव्ह, तरी रेसिपीत",
   "inv_var_by_category_label": "कॅटेगरीनुसार फरक, {label}",
   "inv_var_by_item": "आयटमनुसार फरक",
@@ -8223,7 +8148,6 @@
     }
   ],
   "inv_var_covered": "{pct}% कव्हर",
-  "inv_var_empty_desc": "फरकासाठी रेसिपी असलेली विक्री आणि पोस्ट केलेली मोजणी हवी. मोजणी सुरू करा, पोस्ट करा, आणि हे भरेल.",
   "inv_var_empty_title": "अजून तुलना करण्यासारखे काही नाही",
   "inv_var_every_dish_recipe": "विकलेल्या प्रत्येक डिशची रेसिपी आहे.",
   "inv_var_exact_between": "{from} आणि {to} च्या मोजणींदरम्यान अचूक.",
@@ -8234,49 +8158,28 @@
   "inv_var_hint_within": "विक्रीच्या {pct}% · {target}% लक्ष्याच्या आत",
   "inv_var_how": "हे कसे मोजले जाते",
   "inv_var_how_actual": "प्रत्यक्ष वापर = सुरुवातीचा + मिळालेला − शेवटचा. फरक = मोजलेले − अपेक्षित.",
-  "inv_var_how_band": "तिच्या मर्यादेत (मागील मोजणीपासूनच्या वापराचा एक भाग, किंवा एक लहान ठरावीक प्रमाण) असलेली मोजणी ओळ स्वीकारली जाते: वजन कधीच पूर्ण अचूक नसते. धन फरक (अपेक्षेपेक्षा जास्त शेल्फवर) म्हणजे बहुधा रेसिपीत कागदावर जास्त लिहिले आहे किंवा एखादी डिलिव्हरी नोंदवली नाही.",
-  "inv_var_how_expected": "अपेक्षित = सुरुवातीचा + मिळालेला − विक्रीतील रेसिपी वापर − नोंदवलेली नासाडी ± ॲडजस्टमेंट.",
   "inv_var_items_caption": "आयटमनुसार फरक, सर्वात मोठा आधी",
-  "inv_var_lead": "रेसिपीनुसार किती वापरले, आणि मोजणीत काय सापडले.",
-  "inv_var_lead_short": "रेसिपी विरुद्ध प्रत्यक्ष.",
-  "inv_var_minus_sales": "− विक्री",
-  "inv_var_minus_waste": "− नासाडी",
   "inv_var_no_category_off": "या कालावधीत कोणत्याही कॅटेगरीत फरक नाही.",
-  "inv_var_no_count": "या कालावधीत मोजणी पोस्ट झाली नाही: एक झाल्यावर फरक दिसेल.",
   "inv_var_no_recipe_note": "या डिश स्टॉकमधून काहीच घेत नाहीत, त्यामुळे त्यांत काय वापरले ते रिपोर्टला दिसत नाही. त्यांना समाविष्ट करण्यासाठी रेसिपी जोडा.",
   "inv_var_no_recipe_sales": "रेसिपीशिवाय विक्री",
   "inv_var_no_sales": "या कालावधीत विक्री नाही",
   "inv_var_of_used": "{amount} वापरापैकी",
-  "inv_var_opening": "सुरुवातीचा",
   "inv_var_pct_of_usage": "वापराच्या {pct}%",
-  "inv_var_plus_received": "+ मिळाले",
   "inv_var_sales_covered": "विक्रीच्या {pct}% कव्हर",
   "inv_var_since_one": "मागील मोजणीपासून, {from}",
   "inv_var_since_preset": "मागील मोजणीपासून",
   "inv_var_since_range": "मागील मोजणीपासून, {from} – {to}",
-  "inv_var_sold": "{qty} विकले",
   "inv_var_strip": "फरक, {label}",
-  "inv_var_theoretical": "रेसिपी",
-  "inv_var_theoretical_cost": "रेसिपी खर्च",
-  "inv_var_theoretical_title": "विकलेल्या डिशच्या रेसिपीनुसार जेवढे लागायला हवे होते.",
-  "inv_var_title": "मोजलेले − अपेक्षित, सरासरी किंमतीने, या कालावधीत पोस्ट केलेल्या मोजणींसाठी.",
   "inv_var_week_of": "{day} चा आठवडा",
   "inv_verdict_over": "जास्त",
   "inv_verdict_short_open": "कमी · उघडे ठेवले",
   "inv_verdict_within": "मर्यादेत",
-  "inv_waste_by_reason_label": "कारणानुसार नासाडी, {label}",
   "inv_waste_caption": "नोंदवलेली नासाडी, नवीन आधी",
-  "inv_waste_empty_desc": "जे फेकले जाते (खराब, जळलेले, पडलेले) ते नोंदवा, म्हणजे फरक रिपोर्ट नासाडी आणि तोटा वेगळे ओळखू शकेल.",
-  "inv_waste_empty_title": "{period} नासाडी नोंदवली नाही",
   "inv_waste_err_pick_item": "फेकून दिलेला आयटम निवडा.",
   "inv_waste_forbidden_title": "तुम्ही नासाडी उघडू शकत नाही",
   "inv_waste_items_error": "स्टॉक आयटम लोड झाले नाहीत. बंद करून पुन्हा प्रयत्न करा.",
-  "inv_waste_lead": "काय फेकले, आणि का.",
-  "inv_waste_lead_short": "काय फेकले.",
-  "inv_waste_logged": "नोंदवलेली नासाडी",
   "inv_waste_pick_lead": "काय फेकले? किती आणि का, हे पुढच्या पायरीत भरा.",
   "inv_waste_strip": "नासाडी, {label}",
-  "inv_within_band": "मर्यादेत",
   "inv_yield": "उपयुक्त भाग",
   "inv_yield_usable": "{pct} % वापरण्याजोगे",
   "kds_all_caught_up": "सगळे झाले",
@@ -17721,7 +17624,6 @@
   "inv_settings_receipt_cost": "पावती किमतीची सूट, %",
   "inv_settings_receipt_cost_help": "मालकांनी मंजूर केलेल्या ऑर्डरवर, डिलिव्हरीचे बिल मंजूर किमतीपेक्षा जास्तीत जास्त इतके वर असू शकते. त्यापेक्षा वर फक्त मालक मंजूर करू शकतात.",
   "err_grn_approval_required": "ही पावती मंजुरीच्या मर्यादेपेक्षा जास्त आहे. मालकाच्या मंजुरीसाठी खरेदी ऑर्डर बनवा, किंवा मालकांना माल घ्यायला सांगा.",
-  "inv_settings_owner_only": "हे फक्त मालक बदलू शकतात.",
   "err_label_size_chart_invalid": "साइज चार्टमध्ये जास्तीत जास्त 60 साइज असू शकतात, प्रत्येकाचे माप 40 अक्षरांपर्यंत.",
   "catalog_tags_open": "टॅग प्रिंट करा",
   "catalog_tags_received_open": "मिळालेल्या नगांचे लेबल प्रिंट करा",
@@ -17759,6 +17661,552 @@
   "catalog_tags_sheet_title": "किंमत टॅग · {subject}",
   "catalog_tags_failed": "टॅग प्रिंट झाले नाहीत",
   "catalog_tags_no_printer": "या डिव्हाइसवर कोणताही लेबल प्रिंटर सेट केलेला नाही.",
+  "catalog_ed_stock_per_variant": "प्रत्येक साइज आणि रंग त्याच्या स्वतःच्या स्टॉकमधून वेगळा मोजला जातो. स्टॉक आणि विक्री प्रॉडक्टच्या पानावर दिसते.",
+  "catalog_ed_variant_on_sale": "विक्रीसाठी",
+  "catalog_ed_variant_hidden": "लपवलेले",
+  "catalog_ed_brand_lead": "{brand} कडून. या आउटलेटची किंमत आणि इथे विकायचे का, ते ठरवा.",
+  "catalog_ed_new_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "विकण्यासाठी नाव, कॅटेगरी आणि किंमत पुरेशी आहे. बाकी आता किंवा नंतर जोडा.",
+        "vertical=services": "विकण्यासाठी नाव, कॅटेगरी आणि किंमत पुरेशी आहे. बाकी आता किंवा नंतर जोडा.",
+        "vertical=retail": "विकण्यासाठी नाव, कॅटेगरी आणि किंमत पुरेशी आहे. साइज आणि रंग इथेच जोडा, किंवा सेव्ह केल्यानंतर.",
+        "vertical=*": "विकण्यासाठी नाव, कॅटेगरी आणि किंमत पुरेशी आहे. बाकी आता किंवा नंतर जोडा."
+      }
+    }
+  ],
+  "catalog_layout_on_desc": "टिलवर हे टॅब याच क्रमाने दिसतात. ओळ ओढून जागा बदला.",
+  "catalog_layout_off_desc": "अजून टिलवर टॅब नाही. दाखवण्यासाठी जोडा.",
+  "catalog_layout_remove": "काढा",
+  "catalog_layout_add": "जोडा",
+  "catalog_layout_need_one": "टिलवर किमान एक टॅब ठेवा.",
+  "catalog_list_meta_count": [
+    {
+      "declarations": [
+        "input vertical",
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "vertical",
+        "countPlural"
+      ],
+      "match": {
+        "vertical=restaurant, countPlural=one": "{shown} आयटम",
+        "vertical=restaurant, countPlural=other": "{shown} आयटम",
+        "vertical=services, countPlural=one": "{shown} सेवा",
+        "vertical=services, countPlural=other": "{shown} सेवा",
+        "vertical=retail, countPlural=one": "{shown} प्रॉडक्ट",
+        "vertical=retail, countPlural=other": "{shown} प्रॉडक्ट",
+        "vertical=*, countPlural=one": "{shown} आयटम",
+        "vertical=*, countPlural=other": "{shown} आयटम"
+      }
+    }
+  ],
+  "catalog_list_variants_count": [
+    {
+      "declarations": [
+        "input vertical",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "vertical",
+        "countPlural"
+      ],
+      "match": {
+        "vertical=restaurant, countPlural=one": "{count} प्रकार",
+        "vertical=restaurant, countPlural=other": "{count} प्रकार",
+        "vertical=services, countPlural=one": "{count} प्रकार",
+        "vertical=services, countPlural=other": "{count} प्रकार",
+        "vertical=retail, countPlural=one": "{count} साइझ किंवा रंग",
+        "vertical=retail, countPlural=other": "{count} साइझ आणि रंग",
+        "vertical=*, countPlural=one": "{count} प्रकार",
+        "vertical=*, countPlural=other": "{count} प्रकार"
+      }
+    }
+  ],
+  "catalog_list_col_stock": "स्टॉकमध्ये",
+  "catalog_list_pcs": "{count} नग",
+  "catalog_list_sold_out_of": "{total} पैकी {count} संपले",
+  "catalog_list_tag_hidden": "बिलिंगमधून लपवले",
+  "catalog_list_hide_till": "बिलिंगमधून लपवा",
+  "catalog_list_show_till": "बिलिंगमध्ये दाखवा",
+  "catalog_list_hidden_toast": "{name} बिलिंगमधून लपवले",
+  "catalog_list_shown_toast": "{name} पुन्हा बिलिंगमध्ये आहे",
+  "catalog_list_delete_failed": "{name} डिलीट झाले नाही",
+  "catalog_list_stock_failed": "स्टॉक लोड झाला नाही. पुन्हा प्रयत्न करा",
+  "catalog_list_view_label": "दाखवा",
+  "catalog_list_brand_hidden": "लपवलेले {brand} आयटम",
+  "catalog_list_search": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "नाव किंवा बारकोड",
+        "vertical=services": "नाव किंवा कोड",
+        "vertical=retail": "नाव, स्टाइल कोड किंवा बारकोड",
+        "vertical=*": "नाव, SKU किंवा बारकोड"
+      }
+    }
+  ],
+  "catalog_list_search_hint": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "शोध नाव, वर्णन आणि बारकोडमध्ये होतो.",
+        "vertical=services": "शोध नाव, वर्णन आणि कोडमध्ये होतो.",
+        "vertical=retail": "शोध नाव, स्टाइल कोड, SKU आणि बारकोडमध्ये होतो, प्रत्येक साइझचाही.",
+        "vertical=*": "शोध नाव, SKU आणि बारकोडमध्ये होतो."
+      }
+    }
+  ],
+  "catalog_list_add": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आयटम जोडा",
+        "vertical=services": "सेवा जोडा",
+        "vertical=retail": "प्रॉडक्ट जोडा",
+        "vertical=*": "आयटम जोडा"
+      }
+    }
+  ],
+  "catalog_list_first_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुमचा पहिला आयटम जोडा",
+        "vertical=services": "तुमची पहिली सेवा जोडा",
+        "vertical=retail": "तुम्ही विकता ते प्रॉडक्ट जोडा",
+        "vertical=*": "तुमचा पहिला आयटम जोडा"
+      }
+    }
+  ],
+  "catalog_list_first_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "नाव, किंमत आणि कॅटेगरी द्या. सेव्ह करताच ते तुमच्या POS वर दिसेल.",
+        "vertical=services": "नाव, किंमत आणि कॅटेगरी द्या. सेव्ह करताच ती तुमच्या POS वर दिसेल.",
+        "vertical=retail": "एक प्रॉडक्ट अनेक साइझ आणि रंगांत असू शकतो, प्रत्येकाची स्वतःची किंमत, बारकोड आणि स्टॉकसह. सेव्ह करताच तो बिलिंगवर दिसेल.",
+        "vertical=*": "नाव, किंमत आणि कॅटेगरी द्या. सेव्ह करताच ते तुमच्या POS वर दिसेल."
+      }
+    }
+  ],
+  "catalog_list_error": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "सर्व्हरने उत्तर दिले नाही. तुमच्या मेन्यूमध्ये काहीही बदलले नाही; थोड्या वेळाने पुन्हा प्रयत्न करा.",
+        "vertical=services": "सर्व्हरने उत्तर दिले नाही. तुमच्या सेवांमध्ये काहीही बदलले नाही; थोड्या वेळाने पुन्हा प्रयत्न करा.",
+        "vertical=retail": "सर्व्हरने उत्तर दिले नाही. तुमच्या प्रॉडक्टमध्ये काहीही बदलले नाही; थोड्या वेळाने पुन्हा प्रयत्न करा.",
+        "vertical=*": "सर्व्हरने उत्तर दिले नाही. तुमच्या कॅटलॉगमध्ये काहीही बदलले नाही; थोड्या वेळाने पुन्हा प्रयत्न करा."
+      }
+    }
+  ],
+  "catalog_list_no_match": [
+    {
+      "declarations": [
+        "input vertical",
+        "input q"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "“{q}” शी जुळणारा आयटम नाही",
+        "vertical=services": "“{q}” शी जुळणारी सेवा नाही",
+        "vertical=retail": "“{q}” शी जुळणारा प्रॉडक्ट नाही",
+        "vertical=*": "“{q}” शी जुळणारा आयटम नाही"
+      }
+    }
+  ],
+  "catalog_list_no_match_in": [
+    {
+      "declarations": [
+        "input vertical",
+        "input q",
+        "input category"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{category} मध्ये “{q}” शी जुळणारा आयटम नाही",
+        "vertical=services": "{category} मध्ये “{q}” शी जुळणारी सेवा नाही",
+        "vertical=retail": "{category} मध्ये “{q}” शी जुळणारा प्रॉडक्ट नाही",
+        "vertical=*": "{category} मध्ये “{q}” शी जुळणारा आयटम नाही"
+      }
+    }
+  ],
+  "catalog_list_no_match_filters": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "या फिल्टरशी जुळणारा आयटम नाही",
+        "vertical=services": "या फिल्टरशी जुळणारी सेवा नाही",
+        "vertical=retail": "या फिल्टरशी जुळणारा प्रॉडक्ट नाही",
+        "vertical=*": "या फिल्टरशी जुळणारा आयटम नाही"
+      }
+    }
+  ],
+  "catalog_list_none_out": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "काहीही स्टॉकबाहेर नाही",
+        "vertical=services": "काहीही स्टॉकबाहेर नाही",
+        "vertical=retail": "कोणताही प्रॉडक्ट संपलेला नाही",
+        "vertical=*": "काहीही स्टॉकबाहेर नाही"
+      }
+    }
+  ],
+  "catalog_list_none_hidden": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "कोणताही आयटम बिलिंगमधून लपवलेला नाही",
+        "vertical=services": "कोणतीही सेवा बिलिंगमधून लपवलेली नाही",
+        "vertical=retail": "कोणताही प्रॉडक्ट बिलिंगमधून लपवलेला नाही",
+        "vertical=*": "कोणताही आयटम बिलिंगमधून लपवलेला नाही"
+      }
+    }
+  ],
+  "catalog_list_tags_subject": [
+    {
+      "declarations": [
+        "input vertical",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "vertical",
+        "countPlural"
+      ],
+      "match": {
+        "vertical=restaurant, countPlural=one": "{count} आयटम",
+        "vertical=restaurant, countPlural=other": "{count} आयटम",
+        "vertical=services, countPlural=one": "{count} सेवा",
+        "vertical=services, countPlural=other": "{count} सेवा",
+        "vertical=retail, countPlural=one": "{count} प्रॉडक्ट",
+        "vertical=retail, countPlural=other": "{count} प्रॉडक्ट",
+        "vertical=*, countPlural=one": "{count} आयटम",
+        "vertical=*, countPlural=other": "{count} आयटम"
+      }
+    }
+  ],
+  "catalog_detail_price_varies": "काही साइझ महाग आहेत",
+  "catalog_detail_price_up_to": "काही साइझ {amount} पर्यंत आहेत",
+  "catalog_detail_variants_label": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "प्रकार",
+        "vertical=services": "प्रकार",
+        "vertical=retail": "साइझ आणि रंग",
+        "vertical=*": "प्रकार"
+      }
+    }
+  ],
+  "catalog_detail_in_stock_here": "येथे स्टॉकमध्ये",
+  "catalog_detail_in_stock_n": "{count} स्टॉकमध्ये",
+  "catalog_detail_sold_out_count": "{count} संपले",
+  "catalog_detail_sold_30": "विक्री, मागील 30 दिवस",
+  "catalog_detail_sold_30_short": "विकले, 30 दिवस",
+  "catalog_detail_sold_n": "{count} विकले",
+  "catalog_detail_sold_note": "मागील 30 दिवसांच्या बिलांवरील नग; परतावे वजा केलेले नाहीत.",
+  "catalog_detail_all_in_stock": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "प्रत्येक प्रकार स्टॉकमध्ये",
+        "vertical=services": "प्रत्येक प्रकार स्टॉकमध्ये",
+        "vertical=retail": "प्रत्येक साइझ स्टॉकमध्ये",
+        "vertical=*": "प्रत्येक प्रकार स्टॉकमध्ये"
+      }
+    }
+  ],
+  "catalog_detail_mrp_same": "MRP हीच",
+  "catalog_detail_mrp_varies": "MRP साइझनुसार वेगळी",
+  "catalog_detail_mrp": "MRP {amount}",
+  "catalog_detail_total": "एकूण",
+  "catalog_detail_stock_none": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "स्टॉक आयटमशी जोडलेले नाही, त्यामुळे विक्रीने स्टॉक बदलत नाही",
+        "vertical=services": "स्टॉक आयटमशी जोडलेले नाही, त्यामुळे विक्रीने स्टॉक बदलत नाही",
+        "vertical=retail": "अजून स्टॉकशी जोडलेले नाही, त्यामुळे विक्रीने स्टॉक बदलत नाही",
+        "vertical=*": "स्टॉक आयटमशी जोडलेले नाही, त्यामुळे विक्रीने स्टॉक बदलत नाही"
+      }
+    }
+  ],
+  "catalog_detail_stock_each": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "प्रत्येक प्रकार वेगळा मोजला जातो",
+        "vertical=services": "प्रत्येक प्रकार वेगळा मोजला जातो",
+        "vertical=retail": "प्रत्येक साइझ आणि रंग वेगळा मोजला जातो",
+        "vertical=*": "प्रत्येक प्रकार वेगळा मोजला जातो"
+      }
+    }
+  ],
+  "catalog_detail_stock_one": "प्रत्येक विक्री स्टॉकमधून एक कमी करते",
+  "catalog_detail_stock_restricted": "स्टॉक या आउटलेटच्या सदस्यांना दिसतो.",
+  "catalog_detail_stock_error": "स्टॉक लोड झाला नाही. प्रॉडक्ट अजूनही विक्रीला आहे.",
+  "catalog_detail_stock_label": "स्टॉक",
+  "catalog_detail_not_offered": "बनत नाही",
+  "catalog_detail_cell_aria": "{name}: {state}",
+  "catalog_detail_hidden_short": "लपवले",
+  "catalog_detail_error_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "हा आयटम लोड झाला नाही",
+        "vertical=services": "ही सेवा लोड झाली नाही",
+        "vertical=retail": "हा प्रॉडक्ट लोड झाला नाही",
+        "vertical=*": "हा आयटम लोड झाला नाही"
+      }
+    }
+  ],
+  "catalog_detail_error_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "हे बिलिंगवर अजूनही विक्रीला आहे. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+        "vertical=services": "याचे बुकिंग आणि बिलिंग अजूनही होऊ शकते. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+        "vertical=retail": "हे बिलिंगवर अजूनही विक्रीला आहे. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+        "vertical=*": "हे बिलिंगवर अजूनही विक्रीला आहे. थोड्या वेळाने पुन्हा प्रयत्न करा."
+      }
+    }
+  ],
+  "catalog_detail_facts": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आयटमची माहिती",
+        "vertical=services": "सेवेची माहिती",
+        "vertical=retail": "प्रॉडक्टची माहिती",
+        "vertical=*": "आयटमची माहिती"
+      }
+    }
+  ],
+  "catalog_detail_on_sale": "विक्रीला",
+  "catalog_detail_hsn_rate": "HSN {code}, {rate}% GST",
+  "catalog_detail_hsn": "HSN {code}",
+  "catalog_detail_changed": "बदलले {when}",
+  "catalog_detail_more": "{name} साठी आणखी",
+  "catalog_detail_grid_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "प्रकारानुसार स्टॉक",
+        "vertical=services": "प्रकारानुसार स्टॉक",
+        "vertical=retail": "साइझ आणि रंगानुसार स्टॉक",
+        "vertical=*": "प्रकारानुसार स्टॉक"
+      }
+    }
+  ],
+  "catalog_detail_grid_sold_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "प्रकारानुसार विक्री, मागील 30 दिवस",
+        "vertical=services": "प्रकारानुसार विक्री, मागील 30 दिवस",
+        "vertical=retail": "साइझ आणि रंगानुसार विक्री, मागील 30 दिवस",
+        "vertical=*": "प्रकारानुसार विक्री, मागील 30 दिवस"
+      }
+    }
+  ],
+  "catalog_detail_grid_price_title": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "प्रकारानुसार किंमत",
+        "vertical=services": "प्रकारानुसार किंमत",
+        "vertical=retail": "साइझ आणि रंगानुसार किंमत",
+        "vertical=*": "प्रकारानुसार किंमत"
+      }
+    }
+  ],
+  "catalog_detail_grid_lead": "बारकोड, किंमत आणि इतर शाखांतील स्टॉक पाहण्यासाठी सेल निवडा.",
+  "catalog_detail_grid_metric": "ग्रिडमध्ये दाखवा",
+  "catalog_detail_none_out": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "कोणताही प्रकार स्टॉकबाहेर नाही",
+        "vertical=services": "कोणताही प्रकार स्टॉकबाहेर नाही",
+        "vertical=retail": "येथे प्रत्येक साइझ आणि रंग स्टॉकमध्ये आहे",
+        "vertical=*": "कोणताही प्रकार स्टॉकबाहेर नाही"
+      }
+    }
+  ],
+  "catalog_detail_here": "{count} येथे",
+  "catalog_detail_barcode": "बारकोड",
+  "catalog_detail_elsewhere": "इतर शाखांमध्ये",
+  "catalog_detail_edit_one": "साइझ आणि रंग बदला",
+  "catalog_detail_legend_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "बनत नाही किंवा लपवले",
+        "vertical=services": "उपलब्ध नाही किंवा लपवले",
+        "vertical=retail": "या साइझमध्ये बनत नाही, किंवा लपवले",
+        "vertical=*": "उपलब्ध नाही किंवा लपवले"
+      }
+    }
+  ],
+  "catalog_detail_about": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "या आयटमबद्दल",
+        "vertical=services": "या सेवेबद्दल",
+        "vertical=retail": "या प्रॉडक्टबद्दल",
+        "vertical=*": "या आयटमबद्दल"
+      }
+    }
+  ],
+  "catalog_detail_description": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "मेन्यू आणि ऑनलाइनवरील वर्णन",
+        "vertical=services": "बुकिंग आणि ऑनलाइनवरील वर्णन",
+        "vertical=retail": "बिल आणि ऑनलाइनवरील वर्णन",
+        "vertical=*": "बिल आणि ऑनलाइनवरील वर्णन"
+      }
+    }
+  ],
+  "catalog_detail_no_description": "अजून वर्णन नाही",
+  "catalog_detail_other_names": "हिंदी आणि मराठी नावे",
+  "catalog_detail_tax": "कर",
+  "catalog_detail_tax_default": "व्यवसायाचा डीफॉल्ट दर",
+  "catalog_detail_sku": "SKU",
   "print_dialog_prints": "काय प्रिंट करतो",
   "print_dialog_prints_hint": "लेबल प्रिंटरची स्वतःची भाषा असते: TSC आणि बहुतेक डेस्कटॉप लेबल प्रिंटर TSPL, Zebra ZPL वापरतात.",
   "print_dialog_prints_receipts": "पावत्या आणि किचन तिकिटे",
@@ -18865,7 +19313,6 @@
   "inv_ro_view_label": "रीऑर्डर दृश्य",
   "inv_ro_view_suggest": "सूचना",
   "inv_ro_view_rules": "नियम",
-  "inv_ro_show_all": "ज्यांना काही नको ते आयटमही दाखवा",
   "inv_ro_noun": "रीऑर्डर सूचना",
   "inv_ro_rules_noun": "रीऑर्डर नियम",
   "inv_ro_empty_title": "अजून रीऑर्डर नियम नाहीत",
@@ -19061,17 +19508,12 @@
   "inv_ro_err_items": "किमान एक आयटम निवडा.",
   "inv_ro_edit_selected": "निवडलेले बदला",
   "inv_ro_rules_caption": "रीऑर्डर नियम",
-  "inv_ro_select": "निवडा",
-  "inv_ro_select_item": "{item} निवडा",
   "inv_ro_col_item": "आयटम",
   "inv_ro_col_levels": "पातळ्या",
   "inv_ro_col_source": "कुठून",
-  "inv_ro_col_status": "स्थिती",
-  "inv_ro_actions": "क्रिया",
   "inv_ro_rule_velocity": "मागील {days} दिवस · {lead} दिवस लीड · {cover} दिवस कव्हर",
   "inv_ro_rule_minmax": "किमान {min} · कमाल {max}",
   "inv_ro_rule_point": "{point} वर, {qty} ऑर्डर",
-  "inv_ro_on": "चालू",
   "inv_ro_paused": "थांबवलेला",
   "inv_ro_edit": "बदला",
   "inv_ro_remove": "काढा",
@@ -19160,8 +19602,6 @@
   "err_replenish_warehouse_unavailable": "हे आउटलेट त्या गोदामातून स्टॉक घेऊ शकत नाही. दुसरा स्रोत निवडा.",
   "err_replenish_rule_missing": "एका आयटमसाठी इथे रीऑर्डर नियम नाही. आधी त्याचा नियम ठरवा.",
   "err_replenish_line_invalid": "प्रत्येक आयटम एकदाच आणि शून्यापेक्षा जास्त प्रमाणात हवा.",
-  "inv_ro_edit_item": "{item} बदला",
-  "inv_ro_remove_item": "{item} काढा",
   "finance_gstr3b_open": "GSTR-3B",
   "finance_gstr3b_lead": "तुमच्या GSTIN चा या महिन्याचा सारांश रिटर्न: GSTR-1 मधील विक्री, खरेदी बिले, डेबिट नोट आणि ट्रान्सफर इनव्हॉइसमधील इनपुट टॅक्स क्रेडिट, आणि क्रेडिटनंतर भरायचा कर. तुमचे CA तो GST पोर्टलवर दाखल करतात.",
   "finance_gstr3b_download": "संदर्भ JSON",
@@ -19420,6 +19860,298 @@
   "settings_promo_pause_named": "{name} थांबवा",
   "settings_promo_resume_named": "{name} पुन्हा सुरू करा",
   "settings_promo_archive_named": "{name} काढा",
+  "settings_inv_lead": "विक्री, मोजणी आणि डिलिव्हरीने तुमचा स्टॉक कसा बदलतो.",
+  "settings_inv_summary_title": "{business} मध्ये काय होते",
+  "settings_inv_sum_deduct_on": [
+    {
+      "declarations": [
+        "input vertical",
+        "input low"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "प्रत्येक ऑर्डर त्याची रेसिपी स्टॉकमधून वजा करते. {low} पोर्शन किंवा कमी उरल्यास बिलिंगवर कमी दिसते.",
+        "vertical=services": "प्रत्येक विक्री जे वापरते ते स्टॉकमधून वजा होते. {low} किंवा कमी उरल्यास बिलिंगवर कमी दिसते.",
+        "vertical=retail": "प्रत्येक विक्री तिचे नग स्टॉकमधून वजा करते. {low} किंवा कमी उरल्यास बिलिंगवर कमी दिसते.",
+        "vertical=*": "प्रत्येक विक्री जे वापरते ते स्टॉकमधून वजा होते. {low} किंवा कमी उरल्यास बिलिंगवर कमी दिसते."
+      }
+    }
+  ],
+  "settings_inv_sum_deduct_off": "विक्रीने स्टॉक बदलत नाही. तो फक्त माल आल्यावर, राइट-ऑफ, ॲडजस्ट किंवा मोजणीने बदलतो.",
+  "settings_inv_sum_till_warn": "काही संपल्यावर बिलिंग सूचना देते आणि खात्रीनंतर विकते.",
+  "settings_inv_sum_till_off": "बिलिंग स्टॉककडे दुर्लक्ष करून विकत राहते.",
+  "settings_inv_sum_online_block": "तुमचे ऑनलाइन स्टोअर ते संपले असे दाखवते.",
+  "settings_inv_sum_online_warn": "तुमचे ऑनलाइन स्टोअर ते विकत राहते.",
+  "settings_inv_sum_online_off": "तुमचे ऑनलाइन स्टोअर स्टॉककडे दुर्लक्ष करते.",
+  "settings_inv_sum_counts": "विक्रीच्या {pct}% पेक्षा जास्त फरक असलेल्या मोजणीला मॅनेजर लागतो.",
+  "settings_inv_sum_counts_free": "कोणताही मॅनेजर मोजणी पोस्ट करू शकतो; मर्यादेबाहेरील ओळींना कारण लागते.",
+  "settings_inv_sum_alert": "{amount} पेक्षा जास्त फरक असलेल्या मोजणीची सूचना तुम्हाला मिळते.",
+  "settings_inv_sum_po": "{amount} पेक्षा जास्त परचेस ऑर्डर पुरवठादाराकडे जाण्यापूर्वी मालकाची वाट पाहतात.",
+  "settings_inv_g_sell": "तुम्ही विकता तेव्हा",
+  "settings_inv_g_sell_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "ऑर्डर देताच (किंवा QR ऑर्डर स्वीकारताच) प्रत्येक डिशची रेसिपी स्टॉकमधून वजा होते, आणि किचन सुरू करण्याआधी ओळ रद्द झाल्यास परत येते.",
+        "vertical=services": "विक्रीने तुमचा स्टॉक कसा बदलतो.",
+        "vertical=retail": "बिलिंग किंवा ऑनलाइन विक्रीने तुमचा स्टॉक कसा बदलतो.",
+        "vertical=*": "विक्रीने तुमचा स्टॉक कसा बदलतो."
+      }
+    }
+  ],
+  "settings_inv_g_out": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "एखादी डिश संपल्यावर",
+        "vertical=services": "काही संपल्यावर",
+        "vertical=retail": "काही संपल्यावर",
+        "vertical=*": "काही संपल्यावर"
+      }
+    }
+  ],
+  "settings_inv_g_out_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "हातातील स्टॉकमधून रेसिपी बनू शकत नसल्यास डिश संपली मानली जाते. तुम्ही स्वतः संपली म्हणून ठेवलेली डिश स्टॉक काहीही असो, संपलेलीच राहते.",
+        "vertical=services": "स्टॉक उरला नसल्यास स्टाफ आणि ग्राहक काय पाहतात.",
+        "vertical=retail": "एखाद्या साइझचा स्टॉक उरला नसल्यास स्टाफ आणि ग्राहक काय पाहतात. तुम्ही स्वतः लपवलेला प्रॉडक्ट लपवलेलाच राहतो.",
+        "vertical=*": "स्टॉक उरला नसल्यास स्टाफ आणि ग्राहक काय पाहतात."
+      }
+    }
+  ],
+  "settings_inv_g_counts": "स्टॉक मोजणी",
+  "settings_inv_g_counts_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "वजन कधीच अचूक नसते: मोजणी पोस्ट करताना ओळीच्या मर्यादेतील छोटे फरक सामावले जातात. मर्यादेबाहेरील ओळींना कारण लागते.",
+        "vertical=services": "मोजणी कधीच अचूक नसते. हे ठरवतात की काय आपोआप बंद होईल आणि कशाकडे कोणी पाहावे.",
+        "vertical=retail": "मोजणी कधीच अचूक नसते. हे ठरवतात की काय आपोआप बंद होईल आणि कशाकडे कोणी पाहावे.",
+        "vertical=*": "मोजणी कधीच अचूक नसते. हे ठरवतात की काय आपोआप बंद होईल आणि कशाकडे कोणी पाहावे."
+      }
+    }
+  ],
+  "settings_inv_g_deliveries": "डिलिव्हरी आणि पुरवठादार बिले",
+  "settings_inv_g_deliveries_desc": "आलेला माल आणि पुरवठादाराचे बिल परचेस ऑर्डरशी किती जुळले पाहिजे.",
+  "settings_inv_deduct": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "विक्रीतून स्टॉक वजा करा",
+        "vertical=services": "प्रत्येक विक्रीवर स्टॉक वजा करा",
+        "vertical=retail": "प्रत्येक विक्रीवर स्टॉक वजा करा",
+        "vertical=*": "प्रत्येक विक्रीवर स्टॉक वजा करा"
+      }
+    }
+  ],
+  "settings_inv_deduct_on": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "चालू. विक्री तिची रेसिपी स्टॉकमधून घेते.",
+        "vertical=services": "प्रत्येक विक्री या आउटलेटच्या स्टॉकमधून वजा होते, आणि रद्द किंवा परत झाल्यास परत येते.",
+        "vertical=retail": "विकलेला प्रत्येक साइझ आणि रंग या स्टोअरच्या स्टॉकमधून वजा होतो, आणि विक्री रद्द किंवा परत झाल्यास परत येतो.",
+        "vertical=*": "प्रत्येक विक्री या आउटलेटच्या स्टॉकमधून वजा होते, आणि रद्द किंवा परत झाल्यास परत येते."
+      }
+    }
+  ],
+  "settings_inv_deduct_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "बंद. स्टॉक फक्त जोडणे, वाया, ॲडजस्ट किंवा मोजणीने बदलतो. रेसिपीने डिशचा खर्च अजूनही ठरतो.",
+        "vertical=services": "बंद. स्टॉक फक्त माल आल्यावर, राइट-ऑफ, ॲडजस्ट किंवा मोजणीने बदलतो.",
+        "vertical=retail": "बंद. स्टॉक फक्त माल आल्यावर, राइट-ऑफ, ॲडजस्ट किंवा मोजणीने बदलतो.",
+        "vertical=*": "बंद. स्टॉक फक्त माल आल्यावर, राइट-ऑफ, ॲडजस्ट किंवा मोजणीने बदलतो."
+      }
+    }
+  ],
+  "settings_inv_low": "कमी दाखवा जेव्हा उरेल",
+  "settings_inv_low_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "इतके किंवा कमी पोर्शन उरले. बिलिंग “5 उरले” दाखवते.",
+        "vertical=services": "इतके किंवा कमी उरल्यावर बिलिंग “3 उरले” दाखवते.",
+        "vertical=retail": "इतके किंवा कमी नग उरल्यावर बिलिंग “3 उरले” दाखवते.",
+        "vertical=*": "इतके किंवा कमी उरल्यावर बिलिंग “3 उरले” दाखवते."
+      }
+    }
+  ],
+  "settings_inv_unit": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "पोर्शन",
+        "vertical=services": "उरले",
+        "vertical=retail": "नग",
+        "vertical=*": "उरले"
+      }
+    }
+  ],
+  "settings_inv_till": "बिलिंगवर",
+  "settings_inv_till_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "डिश स्टॉकमधून संपल्यावर स्टाफला ते दिसते आणि खात्रीनंतर तरीही विकता येते.",
+        "vertical=services": "स्टाफला ते संपल्याचे दिसते आणि खात्रीनंतर तरीही विकता येते.",
+        "vertical=retail": "स्टाफला ते संपल्याचे दिसते आणि खात्रीनंतर तरीही विकता येते.",
+        "vertical=*": "स्टाफला ते संपल्याचे दिसते आणि खात्रीनंतर तरीही विकता येते."
+      }
+    }
+  ],
+  "settings_inv_online": "तुमच्या ऑनलाइन स्टोअरवर",
+  "settings_inv_online_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "टेकअवे किंवा डिलिव्हरीसाठी ऑर्डर करणारे ग्राहक काय पाहतात.",
+        "vertical=services": "ऑनलाइन बुक करणारे ग्राहक काय पाहतात.",
+        "vertical=retail": "तुमच्या ऑनलाइन स्टोअरवर खरेदीदार काय पाहतात.",
+        "vertical=*": "ऑनलाइन ऑर्डर करणारे ग्राहक काय पाहतात."
+      }
+    }
+  ],
+  "settings_inv_approval": "फरक असलेली मोजणी मॅनेजर मंजूर करतो",
+  "settings_inv_approval_desc": "खालील लक्ष्याबाहेरील मोजणी मॅनेजरची वाट पाहते, जोपर्यंत त्यांनी अशी प्रत्येक ओळ स्वतः मोजली नसेल.",
+  "settings_inv_blind": "स्टाफपासून अपेक्षित संख्या लपवा",
+  "settings_inv_blind_desc": "स्टाफ रेकॉर्ड न पाहता शेल्फवर जे आहे ते मोजतो.",
+  "settings_inv_target": "लक्ष्य",
+  "settings_inv_target_desc": "कालावधीच्या विक्रीच्या या भागापेक्षा जास्त फरक असलेली मोजणी लक्ष्यापेक्षा जास्त मानली जाते.",
+  "settings_inv_unit_pct_sales": "विक्रीचा %",
+  "settings_inv_alert": "यापेक्षा जास्त फरक असलेली मोजणी कळवा",
+  "settings_inv_alert_desc": "दोन्ही बाजूंनी: कमी किंवा जास्त स्टॉक. सूचना नको असल्यास 0.",
+  "settings_inv_receiving": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "माल घेण्याची सूट",
+        "vertical=services": "डिलिव्हरी ऑर्डरशी जुळवा",
+        "vertical=retail": "डिलिव्हरी ऑर्डरशी जुळवा",
+        "vertical=*": "डिलिव्हरी ऑर्डरशी जुळवा"
+      }
+    }
+  ],
+  "settings_inv_receiving_on": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "चालू. ऑर्डरच्या जवळ वजन केलेली ओळ आपोआप बंद होते; मर्यादेपेक्षा मोठी डिलिव्हरी ऑर्डर वाढेपर्यंत नाकारली जाते.",
+        "vertical=services": "चालू. खालील मर्यादेपेक्षा मोठी डिलिव्हरी ऑर्डर वाढेपर्यंत नाकारली जाते.",
+        "vertical=retail": "चालू. खालील मर्यादेपेक्षा मोठी डिलिव्हरी ऑर्डर वाढेपर्यंत नाकारली जाते.",
+        "vertical=*": "चालू. खालील मर्यादेपेक्षा मोठी डिलिव्हरी ऑर्डर वाढेपर्यंत नाकारली जाते."
+      }
+    }
+  ],
+  "settings_inv_receiving_off": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "बंद. सर्व माल आल्यावर किंवा कोणी कमी वर बंद केल्यावरच ओळ बंद होते, आणि जास्त डिलिव्हरीला मर्यादा नाही (कारण तरीही लागते).",
+        "vertical=services": "बंद. डिलिव्हरीला मर्यादा नाही; जास्त नगांना तरीही कारण लागते.",
+        "vertical=retail": "बंद. डिलिव्हरीला मर्यादा नाही; जास्त नगांना तरीही कारण लागते.",
+        "vertical=*": "बंद. डिलिव्हरीला मर्यादा नाही; जास्त मालाला तरीही कारण लागते."
+      }
+    }
+  ],
+  "settings_inv_over_max": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "जास्त डिलिव्हरी इतकी स्वीकारा (+ %)",
+        "vertical=services": "इतके जास्त स्वीकारा",
+        "vertical=retail": "इतके जास्त नग स्वीकारा",
+        "vertical=*": "इतके जास्त स्वीकारा"
+      }
+    }
+  ],
+  "settings_inv_over_max_desc": "कारणासह. यापेक्षा मोठी डिलिव्हरी ऑर्डर वाढेपर्यंत नाकारली जाते.",
+  "settings_inv_po": "यापेक्षा जास्त परचेस ऑर्डर मालक मंजूर करतो",
+  "settings_inv_po_desc": "GST सह. यापेक्षा कमी असल्यास मॅनेजरची ऑर्डर थेट पुरवठादाराकडे जाते. 0 = बंद.",
+  "settings_inv_pieces_note": "नगांमध्ये मोजलेले प्रॉडक्ट ऑर्डरइतकेच आले पाहिजेत; सूट बिलाच्या किंमत आणि प्रमाणावर लागू होते.",
+  "settings_inv_owner_only": "हे फक्त मालक बदलू शकतो.",
+  "settings_inv_read_only": "तुम्ही हे नियम पाहू शकता. मॅनेजर किंवा मालक ते बदलतात.",
+  "settings_inv_error": "इन्व्हेंटरीचे नियम लोड झाले नाहीत. स्टॉक पूर्वीसारखाच चालू राहील.",
   "hq_nav_transfers": "ट्रान्सफर",
   "hq_nav_purchasing": "खरेदी",
   "hq_tr_title": "ट्रान्सफर",
@@ -20549,6 +21281,405 @@
   "hq_sup_toast_deleted": "{name} ब्रँडमधून हटवला",
   "inv_ca_noun": "शाखा वाटप",
   "inv_ca_doc_numbered": "{kind} · {number}",
+  "inv_ui_tab_purchasing": "खरेदी",
+  "inv_ui_does": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "स्टॉक ट्रॅक करा, तुमच्या पदार्थांची किंमत काढा आणि संपलेले विकणे थांबवा.",
+        "vertical=services": "स्टॉक ट्रॅक करा, मोजा आणि संपलेले विकणे थांबवा.",
+        "vertical=retail": "प्रत्येक साइज आणि रंग ट्रॅक करा, शेल्फ मोजा आणि संपलेले विकणे थांबवा.",
+        "vertical=*": "स्टॉक ट्रॅक करा, मोजा आणि संपलेले विकणे थांबवा."
+      }
+    }
+  ],
+  "inv_ui_off_title": "{feature} बंद आहे",
+  "inv_ui_off_body": "मालक सेटिंग्ज › फीचर्समध्ये {feature} चालू करू शकतो.",
+  "inv_ui_off_body_owner": [
+    {
+      "declarations": [
+        "input vertical",
+        "input feature"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "स्टॉक ट्रॅक करण्यासाठी, पदार्थांची किंमत काढण्यासाठी आणि संपलेले विकणे थांबवण्यासाठी सेटिंग्ज › फीचर्समध्ये {feature} चालू करा.",
+        "vertical=services": "स्टॉक ट्रॅक करण्यासाठी आणि संपलेले विकणे थांबवण्यासाठी सेटिंग्ज › फीचर्समध्ये {feature} चालू करा.",
+        "vertical=retail": "प्रत्येक साइज आणि रंग ट्रॅक करण्यासाठी आणि संपलेले विकणे थांबवण्यासाठी सेटिंग्ज › फीचर्समध्ये {feature} चालू करा.",
+        "vertical=*": "स्टॉक ट्रॅक करण्यासाठी आणि संपलेले विकणे थांबवण्यासाठी सेटिंग्ज › फीचर्समध्ये {feature} चालू करा."
+      }
+    }
+  ],
+  "inv_ui_forbidden_title": "तुमच्या भूमिकेत {feature} समाविष्ट नाही",
+  "inv_ui_summary": "स्टॉक सारांश",
+  "inv_ui_value_sub": "सरासरी किमतीवर {count} आयटम",
+  "inv_ui_value_by_category": "श्रेणीनुसार स्टॉक मूल्य",
+  "inv_ui_value_by_category_desc": "सरासरी किमतीवर, सर्वात मोठे आधी.",
+  "inv_ui_items_tracked": "तुम्ही ट्रॅक करत असलेले आयटम",
+  "inv_ui_in_stock_n": "{count} स्टॉकमध्ये",
+  "inv_ui_in_stock": "स्टॉकमध्ये",
+  "inv_ui_health": "स्टॉकची स्थिती",
+  "inv_ui_out_or_low": "संपलेले किंवा कमी",
+  "inv_ui_out_low_sub": "{out} संपले · {low} कमी",
+  "inv_ui_no_levels_sub": "रीऑर्डर लेव्हल सेट नाही, त्यामुळे काहीच कमी दिसत नाही",
+  "inv_ui_no_match": "या फिल्टरशी कोणताही स्टॉक आयटम जुळत नाही",
+  "inv_ui_no_match_q": "“{q}” शी कोणताही स्टॉक आयटम जुळत नाही",
+  "inv_ui_nothing_out": "काहीही संपलेले किंवा कमी नाही",
+  "inv_ui_show_out": "संपलेले दाखवा",
+  "inv_ui_show_low": "कमी असलेले दाखवा",
+  "inv_ui_show_these": "हे दाखवा",
+  "inv_ui_set_levels": "रीऑर्डर लेव्हल सेट करा",
+  "inv_ui_count_needed_sub": "शून्याखाली: आधी हे मोजा",
+  "inv_ui_count_more": "मोजणी {number} साठी आणखी",
+  "inv_ui_none_below_zero": "काहीही शून्याखाली नाही",
+  "inv_ui_not_counted": "14 दिवसांत मोजले नाही",
+  "inv_ui_not_set": "सेट नाही",
+  "inv_ui_of_tracked": "तुमच्या {count} ट्रॅक केलेल्या आयटमपैकी",
+  "inv_ui_all_counted": "गेल्या 14 दिवसांत सर्व काही मोजले",
+  "inv_ui_start_count": "मोजणी सुरू करा",
+  "inv_ui_reorder_level": "रीऑर्डर लेव्हल",
+  "inv_ui_list_no_levels": "अद्याप कोणत्याही आयटमचा रीऑर्डर लेव्हल नाही, त्यामुळे काहीच कमी दाखवले जात नाही. रीऑर्डरमध्ये लेव्हल सेट करा.",
+  "inv_ui_stock_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "तुम्ही जे विकत घेता आणि वापरता ते जोडा: पीठ पोत्यात, पनीर किलोत, डबे खोक्यात. मग तुमच्या पदार्थांच्या रेसिपी यातून घेतात.",
+        "vertical=services": "तुम्ही जे विकत घेता आणि विकता ते जोडा. मग प्रत्येक विक्री यातून कमी होते.",
+        "vertical=retail": "तुम्ही साइज आणि रंग जोडता तेव्हा प्रत्येक साइज आणि रंगाचा स्वतःचा स्टॉक आयटम बनतो. नगाने विकल्या जाणाऱ्या इतर वस्तू इथे जोडा.",
+        "vertical=*": "तुम्ही जे विकत घेता आणि विकता ते जोडा. मग प्रत्येक विक्री यातून कमी होते."
+      }
+    }
+  ],
+  "inv_ui_days_of_cover": "साधारण पुरेल",
+  "inv_ui_write_off_action": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "वाया गेलेले नोंदवा",
+        "vertical=services": "राइट ऑफ करा",
+        "vertical=retail": "राइट ऑफ करा",
+        "vertical=*": "राइट ऑफ करा"
+      }
+    }
+  ],
+  "inv_ui_used_in": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "यात वापरले",
+        "vertical=services": "यात वापरले",
+        "vertical=retail": "या रूपात विकले जाते",
+        "vertical=*": "यात वापरले"
+      }
+    }
+  ],
+  "inv_ui_used_in_empty": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "अद्याप कोणतीही रेसिपी हे वापरत नाही. मेन्यूमधील एखाद्या पदार्थात हे जोडा.",
+        "vertical=services": "अद्याप कॅटलॉगमधील काहीही हे वापरत नाही.",
+        "vertical=retail": "अद्याप कोणतेही प्रोडक्ट हे विकत नाही. साइज आणि रंग जोडल्यावर ते स्वतःचा स्टॉक आयटम जोडतात.",
+        "vertical=*": "अद्याप कॅटलॉगमधील काहीही हे वापरत नाही."
+      }
+    }
+  ],
+  "inv_ui_count": "मोजणी",
+  "inv_ui_started_by": "{date} रोजी सुरू · {name}",
+  "inv_ui_written_off_qty": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "फेकून दिले",
+        "vertical=services": "राइट ऑफ केले",
+        "vertical=retail": "राइट ऑफ केले",
+        "vertical=*": "राइट ऑफ केले"
+      }
+    }
+  ],
+  "inv_ui_waste_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "काय फेकून दिले, आणि का.",
+        "vertical=services": "खराब किंवा हरवलेला राइट ऑफ केलेला स्टॉक, आणि का.",
+        "vertical=retail": "तुम्ही राइट ऑफ केलेले खराब किंवा हरवलेले नग, आणि का.",
+        "vertical=*": "खराब किंवा हरवलेला राइट ऑफ केलेला स्टॉक, आणि का."
+      }
+    }
+  ],
+  "inv_ui_waste_empty_title": [
+    {
+      "declarations": [
+        "input vertical",
+        "input period"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{period} कोणतेही वाया गेलेले नोंदवले नाही",
+        "vertical=services": "{period} काहीही राइट ऑफ केले नाही",
+        "vertical=retail": "{period} काहीही राइट ऑफ केले नाही",
+        "vertical=*": "{period} काहीही राइट ऑफ केले नाही"
+      }
+    }
+  ],
+  "inv_ui_waste_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "जे फेकले जाते (खराब, जळलेले, सांडलेले) ते नोंदवा, म्हणजे व्हेरिअन्स रिपोर्ट वाया जाणे आणि तोटा यांत फरक करू शकेल.",
+        "vertical=services": "जे खराब झाले किंवा हरवले ते राइट ऑफ करा, म्हणजे व्हेरिअन्स रिपोर्ट ते कारण नसलेल्या तोट्यापासून वेगळे करू शकेल.",
+        "vertical=retail": "खराब किंवा हरवलेले नग इथे राइट ऑफ करा, म्हणजे मोजणी त्यांना गहाळ झालेल्या नगांपासून वेगळे करू शकेल.",
+        "vertical=*": "जे खराब झाले किंवा हरवले ते राइट ऑफ करा, म्हणजे व्हेरिअन्स रिपोर्ट ते कारण नसलेल्या तोट्यापासून वेगळे करू शकेल."
+      }
+    }
+  ],
+  "inv_ui_waste_total": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "वाया गेलेले",
+        "vertical=services": "राइट ऑफ",
+        "vertical=retail": "राइट ऑफ",
+        "vertical=*": "राइट ऑफ"
+      }
+    }
+  ],
+  "inv_ui_waste_count": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "नोंदवलेले वाया गेलेले",
+        "vertical=services": "राइट ऑफ",
+        "vertical=retail": "राइट ऑफ",
+        "vertical=*": "राइट ऑफ"
+      }
+    }
+  ],
+  "inv_ui_var_lead": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "रेसिपीनुसार काय वापरले, आणि मोजणीत काय सापडले.",
+        "vertical=services": "विक्री आणि राइट ऑफनुसार शेल्फवर काय असायला हवे, आणि मोजणीत काय सापडले.",
+        "vertical=retail": "विक्री आणि राइट ऑफनुसार शेल्फवर काय असायला हवे, आणि मोजणीत काय सापडले.",
+        "vertical=*": "विक्री आणि राइट ऑफनुसार शेल्फवर काय असायला हवे, आणि मोजणीत काय सापडले."
+      }
+    }
+  ],
+  "inv_ui_var_expected_sub": [
+    {
+      "declarations": [
+        "input vertical",
+        "input opening",
+        "input sold"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "सुरुवातीचे {opening} · वापरले {sold}",
+        "vertical=services": "सुरुवातीचे {opening} · विकले {sold}",
+        "vertical=retail": "सुरुवातीचे {opening} · विकले {sold}",
+        "vertical=*": "सुरुवातीचे {opening} · विकले {sold}"
+      }
+    }
+  ],
+  "inv_ui_var_no_count_title": "या कालावधीत कोणतीही मोजणी पोस्ट झाली नाही",
+  "inv_ui_var_no_count_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "व्हेरिअन्स रेसिपीनुसार वापराची तुलना शेल्फच्या मोजणीशी करतो. एक मोजणी पोस्ट करा, मग हे भरेल; तोपर्यंत प्रत्येक आकडा ₹0 दिसेल.",
+        "vertical=services": "व्हेरिअन्स विक्री आणि राइट ऑफनुसार शेल्फवर असायला हव्या स्टॉकची तुलना मोजणीशी करतो. एक मोजणी पोस्ट करा, मग हे भरेल; तोपर्यंत प्रत्येक आकडा ₹0 दिसेल.",
+        "vertical=retail": "व्हेरिअन्स विक्री आणि राइट ऑफनुसार शेल्फवर असायला हव्या स्टॉकची तुलना मोजणीशी करतो. एक मोजणी पोस्ट करा, मग हे भरेल; तोपर्यंत प्रत्येक आकडा ₹0 दिसेल.",
+        "vertical=*": "व्हेरिअन्स विक्री आणि राइट ऑफनुसार शेल्फवर असायला हव्या स्टॉकची तुलना मोजणीशी करतो. एक मोजणी पोस्ट करा, मग हे भरेल; तोपर्यंत प्रत्येक आकडा ₹0 दिसेल."
+      }
+    }
+  ],
+  "inv_ui_var_no_waste": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "या कालावधीत वाया गेलेले नोंदवले नाही",
+        "vertical=services": "या कालावधीत काहीही राइट ऑफ नाही",
+        "vertical=retail": "या कालावधीत काहीही राइट ऑफ नाही",
+        "vertical=*": "या कालावधीत काहीही राइट ऑफ नाही"
+      }
+    }
+  ],
+  "inv_ui_var_empty_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "व्हेरिअन्ससाठी रेसिपी असलेली विक्री आणि पोस्ट केलेली मोजणी लागते. मोजणी सुरू करा, पोस्ट करा, आणि हे भरेल.",
+        "vertical=services": "या कालावधीत काहीही विकले किंवा मोजले गेले नाही. दुसरा कालावधी निवडा, किंवा शेल्फ मोजा.",
+        "vertical=retail": "या कालावधीत काहीही विकले किंवा मोजले गेले नाही. दुसरा कालावधी निवडा, किंवा शेल्फ मोजा.",
+        "vertical=*": "या कालावधीत काहीही विकले किंवा मोजले गेले नाही. दुसरा कालावधी निवडा, किंवा शेल्फ मोजा."
+      }
+    }
+  ],
+  "inv_ui_var_theoretical": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "सैद्धांतिक खर्च",
+        "vertical=services": "किमतीवर अपेक्षित वापर",
+        "vertical=retail": "किमतीवर अपेक्षित वापर",
+        "vertical=*": "किमतीवर अपेक्षित वापर"
+      }
+    }
+  ],
+  "inv_ui_var_theoretical_sub": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "विकलेल्या पदार्थांच्या रेसिपीनुसार जे लागायला हवे होते",
+        "vertical=services": "विक्रीत जे गेले, सरासरी किमतीवर",
+        "vertical=retail": "विक्रीत जे गेले, सरासरी किमतीवर",
+        "vertical=*": "विक्रीत जे गेले, सरासरी किमतीवर"
+      }
+    }
+  ],
+  "inv_ui_var_actual_sub": "मोजणीतील फरकानंतर",
+  "inv_ui_var_how_expected": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "अपेक्षित = सुरुवातीचे + मिळालेले − विक्रीतील रेसिपी वापर − नोंदवलेले वाया गेलेले ± समायोजन.",
+        "vertical=services": "अपेक्षित = सुरुवातीचे + मिळालेले − विकलेले − राइट ऑफ ± समायोजन.",
+        "vertical=retail": "अपेक्षित = सुरुवातीचे + मिळालेले − विकलेले − राइट ऑफ ± समायोजन.",
+        "vertical=*": "अपेक्षित = सुरुवातीचे + मिळालेले − विकलेले − राइट ऑफ ± समायोजन."
+      }
+    }
+  ],
+  "inv_ui_var_how_band": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "आपल्या बँडमधील मोजणी ओळ (मागील मोजणीपासूनच्या वापराचा एक भाग, किंवा छोटी ठरलेली मात्रा) सामावून घेतली जाते: वजन कधीच अचूक नसते. पॉझिटिव्ह व्हेरिअन्स (शेल्फवर अपेक्षेपेक्षा जास्त) म्हणजे बहुधा रेसिपी कागदावर जास्त घेते किंवा एखादी डिलिव्हरी नोंदवली नाही.",
+        "vertical=services": "आपल्या बँडमधील मोजणी ओळ सामावून घेतली जाते. पॉझिटिव्ह व्हेरिअन्स (शेल्फवर अपेक्षेपेक्षा जास्त) म्हणजे बहुधा एखादी डिलिव्हरी किंवा रिटर्न नोंदवला नाही; निगेटिव्ह म्हणजे विक्री किंवा राइट ऑफशिवाय गेलेले नग.",
+        "vertical=retail": "आपल्या बँडमधील मोजणी ओळ सामावून घेतली जाते. पॉझिटिव्ह व्हेरिअन्स (शेल्फवर अपेक्षेपेक्षा जास्त) म्हणजे बहुधा एखादी डिलिव्हरी किंवा रिटर्न नोंदवला नाही; निगेटिव्ह म्हणजे विक्री किंवा राइट ऑफशिवाय गेलेले नग.",
+        "vertical=*": "आपल्या बँडमधील मोजणी ओळ सामावून घेतली जाते. पॉझिटिव्ह व्हेरिअन्स (शेल्फवर अपेक्षेपेक्षा जास्त) म्हणजे बहुधा एखादी डिलिव्हरी किंवा रिटर्न नोंदवला नाही; निगेटिव्ह म्हणजे विक्री किंवा राइट ऑफशिवाय गेलेले नग."
+      }
+    }
+  ],
+  "inv_ui_prep_batch_sub": "बॅच {qty} · {count} साहित्य",
+  "inv_ui_open_stock_item": "स्टॉक आयटम उघडा",
+  "inv_ui_ro_show_all": "स्टॉक असलेले आयटमही दाखवा",
+  "inv_ui_ro_needing_title": [
+    {
+      "declarations": [
+        "input vertical",
+        "input count"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "{count} आयटम संपले किंवा कमी आहेत",
+        "vertical=services": "{count} आयटम संपले किंवा कमी आहेत",
+        "vertical=retail": "{count} प्रोडक्ट संपले किंवा कमी आहेत",
+        "vertical=*": "{count} आयटम संपले किंवा कमी आहेत"
+      }
+    }
+  ],
+  "inv_ui_ro_needing_body": "कोणताही रीऑर्डर नियम सेट नाही, त्यामुळे आपोआप काहीही पुन्हा ऑर्डर होत नाही. एक नियम जोडा: ठरलेला रीऑर्डर पॉइंट, किंवा अलीकडील विक्रीवरून लेव्हल.",
+  "inv_ui_ro_see_items": "संपलेले पाहा",
   "hq_sup_unlink_title": "{name} वेगळे करायचे?",
   "hq_sup_unlink_body": "आउटलेट हा पुरवठादार त्याच्या बिलांसह आणि पेमेंटसह स्वतःचा म्हणून ठेवते, पण तुमचे पुढचे बदल तिथे पोहोचणार नाहीत.",
   "hq_sup_skipped_row": "{name}: {reason}",

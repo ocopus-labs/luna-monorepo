@@ -61,6 +61,12 @@ export const catalogKeys = {
   /** RX-13: each stock-linked variant's on-hand (under the item, so catalog writes refresh it). */
   variantStock: (businessId: string, itemId: string) =>
     ['biz', businessId, 'catalog', 'item', itemId, 'variant-stock'] as const,
+  /** UI-4b: one item's sales over the last `days` business days. */
+  itemSales: (businessId: string, itemId: string, days: number) =>
+    ['biz', businessId, 'catalog', 'item', itemId, 'sales', days] as const,
+  /** UI-4b: stock per item for one list page (sorted ids). */
+  stockSummary: (businessId: string, itemIds: readonly string[]) =>
+    ['biz', businessId, 'catalog', 'stock-summary', [...itemIds].sort().join(',')] as const,
   categories: (businessId: string) => ['biz', businessId, 'catalog', 'categories'] as const,
   modifierGroups: (businessId: string) =>
     ['biz', businessId, 'catalog', 'modifier-groups'] as const,
@@ -88,8 +94,10 @@ export interface ItemQuery {
   readonly offset: number;
   readonly categoryId?: string;
   readonly q?: string;
-  /** `true` available only, `false` sold out only, absent both. */
+  /** `true` on sale only, `false` hidden from the till only, absent both. */
   readonly isAvailable?: boolean;
+  /** UI-4b: `out` = items with stock links and nothing on hand in any. */
+  readonly stock?: 'out';
 }
 
 export async function fetchCatalogItems(
@@ -108,6 +116,7 @@ export async function fetchCatalogItems(
             ...(query.categoryId ? { categoryId: query.categoryId } : {}),
             ...(query.q && CATALOG_API.search ? { q: query.q } : {}),
             ...(query.isAvailable !== undefined ? { isAvailable: query.isAvailable } : {}),
+            ...(query.stock ? { stock: query.stock } : {}),
           },
         },
       }),
@@ -547,4 +556,68 @@ export async function lookupCode(
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+/** UI-4b: one item's stock as the Products list shows it (quantities only). */
+export interface ItemStockSummary {
+  readonly menuItemId: string;
+  /** Current variants (0 = a plain item). */
+  readonly variants: number;
+  /** Variants (or the plain item) with a stock link. */
+  readonly linked: number;
+  /** Σ on hand, base units, decimal string. */
+  readonly onHand: string;
+  /** Shared display unit, or null when the links differ. */
+  readonly unit: string | null;
+  /** Links with nothing on hand. */
+  readonly soldOut: number;
+}
+
+/** `GET …/menu/stock-summary?ids=`: stock per item id (linked items only). */
+export async function fetchItemStockSummary(
+  client: PolicyClient,
+  businessId: string,
+  itemIds: readonly string[],
+): Promise<ReadonlyMap<string, ItemStockSummary>> {
+  if (!itemIds.length) return new Map();
+  const raw = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/menu/stock-summary', {
+      params: { path: { businessId }, query: { ids: [...itemIds] } },
+    }),
+  );
+  return new Map((raw.items ?? []).map((r) => [r.menuItemId, r]));
+}
+
+/** UI-4b: one item's sales over the last `days` business days. */
+export interface ItemSales {
+  readonly days: number;
+  readonly from: string;
+  readonly to: string;
+  /** Σ pieces, decimal string. */
+  readonly quantity: string;
+  /** Pieces per variant id ('' = sold without a variant). */
+  readonly byVariant: ReadonlyMap<string, number>;
+  /** Net per currency; absent for counts-only roles (STAFF). */
+  readonly currencies: ReadonlyArray<{ readonly currency: string; readonly net: string }> | null;
+}
+
+export async function fetchItemSales(
+  client: PolicyClient,
+  businessId: string,
+  itemId: string,
+  days = 30,
+): Promise<ItemSales> {
+  const raw = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/menu/items/{itemId}/variants/sales', {
+      params: { path: { businessId, itemId }, query: { days } },
+    }),
+  );
+  return {
+    days: raw.days,
+    from: raw.from,
+    to: raw.to,
+    quantity: raw.quantity,
+    byVariant: new Map((raw.variants ?? []).map((v) => [v.variantId, Number(v.quantity) || 0])),
+    currencies: raw.currencies ?? null,
+  };
 }

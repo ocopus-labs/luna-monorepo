@@ -11210,8 +11210,8 @@
           "stockState": {
             "enum": [
               "ok",
-              "low",
-              "out"
+              "out",
+              "low"
             ],
             "type": "string"
           },
@@ -11245,8 +11245,8 @@
           "state": {
             "enum": [
               "ok",
-              "low",
-              "out"
+              "out",
+              "low"
             ],
             "type": "string"
           }
@@ -19661,8 +19661,8 @@
           },
           "direction": {
             "enum": [
-              "in",
-              "out"
+              "out",
+              "in"
             ],
             "type": "string"
           },
@@ -31376,6 +31376,27 @@
         ],
         "type": "object"
       },
+      "InventoryCategoryValueDto": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "items": {
+            "description": "Active items in the category.",
+            "type": "number"
+          },
+          "value": {
+            "description": "Σ on hand × average cost, in the business currency (decimal string).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "items",
+          "value"
+        ],
+        "type": "object"
+      },
       "InventoryItemDto": {
         "properties": {
           "avgCostBase": {
@@ -31752,6 +31773,10 @@
           "expiringCount": {
             "type": "number"
           },
+          "inStockCount": {
+            "description": "UI-4b: tracked items above their reorder level (or any stock, with none set).",
+            "type": "number"
+          },
           "lowStockCount": {
             "type": "number"
           },
@@ -31762,22 +31787,40 @@
           "outOfStockCount": {
             "type": "number"
           },
+          "reorderLevelsSet": {
+            "description": "UI-4b: tracked items with a reorder level above zero.",
+            "type": "number"
+          },
           "stockValue": {
             "description": "Cost roles only: Σ on hand × average, rounded per row in SQL.",
             "type": "string"
           },
           "totalItems": {
             "type": "number"
+          },
+          "trackedItems": {
+            "description": "UI-4b: active items whose stock is tracked (the health bar's whole).",
+            "type": "number"
+          },
+          "valueByCategory": {
+            "description": "UI-4b, cost roles only: stock value per category, largest first.",
+            "items": {
+              "$ref": "#/components/schemas/InventoryCategoryValueDto"
+            },
+            "type": "array"
           }
         },
         "required": [
           "totalItems",
           "activeItems",
+          "trackedItems",
+          "inStockCount",
           "lowStockCount",
           "outOfStockCount",
           "countNeededCount",
           "notCountedCount",
           "expiringCount",
+          "reorderLevelsSet",
           "categoryBreakdown"
         ],
         "type": "object"
@@ -32280,6 +32323,113 @@
           "needsReview",
           "base",
           "options"
+        ],
+        "type": "object"
+      },
+      "ItemSalesCurrencyDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "net": {
+            "description": "Line value less line discounts, excl. tax, decimal string.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "net"
+        ],
+        "type": "object"
+      },
+      "ItemSalesResponseDto": {
+        "properties": {
+          "currencies": {
+            "description": "MANAGER+ and ACCOUNTANT only; absent for STAFF. Never summed across currencies.",
+            "items": {
+              "$ref": "#/components/schemas/ItemSalesCurrencyDto"
+            },
+            "type": "array"
+          },
+          "days": {
+            "type": "number"
+          },
+          "from": {
+            "description": "Inclusive `YYYY-MM-DD` business days.",
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Σ quantity, decimal string.",
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/VariantSalesDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "from",
+          "to",
+          "quantity",
+          "variants"
+        ],
+        "type": "object"
+      },
+      "ItemStockSummaryDto": {
+        "properties": {
+          "linked": {
+            "description": "Variants (or, for a plain item, the item itself: 0/1) with a stock link.",
+            "type": "number"
+          },
+          "menuItemId": {
+            "type": "string"
+          },
+          "onHand": {
+            "description": "Σ on hand over the links, in the stock items' base unit, decimal string.",
+            "type": "string"
+          },
+          "soldOut": {
+            "description": "Links with nothing on hand.",
+            "type": "number"
+          },
+          "unit": {
+            "description": "The display unit when every link shares one (`piece`), else null.",
+            "nullable": true,
+            "type": "string"
+          },
+          "variants": {
+            "description": "The item's current variants (0 for a plain item).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "menuItemId",
+          "variants",
+          "linked",
+          "onHand",
+          "unit",
+          "soldOut"
+        ],
+        "type": "object"
+      },
+      "ItemStockSummaryResponseDto": {
+        "properties": {
+          "items": {
+            "description": "Only items with at least one stock link.",
+            "items": {
+              "$ref": "#/components/schemas/ItemStockSummaryDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -45853,8 +46003,8 @@
           },
           "source": {
             "enum": [
-              "damaged",
-              "stock"
+              "stock",
+              "damaged"
             ],
             "type": "string"
           },
@@ -45915,8 +46065,8 @@
           },
           "source": {
             "enum": [
-              "damaged",
-              "stock"
+              "stock",
+              "damaged"
             ],
             "type": "string"
           }
@@ -65831,6 +65981,22 @@
         ],
         "type": "object"
       },
+      "VariantSalesDto": {
+        "properties": {
+          "quantity": {
+            "type": "string"
+          },
+          "variantId": {
+            "description": "'' for lines sold without a variant.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variantId",
+          "quantity"
+        ],
+        "type": "object"
+      },
       "VariantStockDto": {
         "properties": {
           "inventoryItemId": {
@@ -84446,8 +84612,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "in",
-                "out"
+                "out",
+                "in"
               ],
               "type": "string"
             }
@@ -89049,6 +89215,18 @@
             }
           },
           {
+            "description": "UI-4b: `out` = only items with stock links and nothing on hand in any\nof them (the Products list's \"Sold out\").",
+            "in": "query",
+            "name": "stock",
+            "required": false,
+            "schema": {
+              "enum": [
+                "out"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "1-based. Ignored when `offset` is sent.",
             "in": "query",
             "name": "page",
@@ -89768,6 +89946,56 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants/sales": {
+      "get": {
+        "operationId": "MenuVariantController_itemSales",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Business days back from today, today included. Default 30.",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "maximum": 90,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemSalesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "UI-4b: one item's sales over the last `days` business days, per\nvariant (the product page's facts and its size × colour grid). Pieces\nfor every reader; the net amount only for MANAGER+ and ACCOUNTANT\n(STAFF never see money).",
+        "tags": [
+          "MenuVariant"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/menu/items/{itemId}/variants/stock": {
       "get": {
         "operationId": "MenuVariantController_variantStock",
@@ -90467,6 +90695,53 @@
         },
         "tags": [
           "Menu"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/menu/stock-summary": {
+      "get": {
+        "operationId": "MenuVariantController_stockSummary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated item ids, at most 200 (one list page).",
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 200,
+              "maxLength": 64,
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemStockSummaryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "UI-4b: stock per item for one Products list page (\"81 pcs · 3 of 20\nsold out\"). Quantities only, so the same readers as `variants/stock`.",
+        "tags": [
+          "MenuVariant"
         ]
       }
     },

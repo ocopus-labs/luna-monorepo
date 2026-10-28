@@ -431,7 +431,14 @@ export class InventoryService {
     return rows.map((r) => this.toDto(r, { canSeeCost }));
   }
 
-  /** One SQL aggregate (BE-INV-21): no row loading, no float sums. */
+  /**
+   * One SQL aggregate (BE-INV-21): no row loading, no float sums, plus one
+   * statement grouped by category (it replaced the old `groupBy`). UI-4b: the Stock page's health bar
+   * (`trackedItems` = in stock + low + out + count needed, `inStockCount`
+   * above its reorder level), whether any reorder level is set
+   * (`reorderLevelsSet`), and, for cost roles only, the stock value per
+   * category (`valueByCategory`, the business currency, decimal strings).
+   */
   async getInventoryStats(
     businessId: string,
     canSeeCost: boolean,
@@ -442,47 +449,29 @@ export class InventoryService {
       Date.parse(`${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00Z`) +
         7 * DAY_MS,
     );
-    const [agg] = await this.prisma.$queryRaw<
-      {
-        total: number;
-        active: number;
-        low: number;
-        out: number;
-        count_needed: number;
-        not_counted: number;
-        expiring: number;
-        stock_value: Prisma.Decimal | null;
-      }[]
-    >`
+    const [agg] = await this.prisma.$queryRaw<StatsAggregateRow[]>`
       SELECT
         count(*)::int AS total,
         count(*) FILTER (WHERE "is_active")::int AS active,
+        count(*) FILTER (WHERE "is_active" AND "track_stock")::int AS tracked,
+        count(*) FILTER (WHERE "is_active" AND "track_stock" AND "stock_base" > 0 AND "stock_base" > "par_base")::int AS in_stock,
         count(*) FILTER (WHERE "is_active" AND "track_stock" AND "stock_base" > 0 AND "stock_base" <= "par_base")::int AS low,
         count(*) FILTER (WHERE "is_active" AND "track_stock" AND "stock_base" = 0)::int AS out,
         count(*) FILTER (WHERE "is_active" AND "track_stock" AND "stock_base" < 0)::int AS count_needed,
         count(*) FILTER (WHERE "is_active" AND "track_stock" AND ("last_counted_at" IS NULL OR "last_counted_at" < ${since}))::int AS not_counted,
         count(*) FILTER (WHERE "is_active" AND "track_expiry" AND "expiry_date" <= ${expiryCutoff})::int AS expiring,
+        count(*) FILTER (WHERE "is_active" AND "track_stock" AND "par_base" > 0)::int AS with_par,
         SUM(round(greatest("stock_base", 0) * "avg_cost_base", 2)) FILTER (WHERE "is_active") AS stock_value
       FROM "inventory_items"
       WHERE "business_id" = ${businessId}`;
-    const categories = await this.prisma.inventoryItem.groupBy({
-      by: ['category'],
-      where: { businessId, isActive: true },
-      _count: { _all: true },
-    });
-    return {
-      totalItems: agg?.total ?? 0,
-      activeItems: agg?.active ?? 0,
-      lowStockCount: agg?.low ?? 0,
-      outOfStockCount: agg?.out ?? 0,
-      countNeededCount: agg?.count_needed ?? 0,
-      notCountedCount: agg?.not_counted ?? 0,
-      expiringCount: agg?.expiring ?? 0,
-      categoryBreakdown: Object.fromEntries(
-        categories.map((c) => [c.category, c._count._all]),
-      ),
-      ...(canSeeCost && { stockValue: dec(agg?.stock_value ?? 0).toFixed(2) }),
-    };
+    const categories = await this.prisma.$queryRaw<StatsCategoryRow[]>`
+      SELECT "category" AS category,
+             count(*)::int AS items,
+             SUM(round(greatest("stock_base", 0) * "avg_cost_base", 2)) AS value
+      FROM "inventory_items"
+      WHERE "business_id" = ${businessId} AND "is_active"
+      GROUP BY "category"`;
+    return statsDto(agg, categories, canSeeCost);
   }
 
   /** Paged ledger rows of one item, newest first; sale rows of one order collapse. */
@@ -1425,4 +1414,65 @@ export class InventoryService {
   async rawById(businessId: string, id: string): Promise<InventoryItem | null> {
     return this.prisma.inventoryItem.findFirst({ where: { id, businessId } });
   }
+}
+
+interface StatsAggregateRow {
+  total: number;
+  active: number;
+  tracked: number;
+  in_stock: number;
+  low: number;
+  out: number;
+  count_needed: number;
+  not_counted: number;
+  expiring: number;
+  with_par: number;
+  stock_value: Prisma.Decimal | null;
+}
+
+interface StatsCategoryRow {
+  category: string;
+  items: number;
+  value: Prisma.Decimal | null;
+}
+
+/**
+ * The stats rows as the DTO (BE-INV-21, UI-4b). Money (`stockValue`,
+ * `valueByCategory`) only for cost roles; categories by value, largest
+ * first, then by name.
+ */
+export function statsDto(
+  agg: StatsAggregateRow | undefined,
+  categories: readonly StatsCategoryRow[],
+  canSeeCost: boolean,
+): InventoryStatsDto {
+  return {
+    totalItems: agg?.total ?? 0,
+    activeItems: agg?.active ?? 0,
+    trackedItems: agg?.tracked ?? 0,
+    inStockCount: agg?.in_stock ?? 0,
+    lowStockCount: agg?.low ?? 0,
+    outOfStockCount: agg?.out ?? 0,
+    countNeededCount: agg?.count_needed ?? 0,
+    notCountedCount: agg?.not_counted ?? 0,
+    expiringCount: agg?.expiring ?? 0,
+    reorderLevelsSet: agg?.with_par ?? 0,
+    categoryBreakdown: Object.fromEntries(
+      categories.map((c) => [c.category, c.items]),
+    ),
+    ...(canSeeCost && {
+      stockValue: dec(agg?.stock_value ?? 0).toFixed(2),
+      valueByCategory: categories
+        .map((c) => ({
+          category: c.category,
+          items: c.items,
+          value: dec(c.value ?? 0).toFixed(2),
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.value) - Number(a.value) ||
+            a.category.localeCompare(b.category),
+        ),
+    }),
+  };
 }

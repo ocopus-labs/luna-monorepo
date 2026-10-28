@@ -7006,6 +7006,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/menu/items/{itemId}/variants/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * UI-4b: one item's sales over the last `days` business days, per
+         *     variant (the product page's facts and its size × colour grid). Pieces
+         *     for every reader; the net amount only for MANAGER+ and ACCOUNTANT
+         *     (STAFF never see money).
+         */
+        get: operations["MenuVariantController_itemSales"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/menu/items/{itemId}/variants/stock": {
         parameters: {
             query?: never;
@@ -7199,6 +7221,26 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["MenuController_seedTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/menu/stock-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * UI-4b: stock per item for one Products list page ("81 pcs · 3 of 20
+         *     sold out"). Quantities only, so the same readers as `variants/stock`.
+         */
+        get: operations["MenuVariantController_stockSummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18866,7 +18908,7 @@ export interface components {
             needsReview: boolean;
             portions: number | null;
             /** @enum {string} */
-            stockState: "ok" | "low" | "out";
+            stockState: "ok" | "out" | "low";
             stopWhenOut: boolean;
         };
         CatalogStockStateDto: {
@@ -18875,7 +18917,7 @@ export interface components {
             optionId: string;
             portions: number | null;
             /** @enum {string} */
-            state: "ok" | "low" | "out";
+            state: "ok" | "out" | "low";
         };
         CatalogStockStatesResponseDto: {
             states: components["schemas"]["CatalogStockStateDto"][];
@@ -21582,7 +21624,7 @@ export interface components {
             /** @description Signed: positive into the drawer, negative out of it. */
             amount: number;
             /** @enum {string} */
-            direction: "in" | "out";
+            direction: "out" | "in";
             id: string;
             /** @enum {string} */
             kind: "refund" | "sale" | "receipt" | "split_sale" | "payout" | "adjustment";
@@ -24892,6 +24934,13 @@ export interface components {
             /** @enum {string} */
             qr: "warn" | "off" | "block";
         };
+        InventoryCategoryValueDto: {
+            category: string;
+            /** @description Active items in the category. */
+            items: number;
+            /** @description Σ on hand × average cost, in the business currency (decimal string). */
+            value: string;
+        };
         InventoryItemDto: {
             /** @description Cost roles only: ₹ per base unit (weighted average). */
             avgCostBase?: string;
@@ -24998,13 +25047,21 @@ export interface components {
             /** @description Negative on hand, or never counted. */
             countNeededCount: number;
             expiringCount: number;
+            /** @description UI-4b: tracked items above their reorder level (or any stock, with none set). */
+            inStockCount: number;
             lowStockCount: number;
             /** @description Not counted in the last 14 days (or never). */
             notCountedCount: number;
             outOfStockCount: number;
+            /** @description UI-4b: tracked items with a reorder level above zero. */
+            reorderLevelsSet: number;
             /** @description Cost roles only: Σ on hand × average, rounded per row in SQL. */
             stockValue?: string;
             totalItems: number;
+            /** @description UI-4b: active items whose stock is tracked (the health bar's whole). */
+            trackedItems: number;
+            /** @description UI-4b, cost roles only: stock value per category, largest first. */
+            valueByCategory?: components["schemas"]["InventoryCategoryValueDto"][];
         };
         InventoryStatsResponseDto: {
             stats: components["schemas"]["InventoryStatsDto"];
@@ -25148,6 +25205,39 @@ export interface components {
             needsReview: boolean;
             options: components["schemas"]["OptionRecipeDto"][];
             stopWhenOut: boolean;
+        };
+        ItemSalesCurrencyDto: {
+            currency: string;
+            /** @description Line value less line discounts, excl. tax, decimal string. */
+            net: string;
+        };
+        ItemSalesResponseDto: {
+            /** @description MANAGER+ and ACCOUNTANT only; absent for STAFF. Never summed across currencies. */
+            currencies?: components["schemas"]["ItemSalesCurrencyDto"][];
+            days: number;
+            /** @description Inclusive `YYYY-MM-DD` business days. */
+            from: string;
+            /** @description Σ quantity, decimal string. */
+            quantity: string;
+            to: string;
+            variants: components["schemas"]["VariantSalesDto"][];
+        };
+        ItemStockSummaryDto: {
+            /** @description Variants (or, for a plain item, the item itself: 0/1) with a stock link. */
+            linked: number;
+            menuItemId: string;
+            /** @description Σ on hand over the links, in the stock items' base unit, decimal string. */
+            onHand: string;
+            /** @description Links with nothing on hand. */
+            soldOut: number;
+            /** @description The display unit when every link shares one (`piece`), else null. */
+            unit: string | null;
+            /** @description The item's current variants (0 for a plain item). */
+            variants: number;
+        };
+        ItemStockSummaryResponseDto: {
+            /** @description Only items with at least one stock link. */
+            items: components["schemas"]["ItemStockSummaryDto"][];
         };
         JoinCodeCreatedDto: {
             /** @description Shown once, as `ABCD-EFGH`; only its keyed hash is stored. */
@@ -29193,7 +29283,7 @@ export interface components {
             revaluationReversed: string;
             sgstAmount: string;
             /** @enum {string} */
-            source: "damaged" | "stock";
+            source: "stock" | "damaged";
             stockValue: string;
             taxableValue: string;
             unit: string | null;
@@ -29205,7 +29295,7 @@ export interface components {
             inventoryItemId?: string;
             quantity: number;
             /** @enum {string} */
-            source?: "damaged" | "stock";
+            source?: "stock" | "damaged";
         };
         PurchaseReturnListResponseDto: {
             returns: components["schemas"]["PurchaseReturnDto"][];
@@ -35277,6 +35367,11 @@ export interface components {
             values: {
                 [key: string]: string;
             };
+        };
+        VariantSalesDto: {
+            quantity: string;
+            /** @description '' for lines sold without a variant. */
+            variantId: string;
         };
         VariantStockDto: {
             inventoryItemId: string;
@@ -44747,7 +44842,7 @@ export interface operations {
             query?: {
                 status?: "cancelled" | "requested" | "approved" | "in_transit" | "partially_received" | "received";
                 /** @description `out` = this outlet sends, `in` = it receives; default both. */
-                direction?: "in" | "out";
+                direction?: "out" | "in";
                 limit?: number;
                 offset?: number;
             };
@@ -47311,6 +47406,11 @@ export interface operations {
                 categoryId?: string;
                 /** @description `true` = available only, `false` = 86'd only, absent = both. */
                 isAvailable?: boolean;
+                /**
+                 * @description UI-4b: `out` = only items with stock links and nothing on hand in any
+                 *     of them (the Products list's "Sold out").
+                 */
+                stock?: "out";
                 /** @description 1-based. Ignored when `offset` is sent. */
                 page?: number;
                 /** @description Default 50, max 200. */
@@ -47717,6 +47817,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GenerateVariantsResponseDto"];
+                };
+            };
+        };
+    };
+    MenuVariantController_itemSales: {
+        parameters: {
+            query?: {
+                /** @description Business days back from today, today included. Default 30. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemSalesResponseDto"];
                 };
             };
         };
@@ -48134,6 +48259,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MenuSeedResponseDto"];
+                };
+            };
+        };
+    };
+    MenuVariantController_stockSummary: {
+        parameters: {
+            query: {
+                /** @description Comma-separated item ids, at most 200 (one list page). */
+                ids: string[];
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemStockSummaryResponseDto"];
                 };
             };
         };

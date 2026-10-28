@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1094,
+  "routeCount": 1096,
   "routes": [
     {
       "method": "GET",
@@ -13013,6 +13013,37 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/items/:itemId/variants/sales",
+      "routePath": "/business/:businessId/menu/items/:itemId/variants/sales",
+      "controller": "MenuVariantController",
+      "handler": "itemSales",
+      "file": "src/modules/menu/menu-variant.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/menu/items/:itemId/variants/stock",
       "routePath": "/business/:businessId/menu/items/:itemId/variants/stock",
       "controller": "MenuVariantController",
@@ -13481,6 +13512,37 @@
         "franchise_owner",
         "restaurant_owner",
         "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "menu",
+        "services"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/menu/stock-summary",
+      "routePath": "/business/:businessId/menu/stock-summary",
+      "controller": "MenuVariantController",
+      "handler": "stockSummary",
+      "file": "src/modules/menu/menu-variant.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,

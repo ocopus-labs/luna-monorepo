@@ -616,6 +616,7 @@ export class MenuController {
     const list = await this.menuService.getItems(businessId, query.categoryId, {
       q: query.q,
       isAvailable: query.isAvailable,
+      stock: query.stock,
       page: query.page,
       limit: query.limit,
       offset: query.offset,

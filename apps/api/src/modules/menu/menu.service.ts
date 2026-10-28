@@ -567,8 +567,10 @@ export class MenuService {
   /**
    * One page of items, searched, filtered, sorted and counted in Postgres
    * (GAPS-17, CAT-4): one statement over the indexed catalog rows, never
-   * loading other pages into memory. `q` matches name, description or
-   * barcode (case-insensitive, literal); order is the item `sortOrder`, then
+   * loading other pages into memory. `q` matches name, description,
+   * barcode, SKU or style code, or a variant's barcode or SKU
+   * (case-insensitive, literal); `stock: 'out'` keeps items whose stock links
+   * all have nothing on hand (UI-4b). Order is the item `sortOrder`, then
    * creation.
    */
   async getItems(
@@ -580,6 +582,7 @@ export class MenuService {
       page?: number;
       q?: string;
       isAvailable?: boolean;
+      stock?: 'out';
     },
   ): Promise<{
     items: MenuItem[];
@@ -598,6 +601,7 @@ export class MenuService {
       ...(options?.isAvailable !== undefined && {
         isAvailable: options.isAvailable,
       }),
+      ...(options?.stock && { stock: options.stock }),
       limit,
       offset,
     });

@@ -143,10 +143,11 @@ test('create an item with the keyboard only; it round-trips every field', async 
   await page.keyboard.type('996331');
   await page.getByLabel(/^Barcode/).focus();
   await page.keyboard.type(`QA${Date.now()}`);
-  await page.getByRole('button', { name: 'Add item' }).focus();
+  // UI-4b: the shared FormFooter's Save; a new item opens in its editor.
+  await page.getByRole('button', { name: 'Save', exact: true }).focus();
   await page.keyboard.press('Enter');
 
-  await page.waitForURL(/\/menu\/items\/[^/]+$/);
+  await page.waitForURL(/\/menu\/items\/[^/]+\/edit$/);
   await expect(page.locator('h1')).toHaveText('Rava dosa');
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ name: 'Rava dosa', price: 149.5, isVegetarian: true });
@@ -162,22 +163,23 @@ test('edit: a blank price sends nothing; clearing a field sends null', async ({ 
   await host.call('PATCH', `/api/v1/business/${host.business.id}/menu/items/${naan.id}`, {
     barcode: `NAAN${Date.now()}`,
   });
-  await open(page, `${host.business.base}/menu/items/${naan.id}`);
+  await open(page, `${host.business.base}/menu/items/${naan.id}/edit`);
   const patches: Record<string, unknown>[] = [];
   page.on('request', (r) => {
     if (r.method() === 'PATCH' && r.url().includes(naan.id)) patches.push(r.postDataJSON());
   });
 
   await page.getByLabel(/^Price/).fill('');
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Enter a price.')).toBeVisible();
   await expect(page.getByLabel(/^Price/)).toBeFocused();
   expect(patches).toHaveLength(0);
 
   await page.getByLabel(/^Price/).fill('65');
   await page.getByLabel(/^Barcode/).fill('');
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('All changes saved')).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // UI-4b: a clean save goes back to the read-first product page.
+  await page.waitForURL(/\/menu\/items\/[^/]+$/);
   expect(patches).toEqual([{ price: 65, barcode: null }]);
   const saved = await host.call<{ item: Record<string, unknown> }>(
     'GET',
@@ -195,10 +197,11 @@ test('per-item option keeps its id through a reprice (stable ids)', async ({ pag
     `/api/v1/business/${host.business.id}/menu/items/${naan.id}`,
   );
   const id = before.item.modifiers.addOns[0]!.id;
-  await open(page, `${host.business.base}/menu/items/${naan.id}`);
+  await open(page, `${host.business.base}/menu/items/${naan.id}/edit`);
   await page.getByLabel('Add-ons 1 extra price').fill('20');
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('All changes saved')).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // UI-4b: a clean save goes back to the read-first product page.
+  await page.waitForURL(/\/menu\/items\/[^/]+$/);
   const after = await host.call<{
     item: { modifiers: { addOns: { id: string; price: number }[] } };
   }>('GET', `/api/v1/business/${host.business.id}/menu/items/${naan.id}`);
@@ -215,7 +218,7 @@ test('categories: keyboard reorder persists after reload', async ({ page }) => {
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: 'Move Drinks' })).toBeFocused();
-  await page.getByRole('button', { name: 'Save order' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Order saved. The POS tabs follow it.')).toBeVisible();
   await page.reload();
   await page.waitForLoadState('networkidle');
@@ -249,11 +252,12 @@ test('modifier group: rules refused client-side, then created and linked in orde
   await expect(page.getByRole('link', { name: 'Choose your bread' })).toBeVisible();
 
   const dal = menu.items.find((i) => i.name === 'Dal makhani')!;
-  await open(page, `${host.business.base}/menu/items/${dal.id}`);
+  await open(page, `${host.business.base}/menu/items/${dal.id}/edit`);
   await page.getByLabel('Link a group').click();
   await page.getByRole('option', { name: /Choose your bread/ }).click();
-  await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('All changes saved')).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // UI-4b: a clean save goes back to the read-first product page.
+  await page.waitForURL(/\/menu\/items\/[^/]+$/);
   const saved = await host.call<{ item: { modifierGroupIds?: string[] } }>(
     'GET',
     `/api/v1/business/${host.business.id}/menu/items/${dal.id}`,
@@ -304,8 +308,8 @@ test('staff: read-only catalog, no write controls', async ({ browser }) => {
   await open(page, `${host.business.base}/menu/categories`);
   await expect(page.getByRole('button', { name: 'Add category' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Move / })).toHaveCount(0);
-  await open(page, `${host.business.base}/menu/items/${menu.items[0]!.id}`);
-  await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+  await open(page, `${host.business.base}/menu/items/${menu.items[0]!.id}/edit`);
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
   await expect(page.getByLabel(/^Name(?!s? in)/)).toBeDisabled();
   await expectNoA11yViolations(page);
   expect(problems).toEqual([]);

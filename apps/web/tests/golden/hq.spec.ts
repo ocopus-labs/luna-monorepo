@@ -485,7 +485,7 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
     .getByLabel(/^Description/)
     .first()
     .fill('Brand cotton kurta');
-  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText(/saved/i).first()).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Add sizes or colours' }).click();
   await gen.getByLabel('Values of Size').fill('M, L');
@@ -522,9 +522,10 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   // 8. The outlet: the item with its chip, the brand fields read-only.
   await page.goto(`${host.business.base}/menu/items?q=${encodeURIComponent(itemName)}`);
   const row = page.locator('tr', { hasText: itemName });
-  await expect(row.locator('[data-brand-chip]')).toHaveText('Brand item', { timeout: 15_000 });
+  await expect(row).toContainText('Brand item', { timeout: 15_000 });
   await shots(page, 'outlet-items', SHOTS40);
-  await page.goto(`${host.business.base}/menu/items/${itemId}`);
+  // UI-4b: the outlet's override form is the product's editor (/edit).
+  await page.goto(`${host.business.base}/menu/items/${itemId}/edit`);
   const panel = page.locator('[data-brand-item]');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   await expect(panel).toContainText('Your brand allows ₹900.00 to ₹1,100.00.');
@@ -532,11 +533,11 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
 
   // 9. Inside the band: saved. Outside: refused with the range.
   await page.getByTestId('brand-price').fill('1050');
-  await page.getByTestId('brand-save').click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved for this outlet')).toBeVisible({ timeout: 15_000 });
   await shots(page, 'outlet-override', SHOTS40);
   await page.getByTestId('brand-price').fill('1500');
-  await page.getByTestId('brand-save').click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('alert')).toContainText('your brand allows ₹900.00 to ₹1,100.00', {
     timeout: 15_000,
   });
