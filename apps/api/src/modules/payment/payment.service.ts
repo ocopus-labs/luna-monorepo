@@ -8,7 +8,6 @@ import {
   Logger,
   PayloadTooLargeException,
   Optional,
-  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
@@ -20,32 +19,22 @@ import {
   CreatePaymentDto,
   CreateSplitPaymentDto,
   ProcessRefundDto,
-  UpdatePaymentStatusDto,
   type UpiVerificationFilter,
   type UpiVerificationListResponseDto,
   type UpiVerificationResultDto,
 } from './dto';
-import type {
-  PaymentMethod,
-  RefundEntry,
-  Receipt,
-  PaymentSummary,
-} from './interfaces';
-import { TaxService, assignCreditNoteNumberInTx } from 'src/modules/tax';
+import type { PaymentMethod, Receipt, PaymentSummary } from './interfaces';
+import { TaxService } from 'src/modules/tax';
 import { CashDrawerService, type DrawerWarning } from 'src/modules/cash-drawer';
 import {
-  assertSameRequest,
   businessFinanceContext,
   financeDayRange,
   formatDateOnlyInTz,
   generatePaymentNumber,
   generateReceiptNumber,
-  idempotencyKeyReused,
-  isUniqueViolation,
   parseFinanceRange,
   parseOptionalFinanceRange,
   rangeForPeriod,
-  requestFingerprint,
   type DayPeriod,
 } from 'src/lib/common';
 import {
@@ -54,12 +43,10 @@ import {
   OFFLINE_SYNC_TENDERS,
   ON_ACCOUNT_TENDER,
   STORE_CREDIT_TENDER,
-  isStoredValueTender,
   RECEIVED_PAYMENT_STATUSES,
   computeSplitShare,
   splitState,
   type PaymentRowStatus,
-  type RefundStatus,
   type SplitRefusal,
   type SplitShare,
   type SplitState,
@@ -76,28 +63,15 @@ import type {
   InstantSaleTenders,
 } from 'src/lib/orders/instant-sale';
 import {
-  allocateReturnRefund,
-  allocateReturnRefundPreferring,
   type ReturnRefundOutcome,
-  type ReturnRefundRecord,
   type ReturnRefundRequest,
   type ReturnRefunds,
 } from 'src/lib/orders/returns';
+import { RETURN_CREDIT_TENDER } from 'src/lib/orders/return-credit';
 import {
-  EXCHANGE_CREDIT_METHOD,
-  RETURN_CREDIT_TENDER,
-  restoreReturnCreditTx,
-} from 'src/lib/orders/return-credit';
-import {
-  creditRefundToWalletTx,
-  creditReturnToWalletTx,
-  walletCustomerRequired,
-  walletOwnerOf,
   withoutVoucherCodes,
   lockVoucher,
   lockWallet,
-  restoreVoucherTx,
-  restoreWalletTx,
   voucherHashOf,
 } from 'src/lib/stored-value';
 import { lockCustomerForCredit } from 'src/lib/receivables';
@@ -108,18 +82,9 @@ import {
   assertNoArmedGatewayAttempt,
   clearGatewayAttempts,
   closedSelfReportIdempotencyKey,
-  deriveOrderPaymentState,
   invoicedAtStamp,
   supplyTimeStamp,
-  GatewayCredentialsMissingException,
-  gatewayErrorMessage,
-  isDefinitiveGatewayRejection,
-  withGatewayTimeout,
-  loadOrderPayments,
-  lockOrderForPayment,
   netSettled,
-  overpaymentPortionOfRefund,
-  paymentBreakdown,
   recomputeOrderPaymentState,
   refundedOn,
   roundMoney,
@@ -128,22 +93,15 @@ import {
   supersedePendingSelfReport,
   paymentTip,
   tipFromRequest,
-  toGatewayMinorUnits,
 } from 'src/lib/payments';
-import type { Payment, Prisma, Refund } from '@prisma/client';
+import type { Payment, Prisma } from '@prisma/client';
 import { sealContact } from 'src/lib/crypto';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { randomUUID } from 'crypto';
-import {
-  RefundRestockService,
-  type RestockRequest,
-} from 'src/modules/inventory';
+import { RefundRestockService } from 'src/modules/inventory';
 import {
   PAYMENT_LOYALTY,
   type PaymentLoyalty,
 } from 'src/lib/loyalty/payment-loyalty';
-import { releaseCouponsForOrderTx } from 'src/lib/loyalty/coupon-release';
-import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { CronLock } from 'src/lib/locks';
 import { RazorpayService } from './razorpay/razorpay.service';
 import { StripeGateway } from './gateways/stripe.gateway';
@@ -170,33 +128,22 @@ import {
   type PaymentTxDeps,
   type PaymentTxOutcome,
 } from './tenders';
+import * as refunds from './refunds';
+import type {
+  FiguredPayment,
+  ReconcileTally,
+  RefundDeps,
+  RefundListPage,
+  RefundPromotionsInput,
+  RefundRequestContext,
+} from './refunds';
 import {
   emitOrderMoneyChanged,
   OrderMoneyChangedEvent,
   type OrderMoneyChangeCause,
 } from 'src/lib/events/order.events';
 
-/**
- * Lease on a pending gateway refund. The request that reserves a refund holds
- * it while it calls the gateway; after an unknown outcome it is renewed for
- * the whole wait window. Only once it lapses may a staff retry or the
- * reconciler claim the row and resume it.
- */
-const REFUND_LEASE_MS = 10 * 60 * 1000;
-
-type GatewayName = 'razorpay' | 'stripe';
-
-export interface RefundFigures {
-  refundedAmount: number;
-  pendingRefundAmount: number;
-  refundableAmount: number;
-}
-
-const NO_REFUNDS: RefundFigures = {
-  refundedAmount: 0,
-  pendingRefundAmount: 0,
-  refundableAmount: 0,
-};
+export type { RefundFigures } from './refunds';
 
 export interface ListWindow {
   start: Date;
@@ -218,35 +165,6 @@ export interface PaymentExportRow {
   tipAmount: number;
   refundedAmount: number;
   netAmount: number;
-}
-
-/**
- * Fingerprint of a refund request for its client idempotency key: the payment
- * plus the body, with the amount normalised so 50 and 50.0 agree.
- */
-function refundFingerprint(paymentId: string, dto: ProcessRefundDto): string {
-  return requestFingerprint({
-    paymentId,
-    amount: Number(dto.amount).toFixed(2),
-    refundMethod: dto.refundMethod,
-    reason: dto.reason ?? '',
-    // Only when sent, so keys minted before restock existed still match.
-    ...(dto.restock?.length && {
-      restock: [...dto.restock]
-        .map((r) => `${r.orderLineId}:${r.qty}`)
-        .sort()
-        .join(','),
-    }),
-  });
-}
-
-/** The restock request stored on a refund row (null = none). */
-function restockOf(value: unknown): RestockRequest[] {
-  return Array.isArray(value)
-    ? (value as RestockRequest[]).filter(
-        (r) => r && typeof r.orderLineId === 'string' && Number(r.qty) > 0,
-      )
-    : [];
 }
 
 /** QA-5: what a rider recorded at the door (`recordDeliveryCollection`). */
@@ -285,83 +203,36 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   ) {}
 
   /**
-   * Loyalty and coupons on a settled refund, inside the refund's transaction
-   * (BE-CUS-21): the earn is reversed and redeemed points given back pro
-   * rata to the food refunded (the delivery fee is settled first: QA-8
-   * P3-1, `loyaltyRefundFraction`), and a bill refunded in full gives
-   * its coupon use back. Both are idempotent per refunded amount, and run
-   * whether or not the features are on now (D17). The 10-minute cron stays
-   * the backstop for gateway refunds that settle later.
+   * Loyalty and coupons on a settled refund, inside the refund's
+   * transaction (BE-CUS-21; `refunds/refund-side-effects.ts`). The refund
+   * code calls it through the facade (a spec stubs it here).
    */
-  private async settleRefundPromotionsTx(
+  private settleRefundPromotionsTx(
     tx: Prisma.TransactionClient,
-    businessId: string,
-    order: { id: string; pricing: unknown; discountsApplied?: unknown },
-    orderPaymentStatus: string | undefined,
-    opts: { lenient?: boolean } = {},
+    input: RefundPromotionsInput,
   ): Promise<void> {
-    if (this.loyalty && opts.lenient) {
-      // The gateway already returned the money: a loyalty failure must not
-      // roll back recording it. Savepoint; the refund cron settles it later.
-      await tx.$executeRawUnsafe('SAVEPOINT refund_loyalty');
-      try {
-        await this.loyalty.settleRefundsTx(tx, businessId, order.id);
-        await tx.$executeRawUnsafe('RELEASE SAVEPOINT refund_loyalty');
-      } catch (err) {
-        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT refund_loyalty');
-        this.logger.error(
-          `Loyalty refund settlement deferred for order ${order.id}: ${(err as Error).name}`,
-        );
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: null,
-            action: 'loyalty.refund_settle_pending',
-            resource: 'order',
-            resourceId: order.id,
-            details: { reason: 'settle_failed' } as object,
-          },
-        });
-      }
-    } else if (this.loyalty) {
-      await this.loyalty.settleRefundsTx(tx, businessId, order.id);
-    }
-    if (orderPaymentStatus === 'refunded' && orderHasCoupon(order)) {
-      await releaseCouponsForOrderTx(
-        tx,
-        businessId,
-        order.id,
-        'order_refunded',
-      );
-    }
+    return refunds.settleRefundPromotionsTx(
+      { loyalty: this.loyalty, logger: this.logger },
+      tx,
+      input,
+    );
   }
 
-  /**
-   * Return to stock (BE-INV-19), inside the refund's transaction. Without
-   * the inventory module wired (unit specs), a restock request is refused
-   * rather than silently dropped.
-   */
-  private async postRestock(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    input: {
-      orderId: string;
-      orderNumber?: string | null;
-      refundId: string;
-      requests: readonly RestockRequest[];
-      performedById: string;
-      lenient?: boolean;
-    },
-  ): Promise<CatalogStockStateChange[]> {
-    if (!input.requests.length) return [];
-    if (!this.restock) {
-      // A completing gateway refund is recorded whatever happens to stock.
-      if (input.lenient) return [];
-      throw new ServiceUnavailableException(
-        'Stock returns are not available right now. Nothing was refunded.',
-      );
-    }
-    return this.restock.post(tx, businessId, input);
+  /** The refund code's collaborators (`refunds/`), built per call. */
+  private refundDeps(): RefundDeps {
+    return {
+      prisma: this.prisma,
+      cashDrawer: this.cashDrawerService,
+      razorpay: this.razorpayService,
+      stripe: this.stripeGateway,
+      restock: this.restock,
+      logger: this.logger,
+      notifyRefund: (businessId, ref) =>
+        this.notifyOrderChanged(businessId, ref, 'refund'),
+      drawerWarningFor: (businessId, drawerRecorded) =>
+        this.drawerWarningFor(businessId, drawerRecorded, 'refund'),
+      settlePromotions: (tx, input) => this.settleRefundPromotionsTx(tx, input),
+    };
   }
 
   /**
@@ -1104,88 +975,17 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     }
   }
 
-  /**
-   * RX-48: stored value is never turned into money. A `store_credit`
-   * payment is refunded only back onto the wallet and a `gift_voucher`
-   * payment onto its voucher; and only such a payment can be refunded that
-   * way.
-   */
+  /** RX-48: stored value goes back where it came from (`refunds/`). */
   static assertStoredValueRefund(
     paymentMethod: string,
     refundMethod: string,
   ): void {
-    const wallet = STORE_CREDIT_TENDER as string;
-    const voucher = GIFT_VOUCHER_TENDER as string;
-    if (paymentMethod === wallet && refundMethod !== wallet) {
-      throw new BadRequestException({
-        code: 'WALLET_REFUND_TO_WALLET',
-        message:
-          'This was paid with store credit. Refund it back to the customer’s store credit.',
-      });
-    }
-    // A voucher payment goes back onto its voucher, or (a voucher closed or
-    // past its expiry since) to the bill's customer's store credit.
-    if (
-      paymentMethod === voucher &&
-      refundMethod !== voucher &&
-      refundMethod !== wallet
-    ) {
-      throw new BadRequestException({
-        code: 'VOUCHER_REFUND_TO_VOUCHER',
-        message:
-          'This was paid with a gift voucher. Refund it back onto the voucher, or to the customer’s store credit.',
-      });
-    }
-    if (paymentMethod !== voucher && refundMethod === voucher) {
-      throw new BadRequestException({
-        code: 'VOUCHER_REFUND_TO_VOUCHER',
-        message: 'Only a gift voucher payment is refunded onto a voucher.',
-      });
-    }
-    if (
-      paymentMethod !== wallet &&
-      paymentMethod !== voucher &&
-      refundMethod === wallet
-    ) {
-      throw new BadRequestException({
-        code: 'WALLET_REFUND_TO_WALLET',
-        message:
-          'Only a store credit or gift voucher payment is refunded to store credit. Make a return to the wallet instead.',
-      });
-    }
+    refunds.assertStoredValueRefund({ paymentMethod, refundMethod });
   }
 
-  /**
-   * AG-02: money paid to the app goes back through the app (the app refunds
-   * its customer and pays the restaurant less), so a refund of an
-   * `aggregator` payment is method `aggregator`, never cash out of the
-   * drawer, a card or a gateway; and only such a payment can be refunded
-   * that way.
-   */
+  /** AG-02 / RX-31: app and on-account bills go back the way they came. */
   static assertRefundMethod(paymentMethod: string, refundMethod: string): void {
-    // RX-31: a bill put on account is refunded back onto the account (a
-    // credit note that lowers the receivable), never in money: no money came.
-    if (
-      (paymentMethod === ON_ACCOUNT_TENDER) !==
-      (refundMethod === ON_ACCOUNT_TENDER)
-    ) {
-      throw new BadRequestException({
-        code: 'ON_ACCOUNT_REFUND_TO_ACCOUNT',
-        message:
-          paymentMethod === ON_ACCOUNT_TENDER
-            ? "This bill is on the customer's account. Refund it back onto the account."
-            : "Only a bill put on the customer's account is refunded onto it.",
-      });
-    }
-    if ((paymentMethod === 'aggregator') !== (refundMethod === 'aggregator')) {
-      throw new BadRequestException({
-        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
-        message:
-          paymentMethod === 'aggregator'
-            ? 'This order was paid to the app. Refund it back to the app.'
-            : 'Only an app order is refunded back to the app.',
-      });
-    }
+    refunds.assertRefundMethod({ paymentMethod, refundMethod });
   }
 
   async createSplitPayment(
@@ -1473,31 +1273,6 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     };
   }
 
-  /**
-   * A gateway payment that took more than was due carries
-   * settlementInfo.refundRequired (see the Razorpay settlement). Refunds count
-   * against that excess first; once it is covered the flag clears so the
-   * staff "Refund ₹X" badge goes away. Returns {} when there is nothing to do.
-   */
-  private static settleFlaggedExcess(
-    settlementInfo: unknown,
-    refundAmount: number,
-  ): { settlementInfo?: Prisma.InputJsonObject } {
-    const info = (settlementInfo ?? null) as Record<string, unknown> | null;
-    if (!info || info.refundRequired !== true) return {};
-    const excess = Number(info.excessAmount ?? 0);
-    const refunded = roundMoney(
-      Number(info.excessRefundedAmount ?? 0) + refundAmount,
-    );
-    return {
-      settlementInfo: {
-        ...(info as Prisma.InputJsonObject),
-        excessRefundedAmount: Math.min(refunded, excess),
-        refundRequired: refunded + 0.001 < excess,
-      },
-    };
-  }
-
   /** Net money held by these payments: settled rows only, minus refunds. */
   private static netSettled(
     payments: Array<{ status: string; amount: unknown; refunds: unknown }>,
@@ -1505,293 +1280,13 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     return netSettled(payments);
   }
 
-  /**
-   * The gateway a refund must go back through, or null for a local refund.
-   * A Razorpay / Stripe payment that we settled (it carries the gateway's
-   * payment id) is refunded through that gateway with the business's own
-   * keys — unless staff hand the money back another way: `cash` (out of the
-   * drawer) or `other` (already refunded outside the system, e.g. in the
-   * gateway dashboard). Manually recorded "razorpay"/"stripe" payments have no
-   * gateway id and stay local.
-   */
-  private static gatewayFor(
-    payment: {
-      gateway?: string | null;
-      gatewayType?: string | null;
-      gatewayPaymentId?: string | null;
-    },
-    refundMethod: string,
-  ): GatewayName | null {
-    const gateway = payment.gateway ?? payment.gatewayType ?? null;
-    if (gateway !== 'razorpay' && gateway !== 'stripe') return null;
-    if (!payment.gatewayPaymentId) return null;
-    if (refundMethod === 'cash' || refundMethod === 'other') return null;
-    // RX-48: credit to the wallet or back onto a voucher never reaches a gateway.
-    if (isStoredValueTender(refundMethod)) return null;
-    return gateway;
-  }
-
-  /**
-   * Take the order lock, then the payment lock (same order as every payment
-   * writer), and re-read the payment with its order inside the transaction.
-   */
-  private async lockPaymentForRefund(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    paymentId: string,
-    orderId: string,
-  ) {
-    // Lock the order: its balance is derived from every payment on it, so a
-    // concurrent createPayment / refund on a sibling payment must wait.
-    const orderLocked = await lockOrderForPayment(tx, orderId, businessId);
-    if (!orderLocked) throw new NotFoundException('Payment not found');
-
-    const lockedRows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-      `SELECT "id" FROM "payments" WHERE "id" = $1 AND "business_id" = $2 AND "deleted_at" IS NULL FOR UPDATE`,
-      paymentId,
-      businessId,
-    );
-    if (!lockedRows || lockedRows.length === 0) {
-      throw new NotFoundException('Payment not found');
-    }
-
-    const payment = await tx.payment.findFirst({
-      where: { id: paymentId, businessId, deletedAt: null },
-      include: { order: true },
-    });
-    if (!payment || payment.orderId !== orderId) {
-      throw new NotFoundException('Payment not found');
-    }
-    // RX-31: a refund onto the account changes what the bill owes: it waits
-    // for (and holds off) the customer's receipts, so an allocation never
-    // reads a stale outstanding.
-    if (payment.method === ON_ACCOUNT_TENDER && payment.order.customerId) {
-      await lockCustomerForCredit(tx, businessId, payment.order.customerId);
-    }
-    return payment;
-  }
-
-  /** Validate a refund of `amount` against what the payment still holds. */
-  private static assertRefundable(
-    payment: { status: string; amount: unknown; refunds: unknown },
-    pendingAmount: number,
-    amount: number,
-  ): void {
-    if (payment.status === 'refunded') {
-      throw new BadRequestException('Payment is already fully refunded');
-    }
-    // Only money we actually hold can be refunded — never a pending
-    // self-report, a failed attempt or a cancelled row.
-    if (
-      !(SETTLED_PAYMENT_STATUSES as readonly string[]).includes(payment.status)
-    ) {
-      throw new BadRequestException(
-        `Cannot refund a payment with status "${payment.status}"`,
-      );
-    }
-    const refunded = ((payment.refunds as unknown as RefundEntry[]) || [])
-      .map((r) => r.amount)
-      .reduce((sum, a) => sum + a, 0);
-    const refundable = roundMoney(
-      Math.max(0, Number(payment.amount) - refunded - pendingAmount),
-    );
-    if (amount > refundable + 0.001) {
-      // ORD-4 / R13: the one way a refund request fails on its amount. The
-      // status and message stay what the refund dialog already handles.
-      throw new BadRequestException({
-        code: 'REFUND_EXCEEDS_REFUNDABLE',
-        message: `Refund amount (${amount}) exceeds refundable amount (${refundable})`,
-        details: { requested: amount, refundable },
-      });
-    }
-  }
-
-  /**
-   * ORD-4 (foundations plan §4, R13): the refund body's `amount` is a request,
-   * not a fact. The server keeps the old body but re-derives the amount it
-   * records: rounded to the paisa here, then checked under the order and
-   * payment locks against what the payment still holds (`assertRefundable`:
-   * amount − refunds − pending gateway refunds); only an over-refund fails.
-   * The credit-note part is the server's too (`applyRefund`).
-   */
+  /** ORD-4 / R13: the amount a refund records (`refunds/refund-amounts.ts`). */
   static normaliseRefundAmount(amount: unknown): number {
-    const value = roundMoney(Number(amount));
-    if (!Number.isFinite(value) || value < 0.01) {
-      throw new BadRequestException('A refund must be at least 0.01.');
-    }
-    return value;
-  }
-
-  private static async pendingRefundTotal(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    paymentId: string,
-  ): Promise<number> {
-    const pending = await tx.refund.findMany({
-      where: { paymentId, businessId, status: 'pending' },
-      select: { amount: true },
-    });
-    return roundMoney(pending.reduce((s, r) => s + Number(r.amount), 0));
+    return refunds.normaliseRefundAmount(amount);
   }
 
   /**
-   * Record a refund that has happened (local, or confirmed by the gateway) on
-   * the payment, then re-derive the order. Inside the caller's transaction,
-   * after lockPaymentForRefund.
-   *
-   * A refund never re-opens the order's balance (product rule). The part of a
-   * refund that returns an order-level overpayment (the total dropped below
-   * what was paid) is tagged `overpaymentAmount`, so the order stays exactly
-   * settled; the rest makes it `partially_refunded` / `refunded`.
-   */
-  private async applyRefund(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    payment: Payment & {
-      order: {
-        id: string;
-        businessId: string;
-        pricing: unknown;
-        invoiceNumber?: string | null;
-      };
-    },
-    entry: RefundEntry,
-    staffId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-    auditDetails?: Record<string, unknown>,
-    /**
-     * ORD-4: a line return's refund. Its whole amount is the returned goods'
-     * value (computed from the stored pricing), so it is all credit note:
-     * no overpayment or gateway-surplus part, and the surplus flag is left
-     * alone.
-     */
-    opts: {
-      asReturn?: boolean;
-      /**
-       * QA-F1 (RCP-5): the value this refund's credit note covers, when it
-       * isn't the refund's own amount. A return refunded over several
-       * payments issues ONE credit note for the whole return: its first
-       * refund carries the return's value, the others 0 (no note, no number).
-       */
-      creditNoteBase?: number;
-    } = {},
-  ) {
-    const order = payment.order;
-    const orderPayments = await loadOrderPayments(tx, order);
-    const invoiceTotal = Number(
-      (order.pricing as { total?: unknown } | null)?.total ?? 0,
-    );
-    const before = deriveOrderPaymentState(invoiceTotal, orderPayments);
-    const overpaymentAmount = opts.asReturn
-      ? 0
-      : overpaymentPortionOfRefund(payment, entry.amount, before.excess);
-    // The credit note (GST) is the part that reverses invoiced value: not the
-    // gateway surplus (never applied) nor an order-level overpayment (the
-    // invoice total already went down when the items were removed).
-    const surplus = Math.max(
-      0,
-      Number(
-        (payment.settlementInfo as Record<string, unknown> | null)
-          ?.excessAmount ?? 0,
-      ),
-    );
-    const refundedBefore = ((payment.refunds as unknown as RefundEntry[]) || [])
-      .map((r) => r.amount)
-      .reduce((a, b) => a + b, 0);
-    const surplusPortion = opts.asReturn
-      ? 0
-      : Math.min(entry.amount, Math.max(0, surplus - refundedBefore));
-    // ORD-4: never credit more than the invoice has left to credit (its total
-    // less every credit note already issued on the order), whatever the
-    // refund's amount.
-    const creditedBefore = orderPayments.reduce(
-      (sum, p) =>
-        sum +
-        ((p.refunds as unknown as RefundEntry[]) || []).reduce(
-          (s, r) => s + Number(r.creditNoteAmount ?? r.amount ?? 0),
-          0,
-        ),
-      0,
-    );
-    const creditNoteBase = opts.creditNoteBase ?? entry.amount;
-    const creditNoteAmount = roundMoney(
-      Math.min(
-        Math.max(0, creditNoteBase - surplusPortion - overpaymentAmount),
-        Math.max(0, invoiceTotal - creditedBefore),
-      ),
-    );
-    // CGST Rule 53: the credit note's own number, from the note series of the
-    // FY the refund falls in, issued here so it commits (or rolls back) with
-    // the refund. Only for an invoiced order and a refund with a credit-note
-    // value; this runs once per refund (local create, or the gateway row's
-    // single pending → completed flip), so a replay never issues another.
-    const creditNote = await assignCreditNoteNumberInTx(tx, businessId, {
-      invoiceNumber: order.invoiceNumber,
-      creditNoteAmount,
-      at: new Date(entry.refundedAt),
-    });
-    const refundEntry: RefundEntry = {
-      ...entry,
-      ...(overpaymentAmount > 0 && { overpaymentAmount }),
-      creditNoteAmount,
-      ...(creditNote && { creditNoteNumber: creditNote.number }),
-    };
-
-    const existingRefunds = (payment.refunds as unknown as RefundEntry[]) || [];
-    const newTotalRefunded = roundMoney(
-      existingRefunds.reduce((sum, r) => sum + r.amount, 0) + entry.amount,
-    );
-    const newStatus =
-      newTotalRefunded + 0.001 >= Number(payment.amount)
-        ? 'refunded'
-        : 'partially_refunded';
-
-    const updated = await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: newStatus,
-        refunds: [...existingRefunds, refundEntry] as object[],
-        ...(opts.asReturn
-          ? {}
-          : PaymentService.settleFlaggedExcess(
-              payment.settlementInfo,
-              entry.amount,
-            )),
-      },
-    });
-
-    const state = await recomputeOrderPaymentState(tx, order);
-
-    await tx.auditLog.create({
-      data: {
-        businessId,
-        userId: staffId,
-        action: 'payment.refund',
-        resource: 'payment',
-        resourceId: payment.id,
-        details: {
-          paymentNumber: payment.paymentNumber,
-          refundAmount: entry.amount,
-          reason: entry.reason,
-          refundMethod: entry.method,
-          orderPaymentStatus: state.paymentStatus,
-          ...(overpaymentAmount > 0 && { overpaymentAmount }),
-          ...(creditNote && {
-            creditNoteNumber: creditNote.number,
-            invoiceNumber: order.invoiceNumber,
-          }),
-          ...auditDetails,
-        },
-        ipAddress: context?.ipAddress,
-        userAgent: context?.userAgent,
-      },
-    });
-
-    return { updated, state, creditNoteAmount, creditNote };
-  }
-
-  /**
-   * Refund a payment.
+   * Refund a payment (`refunds/process-refund.ts`).
    *
    * Local refunds (cash, other, and payments that never went through a
    * gateway) are recorded in one transaction under the order and payment
@@ -1815,790 +1310,53 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     paymentId: string,
     staffId: string,
     body: ProcessRefundDto,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: RefundRequestContext,
   ) {
-    // ORD-4 / R13: the old body still works, but the amount recorded is the
-    // server's (rounded here, checked against the refundable balance under
-    // the locks below).
-    const dto: ProcessRefundDto = {
-      ...body,
-      amount: PaymentService.normaliseRefundAmount(body.amount),
-    };
-    // orderId never changes, so it is safe to read before the transaction; we
-    // need it to take the ORDER lock first (same lock order as every payment
-    // writer: order, then payment).
-    const target = await this.prisma.payment.findFirst({
-      where: { id: paymentId, businessId, deletedAt: null },
-      select: {
-        orderId: true,
-        method: true,
-        gateway: true,
-        gatewayType: true,
-        gatewayPaymentId: true,
-        verification: true,
-      },
-    });
-    if (!target) throw new NotFoundException('Payment not found');
-    // OFF-06: a UPI payment marked not received took no money to give back.
-    if (target.verification === 'disputed') {
-      throw new ConflictException({
-        code: 'REFUND_NOT_ALLOWED',
-        message:
-          'This UPI payment was marked not received, so there is nothing to refund.',
-      });
-    }
-    PaymentService.assertRefundMethod(target.method, dto.refundMethod);
-    // ORD-5: return credit is never turned into money. A `return_credit`
-    // payment is refunded only back onto its credit (method `return_credit`,
-    // restored in the transaction below), and only such a payment can be.
-    if (
-      (target.method === RETURN_CREDIT_TENDER) !==
-      ((dto.refundMethod as string) === RETURN_CREDIT_TENDER)
-    ) {
-      throw PaymentService.creditRefundAsCredit();
-    }
-    // RX-48: store credit and vouchers go back where they came from.
-    PaymentService.assertStoredValueRefund(target.method, dto.refundMethod);
-    // QA P2-13: card / UPI money handed back in cash leaves the drawer for a
-    // sale that never put cash in it. Allowed (refunds are MANAGER+), with a
-    // reason on record, and the response warns.
-    const cashForNonCash = PaymentService.isCashRefundOfNonCash(
-      target.method,
-      dto.refundMethod,
-    );
-    if (cashForNonCash && !dto.reason?.trim()) {
-      throw new BadRequestException({
-        code: 'REFUND_CASH_REASON_REQUIRED',
-        message:
-          'This payment was not made in cash. Give a reason to refund it in cash.',
-        details: { paidBy: target.method },
-      });
-    }
-
-    // Idempotent retry (BE-ORD-06): a request whose key already recorded a
-    // refund gets that refund back, never a second one.
-    const clientKey = {
-      key: dto.idempotencyKey,
-      hash: refundFingerprint(paymentId, dto),
-    };
-    const prior = await this.findRefundByClientKey(businessId, clientKey.key);
-    if (prior) {
-      return this.replayRefund(
-        businessId,
-        prior,
-        paymentId,
-        clientKey.hash,
-        staffId,
-        context,
-      );
-    }
-
-    const gateway = PaymentService.gatewayFor(target, dto.refundMethod);
-    if (gateway) {
-      return this.processGatewayRefund(
-        businessId,
-        paymentId,
-        target.orderId,
-        gateway,
-        staffId,
-        dto,
-        context,
-        clientKey,
-      );
-    }
-
-    let outcome: Awaited<ReturnType<PaymentService['applyRefund']>> & {
-      drawerRecorded?: boolean;
-      stockStates?: CatalogStockStateChange[];
-    };
-    try {
-      outcome = await this.prisma.$transaction(async (tx) => {
-        const payment = await this.lockPaymentForRefund(
-          tx,
-          businessId,
-          paymentId,
-          target.orderId,
-        );
-        // D4 / BE-FIN-09: while a gateway refund on this payment is pending
-        // (its outcome unknown), no other refund may be made on it, cash
-        // included: if the gateway does complete, the customer would be
-        // refunded twice.
-        const pendingRefunds = await tx.refund.count({
-          where: { paymentId, businessId, status: 'pending' },
-        });
-        if (pendingRefunds > 0) {
-          throw new ConflictException({
-            code: 'REFUND_IN_PROGRESS',
-            message:
-              "A gateway refund on this payment is still pending. Don't refund it another way; check again once it completes or fails.",
-          });
-        }
-        PaymentService.assertRefundable(payment, 0, dto.amount);
-
-        const entry: RefundEntry = {
-          id: randomUUID(),
-          amount: dto.amount,
-          reason: dto.reason,
-          refundedBy: staffId,
-          refundedAt: new Date().toISOString(),
-          method: dto.refundMethod,
-        };
-        const applied = await this.applyRefund(
-          tx,
-          businessId,
-          payment,
-          entry,
-          staffId,
-          context,
-          // QA P2-13: on record when card / UPI money went back in cash.
-          cashForNonCash ? { cashForNonCash: { paidBy: target.method } } : {},
-        );
-        await tx.refund.create({
-          data: {
-            id: entry.id,
-            paymentId,
-            businessId,
-            amount: dto.amount,
-            reason: dto.reason ?? '',
-            method: dto.refundMethod,
-            refundedBy: staffId,
-            status: 'completed',
-            // The credit note's date: the same instant its FY was read from.
-            refundedAt: new Date(entry.refundedAt),
-            creditNoteAmount: applied.creditNoteAmount,
-            ...(applied.creditNote && {
-              creditNoteNumber: applied.creditNote.number,
-              creditNoteFinancialYear: applied.creditNote.financialYear,
-            }),
-            clientKey: clientKey.key,
-            clientKeyHash: clientKey.hash,
-            ...(dto.restock?.length && {
-              restock: dto.restock.map((r) => ({
-                orderLineId: r.orderLineId,
-                qty: r.qty,
-              })) as object[],
-            }),
-          },
-        });
-        // ORD-5: back onto the credit it was spent from, same transaction.
-        if (payment.method === RETURN_CREDIT_TENDER) {
-          await restoreReturnCreditTx(tx, {
-            businessId,
-            paymentId,
-            amount: dto.amount,
-          });
-        }
-        // RX-48: back onto the wallet or voucher it was spent from.
-        if ((payment.method as string) === STORE_CREDIT_TENDER) {
-          await restoreWalletTx(tx, {
-            businessId,
-            paymentId,
-            refundId: entry.id,
-            orderId: payment.orderId,
-            amount: dto.amount,
-            staffId,
-          });
-        } else if (
-          (payment.method as string) === GIFT_VOUCHER_TENDER &&
-          (dto.refundMethod as string) === STORE_CREDIT_TENDER
-        ) {
-          // The voucher can't take it back (closed or expired): the bill's
-          // customer's store credit does.
-          await creditRefundToWalletTx(tx, {
-            businessId,
-            customerId: payment.order.customerId,
-            paymentId,
-            refundId: entry.id,
-            orderId: payment.orderId,
-            amount: dto.amount,
-            currency: payment.order.currency,
-            staffId,
-          });
-        } else if ((payment.method as string) === GIFT_VOUCHER_TENDER) {
-          await restoreVoucherTx(tx, {
-            businessId,
-            paymentId,
-            refundId: entry.id,
-            orderId: payment.orderId,
-            amount: dto.amount,
-            staffId,
-          });
-        }
-        // Return to stock in the same transaction (BE-INV-19).
-        const stockStates = await this.postRestock(tx, businessId, {
-          orderId: payment.orderId,
-          orderNumber: payment.orderNumber,
-          refundId: entry.id,
-          requests: dto.restock ?? [],
-          performedById: staffId,
-        });
-        // Points and coupon, same transaction (BE-CUS-21).
-        await this.settleRefundPromotionsTx(
-          tx,
-          businessId,
-          payment.order,
-          applied.state.paymentStatus,
-        );
-
-        // Money handed back in cash leaves the drawer — keyed on how it was
-        // refunded, not how it was paid (ORD-21) — in the same transaction.
-        // BE-FIN-24: say when there was no drawer to take it from.
-        let drawerRecorded: boolean | undefined;
-        if (dto.refundMethod === 'cash') {
-          drawerRecorded = await this.cashDrawerService.recordTransaction(
-            businessId,
-            {
-              id: entry.id,
-              type: 'refund',
-              amount: Number(dto.amount),
-              orderId: payment.orderId,
-              orderNumber: payment.orderNumber,
-              paymentId: payment.id,
-              description: `Cash refund for order ${payment.orderNumber}`,
-              performedBy: staffId,
-              performedAt: new Date().toISOString(),
-            },
-            tx,
-          );
-        }
-        return { ...applied, drawerRecorded, stockStates };
-      });
-    } catch (error) {
-      // A concurrent send of the same key committed first (it held the order
-      // and payment locks); this one's refund, balance change and drawer entry
-      // rolled back. Return the winner's.
-      if (isUniqueViolation(error)) {
-        const raced = await this.findRefundByClientKey(
-          businessId,
-          clientKey.key,
-        );
-        if (raced) {
-          return this.replayRefund(
-            businessId,
-            raced,
-            paymentId,
-            clientKey.hash,
-            staffId,
-            context,
-          );
-        }
-      }
-      throw error;
-    }
-    this.notifyOrderChanged(businessId, { orderId: target.orderId }, 'refund');
-    if (outcome.stockStates?.length) {
-      this.restock?.emit(businessId, outcome.stockStates);
-    }
-
-    const drawerWarning = await this.drawerWarningFor(
+    return refunds.processRefund(this.refundDeps(), {
       businessId,
-      outcome.drawerRecorded,
-      'refund',
-    );
-
-    return {
-      message: 'Refund processed successfully',
-      payment: outcome.updated,
-      refundAmount: dto.amount,
-      orderPaymentStatus: outcome.state.paymentStatus,
-      balanceDue: outcome.state.balanceDue,
-      ...(outcome.drawerRecorded !== undefined && {
-        drawerRecorded: outcome.drawerRecorded,
-      }),
-      ...(drawerWarning && { drawerWarning }),
-      ...(cashForNonCash && {
-        refundWarning: PaymentService.cashForNonCashWarning(target.method),
-      }),
-    };
+      paymentId,
+      staffId,
+      dto: body,
+      context,
+    });
   }
 
   // ── ORD-4: line returns (the RETURN_REFUNDS port) ──────────────────────
 
-  /**
-   * A return refund's credit-note taxable value and tax: the returned lines'
-   * own, scaled by credit-note value ÷ refund amount when the invoice had
-   * less left to credit (the tax rounded first, the taxable value the rest,
-   * so they always add up to the note's value).
-   */
+  /** A return refund's credit-note split (`refunds/refund-amounts.ts`). */
   static creditNoteSplit(
     creditNoteAmount: number,
     amount: number,
     taxable: number,
     tax: number,
   ): { creditNoteTaxable: number; creditNoteTax: number } {
-    if (!(amount > 0) || creditNoteAmount + 0.001 >= amount) {
-      return { creditNoteTaxable: taxable, creditNoteTax: tax };
-    }
-    const creditNoteTax = roundMoney((tax * creditNoteAmount) / amount);
-    return {
-      creditNoteTaxable: roundMoney(creditNoteAmount - creditNoteTax),
-      creditNoteTax,
-    };
+    return refunds.creditNoteSplit(creditNoteAmount, amount, taxable, tax);
   }
 
   /**
-   * Give back a return's server-computed value: spread over the order's
-   * payments largest holding first, one completed refund per payment touched,
-   * and ONE GST credit note for the whole return on the first of them (QA-F1
-   * RCP-5; `applyRefund`, the note series of the
-   * FY the return falls in); cash refunds leave the drawer; the returned
-   * lines' stock goes back (sourced by the return, so it never posts twice);
-   * loyalty and coupons settle once. All in `tx`, under the caller's order
-   * lock. Gateway payments can't be refunded here (the gateway call can't run
-   * inside the transaction): 422 `RETURN_GATEWAY_REFUND_UNSUPPORTED`, unless
-   * the money goes back in cash or another way.
+   * Give back a return's server-computed value (`refunds/return-refund.ts`):
+   * spread over the order's payments, one completed refund per payment
+   * touched and ONE GST credit note for the whole return on the first of
+   * them (QA-F1 RCP-5). All in `tx`, under the caller's order lock.
    */
   async refundReturnTx(
     tx: Prisma.TransactionClient,
     req: ReturnRefundRequest,
   ): Promise<ReturnRefundOutcome> {
-    const { businessId, orderId, order } = req;
-    // Each payment is refunded at most once per return, so the rows read
-    // here stay current for the whole loop (the order lock keeps every other
-    // writer out); the order is the caller's locked read.
-    const payments = (
-      await tx.payment.findMany({
-        where: { orderId, businessId, deletedAt: null },
-        orderBy: { id: 'asc' },
-      })
-    ).map((p) => ({ ...p, order }));
-    const pending = await tx.refund.count({
-      where: {
-        businessId,
-        status: 'pending',
-        paymentId: { in: payments.map((p) => p.id) },
-      },
-    });
-    if (pending > 0) throw PaymentService.refundInProgress();
-
-    const held = payments.map((p) => ({
-      id: p.id,
-      held: paymentBreakdown(p).held,
-    }));
-    // Back to the original tenders: payments refundable in this transaction
-    // first, so an online gateway payment is only reached (and refused) when
-    // the others can't cover the return.
-    const viaGateway = new Set(
-      payments
-        .filter((p) => PaymentService.gatewayFor(p, p.method))
-        .map((p) => p.id),
-    );
-    // ORD-5: a payment made with return credit can only give credit back.
-    // Back in cash or another way, money payments go first, so credit is
-    // only reached (and refused) when they can't cover the return.
-    // RX-48: so is stored value (wallet, voucher).
-    const creditPaid = new Set(
-      payments
-        .filter(
-          (p) =>
-            p.method === RETURN_CREDIT_TENDER || isStoredValueTender(p.method),
-        )
-        .map((p) => p.id),
-    );
-    // RX-31: what was put on the customer's account goes back first (the
-    // receivable goes down before any money leaves the drawer), under the
-    // customer's lock (after the order's, as the payment path takes it).
-    const onAccountPaid = new Set(
-      payments.filter((p) => p.method === ON_ACCOUNT_TENDER).map((p) => p.id),
-    );
-    let fromAccount = 0;
-    let accountAllocation: Array<{ paymentId: string; amount: number }> | null =
-      [];
-    if (onAccountPaid.size > 0) {
-      const o = await tx.order.findFirst({
-        where: { id: orderId, businessId },
-        select: { customerId: true },
-      });
-      if (o?.customerId) {
-        await lockCustomerForCredit(tx, businessId, o.customerId);
-      }
-      const accountHeld = held.filter((p) => onAccountPaid.has(p.id));
-      fromAccount = roundMoney(
-        Math.min(
-          req.amount,
-          accountHeld.reduce((s, p) => s + Math.max(0, p.held), 0),
-        ),
-      );
-      accountAllocation =
-        fromAccount > 0 ? allocateReturnRefund(fromAccount, accountHeld) : [];
-    }
-    const restAmount = roundMoney(req.amount - fromAccount);
-    const others = held.filter((p) => !onAccountPaid.has(p.id));
-    const restAllocation =
-      restAmount <= 0.004
-        ? []
-        : req.refundMethod === 'original'
-          ? allocateReturnRefundPreferring(
-              restAmount,
-              others.filter((p) => !viaGateway.has(p.id)),
-              others.filter((p) => viaGateway.has(p.id)),
-            )
-          : req.refundMethod === EXCHANGE_CREDIT_METHOD ||
-              (req.refundMethod as string) === STORE_CREDIT_TENDER
-            ? allocateReturnRefund(restAmount, others)
-            : allocateReturnRefundPreferring(
-                restAmount,
-                others.filter((p) => !creditPaid.has(p.id)),
-                others.filter((p) => creditPaid.has(p.id)),
-              );
-    const allocation =
-      accountAllocation && restAllocation
-        ? [...accountAllocation, ...restAllocation]
-        : null;
-    if (!allocation) {
-      throw new ConflictException({
-        code: 'RETURN_EXCEEDS_REFUNDABLE',
-        message:
-          'This return is worth more than the payments on the bill still hold, because part of it was refunded already.',
-        details: {
-          value: req.amount,
-          refundable: roundMoney(held.reduce((s, p) => s + p.held, 0)),
-        },
-      });
-    }
-
-    const byId = new Map(payments.map((p) => [p.id, p]));
-    const plan = allocation.map((a) => {
-      const payment = byId.get(a.paymentId)!;
-      const method = PaymentService.returnRefundMethodFor(
-        payment.method,
-        req.refundMethod,
-      );
-      PaymentService.assertRefundMethod(payment.method, method);
-      if (
-        method !== EXCHANGE_CREDIT_METHOD &&
-        PaymentService.gatewayFor(payment, method)
-      ) {
-        throw new UnprocessableEntityException({
-          code: 'RETURN_GATEWAY_REFUND_UNSUPPORTED',
-          message:
-            'Part of this bill was paid online. Give that money back in cash, or refund that payment on its own.',
-          details: { paymentId: payment.id, paidBy: payment.method },
-        });
-      }
-      return {
-        payment,
-        amount: a.amount,
-        method,
-        cashForNonCash: PaymentService.isCashRefundOfNonCash(
-          payment.method,
-          method,
-        ),
-      };
-    });
-    const cashForNonCash = plan.some((p) => p.cashForNonCash);
-    if (cashForNonCash && !req.reason?.trim()) {
-      throw new BadRequestException({
-        code: 'REFUND_CASH_REASON_REQUIRED',
-        message:
-          'Part of this bill was not paid in cash. Give a reason to refund it in cash.',
-        details: {
-          paidBy: plan.find((p) => p.cashForNonCash)!.payment.method,
-        },
-      });
-    }
-
-    const refunds: ReturnRefundRecord[] = [];
-    let drawerRecorded: boolean | undefined;
-    let orderPaymentStatus = order.paymentStatus;
-    let creditAmount = 0;
-    // RX-48: Σ money payments settled to the bill's customer's wallet.
-    let walletAmount = 0;
-    if (
-      (req.refundMethod as string) === STORE_CREDIT_TENDER &&
-      plan.some((p) => (p.payment.method as string) !== STORE_CREDIT_TENDER)
-    ) {
-      // A return to the wallet needs the bill's customer (checked before any
-      // refund is written; the credit below checks again).
-      const o = await tx.order.findFirst({
-        where: { id: orderId, businessId },
-        select: { customerId: true },
-      });
-      if (!o?.customerId) throw walletCustomerRequired();
-    }
-    await this.preLockReturnStoredValueTx(tx, businessId, orderId, plan);
-    // QA-F1 (RCP-5, CGST s.34 / Rule 53): one return is one GST credit note,
-    // however many payments it is refunded over. The first refund carries
-    // the note (the whole return's value, taxable value and tax, and the one
-    // number from the series); the others only settle money (credit-note
-    // value 0, no number). Each refund still goes back to its own tender.
-    // The ledger books the note on the first refund and the other refunds
-    // against Debtors, so every voucher balances and the series stays
-    // gapless (one number per return).
-    for (const [i, step] of plan.entries()) {
-      const payment = step.payment;
-      const carriesNote = i === 0;
-      const entry: RefundEntry = {
-        id: randomUUID(),
-        amount: step.amount,
-        reason: req.reason,
-        refundedBy: req.staffId,
-        refundedAt: new Date().toISOString(),
-        method: step.method as PaymentMethod,
-      };
-      const applied = await this.applyRefund(
-        tx,
-        businessId,
-        payment,
-        entry,
-        req.staffId,
-        req.context,
-        {
-          salesReturnId: req.returnId,
-          ...(step.cashForNonCash && {
-            cashForNonCash: { paidBy: payment.method },
-          }),
-        },
-        { asReturn: true, creditNoteBase: carriesNote ? req.amount : 0 },
-      );
-      await tx.refund.create({
-        data: {
-          id: entry.id,
-          paymentId: payment.id,
-          businessId,
-          amount: step.amount,
-          reason: req.reason ?? '',
-          method: step.method,
-          refundedBy: req.staffId,
-          status: 'completed',
-          refundedAt: new Date(entry.refundedAt),
-          creditNoteAmount: applied.creditNoteAmount,
-          // The note's own taxable value and tax: the returned lines', scaled
-          // down only if the invoice had less left to credit; 0 on a refund
-          // that carries no note.
-          ...PaymentService.creditNoteSplit(
-            applied.creditNoteAmount,
-            req.amount,
-            carriesNote ? req.taxable : 0,
-            carriesNote ? req.tax : 0,
-          ),
-          ...(applied.creditNote && {
-            creditNoteNumber: applied.creditNote.number,
-            creditNoteFinancialYear: applied.creditNote.financialYear,
-          }),
-        },
-      });
-      if (step.method === 'cash') {
-        const recorded = await this.cashDrawerService.recordTransaction(
-          businessId,
-          {
-            id: entry.id,
-            type: 'refund',
-            amount: step.amount,
-            orderId,
-            orderNumber: payment.orderNumber,
-            paymentId: payment.id,
-            description: `Cash refund for return on order ${payment.orderNumber}`,
-            performedBy: req.staffId,
-            performedAt: entry.refundedAt,
-          },
-          tx,
-        );
-        drawerRecorded = (drawerRecorded ?? true) && recorded;
-      }
-      if (step.method === EXCHANGE_CREDIT_METHOD) {
-        creditAmount = roundMoney(creditAmount + step.amount);
-      }
-      // RX-48: a wallet payment goes back to the wallet it came from, a
-      // voucher payment onto its voucher; any other payment settled to the
-      // wallet is added up and credited to the bill's customer below.
-      if ((step.method as string) === STORE_CREDIT_TENDER) {
-        if ((payment.method as string) === STORE_CREDIT_TENDER) {
-          await restoreWalletTx(tx, {
-            businessId,
-            paymentId: payment.id,
-            refundId: entry.id,
-            orderId,
-            amount: step.amount,
-            staffId: req.staffId,
-          });
-        } else {
-          walletAmount = roundMoney(walletAmount + step.amount);
-        }
-      } else if ((step.method as string) === GIFT_VOUCHER_TENDER) {
-        await restoreVoucherTx(tx, {
-          businessId,
-          paymentId: payment.id,
-          refundId: entry.id,
-          orderId,
-          amount: step.amount,
-          staffId: req.staffId,
-        });
-      }
-      orderPaymentStatus = applied.state.paymentStatus;
-      refunds.push({
-        refundId: entry.id,
-        paymentId: payment.id,
-        amount: step.amount,
-        method: step.method,
-        creditNoteNumber: applied.creditNote?.number ?? null,
-        creditNoteFinancialYear: applied.creditNote?.financialYear ?? null,
-      });
-    }
-
-    // RX-48: the part settled to the wallet, credited to the bill's customer
-    // as one statement line naming the return.
-    let walletBalanceAfter: number | undefined;
-    if (walletAmount > 0.004) {
-      const o = await tx.order.findFirst({
-        where: { id: orderId, businessId },
-        select: { customerId: true, currency: true },
-      });
-      const credited = await creditReturnToWalletTx(tx, {
-        businessId,
-        customerId: o?.customerId ?? null,
-        returnId: req.returnId,
-        orderId,
-        amount: walletAmount,
-        currency: o?.currency ?? '',
-        staffId: req.staffId,
-      });
-      walletBalanceAfter = credited.balanceAfter;
-    }
-
-    // Back on the shelf, keyed by the return: lines with no stock item, or
-    // with stock an earlier refund already put back, are skipped and audited
-    // (the return itself stands: damaged goods are returned too).
-    const stockStates = await this.postRestock(tx, businessId, {
-      orderId,
-      orderNumber: order.orderNumber,
-      refundId: req.returnId,
-      requests: req.restock,
-      performedById: req.staffId,
-      lenient: true,
-    });
-    await this.settleRefundPromotionsTx(
-      tx,
-      businessId,
-      order,
-      orderPaymentStatus,
-    );
-    return {
-      refunds,
-      orderPaymentStatus,
-      ...(drawerRecorded !== undefined && { drawerRecorded }),
-      cashForNonCash:
-        plan.find((p) => p.cashForNonCash)?.payment.method ?? null,
-      stockStates,
-      creditAmount,
-      walletAmount: roundMoney(
-        plan
-          .filter((p) => (p.method as string) === STORE_CREDIT_TENDER)
-          .reduce((s, p) => s + p.amount, 0),
-      ),
-      ...(walletBalanceAfter !== undefined && { walletBalanceAfter }),
-    };
+    return refunds.refundReturnTx(this.refundDeps(), tx, req);
   }
 
-  /**
-   * RX-48: a return's wallet and voucher locks, taken before its first
-   * refund (a cash refund locks the drawer; a top-up or a voucher sale
-   * locks the wallet or voucher, then the drawer), in a fixed order.
-   */
-  private async preLockReturnStoredValueTx(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    orderId: string,
-    plan: ReadonlyArray<{
-      method: string;
-      payment: { id: string; method: string };
-    }>,
-  ): Promise<void> {
-    const walletSteps = plan.filter((p) => p.method === STORE_CREDIT_TENDER);
-    const voucherSteps = plan.filter((p) => p.method === GIFT_VOUCHER_TENDER);
-    if (!walletSteps.length && !voucherSteps.length) return;
-    const paymentIds = [...walletSteps, ...voucherSteps]
-      .filter((p) => isStoredValueTender(p.payment.method))
-      .map((p) => p.payment.id);
-    // customer id → open the wallet (a new credit lands there) in this currency.
-    const customers = new Map<string, string | null>();
-    if (walletSteps.some((p) => p.payment.method !== STORE_CREDIT_TENDER)) {
-      const o = await tx.order.findFirst({
-        where: { id: orderId, businessId },
-        select: { customerId: true, currency: true },
-      });
-      if (o?.customerId) {
-        customers.set(
-          await walletOwnerOf(tx, businessId, o.customerId),
-          o.currency,
-        );
-      }
-    }
-    const vouchers = new Set<string>();
-    if (paymentIds.length) {
-      const walletSpends = await tx.walletEntry.findMany({
-        where: { businessId, paymentId: { in: paymentIds }, kind: 'spend' },
-        select: { customerId: true, currency: true },
-      });
-      const voucherSpends = await tx.giftVoucherEntry.findMany({
-        where: { businessId, paymentId: { in: paymentIds }, kind: 'redeem' },
-        select: { voucherId: true },
-      });
-      for (const w of walletSpends) {
-        // A refund lands on the customer a merged spender was merged into.
-        const owner = await walletOwnerOf(tx, businessId, w.customerId);
-        if (!customers.has(owner)) customers.set(owner, w.currency);
-      }
-      for (const v of voucherSpends) vouchers.add(v.voucherId);
-    }
-    for (const customerId of [...customers.keys()].sort()) {
-      const openIn = customers.get(customerId);
-      await lockWallet(tx, {
-        businessId,
-        customerId,
-        currency: openIn ?? '',
-        open: !!openIn,
-      });
-    }
-    for (const id of [...vouchers].sort()) {
-      await lockVoucher(tx, businessId, { id });
-    }
-  }
-
-  /**
-   * ORD-5: the refund method one payment of a return takes. `original` gives
-   * a payment back its own method, except that return credit comes back as
-   * return credit (`exchange_credit`); `exchange_credit` is credit for every
-   * payment. Credit can never be turned into money: a `return_credit`
-   * payment refunded in cash or another way is 422
-   * `RETURN_CREDIT_REFUND_AS_CREDIT`.
-   */
+  /** ORD-5 / RX-31 / RX-48: the method one payment of a return takes. */
   static returnRefundMethodFor(
     paymentMethod: string,
     refundMethod: string,
   ): string {
-    // RX-31: what was put on account goes back onto the account, whatever
-    // the return asked for (no money came in for it).
-    if (paymentMethod === ON_ACCOUNT_TENDER) return ON_ACCOUNT_TENDER;
-    // RX-48: store credit always goes back to the wallet it came from; a
-    // return settled to the wallet credits every other payment there too.
-    if (paymentMethod === STORE_CREDIT_TENDER) return STORE_CREDIT_TENDER;
-    if (refundMethod === STORE_CREDIT_TENDER) return STORE_CREDIT_TENDER;
-    if (refundMethod === EXCHANGE_CREDIT_METHOD) return EXCHANGE_CREDIT_METHOD;
-    // RX-48: a voucher payment goes back onto its voucher (`original`), or as
-    // credit (above); never as money.
-    if (paymentMethod === GIFT_VOUCHER_TENDER) {
-      if (refundMethod === 'original') return GIFT_VOUCHER_TENDER;
-      throw new BadRequestException({
-        code: 'VOUCHER_REFUND_TO_VOUCHER',
-        message:
-          'Part of this bill was paid with a gift voucher. Give it back to the voucher (original payment), to the customer’s store credit, or as exchange credit.',
-      });
-    }
-    if (paymentMethod === RETURN_CREDIT_TENDER) {
-      if (refundMethod === 'original') return EXCHANGE_CREDIT_METHOD;
-      throw PaymentService.creditRefundAsCredit();
-    }
-    return refundMethod === 'original' ? paymentMethod : refundMethod;
+    return refunds.returnRefundMethodFor({ paymentMethod, refundMethod });
   }
 
   /** ORD-5: return credit goes back as credit, never as money. */
   static creditRefundAsCredit(): UnprocessableEntityException {
-    return new UnprocessableEntityException({
-      code: 'RETURN_CREDIT_REFUND_AS_CREDIT',
-      message:
-        'Part of this bill was paid with return credit. Give it back as return credit (a return to the original payment or as exchange credit, or a refund of that payment back onto its credit).',
-    });
+    return refunds.creditRefundAsCredit();
   }
 
   /** After a return committed: order screens, stock, the drawer warning. */
@@ -2614,650 +1372,27 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     return this.drawerWarningFor(businessId, outcome.drawerRecorded, 'refund');
   }
 
-  /**
-   * QA P2-13: a refund handed back in cash for a payment that took no cash
-   * (card, UPI, wallet, a gateway…). App orders are refunded to the app.
-   */
+  /** QA P2-13: a refund handed back in cash for a payment that took none. */
   static isCashRefundOfNonCash(
     paymentMethod: string,
     refundMethod: string,
   ): boolean {
-    return (
-      refundMethod === 'cash' &&
-      paymentMethod !== 'cash' &&
-      paymentMethod !== 'aggregator'
-    );
+    return refunds.isCashRefundOfNonCash({ paymentMethod, refundMethod });
   }
 
   /** QA P2-13: the warning a cash refund of a non-cash payment returns. */
-  static cashForNonCashWarning(paidBy: string): {
-    code: 'REFUND_CASH_FOR_NON_CASH';
-    message: string;
-    paidBy: string;
-  } {
-    return {
-      code: 'REFUND_CASH_FOR_NON_CASH',
-      message:
-        'This payment was not made in cash, but the refund was given in cash. It is taken out of the drawer count.',
-      paidBy,
-    };
-  }
-
-  private findRefundByClientKey(businessId: string, clientKey: string) {
-    return this.prisma.refund.findUnique({
-      where: {
-        businessId_clientKey: { businessId, clientKey },
-      },
-    });
-  }
-
-  /**
-   * Answer a retried refund request from the refund its key already wrote:
-   * completed: the current payment and order state; failed: the same 422;
-   * pending (gateway outcome unknown): finish it with its own gateway key if
-   * the lease is free, else REFUND_IN_PROGRESS. Nothing is refunded twice.
-   */
-  private async replayRefund(
-    businessId: string,
-    prior: Refund,
-    paymentId: string,
-    fingerprint: string,
-    staffId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ) {
-    if (prior.paymentId !== paymentId) throw idempotencyKeyReused();
-    assertSameRequest(prior.clientKeyHash, fingerprint);
-
-    if (prior.status === 'failed') {
-      const why = prior.failureReason ? `: ${prior.failureReason}` : '';
-      throw new UnprocessableEntityException({
-        code: 'GATEWAY_REFUND_FAILED',
-        message: `This refund was already refused${why}. Nothing was refunded.`,
-      });
-    }
-    if (prior.status === 'pending') {
-      if (!(await this.claimRefundLease(businessId, prior.id))) {
-        throw PaymentService.refundInProgress();
-      }
-      const resumed = await this.completeGatewayRefund(
-        businessId,
-        prior,
-        prior.gateway as GatewayName,
-        staffId,
-        context,
-        { resume: true },
-      );
-      return { ...resumed, idempotentReplay: true };
-    }
-
-    const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, businessId },
-    });
-    if (!payment) throw new NotFoundException('Payment not found');
-    const order = await this.prisma.order.findFirst({
-      where: { id: payment.orderId, businessId },
-      select: { paymentStatus: true, balanceDue: true },
-    });
-    return {
-      message: 'Refund processed successfully',
-      payment,
-      refundAmount: Number(prior.amount),
-      ...(order && {
-        orderPaymentStatus: order.paymentStatus,
-        balanceDue: Number(order.balanceDue),
-      }),
-      ...(prior.gateway && {
-        gateway: prior.gateway as GatewayName,
-        ...(prior.gatewayRefundId && {
-          gatewayRefundId: prior.gatewayRefundId,
-        }),
-      }),
-      idempotentReplay: true,
-    };
-  }
-
-  private static refundInProgress(): ConflictException {
-    return new ConflictException({
-      code: 'REFUND_IN_PROGRESS',
-      message:
-        'A refund on this payment is already being processed. Check again in a few minutes.',
-    });
-  }
-
-  /**
-   * Take the lease on a pending gateway refund: a conditional update that only
-   * succeeds when nobody holds it (never set, or expired). Exactly one request
-   * or reconciler run wins and may call the gateway for that row.
-   */
-  private async claimRefundLease(
-    businessId: string,
-    refundId: string,
-  ): Promise<boolean> {
-    const now = new Date();
-    const claimed = await this.prisma.refund.updateMany({
-      where: {
-        id: refundId,
-        businessId,
-        status: 'pending',
-        OR: [{ resumeLeaseUntil: null }, { resumeLeaseUntil: { lt: now } }],
-      },
-      data: {
-        resumeLeaseUntil: new Date(now.getTime() + REFUND_LEASE_MS),
-      },
-    });
-    return claimed.count === 1;
-  }
-
-  private async processGatewayRefund(
-    businessId: string,
-    paymentId: string,
-    orderId: string,
-    gateway: GatewayName,
-    staffId: string,
-    dto: ProcessRefundDto,
-    context: { ipAddress?: string; userAgent?: string } | undefined,
-    clientKey: { key: string; hash: string },
-  ) {
-    if (
-      (gateway === 'razorpay' && !this.razorpayService) ||
-      (gateway === 'stripe' && !this.stripeGateway)
-    ) {
-      throw new ServiceUnavailableException(
-        `${gateway} refunds are not available right now. Nothing was refunded.`,
-      );
-    }
-
-    // A refund on this payment that was sent but never confirmed (unknown
-    // gateway outcome, or a crash before we recorded it) is finished first,
-    // with its original key — and only once its lease has run out, so the
-    // request that owns it (or one still waiting on the gateway) can't be
-    // raced. Never start a second one alongside it.
-    const pending = await this.prisma.refund.findFirst({
-      where: { paymentId, businessId, status: 'pending' },
-    });
-    if (pending) {
-      if (!(await this.claimRefundLease(businessId, pending.id))) {
-        throw PaymentService.refundInProgress();
-      }
-      const resumed = await this.completeGatewayRefund(
-        businessId,
-        pending,
-        gateway,
-        staffId,
-        context,
-        { resume: true },
-      );
-      return {
-        ...resumed,
-        resumedPendingRefund: true,
-        refundAmount: Number(pending.amount),
-        message: `A previous refund of ${Number(pending.amount)} on this payment had not been confirmed; it is now complete. Submit again if a further refund is needed.`,
-      };
-    }
-
-    let reserved: Refund;
-    try {
-      reserved = await this.prisma.$transaction(async (tx) => {
-        const payment = await this.lockPaymentForRefund(
-          tx,
-          businessId,
-          paymentId,
-          orderId,
-        );
-        const pendingAmount = await PaymentService.pendingRefundTotal(
-          tx,
-          businessId,
-          paymentId,
-        );
-        if (pendingAmount > 0) throw PaymentService.refundInProgress();
-        PaymentService.assertRefundable(payment, 0, dto.amount);
-        // Refuse a bad restock before anything goes to the gateway; it is
-        // posted when the refund completes.
-        if (dto.restock?.length) {
-          if (!this.restock) {
-            throw new ServiceUnavailableException(
-              'Stock returns are not available right now. Nothing was refunded.',
-            );
-          }
-          await this.restock.plan(tx, businessId, orderId, dto.restock);
-        }
-
-        // Deterministic per attempt; failed attempts keep their row, so a
-        // retry after a refusal gets a fresh key (Stripe caches the refusal
-        // under the old one).
-        const attempts = await tx.refund.count({
-          where: { paymentId, businessId },
-        });
-        const idempotencyKey = `refund:${paymentId}:${attempts + 1}`;
-
-        const row = await tx.refund.create({
-          data: {
-            paymentId,
-            businessId,
-            amount: dto.amount,
-            reason: dto.reason ?? '',
-            method: dto.refundMethod,
-            refundedBy: staffId,
-            status: 'pending',
-            gateway,
-            idempotencyKey,
-            clientKey: clientKey.key,
-            clientKeyHash: clientKey.hash,
-            ...(dto.restock?.length && {
-              restock: dto.restock.map((r) => ({
-                orderLineId: r.orderLineId,
-                qty: r.qty,
-              })) as object[],
-            }),
-            // This request holds the lease while it calls the gateway.
-            resumeLeaseUntil: new Date(Date.now() + REFUND_LEASE_MS),
-          },
-        });
-
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: staffId,
-            action: 'payment.refund_requested',
-            resource: 'payment',
-            resourceId: paymentId,
-            details: {
-              paymentNumber: payment.paymentNumber,
-              refundAmount: dto.amount,
-              gateway,
-              idempotencyKey,
-            },
-            ipAddress: context?.ipAddress,
-            userAgent: context?.userAgent,
-          },
-        });
-        return row;
-      });
-    } catch (error) {
-      if (this.isIdempotencyConflict(error)) {
-        // Our own client key racing a concurrent send: answer from its row.
-        const raced = await this.findRefundByClientKey(
-          businessId,
-          clientKey.key,
-        );
-        if (raced) {
-          return this.replayRefund(
-            businessId,
-            raced,
-            paymentId,
-            clientKey.hash,
-            staffId,
-            context,
-          );
-        }
-        throw PaymentService.refundInProgress();
-      }
-      throw error;
-    }
-
-    const result = await this.completeGatewayRefund(
-      businessId,
-      reserved,
-      gateway,
-      staffId,
-      context,
-      { resume: false },
-    );
-    return { ...result, refundAmount: dto.amount };
+  static cashForNonCashWarning(paidBy: string) {
+    return refunds.cashForNonCashWarning(paidBy);
   }
 
   /**
    * Refund reconciler: finish gateway refunds left `pending` whose lease has
-   * expired (unknown gateway outcome, or the process died between the gateway
-   * call and the commit). Each row is claimed with the lease first, so this
-   * never races a live request or another instance; the gateway is asked for
-   * the existing refund before anything is created.
+   * expired (`refunds/reconcile-refunds.ts`).
    */
   @Cron(CronExpression.EVERY_10_MINUTES)
   @CronLock('payments:refund-reconciler', { ttlMs: 9 * 60 * 1000 })
-  async reconcilePendingRefunds(): Promise<{
-    completed: number;
-    failed: number;
-    skipped: number;
-  }> {
-    const now = new Date();
-    const stale = await this.prisma.refund.findMany({
-      where: {
-        status: 'pending',
-        gateway: { in: ['razorpay', 'stripe'] },
-        OR: [{ resumeLeaseUntil: null }, { resumeLeaseUntil: { lt: now } }],
-      },
-      take: 50,
-    });
-    let completed = 0;
-    let failed = 0;
-    let skipped = 0;
-    for (const row of stale) {
-      if (!(await this.claimRefundLease(row.businessId, row.id))) {
-        skipped += 1;
-        continue;
-      }
-      try {
-        await this.completeGatewayRefund(
-          row.businessId,
-          row,
-          row.gateway as GatewayName,
-          row.refundedBy,
-          undefined,
-          { resume: true },
-        );
-        completed += 1;
-      } catch (error) {
-        failed += 1;
-        this.logger.warn(
-          `Refund reconciler: ${row.idempotencyKey} not finished: ${gatewayErrorMessage(error)}`,
-        );
-      }
-    }
-    if (stale.length > 0) {
-      this.logger.log(
-        `Refund reconciler: ${completed} completed, ${failed} not finished, ${skipped} skipped`,
-      );
-    }
-    return { completed, failed, skipped };
-  }
-
-  /**
-   * Steps 2 + 3 of a gateway refund: call the gateway, then finalise. The
-   * caller holds the row's lease. On a resume, the gateway is always asked
-   * for an existing refund with this key first.
-   */
-  /**
-   * Every branch of a gateway refund (completed, refused, outcome unknown)
-   * changes what the order's refunds read shows, so the order is announced
-   * whichever way it ends (BE-ORD-03).
-   */
-  private async completeGatewayRefund(
-    businessId: string,
-    refund: Refund,
-    gateway: GatewayName,
-    staffId: string,
-    context: { ipAddress?: string; userAgent?: string } | undefined,
-    opts: { resume: boolean },
-  ) {
-    try {
-      return await this.finishGatewayRefund(
-        businessId,
-        refund,
-        gateway,
-        staffId,
-        context,
-        opts,
-      );
-    } finally {
-      this.notifyOrderChanged(
-        businessId,
-        { paymentId: refund.paymentId },
-        'refund',
-      );
-    }
-  }
-
-  private async finishGatewayRefund(
-    businessId: string,
-    refund: Refund,
-    gateway: GatewayName,
-    staffId: string,
-    context: { ipAddress?: string; userAgent?: string } | undefined,
-    opts: { resume: boolean },
-  ) {
-    const label = gateway === 'razorpay' ? 'Razorpay' : 'Stripe';
-    const payment = await this.prisma.payment.findFirst({
-      where: { id: refund.paymentId, businessId },
-      select: { gatewayPaymentId: true, orderId: true, currency: true },
-    });
-    if (!payment?.gatewayPaymentId) {
-      throw new NotFoundException('Payment not found');
-    }
-
-    let gatewayRefund: { id: string; status: string };
-    try {
-      gatewayRefund = await this.sendGatewayRefund(
-        businessId,
-        gateway,
-        payment,
-        refund,
-        opts.resume,
-      );
-    } catch (error) {
-      // Keys removed while a refund was in flight: we can no longer ask the
-      // gateway whether it happened, so this is NOT a refusal. Keep the row
-      // pending (outcome unknown) and raise a persisted alert.
-      const credentialsGone =
-        opts.resume && error instanceof GatewayCredentialsMissingException;
-      if (credentialsGone) {
-        this.logger.error(
-          `GATEWAY REFUND UNVERIFIABLE: ${label} credentials missing while resuming refund ${refund.idempotencyKey} (${Number(refund.amount)}) on payment ${refund.paymentId}`,
-        );
-        await this.prisma.auditLog
-          .create({
-            data: {
-              businessId,
-              userId: null,
-              action: 'payment.refund_unverifiable',
-              resource: 'refund',
-              resourceId: refund.id,
-              details: {
-                gateway,
-                paymentId: refund.paymentId,
-                amount: Number(refund.amount),
-                idempotencyKey: refund.idempotencyKey,
-                reason: 'credentials_missing',
-              },
-            },
-          })
-          .catch(() => undefined);
-      }
-      if (!credentialsGone && isDefinitiveGatewayRejection(error)) {
-        const reason = gatewayErrorMessage(error);
-        await this.prisma.refund.updateMany({
-          where: { id: refund.id, businessId, status: 'pending' },
-          data: {
-            status: 'failed',
-            failureReason: reason.slice(0, 500),
-            resumeLeaseUntil: null,
-          },
-        });
-        this.logger.warn(
-          `${label} refused refund ${refund.idempotencyKey} (${Number(refund.amount)}): ${reason}`,
-        );
-        throw new UnprocessableEntityException({
-          code: 'GATEWAY_REFUND_FAILED',
-          message: `${label} refused the refund: ${reason}. Nothing was refunded.`,
-        });
-      }
-      // Outcome unknown: keep the row pending and hold it for the whole wait
-      // window — nobody (staff retry or reconciler) touches it before then.
-      await this.prisma.refund.updateMany({
-        where: { id: refund.id, businessId, status: 'pending' },
-        data: {
-          failureReason: 'unconfirmed',
-          resumeLeaseUntil: new Date(Date.now() + REFUND_LEASE_MS),
-        },
-      });
-      this.logger.error(
-        `GATEWAY REFUND UNCONFIRMED: ${label} refund ${refund.idempotencyKey} (${Number(refund.amount)}) on payment ${refund.paymentId}: ${gatewayErrorMessage(error)}`,
-      );
-      throw new ServiceUnavailableException({
-        code: 'GATEWAY_REFUND_PENDING',
-        message: `We couldn't confirm the refund with ${label} yet, so nothing has been recorded here. We'll check with ${label} and finish it automatically within about ${Math.round(REFUND_LEASE_MS / 60000)} minutes. Please don't refund this payment another way in the meantime.`,
-      });
-    }
-
-    if (gatewayRefund.status === 'failed') {
-      await this.prisma.refund.updateMany({
-        where: { id: refund.id, businessId, status: 'pending' },
-        data: {
-          status: 'failed',
-          gatewayRefundId: gatewayRefund.id,
-          failureReason: 'gateway reported failed',
-          resumeLeaseUntil: null,
-        },
-      });
-      throw new UnprocessableEntityException({
-        code: 'GATEWAY_REFUND_FAILED',
-        message: `${label} reported the refund as failed. Nothing was refunded.`,
-      });
-    }
-
-    const outcome = await this.prisma.$transaction(async (tx) => {
-      const locked = await this.lockPaymentForRefund(
-        tx,
-        businessId,
-        refund.paymentId,
-        payment.orderId,
-      );
-      // One instant for the row, the payment's entry and the credit note's FY.
-      const completedAt = new Date();
-      const flipped = await tx.refund.updateMany({
-        where: { id: refund.id, businessId, status: 'pending' },
-        data: {
-          status: 'completed',
-          gatewayRefundId: gatewayRefund.id,
-          failureReason: null,
-          resumeLeaseUntil: null,
-          refundedAt: completedAt,
-        },
-      });
-      if (flipped.count !== 1) {
-        // Finalised by someone else: nothing more to apply.
-        return { updated: locked, state: null, alreadyFinalised: true };
-      }
-
-      const entry: RefundEntry = {
-        id: refund.id,
-        amount: Number(refund.amount),
-        reason: refund.reason || undefined,
-        refundedBy: refund.refundedBy,
-        refundedAt: completedAt.toISOString(),
-        method: refund.method as RefundEntry['method'],
-        gateway,
-        gatewayRefundId: gatewayRefund.id,
-      };
-      const applied = await this.applyRefund(
-        tx,
-        businessId,
-        locked,
-        entry,
-        staffId,
-        context,
-        {
-          gateway,
-          gatewayRefundId: gatewayRefund.id,
-          gatewayRefundStatus: gatewayRefund.status,
-        },
-      );
-      await tx.refund.updateMany({
-        where: { id: refund.id, businessId },
-        data: {
-          creditNoteAmount: applied.creditNoteAmount,
-          ...(applied.creditNote && {
-            creditNoteNumber: applied.creditNote.number,
-            creditNoteFinancialYear: applied.creditNote.financialYear,
-          }),
-        },
-      });
-      // The stock this refund returns, now that the money has gone back.
-      const stockStates = await this.postRestock(tx, businessId, {
-        orderId: payment.orderId,
-        orderNumber: locked.orderNumber,
-        refundId: refund.id,
-        requests: restockOf(refund.restock),
-        performedById: refund.refundedBy,
-        // The money has gone back: stock never vetoes recording it.
-        lenient: true,
-      });
-      // Points and coupon, same transaction (BE-CUS-21).
-      await this.settleRefundPromotionsTx(
-        tx,
-        businessId,
-        locked.order,
-        applied.state.paymentStatus,
-        { lenient: true },
-      );
-      return { ...applied, alreadyFinalised: false, stockStates };
-    });
-    if ('stockStates' in outcome && outcome.stockStates?.length) {
-      this.restock?.emit(businessId, outcome.stockStates);
-    }
-
-    return {
-      message: 'Refund processed successfully',
-      payment: outcome.updated,
-      refundAmount: Number(refund.amount),
-      gateway,
-      gatewayRefundId: gatewayRefund.id,
-      gatewayRefundStatus: gatewayRefund.status,
-      ...(outcome.state && {
-        orderPaymentStatus: outcome.state.paymentStatus,
-        balanceDue: outcome.state.balanceDue,
-      }),
-    };
-  }
-
-  /**
-   * One gateway refund call for a refund row. Razorpay has no idempotency
-   * header on refunds, so it is always looked up by `notes.refund_key` first.
-   * On a resume, Stripe is looked up by `metadata.refund_key` too — its
-   * Idempotency-Key expires after 24h, so it can't be the only guard.
-   *
-   * CH-1c: the amount goes out in the smallest unit of the payment's own
-   * currency (the one it was charged in), so a refund and its charge agree.
-   */
-  private async sendGatewayRefund(
-    businessId: string,
-    gateway: GatewayName,
-    charge: { gatewayPaymentId: string | null; currency: string },
-    refund: Refund,
-    resume: boolean,
-  ): Promise<{ id: string; status: string }> {
-    const key = refund.idempotencyKey ?? `refund:${refund.id}`;
-    const amount = Number(refund.amount);
-    // The caller has checked it is set.
-    const gatewayPaymentId = String(charge.gatewayPaymentId);
-    const { currency } = charge;
-    if (gateway === 'razorpay') {
-      const rzp = this.razorpayService!;
-      const existing = await withGatewayTimeout(
-        rzp.findRefundByKeyForBusiness(businessId, gatewayPaymentId, key),
-        'Razorpay refund lookup',
-      );
-      const created =
-        existing ??
-        (await withGatewayTimeout(
-          rzp.createRefundForBusiness(
-            businessId,
-            gatewayPaymentId,
-            { amount, currency },
-            { refund_key: key, refund_id: refund.id },
-          ),
-          'Razorpay refund',
-        ));
-      return { id: String(created.id), status: String(created.status ?? '') };
-    }
-    const stripe = this.stripeGateway!;
-    if (resume) {
-      const existing = await withGatewayTimeout(
-        stripe.findRefundByKeyForBusiness(businessId, gatewayPaymentId, key),
-        'Stripe refund lookup',
-      );
-      if (existing) return { id: existing.refundId, status: existing.status };
-    }
-    const result = await withGatewayTimeout(
-      stripe.refundForBusiness(businessId, {
-        paymentIntentId: gatewayPaymentId,
-        amount: toGatewayMinorUnits('stripe', amount, currency),
-        idempotencyKey: key,
-        metadata: { refund_key: key, refund_id: refund.id },
-      }),
-      'Stripe refund',
-    );
-    return { id: result.refundId, status: result.status };
+  async reconcilePendingRefunds(): Promise<ReconcileTally> {
+    return refunds.reconcilePendingRefunds(this.refundDeps());
   }
 
   /**
@@ -3513,52 +1648,12 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     return { message: 'Payment rejected', payment };
   }
 
-  /**
-   * Refund figures per payment from the `Refund` rows (BE-FIN-25): completed,
-   * pending (gateway outcome unknown), and what may still be refunded. One
-   * grouped query for the whole page, tenant-scoped.
-   */
-  private async refundFigures(
+  /** Refund figures per payment (`refunds/refund-queries.ts`, BE-FIN-25). */
+  private refundFigures(
     businessId: string,
-    payments: ReadonlyArray<{ id: string; amount: unknown; status: string }>,
-  ): Promise<Map<string, RefundFigures>> {
-    const ids = payments.map((p) => p.id);
-    const grouped = ids.length
-      ? await this.prisma.refund.groupBy({
-          by: ['paymentId', 'status'],
-          where: {
-            businessId,
-            paymentId: { in: ids },
-            status: { in: ['completed', 'pending'] },
-          },
-          _sum: { amount: true },
-        })
-      : [];
-    const minor = new Map<string, { done: number; pending: number }>();
-    for (const g of grouped) {
-      const cur = minor.get(g.paymentId) ?? { done: 0, pending: 0 };
-      const m = toMinorUnits(g._sum.amount);
-      if (g.status === 'pending') cur.pending += m;
-      else cur.done += m;
-      minor.set(g.paymentId, cur);
-    }
-    const out = new Map<string, RefundFigures>();
-    for (const p of payments) {
-      const m = minor.get(p.id) ?? { done: 0, pending: 0 };
-      const holds = (SETTLED_PAYMENT_STATUSES as readonly string[]).includes(
-        p.status,
-      );
-      const refundable = holds
-        ? Math.max(0, toMinorUnits(p.amount) - m.done - m.pending)
-        : 0;
-      out.set(p.id, {
-        refundedAmount: m.done / 100,
-        pendingRefundAmount: m.pending / 100,
-        // D4: a pending gateway refund blocks every other refund on it.
-        refundableAmount: m.pending > 0 ? 0 : refundable / 100,
-      });
-    }
-    return out;
+    payments: ReadonlyArray<FiguredPayment>,
+  ): Promise<Map<string, refunds.RefundFigures>> {
+    return refunds.refundFigures(this.prisma, businessId, payments);
   }
 
   /**
@@ -3800,7 +1895,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
           : null,
         processedAt: p.processedAt ?? null,
         createdAt: p.createdAt,
-        ...(figures.get(p.id) ?? NO_REFUNDS),
+        ...(figures.get(p.id) ?? refunds.NO_REFUNDS),
       };
     });
 
@@ -4217,81 +2312,13 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   async getRefunds(
     businessId: string,
     paymentId: string,
-    options?: { limit?: number; offset?: number },
+    options?: RefundListPage,
   ): Promise<PaymentRefundListResponseDto> {
-    const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, businessId, deletedAt: null },
-      select: {
-        id: true,
-        currency: true,
-        order: { select: { invoiceNumber: true } },
-      },
+    return refunds.getRefunds(this.prisma, {
+      businessId,
+      paymentId,
+      limit: options?.limit,
+      offset: options?.offset,
     });
-
-    if (!payment) {
-      throw new NotFoundException('Payment not found');
-    }
-
-    const [rows, total] = await Promise.all([
-      this.prisma.refund.findMany({
-        where: { paymentId, businessId },
-        orderBy: { refundedAt: 'desc' },
-        take: options?.limit || 50,
-        skip: options?.offset || 0,
-        select: {
-          id: true,
-          paymentId: true,
-          amount: true,
-          reason: true,
-          method: true,
-          status: true,
-          gateway: true,
-          failureReason: true,
-          refundedBy: true,
-          refundedAt: true,
-          createdAt: true,
-          creditNoteNumber: true,
-        },
-      }),
-      this.prisma.refund.count({
-        where: { paymentId, businessId },
-      }),
-    ]);
-
-    // Who refunded, by name (FIN-FR-13: "14:20 by Asha"). The ids come from
-    // this business's own refund rows.
-    const ids = [...new Set(rows.map((r) => r.refundedBy).filter(Boolean))];
-    const users = ids.length
-      ? await this.prisma.user.findMany({
-          where: { id: { in: ids } },
-          select: { id: true, name: true },
-        })
-      : [];
-    const names = new Map(users.map((u) => [u.id, u.name ?? null]));
-
-    return {
-      refunds: rows.map((r) => ({
-        ...r,
-        status: r.status as RefundStatus,
-        amount: toMinorUnits(r.amount) / 100,
-        refundedByName: names.get(r.refundedBy) ?? null,
-        creditNoteNumber: r.creditNoteNumber ?? null,
-        invoiceNumber: r.creditNoteNumber
-          ? (payment.order?.invoiceNumber ?? null)
-          : null,
-      })),
-      total,
-      currency: payment.currency,
-    };
   }
-}
-
-/** The order carries a coupon (POS terms, or an online coupon line). */
-function orderHasCoupon(order: {
-  pricing: unknown;
-  discountsApplied?: unknown;
-}): boolean {
-  if ((order.pricing as { coupon?: unknown } | null)?.coupon) return true;
-  const lines = (order.discountsApplied ?? []) as Array<{ couponId?: unknown }>;
-  return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
 }
