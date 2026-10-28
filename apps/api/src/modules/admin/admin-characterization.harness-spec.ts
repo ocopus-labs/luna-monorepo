@@ -250,7 +250,7 @@ export const subscriptionRow = (over: Row = {}) => ({
   billingUser: { id: 'u-1', email: 'payer@example.test' },
   plan: PRO_REF,
   status: 'active',
-  source: 'dodo',
+  source: 'dodo', // dodo-only: a Dodo-billed fixture row
   dodoSubscriptionId: 'sub_dodo',
   razorpaySubscriptionId: null,
   recurringAmountPaise: 49900,

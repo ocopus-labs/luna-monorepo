@@ -14,6 +14,7 @@ import {
   dec,
   makeService,
   argOf,
+  dataOf,
   order,
   expectHttp,
   platformRow,
@@ -105,6 +106,20 @@ describe('createPlan', () => {
       message,
     });
     expect(h.tx.subscriptionPlan.create).not.toHaveBeenCalled();
+  });
+
+  it('treats empty description, product and currency as unset (`||`)', async () => {
+    const h = planService();
+    await h.svc.createPlan(
+      newPlanDto({ description: '', dodoProductId: '', currency: '' }),
+      CTX,
+    );
+    expect(dataOf(h.tx.subscriptionPlan.create)).toMatchObject({
+      description: null,
+      dodoProductId: null,
+      currency: 'INR',
+    });
+    expect(h.gateway.describeProduct).not.toHaveBeenCalled();
   });
 
   it.each([
