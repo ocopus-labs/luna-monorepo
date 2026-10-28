@@ -33,7 +33,6 @@
     createDataTable,
     moneyColumn,
     moneyText,
-    namesText,
     textColumn,
     toast,
     type ColumnDef,
@@ -285,6 +284,78 @@
   });
 </script>
 
+{#snippet transitTile(c: { currency: string; inTransitValue: string })}
+  {#if n(c.inTransitValue) > 0}
+    <Kpi
+      label={m.hq_stock_transit_value()}
+      amount={c.inTransitValue}
+      currency={c.currency}
+      sub={m.hq_stock_transit_sub()}
+      action={{
+        href: `/franchise/${brand?.slug}/transfers?state=in_transit`,
+        label: m.hq_stock_open_transfers(),
+      }}
+    />
+  {:else}
+    <Kpi label={m.hq_stock_transit_value()} value="0" quietLine={m.hq_stock_transit_none()} />
+  {/if}
+{/snippet}
+
+{#snippet outTile(lead: boolean)}
+  {#if lead || health.isPending || health.isError || outSum > 0}
+    <Kpi
+      emphasis={lead ? 'lead' : 'default'}
+      label={m.hq_sh_col_out()}
+      value={health.data ? countText(outSum) : null}
+      loading={health.isPending}
+      onRetry={() => void health.refetch()}
+      tone={outSum > 0 ? 'destructive' : 'default'}
+      sub={worst && outSum
+        ? m.hq_stock_out_sub({
+            count: healthRows.filter((h) => h.outOfStock > 0).length,
+            name: shortName(worst.name),
+          })
+        : null}
+      action={outSum
+        ? { href: `/franchise/${brand?.slug}/replenish`, label: m.hq_stock_restock() }
+        : null}
+    />
+  {:else}
+    <Kpi label={m.hq_sh_col_out()} value="0" quietLine={m.hq_stock_out_none()} />
+  {/if}
+{/snippet}
+
+{#snippet lowTile()}
+  {#if health.data && withRules.length === 0}
+    <Kpi label={m.hq_stock_low_label()} value="0" quietLine={m.hq_stock_no_rules_any()} />
+  {:else if lowSum > 0}
+    <Kpi
+      label={m.hq_stock_low_label()}
+      value={countText(lowSum)}
+      tone="warning"
+      sub={m.hq_stock_low_sub({ count: healthRows.filter((h) => h.low > 0).length })}
+      action={{ href: `/franchise/${brand?.slug}/replenish`, label: m.hq_stock_restock() }}
+    />
+  {:else if health.data}
+    <Kpi label={m.hq_stock_low_label()} value="0" quietLine={m.hq_stock_low_none()} />
+  {/if}
+{/snippet}
+
+{#snippet valueLead(d: HqStock, c: { currency: string; value: string })}
+  <Kpi
+    emphasis="lead"
+    label={m.hq_stock_value()}
+    amount={c.value}
+    currency={c.currency}
+    sub={m.hq_stock_value_sub({
+      items: countText(itemsAt(d, c.currency).reduce((s, t) => s + t.items, 0)),
+      count: itemsAt(d, c.currency).length,
+    })}
+  >
+    <MiniBar label={m.hq_stock_by_outlet_bar()} segments={valueSegments(d, c.currency)} />
+  </Kpi>
+{/snippet}
+
 {#snippet summary(d: HqStock)}
   {#each money ? (d.byCurrency ?? []) : [null] as c, i (c?.currency ?? i)}
     <KpiGrid
@@ -293,76 +364,13 @@
         : m.hq_stock_summary()}
     >
       {#snippet lead()}
-        {#if c}
-          <Kpi
-            emphasis="lead"
-            label={m.hq_stock_value()}
-            amount={c.value}
-            currency={c.currency}
-            sub={m.hq_stock_value_sub({
-              items: countText(itemsAt(d, c.currency).reduce((s, t) => s + t.items, 0)),
-              count: itemsAt(d, c.currency).length,
-            })}
-          >
-            <MiniBar label={m.hq_stock_by_outlet_bar()} segments={valueSegments(d, c.currency)} />
-          </Kpi>
-        {:else}
-          <Kpi
-            emphasis="lead"
-            label={m.hq_sh_col_out()}
-            value={health.data ? countText(outSum) : null}
-            loading={health.isPending}
-            onRetry={() => void health.refetch()}
-            tone={outSum > 0 ? 'destructive' : 'default'}
-          />
-        {/if}
+        {#if c}{@render valueLead(d, c)}{:else}{@render outTile(true)}{/if}
       {/snippet}
       {#if c}
-        {#if n(c.inTransitValue) > 0}
-          <Kpi
-            label={m.hq_stock_transit_value()}
-            amount={c.inTransitValue}
-            currency={c.currency}
-            sub={m.hq_stock_transit_sub()}
-            action={{ href: `/franchise/${brand?.slug}/transfers?state=in_transit`, label: m.hq_stock_open_transfers() }}
-          />
-        {:else}
-          <Kpi label={m.hq_stock_transit_value()} value="0" quietLine={m.hq_stock_transit_none()} />
-        {/if}
-        {#if health.isPending || health.isError || outSum > 0}
-          <Kpi
-            label={m.hq_sh_col_out()}
-            value={health.data ? countText(outSum) : null}
-            loading={health.isPending}
-            onRetry={() => void health.refetch()}
-            tone="destructive"
-            sub={worst && outSum
-              ? m.hq_stock_out_sub({
-                  count: healthRows.filter((h) => h.outOfStock > 0).length,
-                  name: shortName(worst.name),
-                })
-              : null}
-            action={outSum
-              ? { href: `/franchise/${brand?.slug}/replenish`, label: m.hq_stock_restock() }
-              : null}
-          />
-        {:else}
-          <Kpi label={m.hq_sh_col_out()} value="0" quietLine={m.hq_stock_out_none()} />
-        {/if}
+        {@render transitTile(c)}
+        {@render outTile(false)}
       {/if}
-      {#if health.data && withRules.length === 0}
-        <Kpi label={m.hq_stock_low_label()} value="0" quietLine={m.hq_stock_no_rules_any()} />
-      {:else if lowSum > 0}
-        <Kpi
-          label={m.hq_stock_low_label()}
-          value={countText(lowSum)}
-          tone="warning"
-          sub={m.hq_stock_low_sub({ count: healthRows.filter((h) => h.low > 0).length })}
-          action={{ href: `/franchise/${brand?.slug}/replenish`, label: m.hq_stock_restock() }}
-        />
-      {:else if health.data}
-        <Kpi label={m.hq_stock_low_label()} value="0" quietLine={m.hq_stock_low_none()} />
-      {/if}
+      {@render lowTile()}
     </KpiGrid>
   {/each}
 {/snippet}

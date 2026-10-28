@@ -645,8 +645,9 @@ describe('HQ purchasing payables = the outlet’s own Payables totals', () => {
       now: NOW,
     };
     const m = aggregateHqPurchasing({ ...base, money: true });
-    const inr = m.currencies.find((c) => c.currency === 'INR')!;
-    const aed = m.currencies.find((c) => c.currency === 'AED')!;
+    // Sorted by currency code: AED, then INR.
+    const [aed, inr] = m.currencies;
+    expect([aed.currency, inr.currency]).toEqual(['AED', 'INR']);
     expect(inr.posByState).toEqual({
       awaiting: '100.00',
       sent: '250.00',

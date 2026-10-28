@@ -185,6 +185,8 @@
   );
   // One table per currency, made once (it keeps its sort across refetches);
   // its rows follow the latest data.
+  // A plain cache, read only while rendering: nothing reacts to it changing.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const models = new Map<string, DataTableModel<Outlet>>();
   function modelFor(c: Currency): DataTableModel<Outlet> {
     let model = models.get(c.currency);
@@ -245,7 +247,7 @@
             label={m.hq_kpi_average_bill()}
             amount={c.sales.averageBill}
             currency={c.currency}
-            delta={deltaText(c.sales.averageBill, c.change?.averageBill.previous, { vs })}
+            delta={deltaText(c.sales.averageBill, c.change?.averageBill?.previous, { vs })}
           />
           {#if Number(c.sales.refunds) > 0}
             <Kpi

@@ -77,7 +77,7 @@
     const parts = [
       !o.included ? m.hq_bs_joined_after() : null,
       !o.booksOn ? m.hq_books_off_at_outlet() : null,
-    ].filter((x): x is string => !!x);
+    ].filter((x) => x !== null);
     return parts.length ? m.hq_bs_outlet_note({ name: o.name, notes: parts.join(' · ') }) : null;
   }
   const outletNotes = (d: HqBalanceSheet) =>
