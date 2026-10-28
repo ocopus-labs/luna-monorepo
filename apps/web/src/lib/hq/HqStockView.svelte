@@ -1,203 +1,163 @@
 <script lang="ts">
-  import type {
-    HqStock,
-    HqStockCell,
-    HqStockMoney,
-    HqStockOutlet,
-    HqStockRow,
-  } from '@ocopus/client-core';
+  import type { HqStock, HqStockCell, HqStockOutlet, HqStockRow } from '@ocopus/client-core';
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Icon, StatStrip, Table, type Stat } from '@ocopus/ui';
-  import { count, hasQuantity, money, quantity } from './format';
+  import {
+    Cell,
+    DataTable,
+    createDataTable,
+    renderSnippet,
+    type ColumnDef,
+    type DataTableModel,
+  } from '@ocopus/ui';
+  import { hasQuantity, quantity } from './format';
+  import { shortOutletName } from './page';
 
   /**
-   * HQ stock (RX-37 `hq/stock`, retail-erp-plan RX-38): style (or SKU) ×
-   * outlet, on hand now with goods on the road beside it, warehouses marked.
-   * Stock is a snapshot (HQ sees current stock and its value at weighted
-   * average cost, never the movement history). Values are per currency and
-   * only for roles that see money; quantities are base units and are summed
-   * across outlets by the API only when the units agree.
+   * HQ stock matrix (RX-37 `hq/stock`; UI-4a): style (or SKU) × outlet, on
+   * hand now with what is on its way beside it, warehouses marked. It is the
+   * one table that truly overflows (an outlet per column), so only the table
+   * scrolls and the item column stays pinned (archetypes §4). Sizes and
+   * colours, when asked for, are the style's sub-rows. Quantities are base
+   * units; the API sums across outlets only when units agree.
    */
-  interface Props {
-    /** The first page's header (outlets, totals) and every row loaded so far. */
-    data: HqStock;
-    rows: readonly HqStockRow[];
-    /** The style × outlet grid (off when there are no rows to show). */
-    showItems?: boolean;
+  interface MatrixRow {
+    key: string;
+    name: string;
+    code: string | null;
+    total: string | null;
+    totalInTransit: string | null;
+    cells: readonly HqStockCell[];
+    subRows?: MatrixRow[];
   }
 
-  let { data, rows, showItems = true }: Props = $props();
+  interface Props {
+    data: HqStock;
+    rows: readonly HqStockRow[];
+    brandName: string;
+  }
 
-  const outlets = $derived(data.outlets);
-  const multi = $derived((data.byCurrency ?? []).length > 1);
+  let { data, rows, brandName }: Props = $props();
 
-  function moneyStats(t: HqStockMoney): Stat[] {
+  const matrix = $derived<MatrixRow[]>(
+    rows.map((r) => ({
+      key: r.key,
+      name: r.name,
+      code: r.styleCode ?? r.sku ?? null,
+      total: r.onHand,
+      totalInTransit: r.inTransit,
+      cells: r.cells,
+      subRows: r.variants?.length
+        ? r.variants.map((v) => ({
+            key: `${r.key}:${v.variantId}`,
+            name: v.label,
+            code: v.sku ?? null,
+            total: null,
+            totalInTransit: null,
+            cells: v.cells,
+          }))
+        : undefined,
+    })),
+  );
+
+  const cellOf = (r: MatrixRow, o: HqStockOutlet) =>
+    r.cells.find((c) => c.businessId === o.businessId) ?? null;
+
+  function columns(outlets: readonly HqStockOutlet[], by: HqStock['by']): ColumnDef<MatrixRow>[] {
+    const head = by === 'sku' ? m.hq_col_sku() : m.hq_col_style();
     return [
       {
-        id: `value-${t.currency}`,
-        label: multi ? m.hq_stock_value_in({ currency: t.currency }) : m.hq_stock_value(),
-        value: money(t.value, t.currency),
+        id: 'item',
+        accessorKey: 'name',
+        header: head,
+        meta: { primary: true, label: head },
+        cell: ({ row }) => renderSnippet(itemCell, row.original),
+        aggregatedCell: ({ row }) => renderSnippet(itemCell, row.original),
       },
       {
-        id: `transit-${t.currency}`,
-        label: multi
-          ? m.hq_stock_transit_value_in({ currency: t.currency })
-          : m.hq_stock_transit_value(),
-        value: money(t.inTransitValue, t.currency),
+        id: 'total',
+        accessorFn: (r) => Number(r.total ?? 0),
+        header: m.hq_col_total(),
+        meta: { numeric: true, label: m.hq_col_total() },
+        cell: ({ row }) => renderSnippet(totalCell, row.original),
+        aggregatedCell: ({ row }) => renderSnippet(totalCell, row.original),
       },
+      ...outlets.map(
+        (o): ColumnDef<MatrixRow> => ({
+          id: `o:${o.businessId}`,
+          accessorFn: (r) => Number(cellOf(r, o)?.onHand ?? 0),
+          header: () => renderSnippet(outletHead, o),
+          meta: { numeric: true, label: o.name },
+          cell: ({ row }) => renderSnippet(qtyCell, cellOf(row.original, o)),
+          aggregatedCell: ({ row }) => renderSnippet(qtyCell, cellOf(row.original, o)),
+        }),
+      ),
     ];
   }
 
-  const stats = $derived<Stat[]>([
-    { id: 'outlets', label: m.hq_stock_outlets(), value: count(outlets.length) },
-    ...(data.money ? (data.byCurrency ?? []).flatMap(moneyStats) : []),
-  ]);
-
-  const cellOf = (cells: readonly HqStockCell[], o: HqStockOutlet) =>
-    cells.find((c) => c.businessId === o.businessId) ?? null;
-  const totalOf = (o: HqStockOutlet) =>
-    data.outletTotals?.find((t) => t.businessId === o.businessId) ?? null;
+  // Made once per set of outlet columns (they don't change between pages).
+  let made: { key: string; model: DataTableModel<MatrixRow> } | null = null;
+  function modelFor(d: HqStock): DataTableModel<MatrixRow> {
+    const key = `${d.by}|${d.outlets.map((o) => o.businessId).join(',')}`;
+    if (made?.key !== key) {
+      made = {
+        key,
+        model: createDataTable<MatrixRow>({
+          get data() {
+            return matrix;
+          },
+          columns: columns(d.outlets, d.by),
+          getRowId: (r) => r.key,
+          getSubRows: (r) => r.subRows,
+          features: { sorting: true, expanding: true },
+          initialState: { expanded: true },
+        }),
+      };
+    }
+    return made.model;
+  }
+  const model = $derived(modelFor(data));
 </script>
 
-{#snippet cell(c: HqStockCell | null)}
+{#snippet itemCell(r: MatrixRow)}
+  <Cell strong={r.total !== null} value={r.name} sub={r.code} />
+{/snippet}
+
+{#snippet totalCell(r: MatrixRow)}
+  <Cell
+    numeric
+    value={r.total === null ? '—' : quantity(r.total)}
+    quiet={r.total === null}
+    strong
+    sub={hasQuantity(r.totalInTransit)
+      ? m.hq_stock_in_transit_short({ qty: quantity(r.totalInTransit) })
+      : null}
+  />
+{/snippet}
+
+{#snippet qtyCell(c: HqStockCell | null)}
   {#if c && (hasQuantity(c.onHand) || hasQuantity(c.inTransit))}
-    <span class="flex flex-col items-end gap-0.5">
-      <span class={Number(c.onHand) < 0 ? 'text-destructive' : 'text-foreground'} data-on-hand
-        >{quantity(c.onHand)}</span
-      >
-      {#if hasQuantity(c.inTransit)}
-        <span class="inline-flex items-center gap-1 text-xs text-muted-foreground" data-in-transit>
-          <Icon name="transfer" size={16} />{m.hq_stock_in_transit_short({
-            qty: quantity(c.inTransit),
-          })}
-        </span>
-      {/if}
-    </span>
+    <Cell
+      numeric
+      value={quantity(c.onHand)}
+      tone={Number(c.onHand) < 0 ? 'destructive' : 'default'}
+      sub={hasQuantity(c.inTransit)
+        ? m.hq_stock_in_transit_short({ qty: quantity(c.inTransit) })
+        : null}
+    />
   {:else}
-    <span class="text-muted-foreground">—</span>
+    <Cell numeric value="—" quiet />
   {/if}
 {/snippet}
 
 {#snippet outletHead(o: HqStockOutlet)}
-  <span class="inline-flex flex-col items-end gap-1">
-    <span class="max-w-32 truncate" title={o.name}>{o.name}</span>
-    {#if o.kind === 'warehouse'}<Badge tone="info">{m.hq_kind_warehouse()}</Badge>{/if}
+  <span class="inline-flex flex-col items-end leading-4">
+    <span class="whitespace-nowrap">{shortOutletName(o.name, brandName)}</span>
+    {#if o.kind === 'warehouse'}<span class="text-xs font-normal text-muted-foreground"
+        >{m.hq_kind_warehouse()}</span
+      >{/if}
   </span>
 {/snippet}
 
-<div class="flex flex-col gap-8" data-testid="hq-stock">
-  <StatStrip {stats} />
-
-  {#if data.outletTotals}
-    <Table.Root label={m.hq_stock_outlets_table()}>
-      <Table.Header>
-        <Table.Row>
-          <Table.Head class="sticky left-0 z-10 bg-background shadow-[inset_-1px_0_0_var(--border)]"
-            >{m.hq_col_outlet()}</Table.Head
-          >
-          <Table.Head>{m.hq_col_kind()}</Table.Head>
-          <Table.Head numeric>{m.hq_col_stock_items()}</Table.Head>
-          {#if data.money}
-            <Table.Head numeric>{m.hq_col_stock_value()}</Table.Head>
-            <Table.Head numeric>{m.hq_col_transit_value()}</Table.Head>
-          {/if}
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {#each outlets as o (o.businessId)}
-          {@const t = totalOf(o)}
-          <Table.Row>
-            <Table.Head
-              scope="row"
-              class="sticky left-0 z-10 h-14 bg-background text-sm font-normal whitespace-normal text-foreground shadow-[inset_-1px_0_0_var(--border)]"
-            >
-              <span class="block max-w-40 truncate font-medium sm:max-w-56" data-outlet-name
-                >{o.name}</span
-              >
-            </Table.Head>
-            <Table.Cell>
-              {o.kind === 'warehouse' ? m.hq_kind_warehouse() : m.hq_kind_store()}
-            </Table.Cell>
-            <Table.Cell numeric>{t ? count(t.items) : '—'}</Table.Cell>
-            {#if data.money}
-              <Table.Cell numeric data-stock-value
-                >{money(t?.value, t?.currency ?? o.currency)}</Table.Cell
-              >
-              <Table.Cell numeric>{money(t?.inTransitValue, t?.currency ?? o.currency)}</Table.Cell>
-            {/if}
-          </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
-  {/if}
-
-  {#if showItems}
-    <Table.Root label={m.hq_stock_items_table()}>
-      <Table.Header>
-        <Table.Row>
-          <Table.Head
-            class="sticky left-0 z-10 bg-background shadow-[inset_-1px_0_0_var(--border)]"
-          >
-            {data.by === 'sku' ? m.hq_col_sku() : m.hq_col_style()}
-          </Table.Head>
-          <Table.Head numeric>{m.hq_col_total()}</Table.Head>
-          {#each outlets as o (o.businessId)}
-            <Table.Head numeric>{@render outletHead(o)}</Table.Head>
-          {/each}
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {#each rows as row (row.key)}
-          <Table.Row>
-            <Table.Head
-              scope="row"
-              class="sticky left-0 z-10 h-14 bg-background text-sm font-normal whitespace-normal text-foreground shadow-[inset_-1px_0_0_var(--border)]"
-            >
-              <span class="flex max-w-40 min-w-0 flex-col sm:max-w-64">
-                <span class="truncate font-medium text-foreground" data-row-name>{row.name}</span>
-                {#if row.sku || row.styleCode}
-                  <span class="truncate text-xs text-muted-foreground"
-                    >{row.styleCode ?? row.sku}</span
-                  >
-                {/if}
-              </span>
-            </Table.Head>
-            <Table.Cell numeric>
-              <span class="flex flex-col items-end gap-0.5">
-                <span class="font-medium">{quantity(row.onHand)}</span>
-                {#if hasQuantity(row.inTransit)}
-                  <span class="text-xs text-muted-foreground"
-                    >{m.hq_stock_in_transit_short({ qty: quantity(row.inTransit) })}</span
-                  >
-                {/if}
-              </span>
-            </Table.Cell>
-            {#each outlets as o (o.businessId)}
-              <Table.Cell numeric>{@render cell(cellOf(row.cells, o))}</Table.Cell>
-            {/each}
-          </Table.Row>
-          {#each row.variants ?? [] as v (v.variantId)}
-            <Table.Row>
-              <Table.Head
-                scope="row"
-                class="sticky left-0 z-10 h-14 bg-background text-sm font-normal whitespace-normal text-foreground shadow-[inset_-1px_0_0_var(--border)] first:pl-4"
-              >
-                <span class="flex max-w-40 min-w-0 flex-col sm:max-w-64">
-                  <span class="truncate text-foreground"
-                    ><span class="sr-only">{row.name}, </span>{v.label}</span
-                  >
-                  {#if v.sku}<span class="truncate text-xs text-muted-foreground">{v.sku}</span
-                    >{/if}
-                </span>
-              </Table.Head>
-              <Table.Cell numeric><span class="text-muted-foreground">—</span></Table.Cell>
-              {#each outlets as o (o.businessId)}
-                <Table.Cell numeric>{@render cell(cellOf(v.cells, o))}</Table.Cell>
-              {/each}
-            </Table.Row>
-          {/each}
-        {/each}
-      </Table.Body>
-    </Table.Root>
-  {/if}
+<div data-testid="hq-stock-items">
+  <DataTable {model} label={m.hq_stock_matrix_title()} stickyFirstColumn />
 </div>

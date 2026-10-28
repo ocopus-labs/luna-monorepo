@@ -9,29 +9,38 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, EmptyState, Icon, PageHeader, SegmentedControl } from '@ocopus/ui';
+  import {
+    Kpi,
+    KpiGrid,
+    PageEmpty,
+    PageHeader,
+    Section,
+    SegmentedControl,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
-  import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
-  import HqCompareSkeleton from '$lib/hq/HqCompareSkeleton.svelte';
-  import NotCoveredList from '$lib/hq/NotCoveredList.svelte';
   import { periodLabel } from '$lib/hq/format';
+  import { PLANS_HREF, hqMeta, notIncludedText } from '$lib/hq/page';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import OfferReportView from '$lib/settings/promotions/OfferReportView.svelte';
   import type { PageProps } from './$types';
 
   /**
-   * HQ › Promotions › Offers report (RX-22): per currency, each scheme used
-   * at the outlets HQ reports on (brand schemes and outlets' own), with its
-   * bills, units, discount and sales, split per outlet. Each outlet is read
-   * on its own days and in its own currency; outlets not on Enterprise are
-   * named, never read. Money shows only to roles that see revenue.
+   * HQ › Promotions › Offers report (RX-22; Report archetype, UI-4a): per
+   * currency, each scheme used at the outlets HQ reports on (brand schemes
+   * and outlets' own), with its bills, units, discount and sales, split per
+   * outlet. Each outlet is read on its own days and in its own currency;
+   * outlets HQ can't report on are named in the footnote, never read. Money
+   * shows only to roles that see revenue. The per-currency blocks are the
+   * shared `OfferReportView` (the outlet's own report uses it too).
    */
   let { data }: PageProps = $props();
   const brand = $derived(data.outcome === 'ok' ? data.brand : null);
   const coverage = $derived(data.outcome === 'ok' ? data.coverage : null);
+  const owner = $derived(!!brand && isBrandOwner(brand.role));
   const client = browserStaffClient();
   const env = publicEnv();
   const period = $derived(offerPeriodFrom(page.url.searchParams.get('period')));
@@ -48,6 +57,7 @@
       isEmpty: (d) => d.currencies.length === 0 && d.notCovered.length === 0,
     }),
   );
+  const notIncluded = $derived(notIncludedText(offers.data?.notCovered ?? []));
 
   function choose(value: string) {
     const next = new URL(page.url);
@@ -65,50 +75,87 @@
 >
 
 {#if brand}
-  <PageHeader
-    class="pb-0 sm:pb-0"
-    title={m.settings_offers_title()}
-    description={m.hq_offers_lead()}
-  >
-    {#snippet actions()}
-      <Button variant="ghost" href="/franchise/{encodeURIComponent(brand.slug)}/promotions"
-        ><Icon name="arrow-left" /> {m.hq_nav_promotions()}</Button
-      >
-    {/snippet}
-  </PageHeader>
-  {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.settings_offers_title()}
+      description={m.hq_offers_lead()}
+      back={{
+        href: `/franchise/${encodeURIComponent(brand.slug)}/promotions`,
+        label: m.hq_nav_promotions(),
+      }}
+    >
+      {#snippet meta()}
+        {#each hqMeta(coverage, offers.data?.asOf) as part, i (i)}
+          {#if i > 0}<span aria-hidden="true">·</span>{/if}<span>{part}</span>
+        {/each}
+      {/snippet}
+      {#snippet actions()}
+        <SegmentedControl
+          value={period}
+          {options}
+          onValueChange={choose}
+          aria-label={m.hq_period_label()}
+        />
+      {/snippet}
+    </PageHeader>
 
-  <SegmentedControl
-    value={period}
-    {options}
-    onValueChange={choose}
-    aria-label={m.hq_period_label()}
-  />
-
-  <SectionView
-    state={section}
-    noun={m.settings_offers_noun()}
-    onRetry={() => offers.refetch()}
-    retrying={offers.isFetching}
-  >
-    {#snippet loading()}<HqCompareSkeleton columns={4} />{/snippet}
-    {#snippet empty()}
-      <EmptyState
-        align="start"
-        icon="tag"
-        title={m.settings_offers_empty_title()}
-        description={m.settings_offers_empty_desc()}
-      />
-    {/snippet}
-    {#snippet data(d)}
-      <div class="flex flex-col gap-10">
-        {#if d.currencies.length > 0}
-          <OfferReportView money={d.money} currencies={d.currencies} mark="outlet" />
-        {:else}
-          <p class="text-sm text-muted-foreground">{m.settings_offers_empty_title()}</p>
-        {/if}
-        <NotCoveredList outlets={d.notCovered} />
-      </div>
-    {/snippet}
-  </SectionView>
+    <SectionView
+      state={section}
+      noun={m.settings_offers_noun()}
+      onRetry={() => offers.refetch()}
+      retrying={offers.isFetching}
+    >
+      {#snippet loading()}
+        <div class="flex flex-col gap-10" aria-hidden="true">
+          <KpiGrid label={m.settings_offers_title()} loading>
+            <Kpi label={m.settings_offers_col_bills()} value="" loading />
+            <Kpi label={m.settings_offers_col_discount()} value="" loading />
+            <Kpi label={m.settings_offers_col_sales()} value="" loading />
+          </KpiGrid>
+          <TableSkeleton
+            columns={[
+              { label: m.settings_offers_col_scheme() },
+              { label: m.settings_offers_col_bills(), numeric: true },
+              { label: m.settings_offers_col_units(), numeric: true },
+              { label: m.settings_offers_col_discount(), numeric: true },
+            ]}
+            rows={4}
+          />
+        </div>
+      {/snippet}
+      {#snippet empty()}
+        <PageEmpty
+          kind="first-run"
+          icon="tag"
+          title={m.settings_offers_empty_title()}
+          description={m.settings_offers_empty_desc()}
+        />
+      {/snippet}
+      {#snippet data(d)}
+        <Section>
+          {#snippet footnote()}
+            {#if notIncluded}
+              <p>
+                {notIncluded}
+                {#if owner}<a
+                    href={PLANS_HREF}
+                    class="font-medium text-primary underline-offset-4 hover:underline"
+                    >{m.hq_compare_plans()}</a
+                  >{/if}
+              </p>
+            {/if}
+          {/snippet}
+          {#if d.currencies.length > 0}
+            <OfferReportView money={d.money} currencies={d.currencies} mark="outlet" />
+          {:else}
+            <PageEmpty
+              kind="filtered"
+              title={m.settings_offers_empty_title()}
+              description={m.settings_offers_empty_desc()}
+            />
+          {/if}
+        </Section>
+      {/snippet}
+    </SectionView>
+  </div>
 {/if}

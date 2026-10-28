@@ -9,14 +9,12 @@
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
   import { menuItemDraftSchema, type MenuItemDraft } from '@ocopus/validation';
-  import { Button } from '@ocopus/ui';
-  import EditorHeader from '$lib/catalog/EditorHeader.svelte';
+  import { ErrorState, PageEmpty, PageHeader } from '@ocopus/ui';
   import EditorSkeleton from '$lib/catalog/EditorSkeleton.svelte';
   import { DraftForm } from '$lib/catalog/form.svelte';
   import { brandCatalogHost } from '$lib/catalog/host';
   import ItemEditor from '$lib/catalog/ItemEditor.svelte';
   import { publicEnv } from '$lib/env';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { hqCatalogPage } from './catalog';
   import { brandCatalogQuery } from './catalog-query.svelte';
@@ -27,6 +25,12 @@
    * tax, SKU, style code and barcode, photo, translations, and the sizes ×
    * colours grid with its generator. Outlets see the change at once; their
    * stock for new sizes is set up on publish (or their first sale).
+   *
+   * UI-4a: the shared `PageHeader` (with its back link) and `PageEmpty` /
+   * `ErrorState` for the states. It stays a component, not a shared part:
+   * both HQ item routes (new and edit) bind the brand catalog host to the
+   * shared `ItemEditor` through it. `EditorSkeleton` is the catalog
+   * domain's editor-shaped skeleton (the outlet editor uses it too).
    */
   interface Props {
     brand: BrandSummary;
@@ -74,55 +78,56 @@
   ></svelte:head
 >
 
-<EditorHeader
-  {title}
-  backHref={listHref}
-  backLabel={m.hq_cat_title()}
-  lead={m.hq_cat_editor_lead()}
-/>
+<div class="flex flex-col gap-8">
+  <PageHeader
+    {title}
+    description={m.hq_cat_editor_lead()}
+    back={{ href: listHref, label: m.hq_cat_title() }}
+  />
 
-{#if query.isError}
-  <StateNotice icon="error" title={m.hq_cat_load_failed()} body={m.catalog_editor_needs()}>
-    {#snippet actions()}
-      <Button variant="outline" onclick={() => query.refetch()}>{m.common_retry()}</Button>
-    {/snippet}
-  </StateNotice>
-{:else if missing || (loaded === null && query.isSuccess)}
-  <StateNotice
-    icon="not-found"
-    title={m.catalog_item_gone_title()}
-    body={m.catalog_item_gone_body()}
-    href={listHref}
-    action={m.hq_cat_back()}
-  />
-{:else if catalog && host && loaded && !itemId && !catalog.access.editItems}
-  <StateNotice
-    icon="forbidden"
-    title={m.catalog_new_forbidden_title()}
-    body={m.hq_cat_owner_only()}
-    href={listHref}
-    action={m.hq_cat_back()}
-  />
-{:else if catalog && host && loaded && !itemId && loaded.categories.length === 0}
-  <StateNotice
-    icon="layers"
-    title={m.catalog_add_category_first()}
-    body={m.hq_cat_category_first()}
-    href="{listHref}/categories"
-    action={m.catalog_add_a_category()}
-  />
-{:else if catalog && host && loaded && form}
-  {#key item?.version ?? item?.id ?? 'new'}
-    <ItemEditor
-      {catalog}
-      {form}
-      {item}
-      {host}
-      categories={loaded.categories}
-      modifierGroups={null}
-      defaultTaxRate={null}
+  {#if query.isError}
+    <ErrorState
+      title={m.hq_cat_load_failed()}
+      message={m.catalog_editor_needs()}
+      onRetry={() => query.refetch()}
+      retrying={query.isFetching}
     />
-  {/key}
-{:else}
-  <EditorSkeleton />
-{/if}
+  {:else if missing || (loaded === null && query.isSuccess)}
+    <PageEmpty
+      kind="filtered"
+      icon="not-found"
+      title={m.catalog_item_gone_title()}
+      description={m.catalog_item_gone_body()}
+      action={{ label: m.hq_cat_back(), href: listHref }}
+    />
+  {:else if catalog && host && loaded && !itemId && !catalog.access.editItems}
+    <PageEmpty
+      kind="restricted"
+      title={m.hq_cat_editor_none()}
+      description={m.hq_cat_owner_only()}
+      action={{ label: m.hq_cat_back(), href: listHref }}
+    />
+  {:else if catalog && host && loaded && !itemId && loaded.categories.length === 0}
+    <PageEmpty
+      kind="first-run"
+      icon="layers"
+      title={m.catalog_add_category_first()}
+      description={m.hq_cat_category_first()}
+      action={{ label: m.catalog_add_a_category(), href: `${listHref}/categories`, icon: 'plus' }}
+    />
+  {:else if catalog && host && loaded && form}
+    {#key item?.version ?? item?.id ?? 'new'}
+      <ItemEditor
+        {catalog}
+        {form}
+        {item}
+        {host}
+        categories={loaded.categories}
+        modifierGroups={null}
+        defaultTaxRate={null}
+      />
+    {/key}
+  {:else}
+    <EditorSkeleton />
+  {/if}
+</div>

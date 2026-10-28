@@ -298,9 +298,13 @@ export class HqOversightService {
     const today = Prisma.join(
       outlets.map(
         (o) =>
-          Prisma.sql`(${o.businessId}::text, ${formatDateOnlyInTz(now, o.timeZone)}::date)`,
+          Prisma.sql`(${o.businessId}::text, ${formatDateOnlyInTz(now, o.timeZone)}::date, ${o.timeZone}::text)`,
       ),
     );
+    // UI-4a: a sent or partly received PO past its expected date is late
+    // (late wins over the other states, so the parts add up to `open`).
+    const late = Prisma.sql`(p.status IN ('sent', 'partially_received')
+                             AND coalesce(p.expected_date < s.today, false))`;
 
     // Several outlets' rows, each statement filtered to the scope's ids.
     const run = limitConcurrency(dbFanoutLimit());
@@ -309,14 +313,19 @@ export class HqOversightService {
         Promise.all([
           run(() =>
             this.prisma.$queryRaw<HqPoRow[]>(Prisma.sql`
-            WITH s(id, today) AS (VALUES ${today})
+            WITH s(id, today, tz) AS (VALUES ${today})
             SELECT p.business_id,
                    COUNT(*) FILTER (WHERE p.status = 'draft')::int AS drafts,
                    COUNT(*) FILTER (WHERE p.status = 'pending_approval')::int AS awaiting,
                    COUNT(*) FILTER (WHERE p.status IN (${Prisma.join([...OPEN_PO])}))::int AS open,
-                   COUNT(*) FILTER (WHERE p.status IN ('sent', 'partially_received')
-                                      AND p.expected_date < s.today)::int AS overdue,
-                   COALESCE(SUM(o.value) FILTER (WHERE p.status IN (${Prisma.join([...OPEN_PO])})), 0) AS open_value
+                   COUNT(*) FILTER (WHERE ${late})::int AS overdue,
+                   COUNT(*) FILTER (WHERE p.status = 'sent' AND NOT ${late})::int AS sent,
+                   COUNT(*) FILTER (WHERE p.status = 'partially_received' AND NOT ${late})::int AS partly,
+                   COALESCE(SUM(o.value) FILTER (WHERE p.status IN (${Prisma.join([...OPEN_PO])})), 0) AS open_value,
+                   COALESCE(SUM(o.value) FILTER (WHERE p.status = 'pending_approval'), 0) AS awaiting_value,
+                   COALESCE(SUM(o.value) FILTER (WHERE p.status = 'sent' AND NOT ${late}), 0) AS sent_value,
+                   COALESCE(SUM(o.value) FILTER (WHERE p.status = 'partially_received' AND NOT ${late}), 0) AS partly_value,
+                   COALESCE(SUM(o.value) FILTER (WHERE ${late}), 0) AS late_value
               FROM purchase_orders p
               JOIN s ON s.id = p.business_id
               -- Still to receive: each open line's value (incl. its tax;
@@ -336,25 +345,39 @@ export class HqOversightService {
                AND p.status IN ('draft', ${Prisma.join([...OPEN_PO])})
              GROUP BY p.business_id`),
           ),
-          // Receipts with goods or charges still to bill (as RX-05 `billable`).
+          // Receipts with goods or charges still to bill (as RX-05 `billable`),
+          // and (UI-4a) how many days ago each was received on the outlet's
+          // calendar: 0-6 this week, 7-27 one to four weeks, 28+ older.
           run(() =>
             this.prisma.$queryRaw<HqReceiptRow[]>(Prisma.sql`
-            SELECT r.business_id, COUNT(*)::int AS receipts,
-                   SUM(COALESCE(u.value, 0)
-                       + CASE WHEN r.charges_bill_id IS NULL
-                              THEN r.freight_amount + r.other_charges ELSE 0 END) AS value,
-                   MIN(r.received_at) AS oldest
-              FROM purchase_receipts r
-              LEFT JOIN LATERAL (
-                SELECT COUNT(*) AS n, SUM(round((l.qty - l.billed_qty) * l.unit_cost, 2)) AS value
-                  FROM purchase_receipt_lines l
-                 WHERE l.business_id = r.business_id AND l.receipt_id = r.id
-                   AND l.qty > l.billed_qty
-              ) u ON true
-             WHERE r.business_id = ANY(${ids}::text[])
-               AND (u.n > 0
-                    OR (r.charges_bill_id IS NULL AND r.freight_amount + r.other_charges > 0))
-             GROUP BY r.business_id`),
+            WITH s(id, today, tz) AS (VALUES ${today})
+            SELECT q.business_id, COUNT(*)::int AS receipts,
+                   SUM(q.value) AS value, MIN(q.received_at) AS oldest,
+                   COUNT(*) FILTER (WHERE q.age < 7)::int AS week,
+                   COUNT(*) FILTER (WHERE q.age >= 7 AND q.age < 28)::int AS month,
+                   COUNT(*) FILTER (WHERE q.age >= 28)::int AS older,
+                   COALESCE(SUM(q.value) FILTER (WHERE q.age < 7), 0) AS week_value,
+                   COALESCE(SUM(q.value) FILTER (WHERE q.age >= 7 AND q.age < 28), 0) AS month_value,
+                   COALESCE(SUM(q.value) FILTER (WHERE q.age >= 28), 0) AS older_value
+              FROM (
+                SELECT r.business_id, r.received_at,
+                       COALESCE(u.value, 0)
+                         + CASE WHEN r.charges_bill_id IS NULL
+                                THEN r.freight_amount + r.other_charges ELSE 0 END AS value,
+                       s.today - ((r.received_at AT TIME ZONE 'UTC') AT TIME ZONE s.tz)::date AS age
+                  FROM purchase_receipts r
+                  JOIN s ON s.id = r.business_id
+                  LEFT JOIN LATERAL (
+                    SELECT COUNT(*) AS n, SUM(round((l.qty - l.billed_qty) * l.unit_cost, 2)) AS value
+                      FROM purchase_receipt_lines l
+                     WHERE l.business_id = r.business_id AND l.receipt_id = r.id
+                       AND l.qty > l.billed_qty
+                  ) u ON true
+                 WHERE r.business_id = ANY(${ids}::text[])
+                   AND (u.n > 0
+                        OR (r.charges_bill_id IS NULL AND r.freight_amount + r.other_charges > 0))
+              ) q
+             GROUP BY q.business_id`),
           ),
           run(() =>
             this.prisma.$queryRaw<HqSupplierRow[]>(Prisma.sql`
@@ -378,14 +401,20 @@ export class HqOversightService {
              WHERE business_id = ANY(${ids}::text[])
              GROUP BY business_id, supplier_id`),
           ),
-          // A voided payment (RX-07b) is off the books.
+          // A voided payment (RX-07b) is off the books. UI-4a: the advance
+          // left on payments made more than 30 days ago (`paid_on` is the
+          // outlet's business date).
           run(() =>
             this.prisma.$queryRaw<HqSupplierSumRow[]>(Prisma.sql`
-            SELECT business_id, supplier_id, sum(amount) AS total,
-                   sum(amount - allocated_amount) AS extra
-              FROM vendor_payments
-             WHERE business_id = ANY(${ids}::text[]) AND voided_at IS NULL
-             GROUP BY business_id, supplier_id`),
+            WITH s(id, today, tz) AS (VALUES ${today})
+            SELECT v.business_id, v.supplier_id, sum(v.amount) AS total,
+                   sum(v.amount - v.allocated_amount) AS extra,
+                   coalesce(sum(v.amount - v.allocated_amount)
+                              FILTER (WHERE v.paid_on < s.today - 30), 0) AS old_extra
+              FROM vendor_payments v
+              JOIN s ON s.id = v.business_id
+             WHERE v.business_id = ANY(${ids}::text[]) AND v.voided_at IS NULL
+             GROUP BY v.business_id, v.supplier_id`),
           ),
           run(() =>
             this.prisma.$queryRaw<HqOpenBillRow[]>(Prisma.sql`

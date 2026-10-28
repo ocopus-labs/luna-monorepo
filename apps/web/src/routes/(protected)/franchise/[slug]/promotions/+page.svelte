@@ -17,18 +17,25 @@
     Badge,
     Button,
     ConfirmDialog,
-    EmptyState,
+    DataTable,
     Icon,
-    ListSkeleton,
+    PageEmpty,
     PageHeader,
+    Section,
+    TableSkeleton,
+    actionsColumn,
+    createDataTable,
+    renderSnippet,
+    textColumn,
     toast,
+    type ColumnDef,
+    type RowAction,
   } from '@ocopus/ui';
   import { tenantBase } from '$lib/tenant/paths';
   import { publicEnv } from '$lib/env';
-  import { hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
+  import { hqLocked, hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
   import { brandCatalogQuery } from '$lib/hq/catalog-query.svelte';
-  import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
-  import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
+  import { hqMeta } from '$lib/hq/page';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import PromotionSheet from '$lib/settings/promotions/PromotionSheet.svelte';
@@ -48,7 +55,8 @@
    * read-only in their Settings › Promotions). The franchise owner adds,
    * edits, pauses and archives them; any HQ member reads. Writes need an
    * outlet of the brand on Enterprise (RX-36): the API answers 403
-   * `FEATURE_NOT_IN_PLAN`, shown as the calm plan notice. Windows are local
+   * `FEATURE_NOT_IN_PLAN`, shown as the locked state. List archetype (UI-4a):
+   * one table, row actions in the menu, the rules in the section footnote. Windows are local
    * time in each outlet's own zone. Picks come from the brand catalog.
    */
   let { data }: PageProps = $props();
@@ -124,7 +132,7 @@
   let busy = $state<string | null>(null);
   let rowError = $state<{ id: string; failure: HqWriteFailure } | null>(null);
   async function setActive(p: SchemeView, active: boolean) {
-    if (!brand) return;
+    if (!brand || busy) return;
     busy = p.id;
     rowError = null;
     try {
@@ -161,7 +169,80 @@
       archiving = false;
     }
   }
+
+  function promoActions(p: SchemeView): RowAction[] {
+    if (!writable) return [];
+    return [
+      { label: m.common_edit(), icon: 'edit', onSelect: () => openSheet(p) },
+      p.active
+        ? {
+            label: m.settings_promo_pause_named({ name: p.name }),
+            icon: 'suspend',
+            onSelect: () => void setActive(p, false),
+          }
+        : {
+            label: m.settings_promo_resume_named({ name: p.name }),
+            icon: 'reactivate',
+            onSelect: () => void setActive(p, true),
+          },
+      {
+        label: m.settings_promo_archive_named({ name: p.name }),
+        icon: 'archive',
+        variant: 'destructive',
+        separatorBefore: true,
+        onSelect: () => {
+          confirming = p;
+          rowError = null;
+          confirmOpen = true;
+        },
+      },
+    ];
+  }
+
+  const columns = $derived<ColumnDef<SchemeView>[]>([
+    textColumn<SchemeView>({
+      id: 'name',
+      header: m.hq_promo_col_offer(),
+      primary: true,
+      value: (p) => p.name,
+      sub: (p) =>
+        [
+          currency ? promotionOffer(p, currency) : '',
+          appliesToText(p, names),
+          p.stackable ? m.settings_promo_stacks() : '',
+        ]
+          .filter(Boolean)
+          .join(' · ') || null,
+    }),
+    textColumn<SchemeView>({
+      id: 'when',
+      header: m.hq_promo_col_when(),
+      value: (p) => promotionWhen(p) || null,
+    }),
+    {
+      id: 'state',
+      accessorFn: (p) => promotionState(p, today),
+      header: m.hq_promo_col_state(),
+      meta: { label: m.hq_promo_col_state() },
+      cell: ({ row }) => renderSnippet(stateCell, row.original),
+    },
+    actionsColumn<SchemeView>({ label: (p) => p.name, actions: promoActions }),
+  ]);
+  const model = createDataTable<SchemeView>({
+    get data() {
+      return list.data?.promotions ?? [];
+    },
+    get columns() {
+      return columns;
+    },
+    getRowId: (p) => p.id,
+  });
 </script>
+
+{#snippet stateCell(p: SchemeView)}
+  {@const state = promotionState(p, today)}
+  <Badge tone={STATE_TONE[state]}>{stateLabel(state)}</Badge>
+{/snippet}
 
 <svelte:head
   ><title
@@ -172,149 +253,115 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_promo_title()} description={m.hq_promo_lead()}>
-    {#snippet actions()}
-      <Button
-        variant="outline"
-        href="/franchise/{encodeURIComponent(brand.slug)}/promotions/report"
-        data-offers-report-link><Icon name="analytics" /> {m.settings_promo_report_link()}</Button
-      >
-      {#if writable && list.data && list.data.promotions.length > 0}
-        <Button onclick={() => openSheet(null)} data-testid="hq-promo-add"
-          >{m.settings_promo_add()}</Button
-        >
-      {/if}
-    {/snippet}
-  </PageHeader>
-  {#if coverage}<CoverageHeader {coverage} {owner} />{/if}
-
-  <SectionView
-    state={section}
-    noun={m.settings_promo_noun()}
-    onRetry={() => list.refetch()}
-    retrying={list.isFetching}
-  >
-    {#snippet loading()}<ListSkeleton plain rows={3} />{/snippet}
-    {#snippet empty()}
-      <EmptyState
-        icon="tag"
-        align="start"
-        title={m.hq_promo_empty_title()}
-        description={m.hq_promo_empty_desc()}
-      >
-        {#snippet actions()}
-          {#if writable}<Button onclick={() => openSheet(null)} data-testid="hq-promo-add"
-              >{m.settings_promo_add()}</Button
-            >{/if}
-        {/snippet}
-      </EmptyState>
-    {/snippet}
-    {#snippet data(result)}
-      {#if promotionsOff}
-        {@const off = promotionsOff.promotionsOff}
-        <div class="mb-6" data-promotions-off>
-          <Alert
-            tone="warning"
-            title={off.length === promotionsOff.brandStores
-              ? m.hq_promo_off_all_title()
-              : m.hq_promo_off_some_title({
-                  count: off.length,
-                  total: promotionsOff.brandStores,
-                })}
-          >
-            <p>{m.hq_promo_off_body()}</p>
-            <ul class="mt-2 flex flex-col gap-1">
-              {#each off as o (o.businessId)}
-                <li class="flex flex-wrap items-center gap-x-2">
-                  <span class="font-medium">{o.name}</span>
-                  {#if o.canEnable}
-                    <Button
-                      variant="link"
-                      size="sm"
-                      class="px-0"
-                      href="{tenantBase(o.type, o.slug)}/settings/features"
-                      aria-label={m.hq_promo_off_turn_on_named({ name: o.name })}
-                      >{m.hq_promo_off_turn_on()}</Button
-                    >
-                  {:else}
-                    <span class="text-muted-foreground">{m.hq_promo_off_ask_owner()}</span>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          </Alert>
-        </div>
-      {/if}
-      <ul class="flex flex-col divide-y border-y" aria-label={m.hq_promo_list_aria()}>
-        {#each result.promotions as p (p.id)}
-          {@const state = promotionState(p, today)}
-          {@const when = promotionWhen(p)}
-          <li class="flex flex-col gap-2 py-4" data-promotion-row>
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div class="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-                <span class="flex items-center gap-2">
-                  <span class="text-sm font-medium text-foreground">{p.name}</span>
-                  <Badge tone={STATE_TONE[state]}>{stateLabel(state)}</Badge>
-                </span>
-                <span class="text-sm text-pretty text-muted-foreground">
-                  {[
-                    currency ? promotionOffer(p, currency) : '',
-                    appliesToText(p, names),
-                    when,
-                    p.stackable ? m.settings_promo_stacks() : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              </div>
-              {#if writable}
-                <div class="flex items-center gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={m.settings_promo_edit_title({ name: p.name })}
-                    onclick={() => openSheet(p)}>{m.common_edit()}</Button
-                  >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy === p.id}
-                    aria-label={p.active
-                      ? m.settings_promo_pause_named({ name: p.name })
-                      : m.settings_promo_resume_named({ name: p.name })}
-                    onclick={() => setActive(p, !p.active)}
-                    >{p.active ? m.settings_promo_pause() : m.settings_promo_resume()}</Button
-                  >
-                  <Button
-                    variant="destructive-ghost"
-                    size="sm"
-                    aria-label={m.settings_promo_archive_named({ name: p.name })}
-                    onclick={() => {
-                      confirming = p;
-                      rowError = null;
-                      confirmOpen = true;
-                    }}>{m.settings_promo_archive()}</Button
-                  >
-                </div>
-              {/if}
-            </div>
-            {#if rowError?.id === p.id}
-              {#if rowError.failure.plan}<HqPlanNotice {owner} />{:else}<p
-                  class="text-sm font-medium text-destructive"
-                  role="alert"
-                >
-                  {rowError.failure.message}
-                </p>{/if}
-            {/if}
-          </li>
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.hq_promo_title()} description={m.hq_promo_lead()}>
+      {#snippet meta()}
+        {#each hqMeta(coverage) as part, i (i)}
+          {#if i > 0}<span aria-hidden="true">·</span>{/if}<span>{part}</span>
         {/each}
-      </ul>
-      <div class="mt-8 flex max-w-2xl flex-col gap-2 text-sm text-muted-foreground">
-        <p>{m.hq_promo_rules_outlets()}</p>
-        <p>{m.settings_promo_rules_order()}</p>
-      </div>
-    {/snippet}
-  </SectionView>
+      {/snippet}
+      {#snippet actions()}
+        <Button
+          variant="outline"
+          href="/franchise/{encodeURIComponent(brand.slug)}/promotions/report"
+          data-offers-report-link><Icon name="analytics" /> {m.settings_promo_report_link()}</Button
+        >
+        {#if writable && list.data && list.data.promotions.length > 0}
+          <Button onclick={() => openSheet(null)} data-testid="hq-promo-add"
+            >{m.settings_promo_add()}</Button
+          >
+        {/if}
+      {/snippet}
+    </PageHeader>
+
+    {#if rowError}
+      {#if rowError.failure.plan}
+        <PageEmpty kind="locked" {...hqLocked(owner, 'write')} />
+      {:else}
+        <Alert tone="destructive">{rowError.failure.message}</Alert>
+      {/if}
+    {:else if owner && coverage && !coverage.writable}
+      <PageEmpty kind="locked" {...hqLocked(owner, 'readonly')} />
+    {/if}
+
+    <SectionView
+      state={section}
+      noun={m.settings_promo_noun()}
+      onRetry={() => list.refetch()}
+      retrying={list.isFetching}
+    >
+      {#snippet loading()}<TableSkeleton
+          label={m.hq_promo_list_aria()}
+          columns={[
+            { label: m.hq_promo_col_offer() },
+            { label: m.hq_promo_col_when() },
+            { label: m.hq_promo_col_state() },
+            {},
+          ]}
+          rows={3}
+        />{/snippet}
+      {#snippet empty()}
+        <PageEmpty
+          kind="first-run"
+          icon="tag"
+          title={m.hq_promo_empty_title()}
+          description={writable ? m.hq_promo_empty_desc() : m.hq_promo_first_run_member()}
+        >
+          {#snippet actions()}
+            {#if writable}<Button onclick={() => openSheet(null)} data-testid="hq-promo-add"
+                ><Icon name="plus" /> {m.settings_promo_add()}</Button
+              >{/if}
+          {/snippet}
+        </PageEmpty>
+      {/snippet}
+      {#snippet data()}
+        <div class="flex flex-col gap-6">
+          {#if promotionsOff}
+            {@const off = promotionsOff.promotionsOff}
+            <div data-promotions-off>
+              <Alert
+                tone="warning"
+                title={off.length === promotionsOff.brandStores
+                  ? m.hq_promo_off_all_title()
+                  : m.hq_promo_off_some_title({
+                      count: off.length,
+                      total: promotionsOff.brandStores,
+                    })}
+              >
+                <p>{m.hq_promo_off_body()}</p>
+                <ul class="mt-2 flex flex-col gap-1">
+                  {#each off as o (o.businessId)}
+                    <li class="flex min-h-10 flex-wrap items-center gap-x-2">
+                      <span class="font-medium">{o.name}</span>
+                      {#if o.canEnable}
+                        <Button
+                          variant="link"
+                          size="sm"
+                          class="px-0"
+                          href="{tenantBase(o.type, o.slug)}/settings/features"
+                          aria-label={m.hq_promo_off_turn_on_named({ name: o.name })}
+                          >{m.hq_promo_off_turn_on()}</Button
+                        >
+                      {:else}
+                        <span class="text-muted-foreground">{m.hq_promo_off_ask_owner()}</span>
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              </Alert>
+            </div>
+          {/if}
+          <Section>
+            {#snippet footnote()}
+              <p>{m.hq_promo_rules_outlets()}</p>
+              <p class="mt-1">{m.settings_promo_rules_order()}</p>
+            {/snippet}
+            <DataTable {model} label={m.hq_promo_list_aria()} stickyFirstColumn />
+          </Section>
+        </div>
+      {/snippet}
+    </SectionView>
+  </div>
 
   <PromotionSheet
     bind:open={sheetOpen}
@@ -328,7 +375,9 @@
     onSubmit={submit}
     onSaved={saved}
   >
-    {#snippet planNotice()}<HqPlanNotice {owner} />{/snippet}
+    {#snippet planNotice()}<Alert tone="info" title={m.hq_plan_notice_title()}
+        >{m.hq_plan_notice_body()}</Alert
+      >{/snippet}
   </PromotionSheet>
 
   <ConfirmDialog

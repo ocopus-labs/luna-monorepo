@@ -4,7 +4,6 @@
     createBrandSupplier,
     deleteBrandSupplier,
     fetchBrandSuppliers,
-    isBrandOwner,
     linkBrandSupplier,
     toPresentedError,
     toSectionState,
@@ -18,21 +17,27 @@
   import { m } from '@ocopus/i18n/messages';
   import {
     Alert,
-    Badge,
     Button,
     Checkbox,
     ConfirmDialog,
+    DataTable,
     Dialog,
-    EmptyState,
     Field,
+    FilterBar,
     Icon,
     Input,
-    ListSkeleton,
+    PageEmpty,
     PageHeader,
+    TableSkeleton,
+    actionsColumn,
+    createDataTable,
+    textColumn,
     toast,
+    type ColumnDef,
+    type RowAction,
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
-  import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
+  import { hqMeta } from '$lib/hq/page';
   import { brandSupplierSkipLabel, brandSupplierResultLabel } from '$lib/hq/suppliers';
   import SupplierFormDialog from '$lib/inventory/SupplierFormDialog.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -100,13 +105,6 @@
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: brandSupplierKeys.all(brand!.id) });
-  }
-
-  function linkedCount(s: BrandSupplier, d: BrandSupplierList) {
-    return m.hq_sup_linked_count({
-      linked: String(s.links.length),
-      outlets: String(d.outlets.length),
-    });
   }
 
   function reportResults(list: BrandSupplierOutletResult[]) {
@@ -184,6 +182,87 @@
     }
   }
 
+  /** Exceptions on the row only: archived, or details that didn't reach some outlets. */
+  function tag(s: BrandSupplier): string | null {
+    const stale = s.links.filter((l) => l.state === 'out_of_date').length;
+    return (
+      [
+        s.status === 'inactive' ? m.inv_archived() : null,
+        stale > 0 ? m.hq_sup_out_of_date_count({ count: String(stale) }) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ') || null
+    );
+  }
+
+  function supplierActions(s: BrandSupplier): RowAction[] {
+    const edit: RowAction[] = canEdit
+      ? [
+          {
+            label: m.hq_sup_edit_details(),
+            icon: 'edit',
+            onSelect: () => {
+              editing = s;
+              formOpen = true;
+            },
+          },
+        ]
+      : [];
+    return [
+      ...edit,
+      {
+        label: canEdit ? m.hq_sup_link_outlets() : m.hq_sup_outlets_named({ name: s.name }),
+        icon: 'link',
+        onSelect: () => openLinks(s),
+      },
+      ...(canEdit
+        ? [
+            {
+              label: m.hq_sup_delete_title({ name: s.name }),
+              icon: 'trash' as const,
+              variant: 'destructive' as const,
+              separatorBefore: true,
+              onSelect: () => {
+                deleting = s;
+                deleteOpen = true;
+              },
+            },
+          ]
+        : []),
+    ];
+  }
+
+  const outletCount = $derived(query.data?.outlets.length ?? 0);
+  const columns = $derived<ColumnDef<BrandSupplier>[]>([
+    textColumn<BrandSupplier>({
+      id: 'name',
+      header: m.hq_sup_col_supplier(),
+      primary: true,
+      value: (s) => s.name,
+      sub: (s) => [s.code, s.taxId].filter(Boolean).join(' · ') || null,
+      tag,
+    }),
+    textColumn<BrandSupplier>({
+      id: 'linked',
+      header: m.hq_sup_col_linked(),
+      value: (s) =>
+        s.links.length
+          ? m.hq_sup_linked_of({ linked: String(s.links.length), outlets: String(outletCount) })
+          : m.hq_sup_not_linked(),
+    }),
+    actionsColumn<BrandSupplier>({ label: (s) => s.name, actions: supplierActions }),
+  ]);
+  const model = createDataTable<BrandSupplier>({
+    get data() {
+      return query.data?.suppliers ?? [];
+    },
+    get columns() {
+      return columns;
+    },
+    getRowId: (s) => s.id,
+    features: { sorting: true },
+  });
+
   const linkOf = (s: BrandSupplier | null, businessId: string) =>
     s?.links.find((l) => l.businessId === businessId) ?? null;
   const resultOf = (businessId: string) => results.find((r) => r.businessId === businessId);
@@ -198,102 +277,86 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_sup_title()} description={m.hq_sup_lead()}>
-    {#snippet actions()}
-      {#if canEdit}
-        <Button
-          onclick={() => {
-            editing = null;
-            formOpen = true;
-          }}><Icon name="plus" size={16} />{m.hq_sup_add()}</Button
-        >
-      {/if}
-    {/snippet}
-  </PageHeader>
-  {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
-
-  <div class="flex max-w-md flex-col gap-1">
-    <Field.Root>
-      <Field.Label class="sr-only">{m.hq_sup_search()}</Field.Label>
-      <Input bind:value={q} type="search" placeholder={m.hq_sup_search()} />
-    </Field.Root>
-  </div>
-
-  <SectionView
-    state={section}
-    noun={m.hq_sup_noun()}
-    onRetry={() => query.refetch()}
-    retrying={query.isFetching}
-  >
-    {#snippet loading()}<ListSkeleton />{/snippet}
-    {#snippet empty()}
-      <EmptyState
-        align="start"
-        icon="delivery"
-        title={m.hq_sup_empty_title()}
-        description={m.hq_sup_empty_body()}
-      />
-    {/snippet}
-    {#snippet data(d)}
-      {#if d.suppliers.length === 0}
-        <p class="text-sm text-muted-foreground">{m.hq_sup_no_match()}</p>
-      {:else}
-        <ul class="flex flex-col divide-y border-y" data-testid="hq-suppliers">
-          {#each d.suppliers as s (s.id)}
-            {@const stale = s.links.filter((l) => l.state === 'out_of_date').length}
-            <li class="flex flex-wrap items-center justify-between gap-3 py-3" data-supplier={s.id}>
-              <span class="flex min-w-0 flex-col gap-1">
-                <span class="flex flex-wrap items-center gap-2 font-medium text-foreground">
-                  <span class="truncate">{s.name}</span>
-                  {#if s.code}<span class="font-mono text-xs text-muted-foreground">{s.code}</span
-                    >{/if}
-                  {#if s.status === 'inactive'}<Badge tone="neutral">{m.inv_archived()}</Badge>{/if}
-                  {#if stale > 0}<Badge tone="warning"
-                      >{m.hq_sup_out_of_date_count({ count: String(stale) })}</Badge
-                    >{/if}
-                </span>
-                <span class="text-xs text-muted-foreground">
-                  {[s.taxId, linkedCount(s, d)].filter(Boolean).join(' · ')}
-                </span>
-              </span>
-              <span class="flex gap-1">
-                {#if canEdit}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={m.inv_edit_name({ name: s.name })}
-                    onclick={() => {
-                      editing = s;
-                      formOpen = true;
-                    }}>{m.common_edit()}</Button
-                  >
-                {/if}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-label={m.hq_sup_outlets_named({ name: s.name })}
-                  onclick={() => openLinks(s)}>{m.hq_sup_outlets()}</Button
-                >
-                {#if canEdit}
-                  <Button
-                    size="sm"
-                    variant="destructive-ghost"
-                    aria-label={m.hq_sup_delete_title({ name: s.name })}
-                    onclick={() => ((deleting = s), (deleteOpen = true))}>{m.hq_sup_delete()}</Button
-                  >
-                {/if}
-              </span>
-            </li>
-          {/each}
-        </ul>
-        {#if d.total > d.suppliers.length}
-          <p class="text-xs text-muted-foreground">
-            {m.hq_sup_more({ shown: String(d.suppliers.length), total: String(d.total) })}
-          </p>
+  <div class="flex flex-col gap-6">
+    <PageHeader title={m.hq_sup_title()} description={m.hq_sup_lead()}>
+      {#snippet meta()}
+        {#each hqMeta(coverage) as part, i (i)}
+          {#if i > 0}<span aria-hidden="true">·</span>{/if}<span>{part}</span>
+        {/each}
+      {/snippet}
+      {#snippet actions()}
+        {#if canEdit}
+          <Button
+            onclick={() => {
+              editing = null;
+              formOpen = true;
+            }}><Icon name="plus" size={16} />{m.hq_sup_add()}</Button
+          >
         {/if}
-      {/if}
-    {/snippet}
-  </SectionView>
+      {/snippet}
+    </PageHeader>
+
+    <SectionView
+      state={section}
+      noun={m.hq_sup_noun()}
+      onRetry={() => query.refetch()}
+      retrying={query.isFetching}
+    >
+      {#snippet loading()}<TableSkeleton
+          label={m.hq_sup_list_label()}
+          columns={[{ label: m.hq_sup_col_supplier() }, { label: m.hq_sup_col_linked() }, {}]}
+          rows={4}
+        />{/snippet}
+      {#snippet empty()}
+        <PageEmpty
+          kind="first-run"
+          icon="delivery"
+          title={m.hq_sup_empty_title()}
+          description={m.hq_sup_empty_body_own()}
+          action={canEdit
+            ? {
+                label: m.hq_sup_add(),
+                icon: 'plus',
+                onclick: () => {
+                  editing = null;
+                  formOpen = true;
+                },
+              }
+            : null}
+        />
+      {/snippet}
+      {#snippet data(d)}
+        <div class="flex flex-col gap-4">
+          <FilterBar
+            count={d.total > d.suppliers.length
+              ? m.hq_sup_more({ shown: String(d.suppliers.length), total: String(d.total) })
+              : null}
+          >
+            {#snippet search()}
+              <Field.Root class="w-full max-w-sm">
+                <Field.Label class="sr-only">{m.hq_sup_search()}</Field.Label>
+                <Input bind:value={q} type="search" placeholder={m.hq_sup_search()} />
+              </Field.Root>
+            {/snippet}
+          </FilterBar>
+          {#if d.suppliers.length === 0}
+            <PageEmpty
+              kind="filtered"
+              title={m.hq_sup_no_match_named({ q: qSettled.trim() })}
+              onClear={() => {
+                q = '';
+                qSettled = '';
+              }}
+            />
+          {:else}
+            <div data-testid="hq-suppliers">
+              <DataTable {model} label={m.hq_sup_list_label()} stickyFirstColumn />
+            </div>
+          {/if}
+        </div>
+      {/snippet}
+    </SectionView>
+  </div>
 
   <ConfirmDialog
     bind:open={deleteOpen}
@@ -356,8 +419,11 @@
                 {#if canEdit}
                   <span class="flex gap-1">
                     {#if l.state === 'out_of_date'}
-                      <Button size="sm" variant="outline" disabled={busy} onclick={() => resync(o.businessId)}
-                        >{m.hq_sup_resync()}</Button
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onclick={() => resync(o.businessId)}>{m.hq_sup_resync()}</Button
                       >
                     {/if}
                     <Button
@@ -383,7 +449,8 @@
                   />
                   <Field.Label class="font-normal">{o.name}</Field.Label>
                 </Field.Root>
-                {#if r}<span class="text-xs text-muted-foreground">{brandSupplierResultLabel(r)}</span
+                {#if r}<span class="text-xs text-muted-foreground"
+                    >{brandSupplierResultLabel(r)}</span
                   >{/if}
               {:else}
                 <span class="truncate text-sm text-muted-foreground">{o.name}</span>

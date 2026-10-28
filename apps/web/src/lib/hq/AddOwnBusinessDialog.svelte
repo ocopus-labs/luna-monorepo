@@ -13,7 +13,6 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
-  import HqPlanNotice from './HqPlanNotice.svelte';
   import { hqWriteFailure, type HqWriteFailure } from './admin';
 
   /**
@@ -27,10 +26,9 @@
     open: boolean;
     brandId: string;
     userId: string;
-    owner: boolean;
     onAdded: () => void | Promise<void>;
   }
-  let { open = $bindable(false), brandId, userId, owner, onAdded }: Props = $props();
+  let { open = $bindable(false), brandId, userId, onAdded }: Props = $props();
   const client = browserStaffClient();
 
   const candidates = createQuery(() => ({
@@ -72,9 +70,10 @@
     </Dialog.Header>
 
     {#if failure}
-      {#if failure.plan}<HqPlanNotice {owner} />{:else}<Alert tone="destructive"
-          >{failure.message}</Alert
-        >{/if}
+      <Alert
+        tone={failure.plan ? 'info' : 'destructive'}
+        title={failure.plan ? m.hq_plan_notice_title() : undefined}>{failure.message}</Alert
+      >
     {/if}
 
     <SectionView

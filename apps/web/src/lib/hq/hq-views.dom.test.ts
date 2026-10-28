@@ -7,13 +7,19 @@ vi.hoisted(() => {
   const g = globalThis as { ImageData?: unknown };
   g.ImageData ??= class {};
 });
-import type { HqComparison, HqStock } from '@ocopus/client-core';
-import CoverageHeader from './CoverageHeader.svelte';
+import type { HqComparison, HqPurchasingOutlet, HqStock } from '@ocopus/client-core';
 import HqCompareView from './HqCompareView.svelte';
-import HqOutletList from './HqOutletList.svelte';
 import HqStockView from './HqStockView.svelte';
-import NotCoveredList from './NotCoveredList.svelte';
-import { changeView } from './format';
+import { hqMeta, notIncludedText, shortOutletName } from './page';
+import {
+  actionHref,
+  isQuiet,
+  leadOf,
+  poSegments,
+  puCounts,
+  receiptSegments,
+  visibleOutlets,
+} from './purchasing';
 
 /**
  * RX-38 HQ screens' building blocks: per-currency blocks that never add
@@ -117,55 +123,159 @@ function comparison(money: boolean): HqComparison {
 }
 
 describe('HqCompareView', () => {
-  it('one block per currency, each outlet in its own currency, nothing summed across', async () => {
-    const root = render(HqCompareView, { data: comparison(true), changeLabel: 'vs last week' });
-    const sections = root.querySelectorAll('section');
-    expect(sections).toHaveLength(2);
-    expect(sections[0]!.dataset.currency).toBe('INR');
-    expect(sections[1]!.dataset.currency).toBe('AED');
-    expect(sections[0]!.textContent).toContain('₹3,000.00');
-    expect(sections[1]!.textContent).toContain('AED');
-    expect(sections[1]!.textContent).not.toContain('₹');
+  const props = (money: boolean) => ({
+    data: comparison(money),
+    vs: 'vs this time last week',
+    changeHeader: 'vs last week',
+    brandName: 'Trendz Fashion',
+  });
+
+  it('one summary and table per currency, nothing summed across currencies', async () => {
+    const root = render(HqCompareView, props(true));
+    const blocks = root.querySelectorAll<HTMLElement>('[data-currency]');
+    expect([...blocks].map((b) => b.dataset.currency)).toEqual(['INR', 'AED']);
+    expect(blocks[0]!.textContent).toContain('₹3,000');
+    expect(blocks[1]!.textContent).toContain('AED');
+    expect(blocks[1]!.textContent).not.toContain('₹');
     // No grand total of ₹3,000 + AED 700 anywhere.
     expect(root.textContent).not.toMatch(/3,700/);
-    const nets = [...root.querySelectorAll('[data-net-sales]')].map((c) =>
-      c.textContent?.replace(/\s+/g, ' ').trim(),
+    // Each outlet's net sales in its own currency, whole units in the table.
+    const rows = [...blocks[0]!.querySelectorAll('tbody tr')].map((r) =>
+      r.textContent?.replace(/\s+/g, ' '),
     );
-    expect(nets).toEqual(['₹1,000.00', '₹2,000.00', 'AED 700.00']);
-    expect(root.textContent).toContain('Partial');
-    expect(root.textContent).toContain('Read only until');
+    expect(rows.some((r) => r?.includes('Nashik') && r.includes('₹2,000'))).toBe(true);
+    // The grace outlet says so; the partial mark is only on the outlet whose
+    // window differs (Nashik), never a chip on every row.
+    expect(root.textContent).toContain('Read only');
+    expect(root.textContent?.match(/Joined during this period/g)).toHaveLength(1);
+    // A change with no basis is no change: never "New".
+    expect(root.textContent).not.toContain('New');
+    // Outlets the plan leaves out are named once, in the footnote.
+    expect(root.querySelector('[data-testid="hq-compare-folded"]')).toBeNull();
     await noAxeViolations(root);
   });
 
   it('without revenue visibility only order counts show', async () => {
-    const root = render(HqCompareView, { data: comparison(false), changeLabel: 'vs last week' });
-    expect(root.querySelectorAll('[data-net-sales]')).toHaveLength(0);
-    expect(root.textContent).not.toMatch(/₹|AED \d/);
+    const root = render(HqCompareView, props(false));
+    expect(root.textContent).not.toMatch(/₹|AED 700/);
     expect(root.textContent).toContain('Orders');
     await noAxeViolations(root);
   });
+
+  it('folds outlets with no sale into one sentence under the table', () => {
+    const d = comparison(true);
+    const quiet = { ...outlet('b9', 'Trendz Nagpur', 0), orders: 0 };
+    quiet.sales = figures(0, 0);
+    d.currencies[0]!.outlets.push(quiet);
+    const root = render(HqCompareView, { ...props(true), data: d });
+    const folded = root.querySelector('[data-testid="hq-compare-folded"]')!;
+    expect(folded.textContent).toContain('No sales at 1 outlet: Nagpur.');
+    expect(root.querySelectorAll('[data-currency="INR"] tbody tr')).toHaveLength(2);
+  });
 });
 
-describe('NotCoveredList and CoverageHeader', () => {
-  it('lists uncovered outlets by name with no figures', async () => {
-    const root = render(NotCoveredList, { outlets: [{ businessId: 'b4', name: 'Thane' }] });
-    expect(root.textContent).toContain('Thane');
-    expect(root.textContent).toContain('Not on Enterprise');
-    expect(root.textContent).not.toMatch(/\d/);
-    await noAxeViolations(root);
+describe('HQ page words (lib/hq/page)', () => {
+  it('the header meta line names outlets and the time, never the plan', () => {
+    const parts = hqMeta({ covered: 7, grace: 1, uncovered: 1, writable: true }, null);
+    expect(parts).toEqual(['9 outlets', '1 read only']);
+    expect(parts.join(' ')).not.toMatch(/Enterprise/);
   });
 
-  it('says HQ is read only, and offers plans to owners only', async () => {
-    const coverage = { covered: 0, grace: 1, uncovered: 2, writable: false };
-    let root = render(CoverageHeader, { coverage, owner: true });
-    expect(root.textContent).toContain('HQ is read only');
-    expect(root.querySelector('a[href="/dashboard/billing"]')).not.toBeNull();
-    await noAxeViolations(root);
-    unmount(app!);
-    app = null;
-    document.body.innerHTML = '';
-    root = render(CoverageHeader, { coverage, owner: false });
-    expect(root.querySelector('a[href="/dashboard/billing"]')).toBeNull();
+  it('names the outlets a report leaves out, once', () => {
+    expect(notIncludedText([])).toBeNull();
+    expect(notIncludedText([{ name: 'Thane' }])).toContain('Thane isn’t included');
+    expect(notIncludedText([{ name: 'Thane' }, { name: 'Pune' }])).toContain('aren’t included');
+  });
+
+  it('drops the brand word from folded names only', () => {
+    expect(shortOutletName('Trendz Andheri', 'Trendz Fashion (ui4a)')).toBe('Andheri');
+    expect(shortOutletName('Trendz', 'Trendz Fashion')).toBe('Trendz');
+    expect(shortOutletName('Andheri Store', 'Trendz Fashion')).toBe('Andheri Store');
+  });
+});
+
+describe('HQ purchasing view model', () => {
+  const po = (o: Partial<HqPurchasingOutlet>): HqPurchasingOutlet => ({
+    businessId: 'x',
+    name: 'X',
+    kind: 'store',
+    currency: 'INR',
+    coverage: 'covered',
+    graceUntil: null,
+    link: { type: 'retail', slug: 'x' },
+    draftPos: 0,
+    awaitingApproval: 0,
+    openPos: 0,
+    overduePos: 0,
+    openPoValue: '0.00',
+    receiptsToBill: 0,
+    receiptsToBillValue: '0.00',
+    oldestReceiptToBill: null,
+    posByState: { awaiting: 0, sent: 0, partlyReceived: 0, late: 0 },
+    receiptsByAge: { thisWeek: 0, weeks1to4: 0, older: 0 },
+    suppliersOwed: 0,
+    suppliersOverdue: 0,
+    balance: '0.00',
+    open: '0.00',
+    credit: '0.00',
+    advances: '0.00',
+    advancesOver30Days: '0.00',
+    overdue: '0.00',
+    ageing: null,
+    ...o,
+  });
+  const currency = {
+    currency: 'INR',
+    outlets: 2,
+    openPoValue: '300.00',
+    receiptsToBillValue: '50.00',
+    balance: '0.00',
+    open: '0.00',
+    credit: '0.00',
+    advances: '0.00',
+    advancesOver30Days: '0.00',
+    overdue: '0.00',
+    ageing: { not_due: '0.00', d0_30: '0.00', d31_60: '0.00', d61_90: '0.00', d90_plus: '0.00' },
+    posByState: { awaiting: '100.00', sent: '0.00', partlyReceived: '0.00', late: '200.00' },
+    receiptsByAge: { thisWeek: '0.00', weeks1to4: '0.00', older: '50.00' },
+  };
+
+  it('folds quiet outlets and filters the rest', () => {
+    const late = po({ businessId: 'a', openPos: 2, overduePos: 1, kind: 'warehouse' });
+    const quiet = po({ businessId: 'b' });
+    expect(isQuiet(quiet)).toBe(true);
+    expect(visibleOutlets([late, quiet], 'all').map((o) => o.businessId)).toEqual(['a']);
+    expect(visibleOutlets([late, quiet], 'attention')).toHaveLength(1);
+    expect(visibleOutlets([quiet], 'warehouses')).toHaveLength(0);
+  });
+
+  it('leads with what is owed, else what waits for a bill, never a lone ₹0', () => {
+    expect(leadOf(currency)).toBe('toBill');
+    expect(leadOf({ ...currency, balance: '10.00' })).toBe('owed');
+    expect(leadOf({ ...currency, receiptsToBillValue: '0.00' })).toBe('onOrder');
+  });
+
+  it('context bars: the server’s money parts, or counts for counts-only roles', () => {
+    const a = po({ posByState: { awaiting: 1, sent: 0, partlyReceived: 0, late: 1 } });
+    const k = puCounts([a, po({ receiptsByAge: { thisWeek: 0, weeks1to4: 2, older: 1 } })]);
+    expect(poSegments(currency, k).map((s) => [s.id, s.value])).toEqual([
+      ['awaiting', 100],
+      ['sent', 0],
+      ['partly', 0],
+      ['late', 200],
+    ]);
+    expect(poSegments(null, k).map((s) => s.value)).toEqual([1, 0, 0, 1]);
+    expect(receiptSegments(null, k).map((s) => s.value)).toEqual([0, 2, 1]);
+    expect(receiptSegments(null, k).every((s) => !/₹/.test(s.display))).toBe(true);
+  });
+
+  it('a tile opens the one outlet that has the thing, else the table', () => {
+    const one = [po({ businessId: 'a', receiptsToBill: 2 }), po({ businessId: 'b' })];
+    expect(actionHref(one, (o) => o.receiptsToBill > 0, '/inventory/bills')).toBe(
+      '/retail/x/inventory/bills',
+    );
+    const two = one.map((o) => ({ ...o, receiptsToBill: 1 }));
+    expect(actionHref(two, (o) => o.receiptsToBill > 0, '/inventory/bills')).toBe('#by-outlet');
   });
 });
 
@@ -178,7 +288,7 @@ describe('HqStockView', () => {
     outlets: [
       {
         businessId: 'w1',
-        name: 'Bhiwandi WH',
+        name: 'Trendz Bhiwandi WH',
         currency: 'INR',
         kind: 'warehouse',
         coverage: 'covered',
@@ -186,7 +296,7 @@ describe('HqStockView', () => {
       },
       {
         businessId: 's1',
-        name: 'Pune',
+        name: 'Trendz Pune',
         currency: 'INR',
         kind: 'store',
         coverage: 'covered',
@@ -214,20 +324,8 @@ describe('HqStockView', () => {
       inTransit: '3.000',
       totals: [{ currency: 'INR', value: '900.00', inTransitValue: '300.00' }],
       cells: [
-        {
-          businessId: 'w1',
-          onHand: '7.000',
-          inTransit: '0.000',
-          value: '700.00',
-          inTransitValue: '0.00',
-        },
-        {
-          businessId: 's1',
-          onHand: '2.000',
-          inTransit: '3.000',
-          value: '200.00',
-          inTransitValue: '300.00',
-        },
+        { businessId: 'w1', onHand: '7.000', inTransit: '0.000', value: '700.00', inTransitValue: '0.00' },
+        { businessId: 's1', onHand: '2.000', inTransit: '3.000', value: '200.00', inTransitValue: '300.00' },
       ],
       variants: [
         {
@@ -235,98 +333,22 @@ describe('HqStockView', () => {
           label: 'M / Navy',
           sku: 'KRT-01-M',
           cells: [
-            {
-              businessId: 's1',
-              onHand: '2.000',
-              inTransit: '0.000',
-              value: null,
-              inTransitValue: null,
-            },
+            { businessId: 's1', onHand: '2.000', inTransit: '0.000', value: null, inTransitValue: null },
           ],
         },
       ],
     },
   ];
 
-  it('marks warehouses, shows goods on the road and each outlet’s value', async () => {
-    const root = render(HqStockView, { data: stock, rows });
+  it('one column per outlet, warehouses marked, goods on the road, sizes as sub-rows', async () => {
+    const root = render(HqStockView, { data: stock, rows, brandName: 'Trendz Fashion' });
+    const heads = [...root.querySelectorAll('thead th')].map((h) => h.textContent?.trim());
+    expect(heads.some((h) => h?.includes('Pune'))).toBe(true);
     expect(root.textContent).toContain('Warehouse');
     expect(root.textContent).toContain('+3 on the way');
     expect(root.textContent).toContain('M / Navy');
-    const values = [...root.querySelectorAll('[data-stock-value]')].map((c) =>
-      c.textContent?.trim(),
-    );
-    expect(values).toEqual(['₹1,200.00', '₹300.00']);
-    await noAxeViolations(root);
-  });
-
-  it('hides every value without revenue visibility', () => {
-    const root = render(HqStockView, {
-      data: { ...stock, money: false, byCurrency: null },
-      rows,
-    });
-    expect(root.querySelectorAll('[data-stock-value]')).toHaveLength(0);
+    // Quantities only: the matrix never shows money.
     expect(root.textContent).not.toContain('₹');
-  });
-});
-
-describe('changeView', () => {
-  it('signs, tones and the "new" case', () => {
-    expect(changeView({ previous: 100, change: 25, changePct: 25 })).toMatchObject({
-      text: '+25%',
-      tone: 'success',
-    });
-    expect(changeView({ previous: 100, change: -10, changePct: -10 })).toMatchObject({
-      text: '−10%',
-      tone: 'destructive',
-    });
-    expect(changeView({ previous: 100, change: 10, changePct: 10 }, true)?.tone).toBe(
-      'destructive',
-    );
-    expect(changeView({ previous: 0, change: 50, changePct: null })).toMatchObject({
-      isNew: true,
-    });
-    expect(changeView({ previous: 0, change: 0, changePct: null })?.text).toBe('0%');
-    expect(changeView(null)).toBeNull();
-  });
-});
-
-describe('HqOutletList (QA HQ-2 phone rows)', () => {
-  it('stacks every figure under its label, with detail lines, tones and links, and passes axe', async () => {
-    const root = render(HqOutletList, {
-      label: 'Purchasing by outlet',
-      testid: 'list',
-      rows: [
-        {
-          id: 'b-1',
-          name: 'Trendz Andheri',
-          note: ['Warehouse'],
-          fields: [
-            { id: 'open', label: 'Open POs', value: '2', detail: ['₹1,200.00', '0 to approve'] },
-            { id: 'overdue', label: 'Past due', value: '₹50.00', tone: 'warning' as const },
-          ],
-          actions: [
-            { label: 'Payables', href: '/x/payables', ariaLabel: 'Payables, Trendz Andheri' },
-          ],
-        },
-      ],
-    });
-    const list = root.querySelector('[data-testid="list"]')!;
-    expect(list.getAttribute('aria-label')).toBe('Purchasing by outlet');
-    expect(list.className).toContain('sm:hidden');
-    const row = list.querySelector('[data-outlet="b-1"]')!;
-    expect(row.textContent).toContain('Trendz Andheri');
-    expect(row.textContent).toContain('Warehouse');
-    const open = row.querySelector('[data-field="open"]')!;
-    expect(open.querySelector('dt')!.textContent).toBe('Open POs');
-    expect(open.querySelector('dd')!.textContent).toContain('₹1,200.00');
-    expect(open.querySelector('dd')!.textContent).toContain('0 to approve');
-    expect(row.querySelector('[data-field="overdue"] dd')!.className).toContain(
-      'text-warning-soft-foreground',
-    );
-    const link = row.querySelector('a')!;
-    expect(link.getAttribute('href')).toBe('/x/payables');
-    expect(link.getAttribute('aria-label')).toBe('Payables, Trendz Andheri');
     await noAxeViolations(root);
   });
 });

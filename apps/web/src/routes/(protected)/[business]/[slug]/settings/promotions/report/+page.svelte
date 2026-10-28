@@ -8,11 +8,19 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, EmptyState, Icon, PageHeader, SegmentedControl } from '@ocopus/ui';
+  import {
+    Button,
+    EmptyState,
+    Icon,
+    Kpi,
+    KpiGrid,
+    PageHeader,
+    SegmentedControl,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
-  import HqCompareSkeleton from '$lib/hq/HqCompareSkeleton.svelte';
   import { periodLabel } from '$lib/hq/format';
   import SectionView from '$lib/section/SectionView.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
@@ -74,7 +82,24 @@
     onRetry={() => report.refetch()}
     retrying={report.isFetching}
   >
-    {#snippet loading()}<HqCompareSkeleton columns={4} />{/snippet}
+    {#snippet loading()}
+      <div class="flex flex-col gap-10" aria-hidden="true">
+        <KpiGrid label={m.settings_offers_title()} loading>
+          <Kpi label={m.settings_offers_col_bills()} value="" loading />
+          <Kpi label={m.settings_offers_col_discount()} value="" loading />
+          <Kpi label={m.settings_offers_col_sales()} value="" loading />
+        </KpiGrid>
+        <TableSkeleton
+          columns={[
+            { label: m.settings_offers_col_scheme() },
+            { label: m.settings_offers_col_bills(), numeric: true },
+            { label: m.settings_offers_col_units(), numeric: true },
+            { label: m.settings_offers_col_discount(), numeric: true },
+          ]}
+          rows={4}
+        />
+      </div>
+    {/snippet}
     {#snippet empty()}
       <EmptyState
         align="start"

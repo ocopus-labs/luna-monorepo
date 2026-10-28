@@ -9,11 +9,7 @@ import {
   generatePaymentNumber,
   generateReceiptNumber,
 } from 'src/lib/common/utils/number-generator.util';
-import {
-  assertAppOrderEditable,
-  resolveAggregatorOrder,
-  type AggregatorOrder,
-} from './order-aggregator';
+import { type AggregatorOrder } from './order-aggregator';
 import {
   businessFinanceContext,
   parseFinanceRange,
@@ -26,12 +22,9 @@ import {
   closesOnSettle,
   deliveryHoldsOrder,
   invoiceIssued,
-  OPEN_ORDER_STATUSES,
-  type OrderStatus,
   type SettleCloseFacts,
   TABLE_HOLDING_ORDER_STATUSES,
   type TableStatus,
-  section95ShortLine,
   type OrderTaxRegime,
   deriveOrderStatus as deriveStatusFromLines,
   isKitchenLine,
@@ -40,23 +33,16 @@ import {
   resolveReadyToServe,
   STAFF_MAX_DISCOUNT_PERCENT,
   OFFLINE_ITEM_STATUS_RANK,
-  OFFLINE_ORDER_STATUS_RANK,
   OFFLINE_SYNC_LIMITS,
   offlineDiscountFigures,
-  offlineDiscountVerdict,
   actsAsManager,
   billDiscountForApproval,
   firstNameOf,
   salespeopleOf,
   hasLineDiscounts,
-  lineDiscountAmount,
   lineDiscountProblem,
-  linePromotedAmount,
-  netSubtotal,
   settingsVersionOf,
   OFFLINE_FLAGS,
-  assertLineWithinMrp,
-  pricedLineMrp,
   carryPriceInclusion,
   inclusiveTaxSummary,
   linePriceInclusion,
@@ -110,7 +96,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma';
 import { Prisma } from '@prisma/client';
-import { v4 as uuidv4 } from 'uuid';
+
 import {
   CreateOrderDto,
   UpdateOrderStatusDto,
@@ -129,7 +115,6 @@ import type {
   OrderItem,
   OrderPricing,
   OrderTimestamps,
-  OrderDiscount,
   OrderAuditEntry,
 } from './interfaces';
 import { OrderGateway } from './order.gateway';
@@ -142,7 +127,6 @@ import {
 } from 'src/lib/orders/order-lifecycle';
 import { OrderLifecycleHooks } from './order-lifecycle-hooks';
 import {
-  consumeManagerApproval,
   consumeOrderActionApproval,
   discountAmountOn,
   findUsableManagerApproval,
@@ -155,18 +139,8 @@ import {
   LoyaltyService,
   type OrderLoyaltyRedemption,
 } from 'src/modules/loyalty';
-import {
-  CouponService,
-  releaseCouponsForOrderTx,
-  syncCouponRedemptionAmountTx,
-} from 'src/modules/coupon';
-import {
-  couponDiscount,
-  meetsCouponMinimum,
-  redemptionCap,
-  redemptionValue,
-  type OrderCouponTerms,
-} from 'src/lib/loyalty';
+import { CouponService, releaseCouponsForOrderTx } from 'src/modules/coupon';
+import { redemptionValue, type OrderCouponTerms } from 'src/lib/loyalty';
 import {
   TaxService,
   resolvePlaceOfSupply,
@@ -176,18 +150,13 @@ import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
 import {
   businessPricingSettings,
   itemsWithPromotions,
-  orderPromotionHints,
   linePromotionAmount,
   lineTaxInfo,
   ON_ACCOUNT_TENDER,
-  priceOrder,
   pricingPromotionRules,
   printedPaymentMethod,
-  toPricingLines,
-  type PromotionHint,
   type PromotionRule,
   type ScheduledPromotionRule,
-  withTaxRules,
   type PricingDiscount,
   type TaxContext,
 } from '@ocopus/domain';
@@ -197,10 +166,7 @@ import {
   taxInputsAtCapture,
   type TaxInputsRow,
 } from './order-sync-pricing';
-import {
-  offlineCapUsed,
-  type OfflineContext,
-} from 'src/lib/sync/offline-context';
+import { type OfflineContext } from 'src/lib/sync/offline-context';
 import { readPriceBookRow, type PriceBook } from 'src/lib/sync/price-book';
 import {
   loadBusinessPromotions,
@@ -264,7 +230,6 @@ import {
   INVOICED_PAYMENT_STATUSES,
   MAX_REVENUE_WINDOW_DAYS,
   moneyText,
-  recomputeOrderPaymentState,
   roundMoney,
 } from 'src/lib/payments';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -288,7 +253,6 @@ import type {
   OfflineKotPrint,
   OrderActor,
   OrderListFilters,
-  QuoteLine,
   SalespeopleOnOrder,
   SalespersonMember,
 } from './interfaces/order-service.interface';
@@ -307,6 +271,12 @@ import type {
 import { OrderCreation } from './create/order-create';
 import { OrderRecall } from './status/order-recall';
 import * as tableOps from './table-ops';
+import * as pricingOps from './pricing';
+import { offlineStatusIsNoop as offlineStatusNoop } from './status/offline-noop';
+import type {
+  QuoteOrderResult,
+  RepricedWriteResult,
+} from './interfaces/order-pricing.interface';
 import * as orderItems from './items';
 import type {
   KotPrintRequest,
@@ -668,16 +638,8 @@ export class OrderService {
    * it (`completed`/`cancelled` win over any progress status), is a no-op.
    * A cancel of a completed order is not a no-op: it is refused normally.
    */
-  static offlineStatusIsNoop(current: string, requested: string): boolean {
-    if (current === requested) return true;
-    if (current === 'completed' || current === 'cancelled') {
-      return requested !== 'cancelled' && requested !== 'completed';
-    }
-    const cur = OFFLINE_ORDER_STATUS_RANK[current];
-    const req = OFFLINE_ORDER_STATUS_RANK[requested];
-    if (cur === undefined || req === undefined) return false;
-    return requested !== 'cancelled' && requested !== 'completed' && req < cur;
-  }
+  // CH-9: in `status/offline-noop.ts`.
+  static readonly offlineStatusIsNoop = offlineStatusNoop;
 
   /**
    * OFF-03a (offline-write-brief §4.5): the kitchen knows about this line: a
@@ -1249,177 +1211,8 @@ export class OrderService {
     existing: OrderPricing,
     items: OrderItem[],
   ): OrderPricing {
-    // RX-21: the schemes the order was rung up under, applied again to the
-    // lines as they are now (a void can break a set, a round complete one),
-    // exactly as `priceOrder` will; written onto the lines in place.
-    // Without rules, stale shares (a line merged in from an order that had a
-    // scheme) are cleared, so nothing subtracts what the bill doesn't.
-    const rules = pricingPromotionRules(existing);
-    if (rules.length > 0 || items.some((i) => i.promotions)) {
-      itemsWithPromotions(items, rules).forEach((stamped, i) => {
-        const item = items[i];
-        delete item.promotionId;
-        delete item.promotions;
-        if (stamped.promotions) {
-          item.promotionId = stamped.promotionId;
-          item.promotions = stamped.promotions;
-        }
-      });
-    }
-    // RX-20: a line's stored discount amount follows its line (a quantity
-    // change), as `priceOrder` works it out again from type and value
-    // (RX-21: on what the schemes left of the line).
-    for (const item of items) {
-      if (item.lineDiscount) {
-        item.lineDiscount = {
-          ...item.lineDiscount,
-          amount: lineDiscountAmount(
-            linePromotedAmount(item),
-            item.lineDiscount,
-          ),
-        };
-      }
-    }
-    // RX-20: the coupon, its minimum and the points cap are on the subtotal
-    // after line discounts (Σ lines when there are none, as before), as at
-    // creation (`resolveTillPromotions(netSubtotal)`).
-    const subtotal = netSubtotal(items);
-    // A coupon is re-priced from its stored terms (BE-CUS-28): a percentage
-    // stays a percentage, and below its minimum it drops off (the caller
-    // releases the use in the same transaction).
-    let coupon: OrderCouponTerms | undefined = existing.coupon;
-    let discount: PricingDiscount | undefined;
-    if (coupon) {
-      if (!meetsCouponMinimum(coupon, subtotal)) {
-        coupon = undefined;
-      } else {
-        const amount = couponDiscount(coupon, subtotal).discountAmount;
-        if (amount > 0) discount = { type: 'fixed', value: amount };
-      }
-    } else if (existing.discountType && existing.discountValue) {
-      discount = { type: existing.discountType, value: existing.discountValue };
-    } else if (Number(existing.discountAmount) > 0) {
-      // Older online coupon orders store only the amount.
-      discount = { type: 'fixed', value: Number(existing.discountAmount) };
-    }
-    if (!existing.taxContext) {
-      return OrderService.repriceLegacy(existing, items, discount);
-    }
-    // Points stay only while they fit the cap on the re-priced bill (D6);
-    // otherwise they drop off and the caller gives them back.
-    let loyaltyRedemption: OrderLoyaltyRedemption | undefined =
-      existing.loyaltyRedemption;
-    if (loyaltyRedemption) {
-      const discountAmount = discount
-        ? discount.type === 'percentage'
-          ? roundMoney((subtotal * Math.min(100, discount.value)) / 100)
-          : Math.min(subtotal, discount.value)
-        : 0;
-      const cap = redemptionCap({
-        balance: loyaltyRedemption.points,
-        discountedSubtotal: roundMoney(subtotal - discountAmount),
-        rate: loyaltyRedemption.rate,
-        maxPctOfBill: loyaltyRedemption.maxPctOfBill,
-      });
-      if (loyaltyRedemption.points > cap.maxPoints)
-        loyaltyRedemption = undefined;
-    }
-    const priced = priceOrder({
-      lines: toPricingLines(items, 0),
-      discount,
-      ...(loyaltyRedemption && {
-        pointsValue: redemptionValue(
-          loyaltyRedemption.points,
-          loyaltyRedemption.rate,
-        ),
-      }),
-      ...(existing.serviceChargeRate != null
-        ? { serviceChargeRate: existing.serviceChargeRate }
-        : { flatServiceCharge: Number(existing.serviceCharge) || 0 }),
-      ...(Number(existing.deliveryFee) > 0 && {
-        deliveryFee: Number(existing.deliveryFee),
-      }),
-      // CX5: a taxed delivery fee stays taxed on every re-price.
-      ...(existing.deliveryFeeTaxed === true && { deliveryFeeTaxed: true }),
-      ...(rules.length > 0 && { promotions: rules }),
-      tax: existing.taxContext,
-    });
-    return {
-      ...priced,
-      ...(coupon && { coupon }),
-      ...(loyaltyRedemption && {
-        loyaltyRedemption: {
-          ...loyaltyRedemption,
-          value: priced.pointsDiscount ?? 0,
-        },
-      }),
-    };
-  }
-
-  /**
-   * Orders priced before the GST pricing change keep the formula they were
-   * created with, so an open pre-deploy order never changes total silently:
-   * tax = blended rate × subtotal (before discount), service charge untaxed,
-   * total = subtotal + tax − discount + service charge. A stored GST split is
-   * kept, scaled to the new tax amount.
-   */
-  private static repriceLegacy(
-    existing: OrderPricing,
-    items: OrderItem[],
-    discount: PricingDiscount | undefined,
-  ): OrderPricing {
-    const subtotal = roundMoney(items.reduce((s, i) => s + i.totalPrice, 0));
-    const rate = Number(existing.taxRate) || 0;
-    const taxAmount = roundMoney((subtotal * rate) / 100);
-    let discountAmount = 0;
-    if (discount) {
-      const value = Math.max(0, Number(discount.value) || 0);
-      discountAmount =
-        discount.type === 'percentage'
-          ? (subtotal * Math.min(100, value)) / 100
-          : value;
-      discountAmount = roundMoney(Math.min(discountAmount, subtotal));
-    }
-    const serviceCharge =
-      existing.serviceChargeRate != null
-        ? roundMoney((subtotal * existing.serviceChargeRate) / 100)
-        : roundMoney(Math.max(0, Number(existing.serviceCharge) || 0));
-    const total = roundMoney(
-      Math.max(0, subtotal + taxAmount - discountAmount + serviceCharge),
-    );
-
-    let taxBreakdown = existing.taxBreakdown;
-    if (taxBreakdown) {
-      const oldTax = Number(existing.taxAmount) || 0;
-      const factor = oldTax > 0 ? taxAmount / oldTax : 0;
-      taxBreakdown = {
-        ...taxBreakdown,
-        componentTotals: Object.fromEntries(
-          Object.entries(taxBreakdown.componentTotals ?? {}).map(([k, v]) => [
-            k,
-            roundMoney(Number(v) * factor),
-          ]),
-        ),
-        totalTax: taxAmount,
-      };
-    }
-
-    return {
-      subtotal,
-      taxRate: rate,
-      taxAmount,
-      ...(discount && {
-        discountType: discount.type,
-        discountValue: discount.value,
-      }),
-      discountAmount,
-      serviceCharge,
-      ...(existing.serviceChargeRate != null && {
-        serviceChargeRate: existing.serviceChargeRate,
-      }),
-      total,
-      ...(taxBreakdown && { taxBreakdown }),
-    };
+    // CH-9: the steps live in `order/pricing/reprice.ts`.
+    return pricingOps.repriceOrder(existing, items);
   }
 
   /**
@@ -1644,50 +1437,6 @@ export class OrderService {
   }
 
   /**
-   * Refuse a discount that is out of range, and one above the staff cap
-   * unless the actor is a manager or above (ORD-07). There is no dedicated
-   * discount permission in roles.constants.ts, so the cap keys on role rank.
-   */
-  private static assertDiscountAllowed(
-    discount: { type: 'percentage' | 'fixed'; value: number },
-    subtotal: number,
-    actor?: OrderActor,
-    hasManagerApproval = false,
-  ): boolean {
-    const value = Number(discount.value);
-    if (!Number.isFinite(value) || value < 0) {
-      throw new BadRequestException('Discount must be zero or more');
-    }
-    if (discount.type === 'percentage' && value > 100) {
-      throw new BadRequestException('A percentage discount cannot exceed 100%');
-    }
-    if (discount.type === 'fixed' && value > subtotal + 0.001) {
-      throw new BadRequestException(
-        `A fixed discount (${value}) cannot exceed the subtotal (${subtotal})`,
-      );
-    }
-    const percent =
-      discount.type === 'percentage'
-        ? value
-        : subtotal > 0
-          ? (value / subtotal) * 100
-          : 0;
-    if (
-      percent > STAFF_MAX_DISCOUNT_PERCENT + 0.001 &&
-      getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
-    ) {
-      // Above the cap a STAFF member needs a manager's PIN approval
-      // (BE-POS-03); the caller checks or consumes the token.
-      if (hasManagerApproval) return true;
-      throw new ForbiddenException({
-        code: 'DISCOUNT_REQUIRES_MANAGER',
-        message: `Discounts above ${STAFF_MAX_DISCOUNT_PERCENT}% need a manager.`,
-      });
-    }
-    return false;
-  }
-
-  /**
    * Check a manager approval token for a discount without using it (quote,
    * and the create pre-check). 403 MANAGER_APPROVAL_EXPIRED when it isn't
    * usable by this cashier for this exact discount.
@@ -1810,104 +1559,12 @@ export class OrderService {
     wanted: number,
     offline: OfflineContext,
   ): Promise<number> {
-    if (!(wanted > 0.005) || offline.online) return 0;
-    const existing = await tx.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-    });
-    if (!existing) return 0;
-    const pricing = existing.pricing as unknown as OrderPricing;
-    // Never rewrite an issued invoice, a coupon, points or a percentage
-    // discount (it must keep scaling with the bill): the flag stays for the
-    // manager instead.
-    if (
-      existing.status === 'cancelled' ||
-      existing.invoiceNumber ||
-      pricing.coupon ||
-      pricing.loyaltyRedemption ||
-      (pricing.discountType === 'percentage' &&
-        Number(pricing.discountValue) > 0)
-    ) {
-      return 0;
-    }
-    const items = existing.items as unknown as OrderItem[];
-    const active = items.filter((i) => i.status !== 'cancelled');
-    let gap = 0;
-    for (const i of active) {
-      if (i.offlineCapturedUnitPrice === undefined) continue;
-      const unit = i.quantity > 0 ? Number(i.totalPrice) / i.quantity : 0;
-      gap += Math.max(0, unit - i.offlineCapturedUnitPrice) * i.quantity;
-    }
-    gap = roundMoney(gap);
-    if (gap <= 0.005) return 0;
-    const balance = Math.max(0, Number(existing.balanceDue) || 0);
-    const due = Math.min(wanted, balance);
-    if (due <= 0.005) return 0;
-    // The pre-tax discount, in paise, found by bisection against the shared
-    // engine itself (service charge on the discounted subtotal, per-line tax
-    // rounding): the largest that lowers the total by no more than `due`,
-    // never above the re-price gap.
-    const before = Number(pricing.total) || 0;
-    const baseDiscount = Number(pricing.discountAmount ?? 0);
-    const priced = (paise: number) =>
-      this.repriceFrom(
-        {
-          ...pricing,
-          discountType: 'fixed',
-          discountValue: roundMoney(baseDiscount + paise / 100),
-        },
-        active,
-      );
-    const dropOf = (paise: number) =>
-      roundMoney(before - (Number(priced(paise).total) || 0));
-    let lo = 0;
-    let hi = Math.round(gap * 100);
-    while (lo < hi) {
-      const mid = Math.ceil((lo + hi) / 2);
-      if (dropOf(mid) <= due + 0.0001) lo = mid;
-      else hi = mid - 1;
-    }
-    if (lo <= 0) return 0;
-    const discount = lo / 100;
-    const next = priced(lo);
-    const amount = roundMoney(before - (Number(next.total) || 0));
-    if (amount <= 0.005) return 0;
-    const discountsApplied =
-      (existing.discountsApplied as unknown as OrderDiscount[]) || [];
-    discountsApplied.push({
-      id: uuidv4(),
-      type: 'fixed',
-      value: discount,
-      amount: discount,
-      reason: 'offline_price_adjustment',
-    });
-    const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-    auditTrail.push({
-      action: 'order.offline_price_adjustment',
-      performedBy: staffId,
-      performedAt: new Date().toISOString(),
-      details: {
-        writtenOff: amount,
-        preTax: discount,
-        repriceGap: gap,
-        capturedAt: offline.capturedAt.toISOString(),
-        deviceId: offline.deviceId,
-      },
-    });
-    await this.writeRepricedOrder(tx, existing, staffId, {
-      pricing: next,
-      discountsApplied,
-      auditTrail,
-      items: items.map((i) => {
-        if (i.offlineCapturedUnitPrice === undefined) return i;
-        const { offlineCapturedUnitPrice: _cleared, ...rest } = i;
-        return rest as OrderItem;
-      }),
-    });
-    if (amount > 0) {
-      offline.flags.add('offline_price_adjustment');
-      offline.notes.priceAdjustment = amount;
-    }
-    return amount;
+    // CH-9: the steps live in `order/pricing/offline-adjustment.ts`.
+    const actor = { businessId, userId: staffId };
+    return pricingOps.applyOfflinePriceAdjustment(
+      { tx, actor, orderId, wanted, offline },
+      this.pricingDeps(),
+    );
   }
 
   /** OFF-03a: a client-minted id already taken (deliberately generic). */
@@ -1928,51 +1585,19 @@ export class OrderService {
    * applied, because the bill was paid, and flagged
    * `discount_over_offline_cap` for the owner. Returns the approver's id.
    */
-  private async applyOfflineDiscountPolicy(
+  private applyOfflineDiscountPolicy(
     businessId: string,
     offline: OfflineContext,
     discount: { type: 'percentage' | 'fixed'; value: number },
     subtotal: number,
   ): Promise<string | null> {
-    // Range only: the role cap is replaced by the grant's caps below.
-    OrderService.assertDiscountAllowed(discount, subtotal, {
-      role: USER_ROLES.RESTAURANT_OWNER,
-    });
-    const figures = offlineDiscountFigures(discount, subtotal);
-    if (figures.percent <= STAFF_MAX_DISCOUNT_PERCENT + 0.001) return null;
-
-    const approver = offline.approver ?? null;
-    const used = await offlineCapUsed(
-      this.prisma,
+    // CH-9: in `order/pricing/offline-discount.ts`.
+    return pricingOps.applyOfflineDiscountPolicy(this.prisma, {
       businessId,
       offline,
-      'discount_above_staff',
-    );
-    // OFF-07: the same verdict the device reached before capture (shared in
-    // `@ocopus/domain`): the actor's own caps, or else a valid approver's,
-    // and the device's period total.
-    const verdict = offlineDiscountVerdict({
       discount,
       subtotal,
-      actorCaps: offline.grantStaff?.caps,
-      approverCaps: approver?.caps ?? null,
-      limits: offline.grant?.claims.limits,
-      usedThisPeriod: used,
     });
-    const amount = roundMoney(verdict.amount);
-    if (!verdict.within) {
-      offline.flags.add('discount_over_offline_cap');
-      offline.notes.discountOverCap = {
-        percent: Math.round(verdict.percent * 100) / 100,
-        amount,
-        usedThisPeriod: used,
-        ...(approver && { approvedBy: approver.userId }),
-      };
-    }
-    offline.cap = { bucket: 'discount_above_staff', amount };
-    // Credited only when the approval was needed (the actor's own caps
-    // didn't cover it).
-    return approver && !verdict.ownOk ? approver.userId : null;
   }
 
   /**
@@ -2158,46 +1783,6 @@ export class OrderService {
     };
   }
 
-  /** Coupon and points can change only while nothing has been paid. */
-  private static assertPromotionsEditable(
-    order: {
-      status: string;
-      paymentStatus: string;
-      updatedAt: Date;
-      pricing: unknown;
-    },
-    expectedUpdatedAt: string | undefined,
-    code: 'LOYALTY_REDEMPTION_LOCKED' | 'COUPON_NOT_APPLICABLE',
-  ) {
-    const locked = () =>
-      code === 'LOYALTY_REDEMPTION_LOCKED'
-        ? new ConflictException({
-            code: 'LOYALTY_REDEMPTION_LOCKED',
-            message:
-              'This order is paid or closed, so its points can’t change.',
-          })
-        : new ConflictException({
-            code: 'COUPON_NOT_APPLICABLE',
-            message:
-              'This order is paid or closed, so its coupon can’t change.',
-          });
-    if (
-      expectedUpdatedAt &&
-      new Date(expectedUpdatedAt).getTime() !== order.updatedAt.getTime()
-    ) {
-      throw new ConflictException({
-        code: 'ORDER_CHANGED',
-        message: 'This order changed on another screen. Refresh and try again.',
-      });
-    }
-    const open = ['active', 'preparing', 'ready', 'serving'].includes(
-      order.status,
-    );
-    if (!open || order.paymentStatus !== 'pending') throw locked();
-    // Priced before per-line tax: no coupon or points re-pricing for it.
-    if (!(order.pricing as OrderPricing | null)?.taxContext) throw locked();
-  }
-
   /**
    * Set (or remove, `points: 0`) the points paid on an unpaid order
    * (BE-CUS-01/02). Under the order lock: the old redemption is given back
@@ -2211,85 +1796,11 @@ export class OrderService {
     staffId: string,
     dto: SetLoyaltyRedemptionDto,
   ) {
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        assertAppOrderEditable(existing);
-        OrderService.assertInvoiceNotIssued(existing);
-        OrderService.assertPromotionsEditable(
-          existing,
-          dto.expectedUpdatedAt,
-          'LOYALTY_REDEMPTION_LOCKED',
-        );
-        const pricing = existing.pricing as unknown as OrderPricing;
-        const prev = pricing.loyaltyRedemption;
-        if ((prev?.points ?? 0) === dto.points) {
-          return { order: existing, changed: false };
-        }
-        if (dto.points > 0 && !existing.customerId) {
-          throw new UnprocessableEntityException({
-            code: 'LOYALTY_CUSTOMER_REQUIRED',
-            message: 'Attach the customer to redeem points.',
-          });
-        }
-        if (prev) {
-          await this.loyaltyService.releaseRedemptionTx(tx, {
-            businessId,
-            orderId,
-            redemption: prev,
-            reason:
-              dto.points > 0 ? 'redemption changed' : 'redemption removed',
-            userId: staffId,
-          });
-        }
-        const items = (existing.items as unknown as OrderItem[]).filter(
-          (i) => i.status !== 'cancelled',
-        );
-        let next = this.repriceFrom(
-          { ...pricing, loyaltyRedemption: undefined },
-          items,
-        );
-        if (dto.points > 0) {
-          const priorRedeems = await tx.loyaltyTransaction.count({
-            where: { businessId, orderId, type: 'redeem' },
-          });
-          const lr = await this.loyaltyService.redeemForOrderTx(tx, {
-            businessId,
-            orderId,
-            orderNumber: existing.orderNumber,
-            customerId: existing.customerId!,
-            points: dto.points,
-            discountedSubtotal: roundMoney(next.subtotal - next.discountAmount),
-            seq: priorRedeems + 1,
-            userId: staffId,
-          });
-          next = this.repriceFrom({ ...next, loyaltyRedemption: lr }, items);
-        }
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-        auditTrail.push({
-          action:
-            dto.points > 0 ? 'order.points_redeemed' : 'order.points_removed',
-          performedBy: staffId,
-          performedAt: new Date().toISOString(),
-          details: {
-            points: dto.points,
-            value: next.loyaltyRedemption?.value ?? 0,
-            ...(prev && { previousPoints: prev.points }),
-          },
-        });
-        const written = await this.writeRepricedOrder(tx, existing, staffId, {
-          pricing: next,
-          auditTrail,
-          promotionsSettled: true,
-        });
-        return { order: written.order, changed: true };
-      },
+    // CH-9: the steps live in `order/pricing/loyalty-redemption.ts`.
+    return pricingOps.setLoyaltyRedemption(
+      { actor: { businessId, userId: staffId }, orderId, dto },
+      this.pricingDeps(),
     );
-    if (result.changed && result.order) {
-      this.orderGateway.emitOrderUpdated(businessId, result.order);
-    }
-    return { order: result.order };
   }
 
   /**
@@ -2306,122 +1817,10 @@ export class OrderService {
     staffId: string,
     dto: SetOrderCouponDto,
   ) {
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        assertAppOrderEditable(existing);
-        OrderService.assertInvoiceNotIssued(existing);
-        OrderService.assertPromotionsEditable(
-          existing,
-          dto.expectedUpdatedAt,
-          'COUPON_NOT_APPLICABLE',
-        );
-        const pricing = existing.pricing as unknown as OrderPricing;
-        const code = dto.code?.trim().toUpperCase() || null;
-        if (code && pricing.coupon?.code === code) {
-          return { order: existing, changed: false };
-        }
-        if (!code && !pricing.coupon && !OrderService.hasCouponLine(existing)) {
-          return { order: existing, changed: false };
-        }
-        if (
-          code &&
-          !pricing.coupon &&
-          pricing.discountType &&
-          Number(pricing.discountAmount) > 0
-        ) {
-          throw new ConflictException({
-            code: 'COUPON_DISCOUNT_LOCKED',
-            message:
-              'A manual discount is applied. Remove it before adding a coupon.',
-          });
-        }
-        const items = (existing.items as unknown as OrderItem[]).filter(
-          (i) => i.status !== 'cancelled',
-        );
-        await releaseCouponsForOrderTx(tx, businessId, orderId, 'removed');
-        const base: OrderPricing = {
-          ...pricing,
-          coupon: undefined,
-          discountType: undefined,
-          discountValue: undefined,
-          discountAmount: 0,
-        };
-        let next = this.repriceFrom(base, items);
-        let discountsApplied = (
-          (existing.discountsApplied as unknown as OrderDiscount[]) ?? []
-        ).filter((d) => !d.couponId);
-        if (code) {
-          const res = await this.coupons().validateAndCompute(
-            businessId,
-            code,
-            {
-              subtotal: next.subtotal,
-              orderType: existing.orderType,
-              channel: 'pos',
-              audience: 'staff',
-              customerId: existing.customerId,
-            },
-          );
-          next = this.repriceFrom({ ...base, coupon: res.terms }, items);
-          // recordRedemption re-checks against the order's stored subtotal,
-          // which a coupon doesn't change.
-          await this.coupons().recordRedemption(tx, {
-            couponId: res.terms.couponId,
-            businessId,
-            customerId: existing.customerId,
-            orderId,
-            discountAmount: next.discountAmount,
-            channel: 'pos',
-            audience: 'staff',
-          });
-          discountsApplied = [
-            ...discountsApplied,
-            {
-              id: uuidv4(),
-              code: res.terms.code,
-              couponId: res.terms.couponId,
-              type: 'fixed',
-              value: next.discountAmount,
-              amount: next.discountAmount,
-              reason: 'coupon',
-            },
-          ];
-        }
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-        auditTrail.push({
-          action: code ? 'order.coupon_applied' : 'order.coupon_removed',
-          performedBy: staffId,
-          performedAt: new Date().toISOString(),
-          details: {
-            ...(code && { code, amount: next.discountAmount }),
-            ...(pricing.coupon && { previousCode: pricing.coupon.code }),
-          },
-        });
-        // Points that no longer fit the cap on the new total come back.
-        if (pricing.loyaltyRedemption && !next.loyaltyRedemption) {
-          await this.loyaltyService.releaseRedemptionTx(tx, {
-            businessId,
-            orderId,
-            redemption: pricing.loyaltyRedemption,
-            reason: 'bill changed, points over the cap',
-            userId: staffId,
-          });
-        }
-        const written = await this.writeRepricedOrder(tx, existing, staffId, {
-          pricing: next,
-          auditTrail,
-          discountsApplied,
-          promotionsSettled: true,
-        });
-        return { order: written.order, changed: true };
-      },
-    );
-    if (result.changed && result.order) {
-      this.orderGateway.emitOrderUpdated(businessId, result.order);
-    }
-    return { order: result.order };
+    // CH-9: the steps live in `order/pricing/order-coupon.ts`.
+    const deps = this.pricingDeps();
+    const actor = { businessId, userId: staffId };
+    return pricingOps.setOrderCoupon({ actor, orderId, dto }, deps);
   }
 
   /**
@@ -2436,277 +1835,12 @@ export class OrderService {
     businessId: string,
     dto: QuoteOrderDto,
     actor?: OrderActor,
-  ): Promise<{
-    pricing: OrderPricing;
-    currency: string;
-    lines: QuoteLine[];
-    taxRegime: OrderTaxRegime;
-    taxNote: string | null;
-    promotionHints?: PromotionHint[];
-    deliveryZone?: {
-      zoneId: string;
-      zoneName: string;
-      estimatedMinutes: number | null;
-      minOrderAmount: number | null;
-    } | null;
-    deliveryBand?: {
-      bandId: string;
-      maxKm: number;
-      distanceKm: number | null;
-      estimatedMinutes: number | null;
-      minOrderAmount: number | null;
-    } | null;
-    deliveryFeeOverride?: { amount: number; matchedFee: number | null };
-  }> {
-    const { menu, lines: priced } = await this.priceLines(
-      businessId,
-      dto.items,
+  ): Promise<QuoteOrderResult> {
+    // CH-9: the steps live in `order/pricing/quote.ts`.
+    return pricingOps.quoteOrder(
+      { businessId, dto, actor },
+      this.pricingDeps(),
     );
-
-    // Tax settings and type ride on the same read (perf PR 2).
-    const outlet = await this.prisma.business.findUnique({
-      where: { id: businessId },
-      select: {
-        currency: true,
-        settings: true,
-        address: true,
-        type: true,
-        // RX-21: whether schemes are on, and the zone their windows are in.
-        enabledFeatures: true,
-        timezone: true,
-      },
-    });
-    // AG-02: an app order prices with no output GST (s.9(5)), no service
-    // charge and no zone delivery fee (the app delivers).
-    const app = resolveAggregatorOrder(dto, outlet?.settings, {
-      forQuote: true,
-    });
-    const rates = OrderService.appOrderRates(
-      OrderService.pricingSettings(outlet?.settings),
-      app,
-    );
-    const tax = await this.resolveTax(
-      businessId,
-      dto.customerId,
-      rates.taxRate,
-      menu.items,
-      app?.taxRegime,
-      null,
-      outlet,
-    );
-
-    const lines = priced.map((line, i) => {
-      const info = tax.rateFor(line.menuItem.id);
-      // TAX-2: a line sold at the tag never above its MRP.
-      asHttpOrderItemErrors(() =>
-        assertLineWithinMrp(
-          {
-            menuItemId: line.menuItem.id,
-            name: line.name,
-            unitPrice: line.basePrice + line.modifierUnitPrice,
-            lineIndex: i,
-          },
-          pricedLineMrp(line),
-          info.taxInclusive,
-        ),
-      );
-      return {
-        id: `line-${i}`,
-        name: line.name,
-        // RX-21: what a scheme matches the line by.
-        menuItemId: line.menuItem.id,
-        ...(line.menuItem.categoryId && {
-          categoryId: line.menuItem.categoryId,
-        }),
-        ...(line.variant && { variantId: line.variant.id }),
-        quantity: line.quantity,
-        totalPrice: line.totalPrice,
-        // RX-20: priced off before the order discount and the tax.
-        ...(line.lineDiscount && { lineDiscount: line.lineDiscount }),
-        taxRate: info.taxRate,
-        ...(info.taxCode && { taxCode: info.taxCode }),
-        ...(info.taxInclusive !== undefined && {
-          taxInclusive: info.taxInclusive,
-        }),
-      };
-    });
-    const quoteLines: QuoteLine[] = priced.map((line, i) => ({
-      lineIndex: i,
-      menuItemId: line.menuItem.id,
-      ...(line.variant && { variantId: line.variant.id }),
-      name: line.name,
-      quantity: line.quantity,
-      basePrice: line.basePrice,
-      modifierUnitPrice: line.modifierUnitPrice,
-      totalPrice: line.totalPrice,
-      taxRate: lines[i].taxRate,
-      ...(line.lineDiscount?.amount && {
-        lineDiscountAmount: line.lineDiscount.amount,
-      }),
-    }));
-
-    // RX-21: the schemes running now, on the lines before anything else
-    // (price rules, never part of what the STAFF cap judges). Never on an
-    // app (Swiggy/Zomato) order: the app priced it.
-    const schemes = app
-      ? []
-      : await this.runningSchemes(businessId, outlet, new Date());
-    if (schemes.length > 0) {
-      const stamped = itemsWithPromotions(lines, schemes).map((l) =>
-        l.lineDiscount
-          ? {
-              ...l,
-              lineDiscount: {
-                ...l.lineDiscount,
-                amount: lineDiscountAmount(
-                  linePromotedAmount(l),
-                  l.lineDiscount,
-                ),
-              },
-            }
-          : l,
-      );
-      lines.splice(0, lines.length, ...stamped);
-    }
-    // RX-20: line discounts in range; the cap and approval over the bill's
-    // line + order discounts (the order discount alone without them).
-    OrderService.assertLineDiscounts(priced, dto.items);
-    const bill = billDiscountForApproval(lines, dto.discount);
-    if (bill) {
-      if (dto.discount && hasLineDiscounts(lines)) {
-        OrderService.assertDiscountAllowed(dto.discount, netSubtotal(lines), {
-          role: USER_ROLES.RESTAURANT_OWNER,
-        });
-      }
-      const needsApproval = OrderService.assertDiscountAllowed(
-        bill.discount,
-        bill.subtotal,
-        actor,
-        !!dto.managerApprovalToken,
-      );
-      if (needsApproval) {
-        await this.checkManagerApproval({
-          businessId,
-          token: dto.managerApprovalToken!,
-          discount: bill.discount,
-          subtotal: bill.subtotal,
-          actor,
-        });
-      }
-    }
-
-    const delivery =
-      dto.orderType === 'delivery' && !app
-        ? await this.deliveryChargeFor(
-            businessId,
-            dto,
-            // CH-6b: the zone minimum on the net subtotal, as create.
-            netSubtotal(lines),
-            outlet?.address,
-            actor?.role,
-          )
-        : null;
-
-    // RX-20: net of line discounts (Σ lines without them, as before).
-    const subtotal = netSubtotal(lines);
-    const promos = await this.resolveTillPromotions(businessId, dto, subtotal);
-    const priceWith = (pointsValue?: number) =>
-      priceOrder({
-        lines: toPricingLines(lines),
-        ...(promos.discount && { discount: promos.discount }),
-        ...(pointsValue && { pointsValue }),
-        ...(rates.serviceChargeRate != null && {
-          serviceChargeRate: rates.serviceChargeRate,
-        }),
-        // QA P0-4: dine-in only (one rule in `priceOrder`).
-        orderType: dto.orderType ?? 'dine_in',
-        ...(delivery && { deliveryFee: delivery.fee }),
-        // CX5 (plan §4.13): the fee is taxed at the principal supply's rate.
-        ...(delivery && { deliveryFeeTaxed: true }),
-        ...(schemes.length > 0 && { promotions: schemes }),
-        // TAX-1: the rate rules in force now, as `createOrder` stamps them.
-        tax: withTaxRules(tax.context, new Date()),
-      });
-    let pricing: OrderPricing = priceWith();
-    const discounted = roundMoney(pricing.subtotal - pricing.discountAmount);
-    // What the till may offer in points on this bill (advisory, no writes).
-    const loyalty = dto.customerId
-      ? await this.loyaltyService.quoteRedemption(
-          businessId,
-          dto.customerId,
-          discounted,
-        )
-      : null;
-    if (dto.loyaltyRedemption) {
-      const lr = await this.previewRedemption(
-        businessId,
-        dto.customerId,
-        dto.loyaltyRedemption.points,
-        discounted,
-      );
-      pricing = priceWith(lr.value);
-      pricing.loyaltyRedemption = { ...lr, value: pricing.pointsDiscount ?? 0 };
-    }
-    if (promos.coupon) pricing.coupon = promos.coupon.terms;
-    const hints = schemes.length > 0 ? orderPromotionHints(lines, schemes) : [];
-    // TAX-1: a line a rate rule re-rated (the apparel slab) shows the rate
-    // it is charged at, not the item's configured one.
-    const chargedRate = new Map(
-      (pricing.taxBreakdown?.items ?? []).map((i) => [i.itemId, i.taxRate]),
-    );
-    for (const q of quoteLines) {
-      q.taxRate = chargedRate.get(`line-${q.lineIndex}`) ?? q.taxRate;
-      // RX-21: the scheme on the line, for the till; the line discount is
-      // on what the schemes left.
-      const promo = pricing.promotionLines?.[`line-${q.lineIndex}`];
-      if (promo) {
-        q.promotionId = promo.promotionId;
-        q.promotionName =
-          promo.shares.find((s) => s.id === promo.promotionId)?.name ?? '';
-        q.promotionAmount = promo.amount;
-        const ld = lines[q.lineIndex]?.lineDiscount;
-        if (ld?.amount) q.lineDiscountAmount = ld.amount;
-      }
-    }
-    return {
-      pricing,
-      currency: outlet?.currency ?? 'INR',
-      lines: quoteLines,
-      taxRegime: app?.taxRegime ?? 'regular',
-      taxNote:
-        app?.taxRegime === 'ecom_9_5' ? section95ShortLine(app.channel) : null,
-      // RX-22: what the cart is one step short of, on the same lines and
-      // running schemes (the offline till runs the same domain rule).
-      ...(hints.length > 0 && { promotionHints: hints }),
-      ...(loyalty && { loyalty }),
-      ...(delivery && {
-        deliveryZone: delivery.zoneId
-          ? {
-              zoneId: delivery.zoneId,
-              zoneName: delivery.zoneName!,
-              estimatedMinutes: delivery.estimatedMinutes,
-              minOrderAmount: delivery.minOrderAmount,
-            }
-          : null,
-        // CX5: the distance band that matched (no zone), else null.
-        deliveryBand: delivery.bandId
-          ? {
-              bandId: delivery.bandId,
-              maxKm: delivery.bandMaxKm!,
-              distanceKm: delivery.distanceKm,
-              estimatedMinutes: delivery.estimatedMinutes,
-              minOrderAmount: delivery.minOrderAmount,
-            }
-          : null,
-        // BE-DLV-07: the manager's fee and the matched fee it replaces.
-        ...(delivery.override && {
-          deliveryFeeOverride: {
-            amount: delivery.override.amount,
-            matchedFee: delivery.override.matchedFee,
-          },
-        }),
-      }),
-    };
   }
 
   /**
@@ -2805,7 +1939,7 @@ export class OrderService {
       pricingSettings: OrderService.pricingSettings,
       appOrderRates: OrderService.appOrderRates,
       trustedCaptureAt: OrderService.trustedCaptureAt,
-      assertDiscountAllowed: OrderService.assertDiscountAllowed,
+      assertDiscountAllowed: pricingOps.assertDiscountAllowed,
     };
   }
 
@@ -3669,88 +2803,6 @@ export class OrderService {
   }
 
   /**
-   * After a re-price (items added/removed, discount, split, merge): a coupon
-   * that fell below its minimum, or points that no longer fit the cap, came
-   * off the pricing; give their use back now, in the order's transaction
-   * (BE-CUS-28, D6). A coupon that stayed has its recorded amount updated.
-   */
-  private async settleRepricedPromotionsTx(
-    tx: Prisma.TransactionClient,
-    order: { id: string; businessId: string },
-    staffId: string,
-    data: {
-      pricing: OrderPricing;
-      auditTrail: OrderAuditEntry[];
-      discountsApplied?: OrderDiscount[];
-    },
-  ): Promise<void> {
-    const before = await tx.order.findFirst({
-      where: { id: order.id, businessId: order.businessId },
-      select: { pricing: true, discountsApplied: true },
-    });
-    const prev = (before?.pricing ?? {}) as unknown as OrderPricing;
-    const now = new Date().toISOString();
-    // The receipt prints `discountsApplied`: its coupon line follows the
-    // coupon (dropped with it, or re-amounted on a re-price).
-    const lines = (data.discountsApplied ??
-      (before?.discountsApplied as unknown as OrderDiscount[] | undefined) ??
-      []) as OrderDiscount[];
-    if (prev.coupon && !data.pricing.coupon) {
-      data.discountsApplied = lines.filter((d) => !d.couponId);
-      await releaseCouponsForOrderTx(tx, order.businessId, order.id, 'removed');
-      data.auditTrail.push({
-        action: 'order.coupon_dropped',
-        performedBy: 'system',
-        performedAt: now,
-        details: {
-          code: prev.coupon.code,
-          reason: 'COUPON_MIN_ORDER_NOT_MET',
-          minOrderValue: prev.coupon.minOrderValue,
-          triggeredBy: staffId,
-        },
-      });
-    } else if (
-      data.pricing.coupon &&
-      Number(prev.discountAmount) !== Number(data.pricing.discountAmount)
-    ) {
-      await syncCouponRedemptionAmountTx(
-        tx,
-        order.businessId,
-        order.id,
-        data.pricing.discountAmount,
-      );
-      data.discountsApplied = lines.map((d) =>
-        d.couponId
-          ? {
-              ...d,
-              value: data.pricing.discountAmount,
-              amount: data.pricing.discountAmount,
-            }
-          : d,
-      );
-    }
-    if (prev.loyaltyRedemption && !data.pricing.loyaltyRedemption) {
-      await this.loyaltyService.releaseRedemptionTx(tx, {
-        businessId: order.businessId,
-        orderId: order.id,
-        redemption: prev.loyaltyRedemption,
-        reason: 'bill changed, points over the cap',
-        userId: staffId === 'system' ? null : staffId,
-      });
-      data.auditTrail.push({
-        action: 'order.points_dropped',
-        performedBy: 'system',
-        performedAt: now,
-        details: {
-          points: prev.loyaltyRedemption.points,
-          reason: 'LOYALTY_REDEMPTION_CAP',
-          triggeredBy: staffId,
-        },
-      });
-    }
-  }
-
-  /**
    * Everything a cancelled order gives back, in the cancelling transaction
    * (BE-CUS-20): its coupon use and the points it redeemed. (A cancellable
    * order was never completed, so it has no earn to reverse; a recalled one
@@ -3785,7 +2837,7 @@ export class OrderService {
       });
     }
     const pricing = row?.pricing as unknown as OrderPricing | null;
-    if (pricing?.coupon || (row && OrderService.hasCouponLine(row))) {
+    if (pricing?.coupon || (row && pricingOps.hasCouponLine(row))) {
       await releaseCouponsForOrderTx(tx, businessId, orderId, reason);
     }
     const lr = pricing?.loyaltyRedemption;
@@ -3803,12 +2855,6 @@ export class OrderService {
     }
   }
 
-  /** The order carries a coupon line (online orders store no terms). */
-  private static hasCouponLine(order: { discountsApplied?: unknown }): boolean {
-    const lines = (order.discountsApplied ?? []) as OrderDiscount[];
-    return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
-  }
-
   /**
    * Write an order's new items/pricing (plus whatever else `data` carries)
    * together with the balance and payment status re-derived from its payments
@@ -3816,87 +2862,17 @@ export class OrderService {
    * what is held, the excess is flagged (audit trail + audit log + response
    * `refundDue`) rather than clamped away.
    */
-  private async writeRepricedOrder(
+  private writeRepricedOrder(
     tx: Prisma.TransactionClient,
     order: RepricedOrderRef,
     staffId: string,
     write: RepricedOrderWrite,
-  ) {
-    const { promotionsSettled, ...data } = write;
-    // Coupon and points follow the re-price, in this transaction: what
-    // dropped off is given back; a cancelled order gives everything back.
-    if (data.status === 'cancelled') {
-      await this.releaseOrderPromotionsTx(
-        tx,
-        order.businessId,
-        order.id,
-        staffId,
-        'order_cancelled',
-      );
-    } else if (!promotionsSettled) {
-      await this.settleRepricedPromotionsTx(tx, order, staffId, data);
-    }
-    const state = await recomputeOrderPaymentState(
-      tx,
-      { id: order.id, businessId: order.businessId, pricing: data.pricing },
-      (st) => {
-        if (st.excess > 0) {
-          data.auditTrail.push({
-            action: 'order.refund_required',
-            performedBy: 'system',
-            performedAt: new Date().toISOString(),
-            details: {
-              refundDue: st.excess,
-              total: st.total,
-              netPaid: st.netPaid,
-              triggeredBy: staffId,
-            },
-          });
-        }
-        return {
-          pricing: data.pricing as unknown as object,
-          auditTrail: data.auditTrail as unknown as object[],
-          ...(data.items && { items: data.items as unknown as object[] }),
-          ...(data.discountsApplied && {
-            discountsApplied: data.discountsApplied as unknown as object[],
-          }),
-          ...(data.status && { status: data.status }),
-          ...(data.timestamps && {
-            timestamps: data.timestamps as unknown as object,
-          }),
-        };
-      },
+  ): Promise<RepricedWriteResult> {
+    // CH-9: the steps live in `order/pricing/reprice-write.ts`.
+    return pricingOps.writeRepricedOrder(
+      { tx, order, staffId, write },
+      this.pricingDeps(),
     );
-
-    // RX-20: the salesperson's commission follows the re-priced lines.
-    await this.syncSalesCommissionsTx(tx, order, data);
-
-    if (state.excess > 0) {
-      this.logger.warn(
-        `REFUND DUE: order ${order.orderNumber} total ${state.total} is below the ${state.netPaid} held; ${state.excess} must be refunded`,
-      );
-      await tx.auditLog.create({
-        data: {
-          businessId: order.businessId,
-          userId: staffId,
-          action: 'order.refund_required',
-          resource: 'order',
-          resourceId: order.id,
-          details: {
-            orderNumber: order.orderNumber,
-            refundDue: state.excess,
-            total: state.total,
-            netPaid: state.netPaid,
-          },
-        },
-      });
-    }
-
-    const updated = await tx.order.findFirst({
-      where: { id: order.id, businessId: order.businessId },
-      include: ORDER_TABLE_INCLUDE,
-    });
-    return { order: updated, state };
   }
 
   /**
@@ -4377,157 +3353,59 @@ export class OrderService {
     };
   }
 
+  /**
+   * Apply (replace) the order discount on an open bill. OFF-03a: `offline`
+   * is a discount replayed from a device; offline, the grant's caps and a
+   * manager's device-PIN approval replace the approval token (§9).
+   *
+   * CH-9: the steps live in `order/pricing/apply-discount.ts`.
+   */
   async applyDiscount(
     businessId: string,
     orderId: string,
     staffId: string,
     dto: ApplyDiscountDto,
     actor?: OrderActor,
-    /**
-     * OFF-03a: a discount replayed from a device. Offline, the grant's caps
-     * and a manager's device-PIN approval replace the approval token (§9).
-     */
     offline?: OfflineContext,
   ) {
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        assertAppOrderEditable(existing);
-        OrderService.assertInvoiceNotIssued(existing);
-        // Any open bill takes a discount, as a coupon or points do (the bill
-        // is often discounted at the end, once the food is out): not only an
-        // `active` one. A ready-to-serve order starts `ready`.
-        if (!OPEN_ORDER_STATUSES.includes(existing.status as OrderStatus)) {
-          throw new BadRequestException('Cannot modify a closed order');
-        }
-        const afterPayment = OrderService.assertCanEditSettledOrder(
-          existing,
-          actor,
-        );
-
-        // No stacking with a coupon (BE-CUS-22): remove the coupon first.
-        // Checked before the manager cap, so the cashier hears the real reason.
-        if (
-          (existing.pricing as unknown as OrderPricing | null)?.coupon ||
-          OrderService.hasCouponLine(existing)
-        ) {
-          throw new ConflictException({
-            code: 'COUPON_DISCOUNT_LOCKED',
-            message: 'A coupon is applied. Remove the coupon first.',
-          });
-        }
-        const items = existing.items as unknown as OrderItem[];
-        const activeItems = items.filter((i) => i.status !== 'cancelled');
-        // RX-20: with line discounts on the bill, the cap and the approval
-        // judge them together with this discount (one fixed figure on the
-        // gross lines, `billDiscountForApproval`), the order discount's own
-        // range on the net subtotal; without them, exactly as before.
-        const own = { type: dto.type, value: dto.value };
-        const lined = hasLineDiscounts(activeItems);
-        if (lined) {
-          OrderService.assertDiscountAllowed(own, netSubtotal(activeItems), {
-            role: USER_ROLES.RESTAURANT_OWNER,
-          });
-        }
-        const bill = billDiscountForApproval(activeItems, own) ?? {
-          discount: own,
-          subtotal: netSubtotal(activeItems),
-        };
-        const subtotal = bill.subtotal;
-        const offlineApprovedBy =
-          offline && !offline.online
-            ? await this.applyOfflineDiscountPolicy(
-                businessId,
-                offline,
-                bill.discount,
-                subtotal,
-              )
-            : null;
-        const needsApproval =
-          offline && !offline.online
-            ? false
-            : OrderService.assertDiscountAllowed(
-                bill.discount,
-                subtotal,
-                actor,
-                !!dto.managerApprovalToken,
-              );
-        // Used once, inside this order's transaction (BE-POS-03), against
-        // the discount priced on the order's current items (BE-NAT-01 cap).
-        const approval = needsApproval
-          ? await consumeManagerApproval(tx, {
-              businessId,
-              token: dto.managerApprovalToken!,
-              requestedByUserId: actor?.userId ?? null,
-              discount: bill.discount,
-              discountAmount: lined
-                ? bill.discount.value
-                : discountAmountOn(bill.discount, subtotal),
-              orderId,
-            })
-          : null;
-
-        const existingPricing = existing.pricing as unknown as OrderPricing;
-        // The new discount replaces the previous one (it is not stacked).
-        const pricing = this.repriceFrom(
-          {
-            ...existingPricing,
-            discountType: dto.type,
-            discountValue: dto.value,
-          },
-          activeItems,
-        );
-
-        const discountsApplied =
-          (existing.discountsApplied as unknown as OrderDiscount[]) || [];
-        discountsApplied.push({
-          id: uuidv4(),
-          code: dto.code,
-          type: dto.type,
-          value: dto.value,
-          amount: pricing.discountAmount,
-          reason: dto.reason,
-          ...(approval && { approvedBy: approval.approverUserId }),
-          ...(offlineApprovedBy && { approvedBy: offlineApprovedBy }),
-        });
-
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-        auditTrail.push({
-          action: 'order.discount_applied',
-          performedBy: staffId,
-          performedAt: new Date().toISOString(),
-          details: {
-            type: dto.type,
-            value: dto.value,
-            amount: pricing.discountAmount,
-            ...(approval && { approvedBy: approval.approverUserId }),
-            ...(offlineApprovedBy && {
-              approvedBy: offlineApprovedBy,
-              approval: 'offline_device_pin',
-            }),
-            ...(offline && {
-              source: offline.online ? 'online' : 'offline',
-              capturedAt: offline.capturedAt.toISOString(),
-            }),
-            ...(afterPayment && { afterPayment: true }),
-          },
-        });
-
-        return this.writeRepricedOrder(tx, existing, staffId, {
-          pricing,
-          discountsApplied,
-          auditTrail,
-        });
+    return pricingOps.applyDiscount(
+      {
+        actor: { businessId, userId: staffId },
+        orderId,
+        dto,
+        caller: actor,
+        offline,
       },
-      offline,
+      this.pricingDeps(),
     );
+  }
 
-    this.orderGateway.emitOrderUpdated(businessId, result.order);
+  /** What the pricing routes need from this service, bound now (spies included). */
+  private pricingDeps(): pricingOps.OrderPricingDeps {
     return {
-      message: 'Discount applied',
-      order: result.order,
-      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
+      prisma: this.prisma,
+      loyalty: this.loyaltyService,
+      gateway: this.orderGateway,
+      logger: this.logger,
+      coupons: this.coupons.bind(this),
+      withLockedOrder: this.withLockedOrder.bind(this),
+      repriceFrom: this.repriceFrom.bind(this),
+      writeRepricedOrder: this.writeRepricedOrder.bind(this),
+      releaseOrderPromotionsTx: this.releaseOrderPromotionsTx.bind(this),
+      syncSalesCommissionsTx: this.syncSalesCommissionsTx.bind(this),
+      checkManagerApproval: this.checkManagerApproval.bind(this),
+      applyOfflineDiscountPolicy: this.applyOfflineDiscountPolicy.bind(this),
+      priceLines: this.priceLines.bind(this),
+      resolveTax: this.resolveTax.bind(this),
+      runningSchemes: this.runningSchemes.bind(this),
+      deliveryChargeFor: this.deliveryChargeFor.bind(this),
+      resolveTillPromotions: this.resolveTillPromotions.bind(this),
+      previewRedemption: this.previewRedemption.bind(this),
+      assertLineDiscounts: OrderService.assertLineDiscounts,
+      pricingSettings: OrderService.pricingSettings,
+      appOrderRates: OrderService.appOrderRates,
+      assertInvoiceNotIssued: OrderService.assertInvoiceNotIssued,
+      assertCanEditSettledOrder: OrderService.assertCanEditSettledOrder,
     };
   }
 

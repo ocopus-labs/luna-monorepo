@@ -9,12 +9,23 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, ConfirmDialog, Field, Input, PageHeader, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    ConfirmDialog,
+    DropdownMenu,
+    FormFooter,
+    Icon,
+    IconButton,
+    Input,
+    PageEmpty,
+    PageHeader,
+    SettingRow,
+    SettingsGroup,
+    toast,
+  } from '@ocopus/ui';
   import { goto, invalidate } from '$app/navigation';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
-  import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
-  import { hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
+  import { hqLocked, hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
   import { roleLabel } from '$lib/hq/format';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -23,12 +34,15 @@
    * HQ Settings (franchise-plan §5 "Settings", RX-42): the brand's name
    * (owners; an HQ write, so it needs an outlet on Enterprise) and the
    * danger zone: deleting the brand (founding owner only, never gated by
-   * plan). Deleting unlinks every outlet; each keeps working on its own and
+   * plan; it sits in the header's overflow menu, never as a red button on
+   * the page: archetypes.md §1). Deleting unlinks every outlet; each keeps working on its own and
    * keeps its brand items as local items. A draft brand is finished in its
    * create wizard (the HQ layout sends its owners there).
    */
   let { data }: PageProps = $props();
   const brand = $derived(data.outcome === 'ok' ? data.brand : null);
+  const coverage = $derived(data.outcome === 'ok' ? data.coverage : null);
+  const writable = $derived(coverage?.writable ?? false);
   const owner = $derived(!!brand && isBrandOwner(brand.role));
   const founder = $derived(!!brand && isBrandFounder(brand, data.user.id));
   const client = browserStaffClient();
@@ -46,6 +60,13 @@
   let saving = $state(false);
   let failure = $state<HqWriteFailure | null>(null);
   const nameOk = $derived(name.trim().length >= 2 && name.trim().length <= 100);
+  const changes = $derived(brand && name.trim() !== brand.name ? 1 : 0);
+  const nameError = $derived(!nameOk && name.length > 0 ? m.hq_wizard_name_short() : null);
+
+  function discard() {
+    if (brand) name = brand.name;
+    failure = null;
+  }
 
   let deleteOpen = $state(false);
   let deleting = $state(false);
@@ -95,64 +116,85 @@
 >
 
 {#if brand}
-  <PageHeader
-    class="pb-8 sm:pb-10"
-    title={m.hq_settings_title()}
-    description={m.hq_settings_lead()}
-  />
-
-  <div class="flex flex-col">
-    <SettingsSection
-      id="hq-brand"
-      title={m.hq_settings_brand_title()}
-      description={owner ? m.hq_settings_brand_desc() : m.hq_settings_brand_desc_member()}
-    >
-      {#if owner}
-        <form
-          class="flex flex-col gap-4 sm:flex-row sm:items-end"
-          onsubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <Field.Root class="sm:w-80" invalid={!nameOk && name.length > 0}>
-            <Field.Label>{m.hq_wizard_name_label()}</Field.Label>
-            <Input bind:value={name} maxlength={100} autocomplete="off" data-testid="hq-name" />
-            {#if !nameOk && name.length > 0}<Field.Error message={m.hq_wizard_name_short()} />{/if}
-          </Field.Root>
-          <Button type="submit" loading={saving} disabled={!nameOk || name.trim() === brand.name}
-            >{m.common_save()}</Button
-          >
-        </form>
-        {#if failure}
-          {#if failure.plan}<HqPlanNotice {owner} />{:else}<Alert tone="destructive"
-              >{failure.message}</Alert
-            >{/if}
+  <div class="flex flex-col gap-10">
+    <PageHeader title={m.hq_settings_title()} description={m.hq_settings_lead()}>
+      {#snippet actions()}
+        {#if founder}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <IconButton {...props} icon="more" variant="outline" label={m.hq_settings_more()} />
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              <DropdownMenu.Item variant="destructive" onSelect={() => (deleteOpen = true)}
+                ><Icon name="trash" size={16} />{m.hq_settings_delete()}</DropdownMenu.Item
+              >
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
         {/if}
-      {:else}
-        <dl class="grid gap-1 text-sm">
-          <dt class="text-muted-foreground">{m.hq_wizard_name_label()}</dt>
-          <dd class="text-foreground">{brand.name}</dd>
-          <dt class="pt-3 text-muted-foreground">{m.hq_settings_your_role()}</dt>
-          <dd class="text-foreground">{roleLabel(brand.role)}</dd>
-        </dl>
-      {/if}
-    </SettingsSection>
+      {/snippet}
+    </PageHeader>
 
-    {#if founder}
-      <SettingsSection
-        id="hq-danger"
-        title={m.hq_settings_danger_title()}
-        description={m.hq_settings_delete_desc()}
-      >
-        <div>
-          <Button variant="destructive" onclick={() => (deleteOpen = true)}
-            >{m.hq_settings_delete()}</Button
-          >
-        </div>
-        {#if deleteError}<Alert tone="destructive">{deleteError}</Alert>{/if}
-      </SettingsSection>
+    {#if failure?.plan}
+      <PageEmpty kind="locked" {...hqLocked(owner, 'write')} />
+    {:else if owner && coverage && !writable}
+      <PageEmpty kind="locked" {...hqLocked(owner, 'readonly')} />
     {/if}
+    {#if deleteError}<Alert tone="destructive">{deleteError}</Alert>{/if}
+
+    <form
+      class="flex flex-col"
+      novalidate
+      onsubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <SettingsGroup
+        id="hq-brand"
+        title={m.hq_settings_brand_title()}
+        description={owner ? m.hq_settings_brand_desc() : m.hq_settings_brand_desc_member()}
+      >
+        {#if owner}
+          <SettingRow
+            label={m.hq_wizard_name_label()}
+            description={m.hq_wizard_name_hint()}
+            error={nameError}
+            disabled={!writable}
+          >
+            {#snippet control()}
+              <Input
+                bind:value={name}
+                maxlength={100}
+                autocomplete="off"
+                disabled={!writable}
+                class="w-full sm:w-72"
+                data-testid="hq-name"
+              />
+            {/snippet}
+          </SettingRow>
+        {:else}
+          <SettingRow label={m.hq_wizard_name_label()}>
+            {#snippet control()}<span class="text-sm text-foreground">{brand.name}</span>{/snippet}
+          </SettingRow>
+        {/if}
+        <SettingRow label={m.hq_settings_your_role()}>
+          {#snippet control()}<span class="text-sm text-foreground">{roleLabel(brand.role)}</span
+            >{/snippet}
+        </SettingRow>
+      </SettingsGroup>
+
+      {#if owner && writable}
+        <FormFooter
+          changes={nameOk ? changes : 0}
+          {saving}
+          error={failure && !failure.plan ? failure.message : null}
+          onSave={() => void save()}
+          onDiscard={discard}
+        />
+      {/if}
+    </form>
   </div>
 
   <ConfirmDialog

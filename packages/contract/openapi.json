@@ -29290,9 +29290,59 @@
         ],
         "type": "object"
       },
+      "HqPoStateCountsDto": {
+        "properties": {
+          "awaiting": {
+            "type": "number"
+          },
+          "late": {
+            "type": "number"
+          },
+          "partlyReceived": {
+            "type": "number"
+          },
+          "sent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "awaiting",
+          "sent",
+          "partlyReceived",
+          "late"
+        ],
+        "type": "object"
+      },
+      "HqPoStateValuesDto": {
+        "properties": {
+          "awaiting": {
+            "type": "string"
+          },
+          "late": {
+            "type": "string"
+          },
+          "partlyReceived": {
+            "type": "string"
+          },
+          "sent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "awaiting",
+          "sent",
+          "partlyReceived",
+          "late"
+        ],
+        "type": "object"
+      },
       "HqPurchasingCurrencyDto": {
         "properties": {
           "advances": {
+            "type": "string"
+          },
+          "advancesOver30Days": {
+            "description": "UI-4a: of `advances`, paid more than 30 days ago.",
             "type": "string"
           },
           "ageing": {
@@ -29319,6 +29369,22 @@
           "overdue": {
             "type": "string"
           },
+          "posByState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqPoStateValuesDto"
+              }
+            ],
+            "description": "UI-4a: `openPoValue` by PO state."
+          },
+          "receiptsByAge": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqReceiptAgeValuesDto"
+              }
+            ],
+            "description": "UI-4a: `receiptsToBillValue` by receipt age."
+          },
           "receiptsToBillValue": {
             "type": "string"
           }
@@ -29332,8 +29398,11 @@
           "open",
           "credit",
           "advances",
+          "advancesOver30Days",
           "overdue",
-          "ageing"
+          "ageing",
+          "posByState",
+          "receiptsByAge"
         ],
         "type": "object"
       },
@@ -29398,6 +29467,11 @@
         "properties": {
           "advances": {
             "description": "Unallocated vendor payments (advances), voided ones excluded.",
+            "nullable": true,
+            "type": "string"
+          },
+          "advancesOver30Days": {
+            "description": "UI-4a: of `advances`, the part paid more than 30 days ago (outlet's calendar).",
             "nullable": true,
             "type": "string"
           },
@@ -29492,6 +29566,22 @@
             "description": "Open POs past their expected date (outlet's calendar).",
             "type": "number"
           },
+          "posByState": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqPoStateCountsDto"
+              }
+            ],
+            "description": "UI-4a: `openPos` by state (counts: every role)."
+          },
+          "receiptsByAge": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HqReceiptAgeCountsDto"
+              }
+            ],
+            "description": "UI-4a: `receiptsToBill` by age (counts: every role)."
+          },
           "receiptsToBill": {
             "description": "Goods receipts with goods or charges not on a bill yet.",
             "type": "number"
@@ -29521,12 +29611,15 @@
           "receiptsToBill",
           "receiptsToBillValue",
           "oldestReceiptToBill",
+          "posByState",
+          "receiptsByAge",
           "suppliersOwed",
           "suppliersOverdue",
           "balance",
           "open",
           "credit",
           "advances",
+          "advancesOver30Days",
           "overdue",
           "ageing",
           "businessId",
@@ -29545,6 +29638,44 @@
         },
         "required": [
           "purchasing"
+        ],
+        "type": "object"
+      },
+      "HqReceiptAgeCountsDto": {
+        "properties": {
+          "older": {
+            "type": "number"
+          },
+          "thisWeek": {
+            "type": "number"
+          },
+          "weeks1to4": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "thisWeek",
+          "weeks1to4",
+          "older"
+        ],
+        "type": "object"
+      },
+      "HqReceiptAgeValuesDto": {
+        "properties": {
+          "older": {
+            "type": "string"
+          },
+          "thisWeek": {
+            "type": "string"
+          },
+          "weeks1to4": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "thisWeek",
+          "weeks1to4",
+          "older"
         ],
         "type": "object"
       },

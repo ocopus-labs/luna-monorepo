@@ -24282,8 +24282,22 @@ export interface components {
             totalExpenses: string;
             totalIncome: string;
         };
+        HqPoStateCountsDto: {
+            awaiting: number;
+            late: number;
+            partlyReceived: number;
+            sent: number;
+        };
+        HqPoStateValuesDto: {
+            awaiting: string;
+            late: string;
+            partlyReceived: string;
+            sent: string;
+        };
         HqPurchasingCurrencyDto: {
             advances: string;
+            /** @description UI-4a: of `advances`, paid more than 30 days ago. */
+            advancesOver30Days: string;
             ageing: components["schemas"]["HqPayableAgeingDto"];
             balance: string;
             credit: string;
@@ -24292,6 +24306,10 @@ export interface components {
             openPoValue: string;
             outlets: number;
             overdue: string;
+            /** @description UI-4a: `openPoValue` by PO state. */
+            posByState: components["schemas"]["HqPoStateValuesDto"];
+            /** @description UI-4a: `receiptsToBillValue` by receipt age. */
+            receiptsByAge: components["schemas"]["HqReceiptAgeValuesDto"];
             receiptsToBillValue: string;
         };
         HqPurchasingDto: {
@@ -24317,6 +24335,8 @@ export interface components {
         HqPurchasingOutletDto: {
             /** @description Unallocated vendor payments (advances), voided ones excluded. */
             advances: string | null;
+            /** @description UI-4a: of `advances`, the part paid more than 30 days ago (outlet's calendar). */
+            advancesOver30Days: string | null;
             ageing: components["schemas"]["HqPayableAgeingDto"] | null;
             /** @description Waiting for an owner to approve (RX-03). */
             awaitingApproval: number;
@@ -24349,6 +24369,10 @@ export interface components {
             overdue: string | null;
             /** @description Open POs past their expected date (outlet's calendar). */
             overduePos: number;
+            /** @description UI-4a: `openPos` by state (counts: every role). */
+            posByState: components["schemas"]["HqPoStateCountsDto"];
+            /** @description UI-4a: `receiptsToBill` by age (counts: every role). */
+            receiptsByAge: components["schemas"]["HqReceiptAgeCountsDto"];
             /** @description Goods receipts with goods or charges not on a bill yet. */
             receiptsToBill: number;
             /** @description Their unbilled goods (at the receipt cost) plus unbilled charges. */
@@ -24360,6 +24384,16 @@ export interface components {
         };
         HqPurchasingResponseDto: {
             purchasing: components["schemas"]["HqPurchasingDto"];
+        };
+        HqReceiptAgeCountsDto: {
+            older: number;
+            thisWeek: number;
+            weeks1to4: number;
+        };
+        HqReceiptAgeValuesDto: {
+            older: string;
+            thisWeek: string;
+            weeks1to4: string;
         };
         HqReplenishmentDto: {
             asOf: string;

@@ -270,6 +270,45 @@ export class HqPayableAgeingDto {
   d90_plus: string;
 }
 
+/**
+ * UI-4a: open purchase orders split by where they stand, as counts. The
+ * parts add up to `openPos`: waiting for approval, sent (nothing received
+ * yet), partly received, and late (sent or partly received, past the
+ * expected date on the outlet's calendar; late wins over the other two).
+ */
+export class HqPoStateCountsDto {
+  awaiting: number;
+  sent: number;
+  partlyReceived: number;
+  late: number;
+}
+
+/** UI-4a: the same parts as money still to receive (they add up to `openPoValue`). */
+export class HqPoStateValuesDto {
+  awaiting: string;
+  sent: string;
+  partlyReceived: string;
+  late: string;
+}
+
+/**
+ * UI-4a: goods receipts still to bill by how long ago they were received,
+ * on the outlet's calendar: this week (0–6 days), 1–4 weeks (7–27 days),
+ * older (28 days and more). Counts add up to `receiptsToBill`.
+ */
+export class HqReceiptAgeCountsDto {
+  thisWeek: number;
+  weeks1to4: number;
+  older: number;
+}
+
+/** UI-4a: the same buckets as money (they add up to `receiptsToBillValue`). */
+export class HqReceiptAgeValuesDto {
+  thisWeek: string;
+  weeks1to4: string;
+  older: string;
+}
+
 export class HqPurchasingOutletDto extends HqOversightOutletDto {
   /** Purchase orders still being written (not sent). */
   draftPos: number;
@@ -287,6 +326,10 @@ export class HqPurchasingOutletDto extends HqOversightOutletDto {
   receiptsToBillValue: string | null;
   /** The oldest of those receipts (outlet's calendar date). */
   oldestReceiptToBill: string | null;
+  /** UI-4a: `openPos` by state (counts: every role). */
+  posByState: HqPoStateCountsDto;
+  /** UI-4a: `receiptsToBill` by age (counts: every role). */
+  receiptsByAge: HqReceiptAgeCountsDto;
   /** Suppliers the outlet owes money to. */
   suppliersOwed: number;
   /** Suppliers with something past due. */
@@ -299,6 +342,8 @@ export class HqPurchasingOutletDto extends HqOversightOutletDto {
   credit: string | null;
   /** Unallocated vendor payments (advances), voided ones excluded. */
   advances: string | null;
+  /** UI-4a: of `advances`, the part paid more than 30 days ago (outlet's calendar). */
+  advancesOver30Days: string | null;
   overdue: string | null;
   ageing: HqPayableAgeingDto | null;
 }
@@ -312,8 +357,14 @@ export class HqPurchasingCurrencyDto {
   open: string;
   credit: string;
   advances: string;
+  /** UI-4a: of `advances`, paid more than 30 days ago. */
+  advancesOver30Days: string;
   overdue: string;
   ageing: HqPayableAgeingDto;
+  /** UI-4a: `openPoValue` by PO state. */
+  posByState: HqPoStateValuesDto;
+  /** UI-4a: `receiptsToBillValue` by receipt age. */
+  receiptsByAge: HqReceiptAgeValuesDto;
 }
 
 /** RX-51: one branch of a central PO (quantities in base units). */

@@ -6500,7 +6500,6 @@
   "hq_badge_draft": "ड्राफ़्ट",
   "hq_badge_grace": "केवल देखने के लिए",
   "hq_badge_grace_until": "{date} तक केवल देखने के लिए",
-  "hq_badge_partial": "आंशिक",
   "hq_badge_suspended": "निलंबित",
   "hq_brand_hq": "ब्रांड मुख्यालय",
   "hq_brands_empty_body": "ब्रांड मुख्यालय हर आउटलेट की बिक्री और स्टॉक एक जगह देखता है। एक से ज़्यादा आउटलेट चलाने पर इसे सेट करें।",
@@ -6509,32 +6508,75 @@
   "hq_brands_head": "ब्रांड · {app}",
   "hq_brands_lead": "वे ब्रांड जिनके मुख्यालय में आप शामिल हैं।",
   "hq_brands_title": "ब्रांड",
+  "hq_bs_assets_sub": "{date} के अंत में",
+  "hq_bs_balanced": "संपत्ति = देनदारी और पूंजी",
   "hq_change_new": "नया",
-  "hq_col_average_bill": "औसत बिल",
+  "hq_cmp_avg_sub": "औसत {amount}",
+  "hq_cmp_by_outlet": "आउटलेट के अनुसार शुद्ध बिक्री",
+  "hq_cmp_joined_inside": "इसी अवधि में जुड़ा",
+  "hq_cmp_no_bills": "इस अवधि में अभी कोई बिल नहीं",
+  "hq_cmp_no_refunds": "कोई रिफ़ंड नहीं",
+  "hq_cmp_no_sales": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर कोई बिक्री नहीं: {names}।",
+        "countPlural=other": "{count} आउटलेट पर कोई बिक्री नहीं: {names}।"
+      }
+    }
+  ],
+  "hq_cmp_no_sales_any": "इस अवधि में अभी किसी आउटलेट की बिक्री नहीं हुई।",
+  "hq_cmp_open_window": "अवधि अभी पूरी नहीं हुई, इसलिए हर आउटलेट की तुलना उसके अपने दिन के उसी समय तक की जाती है।",
+  "hq_cmp_other_outlets": "अन्य आउटलेट",
+  "hq_cmp_outlets_in": "{currency} में बिल करने वाले आउटलेट",
+  "hq_cmp_refreshes": "हर मिनट अपडेट होता है",
+  "hq_cmp_selling": "बिक्री वाले आउटलेट",
+  "hq_cmp_selling_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट में से",
+        "countPlural=other": "{count} आउटलेट में से"
+      }
+    }
+  ],
+  "hq_cmp_share_sub": "बिक्री का {share}",
+  "hq_cmp_summary": "बिक्री सारांश",
+  "hq_cmp_vs_previous": "पिछली अवधि से",
+  "hq_cmp_vs_this_time": "पिछले हफ़्ते इसी समय से",
   "hq_col_bills": "बिल",
-  "hq_col_kind": "प्रकार",
   "hq_col_net_sales": "नेट बिक्री",
   "hq_col_orders": "ऑर्डर",
   "hq_col_outlet": "आउटलेट",
   "hq_col_refunds": "रिफंड",
-  "hq_col_share": "हिस्सा",
   "hq_col_sku": "SKU",
-  "hq_col_stock_items": "आइटम",
   "hq_col_stock_value": "लागत पर मूल्य",
   "hq_col_style": "स्टाइल",
   "hq_col_total": "कुल",
-  "hq_col_transit_value": "रास्ते में",
   "hq_col_vs_last_week": "पिछले हफ़्ते से",
   "hq_col_vs_previous": "पिछली अवधि से",
-  "hq_compare_lead": "हर आउटलेट अपनी पिछली अवधि से, उसकी अपनी घड़ी पर। अलग-अलग मुद्राएँ कभी जोड़ी नहीं जातीं।",
+  "hq_compare_lead2": "हर आउटलेट उसकी अपनी पिछली अवधि के मुकाबले, उसके अपने समय के अनुसार।",
+  "hq_compare_plans": "प्लान की तुलना करें",
   "hq_compare_title": "आउटलेट की तुलना",
-  "hq_coverage_covered": "{count} एंटरप्राइज़ पर",
-  "hq_coverage_grace": "{count} केवल देखने के लिए (प्लान खत्म)",
-  "hq_coverage_readonly_member": "इस ब्रांड का कोई आउटलेट एंटरप्राइज़ पर नहीं है, इसलिए मुख्यालय देख सकता है पर कुछ बदल नहीं सकता। ब्रांड का मालिक इसे ठीक कर सकता है।",
-  "hq_coverage_readonly_owner": "इस ब्रांड का कोई आउटलेट एंटरप्राइज़ पर नहीं है, इसलिए मुख्यालय देख सकता है पर कुछ बदल नहीं सकता। ब्रांड संभालने के लिए एक आउटलेट को एंटरप्राइज़ पर लाएँ।",
-  "hq_coverage_readonly_title": "मुख्यालय केवल देखने के लिए है",
   "hq_coverage_see_plans": "प्लान देखें",
-  "hq_coverage_uncovered": "{count} एंटरप्राइज़ पर नहीं",
+  "hq_cpo_at_warehouse": "{count} अभी वेयरहाउस में",
+  "hq_cpo_col_expected": "अपेक्षित",
+  "hq_cpo_col_order": "ऑर्डर",
+  "hq_cpo_col_progress": "शाखाओं को भेजा",
+  "hq_cpo_col_state": "स्थिति",
   "hq_currency_heading": "{currency} में बिल करने वाले आउटलेट",
   "hq_denied_body": "ब्रांड का मुख्यालय केवल उसकी HQ टीम खोल सकती है। ज़रूरत हो तो ब्रांड के मालिक से पूछें।",
   "hq_denied_title": "आप यह ब्रांड नहीं खोल सकते",
@@ -6546,12 +6588,27 @@
   "hq_home_start_prompt": "एक से ज़्यादा आउटलेट चलाते हैं?",
   "hq_inactive_body": "निलंबित ब्रांड को केवल उसका संस्थापक मालिक खोलकर फिर चालू कर सकता है।",
   "hq_inactive_title": "यह ब्रांड निलंबित है",
-  "hq_kind_store": "स्टोर",
   "hq_kind_warehouse": "गोदाम",
   "hq_kpi_average_bill": "औसत बिल",
   "hq_kpi_bills": "बिल",
   "hq_kpi_net_sales": "नेट बिक्री",
   "hq_kpi_orders": "ऑर्डर",
+  "hq_meta_outlets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट",
+        "countPlural=other": "{count} आउटलेट"
+      }
+    }
+  ],
+  "hq_meta_read_only": "{count} केवल देखने के लिए",
   "hq_nav_compare": "तुलना",
   "hq_nav_label": "ब्रांड मुख्यालय",
   "hq_nav_stock": "स्टॉक",
@@ -6560,15 +6617,31 @@
   "hq_no_outlets_member": "अभी आपके साथ कोई आउटलेट साझा नहीं है।",
   "hq_no_outlets_owner": "आउटलेट जोड़ें, उसकी बिक्री यहाँ लाइव दिखेगी।",
   "hq_no_outlets_title": "अभी कोई आउटलेट नहीं",
-  "hq_not_covered_body": "मुख्यालय इन आउटलेट को अपनी रिपोर्ट में शामिल नहीं करता। ये सामान्य रूप से चलते रहते हैं।",
-  "hq_not_covered_title": "एंटरप्राइज़ पर नहीं",
+  "hq_no_outlets_yet": "इस ब्रांड में अभी कोई आउटलेट नहीं है",
+  "hq_none_covered_title": "अभी कोई आउटलेट ब्रांड HQ के साथ अपने आंकड़े साझा नहीं करता",
+  "hq_not_included": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{names} शामिल नहीं है: उसका प्लान ब्रांड HQ के साथ आंकड़े साझा नहीं करता।",
+        "countPlural=other": "{names} शामिल नहीं हैं: उनका प्लान ब्रांड HQ के साथ आंकड़े साझा नहीं करता।"
+      }
+    }
+  ],
   "hq_not_on_enterprise": "एंटरप्राइज़ पर नहीं",
   "hq_noun_figures": "आँकड़े",
   "hq_noun_stock": "स्टॉक",
   "hq_on_enterprise": "एंटरप्राइज़ पर",
   "hq_outlet_count": "आउटलेट: {count}",
+  "hq_outlets_access_all": "हर आउटलेट पर HQ की पहुँच: {access}।",
   "hq_outlets_table": "{currency} में बिल करने वाले आउटलेट",
-  "hq_partial_note": "आंशिक: अवधि अभी खुली है, या आउटलेट तुलना की अवधि में जुड़ा, इसलिए बदलाव बराबरी का नहीं है।",
   "hq_period_label": "अवधि",
   "hq_period_month": "30 दिन",
   "hq_period_quarter": "90 दिन",
@@ -6580,30 +6653,94 @@
   "hq_role_viewer": "दर्शक",
   "hq_stock_by_sku": "SKU अनुसार",
   "hq_stock_by_style": "स्टाइल अनुसार",
+  "hq_stock_cell_transit": "{amount} रास्ते में",
+  "hq_stock_col_items": "आइटम",
   "hq_stock_empty": "अभी कोई स्टॉक आइटम नहीं",
+  "hq_stock_first_body": "जब आउटलेट माल लेते हैं या स्टॉक गिनते हैं, तो हर आउटलेट के पास क्या है और क्या खत्म हो रहा है, यहाँ दिखेगा।",
+  "hq_stock_first_title": "अभी किसी आउटलेट पर स्टॉक नहीं",
+  "hq_stock_health_failed": "स्टॉक की स्थिति लोड नहीं हुई",
   "hq_stock_in_transit_short": "+{qty} रास्ते में",
-  "hq_stock_items_table": "आउटलेट अनुसार स्टॉक",
   "hq_stock_lead": "हर आउटलेट के पास अभी क्या है, और क्या रास्ते में है। गोदाम चिह्नित हैं।",
   "hq_stock_load_more": "और लोड करें",
+  "hq_stock_low_label": "रीऑर्डर स्तर से नीचे",
+  "hq_stock_low_none": "कुछ भी रीऑर्डर स्तर से नीचे नहीं",
+  "hq_stock_low_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर",
+        "countPlural=other": "{count} आउटलेट पर"
+      }
+    }
+  ],
+  "hq_stock_matrix_lead": "हर आउटलेट पर अभी मौजूद, साथ में रास्ते का माल। मात्रा हर आइटम की अपनी इकाई में।",
+  "hq_stock_matrix_title": "आउटलेट के अनुसार आइटम",
   "hq_stock_more_failed": "और स्टॉक लोड नहीं हो सका",
-  "hq_stock_no_brand_catalog": "इस ब्रांड का अभी कोई ब्रांड कैटलॉग नहीं है, इसलिए ब्रांड स्टाइल नहीं हैं। हर आउटलेट के स्टॉक आइटम देखने के लिए SKU अनुसार चुनें।",
   "hq_stock_no_match": "“{q}” से कुछ नहीं मिला",
-  "hq_stock_outlets": "आउटलेट",
-  "hq_stock_outlets_table": "आउटलेट अनुसार स्टॉक मूल्य",
+  "hq_stock_no_rules_any": "किसी आउटलेट पर रीऑर्डर स्तर तय नहीं, इसलिए कुछ भी कम नहीं दिखता",
+  "hq_stock_open_transfers": "ट्रांसफ़र खोलें",
+  "hq_stock_out_none": "कुछ भी स्टॉक से बाहर नहीं",
+  "hq_stock_out_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input name",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर · सबसे ज़्यादा {name} में",
+        "countPlural=other": "{count} आउटलेट में · सबसे ज़्यादा {name} में"
+      }
+    }
+  ],
+  "hq_stock_outlets_lead": "हर आउटलेट के पास लागत पर कितना स्टॉक है, और उसके अपने रीऑर्डर स्तर के हिसाब से क्या खत्म है।",
+  "hq_stock_outlets_no_rules": "अभी किसी आउटलेट पर रीऑर्डर स्तर तय नहीं, इसलिए कम और ज़्यादा नहीं दिखते। हर आउटलेट इन्हें अपनी स्टॉक सेटिंग में तय करता है।",
+  "hq_stock_restock": "स्टॉक भरने की योजना",
+  "hq_stock_rows_more": "{shown} आइटम दिखाए जा रहे हैं",
   "hq_stock_rows_shown": "{count} पंक्तियाँ दिख रही हैं",
   "hq_stock_search_label": "खोजें",
   "hq_stock_search_placeholder": "नाम, SKU या स्टाइल कोड",
+  "hq_stock_summary": "स्टॉक सारांश",
+  "hq_stock_switched_sku": "इस ब्रांड का अभी ब्रांड कैटलॉग नहीं है, इसलिए आइटम SKU के अनुसार दिखाए गए हैं।",
   "hq_stock_title": "स्टॉक",
+  "hq_stock_transit_none": "रास्ते में कुछ नहीं",
+  "hq_stock_transit_sub": "भेजने वाले की लागत पर",
   "hq_stock_transit_value": "रास्ते में (लागत पर)",
-  "hq_stock_transit_value_in": "रास्ते में (लागत पर), {currency}",
   "hq_stock_value": "लागत पर स्टॉक मूल्य",
   "hq_stock_value_in": "लागत पर स्टॉक मूल्य, {currency}",
+  "hq_stock_value_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input items",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर {items} आइटम",
+        "countPlural=other": "{count} आउटलेट में {items} आइटम"
+      }
+    }
+  ],
   "hq_stock_variants": "साइज़ और रंग दिखाएँ",
   "hq_stock_view_label": "स्टॉक समूह",
   "hq_switcher_current": "मौजूदा ब्रांड",
   "hq_switcher_failed": "आपके ब्रांड लोड नहीं हो सके",
-  "hq_today_lead": "हर आउटलेट अपनी घड़ी पर, पिछले हफ़्ते के इसी दिन के इस समय तक से तुलना। हर मिनट ताज़ा होता है।",
-  "hq_today_partial_note": "आंशिक: वह आउटलेट पिछले एक हफ़्ते में ब्रांड से जुड़ा, इसलिए पिछले हफ़्ते से उसका बदलाव बराबरी का नहीं है।",
+  "hq_team_col_expires": "समाप्ति",
+  "hq_team_col_invite": "आमंत्रित",
+  "hq_team_col_member": "सदस्य",
+  "hq_team_col_role": "भूमिका",
   "hq_today_title": "आज",
   "hq_updated_at": "{time} पर अपडेट",
   "hq_wizard_add": "जोड़ें",
@@ -6662,28 +6799,33 @@
   "hq_activity_chain_broken_title": "रिकॉर्ड मेल नहीं खाता",
   "hq_activity_chain_ok": "{checked} सील पंक्तियाँ जाँची गईं; पिछले मिनट की {unsealed} जल्द सील होंगी।",
   "hq_activity_chain_ok_title": "रिकॉर्ड सही-सलामत है",
-  "hq_activity_empty": "अभी HQ में कोई बदलाव नहीं",
-  "hq_activity_lead": "HQ पर किया गया हर बदलाव, सबसे नया पहले। बिना बदले रखा जाता है: हर पंक्ति एक शृंखला में सील होती है।",
+  "hq_activity_check": "रिकॉर्ड जाँचें",
+  "hq_activity_empty_body": "जब कोई आउटलेट जोड़ता है, सदस्य आमंत्रित करता है, कैटलॉग बदलता या प्रकाशित करता है, तो बदलाव यहाँ दिखेगा, किसने और कब किया इसके साथ।",
+  "hq_activity_empty_title": "HQ पर अभी कुछ नहीं बदला",
+  "hq_activity_lead_plain": "HQ पर हुआ हर बदलाव, नया सबसे पहले। पंक्तियाँ बदली या हटाई नहीं जा सकतीं।",
   "hq_activity_newer": "नए",
   "hq_activity_older": "पुराने",
+  "hq_activity_older_empty": "इससे पुराने बदलाव नहीं",
   "hq_activity_page_of": "पेज {page} / {pages}",
   "hq_activity_pages": "गतिविधि के पेज",
   "hq_activity_someone": "HQ में कोई",
   "hq_activity_title": "गतिविधि",
-  "hq_activity_verify": "अखंडता जाँचें",
   "hq_brands_have_code": "मेरे पास आमंत्रण कोड है",
   "hq_codes_access_hint": "केवल सुझाव: जुड़ते समय आउटलेट का मालिक तय करता है।",
   "hq_codes_access_label": "HQ के लिए माँगी जाने वाली पहुँच",
+  "hq_codes_asks": "{access} माँगता है",
+  "hq_codes_col_code": "जुड़ने का कोड",
+  "hq_codes_col_status": "स्थिति",
   "hq_codes_create": "कोड बनाएँ",
   "hq_codes_created": "{date} को बना",
   "hq_codes_dialog_lead": "एक कोड एक बार, 7 दिनों के लिए चलता है। यह आपको केवल अभी दिखेगा।",
   "hq_codes_empty": "अभी कोई जुड़ने का कोड नहीं",
   "hq_codes_expires": "{date} को समाप्त",
+  "hq_codes_first_run": "आपका बनाया कोड यहाँ तब तक दिखेगा जब तक वह इस्तेमाल, रद्द या समाप्त न हो।",
   "hq_codes_lead": "किसी दूसरे मालिक के बिज़नेस को फ़्रैंचाइज़ी के रूप में जुड़ने का आमंत्रण दें। वे अपनी सेटिंग्स › ब्रांड में कोड डालते हैं और तय करते हैं कि HQ क्या कर सकता है।",
   "hq_codes_new": "नया जुड़ने का कोड",
   "hq_codes_revoke": "रद्द करें",
   "hq_codes_revoked": "रद्द किया गया",
-  "hq_codes_row": "जुड़ने का कोड · {access} माँगता है",
   "hq_codes_shown_body": "इसे आउटलेट के मालिक को भेजें। वे इसे अपने बिज़नेस की सेटिंग्स › ब्रांड में डालते हैं। यह आपको दोबारा नहीं दिखेगा।",
   "hq_codes_shown_title": "यह कोड साझा करें",
   "hq_codes_title": "जुड़ने के कोड",
@@ -6700,15 +6842,16 @@
   "hq_noun_codes": "जुड़ने के कोड",
   "hq_noun_outlets": "आउटलेट",
   "hq_noun_team": "टीम",
-  "hq_outlets_access": "HQ की पहुँच: {access}",
   "hq_outlets_add_own": "अपना बिज़नेस जोड़ें",
   "hq_outlets_added": "{name} ब्रांड से जुड़ गया",
+  "hq_outlets_col_access": "HQ की पहुँच",
   "hq_outlets_create": "आउटलेट बनाएँ",
   "hq_outlets_empty_owner": "अपना कोई बिज़नेस जोड़ें, नया आउटलेट बनाएँ, या जुड़ने के कोड से किसी आउटलेट के मालिक को आमंत्रित करें।",
   "hq_outlets_joined": "{date} को जुड़ा",
   "hq_outlets_lead": "हर आउटलेट जो HQ देख सकता है, वह कैसे जुड़ा है और HQ वहाँ क्या कर सकता है।",
-  "hq_outlets_open": "खोलें",
-  "hq_outlets_open_named": "{name} खोलें",
+  "hq_outlets_list_label": "ब्रांड के आउटलेट",
+  "hq_outlets_not_included": "HQ के आंकड़ों में नहीं",
+  "hq_outlets_open_outlet": "आउटलेट खोलें",
   "hq_outlets_remove": "हटाएँ",
   "hq_outlets_remove_body": "आउटलेट अपने आप चलता रहेगा। ब्रांड के आइटम उसके मेन्यू से हट जाएँगे, और HQ उसे तुरंत देखना बंद कर देगा।",
   "hq_outlets_remove_named": "{name} को ब्रांड से हटाएँ",
@@ -6721,23 +6864,22 @@
   "hq_settings_brand_desc": "जिस नाम से ग्राहक और आपकी टीम इसे बुलाते हैं।",
   "hq_settings_brand_desc_member": "इन्हें केवल ब्रांड के मालिक बदलते हैं।",
   "hq_settings_brand_title": "ब्रांड",
-  "hq_settings_danger_title": "ब्रांड हटाएँ",
   "hq_settings_delete": "ब्रांड हटाएँ",
   "hq_settings_delete_body": "हर आउटलेट तुरंत ब्रांड से हट जाएगा और अपने आप चलता रहेगा; ब्रांड के आइटम उनके मेन्यू से हट जाएँगे। HQ, उसकी टीम और उसके कोड हट जाएँगे। इसे पलटा नहीं जा सकता।",
-  "hq_settings_delete_desc": "केवल संस्थापक मालिक इसे हटा सकता है। हर आउटलेट अपने आप चलता रहेगा।",
   "hq_settings_delete_title": "{name} हटाएँ?",
   "hq_settings_deleted": "{name} हटा दिया गया",
   "hq_settings_lead": "स्वयं ब्रांड। हर आउटलेट की अपनी सेटिंग्स रहती हैं।",
+  "hq_settings_more": "ब्रांड के और कार्य",
   "hq_settings_saved": "ब्रांड सहेजा गया",
   "hq_settings_title": "सेटिंग्स",
   "hq_settings_your_role": "आपकी भूमिका",
-  "hq_team_actions": "{name} के लिए विकल्प",
   "hq_team_edit": "भूमिका या आउटलेट बदलें",
   "hq_team_edit_lead": "HQ और आउटलेट दोनों पर तुरंत लागू होता है।",
   "hq_team_edit_title": "{name} की पहुँच बदलें",
   "hq_team_email_hint": "वह पता जिससे वे Luna में साइन इन करते हैं।",
   "hq_team_email_label": "ईमेल पता",
   "hq_team_empty": "अभी यहाँ कोई नहीं",
+  "hq_team_first_run": "ब्रांड चलाने के लिए आप जिन्हें आमंत्रित करते हैं वे यहाँ दिखेंगे। आउटलेट का स्टाफ़ हर आउटलेट की अपनी टीम में रहता है।",
   "hq_team_founder": "संस्थापक",
   "hq_team_invite": "आमंत्रित करें",
   "hq_team_invite_create": "आमंत्रण बनाएँ",
@@ -6748,6 +6890,7 @@
   "hq_team_invites_title": "खुले आमंत्रण",
   "hq_team_lead_member": "HQ के वे लोग जिनके साथ आप काम करते हैं।",
   "hq_team_lead_owner": "वे लोग जो HQ से ब्रांड चलाते हैं। आउटलेट का स्टाफ़ हर आउटलेट की अपनी टीम में रहता है।",
+  "hq_team_list_label": "ब्रांड HQ टीम",
   "hq_team_outlets_hint": "कम से कम एक चुनें। फ़्रैंचाइज़ी का आउटलेट उन्हें तभी मैनेज करने देता है जब उसके मालिक ने HQ को मैनेजर की पहुँच दी हो।",
   "hq_team_outlets_label": "आउटलेट",
   "hq_team_outlets_list": "आउटलेट: {outlets}",
@@ -6770,9 +6913,34 @@
   "hq_team_suspended_badge": "निलंबित",
   "hq_team_title": "टीम",
   "hq_team_you": "आप",
+  "hq_today_lead2": "आज हर आउटलेट कैसा चल रहा है, अपने समय के अनुसार, पिछले हफ़्ते के उसी दिन के इसी समय तक की तुलना में।",
   "hq_act_brand_linked": "ने आउटलेट को ब्रांड मेन्यू से जोड़ा",
   "hq_relation_company": "कंपनी आउटलेट",
   "hq_relation_franchisee": "फ़्रैंचाइज़ी",
+  "hq_ro_by_source": "कहाँ से आएगा",
+  "hq_ro_col_from": "कहाँ से",
+  "hq_ro_col_item": "आइटम",
+  "hq_ro_col_suggested": "सुझाई मात्रा",
+  "hq_ro_first_body": "जब आउटलेट अपने आइटम के रीऑर्डर स्तर तय करेंगे, क्या भरना है और कहाँ से, यहाँ दिखेगा।",
+  "hq_ro_first_body_out": [
+    {
+      "declarations": [
+        "input count",
+        "input items",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर {items} आइटम खत्म हैं। जब वह अपने आइटम के रीऑर्डर स्तर तय करेगा, क्या भरना है और कहाँ से, यहाँ दिखेगा।",
+        "countPlural=other": "{count} आउटलेट में {items} आइटम खत्म हैं। जब आउटलेट अपने आइटम के रीऑर्डर स्तर तय करेंगे, क्या भरना है और कहाँ से, यहाँ दिखेगा।"
+      }
+    }
+  ],
+  "hq_ro_first_title": "अभी कोई सुझाव नहीं: किसी आउटलेट पर रीऑर्डर स्तर नहीं",
+  "hq_ro_from_supplier": "सप्लायर से",
+  "hq_ro_from_warehouse": "वेयरहाउस से",
   "inv_actions": "कार्य",
   "inv_active": "चालू",
   "inv_actual": "असल",
@@ -17608,8 +17776,12 @@
   "hq_act_brand_published": "ब्रांड कैटलॉग आउटलेट पर प्रकाशित किया",
   "hq_act_brand_published_one": "ब्रांड कैटलॉग प्रकाशित किया",
   "hq_cat_back": "ब्रांड कैटलॉग पर वापस",
+  "hq_cat_cat_col_items": "आइटम",
+  "hq_cat_cat_col_name": "श्रेणी",
   "hq_cat_cat_delete_named": "{name} हटाएँ",
-  "hq_cat_cat_items": "आइटम: {count}",
+  "hq_cat_cat_delete_note": "केवल खाली श्रेणी हटाई जा सकती है।",
+  "hq_cat_cat_empty_body": "ब्रांड आइटम श्रेणी के अनुसार रखे जाते हैं। पहले आइटम से पहले एक श्रेणी जोड़ें।",
+  "hq_cat_cat_empty_title": "अभी कोई श्रेणी नहीं",
   "hq_cat_cat_remove_body": "यह हर आउटलेट के मेन्यू से हट जाएगी। सिर्फ़ खाली श्रेणियाँ हटाई जा सकती हैं।",
   "hq_cat_cat_remove_failed": "श्रेणी नहीं हटा सके",
   "hq_cat_cat_removed": "{name} हटाई गई",
@@ -17617,6 +17789,7 @@
   "hq_cat_currency": "मुद्रा",
   "hq_cat_currency_hint": "ब्रांड कीमतें इसी मुद्रा में होती हैं। इसे बाद में बदला नहीं जा सकता।",
   "hq_cat_editor_lead": "आउटलेट बदलाव तुरंत देखते हैं। नए साइज़ का स्टॉक प्रकाशित करने पर तैयार होता है।",
+  "hq_cat_editor_none": "केवल ब्रांड मालिक आइटम जोड़ते हैं",
   "hq_cat_items_empty": "अभी कोई ब्रांड आइटम नहीं।",
   "hq_cat_items_empty_owner": "अभी कोई ब्रांड आइटम नहीं। पहले एक श्रेणी, फिर नया आइटम जोड़ें।",
   "hq_cat_items_label": "ब्रांड आइटम",
@@ -17624,7 +17797,6 @@
   "hq_cat_load_failed": "ब्रांड कैटलॉग लोड नहीं हुआ",
   "hq_cat_new_category": "नई श्रेणी",
   "hq_cat_new_item": "नया आइटम",
-  "hq_cat_no_categories": "अभी कोई श्रेणी नहीं।",
   "hq_cat_none_member": "किसी ब्रांड मालिक ने अभी ब्रांड कैटलॉग शुरू नहीं किया है।",
   "hq_cat_none_owner": "हर आउटलेट पर एक जैसे आइटम बेचने के लिए एक शुरू करें। यह खाली शुरू होता है: आउटलेट अपने आइटम रखते हैं, और आपके जोड़े गए ब्रांड आइटम उनके साथ दिखते हैं। इसे सिर्फ़ उसी मुद्रा वाले आउटलेट इस्तेमाल करते हैं।",
   "hq_cat_none_title": "अभी कोई ब्रांड कैटलॉग नहीं",
@@ -17645,7 +17817,6 @@
   "hq_cat_policy_outlets_desc": "उपलब्धता हमेशा हर आउटलेट की अपनी होती है।",
   "hq_cat_policy_price": "आउटलेट कीमतें",
   "hq_cat_policy_price_desc": "आउटलेट ब्रांड कीमत को कितना बदल सकते हैं। सहेजने पर नए नियम के बाहर की आउटलेट कीमतें हट जाती हैं।",
-  "hq_cat_policy_save": "नीति सहेजें",
   "hq_cat_policy_saved": "कीमत नीति सहेजी गई",
   "hq_cat_policy_saved_cleared": "कीमत नीति सहेजी गई। जिन आउटलेट की कीमतें ब्रांड कीमत पर लौटीं: {count}",
   "hq_cat_sections": "ब्रांड कैटलॉग के हिस्से",
@@ -17671,14 +17842,17 @@
   "hq_pub_not_in_scope": "यह आउटलेट अब आपके ब्रांड में नहीं है।",
   "hq_pub_owner_only": "सिर्फ़ ब्रांड मालिक प्रकाशित करते हैं।",
   "hq_pub_progress": "{total} में से {done} आउटलेट",
-  "hq_pub_read_only": "जब तक कोई आउटलेट एंटरप्राइज़ पर नहीं है, मुख्यालय सिर्फ़ देख सकता है।",
+  "hq_pub_read_only_plain": "जब तक किसी आउटलेट के प्लान में ब्रांड HQ न हो, प्रकाशन रुका है।",
   "hq_pub_ready": "प्रकाशित करने के लिए तैयार",
   "hq_pub_running": "प्रकाशित हो रहा है…",
   "hq_pub_skip_currency": "छोड़ा गया: दूसरी मुद्रा इस्तेमाल करता है",
   "hq_pub_skip_inactive": "छोड़ा गया: रुका हुआ या बंद हो रहा",
-  "hq_pub_skip_not_covered": "छोड़ा गया: एंटरप्राइज़ पर नहीं",
-  "hq_pub_uncovered_note": "एंटरप्राइज़ पर नहीं वाले आउटलेट अब भी ब्रांड आइटम बेचते हैं; प्रकाशन उन्हें बस छोड़ देता है।",
+  "hq_pub_skip_plan": "छोड़ा गया: इसके प्लान में ब्रांड HQ शामिल नहीं",
+  "hq_pub_uncovered_footnote": "जिन आउटलेट के प्लान में ब्रांड HQ नहीं है वे भी ब्रांड आइटम बेचते हैं; प्रकाशन उन्हें छोड़ देता है।",
   "hq_pub_waiting": "इंतज़ार में",
+  "hq_readonly_member": "इस ब्रांड के किसी आउटलेट के प्लान में ब्रांड HQ शामिल नहीं है, इसलिए बदलाव रुके हैं। ब्रांड के मालिक प्लान बदल सकते हैं।",
+  "hq_readonly_owner": "इस ब्रांड के किसी आउटलेट के प्लान में ब्रांड HQ शामिल नहीं है, इसलिए बदलाव रुके हैं। आपके आउटलेट पहले की तरह चलते रहेंगे।",
+  "hq_readonly_title": "ब्रांड HQ देख सकता है, पर कुछ बदल नहीं सकता",
   "settings_rail_price_tags": "प्राइस टैग",
   "settings_rail_price_tags_desc": "टैग पर निर्माता, ग्राहक सेवा और साइज़",
   "settings_tags_lead": "प्रोडक्ट और MRP के अलावा आपके प्राइस टैग पर क्या लिखा हो। खुले बिकने वाले कपड़े के टैग पर पते सहित निर्माता या मार्केटर, ग्राहक सेवा ईमेल और फ़ोन, सेमी में साइज़ और सभी करों सहित MRP चाहिए (लीगल मेट्रोलॉजी नियम)।",
@@ -18907,12 +19081,8 @@
   "inv_ro_remove_failed": "नियम नहीं हटा",
   "hq_nav_replenish": "पुनःपूर्ति",
   "hq_ro_title": "पुनःपूर्ति",
-  "hq_ro_lead": "हर आउटलेट को अभी क्या चाहिए, उसके अपने रीऑर्डर स्तरों से, और कहाँ से आएगा।",
-  "hq_ro_noun": "पुनःपूर्ति",
-  "hq_ro_warehouse": "गोदाम",
-  "hq_ro_off": "यहाँ रीऑर्डर चालू नहीं है",
-  "hq_ro_none": "कुछ भरने की ज़रूरत नहीं",
-  "hq_ro_counts": [
+  "hq_ro_to_restock": "भरने वाले आइटम",
+  "hq_ro_to_restock_sub": [
     {
       "declarations": [
         "input count",
@@ -18922,13 +19092,70 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} आइटम · {warehouse} गोदाम से · {supplier} सप्लायर से",
-        "countPlural=other": "{count} आइटम · {warehouse} गोदाम से · {supplier} सप्लायर से"
+        "countPlural=one": "{count} आउटलेट पर",
+        "countPlural=other": "{count} आउटलेट पर"
       }
     }
   ],
-  "hq_ro_more": "और आइटम को स्टॉक चाहिए। सब देखने के लिए आउटलेट का इन्वेंटरी › रीऑर्डर खोलें।",
-  "hq_ro_note": "हर आउटलेट का मैनेजर इन्वेंटरी › रीऑर्डर में अपने ड्राफ़्ट बनाता है। यहाँ से कुछ ऑर्डर नहीं होता।",
+  "hq_ro_lead": "हर आउटलेट को अभी क्या चाहिए, उसके अपने रीऑर्डर स्तरों से, और कहाँ से आएगा।",
+  "hq_ro_more_at": "{name} में और भी हैं; सब देखने के लिए उसका इन्वेंटरी › रीऑर्डर खोलें।",
+  "hq_ro_noun": "पुनःपूर्ति",
+  "hq_ro_off_at": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{names} पर रीऑर्डर चालू नहीं है।",
+        "countPlural=other": "{names} पर रीऑर्डर चालू नहीं है।"
+      }
+    }
+  ],
+  "hq_ro_out_unruled": "स्टॉक खत्म, रीऑर्डर स्तर नहीं",
+  "hq_ro_out_unruled_none": "हर खत्म आइटम का रीऑर्डर स्तर है",
+  "hq_ro_out_unruled_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर: रीऑर्डर स्तर तय होने तक सुझाव नहीं",
+        "countPlural=other": "{count} आउटलेट पर: रीऑर्डर स्तर तय होने तक सुझाव नहीं"
+      }
+    }
+  ],
+  "hq_ro_problems": "पहले ठीक करना होगा",
+  "hq_ro_problems_none": "हर सुझाव का स्रोत है",
+  "hq_ro_problems_sub": "सप्लायर नहीं, या वेयरहाउस नहीं भेज सकता",
+  "hq_ro_suggestions": "सुझाव",
+  "hq_ro_suggestions_lead": "हर आउटलेट के अपने रीऑर्डर स्तर से। उसका मैनेजर इन्हें इन्वेंटरी › रीऑर्डर में ट्रांसफ़र अनुरोध या खरीद ऑर्डर बनाता है; यहाँ से कुछ ऑर्डर नहीं होता।",
+  "hq_ro_summary": "स्टॉक भरने का सारांश",
+  "hq_ro_none": "कुछ भरने की ज़रूरत नहीं",
+  "hq_ro_nothing_at": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर भरने को कुछ नहीं: {names}।",
+        "countPlural=other": "{count} आउटलेट पर भरने को कुछ नहीं: {names}।"
+      }
+    }
+  ],
   "err_replenish_rule_invalid": "ये रीऑर्डर सेटिंग्स मेल नहीं खातीं। स्तर जाँचें और फिर से कोशिश करें।",
   "err_replenish_warehouse_unavailable": "यह आउटलेट उस गोदाम से स्टॉक नहीं ले सकता। कोई दूसरा स्रोत चुनें।",
   "err_replenish_rule_missing": "एक आइटम का यहाँ कोई रीऑर्डर नियम नहीं है। पहले उसका नियम बनाएँ।",
@@ -19075,8 +19302,100 @@
   "settings_offers_note": "बिक्री = ऑफ़र वाले आइटम ऑफ़र के बाद कितने में बिके, बिल छूट से पहले (जहाँ दाम में GST शामिल है, वहाँ GST सहित)। वापसी यहाँ नहीं घटाई जाती।",
   "hq_nav_promotions": "प्रमोशन",
   "hq_promo_title": "ब्रांड प्रमोशन",
+  "hq_pu_adv_action": "बिलों से जोड़ें",
+  "hq_pu_adv_by_age": "अग्रिम, उम्र के अनुसार",
+  "hq_pu_adv_old": "{amount} 30 दिन से ज़्यादा से बिना उपयोग",
+  "hq_pu_adv_over": "30 दिन से ज़्यादा",
+  "hq_pu_adv_recent": "अभी किसी बिल से नहीं जोड़ा गया",
+  "hq_pu_adv_under": "30 दिन से कम",
+  "hq_pu_age_older": "पुरानी",
+  "hq_pu_age_week": "इस हफ़्ते",
+  "hq_pu_age_weeks": "1–4 हफ़्ते",
+  "hq_pu_ageing_label": "देय राशि, बकाया दिनों के अनुसार",
+  "hq_pu_approve_at": "{name} पर",
+  "hq_pu_approve_at_many": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर",
+        "countPlural=other": "{count} आउटलेट पर"
+      }
+    }
+  ],
+  "hq_pu_bill_receipts": "रसीदों का बिल बनाएं",
+  "hq_pu_cell_drafts": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ड्राफ़्ट",
+        "countPlural=other": "{count} ड्राफ़्ट"
+      }
+    }
+  ],
+  "hq_pu_cell_late": "{count} देर से",
+  "hq_pu_cell_pos": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} PO",
+        "countPlural=other": "{count} PO"
+      }
+    }
+  ],
+  "hq_pu_cell_receipts": [
+    {
+      "declarations": [
+        "input count",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} रसीद · {date} से",
+        "countPlural=other": "{count} रसीदें · {date} से"
+      }
+    }
+  ],
+  "hq_pu_cell_since": "{date} से",
+  "hq_pu_cell_suppliers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} सप्लायर",
+        "countPlural=other": "{count} सप्लायर"
+      }
+    }
+  ],
+  "hq_pu_cell_to_approve": "{count} मंज़ूरी के लिए",
   "hq_promo_lead": "ब्रांड कैटलॉग वाला हर आउटलेट बिलिंग पर ये ऑफ़र लगाता है: X खरीदें Y पाएँ, N एक दाम में, % या ₹ छूट, और बिल की राशि पर ऑफ़र।",
   "hq_promo_empty_title": "अभी कोई ब्रांड प्रमोशन नहीं",
+  "hq_promo_first_run_member": "जब ब्रांड मालिक कोई ऑफ़र जोड़ते हैं, तो ब्रांड कैटलॉग से बेचने वाला हर आउटलेट उसे बिलिंग पर लागू करता है।",
   "hq_promo_empty_desc": "एक जोड़ें, ब्रांड कैटलॉग से बेचने वाला हर आउटलेट इसे लगाएगा, अगर उसमें प्रमोशन चालू है।",
   "hq_promo_list_aria": "ब्रांड प्रमोशन",
   "hq_promo_off_all_title": "चल रहे ऑफ़र अभी किसी भी आउटलेट पर लागू नहीं होते",
@@ -19087,6 +19406,9 @@
   "hq_promo_off_turn_on_named": "{name} पर प्रमोशन चालू करें",
   "hq_promo_rules_outlets": "इन्हें सिर्फ़ वे आउटलेट लागू करते हैं जिनमें प्रमोशन चालू है (सेटिंग्स › फ़ीचर), और वे इन्हें बदल नहीं सकते। तारीख और समय हर आउटलेट का अपना स्थानीय समय है।",
   "hq_promo_archive_desc": "आउटलेट नए बिलों पर इसे लगाना बंद कर देंगे। पुराने बिलों की राशि वही रहेगी।",
+  "hq_promo_col_offer": "ऑफ़र",
+  "hq_promo_col_state": "स्थिति",
+  "hq_promo_col_when": "कब",
   "hq_offers_lead": "आपको दिखने वाले आउटलेट पर हर ऑफ़र का हाल, आउटलेट के हिसाब से, हर एक अपने दिनों पर। ब्रांड के और आउटलेट के अपने ऑफ़र।",
   "settings_promo_err_form": "यह प्रमोशन अभी सेव नहीं हो सकता। दिन और यह किस पर लागू है, जाँचें।",
   "settings_promo_picked_categories": "चुनी गई श्रेणियाँ",
@@ -19101,7 +19423,11 @@
   "hq_nav_transfers": "ट्रांसफ़र",
   "hq_nav_purchasing": "ख़रीद",
   "hq_tr_title": "ट्रांसफ़र",
+  "hq_tr_waiting": "अभी भेजा नहीं गया",
+  "hq_tr_waiting_none": "भेजने के लिए कुछ बाकी नहीं",
+  "hq_tr_waiting_sub": "माँगा गया या मंज़ूर, पर भेजा नहीं",
   "hq_tr_lead": "आपके आउटलेट्स के बीच चल रहा स्टॉक: क्या माँगा गया, क्या रास्ते में है और कितने दिन से, और क्या कम या ख़राब पहुँचा।",
+  "hq_tr_list_description": "मूल्य भेजने वाले आउटलेट की लागत पर, उसकी मुद्रा में हैं। ब्रांड में जुड़ने से पहले के ट्रांसफ़र उस आउटलेट के लिए नहीं दिखते।",
   "hq_tr_noun": "ट्रांसफ़र",
   "hq_tr_state_label": "दिखाएँ",
   "hq_tr_state_open": "खुले",
@@ -19111,96 +19437,310 @@
   "hq_tr_state_discrepancy": "कम या ख़राब",
   "hq_tr_window_label": "इस अवधि में मिले",
   "hq_tr_window": "पिछले {days} दिन",
-  "hq_tr_stat_requested": "भेजे नहीं गए",
   "hq_tr_stat_in_transit": "रास्ते में",
   "hq_tr_stat_received": "मिले, पिछले {days} दिन",
   "hq_tr_stat_discrepancies": "कम या ख़राब",
-  "hq_tr_stat_transit_value": "रास्ते में, लागत पर",
-  "hq_tr_stat_transit_value_in": "रास्ते में, लागत पर ({currency})",
-  "hq_tr_stat_short_value": "कम और ख़राब, लागत पर",
-  "hq_tr_stat_short_value_in": "कम और ख़राब, लागत पर ({currency})",
   "hq_tr_ageing_title": "कितने दिन से रास्ते में",
+  "hq_tr_as_sent": "जैसा भेजा वैसा पहुँचा",
+  "hq_tr_cell_short": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} कम या खराब",
+        "countPlural=other": "{count} कम या खराब"
+      }
+    }
+  ],
   "hq_tr_age_d0_2": "0–2 दिन",
   "hq_tr_age_d3_7": "3–7 दिन",
   "hq_tr_age_d8_14": "8–14 दिन",
   "hq_tr_age_d15_plus": "15 दिन या ज़्यादा",
   "hq_tr_outlets_table": "आउटलेट के हिसाब से ट्रांसफ़र",
-  "hq_tr_col_requested": "भेजे नहीं गए",
   "hq_tr_col_coming": "आ रहे",
   "hq_tr_col_going": "जा रहे",
   "hq_tr_col_oldest": "सबसे पुराना रास्ते में",
   "hq_tr_col_received": "मिले",
-  "hq_tr_col_discrepancies": "कम या ख़राब",
-  "hq_tr_days": "{days} दिन",
   "hq_tr_list_table": "ट्रांसफ़र",
   "hq_tr_col_transfer": "ट्रांसफ़र",
   "hq_tr_col_route": "कहाँ से → कहाँ",
   "hq_tr_col_age": "रास्ते में",
   "hq_tr_col_value": "लागत पर मूल्य",
+  "hq_tr_col_waiting": "भेजा नहीं",
+  "hq_tr_currency_summary": "{currency} में मूल्यांकित ट्रांसफ़र",
+  "hq_tr_days_long": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} दिन",
+        "countPlural=other": "{count} दिन"
+      }
+    }
+  ],
   "hq_tr_status_requested": "माँगा गया",
+  "hq_tr_summary": "ट्रांसफ़र सारांश",
   "hq_tr_status_approved": "मंज़ूर",
   "hq_tr_status_in_transit": "रास्ते में",
   "hq_tr_status_partially_received": "आंशिक रूप से मिला",
   "hq_tr_status_received": "मिल गया",
   "hq_tr_short_badge": "कम या ख़राब",
+  "hq_tr_short_none": "कुछ भी कम या खराब नहीं पहुँचा",
+  "hq_tr_show": "ये दिखाएं",
   "hq_tr_no_doc": "अभी भेजा नहीं गया",
+  "hq_tr_nothing_moving": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर कोई ट्रांसफ़र नहीं: {names}।",
+        "countPlural=other": "{count} आउटलेट पर कोई ट्रांसफ़र नहीं: {names}।"
+      }
+    }
+  ],
   "hq_tr_route": "{from} → {to}",
-  "hq_tr_open": "खोलें",
   "hq_tr_open_named": "{from} से {to} का ट्रांसफ़र खोलें",
   "hq_tr_empty": "यहाँ कोई ट्रांसफ़र नहीं।",
+  "hq_tr_empty_body": "आपके आउटलेट में इस स्थिति का कोई ट्रांसफ़र नहीं है।",
+  "hq_tr_first_body": "जब कोई आउटलेट दूसरे से स्टॉक माँगता है, या वेयरहाउस स्टॉक भेजता है, तो रास्ते में क्या है और क्या कम पहुँचा, यहाँ दिखेगा।",
+  "hq_tr_first_title": "अभी आउटलेट के बीच कोई स्टॉक नहीं गया",
   "hq_tr_page_prev": "पिछला",
+  "hq_tr_received_by": "मिला माल, स्थिति के अनुसार",
+  "hq_tr_received_none": "इस अवधि में कुछ नहीं मिला",
+  "hq_tr_received_sub": "लागत पर {amount}",
+  "hq_tr_road_none": "रास्ते में कुछ नहीं",
+  "hq_tr_road_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input days",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ट्रांसफ़र · सबसे पुराना {days}",
+        "countPlural=other": "{count} ट्रांसफ़र · सबसे पुराना {days}"
+      }
+    }
+  ],
   "hq_tr_page_next": "अगला",
   "hq_tr_page_of": "{total} में से {from}–{to}",
-  "hq_tr_note": "मूल्य भेजने वाले आउटलेट की लागत पर, उसकी मुद्रा में हैं। ब्रांड से जुड़ने से पहले के ट्रांसफ़र उस आउटलेट के लिए नहीं दिखते।",
   "hq_pu_title": "ख़रीद",
+  "hq_pu_waiting_owner": "मालिक की प्रतीक्षा में",
   "hq_pu_lead": "हर आउटलेट ने क्या ऑर्डर किया है, क्या मिला पर बिल नहीं हुआ, और सप्लायरों का कितना बाक़ी है।",
+  "hq_pu_none_attention": "किसी आउटलेट पर ध्यान की ज़रूरत नहीं",
+  "hq_pu_none_attention_body": "कुछ भी देर से, बकाया पार या मंज़ूरी के इंतज़ार में नहीं है।",
+  "hq_pu_none_late": "कोई देर नहीं",
+  "hq_pu_none_warehouse": "किसी वेयरहाउस में खरीद खुली नहीं",
+  "hq_pu_nothing_late": "कोई सप्लायर बकाया पार नहीं",
+  "hq_pu_nothing_open": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर कुछ खुला नहीं: {names}।",
+        "countPlural=other": "{count} आउटलेट पर कुछ खुला नहीं: {names}।"
+      }
+    }
+  ],
+  "hq_pu_nothing_owed": "सप्लायरों का कुछ बकाया नहीं",
+  "hq_pu_nothing_owed_unbilled": "अभी कुछ बकाया नहीं: मिले माल का बिल अभी नहीं बना",
+  "hq_pu_nothing_past_due": "कुछ भी बकाया पार नहीं",
+  "hq_pu_nothing_to_approve": "मंज़ूरी के लिए कुछ नहीं",
+  "hq_pu_nothing_waiting": "कुछ प्रतीक्षा में नहीं",
   "hq_pu_noun": "ख़रीद",
+  "hq_pu_open_bills": "सप्लायर बिल खोलें",
+  "hq_pu_open_payables": "देय राशि खोलें",
+  "hq_pu_open_pos": "खरीद ऑर्डर खोलें",
   "hq_pu_stat_owed": "सप्लायरों का बाक़ी",
-  "hq_pu_stat_owed_in": "सप्लायरों का बाक़ी ({currency})",
-  "hq_pu_stat_overdue": "देय तिथि निकल गई",
-  "hq_pu_stat_overdue_in": "देय तिथि निकल गई ({currency})",
   "hq_pu_stat_on_order": "ऑर्डर पर",
-  "hq_pu_stat_on_order_in": "ऑर्डर पर ({currency})",
   "hq_pu_stat_to_bill": "मिला, बिल नहीं हुआ",
-  "hq_pu_stat_to_bill_in": "मिला, बिल नहीं हुआ ({currency})",
+  "hq_pu_state_late": "देर से",
+  "hq_pu_state_partly": "आंशिक रूप से मिले",
+  "hq_pu_state_sent": "भेजे गए",
+  "hq_pu_summary": "खरीद का सारांश",
+  "hq_pu_table_note": "राशियाँ हर आउटलेट की अपनी देय राशि हैं, उसकी अपनी मुद्रा में। रद्द भुगतान नहीं गिने जाते।",
+  "hq_pu_table_note_unbilled": "अभी किसी आउटलेट पर सप्लायर का बकाया नहीं है: मिले माल के लिए कोई सप्लायर बिल दर्ज नहीं है।",
   "hq_pu_stat_advances": "दिए गए एडवांस",
-  "hq_pu_stat_advances_in": "दिए गए एडवांस ({currency})",
   "hq_pu_stat_open_pos": "खुले ख़रीद ऑर्डर",
   "hq_pu_stat_to_approve": "मंज़ूरी बाक़ी",
   "hq_pu_stat_receipts": "बिल करने को रसीदें",
   "hq_pu_stat_suppliers_overdue": "देय तिथि निकले सप्लायर",
-  "hq_pu_ageing_title": "देय तिथि के बाद के दिनों के हिसाब से बाक़ी",
-  "hq_pu_ageing_title_in": "देय तिथि के बाद के दिनों के हिसाब से बाक़ी ({currency})",
   "hq_pu_outlets_table": "आउटलेट के हिसाब से ख़रीद",
-  "hq_pu_col_open_pos": "खुले PO",
-  "hq_pu_col_to_bill": "बिल बाक़ी",
+  "hq_pu_owner_approves": "खरीद ऑर्डर मालिक मंज़ूर करते हैं",
+  "hq_pu_past_due_sub": [
+    {
+      "declarations": [
+        "input amount",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} बकाया पार · {count} सप्लायर देर से",
+        "countPlural=other": "{amount} बकाया पार · {count} सप्लायर देर से"
+      }
+    }
+  ],
+  "hq_pu_pos_by_state": "खरीद ऑर्डर स्थिति के अनुसार",
+  "hq_pu_pos_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} खरीद ऑर्डर",
+        "countPlural=other": "{count} खरीद ऑर्डर"
+      }
+    }
+  ],
+  "hq_pu_pos_sub_late": [
+    {
+      "declarations": [
+        "input count",
+        "input late",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} खरीद ऑर्डर · {late} देर से",
+        "countPlural=other": "{count} खरीद ऑर्डर · {late} देर से"
+      }
+    }
+  ],
+  "hq_pu_receipts_by_age": "बिना बिल की रसीदें, उम्र के अनुसार",
+  "hq_pu_receipts_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} रसीद · सबसे पुरानी {date}",
+        "countPlural=other": "{count} रसीदें · सबसे पुरानी {date}"
+      }
+    }
+  ],
+  "hq_pu_receipts_sub_old": [
+    {
+      "declarations": [
+        "input count",
+        "input date",
+        "input days",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} रसीद · सबसे पुरानी {date}, {days} दिन",
+        "countPlural=other": "{count} रसीदें · सबसे पुरानी {date}, {days} दिन"
+      }
+    }
+  ],
+  "hq_pu_restricted_body": "आप हर आउटलेट पर खुला और देर वाला काम देखते हैं; राशि चाहिए तो ब्रांड मालिक से पूछें।",
+  "hq_pu_restricted_title": "राशियाँ ब्रांड मालिकों और दर्शकों को दिखती हैं",
+  "hq_pu_review": "देखें",
   "hq_pu_col_owed": "बाक़ी",
+  "hq_pu_col_suppliers_owed": "जिन सप्लायरों का बकाया है",
+  "hq_pu_console_note": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{names} ब्रांड HQ से केवल बिक्री और कैटलॉग साझा करता है, इसलिए उसकी खरीद नहीं दिखती।",
+        "countPlural=other": "{names} ब्रांड HQ से केवल बिक्री और कैटलॉग साझा करते हैं, इसलिए उनकी खरीद नहीं दिखती।"
+      }
+    }
+  ],
+  "hq_pu_currency_summary": "{currency} में खरीद",
+  "hq_pu_filter_all": "गतिविधि वाले",
+  "hq_pu_filter_attention": "ध्यान चाहिए",
+  "hq_pu_filter_label": "आउटलेट दिखाएं",
+  "hq_pu_filter_warehouses": "वेयरहाउस",
+  "hq_pu_first_action": "{name} पर नया खरीद ऑर्डर",
+  "hq_pu_first_body": "जब कोई आउटलेट खरीद ऑर्डर बनाता है, माल लेता है या सप्लायर बिल दर्ज करता है, तो ऑर्डर में क्या है और कितना देना है, यहाँ आउटलेट-वार दिखेगा।",
+  "hq_pu_first_title": "अभी किसी आउटलेट पर कोई खरीद नहीं",
+  "hq_pu_late_at": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट पर",
+        "countPlural=other": "{count} आउटलेट पर"
+      }
+    }
+  ],
+  "hq_pu_late_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} अपनी तय तारीख़ से आगे",
+        "countPlural=other": "{count} अपनी तय तारीख़ से आगे"
+      }
+    }
+  ],
   "hq_pu_col_overdue": "देय तिथि निकली",
-  "hq_pu_col_advances": "एडवांस",
-  "hq_pu_po_detail": "{approval} मंज़ूरी बाक़ी · {late} देर से · {drafts} ड्राफ़्ट",
-  "hq_pu_bill_detail": "{count} रसीदें · सबसे पुरानी {date}",
-  "hq_pu_owed_detail": "{count} सप्लायरों का बाक़ी",
-  "hq_pu_payables": "देनदारियाँ",
-  "hq_pu_payables_named": "{name} की देनदारियाँ खोलें",
-  "hq_pu_pos": "ऑर्डर",
-  "hq_pu_pos_named": "{name} के ख़रीद ऑर्डर खोलें",
-  "hq_pu_console_title": "फ़्रैंचाइज़ आउटलेट जो अपनी ख़रीद अपने पास रखते हैं",
-  "hq_pu_console_body": "ये आउटलेट HQ के साथ बिक्री, मेन्यू और गतिविधि साझा करते हैं, अपनी ख़रीद या सप्लायरों का बाक़ी नहीं।",
-  "hq_pu_console_badge": "केवल कंसोल",
-  "hq_pu_note": "अभी की स्थिति, हर आउटलेट की अपनी मुद्रा में। रद्द किए गए भुगतान नहीं गिने जाते।",
-  "hq_sh_title": "स्टॉक की स्थिति",
-  "hq_sh_lead": "हर आउटलेट के अपने रीऑर्डर स्तरों के मुक़ाबले।",
   "hq_sh_table": "आउटलेट के हिसाब से स्टॉक की स्थिति",
+  "hq_stock_by_outlet_bar": "आउटलेट के अनुसार स्टॉक मूल्य",
   "hq_sh_col_out": "स्टॉक ख़त्म",
   "hq_sh_col_low": "कम",
   "hq_sh_col_over": "अधिकतम से ज़्यादा",
   "hq_sh_col_coming": "आ रहे ट्रांसफ़र",
-  "hq_sh_low_items": "कम: {items}",
-  "hq_sh_over_items": "ज़्यादा: {items}",
   "hq_sh_no_rules": "कोई रीऑर्डर स्तर तय नहीं",
-  "hq_sh_count_only": "{count} आइटम",
-  "hq_sh_items_more": "{items} और {more} अन्य",
-  "hq_sh_not_checked": "जाँचे नहीं गए, क्योंकि ये पूरी तरह Enterprise पर नहीं हैं: {names}।",
   "finance_gstr2b_open": "GSTR-2B मिलान",
   "finance_gstr2b_lead": "GST पोर्टल के GSTR-2B विवरण को अपने ख़रीद बिल, डेबिट नोट और ट्रांसफ़र इनवॉइस से मिलाएँ, ताकि आप सिर्फ़ वही क्रेडिट लें जो आपके सप्लायर ने दर्ज किया है।",
   "finance_gstr2b_import": "GSTR-2B JSON इम्पोर्ट करें",
@@ -19287,29 +19827,83 @@
   "finance_books_pl_locked_body": "खाते {date} तक बंद हैं। देर से आया दस्तावेज़ पहले खुले दिन पर दर्ज होता है।",
   "hq_nav_pnl": "लाभ और हानि",
   "hq_pl_title": "लाभ और हानि",
-  "hq_pl_lead": "हर आउटलेट के अपने खातों से: सभी आउटलेट साथ-साथ, और हर मुद्रा में ब्रांड का कुल, आउटलेटों के बीच भेजा गया स्टॉक हटाकर।",
   "hq_pl_noun": "लाभ और हानि",
-  "hq_pl_block_title": "ब्रांड का लाभ और हानि",
   "hq_pl_block_title_in": "ब्रांड का लाभ और हानि ({currency})",
+  "hq_pl_by_outlet_lead": "हर आउटलेट का अपना बही › लाभ और हानि, उन दिनों के लिए जो ब्रांड देख सकता है।",
   "hq_pl_vs": "{period} से तुलना",
+  "hq_pl_where_went": "आय कहाँ गई",
   "hq_pl_table": "आउटलेट के हिसाब से लाभ और हानि",
   "hq_pl_table_in": "आउटलेट के हिसाब से लाभ और हानि ({currency})",
   "hq_pl_open_books": "{name} का लाभ और हानि खोलें",
-  "hq_pl_closed": "बंद",
+  "hq_pl_open_outlet_books": "उसकी बही खोलें",
+  "hq_pl_restricted_title": "लाभ और हानि ब्रांड मालिकों और दर्शकों को दिखता है",
+  "hq_pl_statement": "ब्रांड विवरण",
+  "hq_pl_statement_in": "{currency} में ब्रांड विवरण",
+  "hq_pl_statement_lead": "हर आउटलेट की अपनी बही का जोड़, उनके बीच गए स्टॉक को हटाकर, ताकि कुछ दो बार न गिने।",
+  "hq_pl_summary": "लाभ और हानि सारांश",
   "hq_pl_closed_through": "{date} तक बंद",
-  "hq_pl_col_eliminated": "आउटलेटों के बीच",
   "hq_pl_col_brand": "ब्रांड का कुल",
-  "hq_pl_col_compare": "तुलना की अवधि",
+  "hq_pl_col_moved": "आउटलेट के बीच",
+  "hq_pl_col_net": "शुद्ध लाभ",
+  "hq_pl_col_previous": "तुलना की अवधि",
+  "hq_pl_console_note": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{names} ब्रांड HQ से केवल बिक्री और कैटलॉग साझा करता है, इसलिए उसकी बही नहीं दिखती।",
+        "countPlural=other": "{names} ब्रांड HQ से केवल बिक्री और कैटलॉग साझा करते हैं, इसलिए उनकी बही नहीं दिखती।"
+      }
+    }
+  ],
+  "hq_pl_first_body": "जब किसी आउटलेट की बिक्री, बिल और खर्च इन तारीख़ों के लिए उसकी बही में आ जाएँगे, ब्रांड का लाभ और हानि यहाँ दिखेगा।",
+  "hq_pl_first_title": "बही में अभी कोई आंकड़े नहीं",
   "hq_pl_note": "ब्रांड के कुल में इस रिपोर्ट के आउटलेटों के बीच भेजा गया स्टॉक नहीं गिना जाता: ब्रांच ट्रांसफ़र बिक्री और उनके क्रेडिट नोट, भेजने वाले आउटलेट पर उस माल की लागत और लेने वाले आउटलेट पर ट्रांसफ़र कीमत का अंतर। रास्ते में खोया माल गिना जाता है। हर आँकड़ा आउटलेट के अपने खाते से आता है; अलग-अलग मुद्राएँ कभी जोड़ी नहीं जातीं।",
-  "hq_pl_notes_title": "छोटी अवधि या बंद खातों वाले आउटलेट",
+  "hq_pl_nothing_at": [
+    {
+      "declarations": [
+        "input names",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "इस अवधि के लिए {names} की बही में कुछ नहीं।",
+        "countPlural=other": "इस अवधि के लिए {count} आउटलेट की बही में कुछ नहीं: {names}।"
+      }
+    }
+  ],
   "hq_pl_from": "{date} से, ब्रांड में पहला पूरा दिन",
   "hq_pl_joined_after": "इस अवधि के बाद ब्रांड में जुड़ा",
-  "hq_pl_none": "इस अवधि में इन आउटलेटों के खातों में कोई आय या ख़र्च नहीं।",
-  "hq_pl_no_money_title": "आपकी HQ भूमिका में रकम नहीं दिखती",
+  "hq_pl_lead2": "हर आउटलेट की अपनी बही से: हर मुद्रा में ब्रांड का कुल, आउटलेट के बीच गए स्टॉक को हटाकर, और हर आउटलेट का अपना कुल।",
+  "hq_pl_margin_sub": "{margin} सकल मार्जिन",
+  "hq_pl_net_sub": "बिक्री लागत और खर्चों के बाद, {period}",
+  "hq_pl_no_expenses": "इस अवधि में कोई खर्च दर्ज नहीं",
+  "hq_pl_no_figures": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट के आंकड़े नहीं: {names}।",
+        "countPlural=other": "{count} आउटलेट के आंकड़े नहीं: {names}।"
+      }
+    }
+  ],
   "hq_pl_no_money_body": "अगर आपको आउटलेटों का लाभ और हानि चाहिए तो ब्रांड मालिक से पूछें।",
-  "hq_pl_console_title": "अपने खाते अपने पास रखने वाले फ़्रैंचाइज़ी आउटलेट",
-  "hq_pl_console_body": "ये आउटलेट HQ के साथ बिक्री, मेन्यू और गतिविधि साझा करते हैं, अपने खाते नहीं।",
-  "hq_pl_stat_in": "{label} ({currency})",
   "err_wallet_customer_required": "स्टोर क्रेडिट इस्तेमाल करने के लिए इस बिल में ग्राहक जोड़ें।",
   "err_wallet_not_found": "यह ग्राहक इस बिज़नेस में नहीं है।",
   "err_wallet_insufficient": "इतना स्टोर क्रेडिट बाकी नहीं है।",
@@ -19689,18 +20283,30 @@
   "hq_books_off_at_outlet": "इस आउटलेट पर खाते बंद हैं",
   "hq_nav_bs": "बैलेंस शीट",
   "hq_bs_title": "बैलेंस शीट",
+  "hq_bs_unbalanced": "संतुलित नहीं",
+  "hq_by_outlet": "आउटलेट के अनुसार",
   "hq_bs_lead": "किसी दिन के अंत में हर आउटलेट के अपने खातों से, और मुद्रा अनुसार ब्रांड का कुल, आउटलेटों के बीच शाखा खाते मिलाकर।",
   "hq_bs_noun": "बैलेंस शीट",
+  "hq_bs_off_by": "{amount} का अंतर",
+  "hq_bs_off_sub": "ढूँढने के लिए हर आउटलेट की बही खोलें",
+  "hq_bs_outlet_note": "{name}: {notes}।",
+  "hq_bs_restricted_title": "तुलन पत्र ब्रांड मालिकों और दर्शकों को दिखता है",
+  "hq_bs_statement_lead": "हर आउटलेट का अपना तुलन पत्र जोड़ा गया; उनके बीच के शाखा खाते एक पंक्ति में मिलाए गए।",
+  "hq_bs_summary": "तुलन पत्र सारांश",
   "hq_bs_none": "खातों में अभी कोई आंकड़े नहीं।",
   "hq_bs_block_title": "ब्रांड बैलेंस शीट",
   "hq_bs_block_title_in": "{currency} में ब्रांड बैलेंस शीट",
   "hq_bs_table": "आउटलेट अनुसार बैलेंस शीट",
   "hq_bs_table_in": "{currency} में आउटलेट अनुसार बैलेंस शीट",
   "hq_bs_col_brand": "ब्रांड",
+  "hq_bs_col_merged": "आउटलेट के बीच मिलाया",
   "hq_bs_branch_row": "इन आउटलेटों के बीच शाखा खाते",
+  "hq_bs_by_outlet_lead": "हर आउटलेट का अपना बही › तुलन पत्र, उसी दिन के अंत में।",
+  "hq_bs_check": "बही का संतुलन",
   "hq_bs_eliminated": "इन आउटलेटों के बीच शाखा शेष जो कट जाते हैं: {eliminated}। बचा (रास्ते में माल या अभी न जारी क्रेडिट नोट): {difference}।",
+  "hq_bs_first_body": "जब किसी आउटलेट की बिक्री, बिल और भुगतान इस तारीख़ तक उसकी बही में आ जाएँगे, ब्रांड का तुलन पत्र यहाँ दिखेगा।",
+  "hq_bs_funded_by": "संपत्ति किससे बनी है",
   "hq_bs_joined_after": "इस तारीख के बाद ब्रांड से जुड़ा",
-  "hq_bs_rule": "हर कॉलम उस आउटलेट की अपनी बैलेंस शीट है। मुद्राएँ कभी जोड़ी नहीं जातीं। आउटलेटों के बीच लागत से ऊपर भेजे स्टॉक का लाभ नहीं हटाया जाता।",
   "err_period_closed": "उस तारीख के खाते बंद हैं। बाद की तारीख चुनें, या मालिक से महीना फिर से खोलने को कहें।",
   "err_period_reopen_required": "बंद महीना सिर्फ़ मालिक कारण बताकर फिर से खोल सकते हैं।",
   "err_period_close_invalid": "ऐसा महीना चुनें जो ख़त्म हो चुका हो और अभी बंद न हुआ हो।",
@@ -19839,22 +20445,23 @@
   "hq_nav_suppliers": "सप्लायर",
   "hq_sup_title": "सप्लायर",
   "hq_sup_lead": "पूरे ब्रांड के लिए एक सप्लायर सूची। किसी सप्लायर को आउटलेट से जोड़ें: हर आउटलेट के अपने बिल और भुगतान रहते हैं, और ब्योरे में आपके बदलाव वहाँ कॉपी हो जाते हैं।",
+  "hq_sup_link_outlets": "आउटलेट से लिंक करें",
   "hq_sup_add": "सप्लायर जोड़ें",
+  "hq_sup_col_linked": "जुड़े आउटलेट",
+  "hq_sup_col_supplier": "सप्लायर",
   "hq_sup_search": "सप्लायर खोजें",
   "hq_sup_noun": "सप्लायर",
   "hq_sup_empty_title": "अभी कोई ब्रांड सप्लायर नहीं",
-  "hq_sup_empty_body": "जिन सप्लायरों से आपके आउटलेट और गोदाम ख़रीदते हैं उन्हें जोड़ें, फिर उन्हें उन आउटलेट से जोड़ें जो उनसे ख़रीदते हैं।",
-  "hq_sup_no_match": "इस खोज से कोई सप्लायर नहीं मिला।",
-  "hq_sup_linked_count": "{outlets} में से {linked} आउटलेट से जुड़ा",
   "hq_sup_out_of_date_count": "{count} पुराने",
-  "hq_sup_outlets": "आउटलेट",
   "hq_sup_outlets_named": "{name} से जुड़े आउटलेट",
   "hq_sup_more": "{total} में से {shown} दिख रहे हैं। बाक़ी के लिए खोजें।",
+  "hq_sup_no_match_named": "“{q}” से कोई सप्लायर मेल नहीं खाता",
   "hq_sup_toast_skipped": "{count} आउटलेट छूट गए। कारण आउटलेट में देखें।",
   "hq_sup_toast_linked": "{count} आउटलेट से जोड़ा गया",
   "hq_sup_toast_unlinked": "{name} से हटाया गया। वहाँ का सप्लायर उसका अपना बना रहता है।",
   "hq_sup_toast_copied": "सहेजा गया और जुड़े आउटलेट में कॉपी हुआ",
   "hq_sup_links_title": "{name} के आउटलेट",
+  "hq_sup_list_label": "ब्रांड के सप्लायर",
   "hq_sup_links_lead": "जोड़ने पर आउटलेट का अपना सप्लायर बनता है, या उसी नाम या GSTIN वाला मौजूदा सप्लायर इस्तेमाल होता है। उसके बिल, भुगतान और ओपनिंग बैलेंस आउटलेट के ही रहते हैं।",
   "hq_sup_in_sync": "अद्यतन",
   "hq_sup_out_of_date": "पुराना: पिछला बदलाव कॉपी नहीं हो सका",
@@ -19862,10 +20469,11 @@
   "hq_sup_unlink": "अलग करें",
   "hq_sup_not_linked": "जुड़ा नहीं",
   "hq_sup_link_selected": "{count} आउटलेट जोड़ें",
-  "hq_sup_skip_not_covered": "Enterprise पर नहीं",
+  "hq_sup_linked_of": "{outlets} में से {linked}",
   "hq_sup_skip_console": "फ़्रैंचाइज़ी: इसकी ख़रीद इसकी अपनी है",
   "hq_sup_skip_inactive": "रुका हुआ या बंद हो रहा",
   "hq_sup_skip_name_taken": "इसके किसी दूसरे सप्लायर का यही नाम है",
+  "hq_sup_skip_plan": "इसके प्लान में ब्रांड HQ शामिल नहीं",
   "hq_sup_skip_code_taken": "इसके किसी दूसरे सप्लायर का यही कोड है",
   "hq_sup_skip_conflict": "इस नाम वाले इसके सप्लायर का GSTIN अलग है",
   "hq_sup_result_created": "नए सप्लायर के रूप में जोड़ा",
@@ -19909,17 +20517,34 @@
   "inv_ca_state_allocated": "बाँटा गया",
   "inv_ca_state_partly_sent": "कुछ ट्रांसफ़र पर",
   "inv_ca_state_sent": "सब ट्रांसफ़र पर",
-  "hq_cpo_title": "केंद्रीय ऑर्डर",
   "hq_cpo_lead": "गोदाम ने ब्रांचों के लिए जो ख़रीद ऑर्डर दिए, और हर ब्रांच का हिस्सा कहाँ तक पहुँचा।",
   "hq_cpo_none": "अभी कोई गोदाम ऑर्डर ब्रांचों में नहीं बँटा है।",
-  "hq_cpo_open": "खोलें",
   "hq_cpo_open_named": "ख़रीद ऑर्डर {number} खोलें",
-  "hq_cpo_totals": "ऑर्डर {ordered} · मिला {received} · बाँटा {allocated} · भेजा {sent}",
-  "hq_cpo_branch": "{allocated} बाँटा · {transfer} ट्रांसफ़र पर · {sent} भेजा · {received} मिला",
+  "hq_cpo_progress": [
+    {
+      "declarations": [
+        "input ordered",
+        "input sent",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{ordered} में से {sent} {count} शाखा को भेजे",
+        "countPlural=other": "{ordered} में से {sent} {count} शाखाओं को भेजे"
+      }
+    }
+  ],
+  "hq_cpo_split_title": "वेयरहाउस के बंटे ऑर्डर",
+  "hq_cpo_table": "बंटे ऑर्डर",
   "inv_ca_settle_short": "कमी दर्ज करें",
   "hq_act_supplier_deleted": "ब्रांड सप्लायर हटाया गया",
   "hq_sup_delete": "हटाएँ",
   "hq_sup_delete_title": "{name} को ब्रांड से हटाएँ?",
+  "hq_sup_edit_details": "विवरण बदलें",
+  "hq_sup_empty_body_own": "सप्लायर को यहाँ एक बार जोड़ें और उन आउटलेट से लिंक करें जो उससे खरीदते हैं। किसी आउटलेट के अपने जोड़े सप्लायर उसी आउटलेट के सप्लायर पेज पर रहते हैं।",
   "hq_sup_delete_body": "इसके संपर्क और बैंक ब्योरे ब्रांड सूची से हट जाएँगे। हर जुड़ा आउटलेट अपना सप्लायर, उसके बिल और भुगतान रखता है, और उसे फिर से बदल सकता है।",
   "hq_sup_toast_deleted": "{name} को ब्रांड से हटाया गया",
   "inv_ca_noun": "ब्रांच बँटवारा",
@@ -19927,7 +20552,6 @@
   "hq_sup_unlink_title": "{name} को अलग करें?",
   "hq_sup_unlink_body": "आउटलेट इस सप्लायर को अपने बिल और भुगतान के साथ अपना बनाकर रखता है, पर आपके आगे के बदलाव वहाँ नहीं पहुँचेंगे।",
   "hq_sup_skipped_row": "{name}: {reason}",
-  "hq_cpo_branch_short": "{allocated} बाँटा · {transfer} ट्रांसफ़र पर · {sent} भेजा · {received} मिला · {short} कम",
   "err_supplier_brand_managed": "इस सप्लायर का ब्योरा हेड ऑफ़िस संभालता है। HQ › सप्लायर में बदलने को कहें; यहाँ आप नोट्स और स्थिति बदल सकते हैं।",
   "err_supplier_brand_not_found": "वह ब्रांड सप्लायर नहीं मिला।",
   "err_po_allocation_not_warehouse": "केवल गोदाम ही ख़रीद ऑर्डर को ब्रांचों में बाँटता है। स्टोर अपने लिए ऑर्डर करता है।",

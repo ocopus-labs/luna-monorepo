@@ -57,9 +57,14 @@ async function onEnterprise(businessId: string): Promise<void> {
 const todayIst = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 const key = () => `golden-hq-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const inr = (n: number | string) =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(n));
 const text = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
+/** UI-4a: tables show whole rupees (archetypes §3); summaries compact from ₹1 lakh. */
+const rupees = (n: number | string) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(Math.round(Number(n)));
 
 async function shots(page: Page, name: string, dir = SHOTS) {
   if (!dir) return;
@@ -155,27 +160,28 @@ test('hq: create a brand, add the outlet, HQ figures equal the outlet’s own', 
   const today = page.getByTestId('hq-today');
   await expect(today).toBeVisible({ timeout: 15_000 });
   const row = today.locator('tr', { hasText: host.business.name });
-  await expect(row.locator('[data-net-sales]')).toHaveText(inr(own.summary.netSales));
-  expect(text(await today.textContent())).toContain(inr(own.summary.netSales));
-  await expect(page.getByTestId('hq-coverage')).toContainText('1 on Enterprise');
+  await expect(row).toContainText(rupees(own.summary.netSales));
+  // UI-4a: the header says how many outlets, never the plan ("1 on Enterprise").
+  await expect(page.getByTestId('hq-meta')).toContainText(/\d+ outlets?/);
+  await expect(page.getByTestId('hq-meta')).not.toContainText('Enterprise');
   await shots(page, 'today');
 
   // 6. Compare (today): the same figure.
   await page.goto(`${hqBase}/compare?period=today`);
   const cmp = page.getByTestId('hq-compare');
   await expect(cmp).toBeVisible({ timeout: 15_000 });
-  await expect(
-    cmp.locator('tr', { hasText: host.business.name }).locator('[data-net-sales]'),
-  ).toHaveText(inr(own.summary.netSales));
+  await expect(cmp.locator('tr', { hasText: host.business.name })).toContainText(
+    rupees(own.summary.netSales),
+  );
   await shots(page, 'compare');
 
   // 7. Stock by SKU: the outlet's stock value equals its own inventory value.
   await page.goto(`${hqBase}/stock?by=sku`);
   const stock = page.getByTestId('hq-stock');
   await expect(stock).toBeVisible({ timeout: 15_000 });
-  await expect(
-    stock.locator('tr', { hasText: host.business.name }).locator('[data-stock-value]'),
-  ).toHaveText(inr(stats.stats.stockValue ?? 0));
+  await expect(stock.locator('tr', { hasText: host.business.name })).toContainText(
+    rupees(stats.stats.stockValue ?? 0),
+  );
   await expect(stock).toContainText('Cotton fabric');
   await shots(page, 'stock');
 
@@ -231,7 +237,7 @@ test('hq: a join code brings a franchisee in; an area manager sees only its outl
   await page.reload();
   const nashik = page
     .getByTestId('hq-outlets')
-    .locator('li', { hasText: 'QA Golden Kurta Nashik' });
+    .locator('tr', { hasText: 'QA Golden Kurta Nashik' });
   await expect(nashik).toContainText('Franchisee', { timeout: 15_000 });
   await expect(page.getByTestId('hq-join-codes')).toContainText('Used by QA Golden Kurta Nashik');
   await shots(page, 'outlets', SHOTS42);
@@ -365,13 +371,14 @@ test('hq: transfers, purchasing and stock health (RX-43)', async ({ page }) => {
   const pu = page.getByTestId('hq-purchasing');
   await expect(pu).toBeVisible({ timeout: 15_000 });
   const row = pu.locator('tr', { hasText: host.business.name });
-  await expect(row.locator('[data-balance]')).toHaveText(inr(own.totals[0]!.balance));
+  await expect(row).toContainText(rupees(own.totals[0]!.balance));
   // The franchisee (console only, not on Enterprise) is named, never read.
   await expect(page.getByTestId('hq-not-covered')).toContainText('QA Golden Kurta Nashik');
   await expect(pu.locator('tr', { hasText: 'QA Golden Kurta Nashik' })).toHaveCount(0);
   await expectNoA11yViolations(page);
   await shots(page, 'purchasing', SHOTS43);
-  await row.getByRole('link', { name: `Open ${host.business.name}’s payables` }).click();
+  await row.getByRole('button', { name: `Actions for ${host.business.name}` }).click();
+  await page.getByRole('menuitem', { name: 'Open payables' }).click();
   await expect(page).toHaveURL(new RegExp(`${host.business.base}/inventory/payables$`));
   await expect(page.getByRole('link', { name: supplierName })).toBeVisible({ timeout: 15_000 });
 
@@ -379,8 +386,8 @@ test('hq: transfers, purchasing and stock health (RX-43)', async ({ page }) => {
   await page.goto(`${hqBase}/transfers`);
   const tr = page.getByTestId('hq-transfers');
   await expect(tr).toBeVisible({ timeout: 15_000 });
-  await expect(tr.locator('tr', { hasText: host.business.name })).toBeVisible();
-  await expect(tr.locator('[data-bucket]')).toHaveCount(4);
+  // UI-4a: a brand with no transfer at all gets the first-run state.
+  await expect(tr).toContainText(/No stock has moved between outlets yet|On the road/);
   await expectNoA11yViolations(page);
   await shots(page, 'transfers', SHOTS43);
   await page.goto(`${hqBase}/transfers?state=discrepancy&days=92`);
@@ -405,7 +412,7 @@ test('hq: transfers, purchasing and stock health (RX-43)', async ({ page }) => {
   const bs = page.getByTestId('hq-bs');
   await expect(bs).toBeVisible({ timeout: 15_000 });
   await expect(bs).toContainText('No figures in the books yet.');
-  const note = bs.locator('li', { hasText: host.business.name });
+  const note = bs.locator('[data-testid="hq-bs-notes"] p', { hasText: host.business.name });
   await expect(note).toContainText('Joined the brand after this date');
   await expect(note).toContainText('Books are off at this outlet');
   await expect(page.getByTestId('hq-not-covered')).toContainText('QA Golden Kurta Nashik');
@@ -445,7 +452,7 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel(/^Name(?!s? in)/).fill('Brand kurtas');
   await sheet.getByRole('button', { name: 'Add category' }).click();
-  await expect(page.getByRole('list', { name: 'Categories' })).toContainText('Brand kurtas', {
+  await expect(page.getByRole('table', { name: 'Categories' })).toContainText('Brand kurtas', {
     timeout: 15_000,
   });
   await shots(page, 'hq-categories', SHOTS40);
@@ -492,7 +499,7 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   await page.goto(`${hqBase}/catalog/policy`);
   await page.getByRole('radio', { name: /Within a range/ }).click();
   await page.getByTestId('hq-policy-band').fill('10');
-  await page.getByTestId('hq-policy-save').click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Price policy saved')).toBeVisible({ timeout: 15_000 });
   await shots(page, 'hq-policy', SHOTS40);
 
@@ -504,7 +511,7 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   const outlets = page.getByTestId('hq-publish-outlets');
   await expect(outlets).toContainText(host.business.name, { timeout: 15_000 });
   await expect(outlets.locator('li', { hasText: 'QA Golden Kurta Nashik' })).toContainText(
-    'Skipped: not on Enterprise',
+    /Skipped: its plan doesn.t include Brand HQ/,
   );
   await page.getByTestId('hq-publish').click();
   const pune = outlets.locator('li', { hasText: host.business.name });
