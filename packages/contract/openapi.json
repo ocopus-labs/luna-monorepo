@@ -8053,7 +8053,13 @@
       "BrandCatalogResponseDto": {
         "properties": {
           "catalog": {
-            "$ref": "#/components/schemas/BrandCatalogInfoDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BrandCatalogInfoDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
           },
           "menu": {
             "allOf": [
@@ -8061,12 +8067,19 @@
                 "$ref": "#/components/schemas/MenuResponseDto"
               }
             ],
-            "description": "The brand rows as a menu (ids shared by every member outlet)."
+            "description": "The brand rows as a menu (ids shared by every member outlet).",
+            "nullable": true,
+            "type": "object"
+          },
+          "started": {
+            "description": "False until HQ starts the brand catalog (then `catalog` and `menu` are null).",
+            "type": "boolean"
           }
         },
         "required": [
           "catalog",
-          "menu"
+          "menu",
+          "started"
         ],
         "type": "object"
       },
@@ -89657,7 +89670,7 @@
             "description": ""
           }
         },
-        "summary": "RX-13: each stock-linked variant's on-hand (the matrix grid, read-only).",
+        "summary": "RX-13: each stock-linked variant's on-hand (the matrix grid, read-only).\nUI-0: quantities only (no cost or value), so every member of this outlet\nreads it, as they read the item and the stock list: STAFF see what is on\nthe shelf, the accountant reads stock. Writes stay MANAGER+.",
         "tags": [
           "MenuVariant"
         ]

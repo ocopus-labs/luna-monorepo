@@ -44,7 +44,9 @@ export async function fetchBusinessBilling(
   businessId: string,
 ): Promise<BusinessBilling> {
   return (
-    await unwrap(client.api.GET('/api/v1/business/{businessId}/billing/subscription', biz(businessId)))
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/billing/subscription', biz(businessId)),
+    )
   ).subscription;
 }
 
@@ -180,7 +182,9 @@ export async function fetchBillingDetails(
   businessId: string,
 ): Promise<BillingDetails> {
   return (
-    await unwrap(client.api.GET('/api/v1/business/{businessId}/billing/billing-details', biz(businessId)))
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/billing/billing-details', biz(businessId)),
+    )
   ).details;
 }
 
@@ -212,10 +216,7 @@ export type BusinessCheckout =
     };
 
 /** The gateways that open Checkout.js (Razorpay, or its e2e fake). */
-export type AutopayGateway = Exclude<
-  Schema<'BusinessCheckoutResponseDto'>['gateway'],
-  'dodo'
->;
+export type AutopayGateway = Exclude<Schema<'BusinessCheckoutResponseDto'>['gateway'], 'dodo'>;
 
 /** Checkout for this business; the server picks the gateway and amounts (pa23, BE-RZP-05). */
 export async function startBusinessCheckout(
@@ -340,7 +341,10 @@ export async function changeBusinessPlan(
 /** "Keep <plan>": drop the scheduled downgrade. */
 export async function keepCurrentPlan(client: PolicyClient, businessId: string): Promise<void> {
   await unwrap(
-    client.api.DELETE('/api/v1/business/{businessId}/billing/change-plan/scheduled', biz(businessId)),
+    client.api.DELETE(
+      '/api/v1/business/{businessId}/billing/change-plan/scheduled',
+      biz(businessId),
+    ),
   );
 }
 
@@ -352,7 +356,10 @@ export async function resumeBusinessPlan(client: PolicyClient, businessId: strin
   await unwrap(client.api.POST('/api/v1/business/{businessId}/billing/resume', biz(businessId)));
 }
 
-export async function openBusinessPortal(client: PolicyClient, businessId: string): Promise<string> {
+export async function openBusinessPortal(
+  client: PolicyClient,
+  businessId: string,
+): Promise<string> {
   const { url } = await unwrap(
     client.api.POST('/api/v1/business/{businessId}/billing/portal', biz(businessId)),
   );
@@ -365,7 +372,10 @@ export async function fetchAccountBilling(client: PolicyClient): Promise<Account
   return unwrap(client.api.GET('/api/v1/subscription/businesses'));
 }
 
-export async function moveMigratedPlan(client: PolicyClient, toBusinessId: string): Promise<string> {
+export async function moveMigratedPlan(
+  client: PolicyClient,
+  toBusinessId: string,
+): Promise<string> {
   return (
     await unwrap(client.api.POST('/api/v1/subscription/move-plan', { body: { toBusinessId } }))
   ).primaryBusinessId;
@@ -377,8 +387,27 @@ export type BillingTone = 'success' | 'warning' | 'destructive' | 'info' | 'neut
 
 type StatusInput = Pick<
   BusinessBilling,
-  'status' | 'entitled' | 'source' | 'cancelAtPeriodEnd' | 'currentPeriodEnd' | 'trialEndsAt' | 'compUntil'
->;
+  | 'status'
+  | 'entitled'
+  | 'source'
+  | 'cancelAtPeriodEnd'
+  | 'currentPeriodEnd'
+  | 'trialEndsAt'
+  | 'compUntil'
+> &
+  Partial<Pick<BusinessBilling, 'grantedTier'>>;
+
+/**
+ * The plan comes from a `tier:` grant (a brand's outlet coverage, a
+ * grandfather or comp grant), not from a subscription: `plan` is the granted
+ * plan while `billedPlan` stays the business's own (Free). UI-0: the page
+ * must say so instead of "Free" beside the granted plan's name.
+ */
+export function isGrantedPlan(
+  b: Pick<BusinessBilling, 'entitled'> & Partial<Pick<BusinessBilling, 'grantedTier'>>,
+): boolean {
+  return !!b.grantedTier && b.entitled !== 'paid' && b.entitled !== 'trial';
+}
 
 const DAY = 86_400_000;
 
@@ -410,12 +439,19 @@ export function billingStatusView(
     return { label: m.billing_cc_status_free_until({ date: short(s.compUntil) }), tone: 'info' };
   }
   if (s.entitled === 'paid' && s.cancelAtPeriodEnd && s.currentPeriodEnd) {
-    return { label: m.billing_cc_status_cancels({ date: short(s.currentPeriodEnd) }), tone: 'warning' };
+    return {
+      label: m.billing_cc_status_cancels({ date: short(s.currentPeriodEnd) }),
+      tone: 'warning',
+    };
   }
   if (s.status === 'canceled' && s.entitled === 'paid' && s.currentPeriodEnd) {
-    return { label: m.billing_cc_status_ends({ date: short(s.currentPeriodEnd) }), tone: 'warning' };
+    return {
+      label: m.billing_cc_status_ends({ date: short(s.currentPeriodEnd) }),
+      tone: 'warning',
+    };
   }
   if (s.entitled === 'paid') return { label: m.billing_cc_status_active(), tone: 'success' };
+  if (isGrantedPlan(s)) return { label: m.billing_cc_status_granted(), tone: 'info' };
   return { label: m.billing_cc_status_free(), tone: 'neutral' };
 }
 
@@ -450,7 +486,15 @@ export type BusinessPlanAction =
 export function businessPlanAction(
   b: Pick<
     BusinessBilling,
-    'plan' | 'billedPlan' | 'status' | 'entitled' | 'hasPaidSubscription' | 'cancelAtPeriodEnd' | 'pendingPlan' | 'pendingPlanEffectiveAt' | 'canManage'
+    | 'plan'
+    | 'billedPlan'
+    | 'status'
+    | 'entitled'
+    | 'hasPaidSubscription'
+    | 'cancelAtPeriodEnd'
+    | 'pendingPlan'
+    | 'pendingPlanEffectiveAt'
+    | 'canManage'
   > &
     Partial<Pick<BusinessBilling, 'gateway' | 'razorpay'>>,
   target: Plan,
@@ -524,7 +568,15 @@ export interface BillingBanner {
 
 type BannerInput = Pick<
   Schema<'BusinessPlanSummaryDto'>,
-  'status' | 'entitled' | 'cancelAtPeriodEnd' | 'currentPeriodEnd' | 'trialEndsAt' | 'compUntil' | 'pastDueEndsAt' | 'graceExpiresAt' | 'planName'
+  | 'status'
+  | 'entitled'
+  | 'cancelAtPeriodEnd'
+  | 'currentPeriodEnd'
+  | 'trialEndsAt'
+  | 'compUntil'
+  | 'pastDueEndsAt'
+  | 'graceExpiresAt'
+  | 'planName'
 >;
 
 /**
@@ -701,7 +753,10 @@ export const billingKeys = {
 } as const;
 
 /** The account billing row as the banner rule reads it (pa24 rail card). */
-export function accountRowBanner(row: AccountBillingRow, now: Date = new Date()): BillingBanner | null {
+export function accountRowBanner(
+  row: AccountBillingRow,
+  now: Date = new Date(),
+): BillingBanner | null {
   return billingBanner(
     {
       status: row.status,

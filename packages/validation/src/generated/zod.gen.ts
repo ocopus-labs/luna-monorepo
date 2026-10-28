@@ -8524,8 +8524,9 @@ export const zMenuResponseDto = z.object({
 });
 
 export const zBrandCatalogResponseDto = z.object({
-    catalog: zBrandCatalogInfoDto,
-    menu: zMenuResponseDto
+    catalog: zBrandCatalogInfoDto.nullable(),
+    menu: zMenuResponseDto.nullable(),
+    started: z.boolean()
 });
 
 export const zMenuPublishResponseDto = z.object({

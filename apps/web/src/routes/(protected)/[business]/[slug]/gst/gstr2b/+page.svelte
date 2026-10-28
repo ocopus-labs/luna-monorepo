@@ -44,6 +44,8 @@
   import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import GstNav from '$lib/finance/gst/GstNav.svelte';
+  import GstinMissing from '$lib/finance/gst/GstinMissing.svelte';
+  import { isNoGstinError } from '$lib/finance/gst/gstin';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
@@ -215,6 +217,7 @@
     }
   }
   const gstHref = $derived(p ? `${p.tenant}/gst` : null);
+  const settingsHref = $derived(p && access?.settings ? `${p.tenant}/settings/tax` : null);
 </script>
 
 <!-- i18n-ignore-start -->
@@ -352,7 +355,9 @@
       </Alert>
     {/if}
 
-    {#if summary.isError && !summary.data}
+    {#if summary.isError && !summary.data && isNoGstinError(summary.error)}
+      <GstinMissing {settingsHref} />
+    {:else if summary.isError && !summary.data}
       <ErrorState
         title={m.finance_gstr2b_error()}
         message={summary.error.message}

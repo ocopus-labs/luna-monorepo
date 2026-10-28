@@ -360,6 +360,37 @@ const V2: Plan[] = parsePlans({
 const [V_FREE, V_STARTER, V_GROWTH, V_PRO, V_ENT] = V2 as [Plan, Plan, Plan, Plan, Plan];
 const GST = { pricesTaxExclusive: true, gstRatePercent: 18 };
 
+describe('UI-0: a plan granted by a brand (outlet coverage)', () => {
+  const granted = b({
+    plan: ref('enterprise'),
+    tier: 'ENTERPRISE',
+    grantedTier: 'ENTERPRISE',
+    grants: ['tier:ENTERPRISE'],
+  });
+
+  it('marks the granted plan, not Free; Free reads as the business’s own plan', () => {
+    expect(planChoice(granted, ENT, PLANS)).toMatchObject({
+      marked: true,
+      badge: 'Granted, no charge',
+    });
+    expect(planChoice(granted, FREE, PLANS)).toMatchObject({
+      marked: false,
+      badge: null,
+      note: 'This business’s own plan. It uses Enterprise through a grant, at no charge.',
+    });
+    expect(
+      planChoice({ ...granted, grantsValidUntil: '2026-12-31T00:00:00Z' }, FREE, PLANS).note,
+    ).toBe(
+      'This business’s own plan. It uses Enterprise through a grant, at no charge, until 31 Dec 2026.',
+    );
+  });
+
+  it('a paid subscription with a grant on top stays marked by its billed plan', () => {
+    const p = paid({ grantedTier: 'ENTERPRISE', plan: ref('enterprise') });
+    expect(planChoice(p, ENT, PLANS).marked).toBe(false);
+  });
+});
+
 describe('plans v2: prices by interval', () => {
   it('yearly shows the list price as whole rupees a month, plus the yearly total and GST', () => {
     expect(priceView(V_STARTER, 'yearly', GST)).toEqual({

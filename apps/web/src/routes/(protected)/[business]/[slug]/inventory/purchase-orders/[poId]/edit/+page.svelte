@@ -6,6 +6,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import PoForm from '$lib/inventory/PoForm.svelte';
+  import { poNoEditReason } from '$lib/inventory/purchasing';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -70,10 +71,9 @@
         {/snippet}
         {#snippet empty()}{/snippet}
         {#snippet data(d)}
-          {#if d.status !== 'draft'}
-            <Alert tone="info" class="max-w-2xl"
-              >{m.inv_po_sent_no_edit({ number: d.orderNumber })}</Alert
-            >
+          {@const noEdit = poNoEditReason(d)}
+          {#if noEdit}
+            <Alert tone="info" class="max-w-2xl">{noEdit}</Alert>
           {:else}
             <PoForm page={p} {access} {client} draft={d} />
           {/if}

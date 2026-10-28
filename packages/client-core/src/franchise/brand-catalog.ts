@@ -72,7 +72,7 @@ function policyOf(raw: Schema<'BrandCatalogInfoDto'>): BrandCatalogInfo {
   };
 }
 
-/** The brand catalog, or `null` when the brand has none yet (404). */
+/** The brand catalog, or `null` when the brand has none yet (`started: false`; a 404 from an older API). */
 export async function fetchBrandCatalog(
   client: PolicyClient,
   franchiseId: string,
@@ -81,6 +81,7 @@ export async function fetchBrandCatalog(
     const raw = await unwrap(
       client.api.GET('/api/v1/franchise/{franchiseId}/catalog', path(franchiseId)),
     );
+    if (raw.started === false || !raw.catalog || !raw.menu) return null;
     return {
       catalog: policyOf(raw.catalog),
       categories: parseCatalogCategories({ categories: raw.menu.categories ?? [] }),

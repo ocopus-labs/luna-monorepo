@@ -68,7 +68,13 @@
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
   import AddPartyForm from '$lib/tables/AddPartyForm.svelte';
   import { writeMessage } from '$lib/tables/errors';
-  import { canvasAreaOf, floorTable, tileFacts, tileMoney } from '$lib/tables/format';
+  import {
+    canvasAreaOf,
+    floorTable,
+    spreadStacked,
+    tileFacts,
+    tileMoney,
+  } from '$lib/tables/format';
   import HostRail, { type RailParty } from '$lib/tables/HostRail.svelte';
   import { inField, useMedia } from '$lib/tables/media.svelte';
   import QrDialog from '$lib/tables/QrDialog.svelte';
@@ -311,7 +317,11 @@
       // QA P1-4: the tile didn't know about an unpaid bill (stale); the
       // server asks a manager to confirm, so ask here rather than toast.
       if (failure instanceof ApiError && failure.code === 'TABLE_SESSION_UNPAID') {
-        ending = { table: x, due: x.session?.totalMinor ?? 0n, order: x.session?.orderNumber ?? null };
+        ending = {
+          table: x,
+          due: x.session?.totalMinor ?? 0n,
+          order: x.session?.orderNumber ?? null,
+        };
         endOpen = true;
         return;
       }
@@ -511,14 +521,17 @@
       ),
   );
   const basePlan = $derived(
-    inSection.map((x) => {
-      const base = floorTable(x, now.current, t.timezone, t.currency);
-      return {
-        ...base,
-        fits: seating ? fitsFor(x) : undefined,
-        dimmed: !seating && highlight !== null && base.tone !== highlight,
-      };
-    }),
+    spreadStacked(
+      inSection.map((x) => {
+        const base = floorTable(x, now.current, t.timezone, t.currency);
+        return {
+          ...base,
+          fits: seating ? fitsFor(x) : undefined,
+          dimmed: !seating && highlight !== null && base.tone !== highlight,
+        };
+      }),
+      planArea.width,
+    ),
   );
   // Guest calls (restroiq-gaps-brief §2, S2): a badge with a live timer on
   // the tables that called, ticking every second apart from the plan.
@@ -1246,7 +1259,9 @@
   <Dialog.Root bind:open={endOpen}>
     <Dialog.Content class="max-w-sm">
       <Dialog.Header>
-        <Dialog.Title>{m.tables_layout_unpaid_title({ table: ending?.table.name ?? '' })}</Dialog.Title>
+        <Dialog.Title
+          >{m.tables_layout_unpaid_title({ table: ending?.table.name ?? '' })}</Dialog.Title
+        >
         <Dialog.Description>
           {m.tables_layout_unpaid_staff_body({
             amount: ending ? tileMoney(ending.due, t.currency) : '',

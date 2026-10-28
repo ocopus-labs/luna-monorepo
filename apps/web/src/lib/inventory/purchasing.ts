@@ -16,6 +16,28 @@ export const PO_STATUS_TONE: Record<string, BadgeTone> = {
 };
 
 export const poStatusLabel = (s: string) => poStatusWord(s);
+
+/**
+ * Why a purchase order can't be edited (only a draft can; the API refuses the
+ * rest with `PO_STATUS_CHANGED`), in its own status's words (UI-0: a PO waiting
+ * for approval was told it "has been sent"). Null for a draft.
+ */
+export function poNoEditReason(po: { status: string; orderNumber: string | null }): string | null {
+  const number = po.orderNumber ?? m.inv_purchase_order();
+  switch (po.status) {
+    case 'draft':
+      return null;
+    case 'pending_approval':
+      return m.inv_po_pending_no_edit({ number });
+    case 'cancelled':
+      return m.inv_po_cancelled_no_edit({ number });
+    case 'partially_received':
+    case 'received':
+      return m.inv_po_received_no_edit({ number });
+    default:
+      return m.inv_po_sent_no_edit({ number });
+  }
+}
 export const receiveReasonLabel = (c: string) => receiveReasonWord(c);
 
 /** List tabs (`?status=`): the API filter each maps to. `label()` translates. */
