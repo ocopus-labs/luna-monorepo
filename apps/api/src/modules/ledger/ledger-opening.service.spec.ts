@@ -19,6 +19,24 @@ interface Opts {
   customers?: string[];
 }
 
+/** Raw statements: the outbox count, the stock ledger and account balances. */
+const rawDouble = (o: Opts) => (q: any) => {
+  const sql = sqlOf(q);
+  if (sql.includes('FROM accounting_outbox'))
+    return Promise.resolve([{ pending: o.pending ?? 0, failing: 0 }]);
+  if (sql.includes('FROM stock_transactions'))
+    return Promise.resolve([{ v: o.onHand ?? '300000.00' }]);
+  if (sql.includes('a.code =')) {
+    return Promise.resolve([{ bal: accountBalance(o, q.values) }]);
+  }
+  return Promise.resolve([]);
+};
+
+const accountBalance = (o: Opts, values: unknown[]) =>
+  values.includes('stock_adj.unsourced')
+    ? (o.suspense ?? '-300000.00')
+    : (o.adjustment ?? '80000.00');
+
 function env(o: Opts = {}) {
   const log: string[] = [];
   const audits: any[] = [];
@@ -29,30 +47,9 @@ function env(o: Opts = {}) {
       { ...c, amount: '0' },
     ]),
   );
-  const raw = (q: any) => {
-    const sql = sqlOf(q);
-    if (sql.includes('FROM accounting_outbox'))
-      return Promise.resolve([{ pending: o.pending ?? 0, failing: 0 }]);
-    if (sql.includes('FROM stock_transactions'))
-      return Promise.resolve([{ v: o.onHand ?? '300000.00' }]);
-    if (sql.includes('a.code =')) {
-      const code = q.values.find((v: unknown) =>
-        ['stock_adj.unsourced', 'opening_balance'].includes(String(v)),
-      );
-      return Promise.resolve([
-        {
-          bal:
-            code === 'stock_adj.unsourced'
-              ? (o.suspense ?? '-300000.00')
-              : (o.adjustment ?? '80000.00'),
-        },
-      ]);
-    }
-    return Promise.resolve([]);
-  };
   const tx: any = {
     $executeRaw: jest.fn(async () => 1),
-    $queryRaw: jest.fn(raw),
+    $queryRaw: jest.fn(rawDouble(o)),
     ledgerPeriodLock: {
       findUnique: jest.fn(async () =>
         o.lockedThrough
@@ -327,5 +324,56 @@ describe('LedgerOpeningService (RX-45)', () => {
     expect(data.capital).toBe('0.00');
     expect(data.stockSuspense).toBe('0.00');
     expect(D(data.balancingAmount).toFixed(2)).toBe('-49999.50');
+  });
+
+  // CS-1 characterization: the wizard's response in every state.
+  describe('get (response shape)', () => {
+    it('with nothing saved', async () => {
+      expect(await env().service.get(B)).toMatchSnapshot();
+    });
+
+    it('a draft, with a creditor and a closed month before go-live', async () => {
+      const e = env({ lockedThrough: '2026-09-30' });
+      e.prisma.supplier.findMany = jest.fn().mockResolvedValue([
+        {
+          id: 's-1',
+          name: 'Mill',
+          openingBalance: D('80000'),
+          openingBalanceOn: new Date('2026-09-30T00:00:00Z'),
+        },
+        {
+          id: 's-2',
+          name: 'Dyer',
+          openingBalance: D('-150.25'),
+          openingBalanceOn: null,
+        },
+      ]);
+      expect(await e.service.saveDraft(B, body(), manager)).toMatchSnapshot();
+    });
+
+    it('posted, balancing on capital, with part-paid posted openings', async () => {
+      const e = env({
+        customerOpenings: [
+          { id: 'x', customerId: 'c-1', paid: '500.00' },
+          { id: 'y', customerId: 'c-2', paid: '0' },
+        ],
+      });
+      const res = await e.service.post(
+        B,
+        body({ balancingTo: 'capital', stockDeclared: null }),
+        owner,
+      );
+      expect(res).toMatchSnapshot();
+    });
+
+    it('posted, not editable once a closed month covers go-live', async () => {
+      const e = env();
+      await e.service.post(B, body(), owner);
+      e.tx.ledgerPeriodLock.findUnique = jest.fn().mockResolvedValue({
+        lockedThrough: new Date('2026-10-31T00:00:00.000Z'),
+      });
+      e.prisma.ledgerPeriodLock = e.tx.ledgerPeriodLock;
+      expect(await e.service.get(B)).toMatchSnapshot();
+    });
   });
 });

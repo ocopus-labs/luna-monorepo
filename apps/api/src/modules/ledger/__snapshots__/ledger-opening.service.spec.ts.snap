@@ -1,0 +1,156 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`LedgerOpeningService (RX-45) get (response shape) a draft, with a creditor and a closed month before go-live 1`] = `
+{
+  "balancingAmount": 150000.5,
+  "balancingTo": "retained_earnings",
+  "bank": -10000,
+  "capital": 100000,
+  "cash": 25000,
+  "creditors": [
+    {
+      "amount": 80000,
+      "name": "Mill",
+      "openingOn": "2026-09-30",
+      "supplierId": "s-1",
+    },
+    {
+      "amount": -150.25,
+      "name": "Dyer",
+      "openingOn": null,
+      "supplierId": "s-2",
+    },
+  ],
+  "creditorsTotal": 79849.75,
+  "currency": "INR",
+  "debtors": [
+    {
+      "amount": 12000,
+      "customerId": "c-1",
+      "name": "Name c-1",
+      "paid": 0,
+    },
+    {
+      "amount": 3000.5,
+      "customerId": "c-2",
+      "name": "Name c-2",
+      "paid": 0,
+    },
+  ],
+  "editable": true,
+  "entriesBeforeGoLive": 0,
+  "goLiveDate": "2026-10-01",
+  "lockedThrough": "2026-09-30",
+  "openingAdjustment": 80000,
+  "pending": 0,
+  "postedAt": null,
+  "postedByName": null,
+  "status": "draft",
+  "stockDeclared": 300000,
+  "stockOnHand": 300000,
+  "stockSuspense": 300000,
+  "today": "2026-10-27",
+  "totalCredit": 340000.5,
+  "totalDebit": 340000.5,
+}
+`;
+
+exports[`LedgerOpeningService (RX-45) get (response shape) posted, balancing on capital, with part-paid posted openings 1`] = `
+{
+  "balancingAmount": 235000,
+  "balancingTo": "capital",
+  "bank": -10000,
+  "capital": 0,
+  "cash": 25000,
+  "creditors": [],
+  "creditorsTotal": 0,
+  "currency": "INR",
+  "debtors": [
+    {
+      "amount": 0,
+      "customerId": "c-1",
+      "name": "Name c-1",
+      "paid": 500,
+    },
+    {
+      "amount": 0,
+      "customerId": "c-2",
+      "name": "Name c-2",
+      "paid": 0,
+    },
+  ],
+  "editable": true,
+  "entriesBeforeGoLive": 0,
+  "goLiveDate": "2026-10-01",
+  "lockedThrough": null,
+  "openingAdjustment": 80000,
+  "pending": 0,
+  "postedAt": "2026-10-27T06:00:00.000Z",
+  "postedByName": "Owner",
+  "status": "posted",
+  "stockDeclared": null,
+  "stockOnHand": 300000,
+  "stockSuspense": 300000,
+  "today": "2026-10-27",
+  "totalCredit": 325000,
+  "totalDebit": 325000,
+}
+`;
+
+exports[`LedgerOpeningService (RX-45) get (response shape) posted, not editable once a closed month covers go-live 1`] = `
+{
+  "balancingAmount": 135000,
+  "balancingTo": "retained_earnings",
+  "bank": -10000,
+  "capital": 100000,
+  "cash": 25000,
+  "creditors": [],
+  "creditorsTotal": 0,
+  "currency": "INR",
+  "debtors": [],
+  "editable": false,
+  "entriesBeforeGoLive": 0,
+  "goLiveDate": "2026-10-01",
+  "lockedThrough": "2026-10-31",
+  "openingAdjustment": 80000,
+  "pending": 0,
+  "postedAt": "2026-10-27T06:00:00.000Z",
+  "postedByName": "Owner",
+  "status": "posted",
+  "stockDeclared": 300000,
+  "stockOnHand": 300000,
+  "stockSuspense": 300000,
+  "today": "2026-10-27",
+  "totalCredit": 325000,
+  "totalDebit": 325000,
+}
+`;
+
+exports[`LedgerOpeningService (RX-45) get (response shape) with nothing saved 1`] = `
+{
+  "balancingAmount": 0,
+  "balancingTo": "retained_earnings",
+  "bank": 0,
+  "capital": 0,
+  "cash": 0,
+  "creditors": [],
+  "creditorsTotal": 0,
+  "currency": "INR",
+  "debtors": [],
+  "editable": true,
+  "entriesBeforeGoLive": 0,
+  "goLiveDate": null,
+  "lockedThrough": null,
+  "openingAdjustment": 0,
+  "pending": 0,
+  "postedAt": null,
+  "postedByName": null,
+  "status": "none",
+  "stockDeclared": null,
+  "stockOnHand": null,
+  "stockSuspense": 0,
+  "today": "2026-10-27",
+  "totalCredit": 0,
+  "totalDebit": 0,
+}
+`;

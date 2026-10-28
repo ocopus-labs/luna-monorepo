@@ -9,6 +9,7 @@ import {
   type HqBsSumRow,
 } from './hq-balance-sheet';
 import { outletsWithBooks } from './hq-outlet-access';
+import { HqBalanceSheetService } from './hq-balance-sheet.service';
 
 /**
  * RX-45 HQ balance sheet: each outlet column = that outlet's own balance
@@ -245,5 +246,62 @@ describe('HQ Books links (RX-45: the RX-44 "Books are turned off" report)', () =
     });
     expect(r.outlets.map((o) => o.booksOn)).toEqual([true, false]);
     expect(r.outlets[1].totals).not.toBeNull();
+  });
+});
+
+// CS-1 characterization of the journal read behind the report.
+describe('HqBalanceSheetService journal read', () => {
+  const head = { id: 'acc', code: 'sales', name: 'Sales', type: 'income' };
+  const row = (business_id: string, currency: string, extra = {}) => ({
+    business_id,
+    currency,
+    ...head,
+    group_code: 'sales',
+    debit: '0',
+    credit: '100',
+    ...extra,
+  });
+
+  it('keeps each outlet’s own currency, and year rows from its own year start', async () => {
+    const $queryRaw = jest.fn((sql: { sql: string; values: unknown[] }) =>
+      Promise.resolve(
+        sql.sql.includes('s.month')
+          ? [
+              row(A, 'INR', { month: new Date('2026-03-01T00:00:00Z') }),
+              row(A, 'INR', { month: '2026-04-01' }),
+              row(A, 'USD', { month: '2026-05-01' }),
+              row(B, 'USD', { month: new Date('2026-01-01T00:00:00Z') }),
+              row('other', 'INR', { month: '2026-05-01' }),
+            ]
+          : [row(A, 'INR'), row(A, 'USD'), row(B, 'USD')],
+      ),
+    );
+    const svc = new HqBalanceSheetService({ $queryRaw } as never);
+    const out = await (
+      svc as unknown as {
+        read: (...a: unknown[]) => Promise<Array<Record<string, unknown>>>;
+      }
+    ).read(
+      [A, B],
+      '2026-10-27',
+      new Map([
+        [A, '2026-04-01'],
+        [B, '2026-01-01'],
+      ]),
+      new Map([
+        [A, 'INR'],
+        [B, 'USD'],
+      ]),
+    );
+    expect(out).toEqual(
+      [
+        { ...row(A, 'INR'), currency: undefined, win: 'all' },
+        { ...row(B, 'USD'), currency: undefined, win: 'all' },
+        { ...row(A, 'INR'), currency: undefined, win: 'year' },
+        { ...row(B, 'USD'), currency: undefined, win: 'year' },
+      ].map(({ currency: _c, ...r }) => (void _c, r)),
+    );
+    const sqls = $queryRaw.mock.calls.map((c) => c[0]);
+    expect(sqls[1].values).toEqual(expect.arrayContaining(['2026-01-01']));
   });
 });

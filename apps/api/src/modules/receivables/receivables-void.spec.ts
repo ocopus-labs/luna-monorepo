@@ -6,7 +6,8 @@ jest.mock('src/modules/mail', () => ({ MailService: class {} }));
 import { Prisma } from '@prisma/client';
 import { USER_ROLES } from '@ocopus/domain';
 import { loadReceiptTotals, loadReceivableInvoices } from 'src/lib/receivables';
-import { ReceivablesService, receiptReleaseOf } from './receivables.service';
+import { receiptReleaseOf } from './receipt-void';
+import { ReceivablesService } from './receivables.service';
 import { customerReceiptPdfDoc } from './customer-receipt-pdf';
 
 /**
@@ -48,6 +49,18 @@ interface ReceiptState {
   voidReason?: string | null;
 }
 
+/** The customer's one open bill, as the receivables read returns it. */
+const oldInvoice = () => ({
+  customer_id: C,
+  order_id: 'o-old',
+  label: 'INV2627/000001',
+  due_date: new Date('2026-10-01T00:00:00Z'),
+  first_at: new Date('2026-09-20T06:00:00Z'),
+  charged: new Prisma.Decimal(1000),
+  refunded: new Prisma.Decimal(0),
+  allocated: new Prisma.Decimal(0),
+});
+
 function setup(
   opts: {
     receipt?: Partial<ReceiptState>;
@@ -80,61 +93,75 @@ function setup(
   const outbox: any[] = [];
   const audits: any[] = [];
   const marks: any[] = [];
+  const releaseOpening = (values: any[]) => {
+    log.push('opening:release');
+    const x = Number(values[0]);
+    if (openingPaid < x) return 0;
+    openingPaid -= x;
+    return 1;
+  };
+  /** Raw statements by a fragment of their SQL, first match wins. */
+  const handlers: Array<
+    [(sql: string) => boolean, (q: any, values: any[]) => unknown]
+  > = [
+    [
+      (sql) => sql.includes('FROM customers') && sql.includes('FOR UPDATE'),
+      () => {
+        log.push('lock:customer');
+        return [
+          { id: C, status: 'active', credit_limit: null, credit_days: 0 },
+        ];
+      },
+    ],
+    [
+      (sql) =>
+        sql.includes('FROM "customer_receipts"') && sql.includes('FOR UPDATE'),
+      () => {
+        log.push('lock:receipt');
+        return [{ ...state }];
+      },
+    ],
+    [
+      (sql) => sql.includes('cash_drawer_sessions'),
+      () => {
+        log.push('lock:drawer');
+        return opts.openDrawer === null
+          ? []
+          : [{ id: opts.openDrawer ?? 'd-open' }];
+      },
+    ],
+    [
+      (sql) => sql.includes('UPDATE "customer_opening_balances"'),
+      (_q, values) => releaseOpening(values),
+    ],
+    [
+      (sql) => sql.includes('WITH ch AS'),
+      () => {
+        log.push('read:invoices');
+        return [oldInvoice()];
+      },
+    ],
+    [(sql) => sql.includes('FROM customer_opening_balances'), () => []],
+    [
+      (sql) => sql.includes('INSERT INTO accounting_outbox'),
+      (q) => {
+        const v = q.values as unknown[];
+        outbox.push({ docType: v[1], docIds: v[2] });
+        return 1;
+      },
+    ],
+    [
+      (sql) => sql.includes('UPDATE "customer_receipts"'),
+      () => {
+        log.push('receipt:allocated');
+        return 1;
+      },
+    ],
+  ];
   const raw = (q: any, ...values: any[]) => {
     const sql = sqlOf(q);
-    if (sql.includes('FROM customers') && sql.includes('FOR UPDATE')) {
-      log.push('lock:customer');
-      return Promise.resolve([
-        { id: C, status: 'active', credit_limit: null, credit_days: 0 },
-      ]);
-    }
-    if (
-      sql.includes('FROM "customer_receipts"') &&
-      sql.includes('FOR UPDATE')
-    ) {
-      log.push('lock:receipt');
-      return Promise.resolve([{ ...state }]);
-    }
-    if (sql.includes('cash_drawer_sessions')) {
-      log.push('lock:drawer');
-      return Promise.resolve(
-        opts.openDrawer === null ? [] : [{ id: opts.openDrawer ?? 'd-open' }],
-      );
-    }
-    if (sql.includes('UPDATE "customer_opening_balances"')) {
-      log.push('opening:release');
-      const x = Number(values[0]);
-      if (openingPaid < x) return Promise.resolve(0);
-      openingPaid -= x;
-      return Promise.resolve(1);
-    }
-    if (sql.includes('WITH ch AS')) {
-      log.push('read:invoices');
-      return Promise.resolve([
-        {
-          customer_id: C,
-          order_id: 'o-old',
-          label: 'INV2627/000001',
-          due_date: new Date('2026-10-01T00:00:00Z'),
-          first_at: new Date('2026-09-20T06:00:00Z'),
-          charged: new Prisma.Decimal(1000),
-          refunded: new Prisma.Decimal(0),
-          allocated: new Prisma.Decimal(0),
-        },
-      ]);
-    }
-    if (sql.includes('FROM customer_opening_balances'))
-      return Promise.resolve([]);
-    if (sql.includes('INSERT INTO accounting_outbox')) {
-      const v = q.values as unknown[];
-      outbox.push({ docType: v[1], docIds: v[2] });
-      return Promise.resolve(1);
-    }
-    if (sql.includes('UPDATE "customer_receipts"')) {
-      log.push('receipt:allocated');
-      return Promise.resolve(1);
-    }
-    return Promise.resolve([]);
+    const hit = handlers.find(([matches]) => matches(sql));
+    return Promise.resolve(hit ? hit[1](q, values) : []);
   };
   const tx: any = {
     $queryRaw: jest.fn(raw),
@@ -773,6 +800,7 @@ describe('RX-31b receipt PDF', () => {
     expect(text).toContain('INV2627/000001');
     expect(text).toContain('Kept as an advance');
     expect(text).not.toContain('VOID');
+    expect(text).toMatchSnapshot();
   });
 
   it('a voided receipt prints marked VOID, never its (internal) reason', () => {
@@ -786,5 +814,22 @@ describe('RX-31b receipt PDF', () => {
     const text = JSON.stringify(doc);
     expect(text).toContain('"VOID"');
     expect(text).not.toContain('Duplicate entry');
+    expect(text).toMatchSnapshot();
+  });
+
+  it('CS-1 characterization: no reference, nothing applied, no advance', () => {
+    const doc = customerReceiptPdfDoc({
+      receipt: {
+        ...receipt,
+        reference: null,
+        allocations: [],
+        unallocatedAmount: '0.00',
+      },
+      customerGstin: null,
+      methodLabel: 'Cash',
+      business: { ...business, gstin: '27AAAAA0000A1Z5', stateCode: '27' },
+      renderedAt: new Date('2026-10-10T06:00:00Z'),
+    });
+    expect(JSON.stringify(doc)).toMatchSnapshot();
   });
 });

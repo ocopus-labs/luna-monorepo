@@ -64,15 +64,21 @@ export const DEFAULT_AGE_EDGES: readonly number[] = [30, 60, 90, 180, 365];
 export function parseAgeEdges(raw: string | undefined): number[] | null {
   if (raw === undefined || raw.trim() === '') return [...DEFAULT_AGE_EDGES];
   const parts = raw.split(',').map((s) => s.trim());
-  if (parts.length < 1 || parts.length > 8) return null;
+  if (parts.length > 8) return null;
   const out: number[] = [];
   for (const p of parts) {
-    if (!/^\d{1,4}$/.test(p)) return null;
-    const n = Number(p);
-    if (n < 1 || (out.length && n <= out[out.length - 1])) return null;
+    const n = parseAgeEdge(p, out[out.length - 1] ?? 0);
+    if (n === null) return null;
     out.push(n);
   }
   return out;
+}
+
+/** One edge: 1–4 digits, above the previous edge (and at least 1). */
+function parseAgeEdge(p: string, previous: number): number | null {
+  if (!/^\d{1,4}$/.test(p)) return null;
+  const n = Number(p);
+  return n > previous ? n : null;
 }
 
 /** Bucket keys for edges: `0-30`, `31-60`, …, `366+`. */
@@ -133,51 +139,95 @@ export interface ItemAgeing {
  * add up to its valuation (`round(max(onHand, 0) × WAC, 2)`) to the paisa.
  */
 export function fifoAgeing(
-  onHandRaw: Prisma.Decimal.Value,
-  avgCostRaw: Prisma.Decimal.Value,
-  receiptsNewestFirst: readonly ReceiptLayer[],
+  stock: AgeingStock,
   today: string,
   edges: readonly number[],
 ): ItemAgeing {
-  const n = edges.length + 1;
-  const qty = Array.from({ length: n }, ZERO);
-  let left = Prisma.Decimal.max(D(onHandRaw), 0);
-  let oldestDays: number | null = null;
+  const onHand = Prisma.Decimal.max(D(stock.onHand), 0);
+  const { qty, left, oldestDays } = fillAgeBuckets(
+    onHand,
+    stock.receiptsNewestFirst,
+    { today, edges },
+  );
+  const unknownQty = left.greaterThan(0) ? left : ZERO();
+  const avg = D(stock.avgCost);
+  const value = qty.map((q) => r2(q.times(avg)));
+  const unknownValue = r2(unknownQty.times(avg));
+  const sum = value.reduce((t, v) => t.plus(v), unknownValue);
+  const diff = r2(onHand.times(avg)).minus(sum);
+  return {
+    qty,
+    value,
+    unknownQty,
+    unknownValue: placeRemainder(diff, { qty, value, unknownValue }),
+    oldestDays,
+  };
+}
+
+/** One stock item to age: today's on-hand, its WAC and its receipts. */
+export interface AgeingStock {
+  onHand: Prisma.Decimal.Value;
+  avgCost: Prisma.Decimal.Value;
+  receiptsNewestFirst: readonly ReceiptLayer[];
+}
+
+/**
+ * Walk receipts newest first, giving each the part of `onHand` it still
+ * covers, into its age bucket. `left` is what no receipt covers.
+ */
+function fillAgeBuckets(
+  onHand: Dec,
+  receiptsNewestFirst: readonly ReceiptLayer[],
+  at: { today: string; edges: readonly number[] },
+): { qty: Dec[]; left: Dec; oldestDays: number | null } {
+  const qty = Array.from({ length: at.edges.length + 1 }, ZERO);
+  let left = onHand;
+  let oldest = -1;
   for (const r of receiptsNewestFirst) {
     if (!left.greaterThan(0)) break;
     const q = D(r.qty);
     if (!q.greaterThan(0)) continue;
     const take = Prisma.Decimal.min(q, left);
-    const age = daysBetween(r.day, today);
-    qty[ageBucketIndex(age, edges)] =
-      qty[ageBucketIndex(age, edges)].plus(take);
-    oldestDays = oldestDays === null ? age : Math.max(oldestDays, age);
+    const age = daysBetween(r.day, at.today);
+    const bucket = ageBucketIndex(age, at.edges);
+    qty[bucket] = qty[bucket].plus(take);
+    oldest = Math.max(oldest, age);
     left = left.minus(take);
   }
-  const unknownQty = left.greaterThan(0) ? left : ZERO();
-  const avg = D(avgCostRaw);
-  const total = r2(Prisma.Decimal.max(D(onHandRaw), 0).times(avg));
-  const value = qty.map((q) => r2(q.times(avg)));
-  let unknownValue = r2(unknownQty.times(avg));
-  // Put the rounding remainder on the biggest bucket (or "unknown").
-  const sum = value.reduce((t, v) => t.plus(v), unknownValue);
-  const diff = total.minus(sum);
-  if (!diff.isZero()) {
-    let best = -1;
-    let bestValue = unknownValue;
-    value.forEach((v, i) => {
-      if (
-        v.greaterThan(bestValue) ||
-        (best === -1 && v.equals(bestValue) && !qty[i].isZero())
-      ) {
-        best = i;
-        bestValue = v;
-      }
-    });
-    if (best === -1) unknownValue = unknownValue.plus(diff);
-    else value[best] = value[best].plus(diff);
+  return { qty, left, oldestDays: oldest < 0 ? null : oldest };
+}
+
+/**
+ * Put the rounding remainder `diff` on the biggest bucket (the first one
+ * holding units on a tie with "unknown"), or on "unknown" when no bucket is
+ * bigger. Returns the unknown value; a bucket's value is updated in place.
+ */
+function placeRemainder(
+  diff: Dec,
+  b: { qty: readonly Dec[]; value: Dec[]; unknownValue: Dec },
+): Dec {
+  if (diff.isZero()) return b.unknownValue;
+  const best = remainderBucket(b);
+  if (best === -1) return b.unknownValue.plus(diff);
+  b.value[best] = b.value[best].plus(diff);
+  return b.unknownValue;
+}
+
+/** Index of the bucket that takes the remainder, or -1 for "unknown". */
+function remainderBucket(b: {
+  qty: readonly Dec[];
+  value: readonly Dec[];
+  unknownValue: Dec;
+}): number {
+  const max = b.value.reduce(
+    (m, v) => (v.greaterThan(m) ? v : m),
+    b.unknownValue,
+  );
+  if (max.greaterThan(b.unknownValue)) {
+    return b.value.findIndex((v) => v.equals(max));
   }
-  return { qty, value, unknownQty, unknownValue, oldestDays };
+  // A tie with "unknown": the first bucket at that value that holds units.
+  return b.value.findIndex((v, i) => v.equals(max) && !b.qty[i].isZero());
 }
 
 // ── ABC ────────────────────────────────────────────────────────────────
@@ -206,16 +256,23 @@ export interface AbcRanked<K> {
 
 /** Validate thresholds (0 < a, 0 ≤ b, a + b ≤ 100); null when invalid. */
 export function parseAbc(a?: string, b?: string): AbcThresholds | null {
-  const num = (s: string | undefined, d: number) =>
-    s === undefined || s === ''
-      ? d
-      : /^\d{1,2}(\.\d{1,2})?$|^100$/.test(s)
-        ? Number(s)
-        : NaN;
-  const x = { a: num(a, DEFAULT_ABC.a), b: num(b, DEFAULT_ABC.b) };
-  if (!Number.isFinite(x.a) || !Number.isFinite(x.b)) return null;
-  if (x.a <= 0 || x.b < 0 || x.a + x.b > 100) return null;
-  return x;
+  const x = {
+    a: parsePercent(a, DEFAULT_ABC.a),
+    b: parsePercent(b, DEFAULT_ABC.b),
+  };
+  return validAbc(x) ? x : null;
+}
+
+/** A percentage (0–100, up to 2 dp); `fallback` when blank, NaN when malformed. */
+function parsePercent(s: string | undefined, fallback: number): number {
+  if (s === undefined || s === '') return fallback;
+  return /^\d{1,2}(\.\d{1,2})?$|^100$/.test(s) ? Number(s) : NaN;
+}
+
+/** 0 < a, 0 ≤ b and a + b ≤ 100 (NaN fails every comparison). */
+function validAbc(x: AbcThresholds): boolean {
+  if (!(x.a > 0) || !(x.b >= 0)) return false;
+  return x.a + x.b <= 100;
 }
 
 /**

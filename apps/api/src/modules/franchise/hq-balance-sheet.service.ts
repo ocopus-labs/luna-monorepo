@@ -183,72 +183,23 @@ export class HqBalanceSheetService {
   ): Promise<HqBsSumRow[]> {
     const earliest = [...yearStartOf.values()].sort()[0];
     const run = limitConcurrency(dbFanoutLimit());
-    type Raw = Omit<HqBsSumRow, 'win'> & {
-      currency: string;
-      month?: Date | string;
-    };
     const [all, months] = await TenantContext.runCrossTenant(() =>
       Promise.all([
+        run(() => this.prisma.$queryRaw<RawSum[]>(allSumsSql(ids, asOf))),
         run(() =>
-          this.prisma.$queryRaw<Raw[]>(Prisma.sql`
-            SELECT s.business_id, s.currency, a.id, a.code, a.name, a.type, a.group_code,
-                   s.debit, s.credit
-              FROM (
-                SELECT e.business_id, e.currency, l.account_id,
-                       SUM(l.debit) AS debit, SUM(l.credit) AS credit
-                  FROM journal_entries e
-                  JOIN journal_lines l
-                    ON l.entry_id = e.id AND l.business_id = e.business_id
-                 WHERE e.business_id = ANY(${ids}::text[])
-                   AND e.entry_date <= ${asOf}::date
-                 GROUP BY e.business_id, e.currency, l.account_id
-              ) s
-              JOIN ledger_accounts a
-                ON a.id = s.account_id AND a.business_id = s.business_id
-             WHERE a.business_id = ANY(${ids}::text[])`),
-        ),
-        run(() =>
-          this.prisma.$queryRaw<Raw[]>(Prisma.sql`
-            SELECT s.business_id, s.currency, s.month, a.id, a.code, a.name, a.type,
-                   a.group_code, s.debit, s.credit
-              FROM (
-                SELECT e.business_id, e.currency, l.account_id,
-                       date_trunc('month', e.entry_date)::date AS month,
-                       SUM(l.debit) AS debit, SUM(l.credit) AS credit
-                  FROM journal_entries e
-                  JOIN journal_lines l
-                    ON l.entry_id = e.id AND l.business_id = e.business_id
-                 WHERE e.business_id = ANY(${ids}::text[])
-                   AND e.entry_date BETWEEN ${earliest}::date AND ${asOf}::date
-                 GROUP BY e.business_id, e.currency, l.account_id, month
-              ) s
-              JOIN ledger_accounts a
-                ON a.id = s.account_id AND a.business_id = s.business_id
-             WHERE a.business_id = ANY(${ids}::text[])
-               AND a.type IN ('income', 'expense')`),
+          this.prisma.$queryRaw<RawSum[]>(yearSumsSql(ids, earliest, asOf)),
         ),
       ]),
     );
-    const key = (d: Date | string | undefined) =>
-      typeof d === 'string'
-        ? d.slice(0, 10)
-        : (d?.toISOString().slice(0, 10) ?? '');
-    const out: HqBsSumRow[] = [];
-    for (const r of all) {
-      if (currencyOf.get(r.business_id) !== r.currency) continue;
-      const { currency: _c, ...rest } = r;
-      void _c;
-      out.push({ ...rest, win: 'all' });
-    }
-    for (const r of months) {
-      if (currencyOf.get(r.business_id) !== r.currency) continue;
-      if (key(r.month) < (yearStartOf.get(r.business_id) ?? '9999')) continue;
-      const { currency: _c, month: _m, ...rest } = r;
-      void _c;
-      void _m;
-      out.push({ ...rest, win: 'year' });
-    }
-    return out;
+    const own = (r: RawSum) => currencyOf.get(r.business_id) === r.currency;
+    const inYear = (r: RawSum) =>
+      monthKey(r.month) >= (yearStartOf.get(r.business_id) ?? '9999');
+    return [
+      ...all.filter(own).map((r) => sumRow(r, 'all')),
+      ...months
+        .filter((r) => own(r) && inYear(r))
+        .map((r) => sumRow(r, 'year')),
+    ];
   }
 
   /** One tenant audit row per outlet in the export (never the rows). */
@@ -275,4 +226,65 @@ export class HqBalanceSheetService {
       ),
     );
   }
+}
+
+/** A journal sum row as read: in its entry currency (and month, for the year). */
+type RawSum = Omit<HqBsSumRow, 'win'> & {
+  currency: string;
+  month?: Date | string;
+};
+
+/** Every head's sums per outlet through the date. */
+const allSumsSql = (ids: string[], asOf: string) => Prisma.sql`
+            SELECT s.business_id, s.currency, a.id, a.code, a.name, a.type, a.group_code,
+                   s.debit, s.credit
+              FROM (
+                SELECT e.business_id, e.currency, l.account_id,
+                       SUM(l.debit) AS debit, SUM(l.credit) AS credit
+                  FROM journal_entries e
+                  JOIN journal_lines l
+                    ON l.entry_id = e.id AND l.business_id = e.business_id
+                 WHERE e.business_id = ANY(${ids}::text[])
+                   AND e.entry_date <= ${asOf}::date
+                 GROUP BY e.business_id, e.currency, l.account_id
+              ) s
+              JOIN ledger_accounts a
+                ON a.id = s.account_id AND a.business_id = s.business_id
+             WHERE a.business_id = ANY(${ids}::text[])`;
+
+/** Income/expense sums per outlet and month from the earliest year start. */
+const yearSumsSql = (
+  ids: string[],
+  earliest: string,
+  asOf: string,
+) => Prisma.sql`
+            SELECT s.business_id, s.currency, s.month, a.id, a.code, a.name, a.type,
+                   a.group_code, s.debit, s.credit
+              FROM (
+                SELECT e.business_id, e.currency, l.account_id,
+                       date_trunc('month', e.entry_date)::date AS month,
+                       SUM(l.debit) AS debit, SUM(l.credit) AS credit
+                  FROM journal_entries e
+                  JOIN journal_lines l
+                    ON l.entry_id = e.id AND l.business_id = e.business_id
+                 WHERE e.business_id = ANY(${ids}::text[])
+                   AND e.entry_date BETWEEN ${earliest}::date AND ${asOf}::date
+                 GROUP BY e.business_id, e.currency, l.account_id, month
+              ) s
+              JOIN ledger_accounts a
+                ON a.id = s.account_id AND a.business_id = s.business_id
+             WHERE a.business_id = ANY(${ids}::text[])
+               AND a.type IN ('income', 'expense')`;
+
+/** `YYYY-MM-DD` of a month column (a date string or a Date), '' without one. */
+function monthKey(d: Date | string | undefined): string {
+  if (typeof d === 'string') return d.slice(0, 10);
+  return d ? d.toISOString().slice(0, 10) : '';
+}
+
+function sumRow(r: RawSum, win: HqBsSumRow['win']): HqBsSumRow {
+  const { currency: _c, month: _m, ...rest } = r;
+  void _c;
+  void _m;
+  return { ...rest, win };
 }

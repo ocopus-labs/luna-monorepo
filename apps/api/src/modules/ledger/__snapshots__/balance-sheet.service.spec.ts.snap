@@ -1,0 +1,106 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`BalanceSheetService (response shape) with a comparison date 1`] = `
+{
+  "asOf": "2026-10-27",
+  "checks": [],
+  "compareAsOf": "2026-09-30",
+  "comparisonTotals": {
+    "assets": 140,
+    "balanced": true,
+    "equity": 140,
+    "liabilities": 0,
+    "liabilitiesAndEquity": 140,
+  },
+  "currency": "USD",
+  "lockedThrough": "2026-08-31",
+  "pending": 3,
+  "sections": [
+    {
+      "comparison": 140,
+      "groups": [
+        {
+          "comparison": 140,
+          "group": "cash",
+          "lines": [
+            {
+              "account": {
+                "code": "cash",
+                "group": "cash",
+                "id": "id-cash",
+                "name": "cash",
+                "type": "asset",
+              },
+              "amount": 190,
+              "comparison": 140,
+              "kind": "account",
+            },
+          ],
+          "total": 190,
+        },
+      ],
+      "section": "assets",
+      "total": 190,
+    },
+    {
+      "comparison": 0,
+      "groups": [],
+      "section": "liabilities",
+      "total": 0,
+    },
+    {
+      "comparison": 140,
+      "groups": [
+        {
+          "comparison": 100,
+          "group": "capital",
+          "lines": [
+            {
+              "account": {
+                "code": "capital",
+                "group": "capital",
+                "id": "id-capital",
+                "name": "capital",
+                "type": "equity",
+              },
+              "amount": 100,
+              "comparison": 100,
+              "kind": "account",
+            },
+          ],
+          "total": 100,
+        },
+        {
+          "comparison": 40,
+          "group": "profit_and_loss",
+          "lines": [
+            {
+              "account": null,
+              "amount": 0,
+              "comparison": 0,
+              "kind": "profit_brought_forward",
+            },
+            {
+              "account": null,
+              "amount": 90,
+              "comparison": 40,
+              "kind": "current_year_profit",
+            },
+          ],
+          "total": 90,
+        },
+      ],
+      "section": "equity",
+      "total": 190,
+    },
+  ],
+  "totals": {
+    "assets": 190,
+    "balanced": true,
+    "equity": 190,
+    "liabilities": 0,
+    "liabilitiesAndEquity": 190,
+  },
+  "yearStart": "2026-04-01",
+}
+`;

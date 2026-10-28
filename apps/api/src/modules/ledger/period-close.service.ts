@@ -134,6 +134,8 @@ export class PeriodCloseService {
         })
       : [];
     const nameOf = new Map(users.map((u) => [u.id, u.name]));
+    const userName = (id: string | null) =>
+      id ? (nameOf.get(id) ?? null) : null;
     return {
       lockedThrough: lock ? keyOf(lock.lockedThrough) : null,
       closes: rows.map((r) => ({
@@ -142,16 +144,11 @@ export class PeriodCloseService {
         closedThrough: keyOf(r.closedThrough),
         status: r.status === 'reopened' ? 'reopened' : 'closed',
         closedAt: r.closedAt.toISOString(),
-        closedByName: nameOf.get(r.closedBy) ?? null,
+        closedByName: userName(r.closedBy),
         reopenedAt: r.reopenedAt?.toISOString() ?? null,
-        reopenedByName: r.reopenedBy
-          ? (nameOf.get(r.reopenedBy) ?? null)
-          : null,
+        reopenedByName: userName(r.reopenedBy),
         reopenReason: r.reopenReason,
-        gstConfirmed:
-          !!r.checklist &&
-          typeof r.checklist === 'object' &&
-          (r.checklist as Record<string, unknown>).gstConfirmed === true,
+        gstConfirmed: gstConfirmedIn(r.checklist),
       })),
     };
   }
@@ -167,24 +164,8 @@ export class PeriodCloseService {
       .drain(200, { businessId })
       .catch(() => undefined);
     const list = await this.evaluate(biz, dto.month);
-    if (!list.closable) {
-      throw new BadRequestException({
-        code: 'PERIOD_CLOSE_INVALID',
-        message: 'Pick a month that has ended and isn’t closed yet.',
-        details: {
-          month: dto.month,
-          lockedThrough: list.lockedThrough,
-          reason: list.through >= biz.today ? 'not_ended' : 'closed',
-        },
-      });
-    }
-    const blocking = list.checks
-      .filter(
-        (c) =>
-          c.status === 'blocked' ||
-          (c.status === 'warning' && !dto.confirmGstMissing),
-      )
-      .map((c) => c.key);
+    assertClosable(list, dto.month, biz.today);
+    const blocking = blockingChecks(list.checks, dto.confirmGstMissing);
     if (blocking.length) {
       throw new ConflictException({
         code: 'PERIOD_CLOSE_BLOCKED',
@@ -192,84 +173,9 @@ export class PeriodCloseService {
         details: { month: dto.month, blocking },
       });
     }
-    const gstConfirmed = list.checks.some(
-      (c) => c.key === 'gst_returns' && c.status === 'warning',
+    await this.prisma.$transaction((tx) =>
+      this.closeInTx(tx, { businessId, month: dto.month, list, actor }),
     );
-    await this.prisma.$transaction(async (tx) => {
-      // One close at a time per business; then the lock as it is now.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger-close:${businessId}`}))`;
-      const before = await tx.ledgerPeriodLock.findUnique({
-        where: { businessId },
-        select: { lockedThrough: true },
-      });
-      const previous = before ? keyOf(before.lockedThrough) : null;
-      // Writes that checked the lock before ours committed have committed
-      // now (they hold the shared side): anything they queued still blocks.
-      const late = await pendingPostings(tx, businessId);
-      if (late.pending + late.failing > 0) {
-        throw new ConflictException({
-          code: 'PERIOD_CLOSE_BLOCKED',
-          message: 'Documents arrived while closing. Try again in a minute.',
-          details: { month: dto.month, blocking: ['outbox'] },
-        });
-      }
-      if (previous && previous >= list.through) {
-        throw new BadRequestException({
-          code: 'PERIOD_CLOSE_INVALID',
-          message: 'That month is already closed.',
-          details: {
-            month: dto.month,
-            lockedThrough: previous,
-            reason: 'closed',
-          },
-        });
-      }
-      await tx.ledgerPeriodLock.upsert({
-        where: { businessId },
-        create: {
-          businessId,
-          lockedThrough: dateOf(list.through),
-          lockedBy: actor.userId,
-        },
-        update: { lockedThrough: dateOf(list.through), lockedBy: actor.userId },
-      });
-      await tx.ledgerPeriodClose.create({
-        data: {
-          businessId,
-          month: dto.month,
-          closedThrough: dateOf(list.through),
-          checklist: {
-            from: list.from,
-            through: list.through,
-            gstConfirmed,
-            checks: list.checks.map((c) => ({ ...c })),
-          },
-          closedBy: actor.userId,
-        },
-      });
-      const audit = (action: string, details: Prisma.InputJsonValue) =>
-        tx.auditLog.create({
-          data: {
-            businessId,
-            userId: actor.userId,
-            action,
-            resource: 'ledger',
-            resourceId: businessId,
-            details,
-            ipAddress: actor.ipAddress,
-            userAgent: actor.userAgent,
-          },
-        });
-      await audit('ledger.period_locked', {
-        lockedThrough: list.through,
-        previous,
-      });
-      await audit('ledger.period_closed', {
-        month: dto.month,
-        closedThrough: list.through,
-        gstConfirmed,
-      });
-    });
     return this.evaluate(biz, dto.month);
   }
 
@@ -285,73 +191,99 @@ export class PeriodCloseService {
     actor: CloseActor,
   ): Promise<PeriodCloseListResponseDto> {
     const reason = redactFreeText(dto.reason.trim()).slice(0, 500);
-    const start = `${dto.month}-01`;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger-close:${businessId}`}))`;
-      const lock = await tx.ledgerPeriodLock.findUnique({
-        where: { businessId },
-        select: { lockedThrough: true },
-      });
-      const lockedThrough = lock ? keyOf(lock.lockedThrough) : null;
-      if (
-        !MONTH_KEY.test(dto.month) ||
-        reason.length < 10 ||
-        !lockedThrough ||
-        start > lockedThrough
-      ) {
-        throw new BadRequestException({
-          code: 'PERIOD_REOPEN_INVALID',
-          message:
-            'Pick a closed month and give a reason of at least 10 characters.',
-          details: {
-            month: dto.month,
-            lockedThrough,
-            reason: reason.length < 10 ? 'reason' : 'not_closed',
-          },
-        });
-      }
-      const target = shiftDateKey(start, -1);
-      // The one path allowed to move the lock back (the trigger checks it).
-      await tx.$queryRaw`SELECT set_config('luna.ledger_reopen', 'on', true) AS on`;
-      await tx.ledgerPeriodLock.update({
-        where: { businessId },
-        data: { lockedThrough: dateOf(target), lockedBy: actor.userId },
-      });
-      const now = new Date();
-      await tx.ledgerPeriodClose.updateMany({
-        where: { businessId, status: 'closed', month: { gte: dto.month } },
-        data: {
-          status: 'reopened',
-          reopenedAt: now,
-          reopenedBy: actor.userId,
-          reopenReason: reason,
-        },
-      });
-      const audit = (action: string, details: Prisma.InputJsonValue) =>
-        tx.auditLog.create({
-          data: {
-            businessId,
-            userId: actor.userId,
-            action,
-            resource: 'ledger',
-            resourceId: businessId,
-            details,
-            ipAddress: actor.ipAddress,
-            userAgent: actor.userAgent,
-          },
-        });
-      await audit('ledger.period_locked', {
-        lockedThrough: target,
-        previous: lockedThrough,
-      });
-      await audit('ledger.period_reopened', {
-        month: dto.month,
-        lockedThrough: target,
-        previous: lockedThrough,
-        reason,
-      });
-    });
+    await this.prisma.$transaction((tx) =>
+      this.reopenInTx(tx, { businessId, month: dto.month, reason, actor }),
+    );
     return this.list(businessId);
+  }
+
+  /** The close itself, in one transaction (see `close`). */
+  private async closeInTx(tx: Tx, c: CloseContext): Promise<void> {
+    const { businessId, month, list, actor } = c;
+    // One close at a time per business; then the lock as it is now.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger-close:${businessId}`}))`;
+    const previous = await lockedThroughOf(tx, businessId);
+    // Writes that checked the lock before ours committed have committed
+    // now (they hold the shared side): anything they queued still blocks.
+    const late = await pendingPostings(tx, businessId);
+    if (late.pending + late.failing > 0) {
+      throw new ConflictException({
+        code: 'PERIOD_CLOSE_BLOCKED',
+        message: 'Documents arrived while closing. Try again in a minute.',
+        details: { month, blocking: ['outbox'] },
+      });
+    }
+    assertNotClosedYet(previous, list.through, month);
+    const gstConfirmed = list.checks.some(
+      (k) => k.key === 'gst_returns' && k.status === 'warning',
+    );
+    const lockedThrough = dateOf(list.through);
+    await tx.ledgerPeriodLock.upsert({
+      where: { businessId },
+      create: { businessId, lockedThrough, lockedBy: actor.userId },
+      update: { lockedThrough, lockedBy: actor.userId },
+    });
+    await tx.ledgerPeriodClose.create({
+      data: {
+        businessId,
+        month,
+        closedThrough: lockedThrough,
+        checklist: {
+          from: list.from,
+          through: list.through,
+          gstConfirmed,
+          checks: list.checks.map((k) => ({ ...k })),
+        },
+        closedBy: actor.userId,
+      },
+    });
+    const audit = ledgerAudit(tx, businessId, actor);
+    await audit('ledger.period_locked', {
+      lockedThrough: list.through,
+      previous,
+    });
+    await audit('ledger.period_closed', {
+      month,
+      closedThrough: list.through,
+      gstConfirmed,
+    });
+  }
+
+  /** The reopen itself, in one transaction (see `reopen`). */
+  private async reopenInTx(tx: Tx, r: ReopenContext): Promise<void> {
+    const { businessId, month, reason, actor } = r;
+    const start = `${month}-01`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ledger-close:${businessId}`}))`;
+    const lockedThrough = await lockedThroughOf(tx, businessId);
+    assertReopenable({ month, reason, start, lockedThrough });
+    const target = shiftDateKey(start, -1);
+    // The one path allowed to move the lock back (the trigger checks it).
+    await tx.$queryRaw`SELECT set_config('luna.ledger_reopen', 'on', true) AS on`;
+    await tx.ledgerPeriodLock.update({
+      where: { businessId },
+      data: { lockedThrough: dateOf(target), lockedBy: actor.userId },
+    });
+    const now = new Date();
+    await tx.ledgerPeriodClose.updateMany({
+      where: { businessId, status: 'closed', month: { gte: month } },
+      data: {
+        status: 'reopened',
+        reopenedAt: now,
+        reopenedBy: actor.userId,
+        reopenReason: reason,
+      },
+    });
+    const audit = ledgerAudit(tx, businessId, actor);
+    await audit('ledger.period_locked', {
+      lockedThrough: target,
+      previous: lockedThrough,
+    });
+    await audit('ledger.period_reopened', {
+      month,
+      lockedThrough: target,
+      previous: lockedThrough,
+      reason,
+    });
   }
 
   // ── Checklist ─────────────────────────────────────────────────────────
@@ -367,32 +299,11 @@ export class PeriodCloseService {
     requested?: string,
   ): Promise<PeriodCloseChecklistDto> {
     const businessId = biz.businessId;
-    const lock = await this.prisma.ledgerPeriodLock.findUnique({
-      where: { businessId },
-      select: { lockedThrough: true },
-    });
-    const lockedThrough = lock ? keyOf(lock.lockedThrough) : null;
-    const month =
-      requested && MONTH_KEY.test(requested)
-        ? requested
-        : defaultCloseMonth(lockedThrough, biz.today);
+    const lockedThrough = await lockedThroughOf(this.prisma, businessId);
+    const month = closeMonth(requested, lockedThrough, biz.today);
     const through = monthEnd(month);
-    // A first close covers every day before it: from the first entry.
-    const first = lockedThrough
-      ? null
-      : await this.prisma.journalEntry.findFirst({
-          where: { businessId },
-          orderBy: { entryDate: 'asc' },
-          select: { entryDate: true },
-        });
-    const firstDay = first ? keyOf(first.entryDate) : `${month}-01`;
-    const from = lockedThrough
-      ? shiftDateKey(lockedThrough, 1)
-      : firstDay < `${month}-01`
-        ? firstDay
-        : `${month}-01`;
-    const closable =
-      through < biz.today && (!lockedThrough || through > lockedThrough);
+    const from = await this.periodStart(businessId, lockedThrough, month);
+    const closable = isClosable(through, lockedThrough, biz.today);
     const [outbox, rebuild, gst] = await Promise.all([
       this.outboxCheck(businessId),
       this.rebuildCheck(biz, from, through),
@@ -408,6 +319,26 @@ export class PeriodCloseService {
       canClose: closable && !checks.some((c) => c.status === 'blocked'),
       closable,
     };
+  }
+
+  /**
+   * The day after the lock; a first close covers every day before the
+   * month too: from the first entry.
+   */
+  private async periodStart(
+    businessId: string,
+    lockedThrough: string | null,
+    month: string,
+  ): Promise<string> {
+    if (lockedThrough) return shiftDateKey(lockedThrough, 1);
+    const first = await this.prisma.journalEntry.findFirst({
+      where: { businessId },
+      orderBy: { entryDate: 'asc' },
+      select: { entryDate: true },
+    });
+    const monthStart = `${month}-01`;
+    const firstDay = first ? keyOf(first.entryDate) : monthStart;
+    return firstDay < monthStart ? firstDay : monthStart;
   }
 
   private async outboxCheck(businessId: string): Promise<PeriodCloseCheckDto> {
@@ -434,13 +365,12 @@ export class PeriodCloseService {
       .filter((r) => !dec(r.debit).equals(dec(r.credit)))
       .map((r) => r.currency);
     const [books, ledger] = await Promise.all([
-      accountBalanceAsOf(
-        this.prisma,
+      accountBalanceAsOf(this.prisma, {
         businessId,
-        'inventory',
-        biz.currency,
-        through,
-      ),
+        code: 'inventory',
+        currency: biz.currency,
+        dateKey: through,
+      }),
       stockLedgerValueAsOf(this.prisma, businessId, through, biz.timeZone),
     ]);
     const stockDifference = books.minus(ledger).toNumber();
@@ -487,14 +417,7 @@ export class PeriodCloseService {
       where: { id: biz.businessId },
       select: { settings: true },
     });
-    const tax = ((b?.settings as Record<string, unknown> | null)?.tax ??
-      {}) as Record<string, unknown>;
-    const registered =
-      tax.enabled === true &&
-      tax.regime === 'gst_india' &&
-      typeof tax.registrationNumber === 'string' &&
-      tax.registrationNumber.trim().length > 0;
-    if (!registered || !months.length) {
+    if (!isGstRegistered(b?.settings) || !months.length) {
       return { key: 'gst_returns', status: 'not_applicable', count: 0 };
     }
     const rows = await this.prisma.$queryRaw<
@@ -505,12 +428,7 @@ export class PeriodCloseService {
        WHERE business_id = ${biz.businessId}
          AND action IN ('finance.gstr1.export', 'finance.gstr3b.export')
          AND details->>'from' IN (${Prisma.join(months.map((m) => `${m}-01`))})`);
-    const have = new Set(
-      rows.map(
-        (r) =>
-          `${(r.from ?? '').slice(0, 7)}:${r.action === 'finance.gstr1.export' ? 'gstr1' : 'gstr3b'}`,
-      ),
-    );
+    const have = new Set(rows.map(returnKey));
     const missing = months.flatMap((m) =>
       ['gstr1', 'gstr3b'].map((k) => `${m}:${k}`).filter((k) => !have.has(k)),
     );
@@ -521,4 +439,161 @@ export class PeriodCloseService {
       missing,
     };
   }
+}
+
+// ── Pure parts of the close ──────────────────────────────────────────────
+
+type Tx = Prisma.TransactionClient;
+
+interface CloseContext {
+  businessId: string;
+  month: string;
+  list: PeriodCloseChecklistDto;
+  actor: CloseActor;
+}
+
+interface ReopenContext {
+  businessId: string;
+  month: string;
+  /** Trimmed, scrubbed of contact details, at most 500 characters. */
+  reason: string;
+  actor: CloseActor;
+}
+
+async function lockedThroughOf(
+  db: Tx | PrismaService,
+  businessId: string,
+): Promise<string | null> {
+  const lock = await db.ledgerPeriodLock.findUnique({
+    where: { businessId },
+    select: { lockedThrough: true },
+  });
+  return lock ? keyOf(lock.lockedThrough) : null;
+}
+
+/** Writes the business's ledger audit rows for one actor. */
+function ledgerAudit(tx: Tx, businessId: string, actor: CloseActor) {
+  return (action: string, details: Prisma.InputJsonValue) =>
+    tx.auditLog.create({
+      data: {
+        businessId,
+        userId: actor.userId,
+        action,
+        resource: 'ledger',
+        resourceId: businessId,
+        details,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+    });
+}
+
+/** The requested month when it is a valid `YYYY-MM`, else the next one to close. */
+function closeMonth(
+  requested: string | undefined,
+  lockedThrough: string | null,
+  today: string,
+): string {
+  if (requested && MONTH_KEY.test(requested)) return requested;
+  return defaultCloseMonth(lockedThrough, today);
+}
+
+/** The month has ended and isn't closed yet. */
+function isClosable(
+  through: string,
+  lockedThrough: string | null,
+  today: string,
+): boolean {
+  if (through >= today) return false;
+  return !lockedThrough || through > lockedThrough;
+}
+
+function assertClosable(
+  list: PeriodCloseChecklistDto,
+  month: string,
+  today: string,
+): void {
+  if (list.closable) return;
+  throw new BadRequestException({
+    code: 'PERIOD_CLOSE_INVALID',
+    message: 'Pick a month that has ended and isn’t closed yet.',
+    details: {
+      month,
+      lockedThrough: list.lockedThrough,
+      reason: list.through >= today ? 'not_ended' : 'closed',
+    },
+  });
+}
+
+/** Checks that stop the close: blocked ones, and the GST warning unless confirmed. */
+function blockingChecks(
+  checks: readonly PeriodCloseCheckDto[],
+  confirmGstMissing: boolean | undefined,
+): string[] {
+  const blocks = (c: PeriodCloseCheckDto) =>
+    c.status === 'blocked' || (c.status === 'warning' && !confirmGstMissing);
+  return checks.filter(blocks).map((c) => c.key);
+}
+
+function assertNotClosedYet(
+  previous: string | null,
+  through: string,
+  month: string,
+): void {
+  if (!previous || previous < through) return;
+  throw new BadRequestException({
+    code: 'PERIOD_CLOSE_INVALID',
+    message: 'That month is already closed.',
+    details: { month, lockedThrough: previous, reason: 'closed' },
+  });
+}
+
+/** A valid closed month and a reason of at least 10 characters. */
+function assertReopenable(r: {
+  month: string;
+  reason: string;
+  start: string;
+  lockedThrough: string | null;
+}): void {
+  const shortReason = r.reason.length < 10;
+  if (!shortReason && isClosedMonth(r.month, r.start, r.lockedThrough)) return;
+  throw new BadRequestException({
+    code: 'PERIOD_REOPEN_INVALID',
+    message: 'Pick a closed month and give a reason of at least 10 characters.',
+    details: {
+      month: r.month,
+      lockedThrough: r.lockedThrough,
+      reason: shortReason ? 'reason' : 'not_closed',
+    },
+  });
+}
+
+function isClosedMonth(
+  month: string,
+  start: string,
+  lockedThrough: string | null,
+): boolean {
+  if (!MONTH_KEY.test(month) || !lockedThrough) return false;
+  return start <= lockedThrough;
+}
+
+/** Whether a close's saved checklist records a confirmed GST warning. */
+function gstConfirmedIn(checklist: Prisma.JsonValue): boolean {
+  if (!checklist || typeof checklist !== 'object') return false;
+  return (checklist as Record<string, unknown>).gstConfirmed === true;
+}
+
+/** GST-registered in India with a GSTIN (the business's tax settings). */
+function isGstRegistered(settings: Prisma.JsonValue | undefined): boolean {
+  const tax = ((settings as Record<string, unknown> | null)?.tax ??
+    {}) as Record<string, unknown>;
+  if (tax.enabled !== true || tax.regime !== 'gst_india') return false;
+  const gstin = tax.registrationNumber;
+  return typeof gstin === 'string' && gstin.trim().length > 0;
+}
+
+/** `YYYY-MM:gstr1` / `YYYY-MM:gstr3b` for a return export's audit row. */
+function returnKey(r: { action: string; from: string | null }): string {
+  const kind = r.action === 'finance.gstr1.export' ? 'gstr1' : 'gstr3b';
+  return `${(r.from ?? '').slice(0, 7)}:${kind}`;
 }

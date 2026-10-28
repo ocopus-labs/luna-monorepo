@@ -261,6 +261,26 @@ const firstOrderPrepaidApplies = (
   dto.orderType === 'delivery' &&
   rules.firstOrderPrepaid;
 
+/** A quote's first blockers: the store closed, the order type not taken. */
+function openingBlockers(
+  store: StoreOpenState,
+  config: { acceptsDelivery: boolean; acceptsTakeaway: boolean },
+  dto: Pick<OnlineQuoteDto, 'orderType'>,
+): OrderBlocker[] {
+  const blockers: OrderBlocker[] = [];
+  if (!store.isOpen) blockers.push(storeClosedBlocker(store));
+  const typeBlock = orderTypeBlocker(config, dto.orderType);
+  if (typeBlock) blockers.push(typeBlock);
+  return blockers;
+}
+
+/** The store's open state as the quote answers it. */
+const storeAnswer = (store: StoreOpenState) => ({
+  isOpen: store.isOpen,
+  nextOpenAt: store.nextOpenAt,
+  closesAt: store.closesAt,
+});
+
 @Injectable()
 export class OnlineOrderService {
   private readonly logger = new Logger(OnlineOrderService.name);
@@ -1529,11 +1549,8 @@ export class OnlineOrderService {
     assertBusinessFeatureGranted(access, 'online-ordering');
     const deliveryRules = deliverySettingsFrom(onlineConfig);
 
-    const blockers: OrderBlocker[] = [];
     const store = this.storeState(restaurant);
-    if (!store.isOpen) blockers.push(storeClosedBlocker(store));
-    const typeBlock = orderTypeBlocker(onlineConfig, dto.orderType);
-    if (typeBlock) blockers.push(typeBlock);
+    const blockers = openingBlockers(store, onlineConfig, dto);
 
     const cart = await this.resolveCart(restaurant.id, dto.items);
     const delivery = await this.quoteDelivery(
@@ -1583,11 +1600,7 @@ export class OnlineOrderService {
       }),
       cod,
       minOrderAmount: onlineConfig.minOrderAmount,
-      store: {
-        isOpen: store.isOpen,
-        nextOpenAt: store.nextOpenAt,
-        closesAt: store.closesAt,
-      },
+      store: storeAnswer(store),
       blockers,
       canPlace: blockers.length === 0,
     };

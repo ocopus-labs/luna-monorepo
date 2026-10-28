@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type LedgerOpening } from '@prisma/client';
 import { USER_ROLES } from '@ocopus/domain';
 import {
   holdBooksOpen,
@@ -113,128 +113,45 @@ export class LedgerOpeningService {
     });
     const lockedThrough = await this.lockedThrough(this.prisma, businessId);
     const goLive = o ? keyOf(o.goLiveDate) : null;
-    const draftDebtors = this.debtorsOf(o?.debtors);
     const posted = await this.prisma.customerOpeningBalance.findMany({
       where: { businessId },
       select: { customerId: true, amount: true, paid: true },
     });
-    const paidOf = new Map(posted.map((p) => [p.customerId, dec(p.paid)]));
-    const debtorRows =
-      o?.status === 'posted'
-        ? posted.map((p) => ({
-            customerId: p.customerId,
-            amount: dec(p.amount),
-          }))
-        : draftDebtors;
+    const debtorRows = shownDebtors(o, posted, this.debtorsOf(o?.debtors));
     const names = await this.customerNames(
       businessId,
       debtorRows.map((d) => d.customerId),
     );
-    const creditors = await this.prisma.supplier.findMany({
-      where: {
-        businessId,
-        openingBalance: { not: 0 },
-        // The business currency only (an older amount in another currency
-        // is never added in).
-        OR: [
-          { openingBalanceCurrency: biz.currency },
-          { openingBalanceCurrency: null },
-        ],
-      },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        name: true,
-        openingBalance: true,
-        openingBalanceOn: true,
-      },
-    });
-    const figures = goLive
-      ? await this.computed(this.prisma, biz, goLive, o?.id ?? null)
-      : null;
-    const inputs = {
-      cash: dec(o?.cash ?? 0),
-      bank: dec(o?.bank ?? 0),
-      capital: dec(o?.capital ?? 0),
-      balancingTo: (o?.balancingTo ?? 'retained_earnings') as
-        'capital' | 'retained_earnings',
-    };
-    const stockSuspense =
-      o?.status === 'posted'
-        ? dec(o.stockSuspense)
-        : (figures?.stockSuspense ?? ZERO());
-    const openingAdjustment =
-      o?.status === 'posted'
-        ? dec(o.openingAdjustment)
-        : (figures?.openingAdjustment ?? ZERO());
-    const balancing = openingBalancingAmount({
-      ...inputs,
-      capital: inputs.balancingTo === 'capital' ? 0 : inputs.capital,
-      stockSuspense,
-      openingAdjustment,
-      debtors: debtorRows,
-    });
-    const lines = openingLines({
-      ...inputs,
-      capital: inputs.balancingTo === 'capital' ? 0 : inputs.capital,
-      stockSuspense,
-      openingAdjustment,
-      balancingAmount: balancing,
-      debtors: debtorRows,
-    });
-    let totalDebit = ZERO();
-    let totalCredit = ZERO();
-    for (const l of lines) {
-      const a = paisa(l.amount);
-      if (a.gt(0)) totalDebit = totalDebit.plus(a);
-      else totalCredit = totalCredit.plus(a.negated());
-    }
-    const postedBy = o?.postedBy
-      ? await this.prisma.user.findUnique({
-          where: { id: o.postedBy },
-          select: { name: true },
-        })
-      : null;
+    const creditors = await this.openingCreditors(businessId, biz.currency);
+    const figures = await this.computedFor(biz, o);
+    const inputs = savedInputs(o);
+    const cleared = clearedBalances(o, figures);
+    const entry = openingEntry({ ...inputs, ...cleared, debtors: debtorRows });
+    const postedByName = await this.userName(o?.postedBy);
+    const books = booksFields(figures);
     const pending = await pendingPostings(this.prisma, businessId);
     return {
-      status: o ? (o.status === 'posted' ? 'posted' : 'draft') : 'none',
-      currency: o?.currency ?? biz.currency,
+      status: openingStatus(o),
+      currency: o ? o.currency : biz.currency,
       today: biz.today,
       lockedThrough,
       goLiveDate: goLive,
       cash: num(inputs.cash),
       bank: num(inputs.bank),
-      stockDeclared:
-        o?.stockDeclared === null || o?.stockDeclared === undefined
-          ? null
-          : num(dec(o.stockDeclared)),
+      stockDeclared: optionalNum(o?.stockDeclared),
       capital: num(inputs.capital),
       balancingTo: inputs.balancingTo,
-      debtors: debtorRows.map((d) => ({
-        customerId: d.customerId,
-        name: names.get(d.customerId) ?? '',
-        amount: num(d.amount),
-        paid: num(paidOf.get(d.customerId) ?? ZERO()),
-      })),
-      creditors: creditors.map((s) => ({
-        supplierId: s.id,
-        name: s.name,
-        amount: num(dec(s.openingBalance)),
-        openingOn: s.openingBalanceOn ? keyOf(s.openingBalanceOn) : null,
-      })),
-      creditorsTotal: num(
-        creditors.reduce((t, s) => t.plus(dec(s.openingBalance)), ZERO()),
-      ),
-      stockOnHand: figures ? num(figures.stockOnHand) : null,
-      stockSuspense: num(stockSuspense),
-      openingAdjustment: num(openingAdjustment),
-      balancingAmount: num(balancing),
-      totalDebit: num(totalDebit),
-      totalCredit: num(totalCredit),
-      editable: !goLive || !lockedThrough || goLive > lockedThrough,
-      entriesBeforeGoLive: figures?.entriesBefore ?? 0,
-      postedAt: o?.postedAt?.toISOString() ?? null,
-      postedByName: postedBy?.name ?? null,
+      debtors: debtorLines(debtorRows, names, posted),
+      ...creditorLines(creditors),
+      stockOnHand: books.stockOnHand,
+      stockSuspense: num(cleared.stockSuspense),
+      openingAdjustment: num(cleared.openingAdjustment),
+      balancingAmount: num(entry.balancingAmount),
+      ...entryTotals(entry.lines),
+      editable: isEditable(goLive, lockedThrough),
+      entriesBeforeGoLive: books.entriesBeforeGoLive,
+      postedAt: postedAtOf(o),
+      postedByName,
       pending: pending.pending + pending.failing,
     };
   }
@@ -300,140 +217,15 @@ export class LedgerOpeningService {
     dto: PostLedgerOpeningDto,
     actor: OpeningActor,
   ): Promise<LedgerOpeningResponseDto> {
-    if (actor.role !== null && !OPENING_POSTERS.includes(actor.role)) {
-      throw new ForbiddenException({
-        code: 'ROLE_REQUIRED',
-        message: 'Only the owner can post the opening balances.',
-        details: { required: 'restaurant_owner' },
-      });
-    }
+    assertPoster(actor);
     const biz = await this.biz(businessId);
     const f = this.validate(dto, biz);
     await new LedgerProjector(this.prisma)
       .drain(200, { businessId })
       .catch(() => undefined);
-    const waiting = await pendingPostings(this.prisma, businessId);
-    // Our own outbox row may be waiting from an earlier post: it doesn't
-    // move the balances read here (they leave the opening's unit out).
-    const ownPending = await this.prisma.accountingOutbox.count({
-      where: { businessId, docType: 'opening_balance', projectedAt: null },
-    });
-    if (waiting.pending + waiting.failing - ownPending > 0) {
-      throw new ConflictException({
-        code: 'LEDGER_POSTING_PENDING',
-        message:
-          'Some documents are still being posted to the books. Try again in a minute.',
-        details: { pending: waiting.pending + waiting.failing - ownPending },
-      });
-    }
+    await this.assertNothingPending(businessId);
     await this.prisma.$transaction(
-      async (tx) => {
-        await this.lock(tx, businessId);
-        const existing = await tx.ledgerOpening.findUnique({
-          where: { businessId },
-          select: { id: true, goLiveDate: true, version: true, status: true },
-        });
-        await this.assertOpen(
-          tx,
-          businessId,
-          f.goLiveDate,
-          existing?.goLiveDate,
-        );
-        await this.assertCustomers(tx, businessId, f.debtors);
-        const computed = await this.computed(
-          tx,
-          biz,
-          f.goLiveDate,
-          existing?.id ?? null,
-        );
-        if (f.stockDeclared !== null && !dto.acceptStockDifference) {
-          const difference = f.stockDeclared.minus(computed.stockOnHand);
-          if (difference.abs().gt(OPENING_STOCK_TOLERANCE)) {
-            throw new UnprocessableEntityException({
-              code: 'LEDGER_OPENING_STOCK_MISMATCH',
-              message:
-                'The stock value differs from the stock on hand at average cost on the go-live date. Fix the stock or confirm the difference.',
-              details: {
-                declared: num(f.stockDeclared),
-                onHand: num(computed.stockOnHand),
-                difference: num(difference),
-              },
-            });
-          }
-        }
-        const capital = f.balancingTo === 'capital' ? ZERO() : f.capital;
-        const balancingAmount = openingBalancingAmount({
-          cash: f.cash,
-          bank: f.bank,
-          capital,
-          stockSuspense: computed.stockSuspense,
-          openingAdjustment: computed.openingAdjustment,
-          debtors: f.debtors,
-        });
-        // The entry must balance before anything is written (buildLines
-        // throws otherwise; the journal's deferred trigger is the last line).
-        const lines = openingLines({
-          cash: f.cash,
-          bank: f.bank,
-          capital,
-          balancingTo: f.balancingTo,
-          stockSuspense: computed.stockSuspense,
-          openingAdjustment: computed.openingAdjustment,
-          balancingAmount,
-          debtors: f.debtors,
-        });
-        const sum = lines.reduce((t, l) => t.plus(paisa(l.amount)), ZERO());
-        if (!sum.isZero()) {
-          throw invalid('unbalanced', 'The opening balances don’t balance.');
-        }
-        await this.writeCustomerOpenings(tx, businessId, biz, f, actor.userId);
-        const data = {
-          ...this.inputColumns(f, biz, actor.userId),
-          capital: capital.toFixed(2),
-          status: 'posted',
-          stockSuspense: computed.stockSuspense.toFixed(2),
-          openingAdjustment: computed.openingAdjustment.toFixed(2),
-          balancingAmount: balancingAmount.toFixed(2),
-          postedAt: new Date(),
-          postedBy: actor.userId,
-        };
-        const row = await tx.ledgerOpening.upsert({
-          where: { businessId },
-          create: { businessId, ...data },
-          update: { ...data, version: { increment: 1 } },
-          select: { id: true, version: true },
-        });
-        await touchAccounting(tx, {
-          businessId,
-          docType: 'opening_balance',
-          docIds: [row.id],
-        });
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: actor.userId,
-            action:
-              existing?.status === 'posted'
-                ? 'ledger.opening_reposted'
-                : 'ledger.opening_posted',
-            resource: 'ledger',
-            resourceId: businessId,
-            details: {
-              openingId: row.id,
-              version: row.version,
-              goLiveDate: f.goLiveDate,
-              debtors: f.debtors.length,
-              balancingTo: f.balancingTo,
-              balancingAmount: balancingAmount.toFixed(2),
-              ...(dto.acceptStockDifference && {
-                stockDifferenceAccepted: true,
-              }),
-            },
-            ipAddress: actor.ipAddress,
-            userAgent: actor.userAgent,
-          },
-        });
-      },
+      (tx) => this.postInTx(tx, { biz, f, dto, actor }),
       { maxWait: 10_000, timeout: 30_000 },
     );
     // Post it now rather than on the next tick (best effort).
@@ -444,6 +236,100 @@ export class LedgerOpeningService {
   }
 
   // ── Internals ─────────────────────────────────────────────────────────
+
+  /**
+   * Refuses while other documents wait to post. Our own outbox row may be
+   * waiting from an earlier post: it doesn't move the balances read here
+   * (they leave the opening's unit out).
+   */
+  private async assertNothingPending(businessId: string): Promise<void> {
+    const waiting = await pendingPostings(this.prisma, businessId);
+    const ownPending = await this.prisma.accountingOutbox.count({
+      where: { businessId, docType: 'opening_balance', projectedAt: null },
+    });
+    const others = waiting.pending + waiting.failing - ownPending;
+    if (others > 0) {
+      throw new ConflictException({
+        code: 'LEDGER_POSTING_PENDING',
+        message:
+          'Some documents are still being posted to the books. Try again in a minute.',
+        details: { pending: others },
+      });
+    }
+  }
+
+  /** The post itself, in one transaction (see `post`). */
+  private async postInTx(tx: Tx, p: PostContext): Promise<void> {
+    const { biz, f, dto, actor } = p;
+    const businessId = biz.businessId;
+    await this.lock(tx, businessId);
+    const existing = await tx.ledgerOpening.findUnique({
+      where: { businessId },
+      select: { id: true, goLiveDate: true, version: true, status: true },
+    });
+    await this.assertOpen(tx, businessId, f.goLiveDate, existing?.goLiveDate);
+    await this.assertCustomers(tx, businessId, f.debtors);
+    const computed = await this.computed(
+      tx,
+      biz,
+      f.goLiveDate,
+      existing?.id ?? null,
+    );
+    if (!dto.acceptStockDifference) assertStockMatches(f, computed);
+    const entry = openingEntry({ ...f, ...computed });
+    // The entry must balance before anything is written (buildLines
+    // throws otherwise; the journal's deferred trigger is the last line).
+    assertOpeningBalanced(entry.lines);
+    await this.writeCustomerOpenings(tx, {
+      businessId,
+      currency: biz.currency,
+      f,
+      userId: actor.userId,
+    });
+    const data = {
+      ...this.inputColumns(f, biz, actor.userId),
+      capital: entry.capital.toFixed(2),
+      status: 'posted',
+      stockSuspense: computed.stockSuspense.toFixed(2),
+      openingAdjustment: computed.openingAdjustment.toFixed(2),
+      balancingAmount: entry.balancingAmount.toFixed(2),
+      postedAt: new Date(),
+      postedBy: actor.userId,
+    };
+    const row = await tx.ledgerOpening.upsert({
+      where: { businessId },
+      create: { businessId, ...data },
+      update: { ...data, version: { increment: 1 } },
+      select: { id: true, version: true },
+    });
+    await touchAccounting(tx, {
+      businessId,
+      docType: 'opening_balance',
+      docIds: [row.id],
+    });
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId: actor.userId,
+        action: postAction(existing?.status),
+        resource: 'ledger',
+        resourceId: businessId,
+        details: {
+          openingId: row.id,
+          version: row.version,
+          goLiveDate: f.goLiveDate,
+          debtors: f.debtors.length,
+          balancingTo: f.balancingTo,
+          balancingAmount: entry.balancingAmount.toFixed(2),
+          ...(dto.acceptStockDifference && {
+            stockDifferenceAccepted: true,
+          }),
+        },
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      },
+    });
+  }
 
   private async biz(businessId: string): Promise<BooksBusiness> {
     const biz = await booksBusiness(this.prisma, businessId);
@@ -487,36 +373,18 @@ export class LedgerOpeningService {
     biz: BooksBusiness,
   ): OpeningFigures {
     const goLive = dto.goLiveDate;
-    if (
-      !DATE_KEY.test(goLive) ||
-      keyOf(dateOf(goLive)) !== goLive ||
-      goLive > biz.today
-    ) {
+    if (!isGoLiveDate(goLive, biz.today)) {
       throw invalid(
         'go_live_date',
         'Pick a go-live date that is today or earlier.',
       );
     }
-    const seen = new Set<string>();
-    const debtors = dto.debtors.map((d, index) => {
-      if (seen.has(d.customerId)) {
-        throw invalid('duplicate', 'That customer is listed twice.', index);
-      }
-      seen.add(d.customerId);
-      const amount = paisa(dec(d.amount));
-      if (!amount.gt(0)) {
-        throw invalid('amount', 'Enter an amount above zero.', index);
-      }
-      return { customerId: d.customerId, amount };
-    });
+    const debtors = validDebtors(dto.debtors);
     return {
       goLiveDate: goLive,
       cash: paisa(dec(dto.cash)),
       bank: paisa(dec(dto.bank)),
-      stockDeclared:
-        dto.stockDeclared === null || dto.stockDeclared === undefined
-          ? null
-          : paisa(dec(dto.stockDeclared)),
+      stockDeclared: optionalPaisa(dto.stockDeclared),
       capital: paisa(dec(dto.capital)),
       balancingTo: dto.balancingTo,
       debtors,
@@ -565,11 +433,9 @@ export class LedgerOpeningService {
    */
   private async writeCustomerOpenings(
     tx: Tx,
-    businessId: string,
-    biz: BooksBusiness,
-    f: OpeningFigures,
-    userId: string,
+    w: CustomerOpeningsWrite,
   ): Promise<void> {
+    const { businessId } = w;
     // Locked in a fixed order first: a receipt paying an opening raises
     // `paid` under its own row lock, so `paid` read here is final until we
     // commit (a receipt never removes a row; we never take a customer lock).
@@ -579,58 +445,14 @@ export class LedgerOpeningService {
       where: { businessId },
       select: { id: true, customerId: true, paid: true },
     });
-    const byCustomer = new Map(current.map((c) => [c.customerId, c]));
-    const keep = new Set(f.debtors.map((d) => d.customerId));
+    const keep = new Set(w.f.debtors.map((d) => d.customerId));
     for (const c of current) {
-      if (keep.has(c.customerId)) continue;
-      if (dec(c.paid).gt(0)) {
-        throw new ConflictException({
-          code: 'LEDGER_OPENING_BELOW_PAID',
-          message:
-            'A customer whose opening balance was partly paid can’t be removed.',
-          details: { customerId: c.customerId, paid: num(dec(c.paid)) },
-        });
-      }
-      const gone = await tx.customerOpeningBalance.deleteMany({
-        where: { id: c.id, businessId, paid: 0 },
-      });
-      if (gone.count !== 1) {
-        throw new ConflictException({
-          code: 'LEDGER_OPENING_BELOW_PAID',
-          message:
-            'A customer whose opening balance was partly paid can’t be removed.',
-          details: { customerId: c.customerId, paid: null },
-        });
-      }
+      if (!keep.has(c.customerId)) await removeOpening(tx, businessId, c);
     }
-    for (const d of f.debtors) {
-      const prior = byCustomer.get(d.customerId);
-      if (prior && d.amount.lt(dec(prior.paid))) {
-        throw new ConflictException({
-          code: 'LEDGER_OPENING_BELOW_PAID',
-          message:
-            'A customer’s opening balance can’t go below what they already paid against it.',
-          details: { customerId: d.customerId, paid: num(dec(prior.paid)) },
-        });
-      }
-      await tx.customerOpeningBalance.upsert({
-        where: {
-          businessId_customerId: { businessId, customerId: d.customerId },
-        },
-        create: {
-          businessId,
-          customerId: d.customerId,
-          amount: d.amount.toFixed(2),
-          currency: biz.currency,
-          asOf: dateOf(f.goLiveDate),
-          createdBy: userId,
-        },
-        update: {
-          amount: d.amount.toFixed(2),
-          currency: biz.currency,
-          asOf: dateOf(f.goLiveDate),
-        },
-      });
+    const byCustomer = new Map(current.map((c) => [c.customerId, c]));
+    for (const d of w.f.debtors) {
+      assertNotBelowPaid(d, byCustomer.get(d.customerId));
+      await upsertOpening(tx, w, d);
     }
   }
 
@@ -653,22 +475,20 @@ export class LedgerOpeningService {
   }> {
     const exclude = openingId ? unitKeyOf(openingId) : null;
     const [suspense, adjustment, onHand, before] = await Promise.all([
-      accountBalanceAsOf(
-        db,
-        biz.businessId,
-        'stock_adj.unsourced',
-        biz.currency,
-        goLive,
-        exclude,
-      ),
-      accountBalanceAsOf(
-        db,
-        biz.businessId,
-        'opening_balance',
-        biz.currency,
-        goLive,
-        exclude,
-      ),
+      accountBalanceAsOf(db, {
+        businessId: biz.businessId,
+        code: 'stock_adj.unsourced',
+        currency: biz.currency,
+        dateKey: goLive,
+        excludeUnitKey: exclude,
+      }),
+      accountBalanceAsOf(db, {
+        businessId: biz.businessId,
+        code: 'opening_balance',
+        currency: biz.currency,
+        dateKey: goLive,
+        excludeUnitKey: exclude,
+      }),
       stockLedgerValueAsOf(db, biz.businessId, goLive, biz.timeZone),
       db.journalEntry.count({
         where: {
@@ -688,6 +508,47 @@ export class LedgerOpeningService {
       stockOnHand: onHand,
       entriesBefore: before,
     };
+  }
+
+  /** Suppliers' RX-07 openings in the business currency (an older amount in another currency is never added in). */
+  private openingCreditors(businessId: string, currency: string) {
+    return this.prisma.supplier.findMany({
+      where: {
+        businessId,
+        openingBalance: { not: 0 },
+        OR: [
+          { openingBalanceCurrency: currency },
+          { openingBalanceCurrency: null },
+        ],
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        openingBalance: true,
+        openingBalanceOn: true,
+      },
+    });
+  }
+
+  private async userName(
+    userId: string | null | undefined,
+  ): Promise<string | null> {
+    if (!userId) return null;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    });
+    return user?.name ?? null;
+  }
+
+  /** The books' figures at the saved go-live date (none without an opening). */
+  private computedFor(
+    biz: BooksBusiness,
+    o: LedgerOpening | null,
+  ): Promise<OpeningComputed | null> {
+    if (!o) return Promise.resolve(null);
+    return this.computed(this.prisma, biz, keyOf(o.goLiveDate), o.id);
   }
 
   private debtorsOf(raw: unknown): Array<{ customerId: string; amount: Dec }> {
@@ -710,4 +571,316 @@ export class LedgerOpeningService {
     });
     return new Map(rows.map((r) => [r.id, r.name ?? '']));
   }
+}
+
+// ── Pure parts of the wizard ─────────────────────────────────────────────
+
+type Debtor = OpeningFigures['debtors'][number];
+type BalancingTo = OpeningFigures['balancingTo'];
+
+/** What `post` runs its transaction with. */
+interface PostContext {
+  biz: BooksBusiness;
+  f: OpeningFigures;
+  dto: PostLedgerOpeningDto;
+  actor: OpeningActor;
+}
+
+/** What the customers' posted openings are rewritten from. */
+interface CustomerOpeningsWrite {
+  businessId: string;
+  currency: string;
+  f: OpeningFigures;
+  userId: string;
+}
+
+/** The books' side of the opening (see `LedgerOpeningService.computed`). */
+interface OpeningComputed {
+  stockSuspense: Dec;
+  openingAdjustment: Dec;
+  stockOnHand: Dec;
+  entriesBefore: number;
+}
+
+/** A customer's posted opening as `writeCustomerOpenings` reads it. */
+interface CurrentOpening {
+  id: string;
+  customerId: string;
+  paid: Prisma.Decimal;
+}
+
+function assertPoster(actor: OpeningActor): void {
+  if (actor.role !== null && !OPENING_POSTERS.includes(actor.role)) {
+    throw new ForbiddenException({
+      code: 'ROLE_REQUIRED',
+      message: 'Only the owner can post the opening balances.',
+      details: { required: 'restaurant_owner' },
+    });
+  }
+}
+
+/** `YYYY-MM-DD`, a real calendar day, today or earlier. */
+function isGoLiveDate(goLive: string, today: string): boolean {
+  if (!DATE_KEY.test(goLive)) return false;
+  return keyOf(dateOf(goLive)) === goLive && goLive <= today;
+}
+
+/** Each customer once, each amount above zero (to the paisa). */
+function validDebtors(rows: SaveLedgerOpeningDto['debtors']): Debtor[] {
+  const seen = new Set<string>();
+  return rows.map((d, index) => {
+    if (seen.has(d.customerId)) {
+      throw invalid('duplicate', 'That customer is listed twice.', index);
+    }
+    seen.add(d.customerId);
+    const amount = paisa(dec(d.amount));
+    if (!amount.gt(0)) {
+      throw invalid('amount', 'Enter an amount above zero.', index);
+    }
+    return { customerId: d.customerId, amount };
+  });
+}
+
+const optionalPaisa = (v: unknown): Dec | null =>
+  v === null || v === undefined ? null : paisa(dec(v));
+
+const optionalNum = (v: unknown): number | null =>
+  v === null || v === undefined ? null : num(dec(v));
+
+/** A difference over the tolerance needs the owner to confirm it. */
+function assertStockMatches(
+  f: OpeningFigures,
+  computed: OpeningComputed,
+): void {
+  if (f.stockDeclared === null) return;
+  const difference = f.stockDeclared.minus(computed.stockOnHand);
+  if (!difference.abs().gt(OPENING_STOCK_TOLERANCE)) return;
+  throw new UnprocessableEntityException({
+    code: 'LEDGER_OPENING_STOCK_MISMATCH',
+    message:
+      'The stock value differs from the stock on hand at average cost on the go-live date. Fix the stock or confirm the difference.',
+    details: {
+      declared: num(f.stockDeclared),
+      onHand: num(computed.stockOnHand),
+      difference: num(difference),
+    },
+  });
+}
+
+/**
+ * The opening entry: capital as typed (none when the balancing figure goes
+ * to capital), the balancing amount, and the lines.
+ */
+function openingEntry(x: {
+  cash: Dec;
+  bank: Dec;
+  capital: Dec;
+  balancingTo: BalancingTo;
+  stockSuspense: Dec;
+  openingAdjustment: Dec;
+  debtors: readonly Debtor[];
+}) {
+  const capital = x.balancingTo === 'capital' ? ZERO() : x.capital;
+  const figures = {
+    cash: x.cash,
+    bank: x.bank,
+    capital,
+    stockSuspense: x.stockSuspense,
+    openingAdjustment: x.openingAdjustment,
+    debtors: x.debtors,
+  };
+  const balancingAmount = openingBalancingAmount(figures);
+  const lines = openingLines({
+    ...figures,
+    balancingTo: x.balancingTo,
+    balancingAmount,
+  });
+  return { capital, balancingAmount, lines };
+}
+
+type OpeningLine = ReturnType<typeof openingLines>[number];
+
+function assertOpeningBalanced(lines: readonly OpeningLine[]): void {
+  const sum = lines.reduce((t, l) => t.plus(paisa(dec(l.amount))), ZERO());
+  if (!sum.isZero()) {
+    throw invalid('unbalanced', 'The opening balances don’t balance.');
+  }
+}
+
+/** Σ debits and Σ credits of the entry's lines (to the paisa). */
+function entryTotals(lines: readonly OpeningLine[]) {
+  let totalDebit = ZERO();
+  let totalCredit = ZERO();
+  for (const l of lines) {
+    const a = paisa(dec(l.amount));
+    if (a.gt(0)) totalDebit = totalDebit.plus(a);
+    else totalCredit = totalCredit.plus(a.negated());
+  }
+  return { totalDebit: num(totalDebit), totalCredit: num(totalCredit) };
+}
+
+const postAction = (previousStatus: string | undefined) =>
+  previousStatus === 'posted'
+    ? 'ledger.opening_reposted'
+    : 'ledger.opening_posted';
+
+function openingStatus(
+  o: LedgerOpening | null,
+): LedgerOpeningResponseDto['status'] {
+  if (!o) return 'none';
+  return o.status === 'posted' ? 'posted' : 'draft';
+}
+
+/** The saved inputs (zero and retained earnings with nothing saved). */
+function savedInputs(o: LedgerOpening | null) {
+  return {
+    cash: dec(o?.cash ?? 0),
+    bank: dec(o?.bank ?? 0),
+    capital: dec(o?.capital ?? 0),
+    balancingTo: (o?.balancingTo ?? 'retained_earnings') as BalancingTo,
+  };
+}
+
+/** What the entry clears: as posted, else as the books say now. */
+function clearedBalances(
+  o: LedgerOpening | null,
+  figures: OpeningComputed | null,
+): { stockSuspense: Dec; openingAdjustment: Dec } {
+  if (o?.status === 'posted') {
+    return {
+      stockSuspense: dec(o.stockSuspense),
+      openingAdjustment: dec(o.openingAdjustment),
+    };
+  }
+  return {
+    stockSuspense: figures?.stockSuspense ?? ZERO(),
+    openingAdjustment: figures?.openingAdjustment ?? ZERO(),
+  };
+}
+
+/** The debtors shown: the posted openings once posted, else the draft's. */
+function shownDebtors(
+  o: LedgerOpening | null,
+  posted: ReadonlyArray<{ customerId: string; amount: Prisma.Decimal }>,
+  draft: Debtor[],
+): Debtor[] {
+  if (o?.status !== 'posted') return draft;
+  return posted.map((p) => ({
+    customerId: p.customerId,
+    amount: dec(p.amount),
+  }));
+}
+
+function debtorLines(
+  rows: readonly Debtor[],
+  names: ReadonlyMap<string, string>,
+  posted: ReadonlyArray<{ customerId: string; paid: Prisma.Decimal }>,
+) {
+  const paidOf = new Map(posted.map((p) => [p.customerId, dec(p.paid)]));
+  return rows.map((d) => ({
+    customerId: d.customerId,
+    name: names.get(d.customerId) ?? '',
+    amount: num(d.amount),
+    paid: num(paidOf.get(d.customerId) ?? ZERO()),
+  }));
+}
+
+function creditorLines(
+  creditors: ReadonlyArray<{
+    id: string;
+    name: string;
+    openingBalance: Prisma.Decimal;
+    openingBalanceOn: Date | null;
+  }>,
+) {
+  return {
+    creditors: creditors.map((s) => ({
+      supplierId: s.id,
+      name: s.name,
+      amount: num(dec(s.openingBalance)),
+      openingOn: s.openingBalanceOn ? keyOf(s.openingBalanceOn) : null,
+    })),
+    creditorsTotal: num(
+      creditors.reduce((t, s) => t.plus(dec(s.openingBalance)), ZERO()),
+    ),
+  };
+}
+
+/** Stock on hand at WAC and earlier entries (null and 0 without figures). */
+function booksFields(figures: OpeningComputed | null) {
+  if (!figures) return { stockOnHand: null, entriesBeforeGoLive: 0 };
+  return {
+    stockOnHand: num(figures.stockOnHand),
+    entriesBeforeGoLive: figures.entriesBefore,
+  };
+}
+
+const postedAtOf = (o: LedgerOpening | null) =>
+  o?.postedAt ? o.postedAt.toISOString() : null;
+
+/** Editable until a closed month covers the go-live date. */
+const isEditable = (goLive: string | null, lockedThrough: string | null) =>
+  !goLive || !lockedThrough || goLive > lockedThrough;
+
+/** Drop a customer from the posted openings (refused once a receipt paid part of it). */
+async function removeOpening(
+  tx: Tx,
+  businessId: string,
+  c: CurrentOpening,
+): Promise<void> {
+  if (dec(c.paid).gt(0))
+    throw partlyPaidRemoval(c.customerId, num(dec(c.paid)));
+  const gone = await tx.customerOpeningBalance.deleteMany({
+    where: { id: c.id, businessId, paid: 0 },
+  });
+  if (gone.count !== 1) throw partlyPaidRemoval(c.customerId, null);
+}
+
+const partlyPaidRemoval = (customerId: string, paid: number | null) =>
+  new ConflictException({
+    code: 'LEDGER_OPENING_BELOW_PAID',
+    message:
+      'A customer whose opening balance was partly paid can’t be removed.',
+    details: { customerId, paid },
+  });
+
+/** An opening never goes below what receipts already paid against it. */
+function assertNotBelowPaid(
+  d: Debtor,
+  prior: CurrentOpening | undefined,
+): void {
+  if (!prior || !d.amount.lt(dec(prior.paid))) return;
+  throw new ConflictException({
+    code: 'LEDGER_OPENING_BELOW_PAID',
+    message:
+      'A customer’s opening balance can’t go below what they already paid against it.',
+    details: { customerId: d.customerId, paid: num(dec(prior.paid)) },
+  });
+}
+
+async function upsertOpening(
+  tx: Tx,
+  w: CustomerOpeningsWrite,
+  d: Debtor,
+): Promise<void> {
+  const figures = {
+    amount: d.amount.toFixed(2),
+    currency: w.currency,
+    asOf: dateOf(w.f.goLiveDate),
+  };
+  await tx.customerOpeningBalance.upsert({
+    where: {
+      businessId_customerId: {
+        businessId: w.businessId,
+        customerId: d.customerId,
+      },
+    },
+    create: {
+      businessId: w.businessId,
+      customerId: d.customerId,
+      ...figures,
+      createdBy: w.userId,
+    },
+    update: figures,
+  });
 }

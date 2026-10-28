@@ -23,6 +23,61 @@ interface Opts {
   generated?: Array<{ action: string; from: string }>;
 }
 
+type RawFixture = [(sql: string, q: any) => boolean, () => unknown[]];
+
+/** Raw statements' rows, first match wins (else a zero balance). */
+const rawFixtures = (o: Opts): RawFixture[] => [
+  [
+    (sql) => sql.includes('FROM accounting_outbox'),
+    () => [{ pending: o.pending ?? 0, failing: o.failing ?? 0 }],
+  ],
+  [
+    (sql) => sql.includes('GROUP BY e.currency'),
+    () => [
+      {
+        currency: 'INR',
+        debit: '100.00',
+        credit: o.unbalanced ? '90.00' : '100.00',
+      },
+    ],
+  ],
+  [
+    (sql, q) => sql.includes('a.code = ') && q.values?.includes('inventory'),
+    () => [{ bal: o.inventory ?? '500.00' }],
+  ],
+  [
+    (sql) => sql.includes('FROM stock_transactions'),
+    () => [{ v: o.stockLedger ?? '500.00' }],
+  ],
+  [(sql) => sql.includes('GROUP BY unit_key'), () => []],
+  [(sql) => sql.includes('FROM audit_logs'), () => o.generated ?? []],
+  [(sql) => sql.includes('set_config'), () => [{ on: 'on' }]],
+];
+
+/** The business row: books settings, or the tax settings (GST registered when `o.gst`). */
+const businessDouble = (o: Opts) => ({
+  findUnique: jest.fn(async ({ select }: any) =>
+    select.timezone
+      ? {
+          currency: 'INR',
+          timezone: 'Asia/Kolkata',
+          settings: {},
+          address: {},
+        }
+      : {
+          settings: o.gst
+            ? {
+                tax: {
+                  enabled: true,
+                  regime: 'gst_india',
+                  registrationNumber: '27AAAAA0000A1Z5',
+                },
+              }
+            : {},
+        },
+  ),
+});
+
 function env(o: Opts = {}) {
   const log: string[] = [];
   let lock = o.lockedThrough ?? null;
@@ -30,30 +85,9 @@ function env(o: Opts = {}) {
   const audits: any[] = [];
   const raw = (q: any) => {
     const sql = sqlOf(q);
-    if (sql.includes('FROM accounting_outbox'))
-      return Promise.resolve([
-        { pending: o.pending ?? 0, failing: o.failing ?? 0 },
-      ]);
-    if (sql.includes('GROUP BY e.currency'))
-      return Promise.resolve([
-        {
-          currency: 'INR',
-          debit: '100.00',
-          credit: o.unbalanced ? '90.00' : '100.00',
-        },
-      ]);
-    if (sql.includes('a.code = ') && q.values?.includes('inventory'))
-      return Promise.resolve([{ bal: o.inventory ?? '500.00' }]);
-    if (sql.includes('FROM stock_transactions'))
-      return Promise.resolve([{ v: o.stockLedger ?? '500.00' }]);
-    if (sql.includes('GROUP BY unit_key')) return Promise.resolve([]);
-    if (sql.includes('FROM audit_logs'))
-      return Promise.resolve(o.generated ?? []);
-    if (sql.includes('set_config')) {
-      log.push('reopen-flag');
-      return Promise.resolve([{ on: 'on' }]);
-    }
-    return Promise.resolve([{ bal: '0' }]);
+    if (sql.includes('set_config')) log.push('reopen-flag');
+    const hit = rawFixtures(o).find(([matches]) => matches(sql, q));
+    return Promise.resolve(hit ? hit[1]() : [{ bal: '0' }]);
   };
   const tx: any = {
     $executeRaw: jest.fn((q: any) => {
@@ -82,28 +116,7 @@ function env(o: Opts = {}) {
   };
   const prisma: any = {
     ...tx,
-    business: {
-      findUnique: jest.fn(async ({ select }: any) =>
-        select.timezone
-          ? {
-              currency: 'INR',
-              timezone: 'Asia/Kolkata',
-              settings: {},
-              address: {},
-            }
-          : {
-              settings: o.gst
-                ? {
-                    tax: {
-                      enabled: true,
-                      regime: 'gst_india',
-                      registrationNumber: '27AAAAA0000A1Z5',
-                    },
-                  }
-                : {},
-            },
-      ),
-    },
+    business: businessDouble(o),
     ledgerPeriodClose: {
       ...tx.ledgerPeriodClose,
       findMany: jest.fn(async () => []),

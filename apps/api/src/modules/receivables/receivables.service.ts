@@ -16,8 +16,6 @@ import {
   canManageReceivables,
   canRecordReceivableReceipts,
   canSeeReceivables,
-  canVoidCustomerReceipt,
-  CUSTOMER_RECEIPT_VOID_REASON_MAX,
   checkGstin,
   formatCustomerReceiptNumber,
   payableAgeingBucket,
@@ -70,6 +68,21 @@ import { PrismaService } from 'src/modules/prisma';
 import { addressLinesOf } from 'src/modules/purchase-order';
 import { customerStatementPdfDoc } from './customer-statement-pdf';
 import { customerReceiptPdfDoc } from './customer-receipt-pdf';
+import {
+  alreadyVoided,
+  assertCanVoidReceipt,
+  assertVoidDrawerOpen,
+  lockReceiptForVoid,
+  markReceiptVoided,
+  receiptNotFound,
+  receiptReleaseOf,
+  releaseOpeningPaid,
+  voidAuditData,
+  voidDrawerClosed,
+  voidReasonOf,
+  type LockedReceipt,
+  type ReceiptVoid,
+} from './receipt-void';
 import type {
   ApplyCustomerReceiptDto,
   CreateCustomerReceiptDto,
@@ -224,10 +237,8 @@ export class ReceivablesService {
       select: { id: true, status: true, creditLimit: true },
     });
     if (!c) throw customerNotFound();
-    const limit = c.creditLimit == null ? null : dec(c.creditLimit);
-    if (c.status !== 'active' || limit === null || !limit.gt(0)) {
-      return { enabled: false, fits: false, available: null };
-    }
+    const limit = activeCreditLimit(c);
+    if (!limit) return { enabled: false, fits: false, available: null };
     const { timeZone, currency } = await this.businessOf(businessId);
     const today = formatDateOnlyInTz(new Date(), timeZone);
     const s = await this.summaryFor(
@@ -1039,140 +1050,84 @@ export class ReceivablesService {
     reason: string | undefined,
     actor: ReceivableActor,
   ): Promise<{ receipt: CustomerReceiptDto }> {
-    if (actor.role != null && !canVoidCustomerReceipt(actor.role)) {
-      throw new ForbiddenException({
-        code: 'ROLE_REQUIRED',
-        message: 'Only a manager can void a customer’s receipt.',
-        details: { required: 'manager' },
-      });
-    }
-    const why = reason?.trim()
-      ? redactFreeText(reason.trim())
-          .slice(0, CUSTOMER_RECEIPT_VOID_REASON_MAX)
-          .trim()
-      : '';
-    if (!why) {
-      throw new UnprocessableEntityException({
-        code: 'CUSTOMER_RECEIPT_VOID_REASON_REQUIRED',
-        message: 'Say why this receipt is being voided.',
-        details: { field: 'reason' },
-      });
-    }
+    assertCanVoidReceipt(actor.role);
+    const why = voidReasonOf(reason);
     const head = await this.prisma.customerReceipt.findFirst({
       where: { id: receiptId, businessId },
       select: { id: true, customerId: true },
     });
     if (!head) throw receiptNotFound();
-
-    await this.prisma.$transaction(async (tx) => {
-      // A merge moves receipts under the customers' locks: lock the owner
-      // read first, then re-check it under the receipt's own row lock.
-      let customerId = head.customerId;
-      await lockCustomerForCredit(tx, businessId, customerId);
-      const [r] = await tx.$queryRaw<
-        Array<{
-          number: number;
-          customer_id: string;
-          amount: Prisma.Decimal;
-          received_into: string | null;
-          drawer_session_id: string | null;
-          voided_at: Date | null;
-        }>
-      >`SELECT "number", "customer_id", "amount", "received_into",
-               "drawer_session_id", "voided_at"
-          FROM "customer_receipts"
-         WHERE "business_id" = ${businessId} AND "id" = ${receiptId} FOR UPDATE`;
-      if (!r) throw receiptNotFound();
-      if (r.customer_id !== customerId) {
-        customerId = r.customer_id;
-        await lockCustomerForCredit(tx, businessId, customerId);
-      }
-      if (r.voided_at) throw alreadyVoided(r.voided_at);
-
-      const allocations = await tx.customerReceiptAllocation.findMany({
-        where: { businessId, receiptId },
-        select: { target: true, orderId: true, amount: true },
-      });
-      const release = receiptReleaseOf(allocations);
-      const number = formatCustomerReceiptNumber(r.number);
-      const amount = dec(r.amount);
-      const fromDrawer = r.received_into === 'cash_drawer';
-      if (release.opening.gt(0)) {
-        const x = release.opening.toFixed(2);
-        const n = await tx.$executeRaw`UPDATE "customer_opening_balances" SET
-            "paid" = "paid" - ${x}::numeric, "updated_at" = now()
-          WHERE "business_id" = ${businessId} AND "customer_id" = ${customerId}
-            AND "paid" >= ${x}::numeric`;
-        if (n !== 1) throw voidInvariant(receiptId);
-      }
-      if (fromDrawer) {
-        const open = await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT "id" FROM "cash_drawer_sessions"
-           WHERE "business_id" = ${businessId} AND "status" = 'open'
-           ORDER BY "opened_at" DESC LIMIT 1 FOR UPDATE`;
-        if (!open[0] || open[0].id !== r.drawer_session_id) {
-          throw voidDrawerClosed();
-        }
-      }
-      if (fromDrawer) {
-        const recorded = await this.drawers.recordTransaction(
-          businessId,
-          {
-            id: randomUUID(),
-            type: 'payout',
-            amount: Number(amount.toFixed(2)),
-            description: `Customer receipt ${number} voided`,
-            customerReceiptId: receiptId,
-            performedBy: actor.userId,
-            performedAt: new Date().toISOString(),
-          },
-          tx,
-        );
-        if (!recorded) throw voidDrawerClosed();
-      }
-      const marked = await tx.customerReceipt.updateMany({
-        where: { id: receiptId, businessId, voidedAt: null },
-        data: {
-          voidedAt: new Date(),
-          voidedBy: actor.userId,
-          voidReason: why,
-        },
-      });
-      if (marked.count !== 1) throw voidInvariant(receiptId);
-      // Lane E: re-arm the receipt's outbox row; the projector reads it as
-      // it is now (voided) and reverses the posting.
-      await touchAccounting(tx, {
-        businessId,
-        docType: 'customer_receipt',
-        docIds: [receiptId],
-      });
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId: actor.userId,
-          action: 'customer_receipt.void',
-          resource: 'customer_receipt',
-          resourceId: receiptId,
-          details: {
-            receiptNumber: number,
-            customerId,
-            amount: amount.toFixed(2),
-            released: release.total.toFixed(2),
-            invoices: release.invoices,
-            opening: release.opening.toFixed(2),
-            ...(fromDrawer &&
-              r.drawer_session_id && { drawerSessionId: r.drawer_session_id }),
-          },
-          ipAddress: actor.context?.ipAddress,
-          userAgent: actor.context?.userAgent,
-        },
-      });
-    });
+    const v: ReceiptVoid = { businessId, receiptId, why, actor };
+    await this.prisma.$transaction((tx) =>
+      this.voidInTx(tx, v, head.customerId),
+    );
     const receipt = await this.findReceipt(businessId, receiptId);
     this.logger.log(
       `Customer receipt ${receipt.receiptNumber} voided for ${businessId}`,
     );
     return { receipt };
+  }
+
+  /** The void itself, in one transaction (see `voidReceipt`). */
+  private async voidInTx(
+    tx: Prisma.TransactionClient,
+    v: ReceiptVoid,
+    ownerRead: string,
+  ): Promise<void> {
+    const { businessId, receiptId } = v;
+    // A merge moves receipts under the customers' locks: lock the owner
+    // read first, then re-check it under the receipt's own row lock.
+    const { r, customerId } = await lockReceiptForVoid(tx, v, ownerRead);
+    const allocations = await tx.customerReceiptAllocation.findMany({
+      where: { businessId, receiptId },
+      select: { target: true, orderId: true, amount: true },
+    });
+    const release = receiptReleaseOf(allocations);
+    const number = formatCustomerReceiptNumber(r.number);
+    const amount = dec(r.amount);
+    const fromDrawer = r.received_into === 'cash_drawer';
+    await releaseOpeningPaid(tx, { ...v, customerId }, release.opening);
+    if (fromDrawer) await this.payBackVoidedCash(tx, v, { r, number, amount });
+    await markReceiptVoided(tx, v);
+    // Lane E: re-arm the receipt's outbox row; the projector reads it as
+    // it is now (voided) and reverses the posting.
+    await touchAccounting(tx, {
+      businessId,
+      docType: 'customer_receipt',
+      docIds: [receiptId],
+    });
+    await tx.auditLog.create({
+      data: voidAuditData(v, {
+        number,
+        customerId,
+        amount,
+        release,
+        drawerSessionId: fromDrawer ? r.drawer_session_id : null,
+      }),
+    });
+  }
+
+  /** Drawer cash goes back out as a payout of the same, still open, session. */
+  private async payBackVoidedCash(
+    tx: Prisma.TransactionClient,
+    v: ReceiptVoid,
+    paid: { r: LockedReceipt; number: string; amount: Decimal },
+  ): Promise<void> {
+    await assertVoidDrawerOpen(tx, v.businessId, paid.r.drawer_session_id);
+    const recorded = await this.drawers.recordTransaction(
+      v.businessId,
+      {
+        id: randomUUID(),
+        type: 'payout',
+        amount: Number(paid.amount.toFixed(2)),
+        description: `Customer receipt ${paid.number} voided`,
+        customerReceiptId: v.receiptId,
+        performedBy: v.actor.userId,
+        performedAt: new Date().toISOString(),
+      },
+      tx,
+    );
+    if (!recorded) throw voidDrawerClosed();
   }
 
   /**
@@ -1532,52 +1487,6 @@ export class ReceivablesService {
   }
 }
 
-/**
- * RX-31b: what a receipt's stored allocations put on invoices and on the
- * customer's opening balance (what a void gives back).
- */
-export function receiptReleaseOf(
-  allocations: ReadonlyArray<{
-    target: string;
-    orderId: string | null;
-    amount: Decimal | string | number;
-  }>,
-): { invoices: number; opening: Decimal; total: Decimal } {
-  const orders = new Set<string>();
-  let opening: Decimal = ZERO;
-  let total: Decimal = ZERO;
-  for (const a of allocations) {
-    const x = dec(a.amount);
-    total = total.add(x);
-    if (a.target === 'opening' || !a.orderId) opening = opening.add(x);
-    else orders.add(a.orderId);
-  }
-  return { invoices: orders.size, opening, total };
-}
-
-function alreadyVoided(at: Date) {
-  return new ConflictException({
-    code: 'CUSTOMER_RECEIPT_ALREADY_VOIDED',
-    message: 'This receipt is already voided.',
-    details: { voidedAt: at.toISOString() },
-  });
-}
-
-function voidDrawerClosed() {
-  return new ConflictException({
-    code: 'CUSTOMER_RECEIPT_VOID_DRAWER_CLOSED',
-    message:
-      'This cash went into a drawer session that has since closed, so the receipt can’t be voided. Record the cash going back instead.',
-  });
-}
-
-/** A counter can't give back what it never got: a bug, never clamped. */
-function voidInvariant(receiptId: string) {
-  return new Error(
-    `CUSTOMER_RECEIPT_VOID_INVARIANT: receipt ${receiptId} allocations don't match the counters`,
-  );
-}
-
 function ageingDto(b: ReceivableBuckets): ReceivableAgeingDto {
   return {
     not_due: money(b.not_due),
@@ -1598,12 +1507,30 @@ function requestsOf(
   return input.map((a) => ({ orderId: a.orderId, amount: amountOf(a.amount) }));
 }
 
+/** A real calendar day as `YYYY-MM-DD`. */
+function isRealDay(k: string): boolean {
+  const d = new Date(`${k}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && dateKey(d) === k;
+}
+
+/** `to` a real day, and `from` (when given) a real day on or before it. */
+function isValidRange(from: string | null, to: string): boolean {
+  if (!isRealDay(to)) return false;
+  return !from || (isRealDay(from) && from <= to);
+}
+
+/** A customer's credit limit when credit is on for them (active, above 0). */
+function activeCreditLimit(c: {
+  status: string;
+  creditLimit: Prisma.Decimal | null;
+}): Decimal | null {
+  if (c.status !== 'active' || c.creditLimit == null) return null;
+  const limit = dec(c.creditLimit);
+  return limit.gt(0) ? limit : null;
+}
+
 function checkRange(from: string | null, to: string): void {
-  const real = (k: string) => {
-    const d = new Date(`${k}T00:00:00.000Z`);
-    return !Number.isNaN(d.getTime()) && dateKey(d) === k;
-  };
-  if ((from && !real(from)) || !real(to) || (from && from > to)) {
+  if (!isValidRange(from, to)) {
     throw new BadRequestException({
       code: 'RECEIVABLE_RANGE_INVALID',
       message: 'Pick a start date on or before the end date.',
@@ -1619,13 +1546,6 @@ function customerNotFound() {
   return new NotFoundException({
     code: 'CUSTOMER_NOT_FOUND',
     message: 'Customer not found',
-  });
-}
-
-function receiptNotFound() {
-  return new NotFoundException({
-    code: 'CUSTOMER_RECEIPT_NOT_FOUND',
-    message: 'That receipt isn’t on this business.',
   });
 }
 

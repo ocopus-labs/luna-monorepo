@@ -164,98 +164,189 @@ export interface MovementRow {
  * filters apply. Unlinked items keep null dimensions.
  */
 export function joinStockFacts(
-  rows: {
-    items: readonly StockItemRow[];
-    links: readonly LinkCandidateRow[];
-    styles: readonly ScopeStyleRow[];
-    variants: readonly ScopeVariantRow[];
-    values: readonly VariantValueRow[];
-    moves: readonly MovementRow[];
-    /** Style keys `catalogId|itemId` in the collection, when filtering by one. */
-    collection?: ReadonlySet<string> | null;
-  },
+  rows: StockFactRows,
   f: StockFactsFilter = {},
 ): StockFact[] {
-  const styleById = new Map<string, ScopeStyleRow>();
-  for (const s of rows.styles) if (!styleById.has(s.id)) styleById.set(s.id, s);
-  const variantKey = (c: string, v: string) => `${c}|${v}`;
-  const variants = new Map(
-    rows.variants.map((v) => [variantKey(v.catalog_id, v.id), v]),
-  );
-  const styleHasVariants = new Set(
-    rows.variants.map((v) => `${v.catalog_id}|${v.item_id}`),
-  );
+  const linkOf = stockLinks(rows);
   const values = new Map(
-    rows.values.map((v) => [variantKey(v.catalog_id, v.variant_id), v.value]),
+    rows.values.map((v) => [catalogKey(v.catalog_id, v.variant_id), v.value]),
   );
-  const sortedLinks = [...rows.links].sort(
+  const moves = new Map(rows.moves.map((m) => [m.inventory_item_id, m]));
+  const out: StockFact[] = [];
+  for (const i of rows.items) {
+    const k = linkOf.get(i.id);
+    if (!keepsStockFact(k, f, rows.collection)) continue;
+    out.push({
+      ...stockItemFact(i),
+      ...stockDimensions(k, values),
+      ...stockMovements(moves.get(i.id)),
+    });
+  }
+  return out;
+}
+
+/** The stock-facts rows `joinStockFacts` joins. */
+export interface StockFactRows {
+  items: readonly StockItemRow[];
+  links: readonly LinkCandidateRow[];
+  styles: readonly ScopeStyleRow[];
+  variants: readonly ScopeVariantRow[];
+  values: readonly VariantValueRow[];
+  moves: readonly MovementRow[];
+  /** Style keys `catalogId|itemId` in the collection, when filtering by one. */
+  collection?: ReadonlySet<string> | null;
+}
+
+/** A stock item's catalog owner: its style and (when it has one) variant. */
+interface StockLink {
+  style: ScopeStyleRow;
+  variant: ScopeVariantRow | null;
+}
+
+const catalogKey = (catalogId: string, id: string) => `${catalogId}|${id}`;
+
+/** Link candidates in owner order: stock item, then (item, variant, recipe). */
+function sortLinks(links: readonly LinkCandidateRow[]): LinkCandidateRow[] {
+  return [...links].sort(
     (a, b) =>
       cmp(a.inventory_item_id, b.inventory_item_id) ||
       cmp(a.item_id, b.item_id) ||
       cmp(a.variant_id ?? '', b.variant_id ?? '') ||
       cmp(a.recipe_id, b.recipe_id),
   );
-  const linkOf = new Map<
-    string,
-    { style: ScopeStyleRow; variant: ScopeVariantRow | null }
-  >();
-  for (const l of sortedLinks) {
-    if (linkOf.has(l.inventory_item_id)) continue;
+}
+
+/**
+ * The CAT-9 owner a link candidate stands for, or null when it isn't a stock
+ * link: a variant recipe must name a variant of that style, and a base
+ * recipe only counts for a style without variants.
+ */
+function linkTarget(
+  l: LinkCandidateRow,
+  style: ScopeStyleRow,
+  variants: ReadonlyMap<string, ScopeVariantRow>,
+  styleHasVariants: ReadonlySet<string>,
+): StockLink | null {
+  if (!l.variant_id) {
+    const hasVariants = styleHasVariants.has(
+      catalogKey(style.catalog_id, style.id),
+    );
+    return hasVariants ? null : { style, variant: null };
+  }
+  const v = variants.get(catalogKey(style.catalog_id, l.variant_id));
+  return v && v.item_id === style.id ? { style, variant: v } : null;
+}
+
+/** Each stock item's first CAT-9 owner (see `joinStockFacts`). */
+function stockLinks(rows: StockFactRows): Map<string, StockLink> {
+  const styleById = new Map<string, ScopeStyleRow>();
+  for (const s of rows.styles) if (!styleById.has(s.id)) styleById.set(s.id, s);
+  const variants = new Map(
+    rows.variants.map((v) => [catalogKey(v.catalog_id, v.id), v]),
+  );
+  const styleHasVariants = new Set(
+    rows.variants.map((v) => catalogKey(v.catalog_id, v.item_id)),
+  );
+  const linkOf = new Map<string, StockLink>();
+  for (const l of sortLinks(rows.links)) {
     const style = styleById.get(l.item_id);
-    if (!style) continue;
-    if (l.variant_id) {
-      const v = variants.get(variantKey(style.catalog_id, l.variant_id));
-      if (!v || v.item_id !== style.id) continue;
-      linkOf.set(l.inventory_item_id, { style, variant: v });
-    } else {
-      if (styleHasVariants.has(`${style.catalog_id}|${style.id}`)) continue;
-      linkOf.set(l.inventory_item_id, { style, variant: null });
-    }
+    if (linkOf.has(l.inventory_item_id) || !style) continue;
+    const target = linkTarget(l, style, variants, styleHasVariants);
+    if (target) linkOf.set(l.inventory_item_id, target);
   }
-  const moves = new Map(rows.moves.map((m) => [m.inventory_item_id, m]));
-  const out: StockFact[] = [];
-  for (const i of rows.items) {
-    const k = linkOf.get(i.id);
-    if (f.linkedOnly && !k) continue;
-    if (f.itemId && k?.style.id !== f.itemId) continue;
-    if (f.categoryId && k?.style.category_id !== f.categoryId) continue;
-    if (
-      rows.collection &&
-      !(k && rows.collection.has(`${k.style.catalog_id}|${k.style.id}`))
-    ) {
-      continue;
-    }
-    const m = moves.get(i.id);
-    const v = k?.variant ?? null;
-    const axis = v ? values.get(variantKey(v.catalog_id, v.id)) : undefined;
-    out.push({
-      id: i.id,
-      sku: i.sku,
-      name: i.name,
-      stockCategory: i.category,
-      baseUnit: i.base_unit,
-      isActive: i.is_active,
-      onHand: D(i.stock_base),
-      avgCost: D(i.avg_cost_base),
-      value: D(i.value),
-      itemId: k?.style.id ?? null,
-      variantId: v?.id ?? null,
-      styleName: k?.style.name ?? null,
-      styleCode: k?.style.style_code ?? null,
-      categoryId: k?.style.category_id ?? null,
-      categoryName: k?.style.category_name ?? null,
-      axisValue: axis?.trim() || null,
-      variantOrder: v ? Number(v.sort_order) : null,
-      qtySinceStart: D(m?.q_start),
-      qtySinceEnd: D(m?.q_end),
-      valueSinceStart: D(m?.v_start),
-      valueSinceEnd: D(m?.v_end),
-      received: D(m?.received),
-      sold: D(m?.sold),
-      cogs: D(m?.cogs),
-    });
-  }
-  return out;
+  return linkOf;
+}
+
+/** Whether the owner's style is in the collection (always, without one). */
+function inCollection(
+  style: ScopeStyleRow,
+  collection: ReadonlySet<string> | null | undefined,
+): boolean {
+  return !collection || collection.has(catalogKey(style.catalog_id, style.id));
+}
+
+/** Whether a stock item with this owner passes the filters. */
+function keepsStockFact(
+  k: StockLink | undefined,
+  f: StockFactsFilter,
+  collection: ReadonlySet<string> | null | undefined,
+): boolean {
+  if (!k) return !f.linkedOnly && !f.itemId && !f.categoryId && !collection;
+  return matchesStyle(k.style, f) && inCollection(k.style, collection);
+}
+
+/** Whether a linked style passes the style and category filters. */
+function matchesStyle(style: ScopeStyleRow, f: StockFactsFilter): boolean {
+  if (f.itemId && style.id !== f.itemId) return false;
+  return !f.categoryId || style.category_id === f.categoryId;
+}
+
+/** A stock item row's own fields, before its dimensions and movements. */
+function stockItemFact(i: StockItemRow) {
+  return {
+    id: i.id,
+    sku: i.sku,
+    name: i.name,
+    stockCategory: i.category,
+    baseUnit: i.base_unit,
+    isActive: i.is_active,
+    onHand: D(i.stock_base),
+    avgCost: D(i.avg_cost_base),
+    value: D(i.value),
+  };
+}
+
+/** The catalog dimensions of a stock item's owner (all null when unlinked). */
+function stockDimensions(
+  k: StockLink | undefined,
+  values: ReadonlyMap<string, string>,
+) {
+  if (!k) return { ...NO_STYLE, ...NO_VARIANT };
+  const { style } = k;
+  return {
+    itemId: style.id,
+    styleName: style.name,
+    styleCode: style.style_code,
+    categoryId: style.category_id,
+    categoryName: style.category_name,
+    ...variantDimensions(k.variant, values),
+  };
+}
+
+const NO_STYLE = {
+  itemId: null,
+  styleName: null,
+  styleCode: null,
+  categoryId: null,
+  categoryName: null,
+};
+const NO_VARIANT = { variantId: null, axisValue: null, variantOrder: null };
+
+/** A linked variant's id, axis value and order (all null for a base link). */
+function variantDimensions(
+  v: ScopeVariantRow | null,
+  values: ReadonlyMap<string, string>,
+) {
+  if (!v) return NO_VARIANT;
+  const axis = values.get(catalogKey(v.catalog_id, v.id));
+  return {
+    variantId: v.id,
+    axisValue: axis?.trim() || null,
+    variantOrder: Number(v.sort_order),
+  };
+}
+
+/** A stock item's window movements (zero without a window or movements). */
+function stockMovements(m: MovementRow | undefined) {
+  return {
+    qtySinceStart: D(m?.q_start),
+    qtySinceEnd: D(m?.q_end),
+    valueSinceStart: D(m?.v_start),
+    valueSinceEnd: D(m?.v_end),
+    received: D(m?.received),
+    sold: D(m?.sold),
+    cogs: D(m?.cogs),
+  };
 }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -272,23 +363,56 @@ export async function stockFacts(
   prisma: ReportingClient,
   o: StockFactsOptions,
 ): Promise<StockFact[]> {
-  const axis = o.axis ?? 'size';
-  const w = o.window;
   const biz = o.businessId;
   const scoped = (stmt: Prisma.Sql) => withCatalogScope(biz, stmt);
   const run = o.run ?? limitConcurrency(dbFanoutLimit());
+  const query =
+    <T>(sql: Prisma.Sql) =>
+    () =>
+      prisma.$queryRaw<T>(sql);
   const [items, links, styles, variants, values, moves, collection] =
     await Promise.all([
-      run(() =>
-        prisma.$queryRaw<StockItemRow[]>(Prisma.sql`
+      run(query<StockItemRow[]>(stockItemsSql(biz))),
+      run(query<LinkCandidateRow[]>(linkCandidatesSql(biz))),
+      run(query<ScopeStyleRow[]>(scoped(SCOPE_STYLES_SQL))),
+      run(query<ScopeVariantRow[]>(scoped(SCOPE_VARIANTS_SQL))),
+      run(query<VariantValueRow[]>(scoped(variantValuesSql(o.axis ?? 'size')))),
+      o.window
+        ? run(query<MovementRow[]>(movementsSql(biz, o.window, o.cogsCurrency)))
+        : Promise.resolve([] as MovementRow[]),
+      o.collectionId
+        ? run(query<CollectionRow[]>(scoped(collectionSql(o.collectionId))))
+        : Promise.resolve<CollectionRow[] | null>(null),
+    ]);
+  return joinStockFacts(
+    {
+      items,
+      links,
+      styles,
+      variants,
+      values,
+      moves,
+      collection: collection
+        ? new Set(collection.map((c) => catalogKey(c.catalog_id, c.item_id)))
+        : null,
+    },
+    o,
+  );
+}
+
+interface CollectionRow {
+  catalog_id: string;
+  item_id: string;
+}
+
+const stockItemsSql = (biz: string) => Prisma.sql`
           SELECT i.id, i.sku, i.name, i.category, i.base_unit, i.is_active,
                  i.stock_base::text AS stock_base, i.avg_cost_base::text AS avg_cost_base,
                  round(greatest(i.stock_base, 0) * i.avg_cost_base, 2)::text AS value
             FROM inventory_items i
-           WHERE i.business_id = ${biz}`),
-      ),
-      run(() =>
-        prisma.$queryRaw<LinkCandidateRow[]>(Prisma.sql`
+           WHERE i.business_id = ${biz}`;
+
+const linkCandidatesSql = (biz: string) => Prisma.sql`
           SELECT r.id AS recipe_id, r.menu_item_id AS item_id, r.option_id AS variant_id,
                  MIN(rl.inventory_item_id) AS inventory_item_id
             FROM recipes r
@@ -298,40 +422,45 @@ export async function stockFacts(
              AND ((r.owner_type = 'catalog_option' AND r.option_id IS NOT NULL)
                OR (r.owner_type = 'catalog_item' AND r.option_id IS NULL))
            GROUP BY r.id, r.menu_item_id, r.option_id
-          HAVING COUNT(DISTINCT rl.inventory_item_id) = 1`),
-      ),
-      run(() =>
-        prisma.$queryRaw<ScopeStyleRow[]>(
-          scoped(Prisma.sql`
+          HAVING COUNT(DISTINCT rl.inventory_item_id) = 1`;
+
+const SCOPE_STYLES_SQL = Prisma.sql`
           SELECT ci.catalog_id, ci.id, ci.name, ci.style_code, ci.category_id,
                  cc.name AS category_name
             FROM catalog_items ci
             JOIN catalog_scope s ON s.id = ci.catalog_id
             LEFT JOIN catalog_categories cc
               ON cc.catalog_id = ci.catalog_id AND cc.id = ci.category_id
-           ORDER BY ci.catalog_id, ci.id`),
-        ),
-      ),
-      run(() =>
-        prisma.$queryRaw<ScopeVariantRow[]>(
-          scoped(Prisma.sql`
+           ORDER BY ci.catalog_id, ci.id`;
+
+const SCOPE_VARIANTS_SQL = Prisma.sql`
           SELECT v.catalog_id, v.id, v.item_id, v.sort_order
             FROM catalog_variants v
-            JOIN catalog_scope s ON s.id = v.catalog_id`),
-        ),
-      ),
-      run(() =>
-        prisma.$queryRaw<VariantValueRow[]>(
-          scoped(Prisma.sql`
+            JOIN catalog_scope s ON s.id = v.catalog_id`;
+
+const variantValuesSql = (axis: string) => Prisma.sql`
           SELECT vv.catalog_id, vv.variant_id, vv.value
             FROM catalog_variant_values vv
             JOIN catalog_scope s ON s.id = vv.catalog_id
-           WHERE vv.axis_key = ${axis}`),
-        ),
-      ),
-      w
-        ? run(() =>
-            prisma.$queryRaw<MovementRow[]>(Prisma.sql`
+           WHERE vv.axis_key = ${axis}`;
+
+const collectionSql = (collectionId: string) => Prisma.sql`
+              SELECT g.catalog_id, g.item_id
+                FROM catalog_group_items g
+                JOIN catalog_scope s ON s.id = g.catalog_id
+               WHERE g.group_id = ${collectionId}`;
+
+/** Cost of sales only in `cogsCurrency` (movements without an order always count). */
+const cogsCurrencySql = (cogsCurrency: string | undefined) =>
+  cogsCurrency
+    ? Prisma.sql`AND (o.currency IS NULL OR o.currency = ${cogsCurrency})`
+    : Prisma.empty;
+
+const movementsSql = (
+  biz: string,
+  w: InstantWindow,
+  cogsCurrency: string | undefined,
+) => Prisma.sql`
           SELECT t.inventory_item_id,
                  SUM(t.qty_base)::text AS q_start,
                  (SUM(t.qty_base) FILTER (WHERE t.performed_at >= ${w.end}))::text AS q_end,
@@ -343,48 +472,12 @@ export async function stockFacts(
                    AND t.kind IN (${inList(SOLD_KINDS)})))::text AS sold,
                  (-SUM(COALESCE(t.value, 0)) FILTER (WHERE t.performed_at < ${w.end}
                    AND t.kind IN (${inList(COGS_KINDS)})
-                   ${
-                     o.cogsCurrency
-                       ? Prisma.sql`AND (o.currency IS NULL OR o.currency = ${o.cogsCurrency})`
-                       : Prisma.empty
-                   }))::text AS cogs
+                   ${cogsCurrencySql(cogsCurrency)}))::text AS cogs
             FROM stock_transactions t
             LEFT JOIN orders o
               ON o.id = t.order_id AND o.business_id = t.business_id
            WHERE t.business_id = ${biz} AND t.performed_at >= ${w.start}
-           GROUP BY t.inventory_item_id`),
-          )
-        : Promise.resolve([] as MovementRow[]),
-      o.collectionId
-        ? run(() =>
-            prisma.$queryRaw<Array<{ catalog_id: string; item_id: string }>>(
-              scoped(Prisma.sql`
-              SELECT g.catalog_id, g.item_id
-                FROM catalog_group_items g
-                JOIN catalog_scope s ON s.id = g.catalog_id
-               WHERE g.group_id = ${o.collectionId}`),
-            ),
-          )
-        : Promise.resolve<Array<{
-            catalog_id: string;
-            item_id: string;
-          }> | null>(null),
-    ]);
-  return joinStockFacts(
-    {
-      items,
-      links,
-      styles,
-      variants,
-      values,
-      moves,
-      collection: collection
-        ? new Set(collection.map((c) => `${c.catalog_id}|${c.item_id}`))
-        : null,
-    },
-    o,
-  );
-}
+           GROUP BY t.inventory_item_id`;
 
 // ── Receipt layers (stock ageing) ──────────────────────────────────────
 
