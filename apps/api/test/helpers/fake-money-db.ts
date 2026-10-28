@@ -166,6 +166,38 @@ export interface FakeMoneyDb {
   client: any;
 }
 
+/**
+ * A unique violation as Prisma 7 + adapter-pg reports it: P2002 with the
+ * constraint's index name in `meta.driverAdapterError.cause` (CH-FX1: the
+ * payment path tells a request-key clash from any other by that name).
+ */
+const UNIQUE_INDEX: Record<string, string> = {
+  '(business_id, idempotency_key)': 'business_id_idempotency_key_key',
+  '(business_id, client_key)': 'refunds_business_id_client_key_key',
+  '(business_id, credit_note_number)':
+    'refunds_business_id_credit_note_number_key',
+  '(payment_id)': 'return_credit_redemptions_payment_id_key',
+  '(order_id)': 'pending_gateway_attempts_order_id_key',
+};
+
+function uniqueViolation(columns: string) {
+  return new Prisma.PrismaClientKnownRequestError(
+    `Unique constraint failed on ${columns}`,
+    {
+      code: 'P2002',
+      clientVersion: 'fake',
+      meta: {
+        driverAdapterError: {
+          cause: {
+            kind: 'UniqueConstraintViolation',
+            constraint: { index: UNIQUE_INDEX[columns] },
+          },
+        },
+      },
+    },
+  );
+}
+
 export function createFakeMoneyDb(seed: {
   orders?: Row[];
   payments?: Row[];
@@ -253,10 +285,7 @@ export function createFakeMoneyDb(seed: {
         p.idempotencyKey === candidate.idempotencyKey,
     );
     if (clash) {
-      throw new Prisma.PrismaClientKnownRequestError(
-        'Unique constraint failed on (business_id, idempotency_key)',
-        { code: 'P2002', clientVersion: 'fake' },
-      );
+      throw uniqueViolation('(business_id, idempotency_key)');
     }
   };
 
@@ -670,10 +699,7 @@ export function createFakeMoneyDb(seed: {
               r.idempotencyKey === data.idempotencyKey,
           )
         ) {
-          throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (business_id, idempotency_key)',
-            { code: 'P2002', clientVersion: 'fake' },
-          );
+          throw uniqueViolation('(business_id, idempotency_key)');
         }
         const row = {
           id: `round-${db.orderRounds.length + 1}`,
@@ -691,10 +717,7 @@ export function createFakeMoneyDb(seed: {
         ),
       create: ({ data }: { data: Row }) => {
         if (db.creditRedemptions.some((r) => r.paymentId === data.paymentId)) {
-          throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (payment_id)',
-            { code: 'P2002', clientVersion: 'fake' },
-          );
+          throw uniqueViolation('(payment_id)');
         }
         const row = { id: `rcr-${db.creditRedemptions.length + 1}`, ...data };
         db.creditRedemptions.push(row);
@@ -719,10 +742,7 @@ export function createFakeMoneyDb(seed: {
               r.idempotencyKey === row.idempotencyKey,
           )
         ) {
-          throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (business_id, idempotency_key)',
-            { code: 'P2002', clientVersion: 'fake' },
-          );
+          throw uniqueViolation('(business_id, idempotency_key)');
         }
         if (
           row.clientKey &&
@@ -731,10 +751,7 @@ export function createFakeMoneyDb(seed: {
               r.businessId === row.businessId && r.clientKey === row.clientKey,
           )
         ) {
-          throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (business_id, client_key)',
-            { code: 'P2002', clientVersion: 'fake' },
-          );
+          throw uniqueViolation('(business_id, client_key)');
         }
         if (
           row.creditNoteNumber &&
@@ -744,10 +761,7 @@ export function createFakeMoneyDb(seed: {
               r.creditNoteNumber === row.creditNoteNumber,
           )
         ) {
-          throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (business_id, credit_note_number)',
-            { code: 'P2002', clientVersion: 'fake' },
-          );
+          throw uniqueViolation('(business_id, credit_note_number)');
         }
         db.refunds.push(row);
         return Promise.resolve(clone(row));
@@ -966,10 +980,7 @@ export function createFakeMoneyDb(seed: {
         ),
       create: ({ data }: { data: Row }) => {
         if (db.gatewayAttempts.some((a) => a.orderId === data.orderId)) {
-          throw new Prisma.PrismaClientKnownRequestError(
-            'Unique constraint failed on (order_id)',
-            { code: 'P2002', clientVersion: 'fake' },
-          );
+          throw uniqueViolation('(order_id)');
         }
         const row = {
           id: `ga-${db.gatewayAttempts.length + 1}`,
