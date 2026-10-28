@@ -26,6 +26,8 @@ export interface Home {
     /** PROPOSED (not in the home DTO yet): bills by size, and pieces returned today. */
     billSizes: { under1k: number; to3k: number; over3k: number };
     piecesReturned: number;
+    /** Net sales by tender (the payments summary's split). */
+    paidBy: { upi: number; card: number; cash: number };
   } | null;
   hours: {
     buckets: HomeHour[];
@@ -86,6 +88,7 @@ export const HOME: Home = {
     itemsSold: 41,
     billSizes: { under1k: 8, to3k: 10, over3k: 5 },
     piecesReturned: 1,
+    paidBy: { upi: 28140, card: 14460, cash: 5795 },
   },
   hours: {
     buckets: HOURS.map((hour, i) => ({ hour, orders: TODAY[i], previousOrders: LAST[i] })),
@@ -202,6 +205,7 @@ export const HOME_FIRST_RUN: Home = {
     itemsSold: 0,
     billSizes: { under1k: 0, to3k: 0, over3k: 0 },
     piecesReturned: 0,
+    paidBy: { upi: 0, card: 0, cash: 0 },
   },
   hours: {
     ...HOME.hours,

@@ -121,4 +121,38 @@
       grid-column: 1 / -1;
     }
   }
+
+  /*
+   * Exactly as many columns as there are tiles when they all fit at 240 px,
+   * so three tiles share a row evenly (auto-fit can't collapse the spare
+   * track while a quiet line spans the row). Overrides the inline auto-fit.
+   */
+  @container kpi-cells (min-width: 30rem) {
+    .kpi-cells:has(
+      > :global(:nth-last-child(1 of :not([data-quiet])):nth-child(2 of :not([data-quiet])))
+    ) {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+  }
+  @container kpi-cells (min-width: 45rem) {
+    .kpi-cells:has(
+      > :global(:nth-last-child(1 of :not([data-quiet])):nth-child(3 of :not([data-quiet])))
+    ) {
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+  }
+  @container kpi-cells (min-width: 30rem) and (max-width: 59.99rem) {
+    .kpi-cells:has(
+      > :global(:nth-last-child(1 of :not([data-quiet])):nth-child(4 of :not([data-quiet])))
+    ) {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+  }
+  @container kpi-cells (min-width: 60rem) {
+    .kpi-cells:has(
+      > :global(:nth-last-child(1 of :not([data-quiet])):nth-child(4 of :not([data-quiet])))
+    ) {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+  }
 </style>

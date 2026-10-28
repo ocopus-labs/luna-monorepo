@@ -396,6 +396,41 @@
           : []}
       />
     </Kpi>
+    <Kpi
+      label="Paid by UPI"
+      value={s && s.netSales ? `${Math.round((s.paidBy.upi / s.netSales) * 100)}%` : '—'}
+      sub={s ? `${rupees(s.paidBy.upi)?.short} of ${rupees(s.netSales)?.short}` : null}
+      action={{ href: '#drawer', label: 'Cash drawer' }}
+    >
+      <MiniBar
+        label="Net sales by how it was paid"
+        segments={s
+          ? [
+              {
+                id: 'upi',
+                label: 'UPI',
+                value: s.paidBy.upi,
+                display: rupees(s.paidBy.upi)?.short ?? '',
+                tone: 1,
+              },
+              {
+                id: 'card',
+                label: 'Card',
+                value: s.paidBy.card,
+                display: rupees(s.paidBy.card)?.short ?? '',
+                tone: 3,
+              },
+              {
+                id: 'cash',
+                label: 'Cash',
+                value: s.paidBy.cash,
+                display: rupees(s.paidBy.cash)?.short ?? '',
+                tone: 2,
+              },
+            ]
+          : []}
+      />
+    </Kpi>
   </KpiGrid>
 {/snippet}
 
@@ -483,6 +518,7 @@
             <Kpi label="Bills" value="" loading />
             <Kpi label="Average bill" value="" loading />
             <Kpi label="Pieces sold" value="" loading />
+            <Kpi label="Paid by UPI" value="" loading />
           </KpiGrid>
           <div class="flex flex-col divide-y">
             {#each [0, 1, 2, 3] as i (i)}
