@@ -459,7 +459,13 @@
         {label}
         rowNavigation
         bind:scrollRef={scrollEl}
-        class={cn((maxHeight || virtualOn) && 'overflow-y-auto overscroll-contain')}
+        class={cn(
+          // 12 px of room on each side inside the scroll box: a sort button's
+          // -8 px margin and its 44 px hit area at the first or last column
+          // stay inside it, so the table never scrolls sideways for them (UI-1).
+          '-mx-3 w-[calc(100%+1.5rem)] px-3',
+          (maxHeight || virtualOn) && 'overflow-y-auto overscroll-contain',
+        )}
         {scrollStyle}
         tableClass={cn(fixedLayout && 'table-fixed')}
         aria-rowcount={virtualOn ? rows.length + 1 : undefined}
