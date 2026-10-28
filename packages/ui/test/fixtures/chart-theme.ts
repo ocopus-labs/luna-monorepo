@@ -39,6 +39,8 @@ export function fakeTheme(o: { motion?: boolean } = {}): ChartTheme {
     border: color('var(--border)'),
     background: color('var(--background)'),
     font: 'Test Sans',
+    // 6 px a character: deterministic label fitting in tests.
+    textWidth: (text) => text.length * 6,
     motion: o.motion ?? true,
   };
 }

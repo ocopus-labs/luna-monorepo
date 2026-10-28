@@ -4,7 +4,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { cn } from '../../utils';
   import Skeleton from '../../skeleton/Skeleton.svelte';
-  import { createTheme, signature, type ChartTheme } from './theme';
+  import { createTheme, signature, type ChartSize, type ChartTheme } from './theme';
   import { loadEngine, type PartLoader } from './chart-parts';
 
   /**
@@ -20,7 +20,10 @@
    *   inside an effect, so whatever it reads (the caller's data) re-applies
    *   it with `setOption`; the chart is never re-created for new data.
    * - Token colours are re-read when `<html>` changes theme (`dark` class,
-   *   `data-palette`), sizes follow a `ResizeObserver`.
+   *   `data-palette`), sizes follow a `ResizeObserver`. An `option` that
+   *   takes a second argument gets the box size and is re-applied when the
+   *   width changes (label fitting, VIZ-2); one that doesn't is never
+   *   re-applied on resize.
    * - On the server (and in jsdom, which has no canvas) it renders only its
    *   sized box, so there is no layout shift when the canvas arrives.
    *
@@ -33,7 +36,7 @@
      * (`[chartParts.cartesian]`). Read once, when the chart mounts.
      */
     parts: readonly PartLoader[];
-    option: (theme: ChartTheme) => EChartsCoreOption;
+    option: (theme: ChartTheme, size: ChartSize) => EChartsCoreOption;
     /** Sizing classes (`h-56 w-full`); the box keeps them before drawing. */
     class?: string;
     /** Show a skeleton until the first frame is drawn. */
@@ -47,6 +50,13 @@
   let chart: EChartsType | null = null;
   let theme = $state.raw<ChartTheme | null>(null);
   let drawn = $state(false);
+  // The box size, tracked only for size-aware options (see above).
+  let size = $state<ChartSize>({ width: 0, height: 0 });
+  const sized = untrack(() => option.length > 1);
+  const measure = () => {
+    const next = { width: Math.round(host.clientWidth), height: Math.round(host.clientHeight) };
+    if (next.width !== size.width || next.height !== size.height) size = next;
+  };
   // The engine chunk didn't load (offline before it was cached, a deploy in
   // between) or there is no canvas: say so instead of shimmering forever.
   let failed = $state(false);
@@ -68,7 +78,10 @@
     let frame = 0;
     const resize = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => chart?.resize());
+      frame = requestAnimationFrame(() => {
+        chart?.resize();
+        if (sized) measure();
+      });
     });
     // Re-read the tokens when the page's theme may have changed; re-apply
     // only if a colour (or the motion preference) actually differs.
@@ -99,6 +112,7 @@
         });
         motion?.addEventListener?.('change', refresh);
         document.addEventListener('keydown', onKey);
+        if (sized) measure();
         theme = createTheme(host);
       })
       .catch(() => {
@@ -122,7 +136,8 @@
   $effect(() => {
     const t = theme;
     if (!t) return;
-    const next = option(t);
+    const box = sized ? size : { width: 0, height: 0 };
+    const next = option(t, box);
     untrack(() => chart?.setOption(next, { replaceMerge: ['series'] }));
   });
 </script>

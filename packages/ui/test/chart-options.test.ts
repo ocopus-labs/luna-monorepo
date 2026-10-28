@@ -70,11 +70,14 @@ describe('engine parts (charts-plan §3)', () => {
   });
 
   it('the charts that shipped before VIZ-1 draw with the cartesian part only', () => {
-    for (const file of ['BarChart.svelte', 'ComparisonBars.svelte', 'TrendChart.svelte']) {
+    for (const file of ['ComparisonBars.svelte', 'TrendChart.svelte']) {
       const src = readFileSync(join(CHARTS, file), 'utf8');
       expect(src, file).toContain('const PARTS = [chartParts.cartesian];');
       expect(src, file).toContain('<EChart parts={PARTS}');
     }
+    // BarChart (VIZ-2) adds markers / zoom only when its props ask for them.
+    const bar = readFileSync(join(CHARTS, 'BarChart.svelte'), 'utf8');
+    expect(bar).toContain("partsFor(['cartesian'], { markers: barNeedsMarkers({ marks }), zoom })");
   });
 });
 

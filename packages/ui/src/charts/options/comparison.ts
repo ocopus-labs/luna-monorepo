@@ -12,10 +12,10 @@ import {
   motion,
   tooltipBase,
   tooltipHtml,
-  valueAxis,
   type ChartTheme,
 } from '../engine/theme';
 import { axisIndex, shadowPointer } from './shared';
+import { scaleAxis, type ValueScale } from './scale';
 
 export interface ComparisonDatum {
   /** Stable id ("h-14"). */
@@ -41,6 +41,8 @@ export interface ComparisonOptionInput {
   ghostLabel: string;
   tone?: ChartTone;
   formatTick?: (value: number) => string;
+  /** What the value axis measures (counts get whole ticks). */
+  scale?: ValueScale;
 }
 
 /** "₹1,250.00 so far" for the open bucket, else the value as given. */
@@ -49,7 +51,7 @@ export function comparisonValue(d: ComparisonDatum): string {
 }
 
 export function comparisonOption(t: ChartTheme, input: ComparisonOptionInput) {
-  const { valueLabel, ghostLabel, tone = 1, formatTick } = input;
+  const { valueLabel, ghostLabel, tone = 1, formatTick, scale } = input;
   const c = t.color(chartToneVar(tone));
   const ghostFill = t.hatch(c);
   const openFill = t.hatch(c, { base: 0.45, period: 4 });
@@ -62,7 +64,7 @@ export function comparisonOption(t: ChartTheme, input: ComparisonOptionInput) {
       t,
       rows.map((d) => d.label),
     ),
-    yAxis: valueAxis(t, formatTick),
+    yAxis: scaleAxis(t, scale, formatTick),
     tooltip: {
       ...tooltipBase(t),
       axisPointer: shadowPointer(t),

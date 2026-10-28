@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { CategoryChip, ItemTile, Keypad, OptionGroup, TableTile, TenderTiles, TillRail } from '../../src';
+  import {
+    CategoryChip,
+    ItemTile,
+    Keypad,
+    OptionGroup,
+    TableTile,
+    TenderTiles,
+    TillRail,
+  } from '../../src';
 
   let {
     onAdd = () => {},
@@ -22,20 +30,69 @@
   <TillRail
     items={[
       { id: 'till', label: 'Till', icon: 'pos', active: true },
-      { id: 'open', label: 'Open orders', icon: 'open-orders', badge: 3, shortcut: 'F6', onSelect: () => onRail('open') },
+      {
+        id: 'open',
+        label: 'Open orders',
+        icon: 'open-orders',
+        badge: 3,
+        shortcut: 'F6',
+        onSelect: () => onRail('open'),
+      },
     ]}
     footer={[{ id: 'menu', label: 'Menu', icon: 'drag', onSelect: () => onRail('menu') }]}
   />
   <main>
     <h1>Till</h1>
     <div role="tablist" aria-label="Menu sections">
-      <CategoryChip role="tab" aria-selected={section === 'all'} label="All" count={58} icon="columns" selected={section === 'all'} onclick={() => (section = 'all')} />
-      <CategoryChip role="tab" aria-selected={section === 'mains'} label="Mains" count={1} icon="dish" selected={section === 'mains'} onclick={() => (section = 'mains')} />
-      <CategoryChip role="tab" aria-selected={false} size="pill" label="Drinks" count={16} icon="cup" />
+      <CategoryChip
+        role="tab"
+        aria-selected={section === 'all'}
+        label="All"
+        count={58}
+        icon="columns"
+        selected={section === 'all'}
+        onclick={() => (section = 'all')}
+      />
+      <CategoryChip
+        role="tab"
+        aria-selected={section === 'mains'}
+        label="Mains"
+        count={1}
+        icon="dish"
+        selected={section === 'mains'}
+        onclick={() => (section = 'mains')}
+      />
+      <CategoryChip
+        role="tab"
+        aria-selected={false}
+        size="pill"
+        label="Drinks"
+        count={16}
+        icon="cup"
+      />
     </div>
-    <ItemTile name="Masala chai" price="₹40.00" inCart={2} fallbackIcon="tea" onclick={() => onAdd('chai')} onlongpress={onLong} />
-    <ItemTile name="Chicken 65" price="₹290.00" variant="compact" soldOut onclick={() => onAdd('chicken')} />
-    <ItemTile name="Lime soda" price="₹90.00" variant="row" qualifier="Options" qualifierIcon="tune" />
+    <ItemTile
+      name="Masala chai"
+      price="₹40.00"
+      inCart={2}
+      fallbackIcon="tea"
+      onclick={() => onAdd('chai')}
+      onlongpress={onLong}
+    />
+    <ItemTile
+      name="Chicken 65"
+      price="₹290.00"
+      variant="compact"
+      soldOut
+      onclick={() => onAdd('chicken')}
+    />
+    <ItemTile
+      name="Lime soda"
+      price="₹90.00"
+      variant="row"
+      qualifier="Options"
+      qualifierIcon="tune"
+    />
 
     <TenderTiles
       bind:value={tender}

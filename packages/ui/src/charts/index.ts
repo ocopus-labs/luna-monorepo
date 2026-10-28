@@ -20,9 +20,29 @@ export { default as TrendChart, type TrendDatum } from './TrendChart.svelte';
 export { default as Heatmap, type HeatmapAxisItem, type HeatmapCell } from './Heatmap.svelte';
 export { default as Sparkline } from './Sparkline.svelte';
 export { default as DeltaText } from './DeltaText.svelte';
+// VIZ-2: the cartesian catalog (GUIDE.md says which to use).
+export { default as LineChart, type LineCurve } from './LineChart.svelte';
+export { default as AreaChart } from './AreaChart.svelte';
+export { default as ComboChart } from './ComboChart.svelte';
+export {
+  default as ScatterChart,
+  type ScatterGroup,
+  type ScatterPoint,
+} from './ScatterChart.svelte';
+export {
+  default as WaterfallChart,
+  type WaterfallOrientation,
+  type WaterfallStep,
+  type WaterfallTones,
+} from './WaterfallChart.svelte';
+export { default as RangeChart, type RangeDatum, type RangeVariant } from './RangeChart.svelte';
+export { default as ChartFrame, type ChartError, type ChartLegendItem } from './ChartFrame.svelte';
+export type { ChartMark, ChartSeries, SeriesDatum } from './options/cartesian';
+export { scaleTick, type ValueScale } from './options/scale';
+export type { CategoryKind } from './options/labels';
 export { chartToneClass, chartToneVar, toneOfColor, type ChartTone } from './tones';
 export { default as EChart } from './engine/EChart.svelte';
-export { chartParts, type ChartPartName, type PartLoader } from './engine/chart-parts';
+export { chartParts, partsFor, type ChartPartName, type PartLoader } from './engine/chart-parts';
 export {
   categoryAxis,
   esc,
@@ -32,6 +52,7 @@ export {
   tooltipHtml,
   valueAxis,
   withAlpha,
+  type ChartSize,
   type ChartTheme,
   type HatchOptions,
   type PatternFill,
