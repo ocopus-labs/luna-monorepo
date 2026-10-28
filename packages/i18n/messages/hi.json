@@ -16904,6 +16904,22 @@
   "ui_load_failed_retry": "लोड नहीं हुआ। फिर से कोशिश करें",
   "ui_offline_message": "सेव करने के लिए एक बार इंटरनेट से जुड़ें। इंटरनेट वापस आने पर यह अपने आप अपडेट हो जाएगा।",
   "ui_offline_title": "अभी इस डिवाइस पर सेव नहीं है",
+  "ui_page_form_saved": "सभी बदलाव सेव हो गए",
+  "ui_page_form_unsaved": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} बदलाव सेव नहीं हुआ",
+        "countPlural=other": "{count} बदलाव सेव नहीं हुए"
+      }
+    }
+  ],
   "ui_password_hide": "पासवर्ड छिपाएँ",
   "ui_password_show": "पासवर्ड दिखाएँ",
   "ui_period_choose": "अवधि चुनें",

@@ -16974,6 +16974,22 @@
   "ui_load_failed_retry": "Couldn't load. Retry",
   "ui_offline_message": "Connect once to save it. It updates by itself when the internet is back.",
   "ui_offline_title": "Not saved on this device yet",
+  "ui_page_form_saved": "All changes saved",
+  "ui_page_form_unsaved": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} unsaved change",
+        "countPlural=other": "{count} unsaved changes"
+      }
+    }
+  ],
   "ui_password_hide": "Hide password",
   "ui_password_show": "Show password",
   "ui_period_choose": "Choose a period",

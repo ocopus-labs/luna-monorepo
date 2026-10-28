@@ -128,6 +128,8 @@ export const TEXT_PAIRS: [string, string][] = [
   // Error and status words set straight on the page (`text-destructive`, …).
   ['destructive', 'background'],
   ['destructive', 'card'],
+  ['warning-ink', 'background'],
+  ['warning-ink', 'card'],
   ['scan-ink', 'scan-paper'],
 ];
 
