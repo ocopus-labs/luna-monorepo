@@ -1,0 +1,436 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`per-order receipt (CH-10 characterisation) the bill with translations, e-invoice, e-way bill and salespeople 1`] = `
+"{
+ "receipt": {
+  "business": {
+   "name": "Chai Point",
+   "address": "1 MG Rd, Pune, MH, 411001",
+   "phone": "+91 98200 00000",
+   "gstin": "27AAPFU0939F1ZV"
+  },
+  "order": {
+   "id": "o-1",
+   "orderNumber": "ORD-1",
+   "dailyNumber": 7,
+   "invoiceNumber": "INV2627/000123",
+   "invoicedAt": "2026-10-21T10:00:00.000Z",
+   "suppliedAt": "2026-10-20T10:00:00.000Z",
+   "invoiceBarcode": "INV2627/000123",
+   "documentKind": "tax_invoice",
+   "dueDate": "2026-11-20",
+   "orderType": "dine_in",
+   "status": "active",
+   "paymentStatus": "pending",
+   "tableNumber": "Patio 2",
+   "staffName": "Ravi",
+   "salespeople": [
+    "Meera",
+    "Kiran"
+   ],
+   "createdAt": "2026-10-20T06:30:00.000Z",
+   "channel": "swiggy",
+   "externalOrderId": "4521",
+   "taxRegime": "regular"
+  },
+  "lines": [
+   {
+    "name": "Line a",
+    "quantity": 1,
+    "unitPrice": 100,
+    "totalPrice": 100,
+    "modifiers": [
+     "Large",
+     "Hot",
+     "Ginger"
+    ],
+    "removals": [],
+    "translations": {
+     "hi": "चाय"
+    },
+    "lineDiscount": 10,
+    "promotionName": "Happy hour",
+    "promotionAmount": 13,
+    "hsn": "9963",
+    "taxRate": 5
+   },
+   {
+    "name": "Line b",
+    "quantity": 1,
+    "unitPrice": 100,
+    "totalPrice": 100,
+    "modifiers": [],
+    "removals": [],
+    "promotionName": "Combo",
+    "promotionAmount": 4
+   },
+   {
+    "name": "Line d",
+    "quantity": 1,
+    "unitPrice": 100,
+    "totalPrice": 100,
+    "modifiers": [],
+    "removals": []
+   }
+  ],
+  "discounts": [],
+  "pricing": {
+   "subtotal": 290,
+   "discountAmount": 20,
+   "pointsDiscount": 0,
+   "pointsRedeemed": 0,
+   "couponCode": null,
+   "serviceCharge": 0,
+   "deliveryFee": 0,
+   "taxAmount": 14.5,
+   "taxLines": [
+    {
+     "name": "CGST",
+     "amount": 7.25
+    },
+    {
+     "name": "SGST",
+     "amount": 7.25
+    }
+   ],
+   "taxNote": null,
+   "taxInclusive": {
+    "taxableValue": 95,
+    "taxIncluded": 5,
+    "taxAdded": 9.5
+   },
+   "gstSummary": [
+    {
+     "rate": 5,
+     "taxableValue": 95,
+     "components": [
+      {
+       "name": "CGST",
+       "rate": 2.5,
+       "amount": 2.5
+      },
+      {
+       "name": "SGST",
+       "rate": 2.5,
+       "amount": 2.5
+      }
+     ],
+     "tax": 0
+    }
+   ],
+   "total": 300
+  },
+  "payments": [
+   {
+    "id": "p-1",
+    "paymentNumber": "PAY-1",
+    "method": "cash",
+    "status": "completed",
+    "amount": 300,
+    "refundedAmount": 0,
+    "cashReceived": 500,
+    "change": 120.255,
+    "createdAt": "2026-10-20T06:30:00.000Z"
+   },
+   {
+    "id": "p-2",
+    "paymentNumber": "PAY-2",
+    "method": "on_account",
+    "status": "completed",
+    "amount": 10,
+    "refundedAmount": 0,
+    "createdAt": "2026-10-20T06:30:00.000Z"
+   }
+  ],
+  "totals": {
+   "paid": 310,
+   "refunded": 0,
+   "netPaid": 310,
+   "tips": 0,
+   "balanceDue": 0
+  },
+  "einvoice": {
+   "irn": "IRN-1",
+   "ackNo": "1",
+   "ackDate": "20-10-2026",
+   "qr": "q"
+  },
+  "ewayBill": {
+   "number": "1234",
+   "validUntil": "21-10-2026"
+  }
+ }
+}"
+`;
+
+exports[`thermal receipt (CH-10 characterisation) a bare bill: no payments, no address, no registration 1`] = `
+"{
+ "businessName": "Chai Point",
+ "gstin": "UNVALIDATED",
+ "receiptNumber": "ORD-1",
+ "callNumber": 7,
+ "tableName": "T4",
+ "captainName": "Asha",
+ "items": [
+  {
+   "name": "Line a",
+   "quantity": 1,
+   "price": 100
+  }
+ ],
+ "subtotal": 200,
+ "total": 210,
+ "paymentMethod": "cash",
+ "amountPaid": 210,
+ "timestamp": "2026-10-20T06:30:00.000Z"
+}"
+`;
+
+exports[`thermal receipt (CH-10 characterisation) a bill reaching every section: the printer gets the same data 1`] = `
+{
+  "include": {
+    "business": {
+      "select": {
+        "address": true,
+        "businessInfo": true,
+        "contact": true,
+        "name": true,
+        "settings": true,
+        "timezone": true,
+        "type": true,
+      },
+    },
+    "payments": {
+      "orderBy": {
+        "createdAt": "asc",
+      },
+      "where": {
+        "businessId": "b-1",
+        "deletedAt": null,
+      },
+    },
+    "staff": {
+      "select": {
+        "id": true,
+        "name": true,
+      },
+    },
+    "table": {
+      "select": {
+        "capacity": true,
+        "displayName": true,
+        "id": true,
+        "status": true,
+        "tableNumber": true,
+      },
+    },
+  },
+  "where": {
+    "businessId": "b-1",
+    "deletedAt": null,
+    "id": "o-1",
+  },
+}
+`;
+
+exports[`thermal receipt (CH-10 characterisation) a bill reaching every section: the printer gets the same data 2`] = `
+"{
+ "businessName": "Chai Point",
+ "businessAddress": "1 MG Rd, Pune, MH, 411001",
+ "businessPhone": "+91 98200 00000",
+ "gstin": "27AAPFU0939F1ZV",
+ "documentTitle": "TAX INVOICE",
+ "gstSummary": [
+  {
+   "rate": 5,
+   "taxableValue": 95,
+   "components": [
+    {
+     "name": "CGST",
+     "rate": 2.5,
+     "amount": 2.5
+    },
+    {
+     "name": "SGST",
+     "rate": 2.5,
+     "amount": 2.5
+    }
+   ]
+  }
+ ],
+ "tenders": [
+  {
+   "label": "Cash",
+   "amount": 300
+  },
+  {
+   "label": "On account",
+   "amount": 10,
+   "onAccount": true
+  }
+ ],
+ "dueDate": "20/11/2026",
+ "receiptNumber": "INV2627/000123",
+ "invoiceDates": {
+  "invoiceDate": "21/10/2026",
+  "supplyDate": "20/10/2026"
+ },
+ "callNumber": 7,
+ "appOrder": "SWIGGY #4521",
+ "tableName": "Patio 2",
+ "captainName": "Ravi",
+ "salesperson": "Meera, Kiran",
+ "items": [
+  {
+   "name": "Line a",
+   "quantity": 1,
+   "price": 100,
+   "hsn": "9963",
+   "taxRate": 5,
+   "lineTotal": 100,
+   "lineDiscount": 10,
+   "promotion": {
+    "name": "Happy hour",
+    "amount": 13
+   },
+   "modifiers": "Large, Hot, Ginger"
+  },
+  {
+   "name": "Line b",
+   "quantity": 1,
+   "price": 100,
+   "lineTotal": 100,
+   "promotion": {
+    "name": "Combo",
+    "amount": 4
+   }
+  },
+  {
+   "name": "Line d",
+   "quantity": 1,
+   "price": 100
+  }
+ ],
+ "subtotal": 290,
+ "taxBreakdown": [
+  {
+   "name": "CGST",
+   "amount": 7.25
+  },
+  {
+   "name": "SGST",
+   "amount": 7.25
+  }
+ ],
+ "discount": {
+  "label": "Discount",
+  "amount": 20
+ },
+ "taxInclusive": {
+  "taxableValue": 95,
+  "taxAdded": 9.5
+ },
+ "total": 300,
+ "paymentMethod": "cash + on_account",
+ "amountPaid": 310,
+ "change": 120.26,
+ "einvoice": {
+  "irn": "IRN-1",
+  "ackNo": "1",
+  "ackDate": "20-10-2026",
+  "qr": "q"
+ },
+ "ewayBill": {
+  "number": "1234",
+  "validUntil": "21-10-2026"
+ },
+ "timestamp": "2026-10-20T06:30:00.000Z",
+ "invoiceBarcode": "INV2627/000123"
+}"
+`;
+
+exports[`thermal receipt (CH-10 characterisation) an app order under s.9(5): the operator line, no tax invoice 1`] = `
+"{
+ "businessName": "Chai Point",
+ "businessAddress": "1 MG Rd, Pune, MH, 411001",
+ "businessPhone": "+91 98200 00000",
+ "gstin": "27AAPFU0939F1ZV",
+ "tenders": [
+  {
+   "label": "Cash",
+   "amount": 300
+  },
+  {
+   "label": "On account",
+   "amount": 10,
+   "onAccount": true
+  }
+ ],
+ "dueDate": "20/11/2026",
+ "receiptNumber": "INV2627/000123",
+ "invoiceDates": {
+  "invoiceDate": "21/10/2026",
+  "supplyDate": "20/10/2026"
+ },
+ "callNumber": 7,
+ "appOrder": "SWIGGY #4521",
+ "taxNote": "GST payable by Swiggy (e-commerce operator) under section 9(5)",
+ "tableName": "Patio 2",
+ "captainName": "Ravi",
+ "salesperson": "Meera, Kiran",
+ "items": [
+  {
+   "name": "Line a",
+   "quantity": 1,
+   "price": 100,
+   "lineTotal": 100,
+   "lineDiscount": 10,
+   "promotion": {
+    "name": "Happy hour",
+    "amount": 13
+   },
+   "modifiers": "Large, Hot, Ginger"
+  },
+  {
+   "name": "Line b",
+   "quantity": 1,
+   "price": 100,
+   "lineTotal": 100,
+   "promotion": {
+    "name": "Combo",
+    "amount": 4
+   }
+  },
+  {
+   "name": "Line d",
+   "quantity": 1,
+   "price": 100
+  }
+ ],
+ "subtotal": 290,
+ "taxBreakdown": [
+  {
+   "name": "CGST",
+   "amount": 7.25
+  },
+  {
+   "name": "SGST",
+   "amount": 7.25
+  }
+ ],
+ "discount": {
+  "label": "Discount",
+  "amount": 20
+ },
+ "taxInclusive": {
+  "taxableValue": 95,
+  "taxAdded": 9.5
+ },
+ "total": 300,
+ "paymentMethod": "cash + on_account",
+ "amountPaid": 310,
+ "change": 120.26,
+ "timestamp": "2026-10-20T06:30:00.000Z",
+ "invoiceBarcode": "INV2627/000123"
+}"
+`;

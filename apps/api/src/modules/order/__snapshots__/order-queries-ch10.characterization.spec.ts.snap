@@ -1,0 +1,13 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`order detail (CH-10 characterisation) names every actor and approver, never a system actor id 1`] = `"[{"action":"a","performedBy":"u-1","performedByName":"Asha"},{"action":"b","performedBy":"system","performedByName":"System"},{"action":"c","performedBy":"u-2","details":{"approvedBy":"u-3","x":1,"approvedByName":"Meera"},"performedByName":"Ravi"},{"action":"d","performedBy":"u-1","details":{"discountApprovedBy":"u-gone","approvedByName":null},"performedByName":"Asha"},{"action":"e","performedBy":42,"performedByName":null}]"`;
+
+exports[`salespeople (CH-10 characterisation) a chain outlet: the owner of record does not 1`] = `
+[
+  false,
+  true,
+  false,
+]
+`;
+
+exports[`salespeople (CH-10 characterisation) a single shop: the owner sells 1`] = `"{"salespeople":[{"userId":"u-o","firstName":"Owner","name":"Owner Person","sells":true,"active":true},{"userId":"u-s","firstName":"Staff","name":"Staff","sells":true,"active":false},{"userId":"u-a","firstName":"Staff","name":"Staff","sells":false,"active":true}]}"`;
