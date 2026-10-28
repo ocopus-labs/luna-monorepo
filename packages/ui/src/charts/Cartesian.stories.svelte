@@ -257,6 +257,44 @@
       pending: h === 14,
     };
   });
+
+  const DAY_CLOSE = [
+    ['open', 'Opening float', 5_000, true],
+    ['cash', 'Cash sales', 38_400],
+    ['upi', 'UPI sales', 1_12_600],
+    ['card', 'Card sales', 54_200],
+    ['tips', 'Tips', 3_100],
+    ['refund', 'Refunds', -4_800],
+    ['payout', 'Supplier payouts', -12_500],
+    ['petty', 'Petty cash', -1_900],
+    ['settle', 'UPI and card settled', -1_66_800],
+    ['drop', 'Safe drop', -20_000],
+    ['close', 'Closing float', 7_300, true],
+  ].map(([id, label, value, total]) => {
+    const v = Number(value);
+    return {
+      id: String(id),
+      label: String(label),
+      value: v,
+      total: !!total,
+      display: total ? rs(v) : `${v < 0 ? '−' : '+'}${rs(Math.abs(v))}`,
+    };
+  });
+
+  const LONG_OUTLETS: SeriesDatum[] = [
+    ['Andheri West (Lokhandwala)', 4_12_000],
+    ['Bandra Linking Road', 3_68_000],
+    ['Powai Hiranandani Gardens', 2_95_000],
+    ['Thane Viviana Mall', 2_41_000],
+    ['Navi Mumbai Vashi', 1_86_000],
+    ['Lower Parel Kamala Mills', 3_02_000],
+    ['Colaba Causeway', 1_54_000],
+  ].map(([label, v]) => ({
+    id: String(label),
+    label: String(label),
+    values: { sales: Number(v) },
+    display: { sales: rs(Number(v)) },
+  }));
 </script>
 
 <Story name="LineChart: sales by outlet, average line">
@@ -484,6 +522,33 @@
           },
           { id: 'close', label: 'Expected', value: 950, total: true, display: aed(950) },
         ]}
+      />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="WaterfallChart: day close, many steps (turns horizontal)">
+  {#snippet template()}
+    <div class="max-w-md">
+      <WaterfallChart
+        label="Day close, Andheri, yesterday"
+        scale={INR}
+        height="h-96"
+        steps={DAY_CLOSE}
+      />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="BarChart: sales by outlet, long names wrap">
+  {#snippet template()}
+    <div class="max-w-xl">
+      <BarChart
+        label="Net sales by outlet, this week"
+        data={LONG_OUTLETS}
+        series={[{ key: 'sales', label: 'Net sales', tone: 1 }]}
+        scale={INR}
+        categoryLabel="Outlet"
       />
     </div>
   {/snippet}

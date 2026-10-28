@@ -31,6 +31,7 @@ export {
 } from './ScatterChart.svelte';
 export {
   default as WaterfallChart,
+  type WaterfallOrientation,
   type WaterfallStep,
   type WaterfallTones,
 } from './WaterfallChart.svelte';
@@ -38,6 +39,7 @@ export { default as RangeChart, type RangeDatum, type RangeVariant } from './Ran
 export { default as ChartFrame, type ChartError, type ChartLegendItem } from './ChartFrame.svelte';
 export type { ChartMark, ChartSeries, SeriesDatum } from './options/cartesian';
 export { scaleTick, type ValueScale } from './options/scale';
+export type { CategoryKind } from './options/labels';
 export { chartToneClass, chartToneVar, toneOfColor, type ChartTone } from './tones';
 export { default as EChart } from './engine/EChart.svelte';
 export { chartParts, partsFor, type ChartPartName, type PartLoader } from './engine/chart-parts';
@@ -50,6 +52,7 @@ export {
   tooltipHtml,
   valueAxis,
   withAlpha,
+  type ChartSize,
   type ChartTheme,
   type HatchOptions,
   type PatternFill,

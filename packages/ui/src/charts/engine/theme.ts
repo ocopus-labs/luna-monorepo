@@ -10,6 +10,8 @@
  * so this module stays out of the lazily loaded engine chunk.
  */
 
+import { textMeasure } from './text-measure';
+
 /** What an option builder gets: resolved token colours and drawing helpers. */
 export interface ChartTheme {
   /** A CSS colour (`var(--chart-3)`) resolved to `rgba(…)` for the canvas. */
@@ -27,6 +29,14 @@ export interface ChartTheme {
   font: string;
   /** False when the OS asks for reduced motion: draw without animating. */
   motion: boolean;
+  /** Width in CSS px of `text` as a 12 px axis label (label fitting). */
+  textWidth(text: string): number;
+}
+
+/** The chart box, for builders whose layout depends on room (label fitting). */
+export interface ChartSize {
+  width: number;
+  height: number;
 }
 
 export interface HatchOptions {
@@ -158,6 +168,7 @@ export function createTheme(host: HTMLElement): ChartTheme {
   };
 
   const font = getComputedStyle(host).fontFamily || 'sans-serif';
+  const textWidth = textMeasure({ ctx, font });
   const theme: ChartTheme = {
     color,
     alpha,
@@ -168,6 +179,7 @@ export function createTheme(host: HTMLElement): ChartTheme {
     border: color('var(--border)'),
     background: color('var(--background)'),
     font,
+    textWidth,
     motion: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
   };
   return theme;

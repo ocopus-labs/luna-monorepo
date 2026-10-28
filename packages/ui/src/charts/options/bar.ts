@@ -21,6 +21,7 @@ import { axisIndex, shadowPointer } from './shared';
 import { gridBottom, markLines, zoomOption, type ChartMark } from './cartesian';
 import { percentShares } from './line';
 import { scaleAxis, type ValueScale } from './scale';
+import { fitCategoryAxis, rowLabels, type CategoryKind } from './labels';
 
 export interface BarSeries {
   /** Data key on each row. */
@@ -64,6 +65,10 @@ export interface BarOptionInput {
   /** Dashed target / average lines. */
   marks?: readonly ChartMark[];
   zoom?: boolean;
+  /** The chart box width in px (from `EChart`): fits the category labels. */
+  width?: number;
+  /** `named` (outlets, steps: every label shown, wrapped) or `ordered` (days: a regular stride). */
+  categories?: CategoryKind;
 }
 
 /** Whether the option draws mark lines (the `markers` part). */
@@ -96,10 +101,14 @@ export function barOption(t: ChartTheme, input: BarOptionInput) {
   });
   const negative = t.color(chartToneVar('destructive'));
   const scale = percent ? ({ kind: 'percent' } as const) : input.scale;
-  const labels = categoryAxis(
+  const axis = categoryAxis(
     t,
     rows.map((d) => d.label),
   );
+  // Every category keeps its label: rows on a horizontal chart, fitted otherwise.
+  const labels = horizontal
+    ? { ...axis, axisLabel: { ...axis.axisLabel, ...rowLabels() } }
+    : fitCategoryAxis(t, axis, { width: input.width ?? 0, kind: input.categories ?? 'named' });
   // Diverging bars grow from a visible zero line.
   const categories = diverging
     ? { ...labels, axisLine: { show: true, onZero: true, lineStyle: { color: t.border } } }

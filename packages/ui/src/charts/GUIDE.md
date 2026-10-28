@@ -82,7 +82,7 @@ baselines). Every one of them:
 | `BarChart`       | figures per category (extended; no breaking change)              | `stacked`, `percent`, `horizontal`, `diverging`, `marks`, `zoom`, `scale`              | `cartesian` (+ `markers`, `zoom`)                         |
 | `ComboChart`     | bars read against a line in the **same unit** (7-day average)    | `bars`, `lines`, `stacked`, `marks`, `zoom`                                            | `cartesian` (+ `markers`, `zoom`)                         |
 | `ScatterChart`   | two figures per item; `size` makes it a bubble chart (area-true) | `points`, `groups`, `xLabel`/`yLabel`/`sizeLabel`, `xScale`/`yScale`, `marks` per axis | `scatter` only (+ `markers`, `zoom`)                      |
-| `WaterfallChart` | how one figure becomes another (gross → net, the cash drawer)    | `steps` (signed `value`, `total`, `pending`, `runningDisplay`), `tones`                | `cartesian` (+ `markers`)                                 |
+| `WaterfallChart` | how one figure becomes another (gross → net, the cash drawer)    | `steps` (signed `value`, `total`, `pending`, `runningDisplay`), `tones`, `orientation` | `cartesian` + `breaks` (+ `markers`)                      |
 | `RangeChart`     | low to high per period, with a median line                       | `variant` (`band` / `bars`), `lowLabel`/`highLabel`/`midLabel`, `tone`                 | `cartesian` (+ `markers`)                                 |
 
 Rules specific to the catalog:
@@ -93,7 +93,25 @@ Rules specific to the catalog:
   a ranking (`BarChart horizontal`, `BarList`) or small multiples.
 - **Waterfall colours** are the two poles plus the answer: increases a chart
   tone, decreases `destructive`, totals lime. The table and read-out say
-  "Increase", "Decrease" or "Total", so colour is never the only signal.
+  "Increase", "Decrease" or "Total", so colour is never the only signal; a
+  hatched (pending) step has its own "Pending" legend entry.
+- **Waterfall: the steps set the scale, not the totals.** When every running
+  figure sits in a band far above zero (the band is under 35 % of the top
+  figure, `BREAK_RATIO`), the value axis is **cut** with a zigzag break from
+  ₹0 to just under the band (the `breaks` part). The totals are drawn through
+  the cut, so it is plain that the axis doesn't run from zero, and the steps
+  get the height. A waterfall that crosses zero is never cut. Every step bar
+  is at least 4 px tall (`MIN_BAR`) and carries its value label ("−₹62,400").
+- **Every category is named.** No label is hidden because it collides
+  (`hideOverlap` is off; `options/labels.ts`). Named categories (steps,
+  outlets, stations) all show, wrapped by words onto two lines and cut with
+  "…" only past that; the full name is in the tooltip and the table. A
+  waterfall with too many steps for the width (under 44 px a step) turns
+  horizontal (`orientation="auto"`). Ordered categories (days, hours) thin to
+  a regular stride (every 2nd, 3rd …) so the axis can still be counted.
+  `BarChart` treats its categories as `named` by default (pass
+  `categories="ordered"` for dates); Line, Area and Combo default to
+  `ordered`; `RangeChart` bars are named, its band ordered.
 - **Diverging bars** grow from a drawn zero line; below zero is `destructive`.
 - **Percent stacking** turns the caller's figures into shares per category
   (one currency only); the tooltip shows the caller's value and the share.
@@ -141,6 +159,7 @@ Rules specific to the catalog:
 | `heatmap` · `visualMap`       | engine heatmap + visual map · the visual map alone          |
 | `custom`                      | the custom series (waffle, Gantt)                           |
 | `markers` · `legend` · `zoom` | markLine/Point/Area · the ECharts legend · dataZoom + brush |
+| `breaks`                      | axis breaks (a cut value axis, the waterfall)               |
 | `radial`                      | pie, donut, rose, gauge, funnel, radar, polar               |
 | `hierarchy`                   | treemap, sunburst, tree                                     |
 | `flow`                        | sankey, graph, chord, themeRiver                            |

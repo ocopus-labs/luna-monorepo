@@ -24,6 +24,7 @@ import {
   type SeriesDatum,
 } from './cartesian';
 import { scaleAxis, type ValueScale } from './scale';
+import { fitCategoryAxis, type CategoryKind } from './labels';
 
 export type LineCurve = 'smooth' | 'linear' | 'step';
 /** `none` = lines only; `overlap` = each line over its own soft fill. */
@@ -40,6 +41,10 @@ export interface LineOptionInput {
   zoom?: boolean;
   /** Pill text of the stacked forecast band ("Forecast"). */
   forecastLabel?: string;
+  /** The chart box width in px (from `EChart`): fits the category labels. */
+  width?: number;
+  /** `named` (outlets, steps: every label shown, wrapped) or `ordered` (days: a regular stride). */
+  categories?: CategoryKind;
 }
 
 const stackedMode = (a: AreaMode) => a === 'stacked' || a === 'percent';
@@ -205,9 +210,13 @@ export function lineOption(t: ChartTheme, input: LineOptionInput) {
     textStyle: { fontFamily: t.font },
     grid: { ...gridBase(), bottom: gridBottom(zoom) },
     xAxis: {
-      ...categoryAxis(
+      ...fitCategoryAxis(
         t,
-        rows.map((d) => d.label),
+        categoryAxis(
+          t,
+          rows.map((d) => d.label),
+        ),
+        { width: input.width ?? 0, kind: input.categories ?? 'ordered' },
       ),
       boundaryGap: false,
       axisPointer: { type: 'line', lineStyle: { color: t.border, width: 1 } },

@@ -10,13 +10,7 @@
   <h1>Redeem</h1>
   <Field.Root>
     <Field.Label>Points to redeem</Field.Label>
-    <PointsStepper
-      value={points}
-      min={100}
-      {max}
-      step={50}
-      onValueChange={(v) => (points = v)}
-    />
+    <PointsStepper value={points} min={100} {max} step={50} onValueChange={(v) => (points = v)} />
   </Field.Root>
   <PointsStepper value={0} max={0} label="Spare points" disabled />
   <p data-testid="points">{points}</p>

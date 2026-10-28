@@ -34,6 +34,8 @@ export const chartParts = {
   legend: () => import('./parts/legend'),
   /** dataZoom (inside + slider) and brush */
   zoom: () => import('./parts/zoom'),
+  /** axis breaks (a cut value axis: waterfall totals far above their steps) */
+  breaks: () => import('./parts/breaks'),
   /** pie / donut / rose, gauge, funnel, radar, polar */
   radial: () => import('./parts/radial'),
   /** treemap, sunburst, tree */
@@ -70,14 +72,15 @@ export async function loadEngine(
 /**
  * The loaders a catalog component asks for: its base family plus the
  * opt-in parts its props turn on (target lines need `markers`, `zoom` needs
- * `zoom`). A chart without those props pays nothing for them.
+ * `zoom`, a cut axis `breaks`). A chart without those pays nothing for them.
  */
 export function partsFor(
   base: readonly ChartPartName[],
-  extra: { markers?: boolean; zoom?: boolean } = {},
+  extra: { markers?: boolean; zoom?: boolean; breaks?: boolean } = {},
 ): PartLoader[] {
   const names: ChartPartName[] = [...base];
   if (extra.markers) names.push('markers');
   if (extra.zoom) names.push('zoom');
+  if (extra.breaks) names.push('breaks');
   return [...new Set(names)].map((n) => chartParts[n]);
 }

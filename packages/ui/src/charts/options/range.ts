@@ -12,6 +12,7 @@ import { categoryAxis, gridBase, motion, tooltipHtml, type ChartTheme } from '..
 import { chartToneVar, type ChartTone } from '../tones';
 import { markLines, touchTooltip, type ChartMark } from './cartesian';
 import { scaleAxis, type ValueScale } from './scale';
+import { fitCategoryAxis, type CategoryKind } from './labels';
 import { axisIndex, shadowPointer } from './shared';
 
 export interface RangeDatum {
@@ -37,6 +38,10 @@ export interface RangeOptionInput {
   tone?: ChartTone;
   scale?: ValueScale;
   marks?: readonly ChartMark[];
+  /** The chart box width in px (from `EChart`): fits the category labels. */
+  width?: number;
+  /** `named` (outlets, steps: every label shown, wrapped) or `ordered` (days: a regular stride). */
+  categories?: CategoryKind;
 }
 
 export function rangeNeedsMarkers(input: Pick<RangeOptionInput, 'marks'>) {
@@ -138,10 +143,16 @@ function rangeTooltip(t: ChartTheme, input: RangeOptionInput, c: string) {
 }
 
 /** A band runs edge to edge with a line pointer; bars sit in their categories. */
-function rangeXAxis(t: ChartTheme, data: readonly RangeDatum[], variant: RangeVariant) {
-  const axis = categoryAxis(
+function rangeXAxis(t: ChartTheme, input: RangeOptionInput, variant: RangeVariant) {
+  // Bars are separate categories (named); a band runs over periods (ordered).
+  const kind = input.categories ?? (variant === 'bars' ? 'named' : 'ordered');
+  const axis = fitCategoryAxis(
     t,
-    data.map((d) => d.label),
+    categoryAxis(
+      t,
+      input.data.map((d) => d.label),
+    ),
+    { width: input.width ?? 0, kind: kind },
   );
   if (variant === 'bars') return axis;
   return {
@@ -160,7 +171,7 @@ export function rangeOption(t: ChartTheme, input: RangeOptionInput) {
     ...motion(t, bars ? data.length : 1),
     textStyle: { fontFamily: t.font },
     grid: gridBase(),
-    xAxis: rangeXAxis(t, data, variant),
+    xAxis: rangeXAxis(t, input, variant),
     yAxis: { ...scaleAxis(t, input.scale), scale: true },
     tooltip: {
       ...touchTooltip(t),

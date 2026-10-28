@@ -4,7 +4,8 @@
   import SeriesTable from './SeriesTable.svelte';
   import EChart from './engine/EChart.svelte';
   import { partsFor } from './engine/chart-parts';
-  import type { ChartTheme } from './engine/theme';
+  import type { ChartSize, ChartTheme } from './engine/theme';
+  import type { CategoryKind } from './options/labels';
   import { comboNeedsMarkers, comboOption } from './options/combo';
   import {
     seriesLegend,
@@ -32,6 +33,8 @@
     scale?: ValueScale;
     marks?: readonly ChartMark[];
     zoom?: boolean;
+    /** `named` (every label shown, wrapped) or `ordered` (days, hours: a regular stride). */
+    categories?: CategoryKind;
     categoryLabel?: string;
     loading?: boolean;
     error?: ChartError | null;
@@ -50,6 +53,7 @@
     scale,
     marks,
     zoom = false,
+    categories = 'ordered',
     categoryLabel,
     loading = false,
     error = null,
@@ -66,8 +70,18 @@
     ...forecastLegend(data),
   ]);
 
-  function option(t: ChartTheme) {
-    return comboOption(t, { data, bars, lines, stacked, scale, marks, zoom });
+  function option(t: ChartTheme, size: ChartSize) {
+    return comboOption(t, {
+      data,
+      bars,
+      lines,
+      stacked,
+      scale,
+      marks,
+      zoom,
+      categories,
+      width: size.width,
+    });
   }
 </script>
 

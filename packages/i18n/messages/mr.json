@@ -16788,6 +16788,7 @@
   "ui_chart_keyboard_hint": "प्रत्येक मूल्य वाचण्यासाठी ← आणि → दाबा",
   "ui_chart_keyboard_label": "{label}. प्रत्येक मूल्य वाचण्यासाठी बाण कळा दाबा.",
   "ui_chart_no_data": "डेटा नाही",
+  "ui_chart_pending": "बाकी",
   "ui_chart_period": "कालावधी",
   "ui_chart_running_total": "चालू एकूण",
   "ui_chart_series_pending": "{label}, बाकी",

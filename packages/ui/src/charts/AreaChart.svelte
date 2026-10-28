@@ -4,7 +4,8 @@
   import SeriesTable from './SeriesTable.svelte';
   import EChart from './engine/EChart.svelte';
   import { partsFor } from './engine/chart-parts';
-  import type { ChartTheme } from './engine/theme';
+  import type { ChartSize, ChartTheme } from './engine/theme';
+  import type { CategoryKind } from './options/labels';
   import { lineNeedsMarkers, lineOption, type LineCurve } from './options/line';
   import {
     seriesLegend,
@@ -35,6 +36,8 @@
     scale?: ValueScale;
     marks?: readonly ChartMark[];
     zoom?: boolean;
+    /** `named` (every label shown, wrapped) or `ordered` (days, hours: a regular stride). */
+    categories?: CategoryKind;
     categoryLabel?: string;
     loading?: boolean;
     error?: ChartError | null;
@@ -53,6 +56,7 @@
     scale,
     marks,
     zoom = false,
+    categories = 'ordered',
     categoryLabel,
     loading = false,
     error = null,
@@ -67,7 +71,7 @@
   );
   const legend = $derived([...seriesLegend(series, 'swatch'), ...forecastLegend(data)]);
 
-  function option(t: ChartTheme) {
+  function option(t: ChartTheme, size: ChartSize) {
     return lineOption(t, {
       data,
       series,
@@ -77,6 +81,8 @@
       marks,
       zoom,
       forecastLabel: m.ui_chart_forecast_legend(),
+      categories,
+      width: size.width,
     });
   }
 </script>

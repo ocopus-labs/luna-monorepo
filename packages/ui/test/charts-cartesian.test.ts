@@ -181,6 +181,8 @@ describe('cartesian charts (VIZ-2)', () => {
     expect(within(table).getByRole('row', { name: /Discounts/ })).toHaveTextContent('₹850');
     expect(within(table).getByRole('rowheader', { name: 'Tips, pending' })).toBeInTheDocument();
     expect(within(table).getByRole('columnheader', { name: 'Running total' })).toBeInTheDocument();
+    // The hatched (pending) step is explained in the legend.
+    expect(document.querySelector('figure > ul')).toHaveTextContent('Pending');
     await expectAccessible();
   });
 

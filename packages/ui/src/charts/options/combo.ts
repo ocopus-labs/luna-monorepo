@@ -20,6 +20,7 @@ import {
   type SeriesDatum,
 } from './cartesian';
 import { scaleAxis, type ValueScale } from './scale';
+import { fitCategoryAxis, type CategoryKind } from './labels';
 import { shadowPointer } from './shared';
 
 export interface ComboOptionInput {
@@ -32,6 +33,10 @@ export interface ComboOptionInput {
   scale?: ValueScale;
   marks?: readonly ChartMark[];
   zoom?: boolean;
+  /** The chart box width in px (from `EChart`): fits the category labels. */
+  width?: number;
+  /** `named` (outlets, steps: every label shown, wrapped) or `ordered` (days: a regular stride). */
+  categories?: CategoryKind;
 }
 
 export function comboNeedsMarkers(input: Pick<ComboOptionInput, 'marks'>) {
@@ -80,9 +85,13 @@ export function comboOption(t: ChartTheme, input: ComboOptionInput) {
     ...motion(t, rows.length),
     textStyle: { fontFamily: t.font },
     grid: { ...gridBase(), bottom: gridBottom(zoom) },
-    xAxis: categoryAxis(
+    xAxis: fitCategoryAxis(
       t,
-      rows.map((d) => d.label),
+      categoryAxis(
+        t,
+        rows.map((d) => d.label),
+      ),
+      { width: input.width ?? 0, kind: input.categories ?? 'ordered' },
     ),
     yAxis: scaleAxis(t, input.scale),
     tooltip: axisTooltip(t, rows, (d) => [...bars, ...lines].map((s) => seriesRow(s, d)), {

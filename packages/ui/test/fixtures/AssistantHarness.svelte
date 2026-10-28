@@ -7,7 +7,13 @@
 
   const steps: ToolStep[] = [
     { id: '1', label: "Read today's orders", state: 'done', resource: 'Orders', durationMs: 240 },
-    { id: '2', label: 'Read the menu', state: 'failed', resource: 'Menu', detail: 'Menu item not found' },
+    {
+      id: '2',
+      label: 'Read the menu',
+      state: 'failed',
+      resource: 'Menu',
+      detail: 'Menu item not found',
+    },
   ];
   let value = $state('');
   const answer =

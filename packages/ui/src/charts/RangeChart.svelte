@@ -10,7 +10,8 @@
   import ChartFrame, { type ChartError } from './ChartFrame.svelte';
   import EChart from './engine/EChart.svelte';
   import { partsFor } from './engine/chart-parts';
-  import type { ChartTheme } from './engine/theme';
+  import type { ChartSize, ChartTheme } from './engine/theme';
+  import type { CategoryKind } from './options/labels';
   import { rangeHasMid, rangeKnown, rangeNeedsMarkers, rangeOption } from './options/range';
   import type { ChartMark } from './options/cartesian';
   import type { ValueScale } from './options/scale';
@@ -34,6 +35,8 @@
     tone?: ChartTone;
     scale?: ValueScale;
     marks?: readonly ChartMark[];
+    /** `named` (every label shown, wrapped) or `ordered` (days, hours: a regular stride). */
+    categories?: CategoryKind;
     categoryLabel?: string;
     loading?: boolean;
     error?: ChartError | null;
@@ -53,6 +56,7 @@
     tone = 1,
     scale,
     marks,
+    categories,
     categoryLabel,
     loading = false,
     error = null,
@@ -81,8 +85,19 @@
     return out.join(' · ');
   }
 
-  function option(t: ChartTheme) {
-    return rangeOption(t, { data, lowLabel, highLabel, midLabel, variant, tone, scale, marks });
+  function option(t: ChartTheme, size: ChartSize) {
+    return rangeOption(t, {
+      data,
+      lowLabel,
+      highLabel,
+      midLabel,
+      variant,
+      tone,
+      scale,
+      marks,
+      categories,
+      width: size.width,
+    });
   }
 </script>
 
