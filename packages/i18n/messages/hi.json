@@ -19544,7 +19544,27 @@
   "finance_books_close_status_warning": "नहीं हुआ",
   "finance_books_close_status_na": "ज़रूरी नहीं",
   "finance_books_close_outbox_detail": "{count} दस्तावेज़ अभी दर्ज होने बाकी हैं या अटके हैं। एक मिनट बाद फिर देखें, या बना रहे तो सहायता से संपर्क करें।",
-  "finance_books_close_rebuild_detail": "{count} प्रविष्टियाँ दस्तावेज़ों से अलग हैं; स्टॉक अंतर {stock}; असंतुलित: {currencies}। बंद करने से पहले सहायता से संपर्क करें।",
+  "finance_books_close_stock_less": "{date} को खातों में स्टॉक, आपके स्टॉक रजिस्टर से {amount} कम है।",
+  "finance_books_close_stock_more": "{date} को खातों में स्टॉक, आपके स्टॉक रजिस्टर से {amount} ज़्यादा है।",
+  "finance_books_close_stock_why": "आमतौर पर इसका मतलब है कि स्टॉक आया, भेजा गया या गिना गया, पर उसकी प्रविष्टि खातों में किसी और तारीख़ से पहुँची या पहुँची ही नहीं।",
+  "finance_books_close_entries_differ": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "खातों की {count} प्रविष्टि अब अपने बिल या स्टॉक दस्तावेज़ से मेल नहीं खाती।",
+        "countPlural=other": "खातों की {count} प्रविष्टियाँ अब अपने बिल या स्टॉक दस्तावेज़ों से मेल नहीं खातीं।"
+      }
+    }
+  ],
+  "finance_books_close_unbalanced": "{currencies} में डेबिट और क्रेडिट बराबर नहीं हैं।",
+  "finance_books_close_rebuild_action": "अभी {month} बंद न करें। सहायता से संपर्क करें और {month} बताएँ, ताकि प्रविष्टियाँ उनके दस्तावेज़ों से दोबारा दर्ज हो सकें।",
+  "finance_books_close_gst_return": "{month} का {name}",
   "finance_books_close_gst_detail": "Luna में नहीं बने: {missing}। अगर आपके CA कहीं और भरते हैं, तो नीचे पुष्टि करें।",
   "finance_books_close_confirm_gst": "GST रिटर्न कहीं और भरे जाते हैं; फिर भी बंद करें",
   "finance_books_close_button": "{month} बंद करें",

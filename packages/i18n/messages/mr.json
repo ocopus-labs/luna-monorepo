@@ -19544,7 +19544,27 @@
   "finance_books_close_status_warning": "झाले नाही",
   "finance_books_close_status_na": "गरज नाही",
   "finance_books_close_outbox_detail": "{count} दस्तऐवज नोंदवायचे बाकी आहेत किंवा अडकले आहेत. एका मिनिटाने पुन्हा पाहा, कायम राहिल्यास सहाय्याशी संपर्क करा.",
-  "finance_books_close_rebuild_detail": "{count} नोंदी दस्तऐवजांपेक्षा वेगळ्या; स्टॉक फरक {stock}; न जुळणारे: {currencies}. बंद करण्यापूर्वी सहाय्याशी संपर्क करा.",
+  "finance_books_close_stock_less": "{date} रोजी खात्यांतील स्टॉक तुमच्या स्टॉक रजिस्टरपेक्षा {amount} ने कमी आहे.",
+  "finance_books_close_stock_more": "{date} रोजी खात्यांतील स्टॉक तुमच्या स्टॉक रजिस्टरपेक्षा {amount} ने जास्त आहे.",
+  "finance_books_close_stock_why": "सहसा याचा अर्थ स्टॉक आला, पाठवला किंवा मोजला गेला, पण त्याची नोंद खात्यांत वेगळ्या तारखेने पोहोचली किंवा पोहोचलीच नाही.",
+  "finance_books_close_entries_differ": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "खात्यांतील {count} नोंद आता तिच्या बिल किंवा स्टॉक दस्तऐवजाशी जुळत नाही.",
+        "countPlural=other": "खात्यांतील {count} नोंदी आता त्यांच्या बिल किंवा स्टॉक दस्तऐवजांशी जुळत नाहीत."
+      }
+    }
+  ],
+  "finance_books_close_unbalanced": "{currencies} मध्ये डेबिट आणि क्रेडिट जुळत नाहीत.",
+  "finance_books_close_rebuild_action": "आत्ता {month} बंद करू नका. सहाय्याशी संपर्क करा आणि {month} सांगा, म्हणजे नोंदी त्यांच्या दस्तऐवजांवरून पुन्हा करता येतील.",
+  "finance_books_close_gst_return": "{month} चा {name}",
   "finance_books_close_gst_detail": "Luna मध्ये तयार नाहीत: {missing}. तुमचे CA इतरत्र भरत असतील तर खाली खात्री करा.",
   "finance_books_close_confirm_gst": "GST रिटर्न इतरत्र भरले जातात; तरीही बंद करा",
   "finance_books_close_button": "{month} बंद करा",

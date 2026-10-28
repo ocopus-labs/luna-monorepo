@@ -1,4 +1,11 @@
-import type { BooksPreset, LedgerAccount } from '@ocopus/client-core';
+import {
+  formatDateKey,
+  formatMoney,
+  uiDateLocale,
+  type BooksPreset,
+  type LedgerAccount,
+  type PeriodCloseCheck,
+} from '@ocopus/client-core';
 import type { AccountingDocType } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
 
@@ -296,4 +303,55 @@ export function closeCheckLabel(key: string): string {
     default:
       return key;
   }
+}
+
+/** "September 2026" for a `YYYY-MM` key, in the UI language. */
+export function closeMonthLabel(key: string): string {
+  return new Intl.DateTimeFormat(uiDateLocale(), {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${key}-01T00:00:00Z`));
+}
+
+/**
+ * The failing "books rebuilt and checked" row, in words (UI-0): which way
+ * and by how much Stock in hand is off on the last day, how many entries no
+ * longer match their documents, which currencies don't balance, and what to
+ * do. Never the raw figures.
+ */
+export function closeRebuildLines(
+  check: Pick<PeriodCloseCheck, 'count' | 'stockDifference' | 'unbalanced'>,
+  ctx: { currency: string; through: string; month: string },
+): string[] {
+  const lines: string[] = [];
+  const diff = Number(check.stockDifference ?? 0);
+  if (Number.isFinite(diff) && diff !== 0) {
+    const words = {
+      amount: ctx.currency
+        ? formatMoney(Math.abs(diff).toFixed(2), ctx.currency)
+        : Math.abs(diff).toFixed(2),
+      date: formatDateKey(ctx.through),
+    };
+    lines.push(
+      diff < 0 ? m.finance_books_close_stock_less(words) : m.finance_books_close_stock_more(words),
+      m.finance_books_close_stock_why(),
+    );
+  }
+  if (check.count > 0) lines.push(m.finance_books_close_entries_differ({ count: check.count }));
+  const unbalanced = check.unbalanced ?? [];
+  if (unbalanced.length) {
+    lines.push(m.finance_books_close_unbalanced({ currencies: unbalanced.join(', ') }));
+  }
+  lines.push(m.finance_books_close_rebuild_action({ month: closeMonthLabel(ctx.month) }));
+  return lines;
+}
+
+/** `2026-09:gstr1` → "GSTR-1 for September 2026". */
+export function closeGstReturnLabel(key: string): string {
+  const [month = '', kind = ''] = key.split(':');
+  const name = kind === 'gstr1' ? 'GSTR-1' : kind === 'gstr3b' ? 'GSTR-3B' : kind;
+  return /^\d{4}-\d{2}$/.test(month) && name
+    ? m.finance_books_close_gst_return({ name, month: closeMonthLabel(month) })
+    : key;
 }
