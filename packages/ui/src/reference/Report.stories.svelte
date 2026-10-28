@@ -220,7 +220,7 @@
       .filter(Boolean)
       .sort()[0] ?? null}
   {#if d.money && c}
-    <KpiGrid label="Purchasing summary" cellMin="14rem">
+    <KpiGrid label="Purchasing summary" cellMin="17rem">
       {#snippet lead()}
         <Kpi
           emphasis="lead"
@@ -370,7 +370,7 @@
 {#snippet loadingPage()}
   <div class="flex flex-col gap-10" aria-busy="true">
     {@render header(PURCHASING, true)}
-    <KpiGrid label="Purchasing summary" cellMin="14rem">
+    <KpiGrid label="Purchasing summary" cellMin="17rem">
       {#snippet lead()}
         <Kpi emphasis="lead" label="Owed to suppliers" value="" loading>
           <Skeleton class="h-3 w-full" />
