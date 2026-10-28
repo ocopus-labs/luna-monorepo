@@ -10,7 +10,6 @@ import {
   at,
   makeService,
   argOf,
-  order,
   expectHttp,
   platformRow,
   quietLogs,
