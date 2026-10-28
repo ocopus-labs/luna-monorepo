@@ -5,8 +5,6 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
-  ForbiddenException,
-  HttpException,
   Logger,
   PayloadTooLargeException,
   Optional,
@@ -29,18 +27,12 @@ import {
 } from './dto';
 import type {
   PaymentMethod,
-  TaxDetails,
   RefundEntry,
   Receipt,
   PaymentSummary,
 } from './interfaces';
 import { TaxService, assignCreditNoteNumberInTx } from 'src/modules/tax';
-import {
-  CashDrawerService,
-  type CashTransaction,
-  type DrawerWarning,
-} from 'src/modules/cash-drawer';
-import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
+import { CashDrawerService, type DrawerWarning } from 'src/modules/cash-drawer';
 import {
   assertSameRequest,
   businessFinanceContext,
@@ -62,19 +54,13 @@ import {
   OFFLINE_SYNC_TENDERS,
   ON_ACCOUNT_TENDER,
   STORE_CREDIT_TENDER,
-  formatVoucherNumber,
   isStoredValueTender,
   RECEIVED_PAYMENT_STATUSES,
   computeSplitShare,
-  offlineTenderCapCheck,
   splitState,
-  storedSplitOf,
   type PaymentRowStatus,
   type RefundStatus,
-  type SplitOrderInput,
-  type SplitPriorPayment,
   type SplitRefusal,
-  type SplitRequest,
   type SplitShare,
   type SplitState,
 } from '@ocopus/domain';
@@ -83,10 +69,7 @@ import type {
   PaymentRefundListResponseDto,
 } from './dto/payment-finance.dto';
 import { foldPaymentSummary, toMinorUnits } from './payment-summary';
-import {
-  offlineCapUsed,
-  type OfflineContext,
-} from 'src/lib/sync/offline-context';
+import { type OfflineContext } from 'src/lib/sync/offline-context';
 import type {
   InstantSalePayments,
   InstantSaleSettle,
@@ -103,13 +86,9 @@ import {
 import {
   EXCHANGE_CREDIT_METHOD,
   RETURN_CREDIT_TENDER,
-  assertCreditReference,
-  redeemReturnCreditTx,
   restoreReturnCreditTx,
 } from 'src/lib/orders/return-credit';
-import { isValidTimeZone } from 'src/lib/common/utils/date.util';
 import {
-  assertStoredValueTenderShape,
   creditRefundToWalletTx,
   creditReturnToWalletTx,
   walletCustomerRequired,
@@ -117,24 +96,13 @@ import {
   withoutVoucherCodes,
   lockVoucher,
   lockWallet,
-  redeemVoucherTx,
   restoreVoucherTx,
   restoreWalletTx,
-  spendWalletTx,
   voucherHashOf,
 } from 'src/lib/stored-value';
-import {
-  assertOnAccountTenderShape,
-  chargeOnAccountTx,
-  lockCustomerForCredit,
-  onAccountOfflineRefused,
-  type OnAccountOutcome,
-} from 'src/lib/receivables';
+import { lockCustomerForCredit } from 'src/lib/receivables';
 // From its file, not the barrel: specs stub 'src/lib/common'.
-import {
-  assertSameRequest as assertSamePaymentRequest,
-  requestFingerprint as paymentFingerprint,
-} from 'src/lib/common/utils/idempotency.util';
+import { requestFingerprint as paymentFingerprint } from 'src/lib/common/utils/idempotency.util';
 import {
   SETTLED_PAYMENT_STATUSES,
   assertNoArmedGatewayAttempt,
@@ -162,7 +130,7 @@ import {
   toGatewayMinorUnits,
 } from 'src/lib/payments';
 import type { Payment, Prisma, Refund } from '@prisma/client';
-import { sealContact, sealJson } from 'src/lib/crypto';
+import { sealContact } from 'src/lib/crypto';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { randomUUID } from 'crypto';
 import {
@@ -180,24 +148,30 @@ import { RazorpayService } from './razorpay/razorpay.service';
 import { StripeGateway } from './gateways/stripe.gateway';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  applyPaymentTx,
+  assertDrawerReadyForCash,
+  assertInstantSaleTender,
+  assertManualMethod,
+  assertPayable,
+  cashIntoDrawer,
+  createPayment,
+  isIdempotencyConflict,
+  lockAndReadOrder,
+  offlineIdConflict,
+  splitOrderInput,
+  splitPriorPayments,
+  splitRequestOf,
+  taxDetailsFor,
+  type CreatePaymentDeps,
+  type PaymentRequestContext,
+  type PaymentTxDeps,
+  type PaymentTxOutcome,
+} from './tenders';
+import {
   emitOrderMoneyChanged,
   OrderMoneyChangedEvent,
   type OrderMoneyChangeCause,
 } from 'src/lib/events/order.events';
-
-/**
- * QA-5 (money review): a concurrent send of the same key committed while this
- * one waited on the order lock; replay it instead of refusing for the
- * balance it already paid.
- */
-class IdempotentReplay extends Error {
-  constructor(readonly payment: Payment) {
-    super('idempotent replay');
-  }
-}
-
-/** Order payment statuses with nothing left to collect. */
-const SETTLED_ORDER_STATUSES = ['paid', 'partially_refunded', 'refunded'];
 
 /**
  * Lease on a pending gateway refund. The request that reserves a refund holds
@@ -272,23 +246,6 @@ function restockOf(value: unknown): RestockRequest[] {
     : [];
 }
 
-/** Who took a payment and from where (audit), and their role (QA P0-3). */
-export interface PaymentRequestContext {
-  ipAddress?: string;
-  userAgent?: string;
-  /** The caller's business role: MANAGER+ may record late cash. */
-  actorRole?: string;
-  /**
-   * QA-5: money a delivery rider collected at the door, recorded from the
-   * rider link (no staff user). Like a till's offline cash it is money
-   * already taken, so it is never refused for a closed drawer: the open
-   * drawer takes it, else it is late cash in the most recent session (the
-   * OFF-06 / QA P0-3 path), else (a business that never used drawers) no
-   * drawer. UPI is recorded `unverified` until a manager checks it.
-   */
-  riderCollection?: { deliveryId: string; driverId: string | null };
-}
-
 /** QA-5: what a rider recorded at the door (`recordDeliveryCollection`). */
 export interface DeliveryCollectionInput {
   orderId: string;
@@ -301,27 +258,11 @@ export interface DeliveryCollectionInput {
   idempotencyKey: string;
 }
 
-/** What one payment's transaction body recorded (`applyPaymentTx`). */
-/** RX-48: what a stored-value payment spent (ids, never a voucher code). */
-export type StoredValueSpend =
-  | { kind: 'wallet'; walletId: string; balanceAfter: number }
-  | {
-      kind: 'voucher';
-      voucherId: string;
-      voucherNumber: string;
-      balanceAfter: number;
-    };
-
-export interface PaymentTxOutcome {
-  payment: Payment;
-  orderNumber: string;
-  newBalance: number;
-  newPaymentStatus: 'paid' | 'partial';
-  drawerRecorded?: boolean;
-  lateCashSessionId?: string;
-  /** Assigned when this payment settled the order (tax invoicing on). */
-  invoiceNumber?: string;
-}
+export type {
+  PaymentRequestContext,
+  PaymentTxOutcome,
+  StoredValueSpend,
+} from './tenders';
 
 @Injectable()
 export class PaymentService implements InstantSalePayments, ReturnRefunds {
@@ -495,130 +436,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   /**
    * True when a write failed because of the `(businessId, idempotencyKey)`
    * unique constraint — i.e. a concurrent/retried request already inserted a
-   * payment with the same key. This is the authoritative duplicate guard; the
-   * pre-check `findFirst` above only catches the common serial-retry case.
+   * payment with the same key (`tenders/create-payment.ts`); a spec reads it
+   * here.
    */
   private isIdempotencyConflict(error: unknown): boolean {
-    if (
-      typeof error !== 'object' ||
-      error === null ||
-      (error as { code?: string }).code !== 'P2002'
-    ) {
-      return false;
-    }
-    // Only the idempotency key: a clash on another unique column (an invoice
-    // number) is a real failure, not a replayed request.
-    const meta = JSON.stringify((error as { meta?: unknown }).meta ?? {});
-    return !/invoice_?number/i.test(meta);
+    return isIdempotencyConflict(error);
   }
 
-  /**
-   * Lock the order row, then re-read it inside the transaction. All balance
-   * maths in this service runs on this fresh copy — never on a read taken
-   * before the transaction — so concurrent payments serialise on the lock.
-   */
-  // ── Split bill (QA P2-1) ─────────────────────────────────────────────
-
-  /** The stored order as the split rules read it. */
-  private static splitOrderInput(order: {
-    items: unknown;
-    pricing: unknown;
-    balanceDue: unknown;
-  }): SplitOrderInput {
-    return {
-      lines: ((order.items ?? []) as SplitOrderInput['lines']).map((l) => ({
-        id: l.id,
-        name: l.name,
-        quantity: Number(l.quantity) || 0,
-        totalPrice: Number(l.totalPrice) || 0,
-        status: l.status,
-      })),
-      pricing: (order.pricing ?? {}) as SplitOrderInput['pricing'],
-      balanceDue: Number(order.balanceDue) || 0,
-    };
-  }
-
-  /**
-   * Money already received on the order (not deleted, not a disputed UPI),
-   * oldest first, with each one's split share. Inside the payment
-   * transaction once the order row is locked, so a concurrent split waits.
-   */
-  private static async splitPriorPayments(
-    db: Pick<Prisma.TransactionClient, 'payment'>,
-    businessId: string,
-    orderId: string,
-  ): Promise<SplitPriorPayment[]> {
-    const rows = await db.payment.findMany({
-      where: {
-        businessId,
-        orderId,
-        deletedAt: null,
-        // A fully refunded share is owed again (its money went back), so
-        // it doesn't count toward the split.
-        status: {
-          in: RECEIVED_PAYMENT_STATUSES.filter((st) => st !== 'refunded'),
-        },
-        // OFF-06: a disputed UPI payment holds nothing toward the bill.
-        OR: [{ verification: null }, { verification: { not: 'disputed' } }],
-      },
-      orderBy: { createdAt: 'asc' },
-      select: { amount: true, receipt: true },
-    });
-    return rows.map((r) => ({
-      amount: Number(r.amount) || 0,
-      split: storedSplitOf(r.receipt),
-    }));
-  }
-
-  private static splitRequestOf(dto: {
-    mode: string;
-    parts?: number;
-    lines?: { lineId: string; quantity: number }[];
-  }): SplitRequest {
-    return dto.mode === 'equal'
-      ? { mode: 'equal', parts: Number(dto.parts) }
-      : {
-          mode: 'items',
-          lines: (dto.lines ?? []).map((l) => ({
-            lineId: l.lineId,
-            quantity: l.quantity,
-          })),
-        };
-  }
-
-  private static splitRefused(code: SplitRefusal): HttpException {
-    switch (code) {
-      case 'SPLIT_NOT_AVAILABLE':
-        return new ConflictException({
-          code: 'SPLIT_NOT_AVAILABLE',
-          message:
-            'This bill already has a payment that is not part of a split. Take the rest as a normal payment.',
-        });
-      case 'SPLIT_MODE_MISMATCH':
-        return new ConflictException({
-          code: 'SPLIT_MODE_MISMATCH',
-          message:
-            'This bill is already split another way (mode or number of parts).',
-        });
-      case 'SPLIT_ALREADY_PAID':
-        return new ConflictException({
-          code: 'SPLIT_ALREADY_PAID',
-          message: 'Every share of this bill is already paid.',
-        });
-      case 'SPLIT_LINES_INVALID':
-        return new UnprocessableEntityException({
-          code: 'SPLIT_LINES_INVALID',
-          message:
-            'Choose lines on this order that are still unpaid, at most what is left of each.',
-        });
-      default:
-        return new ConflictException({
-          code: 'SPLIT_BALANCE_MISMATCH',
-          message:
-            'The bill changed since this split was worked out. Check the split again.',
-        });
-    }
-  }
+  // ── Split bill (QA P2-1): rules in tenders/split-share.ts ─────────────
 
   /**
    * `POST …/payments/split/preview`: where the order's split stands and,
@@ -645,37 +470,18 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       select: { items: true, pricing: true, balanceDue: true },
     });
     if (!order) throw new NotFoundException('Order not found');
-    const input = PaymentService.splitOrderInput(order);
-    const prior = await PaymentService.splitPriorPayments(
+    const input = splitOrderInput(order);
+    const prior = await splitPriorPayments(
       this.prisma,
       businessId,
       dto.orderId,
     );
     const state = splitState(input, prior);
     if (!dto.split) return { state, share: null, refusal: null };
-    const outcome = computeSplitShare(
-      input,
-      prior,
-      PaymentService.splitRequestOf(dto.split),
-    );
+    const outcome = computeSplitShare(input, prior, splitRequestOf(dto.split));
     return 'code' in outcome
       ? { state, share: null, refusal: outcome.code }
       : { state, share: outcome.share, refusal: null };
-  }
-
-  private async lockAndReadOrder(
-    tx: Prisma.TransactionClient,
-    orderId: string,
-    businessId: string,
-  ) {
-    const locked = await lockOrderForPayment(tx, orderId, businessId);
-    const order = locked
-      ? await tx.order.findFirst({
-          where: { id: orderId, businessId, deletedAt: null },
-        })
-      : null;
-    if (!order) throw new NotFoundException('Order not found');
-    return order;
   }
 
   async createPayment(
@@ -691,163 +497,35 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
      */
     offline?: OfflineContext,
   ) {
-    // Idempotent retry (offline-write-brief F2, OFF-03a): a key already used
-    // replays the payment it recorded, as order creation does; the same key
-    // with another body is a 409 IDEMPOTENCY_KEY_REUSED. The fast path for
-    // serial retries; the DB unique constraint on (businessId,
-    // idempotencyKey) is the authoritative guard against concurrent sends —
-    // see the try/catch around the transaction.
-    // RX-48: never a plain hash of a voucher code in the fingerprint.
-    const fingerprint = paymentFingerprint(
-      withoutVoucherCodes(businessId, dto),
-    );
-    const existingPayment = await this.prisma.payment.findFirst({
-      where: {
-        businessId,
-        idempotencyKey: dto.idempotencyKey,
-      },
-    });
-    if (existingPayment) {
-      return this.replayPayment(businessId, existingPayment, fingerprint);
-    }
-    // OFF-03a: a client-minted payment id (UUIDv7) is the primary key on the
-    // sync path; taken already (anywhere) is one generic answer.
-    if (offline?.fields.paymentId) {
-      const taken = await this.prisma.payment.findUnique({
-        where: { id: offline.fields.paymentId },
-        select: { id: true },
-      });
-      if (taken) throw PaymentService.offlineIdConflict();
-    }
-
-    // Fast-path validation on a plain read; re-validated under the row lock.
-    const preview = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, businessId, deletedAt: null },
-    });
-    if (!preview) {
-      throw new NotFoundException('Order not found');
-    }
-    // OFF-03a/OFF-06: money a till took offline (cash in the drawer, a card
-    // on the terminal, UPI on the QR) was really taken: it is always
-    // recorded (never refused for the balance), see offlineCashPayability.
-    // Every other payment is checked as before.
-    const offlineMoney =
-      !!offline &&
-      !offline.online &&
-      (OFFLINE_SYNC_TENDERS as readonly string[]).includes(dto.method);
-    const offlineCash = offlineMoney && dto.method === 'cash';
-    if (!offlineMoney) {
-      try {
-        PaymentService.assertPayable(preview, dto.amount);
-      } catch (refusal) {
-        // QA-5: the same key committed between the key check and this read
-        // (a rider's queue resending): replay it, don't refuse it.
-        const committed = await this.prisma.payment.findFirst({
-          where: {
-            businessId,
-            idempotencyKey: dto.idempotencyKey,
-          },
-        });
-        if (committed) {
-          return this.replayPayment(businessId, committed, fingerprint);
-        }
-        throw refusal;
-      }
-    }
-
-    PaymentService.assertManualMethod(dto.method);
-    PaymentService.assertCreditTender(dto, offline);
-    PaymentService.assertOnAccountTender(dto, offline);
-    // RX-48: store credit and vouchers are server-held, whole paise, no tip.
-    assertStoredValueTenderShape(dto, offline);
-
-    // QA P0-5: the tip rides beside the payment, never in `amount`.
-    const tip = tipFromRequest(dto.tipAmount);
-
-    // Calculate change for cash payments (a cash tip comes out of what was
-    // handed over).
-    let change = 0;
-    if (dto.method === 'cash' && dto.cashReceived) {
-      change = roundMoney(dto.cashReceived - dto.amount - tip);
-      if (change < 0) {
-        throw new BadRequestException(
-          'Cash received is less than payment amount',
-        );
-      }
-    }
-    // QA P0-3: cash taken online needs an open drawer (fast path; the
-    // transaction re-checks under the drawer lock).
-    // QA-5: a rider's cash is money already taken: never refused here.
-    const rider = context?.riderCollection;
-    if (dto.method === 'cash' && !offline && !rider) {
-      await this.assertDrawerReadyForCash(businessId, dto.lateCash, context);
-    }
-
-    const paymentNumber = generatePaymentNumber();
-
-    let outcome: PaymentTxOutcome;
-    try {
-      outcome = await this.prisma.$transaction((tx) =>
-        this.applyPaymentTx(tx, {
-          businessId,
-          staffId,
-          dto,
-          context,
-          offline,
-          fingerprint,
-          paymentNumber,
-          change,
-          tip,
-          offlineMoney,
-          offlineCash,
-          paymentId: offline?.fields.paymentId,
-          tender: offline?.tender,
-        }),
-      );
-    } catch (error) {
-      if (error instanceof IdempotentReplay) {
-        return this.replayPayment(businessId, error.payment, fingerprint);
-      }
-      if (this.isIdempotencyConflict(error)) {
-        // Lost a race with a concurrent send of the same key: replay the
-        // winner's payment (or 409 when the bodies differ).
-        const winner = await this.prisma.payment.findFirst({
-          where: {
-            businessId,
-            idempotencyKey: dto.idempotencyKey,
-          },
-        });
-        if (winner) return this.replayPayment(businessId, winner, fingerprint);
-        if (offline) throw PaymentService.offlineIdConflict();
-        throw new ConflictException(
-          'Duplicate payment: this request has already been processed',
-        );
-      }
-      throw error;
-    }
-
-    const result = outcome.payment;
-    this.notifyOrderChanged(businessId, { orderId: dto.orderId }, 'payment');
-    const drawerWarning = await this.drawerWarningFor(
+    return createPayment(this.createPaymentDeps(), {
       businessId,
-      outcome.drawerRecorded,
-      'payment',
-    );
+      staffId,
+      dto,
+      context,
+      offline,
+    });
+  }
 
+  /** The transaction body's collaborators (`tenders/apply-payment-tx.ts`). */
+  private paymentTxDeps(): PaymentTxDeps {
     return {
-      message: 'Payment processed successfully',
-      payment: result,
-      change: change > 0 ? change : undefined,
-      orderPaymentStatus: outcome.newPaymentStatus,
-      remainingBalance: outcome.newBalance,
-      ...(outcome.drawerRecorded !== undefined && {
-        drawerRecorded: outcome.drawerRecorded,
-      }),
-      // QA P0-3: a manager's cash recorded late into the last session.
-      ...(outcome.lateCashSessionId && {
-        lateCash: { sessionId: outcome.lateCashSessionId },
-      }),
-      ...(drawerWarning && { drawerWarning }),
+      cashDrawer: this.cashDrawerService,
+      assignInvoiceNumber: (tx, businessId, order) =>
+        this.assignInvoiceNumber(tx, businessId, order),
+      earnOnSettlement: (tx, businessId, order) =>
+        this.earnOnSettlementTx(tx, businessId, order),
+    };
+  }
+
+  /** `createPayment`'s collaborators (`tenders/create-payment.ts`). */
+  private createPaymentDeps(): CreatePaymentDeps {
+    return {
+      prisma: this.prisma,
+      tx: this.paymentTxDeps(),
+      notifyPayment: (businessId, orderId) =>
+        this.notifyOrderChanged(businessId, { orderId }, 'payment'),
+      drawerWarningFor: (businessId, drawerRecorded) =>
+        this.drawerWarningFor(businessId, drawerRecorded, 'payment'),
     };
   }
 
@@ -1013,11 +691,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         select: { id: true, orderId: true, amount: true, verification: true },
       });
       if (!payment) throw new NotFoundException('Payment not found');
-      const order = await this.lockAndReadOrder(
-        tx,
-        payment.orderId,
-        businessId,
-      );
+      const order = await lockAndReadOrder(tx, payment.orderId, businessId);
       const moved = await tx.payment.updateMany({
         where: {
           id: paymentId,
@@ -1102,11 +776,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       // Money already refunded from it was real: confirm it instead.
       if (refundedOn(payment as never) > 0.005)
         throw PaymentService.upiNotPending();
-      const order = await this.lockAndReadOrder(
-        tx,
-        payment.orderId,
-        businessId,
-      );
+      const order = await lockAndReadOrder(tx, payment.orderId, businessId);
       const moved = await tx.payment.updateMany({
         where: {
           id: paymentId,
@@ -1181,19 +851,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** OFF-03a: a client-minted payment id already taken (deliberately generic). */
   static offlineIdConflict(): ConflictException {
-    return new ConflictException({
-      code: 'OFFLINE_ID_CONFLICT',
-      message: 'This id is already in use. Record the payment again.',
-    });
+    return offlineIdConflict();
   }
 
-  /**
-   * The answer to a retried payment (F2): the payment the key recorded and
-   * the order's balance now, flagged `idempotentReplay`. A key reused with a
-   * different body is a 409 `IDEMPOTENCY_KEY_REUSED` (rows from before the
-   * fingerprint existed are accepted). Nothing is written: no second drawer
-   * entry, no second invoice number.
-   */
   // ── Instant sale (ORD-3) ─────────────────────────────────────────────
 
   /**
@@ -1210,7 +870,6 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     context?: PaymentRequestContext,
     offline?: OfflineContext,
   ): Promise<void> {
-    const offlineCapture = !!offline && !offline.online;
     // ORD-5: one return credit per sale (two credit locks taken in tender
     // order could deadlock against a sale naming them the other way round).
     if (
@@ -1241,32 +900,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         });
       }
     }
-    for (const t of settle.payments) {
-      PaymentService.assertManualMethod(t.method);
-      PaymentService.assertCreditTender(t, offline);
-      PaymentService.assertOnAccountTender(t, offline);
-      assertStoredValueTenderShape(t, offline);
-      if (
-        t.method === 'cash' &&
-        t.cashReceived !== undefined &&
-        t.cashReceived !== null &&
-        roundMoney(t.cashReceived - t.amount - tipFromRequest(t.tipAmount)) < 0
-      ) {
-        throw new BadRequestException(
-          'Cash received is less than payment amount',
-        );
-      }
-      if (
-        !offlineCapture &&
-        (t.cardLast4 !== undefined ||
-          t.approvalCode !== undefined ||
-          t.upiReference !== undefined)
-      ) {
-        throw new BadRequestException(
-          'Card terminal and UPI details are recorded only with an offline sale.',
-        );
-      }
-    }
+    for (const t of settle.payments) assertInstantSaleTender(t, offline);
     const ids = offline?.fields.paymentIds ?? [];
     if (ids.length > 0) {
       const taken = await this.prisma.payment.findFirst({
@@ -1278,7 +912,11 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     // QA P0-3, as `createPayment`: cash taken online needs an open drawer
     // (a synced command is money already taken: never refused here).
     if (!offline && settle.payments.some((t) => t.method === 'cash')) {
-      await this.assertDrawerReadyForCash(businessId, settle.lateCash, context);
+      await assertDrawerReadyForCash(this.cashDrawerService, {
+        businessId,
+        lateCash: settle.lateCash,
+        context,
+      });
     }
   }
 
@@ -1358,7 +996,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         !!offline &&
         !offline.online &&
         (OFFLINE_SYNC_TENDERS as readonly string[]).includes(t.method);
-      const outcome = await this.applyPaymentTx(tx, {
+      const outcome = await applyPaymentTx(this.paymentTxDeps(), tx, {
         businessId,
         staffId,
         dto,
@@ -1408,657 +1046,10 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   }
 
   /**
-   * The payment transaction's body (`createPayment`): lock and re-read the
-   * order, write the payment, invoice the order when it settles (number,
-   * `invoicedAt`, `suppliedAt`), the rollup, the loyalty earn, the audit row,
-   * cash into the drawer (offline: the session open at capture) and the
-   * offline caps. ORD-3 runs it once per tender of an instant sale inside the
-   * order's own create transaction (`embedded`): the order is new there, so
-   * the idempotency, gateway-attempt and self-report reads are skipped, and
-   * the offline command is committed once by the create, not per tender.
-   */
-  private async applyPaymentTx(
-    tx: Prisma.TransactionClient,
-    a: {
-      businessId: string;
-      staffId: string;
-      dto: CreatePaymentDto;
-      context?: PaymentRequestContext;
-      offline?: OfflineContext;
-      fingerprint: string;
-      paymentNumber: string;
-      change: number;
-      tip: number;
-      offlineMoney: boolean;
-      offlineCash: boolean;
-      /** The client-minted payment id (sync path). */
-      paymentId?: string;
-      /** OFF-06: the offline card/UPI details, already checked. */
-      tender?: OfflineContext['tender'];
-      /** ORD-3: a tender of an instant sale, in the order's create transaction. */
-      embedded?: boolean;
-    },
-  ): Promise<PaymentTxOutcome> {
-    const {
-      businessId,
-      staffId,
-      dto,
-      context,
-      offline,
-      fingerprint,
-      paymentNumber,
-      change,
-      tip,
-      offlineMoney,
-      offlineCash,
-    } = a;
-    const embedded = a.embedded === true;
-    const rider = context?.riderCollection;
-    let order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
-    // QA-5: the same key committed while we waited for the lock (a
-    // rider's queue resending after a timeout): replay it.
-    if (dto.idempotencyKey && !embedded) {
-      const committed = await tx.payment.findFirst({
-        where: {
-          businessId,
-          idempotencyKey: dto.idempotencyKey,
-        },
-      });
-      if (committed) throw new IdempotentReplay(committed);
-    }
-    // OFF-06 (§4.1): the write-off of a re-priced bill commits with the
-    // payment (same transaction, order already locked); re-read after.
-    if (offline?.beforePayment) {
-      await offline.beforePayment(tx);
-      order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
-    }
-    let balanceDue: number;
-    let applied = dto.amount;
-    let touchOrder = true;
-    if (offlineMoney) {
-      const p = PaymentService.offlineCashPayability(order, dto.amount);
-      balanceDue = p.balanceDue;
-      applied = p.applied;
-      touchOrder = p.touchOrder;
-      if (p.excess > 0.005) {
-        // More cash than the server's bill (re-priced, paid twice by two
-        // tills, voided meanwhile): the excess is owed back, flagged.
-        offline!.flags.add('overpaid_offline');
-        offline!.notes.overpaid = {
-          amount: dto.amount,
-          applied,
-          excess: p.excess,
-        };
-      }
-    } else {
-      balanceDue = PaymentService.assertPayable(order, dto.amount);
-    }
-    // QA P2-1: one guest's share of a split bill. Worked out here, on
-    // the locked order and the money already on it; the amount must be
-    // exactly that share (never the client's figure).
-    let split: SplitShare | null = null;
-    if (dto.split) {
-      if (offline) throw PaymentService.splitRefused('SPLIT_NOT_AVAILABLE');
-      const outcome = computeSplitShare(
-        PaymentService.splitOrderInput(order),
-        await PaymentService.splitPriorPayments(tx, businessId, dto.orderId),
-        PaymentService.splitRequestOf(dto.split),
-      );
-      if ('code' in outcome) throw PaymentService.splitRefused(outcome.code);
-      if (Math.abs(outcome.share.total - dto.amount) > 0.005) {
-        throw new ConflictException({
-          code: 'SPLIT_BALANCE_MISMATCH',
-          message: `This split's share is ${outcome.share.total}, not ${dto.amount}.`,
-          details: { expected: outcome.share.total },
-        });
-      }
-      split = outcome.share;
-    }
-    // A gateway charge that may have taken money guards the order
-    // (BE-POS-06): don't let a second payment land on top of it.
-    // ORD-3: an instant sale's order was created in this transaction: no
-    // gateway attempt or self-report can be on it yet.
-    if (!embedded) {
-      await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
-    }
-    const newBalance = roundMoney(balanceDue - applied);
-    const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
-    const taxDetails = PaymentService.taxDetailsFor(order.pricing);
-
-    // OFF-06 (§8.1, §8.2): a card on a standalone terminal is checked
-    // against the terminal's settlement (`manual`); UPI on a static QR
-    // counts toward the order until a manager confirms it (`unverified`).
-    // QA-5: UPI a rider took at the door (to the restaurant's QR) is
-    // checked by a manager the same way.
-    const verification = offlineMoney
-      ? dto.method === 'card'
-        ? 'manual'
-        : dto.method === 'upi'
-          ? 'unverified'
-          : null
-      : rider && dto.method === 'upi'
-        ? 'unverified'
-        : null;
-    if (verification === 'unverified' && offline) {
-      offline.flags.add('upi_unverified');
-    }
-    // RX-31: putting the bill on the customer's account is checked against
-    // their credit limit under the customer's row lock (after the order's,
-    // the order every money writer takes), in this transaction. Online only.
-    let onAccount: OnAccountOutcome | null = null;
-    if ((dto.method as string) === ON_ACCOUNT_TENDER) {
-      if (offline) throw onAccountOfflineRefused();
-      // The rest of the bill goes on account, never a part of it: the bill is
-      // invoiced by this payment, so its Debtors debit (the books) and the
-      // customer's receivable start together.
-      if (newBalance > 0.004) {
-        throw new BadRequestException({
-          code: 'ON_ACCOUNT_TENDER_INVALID',
-          message:
-            'Put the whole balance on account, or take the rest another way first.',
-        });
-      }
-      const biz = await tx.business.findUnique({
-        where: { id: businessId },
-        select: { timezone: true },
-      });
-      onAccount = await chargeOnAccountTx(tx, {
-        currency: order.currency,
-        businessId,
-        orderId: dto.orderId,
-        customerId: order.customerId,
-        amount: dto.amount,
-        existingDueDate: order.dueDate ?? null,
-        timeZone: tzOrUtc(biz?.timezone),
-        role: context?.actorRole ?? null,
-      });
-    }
-    // RX-48: spend store credit or a gift voucher under its row lock, in this
-    // transaction (after the order's lock): refused here rolls the payment
-    // back. Server-held, so never from a synced command. The payment's id is
-    // minted first so the spend entry names it.
-    let storedValue: StoredValueSpend | null = null;
-    let storedValuePaymentId: string | undefined;
-    if (isStoredValueTender(dto.method)) {
-      assertStoredValueTenderShape(dto, offline);
-      storedValuePaymentId = randomUUID();
-      storedValue = await this.spendStoredValueTx(tx, {
-        businessId,
-        staffId,
-        dto,
-        paymentId: storedValuePaymentId,
-        customerId: order.customerId,
-        currency: order.currency,
-      });
-    }
-    const tender = offlineMoney ? a.tender : undefined;
-    const payment = await tx.payment.create({
-      data: {
-        ...(storedValuePaymentId && { id: storedValuePaymentId }),
-        ...(verification && { verification }),
-        ...(offline && {
-          ...(a.paymentId && { id: a.paymentId }),
-          // OFF-05a: the capture time dates the supply (tax period) only
-          // when the money was taken offline and the device clock is
-          // trusted (inside the grant window: no `clock_suspect`). A
-          // command captured online, or with a suspect clock, keeps its
-          // capture time in `sync_commands` and the audit row only.
-          ...(!offline.online &&
-            !offline.flags.has('clock_suspect') && {
-              clientCapturedAt: offline.capturedAt,
-            }),
-        }),
-        idempotencyHash: fingerprint,
-        paymentNumber,
-        businessId,
-        orderId: dto.orderId,
-        orderNumber: order.orderNumber,
-        // Always inherit the order's currency. Re-reading the outlet here
-        // would mislabel payments against orders placed before a currency
-        // change.
-        currency: order.currency,
-        amount: dto.amount,
-        // QA P0-5: its own column, outside the bill, sales and GST.
-        tipAmount: tip,
-        method: dto.method,
-        status: 'completed',
-        customerInfo: sealContact(dto.customerInfo, {
-          untrusted: true,
-        }) as object,
-        // A JSON string (the envelope) in the Json column (PR-2).
-        billingAddress:
-          sealJson(dto.billingAddress, { untrusted: true }) ?? undefined,
-        taxDetails: taxDetails as object,
-        idempotencyKey: dto.idempotencyKey,
-        // QA-5: a rider's collection has no staff user.
-        processedBy: staffId || null,
-        processedAt: new Date(),
-        receipt: {
-          ...(rider && {
-            collectedBy: 'rider',
-            deliveryId: rider.deliveryId,
-          }),
-          receiptNumber: generateReceiptNumber(),
-          generatedAt: new Date().toISOString(),
-          paymentMethod: dto.method,
-          amountPaid: dto.amount,
-          change: change > 0 ? change : undefined,
-          ...(tip > 0 && { tipAmount: tip }),
-          transactionReference:
-            dto.transactionReference ?? tender?.approvalCode,
-          // OFF-06: only the last 4 and the approval code, never more.
-          ...(tender?.cardLast4 && { cardLast4: tender.cardLast4 }),
-          ...(tender?.approvalCode && {
-            approvalCode: tender.approvalCode,
-          }),
-          ...(tender?.upiReference && {
-            upiReference: tender.upiReference,
-          }),
-          ...(dto.idempotencyKey && { idempotencyKey: dto.idempotencyKey }),
-          // ORD-5: the return credit this payment spent.
-          ...(dto.returnCreditId && { returnCreditId: dto.returnCreditId }),
-          // RX-48: the wallet or voucher this payment spent (ids and the
-          // balance left; never the voucher's code).
-          ...(storedValue && { storedValue: storedValue as unknown as object }),
-          // QA P2-1: the share this payment covers (its own receipt).
-          ...(split && { split: split as unknown as object }),
-        },
-      },
-    });
-
-    // ORD-5: spend the return credit under its row lock, in this
-    // transaction (after the order's lock): refused here rolls the payment
-    // back. Credits are server-held, so never from a synced command.
-    let creditBalanceAfter: number | undefined;
-    if (dto.method === RETURN_CREDIT_TENDER) {
-      PaymentService.assertCreditTender(dto, offline);
-      const redeemed = await redeemReturnCreditTx(tx, {
-        businessId,
-        creditId: dto.returnCreditId!,
-        paymentId: payment.id,
-        orderId: dto.orderId,
-        amount: dto.amount,
-        currency: order.currency,
-        staffId,
-      });
-      creditBalanceAfter = redeemed.balanceAfter;
-    }
-
-    // Invoice number when the order becomes fully paid (tax enabled),
-    // inside this transaction.
-    const invoiceNumber =
-      touchOrder && newPaymentStatus === 'paid'
-        ? await this.assignInvoiceNumber(tx, businessId, order)
-        : undefined;
-
-    // Build updated audit trail before the single order update
-    const existingAuditTrail =
-      (order.auditTrail as unknown as Array<Record<string, unknown>>) || [];
-    existingAuditTrail.push({
-      action: 'order.payment_received',
-      performedBy: staffId || 'rider',
-      performedAt: new Date().toISOString(),
-      details: {
-        paymentNumber,
-        amount: dto.amount,
-        method: dto.method,
-        newPaymentStatus,
-        remainingBalance: newBalance,
-        ...(invoiceNumber && { invoiceNumber }),
-        ...(split && {
-          split: { mode: split.mode, part: split.part, parts: split.parts },
-        }),
-      },
-    });
-
-    // Single atomic order update (balance + status + audit trail). An
-    // offline cash payment on an order already settled or cancelled
-    // leaves its state alone (the excess is flagged for a refund).
-    // OFF-05a: an order invoiced now whose money a device took offline
-    // earlier keeps that capture as its time of supply (tax period).
-    const invoiced = touchOrder ? invoicedAtStamp(newPaymentStatus, order) : {};
-    const supplied = await supplyTimeStamp(
-      tx,
-      { id: dto.orderId, businessId },
-      invoiced,
-    );
-    await tx.order.updateMany({
-      where: { id: dto.orderId, businessId },
-      data: touchOrder
-        ? {
-            balanceDue: newBalance,
-            paymentStatus: newPaymentStatus,
-            auditTrail: existingAuditTrail as unknown as object[],
-            ...(invoiceNumber && { invoiceNumber }),
-            ...invoiced,
-            ...supplied,
-            // RX-31: the bill's due date on account (first tender only).
-            ...(onAccount?.dueDate && { dueDate: onAccount.dueDate }),
-          }
-        : { auditTrail: existingAuditTrail as unknown as object[] },
-    });
-    // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
-    // transaction, one statement (perf PR 2): a staff payment that fails
-    // here is refused and retried; nothing was captured by a gateway.
-    await markOrderSalesDays(tx, businessId, [dto.orderId], new Date(), {
-      savepoint: false,
-    });
-
-    // A paid order can't also have an open "I paid" self-report, or an
-    // unarmed gateway attempt left from a charge that never ran.
-    if (touchOrder && newPaymentStatus === 'paid') {
-      if (!embedded) {
-        await supersedePendingSelfReport(tx, businessId, dto.orderId);
-        await clearGatewayAttempts(tx, businessId, dto.orderId);
-      }
-      // QA P2-8: the settling payment earns the loyalty points.
-      await this.earnOnSettlementTx(tx, businessId, order);
-    }
-
-    await tx.auditLog.create({
-      data: {
-        businessId,
-        userId: staffId || null,
-        action: 'payment.create',
-        resource: 'payment',
-        resourceId: payment.id,
-        details: {
-          paymentNumber,
-          orderNumber: order.orderNumber,
-          amount: dto.amount,
-          method: dto.method,
-          change,
-          ...(rider && {
-            via: 'rider_link',
-            deliveryId: rider.deliveryId,
-            driverId: rider.driverId,
-            ...(verification && { verification }),
-          }),
-          ...(tip > 0 && { tipAmount: tip }),
-          ...(invoiceNumber && { invoiceNumber }),
-          ...(dto.returnCreditId && {
-            returnCreditId: dto.returnCreditId,
-            creditBalanceAfter,
-          }),
-          // RX-48: ids and the balance left only.
-          ...(storedValue && { storedValue }),
-          // RX-31: ids only (the customer, never their details).
-          ...(onAccount && {
-            onAccount: true,
-            customerId: order.customerId,
-          }),
-        },
-        ipAddress: context?.ipAddress,
-        userAgent: context?.userAgent,
-      },
-    });
-
-    // Cash goes into the open drawer in the same transaction (ORD-21).
-    // BE-FIN-24: say when there was no drawer to put it in.
-    let drawerRecorded: boolean | undefined;
-    let lateCashSessionId: string | undefined;
-    if (offlineCash && !offline!.flags.has('clock_suspect')) {
-      // OFF-06 (brief §8.3, BE-OFF-10): cash taken offline goes to the
-      // session that was open when it was taken; a session closed since
-      // gets it as late cash (its expected amount and variance
-      // recomputed); none open then = in no drawer. Both are flagged.
-      // A suspect device clock can't choose a session (it could rewrite
-      // an old count): that cash goes to the session open now, flagged.
-      const landed = await this.cashDrawerService.recordOfflineCash(
-        businessId,
-        {
-          id: payment.id,
-          type: 'payment',
-          // QA P0-5: a cash tip is in the drawer too (reported apart).
-          amount: roundMoney(dto.amount + tip),
-          ...(tip > 0 && { tip }),
-          orderId: dto.orderId,
-          orderNumber: order.orderNumber,
-          paymentId: payment.id,
-          description: `Cash payment for order ${order.orderNumber}`,
-          performedBy: staffId,
-          performedAt: offline!.capturedAt.toISOString(),
-        },
-        offline!.capturedAt,
-        tx,
-      );
-      drawerRecorded = landed.outcome !== 'none';
-      if (landed.outcome !== 'open') {
-        offline!.flags.add('late_cash');
-        offline!.notes.lateCash = {
-          outcome: landed.outcome,
-          ...(landed.sessionId && { sessionId: landed.sessionId }),
-        };
-      }
-    } else if (dto.method === 'cash') {
-      if (offlineCash) offline!.flags.add('late_cash');
-      const entry: CashTransaction = {
-        id: payment.id,
-        type: 'payment',
-        // QA P0-5: a cash tip is in the drawer too (reported apart).
-        amount: roundMoney(dto.amount + tip),
-        ...(tip > 0 && { tip }),
-        orderId: dto.orderId,
-        orderNumber: order.orderNumber,
-        paymentId: payment.id,
-        description: rider
-          ? `Cash collected by the rider for order ${order.orderNumber}`
-          : `Cash payment for order ${order.orderNumber}`,
-        performedBy: staffId || 'rider',
-        performedAt: (offline?.capturedAt ?? new Date()).toISOString(),
-      };
-      if (offline) {
-        // A synced command is money already taken: never refused.
-        drawerRecorded = await this.cashDrawerService.recordTransaction(
-          businessId,
-          entry,
-          tx,
-        );
-      } else {
-        const landed = await this.cashIntoDrawer(
-          tx,
-          businessId,
-          entry,
-          dto.lateCash,
-          context,
-        );
-        drawerRecorded = landed.recorded;
-        lateCashSessionId = landed.lateSessionId;
-      }
-    }
-
-    // OFF-03a/OFF-06 (§8.1): money taken offline (cash + card + UPI)
-    // counts against the device's cap for this offline period (the grant
-    // in force), and a UPI payment against the per-payment cap. Above a
-    // cap the money is still recorded (the guest paid): a MANAGER on the
-    // device (their grant entry may approve) or a valid offline approval
-    // covers it; otherwise the manager sees a flag.
-    if (offlineMoney) {
-      const o = offline!;
-      const limits = o.grant?.claims.limits;
-      // ORD-3: an instant sale's earlier tenders count too (they ride the
-      // same command, whose row is written once, at the end). Its row holds
-      // one cap: a discount above STAFF keeps `cap_*`, and the takings ride
-      // `result.takings`, which `offlineCapUsed` adds to the cash bucket.
-      const discountHoldsCap = !!o.cap && o.cap.bucket !== 'cash';
-      const running = discountHoldsCap
-        ? (o.takings ?? 0)
-        : o.cap?.bucket === 'cash'
-          ? o.cap.amount
-          : 0;
-      const used = roundMoney(
-        (await offlineCapUsed(tx, businessId, o, 'cash')) + running,
-      );
-      const caps = offlineTenderCapCheck({
-        method: dto.method,
-        amount: dto.amount,
-        usedThisPeriod: used,
-        limits: {
-          cashPerPeriod: limits?.cashPerPeriod ?? 0,
-          upiPerTxn: limits?.upiPerTxn ?? 0,
-        },
-      });
-      const authorisedBy = o.approver
-        ? o.approver.userId
-        : o.grantStaff?.caps.approveOffline
-          ? o.actor.userId
-          : null;
-      if (caps.overPeriod) {
-        o.notes.cashOverCap = {
-          cap: limits?.cashPerPeriod ?? 0,
-          usedThisPeriod: used,
-          ...(authorisedBy && { approvedBy: authorisedBy }),
-        };
-        if (!authorisedBy) o.flags.add('cash_over_offline_cap');
-      }
-      if (caps.overUpiTxn) {
-        o.notes.upiOverCap = {
-          cap: limits?.upiPerTxn ?? 0,
-          ...(authorisedBy && { approvedBy: authorisedBy }),
-        };
-        if (!authorisedBy) o.flags.add('upi_over_offline_cap');
-      }
-      if (discountHoldsCap) o.takings = roundMoney(running + dto.amount);
-      else o.cap = { bucket: 'cash', amount: roundMoney(running + dto.amount) };
-    }
-    if (offline && !embedded) {
-      await offline.commit(tx, {
-        orderId: dto.orderId,
-        paymentId: payment.id,
-      });
-    }
-
-    return {
-      payment,
-      orderNumber: order.orderNumber,
-      newBalance,
-      newPaymentStatus,
-      drawerRecorded,
-      lateCashSessionId,
-      invoiceNumber,
-    };
-  }
-
-  private async replayPayment(
-    businessId: string,
-    payment: Payment & { idempotencyHash?: string | null },
-    fingerprint: string,
-  ) {
-    // A row from before fingerprints (no hash) or a deleted payment can't
-    // prove the retry is the same request: refuse as before (409), so an old
-    // key can't read back someone else's payment (its contact details).
-    if (!payment.idempotencyHash || payment.deletedAt) {
-      throw new ConflictException(
-        'Duplicate payment: this request has already been processed',
-      );
-    }
-    assertSamePaymentRequest(payment.idempotencyHash, fingerprint);
-    const order = await this.prisma.order.findFirst({
-      where: { id: payment.orderId, businessId },
-      select: { paymentStatus: true, balanceDue: true },
-    });
-    const change = Number(
-      (payment.receipt as { change?: unknown } | null)?.change ?? 0,
-    );
-    return {
-      message: 'Payment processed successfully',
-      payment,
-      change: change > 0 ? change : undefined,
-      orderPaymentStatus: order?.paymentStatus ?? 'paid',
-      remainingBalance: Number(order?.balanceDue ?? 0),
-      idempotentReplay: true as const,
-    };
-  }
-
-  /**
    * The cashier-facing warning for cash that reached no drawer (load
    * benchmark #5). Only asked when the drawer append returned false; runs
    * after the commit and never throws, so it can't fail a recorded payment.
    */
-  /**
-   * QA P0-3: refuse cash taken online when the business keeps drawers and
-   * none is open, before anything is written. A MANAGER+ asking for late cash
-   * passes (the transaction puts it in the most recent session); a STAFF
-   * asking for it is refused. A business that has never opened a drawer
-   * takes cash with no drawer, as before.
-   */
-  private async assertDrawerReadyForCash(
-    businessId: string,
-    lateCash: boolean | undefined,
-    context?: PaymentRequestContext,
-  ): Promise<void> {
-    const manager = PaymentService.isManager(context?.actorRole);
-    if (lateCash && !manager) throw PaymentService.lateCashNeedsManager();
-    if (lateCash) return;
-    if (await this.cashDrawerService.hasOpenSession(businessId)) return;
-    if (!(await this.cashDrawerService.usesDrawers(businessId))) return;
-    throw PaymentService.drawerClosedForCash(manager);
-  }
-
-  /**
-   * QA P0-3: put a cash payment in the open drawer, in the payment's
-   * transaction (under the drawer lock, so a close can't slip between). With
-   * none open: a business that never used drawers records no drawer (as
-   * before); otherwise a MANAGER+ asking for `lateCash` gets it recorded as
-   * late cash in the most recent session (OFF-06's path: its expected amount
-   * and variance recomputed), and anyone else is refused (409
-   * `CASH_DRAWER_CLOSED`), which rolls the payment back.
-   */
-  private async cashIntoDrawer(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    entry: CashTransaction,
-    lateCash: boolean | undefined,
-    context?: PaymentRequestContext,
-  ): Promise<{ recorded: boolean; lateSessionId?: string }> {
-    if (await this.cashDrawerService.recordTransaction(businessId, entry, tx)) {
-      return { recorded: true };
-    }
-    if (!(await this.cashDrawerService.usesDrawers(businessId, tx))) {
-      return { recorded: false };
-    }
-    const manager = PaymentService.isManager(context?.actorRole);
-    // QA-5: a rider's collection lands as late cash like a manager's (money
-    // already taken; the LATE_CASH audit row names the session).
-    if ((lateCash && manager) || context?.riderCollection) {
-      const landed = await this.cashDrawerService.recordLateCash(
-        businessId,
-        entry,
-        tx,
-      );
-      if (landed.outcome === 'open') return { recorded: true };
-      if (landed.outcome === 'late') {
-        return { recorded: true, lateSessionId: landed.sessionId };
-      }
-      if (context?.riderCollection) return { recorded: false };
-    }
-    if (lateCash && !manager) throw PaymentService.lateCashNeedsManager();
-    throw PaymentService.drawerClosedForCash(manager);
-  }
-
-  private static isManager(role: string | null | undefined): boolean {
-    return getRoleRank(role ?? '') >= getRoleRank(USER_ROLES.MANAGER);
-  }
-
-  /** QA P0-3: cash with no drawer open (a business that keeps drawers). */
-  static drawerClosedForCash(canRecordLate: boolean): ConflictException {
-    return new ConflictException({
-      code: 'CASH_DRAWER_CLOSED',
-      message:
-        'No cash drawer is open. Open the drawer, then take the cash, so it is in the count.',
-      details: { canRecordLate },
-    });
-  }
-
-  /** QA P0-3: only MANAGER+ may record cash into a drawer already closed. */
-  static lateCashNeedsManager(): ForbiddenException {
-    return new ForbiddenException({
-      code: 'LATE_CASH_REQUIRES_MANAGER',
-      message:
-        'Only a manager can record cash into a drawer that is already closed.',
-    });
-  }
-
   private async drawerWarningFor(
     businessId: string,
     drawerRecorded: boolean | undefined,
@@ -2075,93 +1066,6 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       // only 409s as a duplicate, so the flag alone has to do.
       return undefined;
     }
-  }
-
-  /**
-   * Razorpay / Stripe payments are only ever recorded by their settlement
-   * (checkout verify, POS confirm, webhook) from what the gateway actually
-   * received — never typed in by staff, where the amount and the gateway's
-   * own record could disagree.
-   */
-  private static assertManualMethod(method: string): void {
-    // AG-02: "Paid to the app" is written by the app order's own create
-    // transaction, for its whole total, and nowhere else.
-    if (method === 'aggregator') {
-      throw new BadRequestException({
-        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
-        message:
-          'Payments to Swiggy or Zomato are recorded when the app order is placed. Choose how this customer paid instead.',
-      });
-    }
-    if (method === 'razorpay' || method === 'stripe') {
-      throw new BadRequestException({
-        code: 'GATEWAY_METHOD_NOT_MANUAL',
-        message: `${method === 'razorpay' ? 'Razorpay' : 'Stripe'} payments are recorded automatically when the gateway confirms them. Take the payment through the ${method === 'razorpay' ? 'Razorpay' : 'Stripe'} option instead of recording it manually.`,
-      });
-    }
-  }
-
-  /**
-   * ORD-5: a `return_credit` tender names its credit (and only it may), no
-   * tip or cash rides it, and it is never taken from a synced command:
-   * credits are held by the server (`OFFLINE_RETURN_CREDIT_NOT_ALLOWED`).
-   */
-  static assertCreditTender(
-    t: {
-      method: string;
-      returnCreditId?: string | null;
-      tipAmount?: number | null;
-      cashReceived?: number | null;
-      amount?: number;
-    },
-    offline?: unknown,
-  ): void {
-    assertCreditReference(t.method, t.returnCreditId);
-    if (t.method !== RETURN_CREDIT_TENDER) return;
-    if (offline) {
-      throw new BadRequestException({
-        code: 'OFFLINE_RETURN_CREDIT_NOT_ALLOWED',
-        message:
-          'Return credit is checked by the server. Take it once this device is online.',
-      });
-    }
-    // Whole paise only: the redemption and the payment row must agree to
-    // the paisa (a Decimal(12,2) column would round 10.005 up, JS down).
-    const amount = t.amount;
-    if (
-      typeof amount === 'number' &&
-      Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6
-    ) {
-      throw new BadRequestException({
-        code: 'RETURN_CREDIT_TENDER_INVALID',
-        message: 'A return-credit payment is in whole paise.',
-      });
-    }
-    if ((t.tipAmount ?? 0) > 0 || (t.cashReceived ?? 0) > 0) {
-      throw new BadRequestException({
-        code: 'RETURN_CREDIT_TENDER_INVALID',
-        message: 'A return-credit payment carries no tip or cash.',
-      });
-    }
-  }
-
-  /**
-   * RX-31: an `on_account` tender is online only (`ON_ACCOUNT_OFFLINE_NOT_ALLOWED`)
-   * and carries no tip, cash handed over or split share. The customer, the
-   * limit and the due date are checked in the transaction (`chargeOnAccountTx`).
-   */
-  static assertOnAccountTender(
-    t: {
-      method: string;
-      tipAmount?: number | null;
-      cashReceived?: number | null;
-      split?: unknown;
-    },
-    offline?: unknown,
-  ): void {
-    if (t.method !== ON_ACCOUNT_TENDER) return;
-    if (offline) throw onAccountOfflineRefused();
-    assertOnAccountTenderShape(t);
   }
 
   /**
@@ -2195,51 +1099,6 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         codeHash: voucherHashOf(businessId, voucher.voucherCode),
       });
     }
-  }
-
-  /** RX-48: spend the wallet or voucher a payment names (in its transaction). */
-  private async spendStoredValueTx(
-    tx: Prisma.TransactionClient,
-    p: {
-      businessId: string;
-      staffId: string;
-      dto: CreatePaymentDto;
-      paymentId: string;
-      customerId: string | null;
-      currency: string;
-    },
-  ): Promise<StoredValueSpend> {
-    if ((p.dto.method as string) === STORE_CREDIT_TENDER) {
-      const spent = await spendWalletTx(tx, {
-        businessId: p.businessId,
-        customerId: p.customerId,
-        paymentId: p.paymentId,
-        orderId: p.dto.orderId,
-        amount: p.dto.amount,
-        currency: p.currency,
-        staffId: p.staffId,
-      });
-      return {
-        kind: 'wallet',
-        walletId: spent.walletId,
-        balanceAfter: spent.balanceAfter,
-      };
-    }
-    const redeemed = await redeemVoucherTx(tx, {
-      businessId: p.businessId,
-      voucherCode: p.dto.voucherCode ?? '',
-      paymentId: p.paymentId,
-      orderId: p.dto.orderId,
-      amount: p.dto.amount,
-      currency: p.currency,
-      staffId: p.staffId,
-    });
-    return {
-      kind: 'voucher',
-      voucherId: redeemed.voucherId,
-      voucherNumber: formatVoucherNumber(redeemed.number),
-      balanceAfter: redeemed.balanceAfter,
-    };
   }
 
   /**
@@ -2326,109 +1185,6 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     }
   }
 
-  /**
-   * Validate an order can take `amount` and return its current balance due.
-   * Used both as a fast pre-check and, authoritatively, under the row lock.
-   */
-  /**
-   * OFF-03a: how an offline cash payment lands. The cash is in the drawer, so
-   * it is always recorded: up to the balance it pays the bill; above it (or
-   * on an order already settled or cancelled) the excess is owed back and
-   * flagged. App orders still take no till money.
-   */
-  static offlineCashPayability(
-    order: {
-      paymentStatus: string;
-      status: string;
-      balanceDue: unknown;
-      orderSource?: string | null;
-    },
-    amount: number,
-  ): {
-    balanceDue: number;
-    applied: number;
-    excess: number;
-    touchOrder: boolean;
-  } {
-    if (order.orderSource === 'aggregator') {
-      PaymentService.assertPayable(order, amount);
-    }
-    if (
-      order.status === 'cancelled' ||
-      SETTLED_ORDER_STATUSES.includes(order.paymentStatus)
-    ) {
-      return { balanceDue: 0, applied: 0, excess: amount, touchOrder: false };
-    }
-    const balanceDue = Math.max(0, Number(order.balanceDue) || 0);
-    const applied = roundMoney(Math.min(amount, balanceDue));
-    return {
-      balanceDue,
-      applied,
-      excess: roundMoney(amount - applied),
-      touchOrder: true,
-    };
-  }
-
-  private static assertPayable(
-    order: {
-      paymentStatus: string;
-      status: string;
-      balanceDue: unknown;
-      orderSource?: string | null;
-    },
-    amount: number,
-  ): number {
-    // AG-02: an app order is paid to the app in its own create; even if it
-    // reopens (a refunded app payment deleted), no till money goes on it.
-    if (order.orderSource === 'aggregator') {
-      throw new BadRequestException({
-        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
-        message:
-          "App orders are paid to the app when they're placed. Nothing else is taken on them.",
-      });
-    }
-    if (SETTLED_ORDER_STATUSES.includes(order.paymentStatus)) {
-      throw new BadRequestException('Order is already fully paid');
-    }
-    if (order.status === 'cancelled') {
-      throw new BadRequestException('Cannot add payment to a cancelled order');
-    }
-    const balanceDue = Number(order.balanceDue);
-    if (amount > balanceDue + 0.001) {
-      throw new BadRequestException(
-        `Payment amount (${amount}) exceeds balance due (${balanceDue})`,
-      );
-    }
-    return balanceDue;
-  }
-
-  private static taxDetailsFor(rawPricing: unknown): TaxDetails {
-    const pricing = rawPricing as {
-      subtotal: number;
-      taxRate: number;
-      taxAmount: number;
-      total: number;
-      taxBreakdown?: {
-        regime: string;
-        componentTotals: Record<string, number>;
-        totalTax: number;
-      };
-    };
-    return {
-      subtotal: pricing.subtotal,
-      taxRate: pricing.taxRate,
-      taxAmount: pricing.taxAmount,
-      total: pricing.total,
-      ...(pricing.taxBreakdown && {
-        taxBreakdown: {
-          regime: pricing.taxBreakdown.regime,
-          componentTotals: pricing.taxBreakdown.componentTotals,
-          totalTax: pricing.taxBreakdown.totalTax,
-        },
-      }),
-    };
-  }
-
   async createSplitPayment(
     businessId: string,
     staffId: string,
@@ -2455,7 +1211,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     }
     // Same per-row invariants as a single payment (ORD-18).
     for (const p of dto.payments) {
-      PaymentService.assertManualMethod(p.method);
+      assertManualMethod(p.method);
       // RX-31: on account is taken on its own (its limit check needs the
       // customer's lock), never as a part of a split.
       if ((p.method as string) === ON_ACCOUNT_TENDER) {
@@ -2514,10 +1270,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     if (!preview) {
       throw new NotFoundException('Order not found');
     }
-    PaymentService.assertPayable(preview, totalPaymentAmount);
+    assertPayable(preview, totalPaymentAmount);
     // QA P0-3: cash portions need an open drawer, as a cash payment does.
     if (dto.payments.some((p) => p.method === 'cash')) {
-      await this.assertDrawerReadyForCash(businessId, dto.lateCash, context);
+      await assertDrawerReadyForCash(this.cashDrawerService, {
+        businessId,
+        lateCash: dto.lateCash,
+        context,
+      });
     }
 
     let outcome: {
@@ -2529,15 +1289,12 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     };
     try {
       outcome = await this.prisma.$transaction(async (tx) => {
-        const order = await this.lockAndReadOrder(tx, dto.orderId, businessId);
-        const balanceDue = PaymentService.assertPayable(
-          order,
-          totalPaymentAmount,
-        );
+        const order = await lockAndReadOrder(tx, dto.orderId, businessId);
+        const balanceDue = assertPayable(order, totalPaymentAmount);
         await assertNoArmedGatewayAttempt(tx, businessId, dto.orderId);
         const newBalance = roundMoney(balanceDue - totalPaymentAmount);
         const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
-        const taxDetails = PaymentService.taxDetailsFor(order.pricing);
+        const taxDetails = taxDetailsFor(order.pricing);
 
         const createdPayments: Awaited<
           ReturnType<typeof this.prisma.payment.create>
@@ -2589,9 +1346,10 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
           // Cash portions reach the drawer, inside this transaction (ORD-18).
           if (p.method === 'cash') {
-            const landed = await this.cashIntoDrawer(
+            const landed = await cashIntoDrawer(
+              this.cashDrawerService,
               tx,
-              businessId,
+              { businessId, lateCash: dto.lateCash, context },
               {
                 id: payment.id,
                 type: 'payment',
@@ -2604,8 +1362,6 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
                 performedBy: staffId,
                 performedAt: new Date().toISOString(),
               },
-              dto.lateCash,
-              context,
             );
             drawerRecorded = (drawerRecorded ?? true) && landed.recorded;
             lateCashSessionId ??= landed.lateSessionId;
@@ -4558,7 +3314,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     const report = await this.findSelfReport(businessId, paymentId);
 
     const outcome = await this.prisma.$transaction(async (tx) => {
-      const order = await this.lockAndReadOrder(tx, report.orderId, businessId);
+      const order = await lockAndReadOrder(tx, report.orderId, businessId);
 
       // Fresh read of the report under the order lock (customer edits change
       // the amount, and are pinned below by updatedAt).
@@ -4569,7 +3325,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         throw new ConflictException('Payment has already been processed');
       }
       const amount = Number(current.amount);
-      const balanceDue = PaymentService.assertPayable(order, amount);
+      const balanceDue = assertPayable(order, amount);
       const newBalance = roundMoney(balanceDue - amount);
       const newPaymentStatus = newBalance <= 0 ? 'paid' : 'partial';
 
@@ -5398,11 +4154,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const order = await this.lockAndReadOrder(
-        tx,
-        payment.orderId,
-        businessId,
-      );
+      const order = await lockAndReadOrder(tx, payment.orderId, businessId);
       // RX-31: receipts paid this bill's account: it stays on the books.
       // Checked under the customer's lock (receipts allocate under it).
       if (payment.method === ON_ACCOUNT_TENDER) {
@@ -5544,9 +4296,4 @@ function orderHasCoupon(order: {
   if ((order.pricing as { coupon?: unknown } | null)?.coupon) return true;
   const lines = (order.discountsApplied ?? []) as Array<{ couponId?: unknown }>;
   return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
-}
-
-/** RX-31: a valid IANA zone, else UTC (the due date's calendar). */
-function tzOrUtc(tz: string | null | undefined): string {
-  return tz && isValidTimeZone(tz) ? tz : 'UTC';
 }
