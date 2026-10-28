@@ -48,7 +48,7 @@
       numeric && 'tabular-nums',
       strong ? 'font-medium' : numeric ? 'font-medium' : 'font-normal',
       quiet ? 'text-muted-foreground' : 'text-foreground',
-      !quiet && tone === 'warning' && 'text-warning-soft-foreground',
+      !quiet && tone === 'warning' && 'text-warning-ink',
       !quiet && tone === 'destructive' && 'text-destructive',
       !quiet && tone === 'success' && 'text-success',
     ),

@@ -80,12 +80,12 @@
   const showExact = $derived(!!exact && exact !== value);
   const TONE_TEXT = {
     default: 'text-foreground',
-    warning: 'text-warning-soft-foreground',
+    warning: 'text-warning-ink',
     destructive: 'text-destructive',
   } as const;
   const SUB_TEXT = {
     default: 'text-muted-foreground',
-    warning: 'font-medium text-warning-soft-foreground',
+    warning: 'font-medium text-warning-ink',
     destructive: 'font-medium text-destructive',
   } as const;
   const DELTA_TEXT = {
@@ -127,7 +127,7 @@
 {#snippet failed()}
   <span class={figureClass}>—</span>
   <span class="flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]">
-    <span class="inline-flex items-center gap-1 text-warning-soft-foreground">
+    <span class="inline-flex items-center gap-1 text-warning-ink">
       <Icon name="warning" size={16} />{m.ui_stat_failed()}
     </span>
     {#if onRetry}

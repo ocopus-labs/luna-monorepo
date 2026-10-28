@@ -110,6 +110,7 @@
   --warning-foreground: oklch(0.27 0.05 58);
   --warning-soft: oklch(0.966 0.035 78);
   --warning-soft-foreground: oklch(0.45 0.1 58);
+  --warning-ink: oklch(0.52 0.14 58);
   --info: oklch(0.5 0.12 252);
   --info-foreground: oklch(0.985 0.008 252);
   --info-soft: oklch(0.962 0.02 252);
@@ -189,6 +190,7 @@
   --warning-foreground: oklch(0.22 0.05 58);
   --warning-soft: oklch(0.31 0.05 70);
   --warning-soft-foreground: oklch(0.88 0.09 80);
+  --warning-ink: oklch(0.88 0.09 80);
   --info: oklch(0.72 0.11 252);
   --info-foreground: oklch(0.18 0.03 252);
   --info-soft: oklch(0.3 0.05 255);
@@ -257,6 +259,7 @@
   --warning-foreground: oklch(0.27 0.05 58);
   --warning-soft: oklch(0.966 0.035 78);
   --warning-soft-foreground: oklch(0.45 0.1 58);
+  --warning-ink: oklch(0.52 0.14 58);
   --info: oklch(0.5 0.12 252);
   --info-foreground: oklch(0.985 0.008 252);
   --info-soft: oklch(0.962 0.02 252);
@@ -303,6 +306,7 @@
   --warning-foreground: oklch(0.22 0.05 58);
   --warning-soft: oklch(0.31 0.05 70);
   --warning-soft-foreground: oklch(0.88 0.09 80);
+  --warning-ink: oklch(0.88 0.09 80);
   --info: oklch(0.72 0.11 252);
   --info-foreground: oklch(0.18 0.03 252);
   --info-soft: oklch(0.3 0.05 255);
@@ -349,6 +353,7 @@
   --warning-foreground: oklch(0.28 0.05 60);
   --warning-soft: oklch(0.968 0.04 85);
   --warning-soft-foreground: oklch(0.45 0.095 65);
+  --warning-ink: oklch(0.52 0.14 65);
   --info: oklch(0.5 0.12 252);
   --info-foreground: oklch(0.985 0.008 252);
   --info-soft: oklch(0.962 0.02 252);
@@ -395,6 +400,7 @@
   --warning-foreground: oklch(0.22 0.05 60);
   --warning-soft: oklch(0.3 0.05 75);
   --warning-soft-foreground: oklch(0.88 0.09 85);
+  --warning-ink: oklch(0.88 0.09 85);
   --info: oklch(0.72 0.11 252);
   --info-foreground: oklch(0.18 0.03 252);
   --info-soft: oklch(0.29 0.05 255);
@@ -441,6 +447,7 @@
   --warning-foreground: oklch(0.28 0.05 60);
   --warning-soft: oklch(0.968 0.04 85);
   --warning-soft-foreground: oklch(0.45 0.095 65);
+  --warning-ink: oklch(0.52 0.14 65);
   --info: oklch(0.5 0.12 252);
   --info-foreground: oklch(0.985 0.008 252);
   --info-soft: oklch(0.962 0.02 252);
@@ -487,6 +494,7 @@
   --warning-foreground: oklch(0.22 0.05 60);
   --warning-soft: oklch(0.3 0.05 75);
   --warning-soft-foreground: oklch(0.88 0.09 85);
+  --warning-ink: oklch(0.88 0.09 85);
   --info: oklch(0.72 0.11 252);
   --info-foreground: oklch(0.18 0.03 252);
   --info-soft: oklch(0.29 0.05 255);
@@ -533,6 +541,7 @@
   --warning-foreground: oklch(0.28 0.05 60);
   --warning-soft: oklch(0.968 0.04 85);
   --warning-soft-foreground: oklch(0.45 0.095 65);
+  --warning-ink: oklch(0.52 0.14 65);
   --info: oklch(0.5 0.12 252);
   --info-foreground: oklch(0.985 0.008 252);
   --info-soft: oklch(0.962 0.02 252);
@@ -579,6 +588,7 @@
   --warning-foreground: oklch(0.22 0.05 60);
   --warning-soft: oklch(0.3 0.05 75);
   --warning-soft-foreground: oklch(0.88 0.09 85);
+  --warning-ink: oklch(0.88 0.09 85);
   --info: oklch(0.72 0.11 252);
   --info-foreground: oklch(0.18 0.03 252);
   --info-soft: oklch(0.29 0.05 255);
@@ -646,6 +656,10 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-warning-soft: var(--warning-soft);
   --color-warning-soft-foreground: var(--warning-soft-foreground);
+  /* Warning words set straight on the page (a KPI's "oldest 19 Sept, 39 days"):
+     the soft-foreground brown reads as grey on white, so light mode gets a
+     stronger orange-brown that still meets AA; dark keeps the soft text. */
+  --color-warning-ink: var(--warning-ink);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
   --color-info-soft: var(--info-soft);

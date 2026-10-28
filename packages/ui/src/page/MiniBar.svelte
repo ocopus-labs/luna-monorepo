@@ -35,7 +35,11 @@
   const shown = $derived(segments.filter((s) => s.value > 0));
 </script>
 
-<figure class={cn('flex flex-col gap-2', className)} aria-label={label}>
+<figure
+  class={cn('flex flex-col gap-2', className)}
+  aria-label={label}
+  data-breakdown={shown.length > 1 ? '' : undefined}
+>
   <div aria-hidden="true" class="flex h-1.5 w-full gap-[2px] overflow-hidden rounded-full">
     {#each shown as s (s.id)}
       <span

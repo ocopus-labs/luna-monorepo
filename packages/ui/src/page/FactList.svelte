@@ -42,7 +42,7 @@
       <dd
         class={cn(
           'text-base leading-6 font-semibold whitespace-nowrap text-foreground tabular-nums',
-          f.tone === 'warning' && 'text-warning-soft-foreground',
+          f.tone === 'warning' && 'text-warning-ink',
           f.tone === 'destructive' && 'text-destructive',
           f.tone === 'success' && 'text-success',
         )}

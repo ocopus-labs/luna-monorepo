@@ -49,7 +49,12 @@
   };
 </script>
 
-<figure class={cn('flex flex-col gap-3', className)} aria-label={label}>
+<!-- `data-breakdown`: a legend is shown, so a KpiGrid lead holding this earns its own column. -->
+<figure
+  class={cn('flex flex-col gap-3', className)}
+  aria-label={label}
+  data-breakdown={shown.length > 1 ? '' : undefined}
+>
   <div aria-hidden="true" class="flex h-3 w-full gap-[3px]">
     {#each shown as b (b.id)}
       <span
