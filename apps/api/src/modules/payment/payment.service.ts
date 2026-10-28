@@ -124,6 +124,7 @@ import {
   refundedOn,
   roundMoney,
   selfReportIdempotencyKey,
+  sumMoney,
   supersedePendingSelfReport,
   paymentTip,
   tipFromRequest,
@@ -153,6 +154,8 @@ import {
   assertInstantSaleTender,
   assertManualMethod,
   assertPayable,
+  cashChangeOf,
+  cashFallsShort,
   cashIntoDrawer,
   createPayment,
   isIdempotencyConflict,
@@ -1247,21 +1250,15 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
           'Each split payment must be at least 0.01',
         );
       }
-      if (
-        p.method === 'cash' &&
-        p.cashReceived !== undefined &&
-        p.cashReceived !== null &&
-        p.cashReceived < p.amount
-      ) {
+      // CH-FX1: rounded, and 0 = not stated, as for a single payment.
+      if (cashFallsShort(p)) {
         throw new BadRequestException(
           'Cash received is less than payment amount',
         );
       }
     }
 
-    const totalPaymentAmount = roundMoney(
-      dto.payments.reduce((sum, p) => sum + p.amount, 0),
-    );
+    const totalPaymentAmount = sumMoney(dto.payments.map((p) => p.amount));
 
     // Fast-path validation on a plain read; re-validated under the row lock.
     const preview = await this.prisma.order.findFirst({
@@ -1304,10 +1301,11 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
         for (const p of dto.payments) {
           const paymentNumber = generatePaymentNumber();
 
-          let change = 0;
-          if (p.method === 'cash' && p.cashReceived) {
-            change = p.cashReceived - p.amount;
-          }
+          // CH-FX1: rounded to the paisa (never 0.0999…), as for a single payment.
+          const change =
+            p.method === 'cash'
+              ? (cashChangeOf(p.cashReceived, p.amount) ?? 0)
+              : 0;
 
           const payment = await tx.payment.create({
             data: {

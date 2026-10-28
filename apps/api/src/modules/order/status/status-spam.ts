@@ -31,7 +31,9 @@ export async function recordSpamReject(
     phone: guestPhone(existing.customerInfo),
     staffId: req.auditUserId,
   });
-  if (!paused) return false;
+  // CH-FX1: only a table's QR ordering pauses, so the `table.qr_paused` row
+  // always names one; with no table there is nothing paused to record.
+  if (!paused || !existing.tableId) return false;
   await tx.auditLog.create({
     data: {
       businessId: req.businessId,

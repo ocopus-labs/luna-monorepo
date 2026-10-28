@@ -2,8 +2,10 @@
 // the steps of the status pipeline.
 import { deriveOrderPaymentState, loadOrderPayments } from 'src/lib/payments';
 import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
+import type { OrderItem } from '../interfaces';
 import type {
   LockedOrder,
+  OrderStatusDeps,
   OrderWithTable,
   StatusRequest,
   StatusTxResult,
@@ -20,6 +22,21 @@ export async function paymentStateOf(tx: Tx, existing: LockedOrder) {
   return deriveOrderPaymentState(
     orderTotal(existing),
     await loadOrderPayments(tx, existing),
+  );
+}
+
+/**
+ * A live (not voided) line the kitchen already has. CH-FX1: the one rule for
+ * a cancel online and offline; a voided line doesn't make the cancel a
+ * manager's call (`lineSentToKitchen` already says no for one; the explicit
+ * status check keeps that true whatever the dep does).
+ */
+export function liveLineSentToKitchen(
+  existing: LockedOrder,
+  deps: Pick<OrderStatusDeps, 'lineSentToKitchen'>,
+): boolean {
+  return (existing.items as unknown as OrderItem[]).some(
+    (i) => i.status !== 'cancelled' && deps.lineSentToKitchen(existing, i),
   );
 }
 

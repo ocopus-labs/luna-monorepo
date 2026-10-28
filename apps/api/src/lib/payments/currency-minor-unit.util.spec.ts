@@ -1,8 +1,24 @@
 import {
   currencyMinorExponent,
   fromCurrencyMinorUnits,
+  moneyText,
   toCurrencyMinorUnits,
 } from './currency-minor-unit.util';
+
+/** CH-FX1: money in an error sentence, rounded to the currency's digits. */
+describe('moneyText (CH-FX1)', () => {
+  it.each([
+    [0.1 + 0.2, 'INR', 'INR 0.30'],
+    [1050, 'INR', 'INR 1050.00'],
+    [0.005, 'INR', 'INR 0.01'],
+    [1200.4, 'JPY', 'JPY 1200'],
+    [3.2505, 'KWD', 'KWD 3.251'],
+    [12, 'usd', 'USD 12.00'],
+    [7, null, 'INR 7.00'],
+  ])('%p %p → %p', (amount, currency, text) => {
+    expect(moneyText(amount, currency)).toBe(text);
+  });
+});
 
 /** CH-2b: gateway smallest units follow the ISO 4217 exponent, not ×100. */
 describe('currency minor units (CH-2b)', () => {

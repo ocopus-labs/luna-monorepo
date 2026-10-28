@@ -3,15 +3,22 @@
 // approval, online as offline (OFF-07). ORD-16: a settled order can't be
 // cancelled with the money still held; the refund comes first.
 import { BadRequestException } from '@nestjs/common';
-import { assertNoArmedGatewayAttempt, MONEY_EPSILON } from 'src/lib/payments';
-import type { OrderItem } from '../interfaces';
+import {
+  assertNoArmedGatewayAttempt,
+  MONEY_EPSILON,
+  moneyText,
+} from 'src/lib/payments';
 import type {
   LockedOrder,
   OrderStatusDeps,
   StatusRequest,
   Tx,
 } from '../interfaces/order-status.interface';
-import { isCancel, paymentStateOf } from './status-facts';
+import {
+  isCancel,
+  liveLineSentToKitchen,
+  paymentStateOf,
+} from './status-facts';
 
 /**
  * Not a decision on a waiting order (accept/reject has its own rule), a
@@ -23,15 +30,6 @@ const needsCancelApproval = (req: StatusRequest, existing: LockedOrder) =>
   !req.publicCancel &&
   !req.opts.decision &&
   existing.status !== 'pending_approval';
-
-function liveLineSentToKitchen(
-  existing: LockedOrder,
-  deps: OrderStatusDeps,
-): boolean {
-  return (existing.items as unknown as OrderItem[]).some(
-    (i) => i.status !== 'cancelled' && deps.lineSentToKitchen(existing, i),
-  );
-}
 
 /**
  * The approving manager, or null when none was needed. Captured online and
@@ -72,7 +70,7 @@ async function assertNothingHeld(
   if (state.netPaid > MONEY_EPSILON) {
     throw new BadRequestException({
       code: 'REFUND_REQUIRED',
-      message: `This order has ${state.netPaid} paid on it. Refund the payment(s) before cancelling it.`,
+      message: `This order has ${moneyText(state.netPaid, existing.currency)} paid on it. Refund the payment(s) before cancelling it.`,
     });
   }
   await assertNoArmedGatewayAttempt(tx, req.businessId, req.orderId);

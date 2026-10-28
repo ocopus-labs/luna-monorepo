@@ -6404,7 +6404,7 @@ export class OrderService {
           if (held.netPaid > MONEY_EPSILON) {
             throw new BadRequestException({
               code: 'REFUND_REQUIRED',
-              message: `This is the last item and the order has ${held.netPaid} paid on it. Refund the payment(s) before cancelling it.`,
+              message: `This is the last item and the order has ${existing.currency} ${roundMoney(held.netPaid).toFixed(2)} paid on it. Refund the payment(s) before cancelling it.`,
             });
           }
           await assertNoArmedGatewayAttempt(tx, businessId, orderId);
