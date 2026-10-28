@@ -5,15 +5,21 @@ import {
 } from '@nestjs/common';
 import { isGuestFacingUrl } from 'src/lib/common/utils/frontend-url.util';
 import { openContact } from 'src/lib/crypto';
-import { roundMoney } from 'src/lib/payments';
+import {
+  isPayableOrderPaymentStatus,
+  roundMoney,
+  toCurrencyMinorUnits,
+} from 'src/lib/payments';
 import { onlineChargeOf } from './online-checkout';
 import { assertQrOrderPayable } from './qr-order-guard';
 
 /**
  * The preconditions of the guest payment starts on a tracking token (CH-2):
  * the UPI QR (`generatePublicPaymentQr`) and the Dodo checkout
- * (`createDodoPaymentSession`). Each check throws exactly what the service
- * threw before the split, in the same order.
+ * (`createDodoPaymentSession`). Each check throws what the service threw
+ * before the split, in the same order, except where CH-2b changed it: one
+ * payable-status rule for every guest path, and Dodo amounts in the
+ * currency's own minor unit.
  */
 
 /** The order fields a guest payment start reads. */
@@ -27,8 +33,20 @@ export interface GuestPayableOrder {
   balanceDue: unknown;
 }
 
-/** Payment statuses the Dodo checkout treats as already paid. */
-const DODO_PAID_STATUSES = ['paid', 'partially_refunded', 'refunded'];
+/**
+ * CH-2b: the one payable-status rule of every guest payment path (the UPI QR
+ * by token, the Dodo checkout and the self-report), the same as the online
+ * gateways' (`payableOrderWhere`): only a `pending` or `partial` order takes
+ * a payment. Before, the self-report refused only `paid` (letting a refunded
+ * order through) and the UPI QR checked no status at all. 400.
+ */
+export function assertGuestPayableStatus(order: {
+  paymentStatus: string;
+}): void {
+  if (!isPayableOrderPaymentStatus(order.paymentStatus)) {
+    throw new BadRequestException('Order is already paid');
+  }
+}
 
 /** The tracker token must be this business's order: else a 404. */
 export function assertOrderOfBusiness(
@@ -60,6 +78,7 @@ export function upiQrForOrder(
       message: 'Pay at the counter. The restaurant marks your bill paid.',
     });
   }
+  assertGuestPayableStatus(order);
   assertQrOrderPayable(order);
   const amount = roundMoney(Number(order.balanceDue));
   if (!(amount > 0)) {
@@ -80,17 +99,10 @@ export function assertQrAmount(amount: number | undefined): void {
 
 /** The Dodo checkout can't start on a paid or cancelled order (400). */
 export function assertDodoOrderOpen(order: GuestPayableOrder): void {
-  if (DODO_PAID_STATUSES.includes(order.paymentStatus)) {
-    throw new BadRequestException('Order is already paid');
-  }
+  assertGuestPayableStatus(order);
   if (order.status === 'cancelled') {
     throw new BadRequestException('This order was cancelled');
   }
-}
-
-/** Dodo takes the amount in the smallest currency unit (paise for INR). */
-function toSmallestUnit(amount: number): number {
-  return Math.round(amount * 100);
 }
 
 /**
@@ -119,7 +131,9 @@ export interface DodoCheckoutOrder {
 /**
  * The Dodo checkout request for an order: what is still due (not the order
  * total, which would overcharge an order that is already partly paid), in
- * the order's currency (CH-1b `onlineChargeOf`), in paise; the guest's
+ * the order's currency (CH-1b `onlineChargeOf`), in that currency's
+ * smallest unit (CH-2b: paise for INR, whole yen for JPY, fils for KWD;
+ * was always ×100); the guest's
  * name and phone from the sealed contact. 400 when nothing is due.
  */
 export function dodoCheckoutRequest(
@@ -136,7 +150,7 @@ export function dodoCheckoutRequest(
     orderNumber: order.orderNumber,
     trackingToken: link.trackingToken,
     businessId: order.businessId,
-    amountInSmallestUnit: toSmallestUnit(charge.amount),
+    amountInSmallestUnit: toCurrencyMinorUnits(charge.amount, charge.currency),
     currency: charge.currency,
     customerName: customerInfo.name || 'Customer',
     customerPhone: customerInfo.phone || '',

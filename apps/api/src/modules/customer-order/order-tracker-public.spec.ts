@@ -828,6 +828,21 @@ describe('the table bill on a table-QR tracker (QA P2-6)', () => {
     expect(where.AND).toBeDefined();
   });
 
+  it('CH-2b: sums in exact decimals (a float reduce rounded 1.005 down)', async () => {
+    const session = { startedAt: '2026-10-11T11:00:00.000Z', orderId: 'o-0' };
+    const t = withTable(qrRow(), session, [
+      { balanceDue: '1.005' as unknown as number },
+    ]);
+    const { order } = await t.service.getOrderByToken('tok', NOW);
+    expect(order.tableBill).toEqual({ balanceDue: 1.01, orders: 1 });
+    const dust = withTable(qrRow(), session, [
+      { balanceDue: 0.1 },
+      { balanceDue: 0.2 },
+    ]);
+    const res = await dust.service.getOrderByToken('tok', NOW);
+    expect(res.order.tableBill).toEqual({ balanceDue: 0.3, orders: 2 });
+  });
+
   it("is null once the guest's party has left (their order predates the session)", async () => {
     const t = withTable(
       qrRow({ createdAt: new Date('2026-10-11T09:00:00.000Z') }),

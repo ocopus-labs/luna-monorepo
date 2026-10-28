@@ -5,7 +5,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber, requestFingerprint } from 'src/lib/common';
 import type { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import { openText, sealContact, sealText } from 'src/lib/crypto';
-import { orderCurrency, roundMoney } from 'src/lib/payments';
+import {
+  orderCurrency,
+  PAYABLE_ORDER_PAYMENT_STATUSES,
+  roundMoney,
+} from 'src/lib/payments';
 import type { GuestDeliveryCharge } from 'src/lib/packs/guest-delivery.port';
 import type { CouponResult } from 'src/modules/coupon';
 import type {
@@ -445,7 +449,7 @@ export function checkoutResponse(
  * paid order (staff took some cash, a split) is payable for what is left.
  * Both gateways use this one rule.
  */
-export const ONLINE_PAYABLE_STATUSES = ['pending', 'partial'] as const;
+export const ONLINE_PAYABLE_STATUSES = PAYABLE_ORDER_PAYMENT_STATUSES;
 
 /**
  * The order a guest may start paying: this business's, not deleted, with

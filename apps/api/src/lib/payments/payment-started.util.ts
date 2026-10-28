@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { lockOrderForPayment } from './order-payment.util';
+import { isPayableOrderPaymentStatus } from './payable-status.util';
 
 /**
  * A customer-started gateway payment on a public order (online checkout or the
@@ -83,6 +84,9 @@ interface StartTx {
  * The order is re-checked under the lock: a cancel or expiry that committed
  * between the caller's read and here wins, and the payment is refused before
  * any gateway call (money-path re-review R1).
+ *
+ * Returns the stamp written (`paymentStartedAt`), which
+ * `clearPaymentStarted` takes to undo exactly this start.
  */
 export async function markPaymentStarted(
   prisma: StartClient,
@@ -90,14 +94,10 @@ export async function markPaymentStarted(
   orderId: string,
   gateway: StartedGateway,
   now: Date = new Date(),
-): Promise<void> {
+): Promise<string> {
+  const startedAt = now.toISOString();
   await prisma.$transaction(async (tx) => {
-    const locked = await lockOrderForPayment(
-      tx as unknown as Parameters<typeof lockOrderForPayment>[0],
-      orderId,
-      businessId,
-    );
-    if (!locked) throw new NotFoundException('Order not found');
+    await lockStartedOrder(tx, businessId, orderId);
     const row = await tx.order.findFirst({
       where: { id: orderId, businessId },
       select: {
@@ -112,19 +112,89 @@ export async function markPaymentStarted(
       throw new BadRequestException('This order was cancelled');
     }
     if (
-      !['pending', 'partial'].includes(row.paymentStatus) ||
+      !isPayableOrderPaymentStatus(row.paymentStatus) ||
       !(Number(row.balanceDue) > 0)
     ) {
       throw new BadRequestException('Nothing is due on this order');
     }
     const timestamps = {
       ...((row?.timestamps as Record<string, unknown> | null) ?? {}),
-      paymentStartedAt: now.toISOString(),
+      paymentStartedAt: startedAt,
       paymentStartedVia: gateway,
     };
     await tx.order.updateMany({
       where: { id: orderId, businessId },
       data: { timestamps },
     });
+  });
+  return startedAt;
+}
+
+/** Take the order's row lock inside `tx` (404 when it is gone). */
+async function lockStartedOrder(
+  tx: StartTx,
+  businessId: string,
+  orderId: string,
+): Promise<void> {
+  const locked = await lockOrderForPayment(
+    tx as unknown as Parameters<typeof lockOrderForPayment>[0],
+    orderId,
+    businessId,
+  );
+  if (!locked) throw new NotFoundException('Order not found');
+}
+
+/** The start a `clearPaymentStarted` undoes. */
+export interface PaymentStart {
+  businessId: string;
+  orderId: string;
+  gateway: StartedGateway;
+  /** The stamp `markPaymentStarted` returned. */
+  startedAt: string;
+}
+
+/** Whether the order's marks are still exactly `start`'s. */
+function isSameStart(marks: PaymentStartedMarks, start: PaymentStart): boolean {
+  return (
+    marks.paymentStartedVia === start.gateway &&
+    marks.paymentStartedAt === start.startedAt
+  );
+}
+
+/**
+ * CH-2b: undo a `markPaymentStarted` whose gateway call failed (no checkout
+ * exists, so nothing can capture). Left in place, the mark would block the
+ * guest's cancel and the unpaid-order sweep for `PAYMENT_IN_FLIGHT_MINUTES`
+ * for a payment that never started. Under the same order lock, and only when
+ * the marks are still this start's: a newer start (another tab) keeps its
+ * own. The compensation of a failure, so callers log rather than rethrow its
+ * errors over the gateway's.
+ */
+export async function clearPaymentStarted(
+  prisma: StartClient,
+  start: PaymentStart,
+): Promise<boolean> {
+  const { businessId, orderId } = start;
+  return prisma.$transaction(async (tx) => {
+    await lockStartedOrder(tx, businessId, orderId);
+    const row = await tx.order.findFirst({
+      where: { id: orderId, businessId },
+      select: {
+        timestamps: true,
+        status: true,
+        paymentStatus: true,
+        balanceDue: true,
+      },
+    });
+    const marks = (row?.timestamps ?? {}) as Record<string, unknown>;
+    if (!row || !isSameStart(marks, start)) return false;
+    const rest = { ...marks };
+    delete rest.paymentStartedAt;
+    delete rest.paymentStartedVia;
+    await tx.order.updateMany({
+      where: { id: orderId, businessId },
+      data: { timestamps: rest },
+    });
+    return true;
   });
 }

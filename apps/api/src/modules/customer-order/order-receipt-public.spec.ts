@@ -266,6 +266,22 @@ describe('tracker: refund started (CX4, plan §4.14)', () => {
     const { order } = await service.getOrderByToken('tok', NOW);
     expect(order.refund).toBeNull();
   });
+
+  it('CH-2b: the refund total is an exact decimal sum (a float reduce rounded 1.005 down)', async () => {
+    const at = new Date('2026-10-21T10:00:00.000Z');
+    const { service } = setup(
+      orderRow({ status: 'cancelled', paymentStatus: 'refunded' }),
+      {
+        refunds: [
+          { amount: '1.00', status: 'completed', refundedAt: at },
+          { amount: '0.005', status: 'completed', refundedAt: at },
+        ],
+      },
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    // Float: Math.round(1.005 * 100) / 100 is 1.00; half-up decimals: 1.01.
+    expect(order.refund).toMatchObject({ amount: 1.01, completed: true });
+  });
 });
 
 describe('tracker: delivery ETA window (CX4, plan §4.11)', () => {

@@ -7,9 +7,12 @@ import { SELF_REPORT_PAYMENT_METHODS } from '@ocopus/domain';
 import { generatePaymentNumber } from 'src/lib/common';
 import {
   closedSelfReportIdempotencyKey,
+  fromCurrencyMinorUnits,
   selfReportIdempotencyKey,
+  toCurrencyMinorUnits,
 } from 'src/lib/payments';
 import type { PrismaService } from 'src/modules/prisma';
+import { assertGuestPayableStatus } from './guest-payment-start';
 
 /**
  * A guest's "I've paid" report on an online order (CH-2: the steps of
@@ -73,20 +76,57 @@ export function selfReportMethodOf(picked: string): string {
   return method;
 }
 
-/** A paid or cancelled order takes no report (400). */
+/**
+ * A settled or cancelled order takes no report (400). CH-2b: settled is the
+ * shared guest rule (`assertGuestPayableStatus`), so a `partially_refunded`
+ * or `refunded` order is refused too (only `paid` was).
+ */
 function assertOrderOpenForReport(order: SelfReportOrder): void {
-  if (order.paymentStatus === 'paid') {
-    throw new BadRequestException('Order is already paid');
-  }
+  assertGuestPayableStatus(order);
   if (order.status === 'cancelled') {
     throw new BadRequestException('Order has been cancelled');
   }
 }
 
 /**
+ * CH-2b: how far the guest's typed amount may be from the balance due, in
+ * the currency's smallest unit. It is rounding slack (a guest types ₹450 for
+ * ₹449.60), never extra money: the report records the server balance. 100
+ * minor units in every currency, so the slack is the same size of coin
+ * everywhere: ₹1.00 for INR (as before), $1.00, ¥100 (no minor unit: one
+ * yen was no slack), KWD 0.100 (one whole dinar was ~₹270 of slack).
+ */
+export const SELF_REPORT_TOLERANCE_MINOR = 100;
+
+/** The self-report rounding slack in major units of `currency`. */
+export function selfReportTolerance(
+  currency: string | null | undefined,
+): number {
+  return fromCurrencyMinorUnits(SELF_REPORT_TOLERANCE_MINOR, currency);
+}
+
+/**
+ * Whether the guest's amount is within the rounding slack of the balance,
+ * compared in whole minor units so float dust never decides it.
+ */
+function withinSelfReportTolerance(
+  clientAmount: number,
+  balanceDue: number,
+  currency: string | null | undefined,
+): boolean {
+  const client = toCurrencyMinorUnits(clientAmount, currency);
+  const due = toCurrencyMinorUnits(balanceDue, currency);
+  return (
+    Number.isFinite(clientAmount) &&
+    Math.abs(client - due) <= SELF_REPORT_TOLERANCE_MINOR
+  );
+}
+
+/**
  * What the report records: the order's balance due now (a partly paid order
  * owes less than its total), never the client's figure. The order must be
- * open with money due, and the typed amount within ₹1 of it (rounding).
+ * open with money due, and the typed amount within the rounding slack of it
+ * (`SELF_REPORT_TOLERANCE_MINOR`: ₹1 for INR).
  */
 export function selfReportAmountDue(
   order: SelfReportOrder,
@@ -98,9 +138,9 @@ export function selfReportAmountDue(
   if (!(balanceDue > 0)) {
     throw new BadRequestException('Nothing is due on this order');
   }
-  if (Math.abs(clientAmount - balanceDue) > 1) {
+  if (!withinSelfReportTolerance(clientAmount, balanceDue, order.currency)) {
     logger.warn(
-      `Payment amount mismatch for order ${order.orderNumber}: submitted=${clientAmount}, expected=${balanceDue}`,
+      `Payment amount mismatch for order ${order.orderNumber}: submitted=${clientAmount}, expected=${balanceDue} ${order.currency}`,
     );
     throw new BadRequestException(
       'Payment amount does not match the amount due',
