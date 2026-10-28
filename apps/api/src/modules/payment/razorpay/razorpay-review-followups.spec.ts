@@ -15,6 +15,10 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 jest.mock('src/modules/tax/tax.service', () => ({
   TaxService: class TaxService {},
 }));
+// The settlement services import TaxService through the tax barrel.
+jest.mock('src/modules/tax', () => ({
+  TaxService: class TaxService {},
+}));
 jest.mock('src/lib/common', () => ({
   generatePaymentNumber: () => `PAY-${Math.random().toString(36).slice(2)}`,
   BusinessRoles: () => () => undefined,

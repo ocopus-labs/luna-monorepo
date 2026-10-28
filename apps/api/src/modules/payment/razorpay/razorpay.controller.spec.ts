@@ -19,6 +19,10 @@ jest.mock('src/lib/common', () => ({
 jest.mock('src/modules/tax/tax.service', () => ({
   TaxService: class TaxService {},
 }));
+// The settlement services import TaxService through the tax barrel.
+jest.mock('src/modules/tax', () => ({
+  TaxService: class TaxService {},
+}));
 
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { RazorpayWebhookController } from './razorpay.controller';

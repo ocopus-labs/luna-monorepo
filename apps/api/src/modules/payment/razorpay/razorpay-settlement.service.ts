@@ -7,8 +7,8 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { TaxService } from 'src/modules/tax/tax.service';
+import { PrismaService } from 'src/modules/prisma';
+import { TaxService } from 'src/modules/tax';
 import { generatePaymentNumber } from 'src/lib/common';
 import {
   CONTACT_RESTAURANT_MESSAGE,

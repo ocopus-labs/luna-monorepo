@@ -19,7 +19,7 @@ import {
   roundMoney,
   toGatewayMinorUnits,
 } from 'src/lib/payments';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import { StripeGateway } from '../gateways/stripe.gateway';
 import { GatewayAttemptService } from '../gateway-attempt.service';
 import { StripeSettlementService } from './stripe-settlement.service';
