@@ -62,6 +62,17 @@ function normalizeStripeMethod(type: string | null): {
 }
 
 /**
+ * What an intent received, in major units of its currency. CH-1c: Stripe's
+ * smallest unit for that currency (paise, whole yen, fils), the same table
+ * the intent was created with.
+ */
+function receivedAmountOf(intent: PaymentIntentSnapshot): number {
+  return roundMoney(
+    fromGatewayMinorUnits('stripe', intent.amountReceived, intent.currency),
+  );
+}
+
+/**
  * Settles a Stripe PaymentIntent against an order. Mirrors
  * RazorpaySettlementService and shares its core (`settleGatewayPayment`):
  *
@@ -156,11 +167,7 @@ export class StripeSettlementService {
       );
     }
 
-    // CH-1c: Stripe's smallest unit for the intent's currency (paise, whole
-    // yen, fils), the same table the intent was created with.
-    const amount = roundMoney(
-      fromGatewayMinorUnits('stripe', intent.amountReceived, intent.currency),
-    );
+    const amount = receivedAmountOf(intent);
     if (!(amount > 0)) {
       throw new BadRequestException('Payment has no received amount');
     }

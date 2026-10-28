@@ -41,6 +41,15 @@ describe('gatewayMinorExponent', () => {
     expect(toGatewayMinorUnits('stripe', 5, 'ISK')).toBe(500);
     expect(toGatewayMinorUnits('stripe', 500, 'MGA')).toBe(500);
   });
+
+  it('Stripe ISK/UGX always end in 00 (whole units), even from a fractional balance', () => {
+    expect(toGatewayMinorUnits('stripe', 1199.5, 'ISK')).toBe(120000);
+    expect(toGatewayMinorUnits('stripe', 1199.4, 'UGX')).toBe(119900);
+    expect(toGatewayMinorUnits('stripe', 1199.5, 'ISK') % 100).toBe(0);
+    expect(toGatewayMinorUnits('stripe', 499.5, 'MGA')).toBe(500);
+    // Settlement reads them back in whole units.
+    expect(fromGatewayMinorUnits('stripe', 120000, 'ISK')).toBe(1200);
+  });
 });
 
 describe('toGatewayMinorUnits / fromGatewayMinorUnits', () => {

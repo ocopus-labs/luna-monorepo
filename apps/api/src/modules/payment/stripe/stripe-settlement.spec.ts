@@ -490,11 +490,16 @@ describe('POS Stripe (ORD-31)', () => {
 
   it('CH-1c: create-intent refuses a currency Stripe cannot charge, before any attempt starts', async () => {
     const { pos, gateway, db } = setup({ status: 'active', currency: 'IQD' });
+    const canStart = jest.spyOn(
+      GatewayAttemptService.prototype,
+      'assertCanStart',
+    );
     await expect(
       pos.createPaymentIntent('r-1', { orderId: ORDER_ID } as never),
     ).rejects.toMatchObject({
       response: expect.objectContaining({ code: 'PAYMENTS_UNAVAILABLE' }),
     });
+    expect(canStart).not.toHaveBeenCalled();
     expect(gateway.createPaymentIntentForBusiness).not.toHaveBeenCalled();
     expect(db.payments).toHaveLength(0);
   });

@@ -312,6 +312,37 @@ describe('ORD-12: POS Razorpay', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it.each([
+    ['JPY', 1200],
+    ['KWD', 3.25],
+  ])(
+    'CH-1c: create-order hands RazorpayService a %s balance in major units with its currency',
+    async (currency, balanceDue) => {
+      const { pos, razorpay } = setup({ currency, balanceDue });
+      await pos.createOrder('r-1', { orderId: ORDER_ID } as never);
+      expect(razorpay.createOrderForBusiness).toHaveBeenCalledWith(
+        'r-1',
+        expect.objectContaining({ amount: balanceDue, currency }),
+      );
+    },
+  );
+
+  it('CH-1c: create-order refuses a currency Razorpay cannot charge before any attempt starts', async () => {
+    const { pos, razorpay, db } = setup({ currency: 'LYD' });
+    const canStart = jest.spyOn(
+      GatewayAttemptService.prototype,
+      'assertCanStart',
+    );
+    await expect(
+      pos.createOrder('r-1', { orderId: ORDER_ID } as never),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'PAYMENTS_UNAVAILABLE' }),
+    });
+    expect(canStart).not.toHaveBeenCalled();
+    expect(razorpay.createOrderForBusiness).not.toHaveBeenCalled();
+    expect(db.payments).toHaveLength(0);
+  });
+
   it('verify settles the POS payment server-side; the webhook for it is then a no-op', async () => {
     const { db, pos, webhook, order } = setup({}, 'pos');
 

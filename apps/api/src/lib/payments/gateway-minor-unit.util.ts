@@ -25,10 +25,12 @@ import { currencyMinorExponent } from './currency-minor-unit.util';
  *
  * Storage limits (documented, not migrated): order, payment and refund money
  * is `Decimal(10,2)`, so a three-decimal currency is only ever charged in
- * whole hundredths (KWD 3.25 → 3250 fils, never 3.255), and a zero-decimal
- * order whose tax left a fraction (¥1,199.50) is charged the rounded whole
- * unit (¥1,200, half-up): settlement applies the balance and flags the
- * ¥0.50 over as `refundRequired`, as for any over-capture.
+ * whole hundredths (KWD 3.25 → 3250 fils, never 3.255). Order totals are
+ * not yet rounded to the currency's exponent at pricing time, so a
+ * zero-decimal order whose tax left a fraction is charged the half-up whole
+ * unit: ¥1,199.50 → ¥1,200 (settlement flags the ¥0.50 over as
+ * `refundRequired`), ¥1,199.40 → ¥1,199 (the order stays `partial` with
+ * ¥0.40 due). Rounding totals at pricing is the real fix (follow-up).
  */
 export type MinorUnitGateway = 'razorpay' | 'stripe';
 
@@ -104,9 +106,16 @@ export function toGatewayMinorUnits(
   currency: string | null | undefined,
 ): number {
   assertGatewayChargesCurrency(gateway, currency);
+  const target = gatewayMinorExponent(gateway, currency);
+  // Round at the finer of the two only as far as the currency really goes:
+  // Stripe's ISK is whole krónur written ×100, so 1,199.50 ISK is 120000
+  // (never 119950, which Stripe refuses), and its MGA is whole ariary.
+  const precision = Math.min(target, currencyMinorExponent(currency));
+  const ten = new Prisma.Decimal(10);
   return new Prisma.Decimal(String(Number(amount) || 0))
-    .times(new Prisma.Decimal(10).pow(gatewayMinorExponent(gateway, currency)))
+    .times(ten.pow(precision))
     .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
+    .times(ten.pow(target - precision))
     .toNumber();
 }
 

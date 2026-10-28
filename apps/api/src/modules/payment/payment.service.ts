@@ -4266,10 +4266,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       gatewayRefund = await this.sendGatewayRefund(
         businessId,
         gateway,
-        {
-          gatewayPaymentId: payment.gatewayPaymentId,
-          currency: payment.currency,
-        },
+        payment,
         refund,
         opts.resume,
       );
@@ -4461,13 +4458,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   private async sendGatewayRefund(
     businessId: string,
     gateway: GatewayName,
-    charge: { gatewayPaymentId: string; currency: string | null },
+    charge: { gatewayPaymentId: string | null; currency: string | null },
     refund: Refund,
     resume: boolean,
   ): Promise<{ id: string; status: string }> {
     const key = refund.idempotencyKey ?? `refund:${refund.id}`;
     const amount = Number(refund.amount);
-    const { gatewayPaymentId } = charge;
+    // The caller has checked it is set.
+    const gatewayPaymentId = String(charge.gatewayPaymentId);
     const currency = charge.currency || 'INR';
     if (gateway === 'razorpay') {
       const rzp = this.razorpayService!;
