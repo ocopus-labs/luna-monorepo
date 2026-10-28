@@ -21,6 +21,7 @@ import type {
   CreateOrderDeps,
   CreateRequest,
 } from '../interfaces/order-create.interface';
+import { saleTimeOf } from './create-request';
 
 /**
  * Never on an app order (the app priced it) or an appointment's checkout
@@ -52,7 +53,7 @@ export async function applyRunningSchemes(
     : await deps.runningSchemes(
         b.req.businessId,
         b.ctx.outlet,
-        deps.trustedCaptureAt(b.req.offline) ?? new Date(),
+        saleTimeOf(b.req, deps),
       );
   if (schemes.length === 0) return schemes;
   const items = b.start.items;
@@ -132,7 +133,15 @@ export async function checkDiscountApproval(
 const takesZoneFee = (b: CreateBasis) =>
   b.place.dto.orderType === 'delivery' && !b.app;
 
-/** Delivery orders: the zone fee for the pin, server-side (BE-24). */
+/**
+ * Delivery orders: the zone fee for the pin, server-side (BE-24). CH-6b:
+ * the zone or band minimum is judged on the items as sold, after their
+ * schemes and line discounts and before the bill's discount, coupon and
+ * points (`netSubtotal`): the basis online checkout uses (Σ cart lines,
+ * before the coupon; an online cart has no line discounts or schemes).
+ * It was the gross Σ lines, so a line discount could slip a cart under
+ * the minimum unnoticed. The quote prices it the same way.
+ */
 export async function deliveryChargeOf(
   b: CreateBasis,
   deps: CreateOrderDeps,
@@ -141,7 +150,7 @@ export async function deliveryChargeOf(
   return deps.deliveryChargeFor(
     b.req.businessId,
     b.place.dto,
-    b.start.items.reduce((sum, i) => sum + i.totalPrice, 0),
+    netSubtotal(b.start.items),
     b.ctx.outlet?.address,
     b.req.context?.actorRole,
   );

@@ -159,7 +159,7 @@ export function startOrder(
   deps: CreateOrderDeps,
 ): CreateStart {
   const orderNumber = generateOrderNumber();
-  const now = new Date().toISOString();
+  const now = req.now.toISOString();
   const build: ItemBuild = {
     req,
     lines,

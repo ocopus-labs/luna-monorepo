@@ -1,7 +1,9 @@
 // CH-6: the transaction's inputs from the draft, the transaction, and the
 // lost-race answers.
 import { hasLineDiscounts } from '@ocopus/domain';
+import { generateOrderNumber, isUniqueViolation } from 'src/lib/common';
 import { AfterCommitEffects } from 'src/lib/orders/order-lifecycle';
+import type { OfflineContext } from 'src/lib/sync/offline-context';
 import type {
   CommittedOrder,
   CreateDraft,
@@ -10,6 +12,11 @@ import type {
   CreateOrderTxParams,
   CreateSaleOutcome,
 } from '../interfaces/order-create.interface';
+import {
+  createClashOf,
+  MINTED_NUMBER_ATTEMPTS,
+  orderNumberUnavailable,
+} from './create-clash';
 import { recoverCreateRace } from './create-replay';
 import { createOrderTx } from './create-tx';
 
@@ -74,6 +81,7 @@ function orderParams(d: CreateDraft) {
     context: req.context,
     options: req.options,
     orderNumber: d.start.orderNumber,
+    now: req.now,
     currency: d.ctx.outlet?.currency ?? 'INR',
     // Read with the outlet, so the call number and the plan month need no
     // extra round-trip inside the transaction.
@@ -113,6 +121,38 @@ function txParamsOf(
   };
 }
 
+type CommitOutcome = CommittedOrder | { replay: CreateOrderResult };
+
+const freshRun = (): Omit<CommittedOrder, 'order'> => ({
+  sale: {},
+  effects: new AfterCommitEffects(),
+  stock: { states: [] },
+});
+
+/**
+ * What a transaction attempt writes onto the offline command (its flags,
+ * notes, cap and takings), put back as it was before a retry, so a
+ * rolled-back attempt leaves nothing behind.
+ */
+function offlineSnapshot(offline: OfflineContext | undefined): () => void {
+  if (!offline) return () => undefined;
+  const { flags, notes, noop, cap, takings, result } = offline;
+  const kept = { flags: new Set(flags), notes: { ...notes } };
+  return () => {
+    Object.assign(offline, { noop, cap, takings, result });
+    offline.flags = new Set(kept.flags);
+    offline.notes = { ...kept.notes };
+  };
+}
+
+/**
+ * CH-6b: a random number the server minted (the order's, a payment's) that
+ * another row already holds rolls the whole attempt back; it is tried
+ * again with a fresh number, a bounded number of times, then a clear 503.
+ */
+const mintedNumberClash = (error: unknown): boolean =>
+  isUniqueViolation(error) && createClashOf(error) === 'minted_number';
+
 /**
  * The transaction, or the answer to a lost race (everything above rolled
  * back). `sale` is what the instant sale recorded; `effects` what the
@@ -122,16 +162,20 @@ function txParamsOf(
 export async function commitOrder(
   d: CreateDraft,
   deps: CreateOrderDeps,
-): Promise<CommittedOrder | { replay: CreateOrderResult }> {
-  const run: Omit<CommittedOrder, 'order'> = {
-    sale: {},
-    effects: new AfterCommitEffects(),
-    stock: { states: [] },
-  };
+  attempt = 1,
+): Promise<CommitOutcome> {
+  const run = freshRun();
+  const restore = offlineSnapshot(d.req.offline);
   try {
     const order = await createOrderTx(deps, txParamsOf(d, run));
     return { ...run, order };
   } catch (error) {
-    return { replay: await recoverCreateRace(error, d.req, d.app, deps) };
+    if (!mintedNumberClash(error)) {
+      return { replay: await recoverCreateRace(error, d.req, d.app, deps) };
+    }
+    restore();
+    if (attempt >= MINTED_NUMBER_ATTEMPTS) throw orderNumberUnavailable();
+    d.start.orderNumber = generateOrderNumber();
+    return commitOrder(d, deps, attempt + 1);
   }
 }

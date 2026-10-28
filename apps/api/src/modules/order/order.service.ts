@@ -264,6 +264,7 @@ import {
   lockOrderForPayment,
   INVOICED_PAYMENT_STATUSES,
   MAX_REVENUE_WINDOW_DAYS,
+  moneyText,
   recomputeOrderPaymentState,
   roundMoney,
 } from 'src/lib/payments';
@@ -1746,7 +1747,7 @@ export class OrderService {
     return findUsableManagerApproval(this.prisma, {
       businessId,
       token,
-      requestedByUserId: actor?.userId ?? '',
+      requestedByUserId: actor?.userId ?? null,
       discount,
       // A remote approval's cap is checked against the server's price.
       discountAmount: discountAmountOn(discount, subtotal),
@@ -2684,7 +2685,8 @@ export class OrderService {
         ? await this.deliveryChargeFor(
             businessId,
             dto,
-            lines.reduce((sum, l) => sum + l.totalPrice, 0),
+            // CH-6b: the zone minimum on the net subtotal, as create.
+            netSubtotal(lines),
             outlet?.address,
             actor?.role,
           )
@@ -4397,8 +4399,9 @@ export class OrderService {
             );
             if (inclusive !== undefined) item.taxInclusive = inclusive;
           }
-          // TAX-2: a line sold at the tag never above its MRP (online only).
-          if (!offline) {
+          // TAX-2: a line sold at the tag never above its MRP; CH-6b: a
+          // command captured online is checked too (only a lenient one isn't).
+          if (!lenient) {
             newItems.forEach((item, lineIndex) =>
               asHttpOrderItemErrors(() =>
                 assertLineWithinMrp(
@@ -5259,7 +5262,7 @@ export class OrderService {
           if (held.netPaid > MONEY_EPSILON) {
             throw new BadRequestException({
               code: 'REFUND_REQUIRED',
-              message: `This is the last item and the order has ${existing.currency} ${roundMoney(held.netPaid).toFixed(2)} paid on it. Refund the payment(s) before cancelling it.`,
+              message: `This is the last item and the order has ${moneyText(held.netPaid, existing.currency)} paid on it. Refund the payment(s) before cancelling it.`,
             });
           }
           await assertNoArmedGatewayAttempt(tx, businessId, orderId);
@@ -6112,7 +6115,7 @@ export class OrderService {
           ? await consumeManagerApproval(tx, {
               businessId,
               token: dto.managerApprovalToken!,
-              requestedByUserId: actor?.userId ?? '',
+              requestedByUserId: actor?.userId ?? null,
               discount: bill.discount,
               discountAmount: lined
                 ? bill.discount.value

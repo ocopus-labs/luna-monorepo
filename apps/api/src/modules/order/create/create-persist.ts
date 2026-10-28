@@ -50,7 +50,7 @@ function settlementFields(p: CreateOrderTxParams) {
   const collects = collectsPayment(p);
   return {
     paymentStatus: collects ? 'pending' : 'paid',
-    ...(collects ? {} : { invoicedAt: new Date() }),
+    ...(collects ? {} : { invoicedAt: p.now }),
     balanceDue: p.app ? 0 : p.pricing.total,
   };
 }
@@ -115,12 +115,7 @@ export async function insertOrder(
   tx: Tx,
   p: CreateOrderTxParams,
 ): Promise<CreatedOrder> {
-  const daily = await assignDailyNumber(
-    tx,
-    p.businessId,
-    new Date(),
-    p.timezone,
-  );
+  const daily = await assignDailyNumber(tx, p.businessId, p.now, p.timezone);
   const inserted = await tx.order.create({ data: orderRowOf(p, daily) });
   return {
     ...inserted,
@@ -142,10 +137,13 @@ interface ItemRowSource {
   status?: string;
 }
 
-const unitPriceOf = (item: ItemRowSource) => item.basePrice || item.price || 0;
+// CH-6b: `??`, not `||`: a 0 is a real quantity or price, never "missing".
+const unitPriceOf = (item: ItemRowSource) => item.basePrice ?? item.price ?? 0;
+
+const quantityOf = (item: ItemRowSource) => item.quantity ?? 1;
 
 const lineTotalOf = (item: ItemRowSource) =>
-  item.totalPrice || unitPriceOf(item) * (item.quantity || 1);
+  item.totalPrice ?? unitPriceOf(item) * quantityOf(item);
 
 type ItemRowRef = { orderId: string; businessId: string };
 
@@ -156,8 +154,14 @@ const itemHeadFields = (item: ItemRowSource, ref: ItemRowRef) => ({
   name: item.name,
 });
 
+/**
+ * The relational copy keeps the gross line (unit price, quantity, total).
+ * CH-6b: `order_items_rel` has no discount or tax columns, so a line's
+ * discount, schemes and tax live only in the order's `items` / `pricing`
+ * JSON (adding them needs a migration).
+ */
 const itemPriceFields = (item: ItemRowSource) => ({
-  quantity: item.quantity || 1,
+  quantity: quantityOf(item),
   unitPrice: unitPriceOf(item),
   totalPrice: lineTotalOf(item),
 });

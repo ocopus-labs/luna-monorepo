@@ -5259,6 +5259,7 @@
   "err_order_invoice_issued": "This order's tax invoice is already issued, so it can't change. Start a new order for more items; give money back with a refund.",
   "err_order_item_invalid": "An item on this order changed on the menu. Check the item and try again.",
   "err_order_not_cancellable": "This order can't be cancelled any more.",
+  "err_order_number_unavailable": "This order couldn't be given a number. Send it again.",
   "err_order_phone_limit": "Too many orders from this phone number just now. Wait a few minutes and try again.",
   "err_order_recall_not_allowed": "Only a completed or served order can be brought back.",
   "err_order_recall_requires_manager": "A manager must bring back a completed order.",

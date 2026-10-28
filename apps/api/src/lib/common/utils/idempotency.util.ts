@@ -59,3 +59,20 @@ export function isUniqueViolation(error: unknown): boolean {
     (error as { code?: unknown }).code === 'P2002'
   );
 }
+
+interface AdapterUniqueMeta {
+  driverAdapterError?: { cause?: { constraint?: { index?: unknown } } };
+}
+
+/**
+ * CH-6b: the unique index a P2002 hit, as Prisma 7 + adapter-pg reports it
+ * (`meta.driverAdapterError.cause.constraint.index`, e.g.
+ * `orders_order_number_key`); null for any other error or an older shape
+ * (a `target` field list), which names no table.
+ */
+export function uniqueIndexOf(error: unknown): string | null {
+  if (!isUniqueViolation(error)) return null;
+  const meta = (error as { meta?: AdapterUniqueMeta }).meta;
+  const index = meta?.driverAdapterError?.cause?.constraint?.index;
+  return typeof index === 'string' && index ? index : null;
+}

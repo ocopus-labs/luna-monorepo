@@ -132,7 +132,7 @@ function estimatedCompletionOf(b: CreateBasis): Date | null {
           b.lines.menu.items,
         );
   return targetMinutes != null
-    ? new Date(Date.now() + targetMinutes * 60000)
+    ? new Date(b.req.now.getTime() + targetMinutes * 60000)
     : null;
 }
 

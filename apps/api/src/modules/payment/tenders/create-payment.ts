@@ -1,6 +1,10 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Order, Payment } from '@prisma/client';
-import { generatePaymentNumber } from 'src/lib/common';
+import {
+  generatePaymentNumber,
+  isUniqueViolation,
+  uniqueIndexOf,
+} from 'src/lib/common';
 // From its file, not the barrel: specs stub 'src/lib/common'.
 import {
   assertSameRequest as assertSamePaymentRequest,
@@ -149,26 +153,42 @@ export async function replayPayment(
 const REQUEST_KEY_CONSTRAINT = /idempotency_?key|client_?key|_pkey\b|"id"/i;
 
 /**
+ * CH-6b: the tables whose request keys this path writes: a payment, a
+ * refund, an offline command. An `idempotency_key` index on any other table
+ * (an order, a round) is someone else's key, never "this payment was
+ * already processed".
+ */
+const REQUEST_KEY_INDEX =
+  /^(payments|refunds|sync_commands)_(\w+_(idempotency_key|client_key)_key|pkey)$/;
+
+/** The legacy `target` shape names the model, when it names one. */
+const REQUEST_KEY_MODELS = new Set(['Payment', 'Refund', 'SyncCommand']);
+
+function legacyRequestKey(meta: { modelName?: unknown; target?: unknown }) {
+  const model = meta.modelName;
+  if (model !== undefined) {
+    if (typeof model !== 'string' || !REQUEST_KEY_MODELS.has(model)) {
+      return false;
+    }
+  }
+  return REQUEST_KEY_CONSTRAINT.test(JSON.stringify(meta.target ?? null));
+}
+
+/**
  * True when a write failed because a concurrent/retried request already
  * inserted a row with the same key. This is the authoritative duplicate
  * guard; the pre-check `findFirst` only catches the common serial-retry case.
  * CH-FX1: only those constraints: a clash on any other unique column (a
  * payment or invoice number) is a real failure, rethrown as is (nothing was
  * written; the client's retry with the same key goes through), never a 409
- * "already processed".
+ * "already processed". CH-6b: and only on the payments, refunds and
+ * sync_commands tables.
  */
 export function isIdempotencyConflict(error: unknown): boolean {
-  if (!isPrismaUniqueViolation(error)) return false;
-  const meta = JSON.stringify((error as { meta?: unknown }).meta ?? {});
-  return REQUEST_KEY_CONSTRAINT.test(meta);
-}
-
-function isPrismaUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as { code?: string }).code === 'P2002'
-  );
+  if (!isUniqueViolation(error)) return false;
+  const index = uniqueIndexOf(error);
+  if (index) return REQUEST_KEY_INDEX.test(index);
+  return legacyRequestKey((error as { meta?: object }).meta ?? {});
 }
 
 /** A request, its fingerprint and how offline money lands (pre-tx). */

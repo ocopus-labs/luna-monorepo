@@ -96,6 +96,12 @@ export interface CreateRequest extends CreateOrderInput {
   offline: OfflineContext | undefined;
   /** Captured offline (not online through the outbox): commit and flag. */
   lenient: boolean;
+  /**
+   * CH-6b: the one clock reading of this create: the placed time, the call
+   * number's day and, unless a trusted offline capture says otherwise, the
+   * date the tax rules and schemes are taken at (`saleTimeOf`).
+   */
+  now: Date;
 }
 
 /** The `sale` block of an instant sale's answer. */
@@ -238,6 +244,8 @@ export interface CreateOrderTxParams {
   context?: CreateOrderContext;
   options?: CreateOrderOptions;
   orderNumber: string;
+  /** CH-6b: the create's one clock reading (`CreateRequest.now`). */
+  now: Date;
   currency: string;
   /** The business timezone, for the daily call number and the plan month. */
   timezone?: string | null;
