@@ -26,21 +26,18 @@ import {
   FINANCE_EXPORT_MAX_ROWS,
   aggregatorOrderLabel,
   canAddItems,
-  closeOutcome,
   closesOnSettle,
   deliveryHoldsOrder,
   invoiceIssued,
   OPEN_ORDER_STATUSES,
   type OrderStatus,
   type SettleCloseFacts,
-  hasBalanceDue,
   TABLE_HOLDING_ORDER_STATUSES,
   type TableStatus,
   section95ShortLine,
   type OrderTaxRegime,
   deriveOrderStatus as deriveStatusFromLines,
   isKitchenLine,
-  DIRECT_ORDER_TRANSITIONS,
   orderFlowOf,
   orderUsesKitchen,
   resolveReadyToServe,
@@ -148,7 +145,6 @@ import {
   type DeliveryFeeOverrideRecord,
   type OrderBeforeCreateContext,
   type OrderDeliveryCharge,
-  type OrderRecallContext,
   type OrderSettleContext,
   type OrderSplitContext,
   type OrderTransferContext,
@@ -164,12 +160,6 @@ import {
 import { priceSubmittedLines, type PricedLine } from './order-line-pricing';
 import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
-import {
-  approvalRequiresManager,
-  canDecidePendingOrder,
-} from './order-approval-access';
-import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
-import { tableHasAcceptedPartyLocked } from 'src/lib/tables/table-release.util';
 import { UsageTrackingService } from 'src/modules/subscription';
 import {
   LoyaltyService,
@@ -229,7 +219,6 @@ import {
 } from 'src/lib/promotions';
 import { asHttpOrderItemErrors } from './order-modifier-validation';
 import {
-  openContact,
   presentOrderContact,
   presentOrdersContact,
   sealContact,
@@ -277,7 +266,6 @@ import {
   TABLE_UPDATED_EVENT,
   type OrderMoneyChangedEvent,
   type TableUpdatedEvent,
-  emitTableUpdated,
 } from 'src/lib/events';
 import {
   MONEY_EPSILON,
@@ -291,8 +279,6 @@ import {
   MAX_REVENUE_WINDOW_DAYS,
   recomputeOrderPaymentState,
   roundMoney,
-  gatewayPaymentInFlight,
-  selfReportIdempotencyKey,
 } from 'src/lib/payments';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
@@ -306,7 +292,6 @@ import {
   NON_USER_ACTORS,
   ORDER_LIST_OMIT,
   ORDER_OUTLET_SELECT,
-  RECALL_WINDOW_MINUTES,
   SELLING_ROLES,
   SETTLED_ORDER_PAYMENT_STATUSES,
 } from './config/order.config';
@@ -322,6 +307,14 @@ import type {
   SalespersonMember,
 } from './interfaces/order-service.interface';
 import { plainCustomerGstin } from './order-customer-gstin';
+import type {
+  OrderStatusDeps,
+  RecallOrderOptions,
+  UpdateOrderStatusOptions,
+  UpdateOrderStatusResult,
+} from './interfaces/order-status.interface';
+import { OrderStatusTransition } from './status/order-status-transition';
+import { OrderRecall } from './status/order-recall';
 import type {
   KotPrintRequest,
   ManagerApprovalCheck,
@@ -5174,6 +5167,9 @@ export class OrderService {
    * `opts.decision` is set by
    * accept/reject: the order must still be `pending_approval` when its lock
    * is taken, else 409 `ORDER_ALREADY_DECIDED` (a second manager lost).
+   *
+   * CH-5b: the steps live in `order/status/` (`OrderStatusTransition`), run
+   * inside the one transaction `withLockedOrder` opens.
    */
   async updateOrderStatus(
     businessId: string,
@@ -5181,903 +5177,33 @@ export class OrderService {
     staffId: string,
     dto: UpdateOrderStatusDto,
     actor?: OrderActor,
-    opts?: {
-      decision?: 'accept' | 'reject';
-      customerCancel?: boolean;
-      /** BE-OO-06: the unpaid-order sweep; the row must be untouched since. */
-      expireUnpaid?: { notTouchedSince: Date };
-      /**
-       * OFF-03a: a status change replayed from a device. Monotonic: a status
-       * the server is already at or past is a no-op (`replayed`); a cancel of
-       * an order the kitchen got (or with a payment) needs MANAGER+ offline.
-       */
-      offline?: OfflineContext;
-      /**
-       * QA P0-1: a payment just settled the order. Closes it only if it is
-       * kitchen done (`serving`) and nothing is left to pay, else a no-op;
-       * never throws for a state that moved on. Audited as `system`.
-       */
-      settledClose?: boolean;
-      /**
-       * QA P2-12: "ready in N minutes" given on accept; sets the order's
-       * `estimatedCompletionTime`, which the guest tracker shows.
-       */
-      estimatedMinutes?: number;
-      /**
-       * QA P2-10: the system accepts a later QR round for a table whose
-       * party staff already accepted (`ordering.qrSkipApprovalAfterAccept`).
-       * Audited as `system`; only a waiting table-QR order.
-       */
-      autoAccept?: boolean;
-      /**
-       * QA-5: the order's delivery moved it. `picked_up`: kitchen done (the
-       * food left with the rider; every live line served, off the KDS).
-       * `delivered`: closed when settled, else kitchen done (it then closes
-       * on its payment). A no-op when the order is already there, past it,
-       * or not accepted; never throws for a state that moved on. Audited
-       * as `system` when no staff user moved the delivery (the rider link).
-       */
-      deliveryMove?: 'picked_up' | 'delivered';
-    },
-  ) {
-    const offline = opts?.offline;
-    const settledClose = opts?.settledClose === true;
-    const deliveryMove = opts?.deliveryMove ?? null;
-    const autoAccept = opts?.autoAccept === true;
-    const customerCancel = opts?.customerCancel === true;
-    const expireUnpaid = opts?.expireUnpaid ?? null;
-    // A cancel nobody on staff made: the customer from the tracker, or the
-    // sweep expiring an unpaid gateway order.
-    const publicCancel = customerCancel || expireUnpaid !== null;
-    // Who the audit row names: neither has a staff user (nor a settle-close).
-    const auditUserId =
-      publicCancel || settledClose || autoAccept
-        ? null
-        : deliveryMove
-          ? staffId || null
-          : staffId;
-    const performer = customerCancel
-      ? 'customer'
-      : expireUnpaid || settledClose || autoAccept || (deliveryMove && !staffId)
-        ? 'system'
-        : staffId;
-    // Validate status transitions with full state machine
-    const validTransitions: Record<string, string[]> = {
-      pending_approval: ['active', 'cancelled'],
-      // `serving` from a kitchen state is "kitchen done" (the KDS Complete,
-      // QA P0-1): every live line is served, the bill stays open.
-      active: ['preparing', 'serving', 'completed', 'cancelled'],
-      // Without a kitchen display nothing marks items ready, so a started
-      // order must still be closable once it is paid.
-      preparing: ['ready', 'serving', 'completed', 'cancelled'],
-      ready: ['serving', 'completed', 'cancelled'],
-      serving: ['completed', 'cancelled'],
-      completed: [],
-      cancelled: [],
-      refunded: [],
-    };
-
-    // Everything — the transition check included — runs on the row read
-    // under its lock, and the write is conditional on the status we checked.
-    // Two terminals completing at once: the second waits, sees `completed`
-    // and is refused, so inventory is deducted once (ORD-14).
-    // BE-OO-29: a staff reject with reason "spam".
-    const spamReject = opts?.decision === 'reject' && isSpamReason(dto.reason);
-    // ORD-2: the table pack's floor events and booking link, after commit.
-    const effects = new AfterCommitEffects();
-    const {
-      order,
-      previousStatus,
-      newStatus,
-      existing,
-      tableFreed,
-      freedStatus,
-      qrPaused,
-      stockStates,
-      settleNoop,
-    } = await this.withLockedOrder(
+    opts?: UpdateOrderStatusOptions,
+  ): Promise<UpdateOrderStatusResult> {
+    return new OrderStatusTransition(this.statusDeps()).run({
       businessId,
       orderId,
-      async (tx, existing) => {
-        // QA-5: a delivery move acts only on an accepted order still open
-        // (picked up: only before kitchen done).
-        if (
-          deliveryMove &&
-          (!(OPEN_ORDER_STATUSES as readonly string[]).includes(
-            existing.status,
-          ) ||
-            (deliveryMove === 'picked_up' && existing.status === 'serving'))
-        ) {
-          return {
-            order: null,
-            previousStatus: existing.status,
-            newStatus: existing.status,
-            existing,
-            tableFreed: false,
-            freedStatus: null as TableStatus | null,
-            qrPaused: false,
-            stockStates: [] as CatalogStockStateChange[],
-            settleNoop: true,
-          };
-        }
-        // QA P0-1: the settle-close (a payment just paid the order in full)
-        // acts only on a kitchen-done order with nothing left to pay.
-        if (settledClose) {
-          const settleState = deriveOrderPaymentState(
-            Number((existing.pricing as { total?: unknown })?.total ?? 0),
-            await loadOrderPayments(tx, existing),
-          );
-          if (
-            !closesOnSettle({
-              status: existing.status,
-              balanceDue: settleState.balanceDue,
-              ...(await OrderService.settleCloseFacts(
-                tx,
-                businessId,
-                existing,
-              )),
-            })
-          ) {
-            return {
-              order: null,
-              previousStatus: existing.status,
-              newStatus: existing.status,
-              existing,
-              tableFreed: false,
-              freedStatus: null as TableStatus | null,
-              qrPaused: false,
-              stockStates: [] as CatalogStockStateChange[],
-              settleNoop: true,
-            };
-          }
-        }
-        if (offline) {
-          // ORD-1: a kitchen state on a `direct` order (counter, service) is
-          // a no-op, as the device's reducer treats it.
-          const noop =
-            OrderService.offlineStatusIsNoop(existing.status, dto.status) ||
-            (orderFlowOf(existing.orderType) === 'direct' &&
-              ['preparing', 'ready', 'serving'].includes(dto.status));
-          if (noop) {
-            offline.noop = true;
-            return {
-              order: await tx.order.findFirst({
-                where: { id: orderId, businessId },
-                include: ORDER_TABLE_INCLUDE,
-              }),
-              previousStatus: existing.status,
-              newStatus: existing.status,
-              existing,
-              tableFreed: false,
-              freedStatus: null as TableStatus | null,
-              qrPaused: false,
-              stockStates: [] as CatalogStockStateChange[],
-              settleNoop: false,
-            };
-          }
-          if (
-            dto.status === 'cancelled' &&
-            !offline.online &&
-            getRoleRank(offline.actor.role) < getRoleRank(USER_ROLES.MANAGER) &&
-            !offline.approver &&
-            (existing.paymentStatus !== 'pending' ||
-              (existing.items as unknown as OrderItem[]).some((i) =>
-                OrderService.lineSentToKitchen(existing, i),
-              ))
-          ) {
-            // OFF-07 (§9): the approver was in the grant but no longer a
-            // manager at capture (an honest device that had not heard;
-            // flagged `offline_approval_refused`). The till already cancelled
-            // it and told the kitchen, so the cancel stands; the usual rules
-            // below (a refund first when money is held) still apply. Any
-            // other refused approval stays refused.
-            if (offline.approval && offline.approvalStale) {
-              offline.notes.cancelApprovalRefused = true;
-            } else {
-              throw new ForbiddenException({
-                code: 'OFFLINE_ACTION_NOT_ALLOWED',
-                message:
-                  'This order went to the kitchen or has a payment. Cancelling it offline needs a manager.',
-              });
-            }
-          } else if (
-            dto.status === 'cancelled' &&
-            !offline.online &&
-            offline.approver
-          ) {
-            offline.notes.cancelApprovedBy = offline.approver.userId;
-          }
-        }
-        if (opts?.decision && existing.status !== 'pending_approval') {
-          throw new ConflictException({
-            code: 'ORDER_ALREADY_DECIDED',
-            message:
-              existing.status === 'cancelled'
-                ? 'This order was already rejected.'
-                : 'This order was already accepted.',
-            details: { status: existing.status },
-          });
-        }
-        // The customer cancels their own order (Q3, CUS-13c): only while the
-        // restaurant hasn't decided it and nothing is paid or reported. The
-        // tracker's check is advisory; this one, under the lock, is the rule,
-        // so a restaurant accepting at the same moment wins or loses cleanly.
-        if (publicCancel) {
-          const reported = await tx.payment.findFirst({
-            where: {
-              businessId,
-              orderId,
-              idempotencyKey: selfReportIdempotencyKey(orderId),
-              status: 'pending',
-              deletedAt: null,
-            },
-            select: { id: true },
-          });
-          if (
-            dto.status !== 'cancelled' ||
-            existing.status !== 'pending_approval' ||
-            existing.paymentStatus !== 'pending' ||
-            reported ||
-            (existing.timestamps as { rejectingAt?: unknown } | null)
-              ?.rejectingAt ||
-            // A Stripe or Dodo payment the customer started may still
-            // capture; cancelling under it would charge a cancelled order.
-            gatewayPaymentInFlight(existing.timestamps) ||
-            // The sweep: anything that touched the order since the cutoff
-            // (a payment starting, a staff edit) or any gateway attempt
-            // still open keeps it alive.
-            (expireUnpaid &&
-              (existing.updatedAt.getTime() >=
-                expireUnpaid.notTouchedSince.getTime() ||
-                (await tx.pendingGatewayAttempt.findFirst({
-                  where: { businessId, orderId },
-                  select: { id: true },
-                }))))
-          ) {
-            throw new ConflictException({
-              code: 'ORDER_NOT_CANCELLABLE',
-              message:
-                existing.status === 'cancelled'
-                  ? 'This order is already cancelled.'
-                  : 'This order can no longer be cancelled. Contact the restaurant to change it.',
-              details: {
-                status: existing.status,
-                paymentStatus: existing.paymentStatus,
-              },
-            });
-          }
-        }
-        if (existing.status === dto.status) {
-          throw new ConflictException(`Order is already ${dto.status}`);
-        }
-        // BE-44: a manager is rejecting this order and its money is on the
-        // way back through the gateway; it can't be accepted meanwhile.
-        if (
-          existing.status === 'pending_approval' &&
-          dto.status === 'active' &&
-          (existing.timestamps as { rejectingAt?: unknown } | null)?.rejectingAt
-        ) {
-          throw new ConflictException({
-            code: 'ORDER_ALREADY_DECIDED',
-            message:
-              'This order is being rejected and its payment refunded. It can no longer be accepted.',
-            details: { status: existing.status, rejecting: true },
-          });
-        }
-        // BE-29 / BE-QR-04: a table-QR dine-in order is decided by STAFF and
-        // above, an online order by MANAGER and above; never ACCOUNTANT.
-        // Payment never gates an accept (qr-ordering-simple-brief, BE-QR-01).
-        if (
-          autoAccept &&
-          (existing.status !== 'pending_approval' ||
-            existing.orderSource !== 'customer_qr' ||
-            dto.status !== 'active')
-        ) {
-          throw new ConflictException({
-            code: 'ORDER_ALREADY_DECIDED',
-            message: 'This order was already decided.',
-            details: { status: existing.status },
-          });
-        }
-        // QA-3 follow-up: the "staff already accepted this party" check the
-        // QR place ran before the order existed is repeated here, under the
-        // order lock and a lock on the table, so a bill closing in between
-        // can't let a new party's first order skip the queue. When it no
-        // longer holds the order waits for staff (the caller catches this).
-        if (
-          autoAccept &&
-          (!existing.tableId ||
-            !(await tableHasAcceptedPartyLocked(
-              tx,
-              businessId,
-              existing.tableId,
-            )))
-        ) {
-          throw new ConflictException({
-            code: 'ORDER_ALREADY_DECIDED',
-            message:
-              'The table’s party changed before this order could be accepted; it waits for staff.',
-            details: { status: existing.status, autoAccept: false },
-          });
-        }
-        if (
-          existing.status === 'pending_approval' &&
-          !publicCancel &&
-          !autoAccept &&
-          !canDecidePendingOrder(actor?.role, existing)
-        ) {
-          throw approvalRequiresManager();
-        }
-        // ORD-1: a `direct`-flow type (counter, service) has its own table
-        // (active → completed); every other type keeps `validTransitions`.
-        const allowed: readonly string[] | undefined =
-          orderFlowOf(existing.orderType) === 'direct'
-            ? DIRECT_ORDER_TRANSITIONS[existing.status as OrderStatus]
-            : validTransitions[existing.status];
-        if (allowed && !allowed.includes(dto.status)) {
-          throw new BadRequestException(
-            `Cannot transition order from '${existing.status}' to '${dto.status}'`,
-          );
-        }
+      staffId,
+      dto,
+      actor,
+      opts,
+    });
+  }
 
-        // A settled order can't be cancelled with the money still held: the
-        // refund has to be processed first (it goes back through the gateway
-        // for online payments), then the order can be cancelled (ORD-16).
-        // A recalled order was already completed (stock used, loyalty earned):
-        // it goes back out by completing it again, never by a cancel.
-        if (
-          dto.status === 'cancelled' &&
-          (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
-        ) {
-          throw new ConflictException({
-            code: 'ORDER_RECALL_NOT_ALLOWED',
-            message:
-              'This order was recalled after it was completed. Complete it again instead of cancelling it.',
-            details: { status: existing.status },
-          });
-        }
-
-        // QA P1-7: cancelling an order the kitchen has or that has a payment
-        // needs MANAGER+ or their approval, online as offline (OFF-07). Not
-        // a decision on a waiting order (accept/reject has its own rule), a
-        // customer's own cancel, a sweep, or an offline replay.
-        let cancelApprovedBy: string | null = null;
-        if (
-          dto.status === 'cancelled' &&
-          (!offline || offline.online) &&
-          !publicCancel &&
-          !opts?.decision &&
-          existing.status !== 'pending_approval'
-        ) {
-          // Captured online and sent through sync: the online rule, with a
-          // manager's device-PIN approval standing in for the token.
-          cancelApprovedBy = offline?.approver
-            ? offline.approver.userId
-            : await this.requireOrderActionApproval(tx, {
-                businessId,
-                orderId,
-                staffId,
-                actor,
-                action: 'cancel',
-                sentToKitchen: (existing.items as unknown as OrderItem[]).some(
-                  (i) =>
-                    i.status !== 'cancelled' &&
-                    OrderService.lineSentToKitchen(existing, i),
-                ),
-                paid: existing.paymentStatus !== 'pending',
-                token: offline ? undefined : dto.managerApprovalToken,
-              });
-        }
-        if (dto.status === 'cancelled') {
-          const state = deriveOrderPaymentState(
-            Number((existing.pricing as { total?: unknown })?.total ?? 0),
-            await loadOrderPayments(tx, existing),
-          );
-          if (state.netPaid > MONEY_EPSILON) {
-            throw new BadRequestException({
-              code: 'REFUND_REQUIRED',
-              message: `This order has ${state.netPaid} paid on it. Refund the payment(s) before cancelling it.`,
-            });
-          }
-          // A card/online charge that may have taken money: a manager checks
-          // and clears it (audited) first (BE-POS-06).
-          await assertNoArmedGatewayAttempt(tx, businessId, orderId);
-        }
-
-        // QA P0-1: kitchen done is not closed. `target` is the status this
-        // request really writes: a close with money due and no manager
-        // closing it unpaid means "the food is out" (`serving`, the bill
-        // stays open and payable, the table held); kitchen done on a settled
-        // order closes it.
-        let target: string = dto.status;
-        let closeUnpaidDue: number | null = null;
-        // The request was "the kitchen is done": every live line goes out.
-        let kitchenDone = dto.status === 'serving';
-        if (dto.status === 'completed' || dto.status === 'serving') {
-          const payState = deriveOrderPaymentState(
-            Number((existing.pricing as { total?: unknown })?.total ?? 0),
-            await loadOrderPayments(tx, existing),
-          );
-          if (dto.status === 'serving') {
-            // Kitchen done on a settled order closes it, except a prepaid
-            // dine-in order at a table: the party has just been served and
-            // keeps its table until staff close it or end the session.
-            if (
-              closesOnSettle({
-                status: 'serving',
-                balanceDue: payState.balanceDue,
-                orderType: existing.orderType,
-                tableId: existing.tableId,
-                paidAfterKitchenDone: false,
-                // QA-5: a prepaid delivery stays open until it is delivered.
-                ...(existing.orderType === 'delivery' && {
-                  deliveryUnderWay: await OrderService.deliveryUnderWay(
-                    tx,
-                    businessId,
-                    orderId,
-                  ),
-                }),
-              })
-            ) {
-              target = 'completed';
-            }
-          } else {
-            const outcome = closeOutcome({
-              status: existing.status,
-              balanceDue: payState.balanceDue,
-              closeUnpaid: dto.closeUnpaid === true && !settledClose,
-              orderType: existing.orderType,
-            });
-            if (outcome === 'close' && hasBalanceDue(payState.balanceDue)) {
-              // Closing unpaid on purpose: MANAGER+. Offline, only the
-              // manager's own capture (a device-PIN approval carries caps
-              // sized for discounts and voids, not for writing off a bill).
-              const manager = offline
-                ? getRoleRank(offline.actor.role) >=
-                  getRoleRank(USER_ROLES.MANAGER)
-                : getRoleRank(actor?.role ?? '') >=
-                  getRoleRank(USER_ROLES.MANAGER);
-              if (!manager) {
-                throw new ForbiddenException({
-                  code: 'ORDER_CLOSE_UNPAID_REQUIRES_MANAGER',
-                  message:
-                    'This order still has money to pay. Take the payment, or ask a manager to close it unpaid.',
-                });
-              }
-              closeUnpaidDue = payState.balanceDue;
-            } else if (outcome === 'kitchen_done') {
-              target = 'serving';
-              kitchenDone = true;
-            } else if (outcome === 'unpaid') {
-              // QA-5: delivered on a kitchen-done order with money due: it
-              // stays open on the till and closes on its payment.
-              if (deliveryMove) {
-                return {
-                  order: null,
-                  previousStatus: existing.status,
-                  newStatus: existing.status,
-                  existing,
-                  tableFreed: false,
-                  freedStatus: null as TableStatus | null,
-                  qrPaused: false,
-                  stockStates: [] as CatalogStockStateChange[],
-                  settleNoop: true,
-                };
-              }
-              if (offline) {
-                // A device's close of a bill the server still has money on
-                // (re-priced since): the order stays open, nothing to undo.
-                offline.noop = true;
-                return {
-                  order: await tx.order.findFirst({
-                    where: { id: orderId, businessId },
-                    include: ORDER_TABLE_INCLUDE,
-                  }),
-                  previousStatus: existing.status,
-                  newStatus: existing.status,
-                  existing,
-                  tableFreed: false,
-                  freedStatus: null as TableStatus | null,
-                  qrPaused: false,
-                  stockStates: [] as CatalogStockStateChange[],
-                  settleNoop: false,
-                };
-              }
-              throw new ConflictException({
-                code: 'ORDER_UNPAID',
-                message:
-                  'This order still has money to pay. Take the payment first; a manager can close it unpaid.',
-              });
-            }
-          }
-        }
-
-        const now = new Date().toISOString();
-        const timestamps = existing.timestamps as unknown as OrderTimestamps;
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-
-        if (dto.status === 'active' && existing.status === 'pending_approval') {
-          timestamps.confirmedAt = now;
-        } else if (dto.status === 'preparing') {
-          timestamps.preparingAt = now;
-        } else if (dto.status === 'ready') {
-          timestamps.readyAt = now;
-        } else if (target === 'serving' || target === 'completed') {
-          // Kitchen done is stamped on its own, closed or not.
-          if (kitchenDone) timestamps.servingAt = now;
-          if (target === 'completed') timestamps.completedAt = now;
-        } else if (dto.status === 'cancelled') {
-          timestamps.cancelledAt = now;
-          // A staff reject (BE-OO-28 `repeatRejectedDevice`, BE-OO-29 spam).
-          if (opts?.decision === 'reject') {
-            const marks = timestamps as OrderTimestamps & {
-              rejectedAt?: string;
-              rejectedAsSpam?: boolean;
-            };
-            marks.rejectedAt = now;
-            if (spamReject) marks.rejectedAsSpam = true;
-          }
-          if (publicCancel) {
-            const marks = timestamps as OrderTimestamps & {
-              cancelledBy?: string;
-              expiredAt?: string;
-            };
-            marks.cancelledBy = customerCancel ? 'customer' : 'system';
-            if (expireUnpaid) marks.expiredAt = now;
-          }
-        }
-
-        auditTrail.push({
-          action: `order.status_${target}`,
-          performedBy: performer,
-          performedAt: now,
-          details: {
-            reason: dto.reason,
-            previousStatus: existing.status,
-            // QA P0-1: why this status, when it isn't what was asked for.
-            ...(target !== dto.status && { requested: dto.status }),
-            ...(closeUnpaidDue !== null && {
-              closedUnpaid: true,
-              balanceDue: closeUnpaidDue,
-            }),
-            ...(settledClose && { trigger: 'settled' }),
-            ...(deliveryMove && { trigger: `delivery_${deliveryMove}` }),
-            // OFF-07: a manager's device-PIN approval the server accepted.
-            ...(dto.status === 'cancelled' &&
-              offline?.notes.cancelApprovedBy !== undefined && {
-                approvedBy: offline.notes.cancelApprovedBy,
-                approval: 'offline_device_pin',
-              }),
-            // QA P1-7: a manager's till-PIN approval, used above.
-            ...(cancelApprovedBy && {
-              approvedBy: cancelApprovedBy,
-              approval: 'manager_pin',
-            }),
-          },
-        });
-
-        // Lines follow the move. Kitchen done serves every live line (the
-        // kitchen says it is all out); a close serves only what was ready,
-        // never a line the kitchen didn't make (QA P2-4).
-        const items = existing.items as unknown as OrderItem[];
-        if (kitchenDone) {
-          for (const item of items) {
-            if (item.status !== 'cancelled') item.status = 'served';
-          }
-        } else if (target === 'completed') {
-          for (const item of items) {
-            if (item.status === 'ready') item.status = 'served';
-          }
-        } else if (dto.status === 'cancelled') {
-          for (const item of items) {
-            if (item.status !== 'cancelled' && item.status !== 'served') {
-              // The kitchen had started it: what it used is waste (D3).
-              if (OrderService.kitchenStarted(item)) {
-                item.cancelledAfterPrep = true;
-              }
-              item.status = 'cancelled';
-            }
-          }
-        }
-
-        // Accepting a QR / online order releases its ready-to-serve lines:
-        // they waited with the order and are `ready` now (never before staff
-        // approve). An order of only those is `ready` straight away.
-        let writtenStatus: string = target;
-        if (dto.status === 'active' && existing.status === 'pending_approval') {
-          for (const item of items) {
-            if (item.readyToServe && item.status === 'pending') {
-              item.status = 'ready';
-            }
-          }
-          if (
-            this.deriveOrderStatus(items, 'active', existing.orderType) ===
-            'ready'
-          ) {
-            writtenStatus = 'ready';
-            timestamps.readyAt = now;
-            auditTrail.push({
-              action: 'order.auto_status_ready',
-              performedBy: 'system',
-              performedAt: now,
-              details: {
-                trigger: 'ready_to_serve',
-                previousStatus: 'active',
-              },
-            });
-          }
-        }
-
-        const written = await tx.order.updateMany({
-          where: {
-            id: orderId,
-            businessId,
-            status: existing.status,
-          },
-          data: {
-            status: writtenStatus,
-            items: items as unknown as object[],
-            timestamps: timestamps as unknown as object,
-            auditTrail: auditTrail as unknown as object[],
-            ...(target === 'completed' && {
-              actualCompletionTime: new Date(),
-            }),
-            // PUSH-05: the acceptor gets "Order ready" (E3) for a QR order.
-            // Keyed on the transition, so accept, PATCH …/status and the MCP
-            // tool all record it; a public cancel has no staff actor.
-            ...(existing.status === 'pending_approval' &&
-              dto.status === 'active' &&
-              auditUserId && { acceptedById: auditUserId }),
-            // QA P2-12: the ETA staff gave on accept, for the tracker.
-            ...(existing.status === 'pending_approval' &&
-              dto.status === 'active' &&
-              opts?.estimatedMinutes && {
-                estimatedCompletionTime: new Date(
-                  Date.now() + opts.estimatedMinutes * 60_000,
-                ),
-              }),
-          },
-        });
-        if (written.count !== 1) {
-          throw new ConflictException(
-            'This order was changed by someone else. Refresh and try again.',
-          );
-        }
-        // Accepting a dine-in QR order seats its table, in this transaction
-        // (BE-OO-25): the table pack's `onAccept` (ORD-2).
-        if (existing.status === 'pending_approval' && dto.status === 'active') {
-          await this.lifecycle.onAccept(tx, {
-            businessId,
-            order: {
-              id: orderId,
-              orderNumber: existing.orderNumber,
-              orderType: existing.orderType,
-              tableId: existing.tableId,
-            },
-            staffId: auditUserId,
-            staffName: actor?.name ?? null,
-            afterCommit: effects.add,
-          });
-        }
-        // The rollup (BE-ANA-10): a cancel moves the day's order counts (and
-        // an invoiced order's item lines). Savepointed: never blocks.
-        if (dto.status === 'cancelled') {
-          await markOrderSalesDays(tx, businessId, [orderId]);
-        }
-
-        // Loyalty and coupons, in this transaction (BE-CUS-19/20): a cancel
-        // gives back the coupon use and redeemed points; a completion earns
-        // (in a savepoint, so a failed earn never blocks completing).
-        if (dto.status === 'cancelled') {
-          await this.releaseOrderPromotionsTx(
-            tx,
-            businessId,
-            orderId,
-            auditUserId,
-            'order_cancelled',
-          );
-        } else if (target === 'completed' && existing.customerId) {
-          await this.loyaltyService.earnOnCompletionTx(tx, businessId, {
-            id: orderId,
-            customerId: existing.customerId,
-            status: 'completed',
-            pricing: existing.pricing,
-            orderNumber: existing.orderNumber,
-          });
-        }
-
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: auditUserId,
-            action: `order.${target}`,
-            resource: 'order',
-            resourceId: orderId,
-            details: {
-              orderNumber: existing.orderNumber,
-              reason: dto.reason,
-              ...(target !== dto.status && { requested: dto.status }),
-              ...(closeUnpaidDue !== null && {
-                closedUnpaid: true,
-                balanceDue: closeUnpaidDue,
-              }),
-              ...(settledClose && { trigger: 'settled' }),
-            } as object,
-          },
-        });
-
-        // A recalled order (BE-ORD-08) deducted its stock on its first
-        // completion. Its recall re-seated the table when it was free (QA
-        // P1-5, `recallTable: 'reseated'`), so closing it again frees it
-        // again; a recall that found the table taken (or one from before
-        // that rule) leaves the table to whoever is there.
-        const recallMarks = existing.timestamps as {
-          recalledAt?: unknown;
-          recallTable?: unknown;
-        } | null;
-        const recalledBefore =
-          Boolean(recallMarks?.recalledAt) &&
-          recallMarks?.recallTable !== 'reseated';
-
-        // Free the table — only within this tenant (ORD-11). Not again for a
-        // recalled order: another party may be seated there by now. Not
-        // while another order on the table is still open either (a second
-        // round): the table is that order's too. A cancelled QR order
-        // doesn't free a table the host seated (a reject, a spam reject, an
-        // expiry, the customer's own cancel): the party is still there
-        // (BE-OO-25). One whose accept seated the table (its session is
-        // marked `qrSeated` and names it) frees it like any other order.
-        // ORD-2: the table pack's `onSettle` frees it (one release rule for
-        // every path, QA P1-1; kitchen done, `serving`, never frees it).
-        let tableFreed = false;
-        let freedStatus: TableStatus | null = null;
-        if (target === 'completed' || target === 'cancelled') {
-          const settle: OrderSettleContext = {
-            businessId,
-            order: {
-              id: orderId,
-              orderSource: existing.orderSource,
-              tableId: existing.tableId,
-            },
-            status: target,
-            trigger: 'status',
-            recalledBefore,
-            afterCommit: effects.add,
-          };
-          await this.lifecycle.onSettle(tx, settle);
-          if (settle.table?.released) {
-            tableFreed = true;
-            freedStatus = settle.table.status;
-          }
-        }
-
-        // A cancelled order has nothing left to charge: its gateway guard
-        // goes (BE-POS-06). Money a gateway still settles later is flagged
-        // for refund by the settlement (order_cancelled).
-        if (dto.status === 'cancelled') {
-          await clearGatewayAttempts(tx, businessId, orderId);
-        }
-
-        // BE-OO-29: reject as spam blocks the device and phone (hashed) and
-        // may pause QR ordering on the table, in this transaction.
-        let qrPaused = false;
-        if (spamReject && existing.orderSource === 'customer_qr') {
-          // Sealed at rest (compliance PR-2): the spam block hashes it.
-          const info = openContact(existing.customerInfo) as {
-            phone?: unknown;
-          };
-          const qrTableId = existing.tableId;
-          qrPaused = (
-            await recordQrSpamReject(tx, {
-              businessId,
-              orderId,
-              tableId: qrTableId,
-              deviceHash: existing.qrDeviceHash ?? null,
-              phone: typeof info.phone === 'string' ? info.phone : null,
-              staffId: auditUserId,
-            })
-          ).paused;
-          if (qrPaused) {
-            await tx.auditLog.create({
-              data: {
-                businessId,
-                userId: auditUserId,
-                action: 'table.qr_paused',
-                resource: 'table',
-                resourceId: qrTableId,
-                details: {
-                  reason: 'spam_rejects',
-                  orderNumber: existing.orderNumber,
-                } as object,
-              },
-            });
-          }
-        }
-
-        // Stock follows the lines, not completion (BE-INV-07, D2): an accept
-        // takes the recipes, a cancel returns (or wastes) them, completing
-        // or recalling changes nothing. Idempotent under this lock.
-        const stockStates = await this.reconcileStock(tx, {
-          businessId,
-          orderId,
-          staffId: auditUserId,
-        });
-
-        const updated = await tx.order.findFirst({
-          where: { id: orderId, businessId },
-          include: ORDER_TABLE_INCLUDE,
-        });
-        return {
-          order: updated,
-          previousStatus: existing.status,
-          newStatus: writtenStatus,
-          existing,
-          tableFreed,
-          freedStatus,
-          qrPaused,
-          stockStates,
-          settleNoop: false,
-        };
-      },
-      offline,
-    );
-
-    // OFF-03a: a replayed status the server was already at: nothing moved.
-    if (offline?.noop) {
-      return { message: `Order ${newStatus}`, order };
-    }
-    // QA P0-1: a settle-close on an order that isn't kitchen done (or not
-    // settled after all): nothing moved.
-    if (settleNoop) {
-      return { message: `Order ${newStatus}`, order };
-    }
-
-    emitCatalogStockState(this.eventEmitter, businessId, stockStates);
-
-    // Emit events — listeners handle WebSocket, loyalty, coupons and
-    // notifications asynchronously. Loyalty is awarded by the order.completed
-    // job alone (idempotent on earn:<orderId>); there is no inline award.
-    this.eventEmitter.emit(
-      'order.status_changed',
-      new OrderStatusChangedEvent(
-        businessId,
-        orderId,
-        previousStatus,
-        newStatus,
-        order,
-      ),
-    );
-
-    if (newStatus === 'completed') {
-      this.eventEmitter.emit(
-        'order.completed',
-        new OrderCompletedEvent(
-          businessId,
-          orderId,
-          existing.orderNumber,
-          existing.customerId,
-          Number((existing.pricing as any)?.total || 0),
-        ),
-      );
-    }
-
-    // ORD-2: the floor events the table pack queued (a freed table, a table
-    // an accept seated) and a seated booking's link, best effort.
-    await effects.run();
-    if (qrPaused && existing.tableId) {
-      emitTableUpdated(
-        this.eventEmitter,
-        businessId,
-        existing.tableId,
-        order?.table?.status ?? (tableFreed ? 'available' : 'occupied'),
-        'qr',
-      );
-    }
-
+  /** What the status pipeline needs from this service, bound now (spies included). */
+  private statusDeps(): OrderStatusDeps {
     return {
-      message: `Order ${dto.status}`,
-      order,
-      ...(qrPaused && { tableQrPaused: true }),
+      withLockedOrder: this.withLockedOrder.bind(this),
+      requireOrderActionApproval: this.requireOrderActionApproval.bind(this),
+      releaseOrderPromotionsTx: this.releaseOrderPromotionsTx.bind(this),
+      reconcileStock: this.reconcileStock.bind(this),
+      settleCloseFacts: OrderService.settleCloseFacts,
+      deliveryUnderWay: OrderService.deliveryUnderWay,
+      lineSentToKitchen: OrderService.lineSentToKitchen,
+      kitchenStarted: OrderService.kitchenStarted,
+      offlineStatusIsNoop: OrderService.offlineStatusIsNoop,
+      lifecycle: this.lifecycle,
+      loyalty: this.loyaltyService,
+      events: this.eventEmitter,
     };
   }
 
@@ -8793,208 +7919,30 @@ export class OrderService {
    * The write is conditional on the order still being the completion we
    * read, so a second recall (or anything else) is a 409. Audited on the
    * order and in the audit log. Inventory isn't deducted again when it is
-   * completed a second time; money is untouched.
+   * completed a second time; money is untouched. `now` defaults to the
+   * clock. CH-5b: the steps live in `order/status/order-recall.ts`.
    */
   async recallOrder(
     businessId: string,
     orderId: string,
     staffId: string,
-    opts: { source?: 'kds' | 'orders'; reason?: string },
+    opts: RecallOrderOptions,
     actor?: OrderActor,
-    now: Date = new Date(),
+    now?: Date,
   ) {
-    const manager =
-      getRoleRank(actor?.role ?? '') >= getRoleRank(USER_ROLES.MANAGER);
-    if (!manager) {
-      const onKds =
-        opts.source === 'kds' &&
-        getRoleRank(actor?.role ?? '') >= getRoleRank(USER_ROLES.STAFF) &&
-        (
-          await this.prisma.business.findUnique({
-            where: { id: businessId },
-            select: { enabledFeatures: true },
-          })
-        )?.enabledFeatures?.includes('kds') === true;
-      if (!onKds) {
-        throw new ForbiddenException({
-          code: 'ORDER_RECALL_REQUIRES_MANAGER',
-          message:
-            'Only a manager, or the kitchen display, can bring back a completed order.',
-        });
-      }
-    }
-
-    // ORD-2: the table pack's floor event for a re-seated table.
-    const effects = new AfterCommitEffects();
-    const { order, previousStatus } = await this.withLockedOrder(
+    return new OrderRecall({
+      prisma: this.prisma,
+      withLockedOrder: this.withLockedOrder.bind(this),
+      lifecycle: this.lifecycle,
+      events: this.eventEmitter,
+    }).run({
       businessId,
       orderId,
-      async (tx, existing) => {
-        // QA P0-1: the KDS Complete is "kitchen done" (`serving`) now, so the
-        // kitchen recalls a served order too (food sent back), timed from
-        // when it went out. A closed order recalls as before.
-        const fromServing = existing.status === 'serving';
-        const servedAt = fromServing
-          ? (() => {
-              const v = (existing.timestamps as { servingAt?: unknown } | null)
-                ?.servingAt;
-              const d = typeof v === 'string' ? new Date(v) : null;
-              return d && Number.isFinite(d.getTime()) ? d : null;
-            })()
-          : null;
-        const doneAt = fromServing ? servedAt : existing.actualCompletionTime;
-        if ((existing.status !== 'completed' && !fromServing) || !doneAt) {
-          throw new ConflictException({
-            code: 'ORDER_RECALL_NOT_ALLOWED',
-            message:
-              existing.status === 'completed' || fromServing
-                ? 'This order has no completion time, so it can’t be recalled.'
-                : `This order is ${existing.status}, not completed.`,
-            details: { status: existing.status },
-          });
-        }
-        if (now.getTime() - doneAt.getTime() > RECALL_WINDOW_MINUTES * 60_000) {
-          throw new ConflictException({
-            code: 'ORDER_RECALL_WINDOW_PASSED',
-            message: `Orders can only be recalled within ${RECALL_WINDOW_MINUTES} minutes of completion.`,
-            details: {
-              completedAt: doneAt.toISOString(),
-              minutes: RECALL_WINDOW_MINUTES,
-            },
-          });
-        }
-        // ORD-4: a bill that took a return stays closed: reopened, it could
-        // be re-priced under the values its returns were priced from.
-        // Only a bill that took money can have one (no extra statement else).
-        if (
-          !fromServing &&
-          ['paid', 'partially_refunded', 'refunded'].includes(
-            existing.paymentStatus,
-          ) &&
-          (await tx.salesReturn.count({ where: { businessId, orderId } })) > 0
-        ) {
-          throw new ConflictException({
-            code: 'ORDER_RECALL_NOT_ALLOWED',
-            message:
-              'This bill already has a return, so it can’t be reopened. Start a new order instead.',
-            details: { status: existing.status, hasReturns: true },
-          });
-        }
-
-        const at = now.toISOString();
-        const timestamps = (existing.timestamps ?? {}) as Record<
-          string,
-          unknown
-        >;
-        timestamps.readyAt = at;
-        delete timestamps.servingAt;
-        // Only a closed order is marked recalled (its first close already
-        // used stock and earned points; it goes back out by closing again).
-        let reseated: string | null = null;
-        if (!fromServing) {
-          timestamps.recalledAt = at;
-          delete timestamps.completedAt;
-          // QA P1-5: the party is back at its table. The table pack's
-          // `onRecall` (ORD-2) seats a free (or reserved) table again for
-          // this order, so closing it frees it again; one someone else took
-          // meanwhile is left to them.
-          timestamps.recallTable = null;
-          const recall: OrderRecallContext = {
-            businessId,
-            order: {
-              id: orderId,
-              orderNumber: existing.orderNumber,
-              orderType: existing.orderType,
-              tableId: existing.tableId,
-            },
-            staffId,
-            staffName: actor?.name ?? null,
-            afterCommit: effects.add,
-          };
-          await this.lifecycle.onRecall(tx, recall);
-          if (recall.table) {
-            reseated = recall.table.outcome;
-            timestamps.recallTable = recall.table.recallTable;
-          }
-        }
-        const items = (existing.items as unknown as OrderItem[]).map((i) =>
-          i.status === 'cancelled' ? i : { ...i, status: 'ready' as const },
-        );
-        const auditTrail = [
-          ...((existing.auditTrail as unknown as OrderAuditEntry[]) ?? []),
-          {
-            action: 'order.recalled',
-            performedBy: staffId,
-            performedAt: at,
-            details: {
-              previousStatus: existing.status,
-              completedAt: doneAt.toISOString(),
-              source: opts.source ?? 'orders',
-              ...(opts.reason && { reason: opts.reason }),
-              ...(reseated && { table: reseated }),
-            },
-          },
-        ];
-
-        const written = await tx.order.updateMany({
-          where: {
-            id: orderId,
-            businessId,
-            status: existing.status,
-            ...(fromServing ? {} : { actualCompletionTime: doneAt }),
-          },
-          data: {
-            status: 'ready',
-            actualCompletionTime: null,
-            items: items as unknown as object[],
-            timestamps: timestamps as unknown as object,
-            auditTrail: auditTrail as unknown as object[],
-          },
-        });
-        if (written.count !== 1) {
-          throw new ConflictException(
-            'This order was changed by someone else. Refresh and try again.',
-          );
-        }
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: staffId,
-            action: 'order.recalled',
-            resource: 'order',
-            resourceId: orderId,
-            details: {
-              orderNumber: existing.orderNumber,
-              source: opts.source ?? 'orders',
-              ...(opts.reason && { reason: opts.reason }),
-            } as object,
-          },
-        });
-        return {
-          order: await tx.order.findFirst({
-            where: { id: orderId, businessId },
-            include: ORDER_TABLE_INCLUDE,
-          }),
-          previousStatus: existing.status,
-          reseated,
-          tableId: existing.tableId,
-        };
-      },
-    );
-
-    this.eventEmitter.emit(
-      'order.status_changed',
-      new OrderStatusChangedEvent(
-        businessId,
-        orderId,
-        previousStatus,
-        'ready',
-        order,
-      ),
-    );
-    // The re-seated table's floor event (ORD-2: queued by the table pack).
-    await effects.run();
-    return { message: 'Order recalled', order };
+      staffId,
+      opts,
+      actor,
+      now: now ?? new Date(),
+    });
   }
 
   /** Accept a `pending_approval` order (QR or online). MANAGER+ (BE-29). */
