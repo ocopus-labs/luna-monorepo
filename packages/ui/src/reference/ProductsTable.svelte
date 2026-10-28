@@ -179,7 +179,6 @@
   stickyFirstColumn
   rowHref={() => '#product'}
   rowLabel={(r) => r.item.name}
-  exportFilename="products"
   errorMessage="The server didn’t answer. Nothing has changed in your catalog; try again in a moment."
   onRetry={() => {}}
 >

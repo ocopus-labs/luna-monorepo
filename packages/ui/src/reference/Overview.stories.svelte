@@ -304,18 +304,18 @@
     {/snippet}
     <Kpi
       label="Bills"
-      value={failed ? null : countText(s?.bills)}
+      value={countText(s?.bills)}
       sub={s?.previousBills ? `${s.previousBills} last Wed` : null}
     />
     <Kpi
       label="Average bill"
-      value={failed ? null : (rupees(s?.averageBill ?? null)?.short ?? null)}
+      value={(rupees(s?.averageBill ?? null)?.short ?? null)}
       exact={moneyText(s?.averageBill ?? null, 'INR', { compactFrom: Infinity, paise: true })
         ?.exact}
     />
     <Kpi
       label="Pieces sold"
-      value={failed ? null : countText(s?.itemsSold)}
+      value={countText(s?.itemsSold)}
       sub="5 returned this week"
     />
   </KpiGrid>
