@@ -69,6 +69,7 @@ generated/prisma
 .svelte-kit/
 .astro/
 storybook-static/
+storybook-static-fast/
 
 # One lockfile: pnpm-lock.yaml. npm/bun lockfiles must not creep back in.
 package-lock.json

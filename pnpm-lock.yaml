@@ -971,6 +971,9 @@ importers:
       '@ocopus/config':
         specifier: workspace:*
         version: link:../config
+      '@playwright/test':
+        specifier: 1.63.0
+        version: 1.63.0
       '@storybook/addon-a11y':
         specifier: ^10.6.1
         version: 10.6.1(storybook@10.6.1(@types/react@19.3.0)(prettier@3.9.9)(react@19.3.0))

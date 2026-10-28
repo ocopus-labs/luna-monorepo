@@ -162,6 +162,7 @@ These are enforced in review; new UI that violates them will be sent back. Sourc
 - **Images** render through `Img` (or `ItemTile`/`Avatar`) from `packages/ui` with `cloudImage(src, preset)` from `$lib/media/image` (read-layer-brief §7.2): our Cloudinary photos then load at the screen's preset size (`thumb`, `tile`, `hero`, `logo`, `avatar`, `print`, `floor`, `row` for guest menu rows; strings in `@ocopus/domain` `IMAGE_PRESETS`) with `srcset` and a fallback to the original. Never put a stored `secure_url` straight into an `<img>`. A new preset string must be allow-listed for Cloudinary strict transformations first (`tools/cloudinary/allow-presets.mjs`).
 - **Loading states** use the structure-mirroring `Skeleton`/`Shimmer` from `packages/ui`, inside a `Section` boundary — never hand-rolled `animate-pulse` bars, and never `.catch(() => empty)`.
 - **Accessibility**: WCAG 2.2 AA, keyboard-operable flows, touch targets ≥ 44px (POS/KDS ≥ 48px).
+- **Pages are built from the shared page parts** (`PageHeader`, `KpiGrid`/`Kpi`, `Section`, `DataTable`, `PageEmpty`, `FilterBar`; `docs/frontend/design/archetypes.md` §9). `scripts/check-ui-structure.mjs` (in `lint:guards`) fails on a new raw `<table>`, a hand-rolled page `<h1>`, a new private copy of a shared part, or more than 6 Kpis. Its baseline and the page-structure and visual baselines only shrink (§10).
 
 ## Critical Patterns
 
