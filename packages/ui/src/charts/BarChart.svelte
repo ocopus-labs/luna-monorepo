@@ -1,42 +1,19 @@
 <script lang="ts" module>
-  import type { ChartTone } from './tones';
+  import { chartParts } from './engine/chart-parts';
+  import type { BarDatum as BarDatumOf, BarSeries as BarSeriesOf } from './options/bar';
 
-  export interface BarSeries {
-    /** Data key on each row. */
-    key: string;
-    label: string;
-    tone: ChartTone;
-    /** Pending data: drawn hatched (R16) and said "pending" in the text equivalent. */
-    pending?: boolean;
-  }
+  export type BarDatum = BarDatumOf;
+  export type BarSeries = BarSeriesOf;
 
-  export interface BarDatum {
-    /** Stable row id ("2026-10"). */
-    id: string;
-    /** Axis label ("Oct"). */
-    label: string;
-    /** Long label for the text equivalent ("October 2026"). */
-    longLabel?: string;
-    /** Series values (server figures; never summed here). */
-    values: Record<string, number>;
-    /** Preformatted values for the text equivalent ("₹6,420.00"). */
-    display: Record<string, string>;
-  }
+  const PARTS = [chartParts.cartesian];
 </script>
 
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
   import { cn } from '../utils';
   import EChart from './engine/EChart.svelte';
-  import {
-    categoryAxis,
-    gridBase,
-    motion,
-    tooltipBase,
-    tooltipHtml,
-    valueAxis,
-    type ChartTheme,
-  } from './engine/theme';
+  import type { ChartTheme } from './engine/theme';
+  import { barOption } from './options/bar';
   import { chartToneVar } from './tones';
 
   /**
@@ -62,63 +39,13 @@
   let { label, data, series, stacked = false, formatTick, class: className }: Props = $props();
 
   function option(t: ChartTheme) {
-    const rows = data.map((d) => ({
-      label: d.label,
-      title: d.longLabel ?? d.label,
-      values: { ...d.values },
-      display: { ...d.display },
-    }));
-    const list = series.map((s) => {
-      const c = t.color(chartToneVar(s.tone));
-      return { ...s, c, fill: s.pending ? t.hatch(c) : c };
-    });
-    return {
-      ...motion(t, rows.length),
-      textStyle: { fontFamily: t.font },
-      grid: gridBase(),
-      xAxis: categoryAxis(
-        t,
-        rows.map((d) => d.label),
-      ),
-      yAxis: valueAxis(t, formatTick),
-      tooltip: {
-        ...tooltipBase(t),
-        axisPointer: { type: 'shadow', z: 0, shadowStyle: { color: t.alpha(t.muted, 0.12) } },
-        formatter: (items: unknown) => {
-          const i = (items as { dataIndex: number }[])[0]?.dataIndex ?? -1;
-          const d = rows[i];
-          if (!d) return '';
-          return tooltipHtml(
-            d.title,
-            list.map((s) => ({
-              label: s.label,
-              value: d.display[s.key] ?? '',
-              swatch: s.c,
-              hatched: s.pending,
-            })),
-          );
-        },
-      },
-      series: list.map((s) => ({
-        type: 'bar',
-        name: s.label,
-        data: rows.map((d) => d.values[s.key] ?? 0),
-        ...(stacked ? { stack: 'all' } : {}),
-        barGap: '12%',
-        barCategoryGap: '20%',
-        // Stacked segments sit apart by a hairline of the page colour, as in EvilCharts.
-        itemStyle: stacked
-          ? { color: s.fill, borderRadius: 4, borderColor: t.background, borderWidth: 1.5 }
-          : { color: s.fill, borderRadius: 4 },
-        emphasis: { disabled: true },
-      })),
-    };
+    return barOption(t, { data, series, stacked, formatTick });
   }
 </script>
 
 <figure class={cn('flex flex-col gap-2', className)}>
   <div aria-hidden="true">
-    <EChart {option} class="h-56 w-full" />
+    <EChart parts={PARTS} {option} class="h-56 w-full" />
   </div>
   {#if series.length > 1}
     <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">

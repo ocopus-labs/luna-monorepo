@@ -1,20 +1,10 @@
 <script lang="ts" module>
-  export interface ComparisonDatum {
-    /** Stable id ("h-14"). */
-    id: string;
-    /** Axis label ("14:00"). */
-    label: string;
-    /** Long label for the text equivalent ("14:00 to 15:00"). */
-    longLabel?: string;
-    /** This period's value (a server figure). */
-    value: number;
-    /** The comparison period's value: the ghost. */
-    ghost: number;
-    /** Preformatted for the tooltip and the table ("34 orders", "₹1,250.00"). */
-    display: { value: string; ghost: string };
-    /** Still accumulating (the current hour): said "so far" in words. */
-    pending?: boolean;
-  }
+  import { chartParts } from './engine/chart-parts';
+  import type { ComparisonDatum as ComparisonDatumOf } from './options/comparison';
+
+  export type ComparisonDatum = ComparisonDatumOf;
+
+  const PARTS = [chartParts.cartesian];
 </script>
 
 <script lang="ts">
@@ -22,15 +12,8 @@
   import { cn } from '../utils';
   import { m } from '@ocopus/i18n/messages';
   import EChart from './engine/EChart.svelte';
-  import {
-    categoryAxis,
-    gridBase,
-    motion,
-    tooltipBase,
-    tooltipHtml,
-    valueAxis,
-    type ChartTheme,
-  } from './engine/theme';
+  import type { ChartTheme } from './engine/theme';
+  import { comparisonOption, comparisonValue } from './options/comparison';
 
   /**
    * Category bars with a ghost bar beside each (analytics-brief §5.2,
@@ -67,61 +50,7 @@
   const colour = $derived(chartToneVar(tone));
 
   function option(t: ChartTheme) {
-    const c = t.color(colour);
-    const ghostFill = t.hatch(c);
-    const openFill = t.hatch(c, { base: 0.45, period: 4 });
-    const rows = data.map((d) => ({ ...d, display: { ...d.display } }));
-    const ghostName = ghostLabel;
-    const valueName = valueLabel;
-    return {
-      ...motion(t, rows.length),
-      textStyle: { fontFamily: t.font },
-      grid: gridBase(),
-      xAxis: categoryAxis(
-        t,
-        rows.map((d) => d.label),
-      ),
-      yAxis: valueAxis(t, formatTick),
-      tooltip: {
-        ...tooltipBase(t),
-        axisPointer: { type: 'shadow', z: 0, shadowStyle: { color: t.alpha(t.muted, 0.12) } },
-        formatter: (items: unknown) => {
-          const i = (items as { dataIndex: number }[])[0]?.dataIndex ?? -1;
-          const d = rows[i];
-          if (!d) return '';
-          return tooltipHtml(d.longLabel ?? d.label, [
-            {
-              label: valueName,
-              value: d.pending ? m.ui_chart_so_far({ value: d.display.value }) : d.display.value,
-              swatch: c,
-            },
-            { label: ghostName, value: d.display.ghost, swatch: c, hatched: true },
-          ]);
-        },
-      },
-      series: [
-        {
-          type: 'bar',
-          name: ghostName,
-          data: rows.map((d) => d.ghost),
-          barGap: '12%',
-          barCategoryGap: '20%',
-          itemStyle: { color: ghostFill, borderRadius: 3 },
-          emphasis: { disabled: true },
-        },
-        {
-          type: 'bar',
-          name: valueName,
-          data: rows.map((d) =>
-            d.pending
-              ? { value: d.value, itemStyle: { color: openFill, borderColor: c, borderWidth: 1 } }
-              : d.value,
-          ),
-          itemStyle: { color: c, borderRadius: 3 },
-          emphasis: { disabled: true },
-        },
-      ],
-    };
+    return comparisonOption(t, { data, valueLabel, ghostLabel, tone, formatTick });
   }
 
   // Keyboard read-out (the tooltip for keyboard users): one tab stop; ←/→
@@ -131,7 +60,7 @@
   const bar = $derived(at === null ? null : (data[at] ?? null));
   const readout = $derived(
     bar
-      ? `${bar.longLabel ?? bar.label} · ${valueLabel} ${bar.pending ? m.ui_chart_so_far({ value: bar.display.value }) : bar.display.value} · ${ghostLabel} ${bar.display.ghost}`
+      ? `${bar.longLabel ?? bar.label} · ${valueLabel} ${comparisonValue(bar)} · ${ghostLabel} ${bar.display.ghost}`
       : '',
   );
   function onKeydown(e: KeyboardEvent) {
@@ -173,7 +102,7 @@
     }}
   >
     <div aria-hidden="true">
-      <EChart {option} class="h-56 w-full" />
+      <EChart parts={PARTS} {option} class="h-56 w-full" />
     </div>
   </div>
   <!-- Always mounted, so the first value is announced; hidden until focused. -->
@@ -211,7 +140,7 @@
         {#each data as d (d.id)}
           <tr>
             <th scope="row">{d.longLabel ?? d.label}</th>
-            <td>{d.pending ? m.ui_chart_so_far({ value: d.display.value }) : d.display.value}</td>
+            <td>{comparisonValue(d)}</td>
             <td>{d.display.ghost}</td>
           </tr>
         {/each}

@@ -1,9 +1,11 @@
 # Chart engine and style notices
 
-Our charts (`BarChart`, `ComparisonBars`, `TrendChart`) are drawn by
-**Apache ECharts** through one host, `engine/EChart.svelte`, in the visual
-language of **EvilCharts SV**. `Sparkline`, `StackedBar`, `BarList` and
-`Heatmap` are plain markup in the same style, with no engine.
+Our charts (`BarChart`, `ComparisonBars`, `TrendChart`, and any bespoke chart
+through the public `EChart`) are drawn by **Apache ECharts** through one host,
+`engine/EChart.svelte`, in the visual language of **EvilCharts SV**.
+`Sparkline`, `StackedBar`, `BarList` and `Heatmap` are plain markup in the
+same style, with no engine. Every ECharts type may be used, pies, donuts and
+gauges included (charts v2, 2026-10-26), within the rules in GUIDE.md.
 
 ## Apache ECharts
 
@@ -16,10 +18,13 @@ Licensed under the Apache License, Version 2.0:
 http://www.apache.org/licenses/LICENSE-2.0. The package carries its own
 `LICENSE` and `NOTICE` files, which apply to it unchanged.
 
-How we use it: `engine/runtime.ts` registers only the bar and line charts,
-the grid, the axis tooltip and the canvas renderer (`echarts/core`
-tree-shaking), and `EChart.svelte` imports that module dynamically, so the
-engine is a separate chunk that only routes drawing a chart download.
+How we use it: `echarts/core` tree-shaking, split into lazily imported
+chunks. `engine/runtime.ts` registers the core (the canvas renderer, the
+grid, the tooltip with its axis pointer, aria); each family of series and
+components is a part under `engine/parts/` (`cartesian`: bar and line;
+`radial`, `hierarchy`, `flow`, `geo`, … see `engine/chart-parts.ts`), and
+`EChart.svelte` imports the core and the parts a chart names, so a route
+downloads only the engine pieces it draws, and nothing without a chart.
 
 ## EvilCharts SV (style)
 
