@@ -27,6 +27,8 @@
     cellMin?: string;
     /** No surface: figures straight on the page (a compact detail page). */
     plain?: boolean;
+    /** Always put the lead above the tiles (a summary in a narrow column). */
+    stack?: boolean;
     class?: string;
   }
 
@@ -36,6 +38,7 @@
     children,
     cellMin = '15rem',
     plain = false,
+    stack = false,
     class: className,
   }: Props = $props();
 </script>
@@ -49,13 +52,19 @@
     className,
   )}
 >
-  <dl class={cn('grid', lead && children && '@[44rem]:grid-cols-[minmax(17rem,0.9fr)_1.6fr]')}>
+  <dl
+    class={cn(
+      'grid',
+      lead && children && !stack && '@[44rem]:grid-cols-[minmax(17rem,0.9fr)_1.6fr]',
+    )}
+  >
     {#if lead}
       <div
         class={cn(
           'flex flex-col justify-between',
           plain ? 'pb-6' : 'p-6',
-          children && 'border-b @[44rem]:border-r @[44rem]:border-b-0',
+          children && 'border-b',
+          children && !stack && '@[44rem]:border-r @[44rem]:border-b-0',
         )}
       >
         {@render lead()}

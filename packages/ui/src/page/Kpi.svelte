@@ -31,7 +31,8 @@
    * line, coloured by `subTone` when it is the warning ("oldest 19 Sep").
    * Bottom (pushed down, so every tile in a row ends level): the context
    * visual (`children`: a `MiniBar`, a sparkline) and the `action` link
-   * when there is something to do.
+   * when there is something to do. The lead keeps its visual right under
+   * its line instead: it is read with the figure.
    *
    * Every secondary figure carries context: a visual, a comparison
    * (`delta`) or a coloured status. A zero that needs no action is never
@@ -204,7 +205,7 @@
           </span>
         {/if}
         {#if children || action}
-          <div class={cn('mt-auto flex flex-col gap-3', lead ? 'pt-3' : 'pt-4')}>
+          <div class={cn('flex flex-col gap-3', lead ? 'pt-3' : 'mt-auto pt-4')}>
             {#if children}{@render children()}{/if}
             {#if action}
               <a

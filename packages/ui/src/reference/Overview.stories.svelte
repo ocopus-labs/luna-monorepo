@@ -274,7 +274,7 @@
 
 {#snippet sales(h: Home, failed: boolean)}
   {@const s = h.sales}
-  <KpiGrid label="Today’s sales">
+  <KpiGrid label="Today’s sales" stack>
     {#snippet lead()}
       <Kpi
         emphasis="lead"
@@ -474,7 +474,7 @@
       {@render header(view.home, view.status === 'loading')}
       {#if view.status === 'loading'}
         <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_19rem]">
-          <KpiGrid label="Today’s sales">
+          <KpiGrid label="Today’s sales" stack>
             {#snippet lead()}
               <Kpi emphasis="lead" label="Net sales" value="" loading>
                 <Skeleton class="h-16 w-full" />

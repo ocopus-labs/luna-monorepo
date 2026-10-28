@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { allZero, countText, moneyText } from '../src/page/format';
 import BucketBar from '../src/page/BucketBar.svelte';
 import FactList from '../src/page/FactList.svelte';
+import Kpi from '../src/page/Kpi.svelte';
 import { expectAccessible } from './axe';
 
 describe('moneyText (UI-1 compact INR)', () => {
@@ -88,5 +89,25 @@ describe('page parts', () => {
     expect(container.querySelectorAll('dt')).toHaveLength(2);
     expect(container.textContent).toContain('3 sold out');
     await expectAccessible(container);
+  });
+
+  it('Kpi: a zero that needs nothing is one quiet line, never a big figure', () => {
+    const { container } = render(Kpi, {
+      props: { label: 'Waiting for your approval', value: '0', quietLine: 'Nothing to approve' },
+    });
+    expect(container.querySelector('[data-quiet]')).toBeTruthy();
+    expect(container.textContent).toContain('Nothing to approve');
+    expect(container.textContent).not.toMatch(/0/);
+  });
+
+  it('Kpi: an action is a link at the bottom of the tile', () => {
+    const { getByRole } = render(Kpi, {
+      props: {
+        label: 'On order',
+        value: '₹4.8L',
+        action: { href: '#pos', label: 'Open purchase orders' },
+      },
+    });
+    expect(getByRole('link', { name: /Open purchase orders/ }).getAttribute('href')).toBe('#pos');
   });
 });
