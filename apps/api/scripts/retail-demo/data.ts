@@ -12,7 +12,7 @@ import { v5 as uuidv5 } from 'uuid';
 import { gstinCheckCharacter } from '@ocopus/domain';
 
 /** Bumped when the shape of the seed changes: an older seed is re-seeded. */
-export const DEMO_SEED_VERSION = 3;
+export const DEMO_SEED_VERSION = 4;
 
 const NS = '6d3b2a7e-1f0c-4c5e-9a51-15e0c0ffee15';
 

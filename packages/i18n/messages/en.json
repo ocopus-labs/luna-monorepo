@@ -19628,7 +19628,27 @@
   "finance_books_close_status_warning": "Not done",
   "finance_books_close_status_na": "Not needed",
   "finance_books_close_outbox_detail": "{count} document(s) are still waiting or failing to post. Try again in a minute, or contact support if it stays.",
-  "finance_books_close_rebuild_detail": "{count} posting(s) differ from their documents; stock difference {stock}; unbalanced: {currencies}. Contact support before closing.",
+  "finance_books_close_stock_less": "Stock in hand in the books is {amount} less than your stock register on {date}.",
+  "finance_books_close_stock_more": "Stock in hand in the books is {amount} more than your stock register on {date}.",
+  "finance_books_close_stock_why": "This usually means stock was received, transferred or counted, but its entry reached the books with a different date or not at all.",
+  "finance_books_close_entries_differ": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} entry in the books no longer matches its bill or stock document.",
+        "countPlural=other": "{count} entries in the books no longer match their bills or stock documents."
+      }
+    }
+  ],
+  "finance_books_close_unbalanced": "Debits and credits don’t add up in {currencies}.",
+  "finance_books_close_rebuild_action": "Don’t close {month} yet. Contact support and mention {month}, so the entries can be re-posted from their documents.",
+  "finance_books_close_gst_return": "{name} for {month}",
   "finance_books_close_gst_detail": "Not generated in Luna: {missing}. If your CA files them elsewhere, confirm below.",
   "finance_books_close_confirm_gst": "The GST returns are filed elsewhere; close anyway",
   "finance_books_close_button": "Close {month}",

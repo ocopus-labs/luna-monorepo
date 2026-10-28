@@ -9,7 +9,6 @@
     recentMonths,
     reopenPeriod,
     toPresentedError,
-    uiDateLocale,
     type PeriodClose,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
@@ -32,7 +31,12 @@
   import { m } from '@ocopus/i18n/messages';
   import BooksShell from '$lib/finance/books/BooksShell.svelte';
   import { useBooks } from '$lib/finance/books/books.svelte';
-  import { closeCheckLabel } from '$lib/finance/books/labels';
+  import {
+    closeCheckLabel,
+    closeGstReturnLabel,
+    closeMonthLabel,
+    closeRebuildLines,
+  } from '$lib/finance/books/labels';
   import { setQuery } from '$lib/finance/expenses/url';
   import type { PageProps } from './$types';
 
@@ -64,12 +68,9 @@
   }));
   const c = $derived(checklist.data ?? null);
   const lockedThrough = $derived(closes.data?.lockedThrough ?? c?.lockedThrough ?? null);
-  const monthLabel = (key: string) =>
-    new Intl.DateTimeFormat(uiDateLocale(), {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(`${key}-01T00:00:00Z`));
+  const monthLabel = closeMonthLabel;
+  // The checklist's figures are in the business currency, never the URL's.
+  const businessCurrency = $derived(books.overview.data?.currency ?? '');
   const monthOptions = $derived(months.map((v) => ({ value: v, label: monthLabel(v) })));
   const gstWarning = $derived(
     c?.checks.some((x) => x.key === 'gst_returns' && x.status === 'warning') ?? false,
@@ -222,16 +223,21 @@
                 >{m.finance_books_close_outbox_detail({ count: x.count })}</span
               >
             {:else if x.key === 'rebuild' && x.status === 'blocked'}
-              <span class="text-sm text-muted-foreground">
-                {m.finance_books_close_rebuild_detail({
-                  count: x.count,
-                  stock: String(x.stockDifference ?? 0),
-                  currencies: (x.unbalanced ?? []).join(', ') || '—',
-                })}
-              </span>
+              {@const why = closeRebuildLines(x, {
+                currency: businessCurrency,
+                through: c.through,
+                month: c.month,
+              })}
+              <div class="flex flex-col gap-1 text-sm text-muted-foreground" data-rebuild-detail>
+                {#each why as line, i (i)}
+                  <p>{line}</p>
+                {/each}
+              </div>
             {:else if x.key === 'gst_returns' && x.missing?.length}
               <span class="text-sm text-muted-foreground">
-                {m.finance_books_close_gst_detail({ missing: x.missing.join(', ') })}
+                {m.finance_books_close_gst_detail({
+                  missing: x.missing.map(closeGstReturnLabel).join(', '),
+                })}
               </span>
             {/if}
           </li>

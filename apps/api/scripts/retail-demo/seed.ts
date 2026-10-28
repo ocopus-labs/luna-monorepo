@@ -29,7 +29,16 @@
  * belongs to (`shiftWindow`): every timestamp written in the window, in
  * every tenant table except the append-only audit/journal tables, moves by
  * the same offset, so a bill, its payments, its stock movements and its
- * credit notes stay together.
+ * credit notes stay together. Tables with no `created_at` follow the column
+ * that dates their row (`ROW_TIME`: the GRN and transfer receipts, which
+ * date the books' stock postings).
+ *
+ * The books are built last (`rebuildDemoBooks`): the journal is append-only
+ * and never shifted, so anything a running API's 15 s projector posted while
+ * the seed was still moving documents back in time is thrown away and the
+ * whole journal re-projected from the final documents. A fresh seed
+ * reconciles: Stock in hand equals the stock ledger at every month end and a
+ * dry-run rebuild finds nothing to re-post (the month-close checklist).
  */
 import { hashPassword as betterAuthHash } from 'better-auth/crypto';
 import { Prisma } from '@prisma/client';
@@ -54,6 +63,8 @@ import { ReturnsService } from 'src/modules/returns/returns.service';
 import { CustomerService } from 'src/modules/customer/customer.service';
 import { CustomerConsentService } from 'src/modules/customer/customer-consent.service';
 import { EinvoiceDeadlineService } from 'src/modules/tax/einvoice/einvoice-deadline.service';
+import { LedgerProjector } from 'src/modules/ledger';
+import { pendingPostings } from 'src/modules/ledger/books-figures';
 import { goldenServices } from '../../test/helpers/golden-services';
 import { seedCatalogFromBlob } from '../../test/helpers/seed-catalog';
 import {
@@ -204,7 +215,19 @@ const SHIFT_DATES: Record<string, string[]> = {
   einvoice_documents: ['doc_date'],
 };
 
-type ShiftPlan = Array<{ table: string; columns: string[] }>;
+/**
+ * Tables with no `created_at` whose rows are a day's work all the same, by
+ * the column that dates the row. Left behind, a receipt books its stock on
+ * the day the seed ran while the stock ledger has it on its history day
+ * (the month close then reports a stock difference).
+ */
+export const ROW_TIME: Record<string, string> = {
+  purchase_receipts: 'received_at',
+  stock_transfer_receipts: 'received_at',
+};
+
+/** `rowTime` picks the rows a window moves (`created_at` unless `ROW_TIME`). */
+type ShiftPlan = Array<{ table: string; columns: string[]; rowTime: string }>;
 
 async function shiftPlan(prisma: PrismaService): Promise<ShiftPlan> {
   const rows = await prisma.$queryRaw<
@@ -219,16 +242,28 @@ async function shiftPlan(prisma: PrismaService): Promise<ShiftPlan> {
        AND EXISTS (SELECT 1 FROM information_schema.columns b
                     WHERE b.table_schema = 'public' AND b.table_name = c.table_name
                       AND b.column_name = 'business_id')
-       AND EXISTS (SELECT 1 FROM information_schema.columns b
+       AND (c.table_name = ANY(${Object.keys(ROW_TIME)}::text[])
+            OR EXISTS (SELECT 1 FROM information_schema.columns b
                     WHERE b.table_schema = 'public' AND b.table_name = c.table_name
-                      AND b.column_name = 'created_at')
+                      AND b.column_name = 'created_at'))
      ORDER BY 1, 2`;
+  return planFromColumns(rows);
+}
+
+/** The shift plan from (table, timestamp column) rows: pure, for the spec. */
+export function planFromColumns(
+  rows: Array<{ table_name: string; column_name: string }>,
+): ShiftPlan {
   const by = new Map<string, string[]>();
   for (const r of rows) {
     if (NO_SHIFT.has(r.table_name)) continue;
     by.set(r.table_name, [...(by.get(r.table_name) ?? []), r.column_name]);
   }
-  return [...by].map(([table, columns]) => ({ table, columns }));
+  return [...by].map(([table, columns]) => ({
+    table,
+    columns,
+    rowTime: ROW_TIME[table] ?? 'created_at',
+  }));
 }
 
 /**
@@ -244,7 +279,7 @@ async function shiftWindow(
 ): Promise<void> {
   const delta = `${Math.round(deltaMs)} milliseconds`;
   const days = Math.round(deltaMs / DAY_MS);
-  for (const { table, columns } of plan) {
+  for (const { table, columns, rowTime } of plan) {
     const sets = columns.map(
       (c) =>
         `"${c}" = CASE WHEN "${c}" BETWEEN $2 AND $3 THEN "${c}" + $4::interval ELSE "${c}" END`,
@@ -254,7 +289,7 @@ async function shiftWindow(
     }
     await prisma.$executeRawUnsafe(
       `UPDATE "${table}" SET ${sets.join(', ')}
-        WHERE business_id = ANY($1::text[]) AND created_at BETWEEN $2 AND $3`,
+        WHERE business_id = ANY($1::text[]) AND "${rowTime}" BETWEEN $2 AND $3`,
       ALL_IDS,
       from,
       to,
@@ -600,6 +635,8 @@ export async function seedRetailDemo(
     });
   }
   lap('sales_daily and e-invoice pass');
+  await rebuildDemoBooks(prisma);
+  lap('books');
   // Real opening hours now the seeding (at any hour) is done.
   for (const o of STORES) {
     const b = await prisma.business.findUniqueOrThrow({
@@ -634,6 +671,50 @@ export async function seedRetailDemo(
     seconds: (Date.now() - started) / 1000,
     counts: await demoCounts(prisma),
   };
+}
+
+/**
+ * Build the demo's books from its final documents. The journal is append-only
+ * and not shifted, so postings a running API made mid-seed (dated before
+ * their documents moved back) would not match; they go (pos_test only, under
+ * `luna.ledger_maintenance`, as the purge does), every outlet is re-projected,
+ * and the outbox is drained so the close checklist has nothing waiting.
+ * Projection is idempotent, so a poller racing this lands on the same books.
+ */
+async function rebuildDemoBooks(prisma: PrismaService): Promise<void> {
+  assertDemoDatabase();
+  await prisma.$transaction([
+    prisma.$queryRaw`SELECT set_config('luna.ledger_maintenance', 'on', true)`,
+    prisma.$executeRawUnsafe(
+      `DELETE FROM journal_lines WHERE business_id = ANY($1::text[])`,
+      ALL_IDS,
+    ),
+    prisma.$executeRawUnsafe(
+      `DELETE FROM journal_entries WHERE business_id = ANY($1::text[])`,
+      ALL_IDS,
+    ),
+  ]);
+  // Rows a poller failed mid-seed (e.g. reversing an entry deleted above)
+  // back off; this drain takes them now.
+  await prisma.$executeRawUnsafe(
+    `UPDATE accounting_outbox SET next_attempt_at = NULL
+      WHERE business_id = ANY($1::text[]) AND projected_at IS NULL`,
+    ALL_IDS,
+  );
+  const projector = new LedgerProjector(prisma);
+  for (const id of ALL_IDS) {
+    await projector.rebuildBusiness(id, { apply: true });
+    for (let pass = 0; pass < 50; pass++) {
+      const t = await projector.drain(500, { businessId: id });
+      if (t.units === 0 && t.failed === 0) break;
+    }
+    const left = await pendingPostings(prisma, id);
+    if (left.pending + left.failing > 0) {
+      throw new Error(
+        `retail demo: ${left.pending + left.failing} document(s) of outlet ${id} did not post to the books`,
+      );
+    }
+  }
 }
 
 async function recomputeDays(

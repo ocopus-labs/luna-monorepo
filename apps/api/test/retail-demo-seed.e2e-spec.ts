@@ -39,10 +39,13 @@ import { Gstr1Service, TaxService } from 'src/modules/tax';
 import { EinvoiceDeadlineService } from 'src/modules/tax/einvoice/einvoice-deadline.service';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import {
+  ROW_TIME,
   assertDemoDatabase,
   demoCounts,
+  planFromColumns,
   seedRetailDemo,
 } from '../scripts/retail-demo/seed';
+import { PeriodCloseService } from 'src/modules/ledger/period-close.service';
 import {
   FRANCHISE,
   OUTLETS,
@@ -81,6 +84,37 @@ describe('RX-15 retail demo seed guard', () => {
       else process.env.DIRECT_DATABASE_URL = direct;
     }
     expect(() => assertDemoDatabase(at('pos_test'))).not.toThrow();
+  });
+
+  it('the time shift moves the receipts (no created_at) by their received_at', () => {
+    const plan = planFromColumns([
+      { table_name: 'orders', column_name: 'created_at' },
+      { table_name: 'orders', column_name: 'paid_at' },
+      { table_name: 'stock_transfer_receipts', column_name: 'received_at' },
+      { table_name: 'purchase_receipts', column_name: 'received_at' },
+      { table_name: 'journal_entries', column_name: 'created_at' },
+    ]);
+    expect(plan).toEqual([
+      {
+        table: 'orders',
+        columns: ['created_at', 'paid_at'],
+        rowTime: 'created_at',
+      },
+      {
+        table: 'stock_transfer_receipts',
+        columns: ['received_at'],
+        rowTime: 'received_at',
+      },
+      {
+        table: 'purchase_receipts',
+        columns: ['received_at'],
+        rowTime: 'received_at',
+      },
+    ]);
+    expect(Object.keys(ROW_TIME).sort()).toEqual([
+      'purchase_receipts',
+      'stock_transfer_receipts',
+    ]);
   });
 });
 
@@ -137,6 +171,67 @@ d('RX-15 retail demo seed on pos_test (smoke)', () => {
       SELECT count(DISTINCT v.item_id)::int AS n FROM catalog_variants v JOIN catalogs k ON k.id = v.catalog_id
        WHERE k.business_id = ${outletId('andheri')}`;
     expect(styles[0].n).toBe(STYLES.length);
+  });
+
+  it('the books reconcile: Stock in hand = stock ledger at every month end, and every month-close rebuild check is ok', async () => {
+    const months = [
+      ...new Set(
+        Array.from({ length: 45 }, (_, i) =>
+          formatDateOnlyInTz(
+            new Date(now.getTime() - i * 86_400_000),
+            TZ,
+          ).slice(0, 7),
+        ),
+      ),
+    ];
+    const close = new PeriodCloseService(prisma);
+    for (const o of OUTLETS) {
+      const id = outletId(o.key);
+      // Every receipt (GRN and transfer) sits at the time its own stock
+      // rows moved: the books date those postings by the receipt.
+      const off = await prisma.$queryRaw<{ grn: number; transfer: number }[]>`
+        SELECT
+          (SELECT count(*)::int FROM purchase_receipts r
+            WHERE r.business_id = ${id} AND NOT EXISTS (
+              SELECT 1 FROM purchase_receipt_lines l
+                JOIN stock_transactions s ON s.business_id = r.business_id
+                 AND s.source_type = 'po_receipt_line' AND s.source_id = l.id
+               WHERE l.receipt_id = r.id
+                 AND abs(extract(epoch FROM s.performed_at - r.received_at)) < 3600)) AS grn,
+          (SELECT count(*)::int FROM stock_transfer_receipts r
+            WHERE r.business_id = ${id} AND NOT EXISTS (
+              SELECT 1 FROM stock_transfer_lines l
+                JOIN stock_transactions s ON s.business_id = r.business_id
+                 AND s.source_type = 'transfer_line' AND s.source_id = l.id
+                 AND s.kind = 'transfer_in'
+               WHERE l.transfer_id = r.transfer_id
+                 AND abs(extract(epoch FROM s.performed_at - r.received_at)) < 3600)) AS transfer`;
+      expect({ outlet: o.key, ...off[0] }).toEqual({
+        outlet: o.key,
+        grn: 0,
+        transfer: 0,
+      });
+      for (const m of months) {
+        const c = await close.checklist(id, m);
+        const rebuild = c.checks.find((x) => x.key === 'rebuild');
+        expect({
+          outlet: o.key,
+          month: m,
+          status: rebuild?.status,
+          count: rebuild?.count,
+          stockDifference: rebuild?.stockDifference,
+          unbalanced: rebuild?.unbalanced,
+        }).toEqual({
+          outlet: o.key,
+          month: m,
+          status: 'ok',
+          count: 0,
+          stockDifference: 0,
+          unbalanced: [],
+        });
+        expect(c.checks.find((x) => x.key === 'outbox')?.status).toBe('ok');
+      }
+    }
   });
 
   it('every store has bills on most days of the 30 and at least one today', async () => {

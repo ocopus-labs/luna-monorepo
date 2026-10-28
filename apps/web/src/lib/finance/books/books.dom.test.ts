@@ -586,7 +586,8 @@ describe('Close period (RX-45)', () => {
     expect(checks.querySelector('[data-check="gst_returns"]')!.getAttribute('data-status')).toBe(
       'warning',
     );
-    expect(text(checks)).toContain('2026-09:gstr3b');
+    expect(text(checks)).toContain('GSTR-3B for September 2026');
+    expect(text(checks)).not.toContain('2026-09:gstr3b');
     await noAxeViolations(root);
     const closeButton = () =>
       [...root.querySelectorAll('button')].find((b) => text(b).startsWith('Close September'))!;
@@ -624,6 +625,40 @@ describe('Close period (RX-45)', () => {
     ).toBe(false);
     expect([...root.querySelectorAll('button')].some((b) => text(b) === 'Reopen')).toBe(false);
     expect(text(root)).toContain('The owner or the accountant closes the books.');
+  });
+
+  it('a stock difference reads as words, never raw figures (UI-0)', async () => {
+    harness((path) => {
+      if (path.endsWith('/ledger/overview')) return json(overview());
+      if (path.endsWith('/period-close/history')) return json(history);
+      if (path.endsWith('/period-close'))
+        return json(
+          checklist({
+            canClose: false,
+            checks: [
+              { key: 'outbox', status: 'ok', count: 0 },
+              {
+                key: 'rebuild',
+                status: 'blocked',
+                count: 4,
+                unbalanced: [],
+                stockDifference: -1222370.6,
+              },
+            ],
+          }),
+        );
+      return json({});
+    });
+    const root = mountPage(Close);
+    await settle();
+    const detail = text(root.querySelector('[data-check="rebuild"] [data-rebuild-detail]'));
+    expect(detail).toMatch(
+      /Stock in hand in the books is ₹12,22,370\.60 less than your stock register on 30 Sept? 2026\./,
+    );
+    expect(detail).toContain('4 entries in the books no longer match');
+    expect(detail).toContain('Don’t close September 2026 yet.');
+    expect(detail).not.toMatch(/-1222370|posting\(s\)|unbalanced|—/);
+    await noAxeViolations(root);
   });
 
   it('owner reopens with a reason (10+ characters) after a confirm', async () => {
