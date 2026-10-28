@@ -74,6 +74,27 @@ export const ITEM_STATUS_TRANSITIONS: Record<string, ItemStatus[]> = {
   cancelled: [],
 };
 
+/**
+ * The order status machine `updateOrderStatus` checks (CH-5b: moved here
+ * from the method). A `direct`-flow type (counter, service) uses the domain's
+ * `DIRECT_ORDER_TRANSITIONS` instead (ORD-1). `packages/domain` tests diff
+ * this table against `ORDER_TRANSITIONS`.
+ */
+export const ORDER_STATUS_TRANSITIONS: Record<string, string[]> = {
+  pending_approval: ['active', 'cancelled'],
+  // `serving` from a kitchen state is "kitchen done" (the KDS Complete,
+  // QA P0-1): every live line is served, the bill stays open.
+  active: ['preparing', 'serving', 'completed', 'cancelled'],
+  // Without a kitchen display nothing marks items ready, so a started
+  // order must still be closable once it is paid.
+  preparing: ['ready', 'serving', 'completed', 'cancelled'],
+  ready: ['serving', 'completed', 'cancelled'],
+  serving: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+  refunded: [],
+};
+
 /** BE-ORD-08: a completed order can be recalled for this long. */
 export const RECALL_WINDOW_MINUTES = 10;
 

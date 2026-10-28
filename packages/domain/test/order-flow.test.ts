@@ -1,7 +1,9 @@
 // The API's own state machine, read as text so a drift fails CI.
 // CH-5: ITEM_STATUS_TRANSITIONS lives in the order module's config/.
+// CH-5b: so does ORDER_STATUS_TRANSITIONS; status/status-guards.ts checks it.
 import serviceSource from '../../../apps/api/src/modules/order/order.service.ts?raw';
 import orderConfigSource from '../../../apps/api/src/modules/order/config/order.config.ts?raw';
+import statusGuardsSource from '../../../apps/api/src/modules/order/status/status-guards.ts?raw';
 import { describe, expect, it } from 'vitest';
 import {
   ITEM_STATUS_META,
@@ -37,7 +39,7 @@ import {
   statusLabel,
 } from '../src';
 
-const service = `${serviceSource}\n${orderConfigSource}`;
+const service = `${serviceSource}\n${orderConfigSource}\n${statusGuardsSource}`;
 
 
 /** Parse the `{ key: ['a', 'b'], … }` literal that follows `marker` in the service source. */
@@ -53,8 +55,8 @@ function tableAfter(marker: string): Record<string, string[]> {
 }
 
 describe('transition tables match the API (CI diff)', () => {
-  it('order transitions equal updateOrderStatus validTransitions', () => {
-    const api = tableAfter('const validTransitions');
+  it('order transitions equal ORDER_STATUS_TRANSITIONS (updateOrderStatus)', () => {
+    const api = tableAfter('const ORDER_STATUS_TRANSITIONS');
     expect(Object.keys(api).sort()).toEqual([...ORDER_STATUSES].sort());
     for (const s of ORDER_STATUSES) expect([...ORDER_TRANSITIONS[s]].sort()).toEqual(api[s]!.sort());
   });
