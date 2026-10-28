@@ -543,7 +543,152 @@ describe('HQ purchasing payables = the outlet’s own Payables totals', () => {
       ageing: null,
     });
   });
+
+  // UI-4a breakdowns (fixture `breakdownInput` below the describe).
+  it('POs by state and receipts by age add up to each currency’s figures', () => {
+    const m = aggregateHqPurchasing({ ...breakdownInput(), money: true });
+    // Sorted by currency code: AED, then INR.
+    const [aed, inr] = m.currencies;
+    expect([aed.currency, inr.currency]).toEqual(['AED', 'INR']);
+    expect(inr.posByState).toEqual({
+      awaiting: '100.00',
+      sent: '250.00',
+      partlyReceived: '300.00',
+      late: '400.00',
+    });
+    const sum = (o: Record<string, string>) =>
+      Object.values(o).reduce((t, v) => t + Number(v), 0);
+    expect(sum(inr.posByState)).toBe(Number(inr.openPoValue));
+    expect(inr.receiptsByAge).toEqual({
+      thisWeek: '110.00',
+      weeks1to4: '200.00',
+      older: '300.00',
+    });
+    expect(sum(inr.receiptsByAge)).toBe(Number(inr.receiptsToBillValue));
+    // Never summed across currencies.
+    expect(aed.posByState.late).toBe('20.00');
+    expect(aed.receiptsByAge.thisWeek).toBe('0.00');
+  });
+
+  it('advances paid over 30 days ago, per outlet and per currency', () => {
+    const m = aggregateHqPurchasing({ ...breakdownInput(), money: true });
+    const inr = m.currencies[1];
+    expect(inr.advances).toBe('500.00');
+    expect(inr.advancesOver30Days).toBe('300.00');
+    expect(m.outlets[0]).toMatchObject({
+      posByState: { awaiting: 1, sent: 1, partlyReceived: 1, late: 1 },
+      receiptsByAge: { thisWeek: 1, weeks1to4: 1, older: 1 },
+      advancesOver30Days: '300.00',
+    });
+  });
+
+  it('counts-only roles keep the count parts and lose every money part', () => {
+    const c = aggregateHqPurchasing({ ...breakdownInput(), money: false });
+    expect(c.currencies).toEqual([]);
+    expect(c.outlets[0]).toMatchObject({
+      posByState: { awaiting: 1, sent: 1, partlyReceived: 1, late: 1 },
+      receiptsByAge: { thisWeek: 1, weeks1to4: 1, older: 1 },
+      advancesOver30Days: null,
+    });
+    // A row without the new columns reads as zero.
+    const bare = aggregateHqPurchasing({
+      ...breakdownInput(),
+      pos: [],
+      receipts: [],
+      paid: [],
+      money: true,
+    });
+    expect(bare.outlets[0].posByState).toEqual({
+      awaiting: 0,
+      sent: 0,
+      partlyReceived: 0,
+      late: 0,
+    });
+    expect(bare.currencies[1].advancesOver30Days).toBe('0.00');
+  });
 });
+
+/** UI-4a: a PO row with every breakdown column (counts, then values). */
+function poRow(
+  id: string,
+  [awaiting, sent, partly, late]: number[],
+  [aw, se, pa, la]: string[],
+) {
+  const open = awaiting + sent + partly + late;
+  const value = [aw, se, pa, la].reduce((t, v) => t + Number(v), 0);
+  return {
+    business_id: id,
+    drafts: 0,
+    awaiting,
+    open,
+    overdue: late,
+    sent,
+    partly,
+    open_value: value.toFixed(2),
+    awaiting_value: aw,
+    sent_value: se,
+    partly_value: pa,
+    late_value: la,
+  };
+}
+
+/** UI-4a: a receipts row by age (counts, then values). */
+function receiptRow(id: string, [week, month, older]: number[], v: string[]) {
+  return {
+    business_id: id,
+    receipts: week + month + older,
+    value: v.reduce((t, x) => t + Number(x), 0).toFixed(2),
+    oldest: D('2026-09-01T00:00:00Z'),
+    week,
+    month,
+    older,
+    week_value: v[0],
+    month_value: v[1],
+    older_value: v[2],
+  };
+}
+
+/** UI-4a: three outlets (two INR, one AED) with every breakdown column set. */
+function breakdownInput() {
+  const outlet = (id: string, currency: string) => ({
+    ...ctx(id, { currency }),
+  });
+  return {
+    outlets: [outlet('a', 'INR'), outlet('b', 'INR'), outlet('c', 'AED')],
+    pos: [
+      poRow('a', [1, 1, 1, 1], ['100.00', '200.00', '300.00', '400.00']),
+      poRow('b', [0, 1, 0, 0], ['0', '50.00', '0', '0']),
+      poRow('c', [0, 0, 0, 1], ['0', '0', '0', '20']),
+    ],
+    receipts: [
+      receiptRow('a', [1, 1, 1], ['100.00', '200.00', '300.00']),
+      receiptRow('b', [1, 0, 0], ['10.00', '0', '0']),
+    ],
+    suppliers: [
+      {
+        business_id: 'a',
+        id: 's',
+        opening_balance: '0',
+        opening_paid: '0',
+        opening_balance_on: D('2026-10-01'),
+        created_at: D('2026-10-01T00:00:00Z'),
+      },
+    ],
+    billed: [],
+    notes: [],
+    paid: [
+      {
+        business_id: 'a',
+        supplier_id: 's',
+        total: '500',
+        extra: '500',
+        old_extra: '300',
+      },
+    ],
+    openBills: [],
+    now: NOW,
+  };
+}
 
 // ── Tenant scope through the service ────────────────────────────────────
 
@@ -674,6 +819,14 @@ describe('HqOversightService tenant scope', () => {
     ]);
     // Each statement is filtered on the scope's ids.
     for (const c of calls) expect(c.text).toMatch(/business_id = ANY\(/);
+    // UI-4a breakdowns ride on the same statements (no extra query), and the
+    // outlet calendar (date + time zone) comes from the scope's own outlets.
+    expect(calls.some((c) => /AS late_value/.test(c.text))).toBe(true);
+    expect(calls.some((c) => /AS older_value/.test(c.text))).toBe(true);
+    expect(calls.some((c) => /AS old_extra/.test(c.text))).toBe(true);
+    expect(bound(calls)).not.toContain('b-pune');
+    // A fixed number of statements: the 7 purchasing reads + the central POs.
+    expect(calls).toHaveLength(8);
   });
 
   it('a viewer sees counts only and gets no outlet links', async () => {

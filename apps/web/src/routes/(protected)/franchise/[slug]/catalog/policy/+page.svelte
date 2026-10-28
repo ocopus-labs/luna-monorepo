@@ -7,17 +7,24 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Checkbox, Field, Input, RadioGroup, toast } from '@ocopus/ui';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
+  import {
+    FormFooter,
+    Input,
+    PageEmpty,
+    RadioGroup,
+    SettingRow,
+    SettingsGroup,
+    Switch,
+    toast,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
-  import { hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
+  import { hqLocked, hqWriteFailure, type HqWriteFailure } from '$lib/hq/admin';
   import { brandCatalogQuery } from '$lib/hq/catalog-query.svelte';
-  import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   /**
-   * HQ › Catalog › Price policy (RX-40, CAT-8a): how far outlets may move a
+   * HQ › Catalog › Price policy (RX-40, CAT-8a; Settings form, UI-4a): how far outlets may move a
    * brand price (free, within ±N %, or locked) and whether they may hide
    * brand items or reorder them. Name, photo, tax, SKU and barcode are always
    * the brand's. Saving clears every outlet override the new policy no longer
@@ -54,6 +61,25 @@
     lockHidden = policy.lockedFields.includes('hidden');
     lockSort = policy.lockedFields.includes('sortOrder');
   });
+
+  /** What differs from the saved policy, for the footer's "N unsaved changes". */
+  const changes = $derived.by(() => {
+    if (!policy) return 0;
+    const savedMode = policy.lockedFields.includes('price') ? 'locked' : policy.pricePolicy;
+    const savedBand = policy.priceBandPct ? String(Number(policy.priceBandPct)) : '';
+    return (
+      (mode !== savedMode ? 1 : 0) +
+      (mode === 'band' && band.trim() !== savedBand ? 1 : 0) +
+      (lockHidden !== policy.lockedFields.includes('hidden') ? 1 : 0) +
+      (lockSort !== policy.lockedFields.includes('sortOrder') ? 1 : 0)
+    );
+  });
+
+  function discard() {
+    seeded = null;
+    bandError = null;
+    failure = null;
+  }
 
   async function save() {
     if (!brand || !policy) return;
@@ -105,85 +131,97 @@
 >
 
 {#if policy}
-  {#if failure}
-    {#if failure.plan}<HqPlanNotice {owner} />{:else}<Alert tone="destructive"
-        >{failure.message}</Alert
-      >{/if}
+  {#if failure?.plan}
+    <PageEmpty kind="locked" {...hqLocked(owner, 'write')} />
   {/if}
   <form
-    class="flex flex-col"
+    class="flex flex-col gap-8"
     novalidate
     onsubmit={(event) => {
       event.preventDefault();
       void save();
     }}
   >
-    <fieldset disabled={!writable || busy} class="contents">
-      <SettingsSection
-        id="policy-price"
-        title={m.hq_cat_policy_price()}
-        description={m.hq_cat_policy_price_desc()}
-      >
-        <RadioGroup
-          aria-label={m.hq_cat_policy_price()}
-          value={mode}
-          disabled={!writable}
-          onValueChange={(v) => (mode = v === 'band' || v === 'locked' ? v : 'free')}
-          options={[
-            {
-              value: 'free',
-              label: m.hq_cat_policy_free(),
-              description: m.hq_cat_policy_free_desc(),
-            },
-            {
-              value: 'band',
-              label: m.hq_cat_policy_band(),
-              description: m.hq_cat_policy_band_desc(),
-            },
-            {
-              value: 'locked',
-              label: m.hq_cat_policy_locked(),
-              description: m.hq_cat_policy_locked_desc(),
-            },
-          ]}
-        />
-        {#if mode === 'band'}
-          <Field.Root required invalid={!!bandError} class="max-w-48">
-            <Field.Label>{m.hq_cat_policy_band_pct()}</Field.Label>
+    <SettingsGroup
+      id="policy-price"
+      title={m.hq_cat_policy_price()}
+      description={m.hq_cat_policy_price_desc()}
+    >
+      <SettingRow layout="stacked" label={m.hq_cat_policy_price()} disabled={!writable || busy}>
+        {#snippet control()}
+          <RadioGroup
+            aria-label={m.hq_cat_policy_price()}
+            value={mode}
+            disabled={!writable || busy}
+            onValueChange={(v) => (mode = v === 'band' || v === 'locked' ? v : 'free')}
+            options={[
+              {
+                value: 'free',
+                label: m.hq_cat_policy_free(),
+                description: m.hq_cat_policy_free_desc(),
+              },
+              {
+                value: 'band',
+                label: m.hq_cat_policy_band(),
+                description: m.hq_cat_policy_band_desc(),
+              },
+              {
+                value: 'locked',
+                label: m.hq_cat_policy_locked(),
+                description: m.hq_cat_policy_locked_desc(),
+              },
+            ]}
+          />
+        {/snippet}
+      </SettingRow>
+      {#if mode === 'band'}
+        <SettingRow
+          indent
+          label={m.hq_cat_policy_band_pct()}
+          description={m.hq_cat_policy_band_hint()}
+          error={bandError}
+          disabled={!writable || busy}
+        >
+          {#snippet control()}
             <Input
               bind:value={band}
               inputmode="decimal"
-              class="tabular-nums"
+              disabled={!writable || busy}
+              class="w-24 text-right tabular-nums"
               data-testid="hq-policy-band"
             />
-            {#if bandError}<Field.Error>{bandError}</Field.Error>{:else}<Field.Description
-                >{m.hq_cat_policy_band_hint()}</Field.Description
-              >{/if}
-          </Field.Root>
-        {/if}
-      </SettingsSection>
-      <SettingsSection
-        id="policy-outlets"
-        title={m.hq_cat_policy_outlets()}
-        description={m.hq_cat_policy_outlets_desc()}
-      >
-        <Field.Root orientation="horizontal">
-          <Checkbox bind:checked={lockHidden} />
-          <Field.Label>{m.hq_cat_policy_lock_hidden()}</Field.Label>
-        </Field.Root>
-        <Field.Root orientation="horizontal">
-          <Checkbox bind:checked={lockSort} />
-          <Field.Label>{m.hq_cat_policy_lock_sort()}</Field.Label>
-        </Field.Root>
-        <p class="text-sm text-muted-foreground">{m.hq_cat_policy_always_brand()}</p>
-      </SettingsSection>
-    </fieldset>
+          {/snippet}
+        </SettingRow>
+      {/if}
+    </SettingsGroup>
+    <SettingsGroup
+      id="policy-outlets"
+      title={m.hq_cat_policy_outlets()}
+      description={m.hq_cat_policy_outlets_desc()}
+    >
+      <SettingRow label={m.hq_cat_policy_lock_hidden()} disabled={!writable || busy}>
+        {#snippet control()}<Switch
+            bind:checked={lockHidden}
+            disabled={!writable || busy}
+          />{/snippet}
+      </SettingRow>
+      <SettingRow label={m.hq_cat_policy_lock_sort()} disabled={!writable || busy}>
+        {#snippet control()}<Switch
+            bind:checked={lockSort}
+            disabled={!writable || busy}
+          />{/snippet}
+      </SettingRow>
+      {#snippet footnote()}{m.hq_cat_policy_always_brand()}{/snippet}
+    </SettingsGroup>
     {#if writable}
-      <div class="flex justify-end border-t pt-4">
-        <Button type="submit" loading={busy} data-testid="hq-policy-save"
-          >{m.hq_cat_policy_save()}</Button
-        >
-      </div>
+      <FormFooter
+        class="mt-0"
+        {changes}
+        saving={busy}
+        error={failure && !failure.plan ? failure.message : null}
+        onSave={() => void save()}
+        onDiscard={discard}
+      />
     {/if}
   </form>
 {/if}

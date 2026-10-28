@@ -7,26 +7,31 @@
     hqAdminKeys,
     revokeJoinCode,
     toSectionState,
+    type JoinCodeRow,
     type JoinCodeCreated,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
   import {
     Alert,
-    Badge,
     Button,
     CopyButton,
+    DataTable,
     Dialog,
-    EmptyState,
     Field,
     Icon,
-    ListSkeleton,
+    PageEmpty,
     RadioGroup,
+    Section,
+    TableSkeleton,
+    actionsColumn,
+    createDataTable,
+    textColumn,
     toast,
+    type ColumnDef,
   } from '@ocopus/ui';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
-  import HqPlanNotice from './HqPlanNotice.svelte';
   import { hqAccessLabel, hqAccessOptions, hqWriteFailure, inviteStatusLabel } from './admin';
   import type { HqWriteFailure } from './admin';
 
@@ -45,7 +50,6 @@
   let { brandId, owner, onChanged }: Props = $props();
   const client = browserStaffClient();
   const queryClient = useQueryClient();
-  const uid = $props.id();
 
   const codes = createQuery(() => ({
     queryKey: hqAdminKeys.joinCodes(brandId),
@@ -93,6 +97,50 @@
     }
   }
 
+  const columns = $derived<ColumnDef<JoinCodeRow>[]>([
+    textColumn<JoinCodeRow>({
+      id: 'code',
+      header: m.hq_codes_col_code(),
+      primary: true,
+      value: (c) =>
+        c.acceptedBusinessName
+          ? m.hq_codes_used_by({ name: c.acceptedBusinessName })
+          : m.hq_codes_asks({ access: hqAccessLabel(c.hqAccess) }),
+      sub: (c) =>
+        c.status === 'pending'
+          ? m.hq_codes_expires({ date: formatDate(c.expiresAt) })
+          : m.hq_codes_created({ date: formatDate(c.createdAt) }),
+    }),
+    textColumn<JoinCodeRow>({
+      id: 'status',
+      header: m.hq_codes_col_status(),
+      value: (c) => inviteStatusLabel(c.status),
+    }),
+    actionsColumn<JoinCodeRow>({
+      label: (c) => c.acceptedBusinessName ?? m.hq_codes_col_code(),
+      actions: (c) =>
+        owner && c.status === 'pending' && revoking === null
+          ? [
+              {
+                label: m.hq_codes_revoke(),
+                icon: 'close',
+                variant: 'destructive',
+                onSelect: () => void revoke(c.id),
+              },
+            ]
+          : [],
+    }),
+  ]);
+  const model = createDataTable<JoinCodeRow>({
+    get data() {
+      return codes.data ?? [];
+    },
+    get columns() {
+      return columns;
+    },
+    getRowId: (c) => c.id,
+  });
+
   function openDialog() {
     created = null;
     failure = null;
@@ -101,23 +149,21 @@
   }
 </script>
 
-<section class="flex flex-col gap-4 border-t pt-8" aria-labelledby="{uid}-title">
-  <div class="flex flex-wrap items-end justify-between gap-3">
-    <div class="flex max-w-prose flex-col gap-1">
-      <h2 id="{uid}-title" class="text-base font-semibold text-foreground">
-        {m.hq_codes_title()}
-      </h2>
-      <p class="text-sm leading-6 text-muted-foreground">{m.hq_codes_lead()}</p>
-    </div>
+<Section
+  title={m.hq_codes_title()}
+  description={m.hq_codes_lead()}
+  count={codes.data?.length ?? null}
+>
+  {#snippet actions()}
     <Button variant="outline" onclick={openDialog} data-testid="hq-new-code"
       ><Icon name="invite" /> {m.hq_codes_new()}</Button
     >
-  </div>
-
+  {/snippet}
   {#if failure && !open}
-    {#if failure.plan}<HqPlanNotice {owner} />{:else}<Alert tone="destructive"
-        >{failure.message}</Alert
-      >{/if}
+    <Alert
+      tone={failure.plan ? 'info' : 'destructive'}
+      title={failure.plan ? m.hq_plan_notice_title() : undefined}>{failure.message}</Alert
+    >
   {/if}
 
   <SectionView
@@ -127,50 +173,26 @@
     onRetry={() => codes.refetch()}
     retrying={codes.isFetching}
   >
-    {#snippet loading()}<ListSkeleton rows={2} plain />{/snippet}
+    {#snippet loading()}<TableSkeleton
+        columns={[{ label: m.hq_codes_col_code() }, { label: m.hq_codes_col_status() }, {}]}
+        rows={2}
+      />{/snippet}
     {#snippet empty()}
-      <EmptyState align="start" level={3} title={m.hq_codes_empty()} />
+      <PageEmpty
+        kind="first-run"
+        level={3}
+        icon="invite"
+        title={m.hq_codes_empty()}
+        description={m.hq_codes_first_run()}
+      />
     {/snippet}
-    {#snippet data(list)}
-      <ul class="flex flex-col divide-y border-y" data-testid="hq-join-codes">
-        {#each list as c (c.id)}
-          <li class="flex flex-col gap-2 py-3 sm:flex-row sm:items-center">
-            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span class="text-sm text-foreground">
-                {c.acceptedBusinessName
-                  ? m.hq_codes_used_by({ name: c.acceptedBusinessName })
-                  : m.hq_codes_row({ access: hqAccessLabel(c.hqAccess) })}
-              </span>
-              <span class="text-xs text-muted-foreground">
-                {c.status === 'pending'
-                  ? m.hq_codes_expires({ date: formatDate(c.expiresAt) })
-                  : m.hq_codes_created({ date: formatDate(c.createdAt) })}
-              </span>
-            </div>
-            <div class="flex items-center gap-2">
-              <Badge
-                tone={c.status === 'pending'
-                  ? 'primary'
-                  : c.status === 'accepted'
-                    ? 'success'
-                    : 'neutral'}>{inviteStatusLabel(c.status)}</Badge
-              >
-              {#if c.status === 'pending'}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  loading={revoking === c.id}
-                  disabled={revoking !== null}
-                  onclick={() => revoke(c.id)}>{m.hq_codes_revoke()}</Button
-                >
-              {/if}
-            </div>
-          </li>
-        {/each}
-      </ul>
+    {#snippet data()}
+      <div data-testid="hq-join-codes">
+        <DataTable {model} label={m.hq_codes_title()} stickyFirstColumn />
+      </div>
     {/snippet}
   </SectionView>
-</section>
+</Section>
 
 <Dialog.Root bind:open>
   <Dialog.Content class="max-w-lg">
@@ -217,9 +239,10 @@
           <Field.Description>{m.hq_codes_access_hint()}</Field.Description>
         </Field.Root>
         {#if failure}
-          {#if failure.plan}<HqPlanNotice {owner} />{:else}<Alert tone="destructive"
-              >{failure.message}</Alert
-            >{/if}
+          <Alert
+            tone={failure.plan ? 'info' : 'destructive'}
+            title={failure.plan ? m.hq_plan_notice_title() : undefined}>{failure.message}</Alert
+          >
         {/if}
         <Dialog.Footer>
           <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>

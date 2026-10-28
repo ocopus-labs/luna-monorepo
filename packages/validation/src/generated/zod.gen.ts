@@ -6969,21 +6969,29 @@ export const zHqPnlResponseDto = z.object({
     profitAndLoss: zHqPnlDto
 });
 
-export const zHqPurchasingCurrencyDto = z.object({
-    advances: z.string(),
-    ageing: zHqPayableAgeingDto,
-    balance: z.string(),
-    credit: z.string(),
-    currency: z.string(),
-    open: z.string(),
-    openPoValue: z.string(),
-    outlets: z.number(),
-    overdue: z.string(),
-    receiptsToBillValue: z.string()
+export const zHqPoStateCountsDto = z.object({
+    awaiting: z.number(),
+    late: z.number(),
+    partlyReceived: z.number(),
+    sent: z.number()
+});
+
+export const zHqPoStateValuesDto = z.object({
+    awaiting: z.string(),
+    late: z.string(),
+    partlyReceived: z.string(),
+    sent: z.string()
+});
+
+export const zHqReceiptAgeCountsDto = z.object({
+    older: z.number(),
+    thisWeek: z.number(),
+    weeks1to4: z.number()
 });
 
 export const zHqPurchasingOutletDto = z.object({
     advances: z.string().nullable(),
+    advancesOver30Days: z.string().nullable(),
     ageing: zHqPayableAgeingDto.nullable(),
     awaitingApproval: z.number(),
     balance: z.string().nullable(),
@@ -7002,10 +7010,34 @@ export const zHqPurchasingOutletDto = z.object({
     openPos: z.number(),
     overdue: z.string().nullable(),
     overduePos: z.number(),
+    posByState: zHqPoStateCountsDto,
+    receiptsByAge: zHqReceiptAgeCountsDto,
     receiptsToBill: z.number(),
     receiptsToBillValue: z.string().nullable(),
     suppliersOverdue: z.number(),
     suppliersOwed: z.number()
+});
+
+export const zHqReceiptAgeValuesDto = z.object({
+    older: z.string(),
+    thisWeek: z.string(),
+    weeks1to4: z.string()
+});
+
+export const zHqPurchasingCurrencyDto = z.object({
+    advances: z.string(),
+    advancesOver30Days: z.string(),
+    ageing: zHqPayableAgeingDto,
+    balance: z.string(),
+    credit: z.string(),
+    currency: z.string(),
+    open: z.string(),
+    openPoValue: z.string(),
+    outlets: z.number(),
+    overdue: z.string(),
+    posByState: zHqPoStateValuesDto,
+    receiptsByAge: zHqReceiptAgeValuesDto,
+    receiptsToBillValue: z.string()
 });
 
 export const zHqPurchasingDto = z.object({

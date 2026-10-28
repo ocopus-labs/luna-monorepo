@@ -8,7 +8,6 @@
   import { m } from '@ocopus/i18n/messages';
   import { Alert, Button, CopyButton, Dialog, Field, Input } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
-  import HqPlanNotice from './HqPlanNotice.svelte';
   import RoleOutletFields from './RoleOutletFields.svelte';
   import { hqWriteFailure, type HqWriteFailure } from './admin';
 
@@ -22,12 +21,11 @@
   interface Props {
     open: boolean;
     brandId: string;
-    owner: boolean;
     founder: boolean;
     outlets: readonly BrandOutlet[];
     onCreated: () => void | Promise<void>;
   }
-  let { open = $bindable(false), brandId, owner, founder, outlets, onCreated }: Props = $props();
+  let { open = $bindable(false), brandId, founder, outlets, onCreated }: Props = $props();
   const client = browserStaffClient();
   const acceptPath = '/dashboard/brand-invite';
 
@@ -126,9 +124,10 @@
         </Field.Root>
         <RoleOutletFields bind:role bind:businessIds {outlets} {founder} />
         {#if failure}
-          {#if failure.plan}<HqPlanNotice {owner} />{:else}<Alert tone="destructive"
-              >{failure.message}</Alert
-            >{/if}
+          <Alert
+            tone={failure.plan ? 'info' : 'destructive'}
+            title={failure.plan ? m.hq_plan_notice_title() : undefined}>{failure.message}</Alert
+          >
         {/if}
         <Dialog.Footer>
           <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>

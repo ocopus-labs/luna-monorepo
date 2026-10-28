@@ -8,7 +8,6 @@
   import { m } from '@ocopus/i18n/messages';
   import { Alert, Button, Dialog, toast } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
-  import HqPlanNotice from './HqPlanNotice.svelte';
   import RoleOutletFields from './RoleOutletFields.svelte';
   import { hqWriteFailure, type HqWriteFailure } from './admin';
 
@@ -20,7 +19,6 @@
     open: boolean;
     brandId: string;
     member: HqMember | null;
-    owner: boolean;
     founder: boolean;
     outlets: readonly BrandOutlet[];
     onSaved: () => void | Promise<void>;
@@ -29,7 +27,6 @@
     open = $bindable(false),
     brandId,
     member,
-    owner,
     founder,
     outlets,
     onSaved,
@@ -91,9 +88,10 @@
     >
       <RoleOutletFields bind:role bind:businessIds {outlets} {founder} />
       {#if failure}
-        {#if failure.plan}<HqPlanNotice {owner} />{:else}<Alert tone="destructive"
-            >{failure.message}</Alert
-          >{/if}
+        <Alert
+          tone={failure.plan ? 'info' : 'destructive'}
+          title={failure.plan ? m.hq_plan_notice_title() : undefined}>{failure.message}</Alert
+        >
       {/if}
       <Dialog.Footer>
         <Button variant="outline" onclick={() => (open = false)}>{m.common_cancel()}</Button>

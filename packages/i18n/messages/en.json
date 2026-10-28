@@ -6500,7 +6500,6 @@
   "hq_badge_draft": "Draft",
   "hq_badge_grace": "Read only",
   "hq_badge_grace_until": "Read only until {date}",
-  "hq_badge_partial": "Partial",
   "hq_badge_suspended": "Suspended",
   "hq_brand_hq": "Brand HQ",
   "hq_brands_empty_body": "A brand HQ sees every outlet's sales and stock in one place. Set one up when you run more than one outlet.",
@@ -6509,32 +6508,75 @@
   "hq_brands_head": "Brands · {app}",
   "hq_brands_lead": "The brands whose HQ you belong to.",
   "hq_brands_title": "Brands",
+  "hq_bs_assets_sub": "At the end of {date}",
+  "hq_bs_balanced": "Assets equal liabilities and equity",
   "hq_change_new": "New",
-  "hq_col_average_bill": "Avg bill",
+  "hq_cmp_avg_sub": "avg {amount}",
+  "hq_cmp_by_outlet": "Net sales by outlet",
+  "hq_cmp_joined_inside": "Joined during this period",
+  "hq_cmp_no_bills": "No bill yet in this period",
+  "hq_cmp_no_refunds": "No refunds",
+  "hq_cmp_no_sales": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "No sales at {count} outlet: {names}.",
+        "countPlural=other": "No sales at {count} outlets: {names}."
+      }
+    }
+  ],
+  "hq_cmp_no_sales_any": "No outlet has a sale in this period yet.",
+  "hq_cmp_open_window": "The period isn’t over yet, so every outlet is compared up to the same point in its own day.",
+  "hq_cmp_other_outlets": "Other outlets",
+  "hq_cmp_outlets_in": "Outlets billing in {currency}",
+  "hq_cmp_refreshes": "Refreshes every minute",
+  "hq_cmp_selling": "Outlets with sales",
+  "hq_cmp_selling_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "of {count} outlet",
+        "countPlural=other": "of {count} outlets"
+      }
+    }
+  ],
+  "hq_cmp_share_sub": "{share} of sales",
+  "hq_cmp_summary": "Sales summary",
+  "hq_cmp_vs_previous": "vs the previous period",
+  "hq_cmp_vs_this_time": "vs this time last week",
   "hq_col_bills": "Bills",
-  "hq_col_kind": "Kind",
   "hq_col_net_sales": "Net sales",
   "hq_col_orders": "Orders",
   "hq_col_outlet": "Outlet",
   "hq_col_refunds": "Refunds",
-  "hq_col_share": "Share",
   "hq_col_sku": "SKU",
-  "hq_col_stock_items": "Items",
   "hq_col_stock_value": "Value at cost",
   "hq_col_style": "Style",
   "hq_col_total": "Total",
-  "hq_col_transit_value": "In transit",
   "hq_col_vs_last_week": "vs last week",
   "hq_col_vs_previous": "vs previous",
-  "hq_compare_lead": "Each outlet against its previous period, read on its own clock. Nothing is added across currencies.",
+  "hq_compare_lead2": "Each outlet against its own previous period, read on its own clock.",
+  "hq_compare_plans": "Compare plans",
   "hq_compare_title": "Compare outlets",
-  "hq_coverage_covered": "{count} on Enterprise",
-  "hq_coverage_grace": "{count} read only (plan ended)",
-  "hq_coverage_readonly_member": "No outlet of this brand is on Enterprise, so HQ can read but not change anything. The brand's owner can fix this.",
-  "hq_coverage_readonly_owner": "No outlet of this brand is on Enterprise, so HQ can read but not change anything. Put one outlet on Enterprise to manage the brand.",
-  "hq_coverage_readonly_title": "HQ is read only",
   "hq_coverage_see_plans": "See plans",
-  "hq_coverage_uncovered": "{count} not on Enterprise",
+  "hq_cpo_at_warehouse": "{count} still at the warehouse",
+  "hq_cpo_col_expected": "Expected",
+  "hq_cpo_col_order": "Order",
+  "hq_cpo_col_progress": "Sent to branches",
+  "hq_cpo_col_state": "State",
   "hq_currency_heading": "Outlets billing in {currency}",
   "hq_denied_body": "Only the brand's HQ team can open its HQ. Ask the brand's owner if you need access.",
   "hq_denied_title": "You can't open this brand",
@@ -6546,12 +6588,27 @@
   "hq_home_start_prompt": "Running more than one outlet?",
   "hq_inactive_body": "Only its founding owner can open a suspended brand and reactivate it.",
   "hq_inactive_title": "This brand is suspended",
-  "hq_kind_store": "Store",
   "hq_kind_warehouse": "Warehouse",
   "hq_kpi_average_bill": "Average bill",
   "hq_kpi_bills": "Bills",
   "hq_kpi_net_sales": "Net sales",
   "hq_kpi_orders": "Orders",
+  "hq_meta_outlets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} outlet",
+        "countPlural=other": "{count} outlets"
+      }
+    }
+  ],
+  "hq_meta_read_only": "{count} read only",
   "hq_nav_compare": "Compare",
   "hq_nav_label": "Brand HQ",
   "hq_nav_stock": "Stock",
@@ -6560,15 +6617,31 @@
   "hq_no_outlets_member": "No outlets are shared with you yet.",
   "hq_no_outlets_owner": "Add an outlet and its sales show here, live.",
   "hq_no_outlets_title": "No outlets yet",
-  "hq_not_covered_body": "HQ doesn't include these outlets in its reports. They keep working as usual.",
-  "hq_not_covered_title": "Not on Enterprise",
+  "hq_no_outlets_yet": "No outlets in this brand yet",
+  "hq_none_covered_title": "No outlet shares its figures with Brand HQ yet",
+  "hq_not_included": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{names} isn’t included: its plan doesn’t share its figures with Brand HQ.",
+        "countPlural=other": "{names} aren’t included: their plan doesn’t share their figures with Brand HQ."
+      }
+    }
+  ],
   "hq_not_on_enterprise": "Not on Enterprise",
   "hq_noun_figures": "figures",
   "hq_noun_stock": "stock",
   "hq_on_enterprise": "On Enterprise",
   "hq_outlet_count": "Outlets: {count}",
+  "hq_outlets_access_all": "HQ access at every outlet: {access}.",
   "hq_outlets_table": "Outlets billing in {currency}",
-  "hq_partial_note": "Partial: the range is still open, or the outlet joined during the comparison period, so its change isn't like for like.",
   "hq_period_label": "Period",
   "hq_period_month": "30 days",
   "hq_period_quarter": "90 days",
@@ -6580,30 +6653,94 @@
   "hq_role_viewer": "Viewer",
   "hq_stock_by_sku": "By SKU",
   "hq_stock_by_style": "By style",
+  "hq_stock_cell_transit": "{amount} on the way",
+  "hq_stock_col_items": "Items",
   "hq_stock_empty": "No stock items yet",
+  "hq_stock_first_body": "When outlets receive goods or count their stock, what each one holds and what’s running out shows here.",
+  "hq_stock_first_title": "No stock at any outlet yet",
+  "hq_stock_health_failed": "Stock health didn’t load",
   "hq_stock_in_transit_short": "+{qty} on the way",
-  "hq_stock_items_table": "Stock by outlet",
   "hq_stock_lead": "What every outlet holds now, and what is on its way. Warehouses are marked.",
   "hq_stock_load_more": "Load more",
+  "hq_stock_low_label": "Below reorder level",
+  "hq_stock_low_none": "Nothing is below its reorder level",
+  "hq_stock_low_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "At {count} outlet",
+        "countPlural=other": "At {count} outlets"
+      }
+    }
+  ],
+  "hq_stock_matrix_lead": "On hand at each outlet now, with what’s on its way beside it. Quantities in each item’s own unit.",
+  "hq_stock_matrix_title": "Items by outlet",
   "hq_stock_more_failed": "Couldn't load more stock",
-  "hq_stock_no_brand_catalog": "This brand has no brand catalog yet, so there are no brand styles. Switch to By SKU to see every outlet's stock items.",
   "hq_stock_no_match": "Nothing matches “{q}”",
-  "hq_stock_outlets": "Outlets",
-  "hq_stock_outlets_table": "Stock value by outlet",
+  "hq_stock_no_rules_any": "No outlet has reorder levels set, so nothing is flagged low",
+  "hq_stock_open_transfers": "Open transfers",
+  "hq_stock_out_none": "Nothing is out of stock",
+  "hq_stock_out_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input name",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "At {count} outlet · most at {name}",
+        "countPlural=other": "Across {count} outlets · most at {name}"
+      }
+    }
+  ],
+  "hq_stock_outlets_lead": "What each outlet holds at cost, and what’s out of stock against its own reorder levels.",
+  "hq_stock_outlets_no_rules": "No outlet has reorder levels set yet, so low and over aren’t shown. Each outlet sets them in its own stock settings.",
+  "hq_stock_restock": "Plan restocking",
+  "hq_stock_rows_more": "Showing {shown} items",
   "hq_stock_rows_shown": "Showing {count} rows",
   "hq_stock_search_label": "Search",
   "hq_stock_search_placeholder": "Name, SKU or style code",
+  "hq_stock_summary": "Stock summary",
+  "hq_stock_switched_sku": "This brand has no brand catalog yet, so items are listed by SKU.",
   "hq_stock_title": "Stock",
+  "hq_stock_transit_none": "Nothing on the road",
+  "hq_stock_transit_sub": "Valued at the sender’s cost",
   "hq_stock_transit_value": "In transit at cost",
-  "hq_stock_transit_value_in": "In transit at cost, {currency}",
   "hq_stock_value": "Stock value at cost",
   "hq_stock_value_in": "Stock value at cost, {currency}",
+  "hq_stock_value_sub": [
+    {
+      "declarations": [
+        "input items",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{items} items at {count} outlet",
+        "countPlural=other": "{items} items across {count} outlets"
+      }
+    }
+  ],
   "hq_stock_variants": "Show sizes and colours",
   "hq_stock_view_label": "Group stock",
   "hq_switcher_current": "Current brand",
   "hq_switcher_failed": "Couldn't load your brands",
-  "hq_today_lead": "Every outlet on its own clock, against the same weekday last week up to now. Refreshes every minute.",
-  "hq_today_partial_note": "Partial: that outlet joined the brand within the last week, so its change against last week isn’t like for like.",
+  "hq_team_col_expires": "Expires",
+  "hq_team_col_invite": "Invited",
+  "hq_team_col_member": "Member",
+  "hq_team_col_role": "Role",
   "hq_today_title": "Today",
   "hq_updated_at": "Updated {time}",
   "hq_wizard_add": "Add",
@@ -6662,28 +6799,33 @@
   "hq_activity_chain_broken_title": "The record doesn't add up",
   "hq_activity_chain_ok": "{checked} sealed rows checked; {unsealed} from the last minute are sealed shortly.",
   "hq_activity_chain_ok_title": "The record is intact",
-  "hq_activity_empty": "No HQ changes yet",
-  "hq_activity_lead": "Every change made at HQ, newest first. Kept unchanged: each row is sealed into a chain.",
+  "hq_activity_check": "Check the record",
+  "hq_activity_empty_body": "When someone adds an outlet, invites a member, changes the catalog or publishes it, the change shows here with who made it and when.",
+  "hq_activity_empty_title": "Nothing has changed at HQ yet",
+  "hq_activity_lead_plain": "Every change made at HQ, newest first. Rows can’t be edited or removed.",
   "hq_activity_newer": "Newer",
   "hq_activity_older": "Older",
+  "hq_activity_older_empty": "No older changes",
   "hq_activity_page_of": "Page {page} of {pages}",
   "hq_activity_pages": "Activity pages",
   "hq_activity_someone": "Someone at HQ",
   "hq_activity_title": "Activity",
-  "hq_activity_verify": "Check integrity",
   "hq_brands_have_code": "I have an invite code",
   "hq_codes_access_hint": "Only a suggestion: the outlet's owner decides when they join.",
   "hq_codes_access_label": "HQ access to ask for",
+  "hq_codes_asks": "Asks for {access}",
+  "hq_codes_col_code": "Join code",
+  "hq_codes_col_status": "Status",
   "hq_codes_create": "Create code",
   "hq_codes_created": "Created {date}",
   "hq_codes_dialog_lead": "A code works once, for 7 days. You'll see it only now.",
   "hq_codes_empty": "No join codes yet",
   "hq_codes_expires": "Expires {date}",
+  "hq_codes_first_run": "A code you create shows here until it’s used, revoked or expires.",
   "hq_codes_lead": "Invite another owner's business to join as a franchisee. They enter the code in their own Settings › Brand and choose what HQ may do.",
   "hq_codes_new": "New join code",
   "hq_codes_revoke": "Revoke",
   "hq_codes_revoked": "Revoked",
-  "hq_codes_row": "Join code · asks for {access}",
   "hq_codes_shown_body": "Send it to the outlet's owner. They enter it in Settings › Brand of their business. You won't see it again.",
   "hq_codes_shown_title": "Share this code",
   "hq_codes_title": "Join codes",
@@ -6700,15 +6842,16 @@
   "hq_noun_codes": "join codes",
   "hq_noun_outlets": "outlets",
   "hq_noun_team": "team",
-  "hq_outlets_access": "HQ access: {access}",
   "hq_outlets_add_own": "Add my business",
   "hq_outlets_added": "{name} joined the brand",
+  "hq_outlets_col_access": "HQ access",
   "hq_outlets_create": "Create outlet",
   "hq_outlets_empty_owner": "Add a business you own, create a new outlet, or invite an outlet's owner with a join code.",
   "hq_outlets_joined": "joined {date}",
   "hq_outlets_lead": "Every outlet HQ can see, how it is linked and what HQ may do there.",
-  "hq_outlets_open": "Open",
-  "hq_outlets_open_named": "Open {name}",
+  "hq_outlets_list_label": "Outlets of the brand",
+  "hq_outlets_not_included": "Not in HQ figures",
+  "hq_outlets_open_outlet": "Open outlet",
   "hq_outlets_remove": "Remove",
   "hq_outlets_remove_body": "The outlet keeps working on its own. Brand items leave its menu, and HQ stops seeing it at once.",
   "hq_outlets_remove_named": "Remove {name} from the brand",
@@ -6721,23 +6864,22 @@
   "hq_settings_brand_desc": "What customers and your team call it.",
   "hq_settings_brand_desc_member": "Only the brand's owners change these.",
   "hq_settings_brand_title": "Brand",
-  "hq_settings_danger_title": "Delete the brand",
   "hq_settings_delete": "Delete brand",
   "hq_settings_delete_body": "Every outlet leaves the brand at once and keeps working on its own; brand items leave their menus. HQ, its team and its codes go. This can't be undone.",
-  "hq_settings_delete_desc": "Only the founding owner can delete it. Every outlet keeps working on its own.",
   "hq_settings_delete_title": "Delete {name}?",
   "hq_settings_deleted": "{name} was deleted",
   "hq_settings_lead": "The brand itself. Each outlet keeps its own settings.",
+  "hq_settings_more": "More brand actions",
   "hq_settings_saved": "Brand saved",
   "hq_settings_title": "Settings",
   "hq_settings_your_role": "Your role",
-  "hq_team_actions": "Actions for {name}",
   "hq_team_edit": "Change role or outlets",
   "hq_team_edit_lead": "Takes effect at once, at HQ and at the outlets.",
   "hq_team_edit_title": "Change {name}'s access",
   "hq_team_email_hint": "The address they sign in to Luna with.",
   "hq_team_email_label": "Email address",
   "hq_team_empty": "No one here yet",
+  "hq_team_first_run": "People you invite to run the brand show here. Outlet staff stay on each outlet’s own Team.",
   "hq_team_founder": "Founder",
   "hq_team_invite": "Invite",
   "hq_team_invite_create": "Create invite",
@@ -6748,6 +6890,7 @@
   "hq_team_invites_title": "Open invites",
   "hq_team_lead_member": "The HQ people you work with.",
   "hq_team_lead_owner": "The people who run the brand from HQ. Outlet staff stay on each outlet's own Team.",
+  "hq_team_list_label": "Brand HQ team",
   "hq_team_outlets_hint": "Pick at least one. A franchisee's outlet lets them manage only if its owner gave HQ manager access.",
   "hq_team_outlets_label": "Outlets",
   "hq_team_outlets_list": "Outlets: {outlets}",
@@ -6770,9 +6913,34 @@
   "hq_team_suspended_badge": "Suspended",
   "hq_team_title": "Team",
   "hq_team_you": "You",
+  "hq_today_lead2": "How every outlet is doing today, each on its own clock, against the same day last week up to now.",
   "hq_act_brand_linked": "linked outlets to the brand menu",
   "hq_relation_company": "Company outlet",
   "hq_relation_franchisee": "Franchisee",
+  "hq_ro_by_source": "Where it comes from",
+  "hq_ro_col_from": "From",
+  "hq_ro_col_item": "Item",
+  "hq_ro_col_suggested": "Suggested",
+  "hq_ro_first_body": "Once outlets set reorder levels for their items, what to restock and where it comes from shows here.",
+  "hq_ro_first_body_out": [
+    {
+      "declarations": [
+        "input items",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{items} items are out of stock at {count} outlet. Once it sets reorder levels for its items, what to restock and where it comes from shows here.",
+        "countPlural=other": "{items} items are out of stock across {count} outlets. Once outlets set reorder levels for their items, what to restock and where it comes from shows here."
+      }
+    }
+  ],
+  "hq_ro_first_title": "Nothing is suggested yet: no outlet has reorder levels",
+  "hq_ro_from_supplier": "From a supplier",
+  "hq_ro_from_warehouse": "From the warehouse",
   "inv_actions": "Actions",
   "inv_active": "Active",
   "inv_actual": "Actual",
@@ -17663,8 +17831,12 @@
   "hq_act_brand_published": "published the brand catalog to outlets",
   "hq_act_brand_published_one": "published the brand catalog",
   "hq_cat_back": "Back to the brand catalog",
+  "hq_cat_cat_col_items": "Items",
+  "hq_cat_cat_col_name": "Category",
   "hq_cat_cat_delete_named": "Delete {name}",
-  "hq_cat_cat_items": "Items: {count}",
+  "hq_cat_cat_delete_note": "Only an empty category can be deleted.",
+  "hq_cat_cat_empty_body": "Brand items are grouped by category. Add one before the first item.",
+  "hq_cat_cat_empty_title": "No categories yet",
   "hq_cat_cat_remove_body": "It leaves every outlet’s menu. Only empty categories can be removed.",
   "hq_cat_cat_remove_failed": "Couldn’t remove the category",
   "hq_cat_cat_removed": "{name} removed",
@@ -17672,6 +17844,7 @@
   "hq_cat_currency": "Currency",
   "hq_cat_currency_hint": "Brand prices are in this currency. It can’t be changed later.",
   "hq_cat_editor_lead": "Outlets see changes straight away. Stock for new sizes is set up when you publish.",
+  "hq_cat_editor_none": "Only brand owners add items",
   "hq_cat_items_empty": "No brand items yet.",
   "hq_cat_items_empty_owner": "No brand items yet. Add a category, then a new item.",
   "hq_cat_items_label": "Brand items",
@@ -17679,7 +17852,6 @@
   "hq_cat_load_failed": "Couldn’t load the brand catalog",
   "hq_cat_new_category": "New category",
   "hq_cat_new_item": "New item",
-  "hq_cat_no_categories": "No categories yet.",
   "hq_cat_none_member": "A brand owner hasn’t started the brand catalog yet.",
   "hq_cat_none_owner": "Start one to sell the same items at every outlet. It starts empty: outlets keep their own items, and the brand items you add appear beside them. Only outlets in its currency use it.",
   "hq_cat_none_title": "No brand catalog yet",
@@ -17700,7 +17872,6 @@
   "hq_cat_policy_outlets_desc": "Availability is always each outlet’s own.",
   "hq_cat_policy_price": "Outlet prices",
   "hq_cat_policy_price_desc": "How far outlets may move a brand price. Saving clears outlet prices the new rule doesn’t allow.",
-  "hq_cat_policy_save": "Save policy",
   "hq_cat_policy_saved": "Price policy saved",
   "hq_cat_policy_saved_cleared": "Price policy saved. Outlets whose prices went back to the brand’s: {count}",
   "hq_cat_sections": "Brand catalog sections",
@@ -17726,14 +17897,17 @@
   "hq_pub_not_in_scope": "This outlet is no longer in your brand.",
   "hq_pub_owner_only": "Only brand owners publish.",
   "hq_pub_progress": "{done} of {total} outlets",
-  "hq_pub_read_only": "HQ is read only until an outlet is on Enterprise.",
+  "hq_pub_read_only_plain": "Publishing is paused until an outlet’s plan includes Brand HQ.",
   "hq_pub_ready": "Ready to publish",
   "hq_pub_running": "Publishing…",
   "hq_pub_skip_currency": "Skipped: uses another currency",
   "hq_pub_skip_inactive": "Skipped: paused or closing",
-  "hq_pub_skip_not_covered": "Skipped: not on Enterprise",
-  "hq_pub_uncovered_note": "Outlets not on Enterprise still sell brand items; publishing just skips them.",
+  "hq_pub_skip_plan": "Skipped: its plan doesn’t include Brand HQ",
+  "hq_pub_uncovered_footnote": "Outlets whose plan doesn’t include Brand HQ still sell brand items; publishing skips them.",
   "hq_pub_waiting": "Waiting",
+  "hq_readonly_member": "No outlet of this brand has a plan that includes Brand HQ, so changes are paused. The brand’s owner can change the plan.",
+  "hq_readonly_owner": "No outlet of this brand has a plan that includes Brand HQ, so changes are paused. Your outlets keep working as usual.",
+  "hq_readonly_title": "Brand HQ can read but not change anything",
   "settings_rail_price_tags": "Price tags",
   "settings_rail_price_tags_desc": "Maker, customer care and sizes on your tags",
   "settings_tags_lead": "What your price tags say besides the product and its MRP. A garment sold loose needs the maker or marketer with address, customer care email and phone, the size in cm and the MRP incl. of all taxes (Legal Metrology rules).",
@@ -18962,12 +19136,8 @@
   "inv_ro_remove_failed": "Couldn’t remove the rule",
   "hq_nav_replenish": "Replenish",
   "hq_ro_title": "Replenish",
-  "hq_ro_lead": "What each outlet needs now, from its own reorder levels, and where it comes from.",
-  "hq_ro_noun": "replenishment",
-  "hq_ro_warehouse": "Warehouse",
-  "hq_ro_off": "Reorder isn’t on here",
-  "hq_ro_none": "Nothing to restock",
-  "hq_ro_counts": [
+  "hq_ro_to_restock": "Items to restock",
+  "hq_ro_to_restock_sub": [
     {
       "declarations": [
         "input count",
@@ -18977,13 +19147,70 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{count} item · {warehouse} from the warehouse · {supplier} from suppliers",
-        "countPlural=other": "{count} items · {warehouse} from the warehouse · {supplier} from suppliers"
+        "countPlural=one": "At {count} outlet",
+        "countPlural=other": "At {count} outlets"
       }
     }
   ],
-  "hq_ro_more": "More items need stock. Open the outlet’s Inventory › Reorder to see them all.",
-  "hq_ro_note": "Each outlet’s manager creates its drafts in Inventory › Reorder. Nothing is ordered from here.",
+  "hq_ro_lead": "What each outlet needs now, from its own reorder levels, and where it comes from.",
+  "hq_ro_more_at": "{name} has more; open its Inventory › Reorder to see them all.",
+  "hq_ro_noun": "replenishment",
+  "hq_ro_off_at": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Reorder isn’t on at {names}.",
+        "countPlural=other": "Reorder isn’t on at {names}."
+      }
+    }
+  ],
+  "hq_ro_out_unruled": "Out of stock, no reorder level",
+  "hq_ro_out_unruled_none": "Every out-of-stock item has a reorder level",
+  "hq_ro_out_unruled_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "At {count} outlet: not suggested until a reorder level is set",
+        "countPlural=other": "At {count} outlets: not suggested until reorder levels are set"
+      }
+    }
+  ],
+  "hq_ro_problems": "Need a fix first",
+  "hq_ro_problems_none": "Every suggestion has a source",
+  "hq_ro_problems_sub": "No supplier, or the warehouse can’t send it",
+  "hq_ro_suggestions": "Suggestions",
+  "hq_ro_suggestions_lead": "From each outlet’s own reorder levels. Its manager turns them into a transfer request or a purchase order in Inventory › Reorder; nothing is ordered from here.",
+  "hq_ro_summary": "Restocking summary",
+  "hq_ro_none": "Nothing to restock",
+  "hq_ro_nothing_at": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Nothing to restock at {count} outlet: {names}.",
+        "countPlural=other": "Nothing to restock at {count} outlets: {names}."
+      }
+    }
+  ],
   "err_replenish_rule_invalid": "These reorder settings don't add up. Check the levels and try again.",
   "err_replenish_warehouse_unavailable": "This outlet can't take stock from that warehouse. Pick another source.",
   "err_replenish_rule_missing": "One item has no reorder rule here. Set a rule for it first.",
@@ -19144,8 +19371,100 @@
   "settings_offers_note": "Sales are what the items with the offer sold for after it, before the bill discount (GST included where your prices include it). Returns aren’t taken off here.",
   "hq_nav_promotions": "Promotions",
   "hq_promo_title": "Brand promotions",
+  "hq_pu_adv_action": "Set against bills",
+  "hq_pu_adv_by_age": "Advances by age",
+  "hq_pu_adv_old": "{amount} unused for over 30 days",
+  "hq_pu_adv_over": "Over 30 days",
+  "hq_pu_adv_recent": "Not set against a bill yet",
+  "hq_pu_adv_under": "Under 30 days",
+  "hq_pu_age_older": "Older",
+  "hq_pu_age_week": "This week",
+  "hq_pu_age_weeks": "1–4 weeks",
+  "hq_pu_ageing_label": "What is owed, by days past due",
+  "hq_pu_approve_at": "At {name}",
+  "hq_pu_approve_at_many": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "At {count} outlet",
+        "countPlural=other": "At {count} outlets"
+      }
+    }
+  ],
+  "hq_pu_bill_receipts": "Bill receipts",
+  "hq_pu_cell_drafts": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} draft",
+        "countPlural=other": "{count} drafts"
+      }
+    }
+  ],
+  "hq_pu_cell_late": "{count} late",
+  "hq_pu_cell_pos": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} PO",
+        "countPlural=other": "{count} POs"
+      }
+    }
+  ],
+  "hq_pu_cell_receipts": [
+    {
+      "declarations": [
+        "input count",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} receipt · since {date}",
+        "countPlural=other": "{count} receipts · since {date}"
+      }
+    }
+  ],
+  "hq_pu_cell_since": "since {date}",
+  "hq_pu_cell_suppliers": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} supplier",
+        "countPlural=other": "{count} suppliers"
+      }
+    }
+  ],
+  "hq_pu_cell_to_approve": "{count} to approve",
   "hq_promo_lead": "Offers every outlet on the brand catalog applies at the till: buy X get Y, N for a price, % or ₹ off, and offers on the bill’s value.",
   "hq_promo_empty_title": "No brand promotions yet",
+  "hq_promo_first_run_member": "When a brand owner adds an offer, every outlet selling from the brand catalog applies it at the till.",
   "hq_promo_empty_desc": "Add one and every outlet selling from the brand catalog applies it, if it has Promotions on.",
   "hq_promo_list_aria": "Brand promotions",
   "hq_promo_off_all_title": "Running offers don’t apply at any outlet yet",
@@ -19156,6 +19475,9 @@
   "hq_promo_off_turn_on_named": "Turn on Promotions at {name}",
   "hq_promo_rules_outlets": "Only outlets with Promotions on (Settings › Features) apply these, and they can’t change them. Dates and times are each outlet’s local time.",
   "hq_promo_archive_desc": "Outlets stop applying it to new bills. Past bills keep what they were charged.",
+  "hq_promo_col_offer": "Offer",
+  "hq_promo_col_state": "State",
+  "hq_promo_col_when": "When",
   "hq_offers_lead": "How each offer did at the outlets you see, per outlet, each on its own days. Brand offers and outlets’ own.",
   "settings_promo_err_form": "This promotion can’t be saved yet. Check the days and what it applies to.",
   "settings_promo_picked_categories": "Chosen categories",
@@ -19170,7 +19492,11 @@
   "hq_nav_transfers": "Transfers",
   "hq_nav_purchasing": "Purchasing",
   "hq_tr_title": "Transfers",
+  "hq_tr_waiting": "Not sent yet",
+  "hq_tr_waiting_none": "Nothing waiting to be sent",
+  "hq_tr_waiting_sub": "Asked for or approved, not dispatched",
   "hq_tr_lead": "Stock moving between your outlets: what’s asked for, what’s on the road and for how long, and what arrived short or damaged.",
+  "hq_tr_list_description": "Values are at the sending outlet’s cost, in its currency. Transfers from before an outlet joined the brand aren’t shown for it.",
   "hq_tr_noun": "transfers",
   "hq_tr_state_label": "Show",
   "hq_tr_state_open": "Open",
@@ -19180,96 +19506,310 @@
   "hq_tr_state_discrepancy": "Short or damaged",
   "hq_tr_window_label": "Received in",
   "hq_tr_window": "Last {days} days",
-  "hq_tr_stat_requested": "Not dispatched",
   "hq_tr_stat_in_transit": "On the road",
   "hq_tr_stat_received": "Received, last {days} days",
   "hq_tr_stat_discrepancies": "Short or damaged",
-  "hq_tr_stat_transit_value": "On the road, at cost",
-  "hq_tr_stat_transit_value_in": "On the road, at cost ({currency})",
-  "hq_tr_stat_short_value": "Short and damaged, at cost",
-  "hq_tr_stat_short_value_in": "Short and damaged, at cost ({currency})",
   "hq_tr_ageing_title": "How long it’s been on the road",
+  "hq_tr_as_sent": "Arrived as sent",
+  "hq_tr_cell_short": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} short or damaged",
+        "countPlural=other": "{count} short or damaged"
+      }
+    }
+  ],
   "hq_tr_age_d0_2": "0–2 days",
   "hq_tr_age_d3_7": "3–7 days",
   "hq_tr_age_d8_14": "8–14 days",
   "hq_tr_age_d15_plus": "15 days or more",
   "hq_tr_outlets_table": "Transfers by outlet",
-  "hq_tr_col_requested": "Not dispatched",
   "hq_tr_col_coming": "Coming in",
   "hq_tr_col_going": "Going out",
   "hq_tr_col_oldest": "Oldest on the road",
   "hq_tr_col_received": "Received",
-  "hq_tr_col_discrepancies": "Short or damaged",
-  "hq_tr_days": "{days} d",
   "hq_tr_list_table": "Transfers",
   "hq_tr_col_transfer": "Transfer",
   "hq_tr_col_route": "From → to",
   "hq_tr_col_age": "On the road",
   "hq_tr_col_value": "Value at cost",
+  "hq_tr_col_waiting": "Not sent",
+  "hq_tr_currency_summary": "Transfers valued in {currency}",
+  "hq_tr_days_long": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} day",
+        "countPlural=other": "{count} days"
+      }
+    }
+  ],
   "hq_tr_status_requested": "Requested",
+  "hq_tr_summary": "Transfers summary",
   "hq_tr_status_approved": "Approved",
   "hq_tr_status_in_transit": "In transit",
   "hq_tr_status_partially_received": "Partly received",
   "hq_tr_status_received": "Received",
   "hq_tr_short_badge": "Short or damaged",
+  "hq_tr_short_none": "Nothing arrived short or damaged",
+  "hq_tr_show": "Show these",
   "hq_tr_no_doc": "Not dispatched yet",
+  "hq_tr_nothing_moving": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Nothing moving at {count} outlet: {names}.",
+        "countPlural=other": "Nothing moving at {count} outlets: {names}."
+      }
+    }
+  ],
   "hq_tr_route": "{from} → {to}",
-  "hq_tr_open": "Open",
   "hq_tr_open_named": "Open the transfer from {from} to {to}",
   "hq_tr_empty": "No transfers here.",
+  "hq_tr_empty_body": "No transfer is in this state for the outlets you see.",
+  "hq_tr_first_body": "When an outlet asks another for stock, or the warehouse sends some on, what’s on the road and what arrived short shows here.",
+  "hq_tr_first_title": "No stock has moved between outlets yet",
   "hq_tr_page_prev": "Previous",
+  "hq_tr_received_by": "Received, by condition",
+  "hq_tr_received_none": "Nothing received in this window",
+  "hq_tr_received_sub": "{amount} at cost",
+  "hq_tr_road_none": "Nothing on the road",
+  "hq_tr_road_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input days",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} transfer · oldest {days}",
+        "countPlural=other": "{count} transfers · oldest {days}"
+      }
+    }
+  ],
   "hq_tr_page_next": "Next",
   "hq_tr_page_of": "{from}–{to} of {total}",
-  "hq_tr_note": "Values are at the sending outlet’s cost, in its currency. Transfers from before an outlet joined the brand aren’t shown for it.",
   "hq_pu_title": "Purchasing",
+  "hq_pu_waiting_owner": "Waiting for an owner",
   "hq_pu_lead": "What each outlet has on order, has received but not billed, and owes its suppliers.",
+  "hq_pu_none_attention": "No outlet needs attention",
+  "hq_pu_none_attention_body": "Nothing is late, past due or waiting for approval.",
+  "hq_pu_none_late": "None late",
+  "hq_pu_none_warehouse": "No warehouse has purchasing open",
+  "hq_pu_nothing_late": "No supplier is past due",
+  "hq_pu_nothing_open": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Nothing open at {count} outlet: {names}.",
+        "countPlural=other": "Nothing open at {count} outlets: {names}."
+      }
+    }
+  ],
+  "hq_pu_nothing_owed": "Nothing owed to suppliers",
+  "hq_pu_nothing_owed_unbilled": "Nothing owed yet: the goods received haven’t been billed",
+  "hq_pu_nothing_past_due": "Nothing past due",
+  "hq_pu_nothing_to_approve": "Nothing to approve",
+  "hq_pu_nothing_waiting": "Nothing waiting",
   "hq_pu_noun": "purchasing",
+  "hq_pu_open_bills": "Open supplier bills",
+  "hq_pu_open_payables": "Open payables",
+  "hq_pu_open_pos": "Open purchase orders",
   "hq_pu_stat_owed": "Owed to suppliers",
-  "hq_pu_stat_owed_in": "Owed to suppliers ({currency})",
-  "hq_pu_stat_overdue": "Past due",
-  "hq_pu_stat_overdue_in": "Past due ({currency})",
   "hq_pu_stat_on_order": "On order",
-  "hq_pu_stat_on_order_in": "On order ({currency})",
   "hq_pu_stat_to_bill": "Received, not billed",
-  "hq_pu_stat_to_bill_in": "Received, not billed ({currency})",
+  "hq_pu_state_late": "Late",
+  "hq_pu_state_partly": "Partly received",
+  "hq_pu_state_sent": "Sent",
+  "hq_pu_summary": "Purchasing summary",
+  "hq_pu_table_note": "Amounts are each outlet’s own Payables total, in its own currency. Voided payments don’t count.",
+  "hq_pu_table_note_unbilled": "No outlet owes a supplier anything yet: no supplier bills are recorded against what was received.",
   "hq_pu_stat_advances": "Advances paid",
-  "hq_pu_stat_advances_in": "Advances paid ({currency})",
   "hq_pu_stat_open_pos": "Open purchase orders",
   "hq_pu_stat_to_approve": "Waiting for approval",
   "hq_pu_stat_receipts": "Receipts to bill",
   "hq_pu_stat_suppliers_overdue": "Suppliers past due",
-  "hq_pu_ageing_title": "Payables by days past due",
-  "hq_pu_ageing_title_in": "Payables by days past due ({currency})",
   "hq_pu_outlets_table": "Purchasing by outlet",
-  "hq_pu_col_open_pos": "Open POs",
-  "hq_pu_col_to_bill": "To bill",
+  "hq_pu_owner_approves": "An owner approves purchase orders",
+  "hq_pu_past_due_sub": [
+    {
+      "declarations": [
+        "input amount",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} past due · {count} supplier late",
+        "countPlural=other": "{amount} past due · {count} suppliers late"
+      }
+    }
+  ],
+  "hq_pu_pos_by_state": "Purchase orders by state",
+  "hq_pu_pos_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} purchase order",
+        "countPlural=other": "{count} purchase orders"
+      }
+    }
+  ],
+  "hq_pu_pos_sub_late": [
+    {
+      "declarations": [
+        "input count",
+        "input late",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} purchase order · {late} late",
+        "countPlural=other": "{count} purchase orders · {late} late"
+      }
+    }
+  ],
+  "hq_pu_receipts_by_age": "Receipts not billed, by age",
+  "hq_pu_receipts_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input date",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} receipt · oldest {date}",
+        "countPlural=other": "{count} receipts · oldest {date}"
+      }
+    }
+  ],
+  "hq_pu_receipts_sub_old": [
+    {
+      "declarations": [
+        "input count",
+        "input date",
+        "input days",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} receipt · oldest {date}, {days} days",
+        "countPlural=other": "{count} receipts · oldest {date}, {days} days"
+      }
+    }
+  ],
+  "hq_pu_restricted_body": "You see what’s open and late at each outlet; ask the brand owner if you need the money.",
+  "hq_pu_restricted_title": "Amounts are shown to brand owners and viewers",
+  "hq_pu_review": "Review",
   "hq_pu_col_owed": "Owed",
+  "hq_pu_col_suppliers_owed": "Suppliers owed",
+  "hq_pu_console_note": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{names} shares only sales and the catalog with Brand HQ, so its buying isn’t shown.",
+        "countPlural=other": "{names} share only sales and the catalog with Brand HQ, so their buying isn’t shown."
+      }
+    }
+  ],
+  "hq_pu_currency_summary": "Purchasing in {currency}",
+  "hq_pu_filter_all": "With activity",
+  "hq_pu_filter_attention": "Needs attention",
+  "hq_pu_filter_label": "Show outlets",
+  "hq_pu_filter_warehouses": "Warehouses",
+  "hq_pu_first_action": "New purchase order at {name}",
+  "hq_pu_first_body": "When an outlet raises a purchase order, receives goods or records a supplier bill, what’s on order and what’s owed shows here, outlet by outlet.",
+  "hq_pu_first_title": "No purchasing at any outlet yet",
+  "hq_pu_late_at": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "At {count} outlet",
+        "countPlural=other": "At {count} outlets"
+      }
+    }
+  ],
+  "hq_pu_late_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} past its expected date",
+        "countPlural=other": "{count} past their expected date"
+      }
+    }
+  ],
   "hq_pu_col_overdue": "Past due",
-  "hq_pu_col_advances": "Advances",
-  "hq_pu_po_detail": "{approval} to approve · {late} late · {drafts} drafts",
-  "hq_pu_bill_detail": "{count} receipts · oldest {date}",
-  "hq_pu_owed_detail": "{count} suppliers owed",
-  "hq_pu_payables": "Payables",
-  "hq_pu_payables_named": "Open {name}’s payables",
-  "hq_pu_pos": "Orders",
-  "hq_pu_pos_named": "Open {name}’s purchase orders",
-  "hq_pu_console_title": "Franchise outlets that keep their buying to themselves",
-  "hq_pu_console_body": "These outlets share sales, menu and activity with HQ, not what they buy or owe their suppliers.",
-  "hq_pu_console_badge": "Console only",
-  "hq_pu_note": "As things stand now, in each outlet’s own currency. Voided payments don’t count.",
-  "hq_sh_title": "Stock health",
-  "hq_sh_lead": "Against each outlet’s own reorder levels.",
   "hq_sh_table": "Stock health by outlet",
+  "hq_stock_by_outlet_bar": "Stock value by outlet",
   "hq_sh_col_out": "Out of stock",
   "hq_sh_col_low": "Low",
   "hq_sh_col_over": "Over max",
   "hq_sh_col_coming": "Transfers coming in",
-  "hq_sh_low_items": "Low: {items}",
-  "hq_sh_over_items": "Over: {items}",
   "hq_sh_no_rules": "No reorder levels set",
-  "hq_sh_count_only": "{count} items",
-  "hq_sh_items_more": "{items} and {more} more",
-  "hq_sh_not_checked": "Not checked, as they’re not fully on Enterprise: {names}.",
   "finance_gstr2b_open": "GSTR-2B reconciliation",
   "finance_gstr2b_lead": "Match the GSTR-2B statement from the GST portal against your purchase bills, debit notes and transfer invoices, so you claim only the credit your suppliers have reported.",
   "finance_gstr2b_import": "Import GSTR-2B JSON",
@@ -19356,29 +19896,83 @@
   "finance_books_pl_locked_body": "The books are closed through {date}. A late document posts on the first open day.",
   "hq_nav_pnl": "Profit & loss",
   "hq_pl_title": "Profit and loss",
-  "hq_pl_lead": "From each outlet’s own books: every outlet side by side, and the brand total per currency with stock moved between outlets taken out.",
   "hq_pl_noun": "profit and loss",
-  "hq_pl_block_title": "Brand profit and loss",
   "hq_pl_block_title_in": "Brand profit and loss ({currency})",
+  "hq_pl_by_outlet_lead": "Each outlet’s own Books › Profit and loss, for the days the brand can read.",
   "hq_pl_vs": "vs {period}",
+  "hq_pl_where_went": "Where revenue went",
   "hq_pl_table": "Profit and loss by outlet",
   "hq_pl_table_in": "Profit and loss by outlet ({currency})",
   "hq_pl_open_books": "Open {name}’s profit and loss",
-  "hq_pl_closed": "Closed",
+  "hq_pl_open_outlet_books": "Open its books",
+  "hq_pl_restricted_title": "Profit and loss is shown to brand owners and viewers",
+  "hq_pl_statement": "Brand statement",
+  "hq_pl_statement_in": "Brand statement in {currency}",
+  "hq_pl_statement_lead": "Every outlet’s own books added up, with stock moved between them taken out, so nothing is counted twice.",
+  "hq_pl_summary": "Profit and loss summary",
   "hq_pl_closed_through": "Closed through {date}",
-  "hq_pl_col_eliminated": "Between outlets",
   "hq_pl_col_brand": "Brand total",
-  "hq_pl_col_compare": "Compared period",
+  "hq_pl_col_moved": "Moved between outlets",
+  "hq_pl_col_net": "Net profit",
+  "hq_pl_col_previous": "Compared period",
+  "hq_pl_console_note": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{names} shares only sales and the catalog with Brand HQ, so its books aren’t shown.",
+        "countPlural=other": "{names} share only sales and the catalog with Brand HQ, so their books aren’t shown."
+      }
+    }
+  ],
+  "hq_pl_first_body": "Once an outlet’s sales, bills and expenses reach its books for these dates, the brand’s profit and loss shows here.",
+  "hq_pl_first_title": "No figures in the books yet",
   "hq_pl_note": "The brand total leaves out stock moved between the outlets in this report: branch transfer sales and their credit notes, the cost of those goods at the sending outlet and the transfer price difference at the receiving one. Goods lost on the road stay in. Each figure comes from the outlet’s own journal; currencies are never added together.",
-  "hq_pl_notes_title": "Outlets with a shorter period or closed books",
+  "hq_pl_nothing_at": [
+    {
+      "declarations": [
+        "input names",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Nothing in the books for this period at {names}.",
+        "countPlural=other": "Nothing in the books for this period at {count} outlets: {names}."
+      }
+    }
+  ],
   "hq_pl_from": "From {date}, the first whole day in the brand",
   "hq_pl_joined_after": "Joined the brand after this period",
-  "hq_pl_none": "No income or expenses in these outlets’ books for this period.",
-  "hq_pl_no_money_title": "Your HQ role doesn’t show money",
+  "hq_pl_lead2": "From each outlet’s own books: the brand total per currency, with stock moved between outlets taken out, and each outlet’s own totals.",
+  "hq_pl_margin_sub": "{margin} gross margin",
+  "hq_pl_net_sub": "After cost of sales and expenses, {period}",
+  "hq_pl_no_expenses": "No expenses recorded in this period",
+  "hq_pl_no_figures": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "No figures for {count} outlet: {names}.",
+        "countPlural=other": "No figures for {count} outlets: {names}."
+      }
+    }
+  ],
   "hq_pl_no_money_body": "Ask the brand owner if you need the outlets’ profit and loss.",
-  "hq_pl_console_title": "Franchise outlets that keep their books to themselves",
-  "hq_pl_console_body": "These outlets share sales, menu and activity with HQ, not their books.",
-  "hq_pl_stat_in": "{label} ({currency})",
   "err_wallet_customer_required": "Add the customer to this bill to use their store credit.",
   "err_wallet_not_found": "That customer isn’t in this business.",
   "err_wallet_insufficient": "There isn’t that much store credit left.",
@@ -19758,18 +20352,30 @@
   "hq_books_off_at_outlet": "Books are off at this outlet",
   "hq_nav_bs": "Balance sheet",
   "hq_bs_title": "Balance sheet",
+  "hq_bs_unbalanced": "Doesn’t balance",
+  "hq_by_outlet": "By outlet",
   "hq_bs_lead": "From each outlet’s own books at the end of a day, and the brand total per currency with branch accounts between outlets merged.",
   "hq_bs_noun": "balance sheet",
+  "hq_bs_off_by": "Off by {amount}",
+  "hq_bs_off_sub": "Open each outlet’s books to find it",
+  "hq_bs_outlet_note": "{name}: {notes}.",
+  "hq_bs_restricted_title": "The balance sheet is shown to brand owners and viewers",
+  "hq_bs_statement_lead": "Every outlet’s own balance sheet added up; branch accounts between them are merged into one line.",
+  "hq_bs_summary": "Balance sheet summary",
   "hq_bs_none": "No figures in the books yet.",
   "hq_bs_block_title": "Brand balance sheet",
   "hq_bs_block_title_in": "Brand balance sheet in {currency}",
   "hq_bs_table": "Balance sheet by outlet",
   "hq_bs_table_in": "Balance sheet by outlet in {currency}",
   "hq_bs_col_brand": "Brand",
+  "hq_bs_col_merged": "Merged between outlets",
   "hq_bs_branch_row": "Branch accounts between these outlets",
+  "hq_bs_by_outlet_lead": "Each outlet’s own Books › Balance sheet at the end of the same day.",
+  "hq_bs_check": "Books balance",
   "hq_bs_eliminated": "Branch balances between these outlets that cancel: {eliminated}. Left over (goods still on the road or a credit note not yet issued): {difference}.",
+  "hq_bs_first_body": "Once an outlet’s sales, bills and payments reach its books up to this date, the brand’s balance sheet shows here.",
+  "hq_bs_funded_by": "What the assets are funded by",
   "hq_bs_joined_after": "Joined the brand after this date",
-  "hq_bs_rule": "Each column is that outlet’s own balance sheet. Currencies are never added together. Profit on stock moved between outlets above cost is not taken out.",
   "err_period_closed": "The books are closed for that date. Pick a later date, or ask the owner to reopen the month.",
   "err_period_reopen_required": "A closed month can only be reopened by the owner, with a reason.",
   "err_period_close_invalid": "Pick a month that has ended and isn't closed yet.",
@@ -19908,22 +20514,23 @@
   "hq_nav_suppliers": "Suppliers",
   "hq_sup_title": "Suppliers",
   "hq_sup_lead": "One supplier list for the brand. Link a supplier into outlets: each keeps its own bills and payments, and your changes to the details are copied to them.",
+  "hq_sup_link_outlets": "Link to outlets",
   "hq_sup_add": "Add supplier",
+  "hq_sup_col_linked": "Linked outlets",
+  "hq_sup_col_supplier": "Supplier",
   "hq_sup_search": "Search suppliers",
   "hq_sup_noun": "suppliers",
   "hq_sup_empty_title": "No brand suppliers yet",
-  "hq_sup_empty_body": "Add the suppliers your outlets and warehouse buy from, then link them into the outlets that use them.",
-  "hq_sup_no_match": "No supplier matches that search.",
-  "hq_sup_linked_count": "Linked at {linked} of {outlets} outlets",
   "hq_sup_out_of_date_count": "{count} out of date",
-  "hq_sup_outlets": "Outlets",
   "hq_sup_outlets_named": "Outlets linked to {name}",
   "hq_sup_more": "Showing {shown} of {total}. Search to find the rest.",
+  "hq_sup_no_match_named": "No supplier matches “{q}”",
   "hq_sup_toast_skipped": "{count} outlets were left out. See why under Outlets.",
   "hq_sup_toast_linked": "Linked at {count} outlets",
   "hq_sup_toast_unlinked": "Unlinked from {name}. Its supplier stays there as its own.",
   "hq_sup_toast_copied": "Saved and copied to the linked outlets",
   "hq_sup_links_title": "Outlets for {name}",
+  "hq_sup_list_label": "Brand suppliers",
   "hq_sup_links_lead": "Linking creates the outlet’s own supplier, or uses the one it already has with the same name or GSTIN. Its bills, payments and opening balance stay the outlet’s.",
   "hq_sup_in_sync": "Up to date",
   "hq_sup_out_of_date": "Out of date: the last change couldn’t be copied",
@@ -19931,10 +20538,11 @@
   "hq_sup_unlink": "Unlink",
   "hq_sup_not_linked": "Not linked",
   "hq_sup_link_selected": "Link {count} outlets",
-  "hq_sup_skip_not_covered": "Not on Enterprise",
+  "hq_sup_linked_of": "{linked} of {outlets}",
   "hq_sup_skip_console": "Franchisee: its buying is its own",
   "hq_sup_skip_inactive": "Paused or closing",
   "hq_sup_skip_name_taken": "Another of its suppliers has this name",
+  "hq_sup_skip_plan": "Its plan doesn’t include Brand HQ",
   "hq_sup_skip_code_taken": "Another of its suppliers has this code",
   "hq_sup_skip_conflict": "Its supplier with this name has another GSTIN",
   "hq_sup_result_created": "Added as a new supplier",
@@ -19978,17 +20586,34 @@
   "inv_ca_state_allocated": "Allocated",
   "inv_ca_state_partly_sent": "Partly on transfers",
   "inv_ca_state_sent": "All on transfers",
-  "hq_cpo_title": "Central orders",
   "hq_cpo_lead": "Purchase orders the warehouse raised for the branches, and how far each branch’s share has gone.",
   "hq_cpo_none": "No warehouse order is split among branches yet.",
-  "hq_cpo_open": "Open",
   "hq_cpo_open_named": "Open purchase order {number}",
-  "hq_cpo_totals": "Ordered {ordered} · received {received} · allocated {allocated} · sent {sent}",
-  "hq_cpo_branch": "{allocated} allocated · {transfer} on transfers · {sent} sent · {received} received",
+  "hq_cpo_progress": [
+    {
+      "declarations": [
+        "input sent",
+        "input ordered",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{sent} of {ordered} sent to {count} branch",
+        "countPlural=other": "{sent} of {ordered} sent to {count} branches"
+      }
+    }
+  ],
+  "hq_cpo_split_title": "Split orders from the warehouse",
+  "hq_cpo_table": "Split orders",
   "inv_ca_settle_short": "Close the shortfall",
   "hq_act_supplier_deleted": "Brand supplier deleted",
   "hq_sup_delete": "Delete",
   "hq_sup_delete_title": "Delete {name} from the brand?",
+  "hq_sup_edit_details": "Edit details",
+  "hq_sup_empty_body_own": "Add a supplier once here and link it into the outlets that buy from it. Suppliers an outlet added on its own stay on that outlet’s Suppliers page.",
   "hq_sup_delete_body": "Its contact and bank details leave the brand list. Each linked outlet keeps its own supplier, with its bills and payments, and can edit it again.",
   "hq_sup_toast_deleted": "Deleted {name} from the brand",
   "inv_ca_noun": "branch allocation",
@@ -19996,7 +20621,6 @@
   "hq_sup_unlink_title": "Unlink {name}?",
   "hq_sup_unlink_body": "The outlet keeps this supplier as its own, with its bills and payments, but your later changes no longer reach it.",
   "hq_sup_skipped_row": "{name}: {reason}",
-  "hq_cpo_branch_short": "{allocated} allocated · {transfer} on transfers · {sent} sent · {received} received · {short} short",
   "err_supplier_brand_managed": "Head office manages this supplier’s details. Ask them to change it in HQ › Suppliers; you can still edit the notes and status here.",
   "err_supplier_brand_not_found": "That brand supplier wasn’t found.",
   "err_po_allocation_not_warehouse": "Only a warehouse splits a purchase order among branches. A store orders for itself.",
