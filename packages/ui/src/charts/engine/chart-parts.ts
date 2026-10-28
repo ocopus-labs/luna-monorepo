@@ -66,3 +66,18 @@ export async function loadEngine(
   for (const part of modules) part.register();
   return runtime.initChart;
 }
+
+/**
+ * The loaders a catalog component asks for: its base family plus the
+ * opt-in parts its props turn on (target lines need `markers`, `zoom` needs
+ * `zoom`). A chart without those props pays nothing for them.
+ */
+export function partsFor(
+  base: readonly ChartPartName[],
+  extra: { markers?: boolean; zoom?: boolean } = {},
+): PartLoader[] {
+  const names: ChartPartName[] = [...base];
+  if (extra.markers) names.push('markers');
+  if (extra.zoom) names.push('zoom');
+  return [...new Set(names)].map((n) => chartParts[n]);
+}

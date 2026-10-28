@@ -1,89 +1,115 @@
 <script lang="ts" module>
-  import { chartParts } from './engine/chart-parts';
   import type { BarDatum as BarDatumOf, BarSeries as BarSeriesOf } from './options/bar';
 
   export type BarDatum = BarDatumOf;
   export type BarSeries = BarSeriesOf;
-
-  const PARTS = [chartParts.cartesian];
 </script>
 
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
-  import { cn } from '../utils';
+  import ChartFrame, { type ChartError } from './ChartFrame.svelte';
+  import SeriesTable from './SeriesTable.svelte';
   import EChart from './engine/EChart.svelte';
+  import { partsFor } from './engine/chart-parts';
   import type { ChartTheme } from './engine/theme';
-  import { barOption } from './options/bar';
-  import { chartToneVar } from './tones';
+  import { barNeedsMarkers, barOption } from './options/bar';
+  import { seriesLegend, seriesReadout, type ChartMark } from './options/cartesian';
+  import type { ValueScale } from './options/scale';
+  import { forecastLegend } from './legend';
 
   /**
    * A category bar chart (finance-brief D13: the monthly trend), drawn by
    * ECharts in the EvilCharts style (see NOTICE.md). Colours are `chart-*` /
-   * status tokens, pending series are hatched in their own tone, bars grow
-   * in unless the OS asks for reduced motion. The chart is a picture of the
-   * table under it: a visually hidden table carries every value for
-   * assistive tech, and no value is computed here.
+   * status tokens, pending series and forecast rows are hatched in their own
+   * tone, bars grow in unless the OS asks for reduced motion.
+   *
+   * VIZ-2 variants (all opt-in; the plain chart is unchanged): `stacked`,
+   * `percent` (100 %), `horizontal` (rankings, long names), `diverging`
+   * (signed values, below zero in `destructive`), `marks` (dashed target /
+   * average lines, + the `markers` part), `zoom` (+ the `zoom` part), and
+   * `scale` (money in the outlet's currency, integer ticks for counts).
+   *
+   * The chart is a picture of the table under it: a visually hidden table
+   * carries every value for assistive tech, the arrow keys read each
+   * category, and no value is computed here.
    */
   interface Props {
     /** Accessible name ("Spend by month, last 90 days"). */
     label: string;
+    description?: string;
     data: readonly BarDatum[];
     series: readonly BarSeries[];
     /** Stack the series in one bar per category (pending on top of settled). */
     stacked?: boolean;
-    /** Value-axis tick label ("₹1.2L"). */
+    percent?: boolean;
+    horizontal?: boolean;
+    diverging?: boolean;
+    marks?: readonly ChartMark[];
+    zoom?: boolean;
+    scale?: ValueScale;
+    /** Value-axis tick label ("₹1.2L"); wins over the scale's labels. */
     formatTick?: (value: number) => string;
+    categoryLabel?: string;
+    loading?: boolean;
+    error?: ChartError | null;
+    emptyText?: string;
+    height?: string;
     class?: string;
   }
 
-  let { label, data, series, stacked = false, formatTick, class: className }: Props = $props();
+  let {
+    label,
+    description,
+    data,
+    series,
+    stacked = false,
+    percent = false,
+    horizontal = false,
+    diverging = false,
+    marks,
+    zoom = false,
+    scale,
+    formatTick,
+    categoryLabel,
+    loading = false,
+    error = null,
+    emptyText,
+    height = 'h-56',
+    class: className,
+  }: Props = $props();
+
+  const parts = $derived(partsFor(['cartesian'], { markers: barNeedsMarkers({ marks }), zoom }));
+  const legend = $derived([...seriesLegend(series, 'swatch'), ...forecastLegend(data)]);
 
   function option(t: ChartTheme) {
-    return barOption(t, { data, series, stacked, formatTick });
+    return barOption(t, {
+      data,
+      series,
+      stacked,
+      percent,
+      horizontal,
+      diverging,
+      marks,
+      zoom,
+      scale,
+      formatTick,
+    });
   }
 </script>
 
-<figure class={cn('flex flex-col gap-2', className)}>
-  <div aria-hidden="true">
-    <EChart parts={PARTS} {option} class="h-56 w-full" />
-  </div>
-  {#if series.length > 1}
-    <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
-      {#each series as s (s.key)}
-        <li class="flex items-center gap-1.5">
-          <span
-            class={cn(
-              'inline-block size-2.5 rounded-[3px]',
-              s.pending ? 'border border-current hatch' : 'bg-current',
-            )}
-            style:color={chartToneVar(s.tone)}
-          ></span>
-          {s.label}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  <figcaption class="sr-only">
-    <table>
-      <caption>{label}</caption>
-      <thead>
-        <tr>
-          <th scope="col">{m.ui_chart_period()}</th>
-          {#each series as s (s.key)}<th scope="col"
-              >{s.pending && !/pending/i.test(s.label)
-                ? m.ui_chart_series_pending({ label: s.label })
-                : s.label}</th
-            >{/each}
-        </tr>
-      </thead>
-      <tbody>
-        {#each data as d (d.id)}
-          <tr>
-            <th scope="row">{d.longLabel ?? d.label}</th>
-            {#each series as s (s.key)}<td>{d.display[s.key] ?? ''}</td>{/each}
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </figcaption>
-</figure>
+<ChartFrame
+  {label}
+  {description}
+  {height}
+  {loading}
+  {error}
+  {emptyText}
+  empty={data.length === 0 || series.length === 0}
+  count={data.length}
+  readout={(i) => seriesReadout(data[i], series, (l) => m.ui_chart_forecast({ label: l }))}
+  {legend}
+  class={className}
+>
+  {#snippet chart()}<EChart {parts} {option} class="{height} w-full" />{/snippet}
+  {#snippet table()}<SeriesTable {label} {data} {series} {categoryLabel} />{/snippet}
+</ChartFrame>

@@ -14,6 +14,7 @@
   import EChart from './engine/EChart.svelte';
   import type { ChartTheme } from './engine/theme';
   import { comparisonOption, comparisonValue } from './options/comparison';
+  import type { ValueScale } from './options/scale';
 
   /**
    * Category bars with a ghost bar beside each (analytics-brief §5.2,
@@ -31,6 +32,11 @@
     ghostLabel: string;
     tone?: ChartTone;
     formatTick?: (value: number) => string;
+    /**
+     * What the value axis measures. `{ kind: 'count' }` keeps the ticks whole
+     * (a quiet hour reads "0, 1, 2", never "1, 1, 1, 0, 0").
+     */
+    scale?: ValueScale;
     /** Row header of the text equivalent ("Hour"). */
     categoryLabel?: string;
     class?: string;
@@ -43,6 +49,7 @@
     ghostLabel,
     tone = 1,
     formatTick,
+    scale,
     categoryLabel,
     class: className,
   }: Props = $props();
@@ -50,7 +57,7 @@
   const colour = $derived(chartToneVar(tone));
 
   function option(t: ChartTheme) {
-    return comparisonOption(t, { data, valueLabel, ghostLabel, tone, formatTick });
+    return comparisonOption(t, { data, valueLabel, ghostLabel, tone, formatTick, scale });
   }
 
   // Keyboard read-out (the tooltip for keyboard users): one tab stop; ←/→

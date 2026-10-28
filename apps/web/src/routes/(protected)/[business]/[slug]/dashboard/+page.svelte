@@ -757,9 +757,8 @@
                 valueLabel={isToday ? m.common_today() : m.dash_this_period()}
                 ghostLabel={ghostName}
                 data={hourData}
-                formatTick={showSales
-                  ? (v) => formatMoneyCompact(v, cur)
-                  : (v) => String(Math.round(v))}
+                scale={showSales ? undefined : { kind: 'count' }}
+                formatTick={showSales ? (v) => formatMoneyCompact(v, cur) : undefined}
               />
             {/if}
           </section>
