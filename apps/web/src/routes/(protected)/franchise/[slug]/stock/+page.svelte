@@ -278,7 +278,8 @@
       get columnVisibility() {
         const rules = withRules.length > 0;
         const h = !!health.data;
-        return { value: money, out: h, low: h && rules, over: h && rules, coming: h };
+        const items = new Set(outletRows.map((o) => o.items)).size > 1;
+        return { items, value: money, out: h, low: h && rules, over: h && rules, coming: h };
       },
     },
   });

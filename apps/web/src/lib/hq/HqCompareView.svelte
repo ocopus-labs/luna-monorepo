@@ -238,17 +238,21 @@
               <MiniBar label={m.hq_cmp_by_outlet()} segments={shareSegments(c)} />
             </Kpi>
           {/snippet}
-          <Kpi
-            label={m.hq_kpi_bills()}
-            value={countText(c.sales.bills)}
-            delta={deltaText(c.sales.bills, c.change?.bills.previous, { vs })}
-          />
-          <Kpi
-            label={m.hq_kpi_average_bill()}
-            amount={c.sales.averageBill}
-            currency={c.currency}
-            delta={deltaText(c.sales.averageBill, c.change?.averageBill?.previous, { vs })}
-          />
+          {#if c.sales.bills > 0}
+            <Kpi
+              label={m.hq_kpi_bills()}
+              value={countText(c.sales.bills)}
+              delta={deltaText(c.sales.bills, c.change?.bills.previous, { vs })}
+            />
+            <Kpi
+              label={m.hq_kpi_average_bill()}
+              amount={c.sales.averageBill ?? 0}
+              currency={c.currency}
+              delta={deltaText(c.sales.averageBill, c.change?.averageBill?.previous, { vs })}
+            />
+          {:else}
+            <Kpi label={m.hq_kpi_bills()} value="0" quietLine={m.hq_cmp_no_bills()} />
+          {/if}
           {#if Number(c.sales.refunds) > 0}
             <Kpi
               label={m.hq_col_refunds()}

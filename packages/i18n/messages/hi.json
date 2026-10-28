@@ -6514,6 +6514,7 @@
   "hq_cmp_avg_sub": "औसत {amount}",
   "hq_cmp_by_outlet": "आउटलेट के अनुसार शुद्ध बिक्री",
   "hq_cmp_joined_inside": "इसी अवधि में जुड़ा",
+  "hq_cmp_no_bills": "इस अवधि में अभी कोई बिल नहीं",
   "hq_cmp_no_refunds": "कोई रिफ़ंड नहीं",
   "hq_cmp_no_sales": [
     {
@@ -19811,25 +19812,6 @@
   "finance_books_pl_locked_body": "खाते {date} तक बंद हैं। देर से आया दस्तावेज़ पहले खुले दिन पर दर्ज होता है।",
   "hq_nav_pnl": "लाभ और हानि",
   "hq_pl_title": "लाभ और हानि",
-  "hq_pl_lead": "हर आउटलेट के अपने खातों से: सभी आउटलेट साथ-साथ, और हर मुद्रा में ब्रांड का कुल, आउटलेटों के बीच भेजा गया स्टॉक हटाकर।",
-  "hq_pl_margin_sub": "{margin} सकल मार्जिन",
-  "hq_pl_net_sub": "बिक्री लागत और खर्चों के बाद, {period}",
-  "hq_pl_no_figures": [
-    {
-      "declarations": [
-        "input count",
-        "input names",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} आउटलेट के आंकड़े नहीं: {names}।",
-        "countPlural=other": "{count} आउटलेट के आंकड़े नहीं: {names}।"
-      }
-    }
-  ],
   "hq_pl_noun": "लाभ और हानि",
   "hq_pl_block_title_in": "ब्रांड का लाभ और हानि ({currency})",
   "hq_pl_by_outlet_lead": "हर आउटलेट का अपना बही › लाभ और हानि, उन दिनों के लिए जो ब्रांड देख सकता है।",
@@ -19868,8 +19850,44 @@
   "hq_pl_first_body": "जब किसी आउटलेट की बिक्री, बिल और खर्च इन तारीख़ों के लिए उसकी बही में आ जाएँगे, ब्रांड का लाभ और हानि यहाँ दिखेगा।",
   "hq_pl_first_title": "बही में अभी कोई आंकड़े नहीं",
   "hq_pl_note": "ब्रांड के कुल में इस रिपोर्ट के आउटलेटों के बीच भेजा गया स्टॉक नहीं गिना जाता: ब्रांच ट्रांसफ़र बिक्री और उनके क्रेडिट नोट, भेजने वाले आउटलेट पर उस माल की लागत और लेने वाले आउटलेट पर ट्रांसफ़र कीमत का अंतर। रास्ते में खोया माल गिना जाता है। हर आँकड़ा आउटलेट के अपने खाते से आता है; अलग-अलग मुद्राएँ कभी जोड़ी नहीं जातीं।",
+  "hq_pl_nothing_at": [
+    {
+      "declarations": [
+        "input names",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "इस अवधि के लिए {names} की बही में कुछ नहीं।",
+        "countPlural=other": "इस अवधि के लिए {count} आउटलेट की बही में कुछ नहीं: {names}।"
+      }
+    }
+  ],
   "hq_pl_from": "{date} से, ब्रांड में पहला पूरा दिन",
   "hq_pl_joined_after": "इस अवधि के बाद ब्रांड में जुड़ा",
+  "hq_pl_lead2": "हर आउटलेट की अपनी बही से: हर मुद्रा में ब्रांड का कुल, आउटलेट के बीच गए स्टॉक को हटाकर, और हर आउटलेट का अपना कुल।",
+  "hq_pl_margin_sub": "{margin} सकल मार्जिन",
+  "hq_pl_net_sub": "बिक्री लागत और खर्चों के बाद, {period}",
+  "hq_pl_no_expenses": "इस अवधि में कोई खर्च दर्ज नहीं",
+  "hq_pl_no_figures": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेट के आंकड़े नहीं: {names}।",
+        "countPlural=other": "{count} आउटलेट के आंकड़े नहीं: {names}।"
+      }
+    }
+  ],
   "hq_pl_no_money_body": "अगर आपको आउटलेटों का लाभ और हानि चाहिए तो ब्रांड मालिक से पूछें।",
   "err_wallet_customer_required": "स्टोर क्रेडिट इस्तेमाल करने के लिए इस बिल में ग्राहक जोड़ें।",
   "err_wallet_not_found": "यह ग्राहक इस बिज़नेस में नहीं है।",

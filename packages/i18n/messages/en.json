@@ -6514,6 +6514,7 @@
   "hq_cmp_avg_sub": "avg {amount}",
   "hq_cmp_by_outlet": "Net sales by outlet",
   "hq_cmp_joined_inside": "Joined during this period",
+  "hq_cmp_no_bills": "No bill yet in this period",
   "hq_cmp_no_refunds": "No refunds",
   "hq_cmp_no_sales": [
     {
@@ -19895,25 +19896,6 @@
   "finance_books_pl_locked_body": "The books are closed through {date}. A late document posts on the first open day.",
   "hq_nav_pnl": "Profit & loss",
   "hq_pl_title": "Profit and loss",
-  "hq_pl_lead": "From each outlet’s own books: every outlet side by side, and the brand total per currency with stock moved between outlets taken out.",
-  "hq_pl_margin_sub": "{margin} gross margin",
-  "hq_pl_net_sub": "After cost of sales and expenses, {period}",
-  "hq_pl_no_figures": [
-    {
-      "declarations": [
-        "input count",
-        "input names",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "No figures for {count} outlet: {names}.",
-        "countPlural=other": "No figures for {count} outlets: {names}."
-      }
-    }
-  ],
   "hq_pl_noun": "profit and loss",
   "hq_pl_block_title_in": "Brand profit and loss ({currency})",
   "hq_pl_by_outlet_lead": "Each outlet’s own Books › Profit and loss, for the days the brand can read.",
@@ -19952,8 +19934,44 @@
   "hq_pl_first_body": "Once an outlet’s sales, bills and expenses reach its books for these dates, the brand’s profit and loss shows here.",
   "hq_pl_first_title": "No figures in the books yet",
   "hq_pl_note": "The brand total leaves out stock moved between the outlets in this report: branch transfer sales and their credit notes, the cost of those goods at the sending outlet and the transfer price difference at the receiving one. Goods lost on the road stay in. Each figure comes from the outlet’s own journal; currencies are never added together.",
+  "hq_pl_nothing_at": [
+    {
+      "declarations": [
+        "input names",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Nothing in the books for this period at {names}.",
+        "countPlural=other": "Nothing in the books for this period at {count} outlets: {names}."
+      }
+    }
+  ],
   "hq_pl_from": "From {date}, the first whole day in the brand",
   "hq_pl_joined_after": "Joined the brand after this period",
+  "hq_pl_lead2": "From each outlet’s own books: the brand total per currency, with stock moved between outlets taken out, and each outlet’s own totals.",
+  "hq_pl_margin_sub": "{margin} gross margin",
+  "hq_pl_net_sub": "After cost of sales and expenses, {period}",
+  "hq_pl_no_expenses": "No expenses recorded in this period",
+  "hq_pl_no_figures": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "No figures for {count} outlet: {names}.",
+        "countPlural=other": "No figures for {count} outlets: {names}."
+      }
+    }
+  ],
   "hq_pl_no_money_body": "Ask the brand owner if you need the outlets’ profit and loss.",
   "err_wallet_customer_required": "Add the customer to this bill to use their store credit.",
   "err_wallet_not_found": "That customer isn’t in this business.",

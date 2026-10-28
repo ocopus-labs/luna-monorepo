@@ -13,7 +13,9 @@
     createDataTable,
     deltaText,
     moneyColumn,
+    foldRows,
     moneyText,
+    namesText,
     renderSnippet,
     textColumn,
     type ColumnDef,
@@ -120,7 +122,12 @@
   });
 
   // ── By outlet ─────────────────────────────────────────────────────────
-  const outlets = $derived(outletsIn(data, c));
+  const all = $derived(outletsIn(data, c));
+  const split = $derived(
+    foldRows(all, (o) => !o.totals || (n(o.totals.revenue) === 0 && n(o.totals.netProfit) === 0)),
+  );
+  const outlets = $derived(split.rows);
+  const anyExpenses = $derived(outlets.some((o) => n(o.totals?.expenses) !== 0));
   const booksHref = (o: HqPnlOutlet) =>
     outletHref(
       o.link,
@@ -149,7 +156,9 @@
     }),
     money('revenue', m.finance_books_pl_revenue(), (o) => o.totals?.revenue),
     money('gross', m.finance_books_pl_gross_profit(), (o) => o.totals?.grossProfit, (o) =>
-      o.totals ? marginText(o.totals.grossMarginPct) : null,
+      o.totals?.grossMarginPct !== null && o.totals?.grossMarginPct !== undefined
+        ? marginText(o.totals.grossMarginPct)
+        : null,
     ),
     money('expenses', m.finance_books_pl_expenses(), (o) => o.totals?.expenses),
     money('net', m.hq_pl_col_net(), (o) => o.totals?.netProfit),
@@ -169,6 +178,11 @@
     getRowId: (o) => o.businessId,
     features: { sorting: true },
     initialState: { sorting: [{ id: 'revenue', desc: true }] },
+    state: {
+      get columnVisibility() {
+        return { expenses: anyExpenses };
+      },
+    },
   });
   const linked = $derived(outlets.length > 0 && outlets.every((o) => !!o.link));
 </script>
@@ -235,12 +249,16 @@
       sub={m.hq_pl_margin_sub({ margin: marginText(t.grossMarginPct) })}
       delta={delta(t.grossProfit, p?.grossProfit)}
     />
-    <Kpi
-      label={m.finance_books_pl_expenses()}
-      amount={t.expenses}
-      currency={c.currency}
-      delta={delta(t.expenses, p?.expenses, false)}
-    />
+    {#if n(t.expenses) !== 0}
+      <Kpi
+        label={m.finance_books_pl_expenses()}
+        amount={t.expenses}
+        currency={c.currency}
+        delta={delta(t.expenses, p?.expenses, false)}
+      />
+    {:else}
+      <Kpi label={m.finance_books_pl_expenses()} value="0" quietLine={m.hq_pl_no_expenses()} />
+    {/if}
   </KpiGrid>
 
   <Section
@@ -271,6 +289,16 @@
         rowLabel={(o) => m.hq_pl_open_books({ name: o.name })}
       />
     </div>
-    {#snippet footnote()}{#if notes}{@render notes()}{/if}{/snippet}
+    {#snippet footnote()}
+      {#if split.folded.length}
+        <p data-testid="hq-pnl-folded">
+          {m.hq_pl_nothing_at({
+            count: split.folded.length,
+            names: namesText(split.folded.map((o) => o.name)),
+          })}
+        </p>
+      {/if}
+      {#if notes}{@render notes()}{/if}
+    {/snippet}
   </Section>
 </div>

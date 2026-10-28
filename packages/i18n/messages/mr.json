@@ -6514,6 +6514,7 @@
   "hq_cmp_avg_sub": "सरासरी {amount}",
   "hq_cmp_by_outlet": "आउटलेटनुसार निव्वळ विक्री",
   "hq_cmp_joined_inside": "याच कालावधीत जोडले",
+  "hq_cmp_no_bills": "या कालावधीत अजून कोणतेही बिल नाही",
   "hq_cmp_no_refunds": "कोणताही परतावा नाही",
   "hq_cmp_no_sales": [
     {
@@ -19811,25 +19812,6 @@
   "finance_books_pl_locked_body": "खाती {date} पर्यंत बंद आहेत. उशिरा आलेला दस्तऐवज पहिल्या खुल्या दिवशी नोंदवला जातो.",
   "hq_nav_pnl": "नफा आणि तोटा",
   "hq_pl_title": "नफा आणि तोटा",
-  "hq_pl_lead": "प्रत्येक आउटलेटच्या स्वतःच्या खात्यांमधून: सर्व आउटलेट शेजारी शेजारी, आणि प्रत्येक चलनात ब्रँडची एकूण रक्कम, आउटलेटमध्ये पाठवलेला स्टॉक वगळून.",
-  "hq_pl_margin_sub": "{margin} एकूण मार्जिन",
-  "hq_pl_net_sub": "विक्री खर्च आणि इतर खर्चानंतर, {period}",
-  "hq_pl_no_figures": [
-    {
-      "declarations": [
-        "input count",
-        "input names",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} आउटलेटचे आकडे नाहीत: {names}.",
-        "countPlural=other": "{count} आउटलेटचे आकडे नाहीत: {names}."
-      }
-    }
-  ],
   "hq_pl_noun": "नफा आणि तोटा",
   "hq_pl_block_title_in": "ब्रँडचा नफा आणि तोटा ({currency})",
   "hq_pl_by_outlet_lead": "प्रत्येक आउटलेटचे स्वतःचे वह्या › नफा आणि तोटा, ब्रँड पाहू शकतो त्या दिवसांसाठी.",
@@ -19868,8 +19850,44 @@
   "hq_pl_first_body": "आउटलेटची विक्री, बिले आणि खर्च या तारखांसाठी त्याच्या वह्यांमध्ये आले की, ब्रँडचा नफा आणि तोटा इथे दिसेल.",
   "hq_pl_first_title": "वह्यांमध्ये अजून आकडे नाहीत",
   "hq_pl_note": "ब्रँडच्या एकूण रकमेत या अहवालातील आउटलेटमध्ये पाठवलेला स्टॉक धरला जात नाही: ब्रँच ट्रान्सफर विक्री आणि त्यांच्या क्रेडिट नोट, पाठवणाऱ्या आउटलेटवरील त्या मालाचा खर्च आणि घेणाऱ्या आउटलेटवरील ट्रान्सफर किमतीतील फरक. रस्त्यात हरवलेला माल धरला जातो. प्रत्येक आकडा आउटलेटच्या स्वतःच्या खात्यातून येतो; वेगवेगळी चलने कधीही एकत्र केली जात नाहीत.",
+  "hq_pl_nothing_at": [
+    {
+      "declarations": [
+        "input names",
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "या कालावधीसाठी {names} च्या वह्यांमध्ये काही नाही.",
+        "countPlural=other": "या कालावधीसाठी {count} आउटलेटच्या वह्यांमध्ये काही नाही: {names}."
+      }
+    }
+  ],
   "hq_pl_from": "{date} पासून, ब्रँडमधील पहिला पूर्ण दिवस",
   "hq_pl_joined_after": "या कालावधीनंतर ब्रँडमध्ये सामील झाले",
+  "hq_pl_lead2": "प्रत्येक आउटलेटच्या स्वतःच्या वह्यांतून: प्रत्येक चलनात ब्रँडची एकूण रक्कम, आउटलेटदरम्यान हलवलेला स्टॉक वगळून, आणि प्रत्येक आउटलेटची स्वतःची बेरीज.",
+  "hq_pl_margin_sub": "{margin} एकूण मार्जिन",
+  "hq_pl_net_sub": "विक्री खर्च आणि इतर खर्चानंतर, {period}",
+  "hq_pl_no_expenses": "या कालावधीत कोणताही खर्च नोंदलेला नाही",
+  "hq_pl_no_figures": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आउटलेटचे आकडे नाहीत: {names}.",
+        "countPlural=other": "{count} आउटलेटचे आकडे नाहीत: {names}."
+      }
+    }
+  ],
   "hq_pl_no_money_body": "तुम्हाला आउटलेटचा नफा आणि तोटा हवा असल्यास ब्रँड मालकाला विचारा.",
   "err_wallet_customer_required": "स्टोअर क्रेडिट वापरण्यासाठी या बिलात ग्राहक जोडा.",
   "err_wallet_not_found": "हा ग्राहक या व्यवसायात नाही.",

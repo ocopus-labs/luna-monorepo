@@ -163,7 +163,7 @@
 
 {#if brand}
   <div class="flex flex-col gap-10">
-    <PageHeader title={m.hq_pl_title()} description={m.hq_pl_lead()}>
+    <PageHeader title={m.hq_pl_title()} description={m.hq_pl_lead2()}>
       {#snippet meta()}
         <span class="flex flex-wrap items-center gap-x-1.5" data-testid="hq-meta">
           {#each metaParts as part, i (i)}
