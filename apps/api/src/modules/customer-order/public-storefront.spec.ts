@@ -782,6 +782,7 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
       none,
       {
         isOrderPaymentConfigured: () => true,
+        orderPaymentCurrency: () => 'INR',
         createOrderPaymentCheckout,
       } as never,
       none,
@@ -813,6 +814,7 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
       none,
       {
         isOrderPaymentConfigured: () => true,
+        orderPaymentCurrency: () => 'INR',
         createOrderPaymentCheckout,
       } as never,
       none,
@@ -882,6 +884,7 @@ describe('R1: a payment never starts on an order cancelled under it', () => {
       none,
       {
         isOrderPaymentConfigured: () => true,
+        orderPaymentCurrency: () => 'INR',
         createOrderPaymentCheckout,
       } as never,
       none,

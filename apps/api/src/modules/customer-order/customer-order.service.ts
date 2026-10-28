@@ -69,9 +69,12 @@ import {
 } from 'src/lib/common';
 import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
 import {
+  clearPaymentStarted,
   gatewayPaymentInFlight,
   markPaymentStarted,
+  type PaymentStart,
   selfReportIdempotencyKey,
+  sumMoney,
 } from 'src/lib/payments';
 import { loadGuestMenu, qrMenuCategories } from './public-menu';
 import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
@@ -1153,8 +1156,9 @@ export class CustomerOrderService {
       },
       select: { balanceDue: true },
     });
-    const due = rows.reduce((sum, r) => sum + (Number(r.balanceDue) || 0), 0);
-    return { balanceDue: Math.round(due * 100) / 100, orders: rows.length };
+    // CH-2b: exact decimal sum (was a float reduce, rounded after).
+    const due = sumMoney(rows.map((r) => Number(r.balanceDue) || 0));
+    return { balanceDue: due, orders: rows.length };
   }
 
   async getOrderByToken(trackingToken: string, now: Date = new Date()) {
@@ -1542,8 +1546,8 @@ export class CustomerOrderService {
       orderBy: { refundedAt: 'asc' },
     });
     if (rows.length === 0) return null;
-    const amount =
-      Math.round(rows.reduce((t, r) => t + Number(r.amount), 0) * 100) / 100;
+    // CH-2b: exact decimal sum (was a float reduce, rounded after).
+    const amount = sumMoney(rows.map((r) => Number(r.amount)));
     if (!(amount > 0)) return null;
     return {
       amount,
@@ -1831,16 +1835,47 @@ export class CustomerOrderService {
 
     const request = dodoCheckoutRequest(order, { trackingToken, returnUrl });
     // A payment is starting (see markPaymentStarted).
-    await markPaymentStarted(this.prisma, order.businessId, order.id, 'dodo');
+    // CH-2b: Dodo charges in its order product's currency; an order in any
+    // other currency would be charged the wrong amount. Not offered.
+    const dodoCurrency = this.dodoService.orderPaymentCurrency();
+    if (request.currency.toUpperCase() !== dodoCurrency) {
+      return null;
+    }
+    const start = await markPaymentStarted(
+      this.prisma,
+      order.businessId,
+      order.id,
+      'dodo',
+    );
+    const checkout = await this.dodoService
+      .createOrderPaymentCheckout(request)
+      .catch(async (error) => {
+        this.logger.error(
+          `Dodo checkout creation failed: ${error.message}`,
+          error.stack,
+        );
+        await this.undoPaymentStart(start);
+        throw new BadRequestException(
+          'Payment checkout unavailable. Please try again.',
+        );
+      });
+    // No checkout was created (Dodo unconfigured meanwhile): nothing to capture.
+    if (!checkout) await this.undoPaymentStart(start);
+    return checkout;
+  }
+
+  /**
+   * CH-2b: the Dodo call failed, so the payment never started: clear its
+   * in-flight mark (else the guest can't cancel and the sweep skips the
+   * order for 30 minutes). A failure here is logged, never thrown over the
+   * gateway's error; the mark then just expires.
+   */
+  private async undoPaymentStart(start: PaymentStart): Promise<void> {
     try {
-      return await this.dodoService.createOrderPaymentCheckout(request);
+      await clearPaymentStarted(this.prisma, start);
     } catch (error) {
       this.logger.error(
-        `Dodo checkout creation failed: ${error.message}`,
-        error.stack,
-      );
-      throw new BadRequestException(
-        'Payment checkout unavailable. Please try again.',
+        `Could not clear the payment start on order ${start.orderId}: ${error}`,
       );
     }
   }

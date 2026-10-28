@@ -2,7 +2,9 @@ import type * as GuestFeatureTesting from 'src/lib/billing/guest-feature.testing
 // CH-2 characterisation: pins today's behaviour of the guest payment starts
 // (UPI QR, Dodo checkout, self-report), the public seller/invoice block and
 // the QR place's lost-race path before the service is split into steps.
-// These must pass unchanged before and after the refactor.
+// These must pass unchanged before and after the refactor. CH-2b changed
+// some on purpose (one payable-status rule, currency minor units, the
+// self-report slack, clearing a failed Dodo start): those tests say CH-2b.
 jest.mock('src/modules/order', () =>
   require('../../../test/helpers/customer-order-barrels').orderBarrel(),
 );
@@ -67,10 +69,19 @@ jest.mock('src/lib/common', () => ({
     .normalizePhone,
 }));
 // The payment-start stamp has its own spec; here it only records the call.
-const markPaymentStarted = jest.fn(async (..._args: unknown[]) => undefined);
+const DODO_START = {
+  businessId: 'r-1',
+  orderId: 'o-1',
+  gateway: 'dodo',
+  startId: 'start-1',
+  previous: {},
+};
+const markPaymentStarted = jest.fn(async (..._args: unknown[]) => DODO_START);
+const clearPaymentStarted = jest.fn(async (..._args: unknown[]) => true);
 jest.mock('src/lib/payments', () => ({
   ...jest.requireActual('src/lib/payments'),
   markPaymentStarted: (...args: unknown[]) => markPaymentStarted(...args),
+  clearPaymentStarted: (...args: unknown[]) => clearPaymentStarted(...args),
 }));
 jest.mock('src/lib/billing/guest-feature', () => {
   const testing = jest.requireActual<typeof GuestFeatureTesting>(
@@ -106,7 +117,11 @@ beforeAll(() => {
   jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 });
 afterAll(() => jest.restoreAllMocks());
-beforeEach(() => markPaymentStarted.mockClear());
+beforeEach(() => {
+  markPaymentStarted.mockClear();
+  clearPaymentStarted.mockReset();
+  clearPaymentStarted.mockResolvedValue(true);
+});
 
 const order = (o: Row = {}): Row => ({
   id: 'o-1',
@@ -136,6 +151,8 @@ function harness(
   opts: {
     business?: Row | null;
     dodoConfigured?: boolean;
+    /** The Dodo order product's currency (CH-2b). */
+    dodoCurrency?: string;
     payment?: Row;
     gateway?: Row;
     dodoCheckout?: jest.Mock;
@@ -157,6 +174,7 @@ function harness(
   };
   const dodo = {
     isOrderPaymentConfigured: () => opts.dodoConfigured ?? true,
+    orderPaymentCurrency: () => opts.dodoCurrency ?? 'INR',
     createOrderPaymentCheckout:
       opts.dodoCheckout ??
       jest.fn(async () => ({ checkoutUrl: 'https://x', sessionId: 's-1' })),
@@ -297,6 +315,75 @@ describe('createDodoPaymentSession (characterisation)', () => {
       'Payment checkout unavailable. Please try again.',
     );
   });
+
+  // What the (mocked) markPaymentStarted returned: the clear gets exactly it.
+  const dodoStart = DODO_START;
+  const failingCheckout = () =>
+    jest.fn(async () => {
+      throw new Error('down');
+    });
+
+  it('CH-2b: a gateway failure clears the payment start it made', async () => {
+    const h = harness(order(), { dodoCheckout: failingCheckout() });
+    await h.service.createDodoPaymentSession('tok', RETURN).catch((e) => e);
+    expect(clearPaymentStarted).toHaveBeenCalledTimes(1);
+    expect(clearPaymentStarted).toHaveBeenCalledWith(h.prisma, dodoStart);
+  });
+
+  it('CH-2b: a failing clear is logged; the guest still gets "checkout unavailable"', async () => {
+    clearPaymentStarted.mockRejectedValueOnce(new Error('db down'));
+    const h = harness(order(), { dodoCheckout: failingCheckout() });
+    const err = await h.service
+      .createDodoPaymentSession('tok', RETURN)
+      .catch((e) => e);
+    expect(messageOf(err)).toBe(
+      'Payment checkout unavailable. Please try again.',
+    );
+    expect(Logger.prototype.error).toHaveBeenCalledWith(
+      expect.stringContaining('Could not clear the payment start on order o-1'),
+    );
+  });
+
+  it('CH-2b: no checkout from Dodo (null) clears the start and answers null', async () => {
+    const h = harness(order(), { dodoCheckout: jest.fn(async () => null) });
+    await expect(
+      h.service.createDodoPaymentSession('tok', RETURN),
+    ).resolves.toBeNull();
+    expect(clearPaymentStarted).toHaveBeenCalledWith(h.prisma, dodoStart);
+  });
+
+  it('CH-2b: a created checkout keeps the start', async () => {
+    const h = harness(order());
+    await h.service.createDodoPaymentSession('tok', RETURN);
+    expect(clearPaymentStarted).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['JPY', 1200, 1200],
+    ['KWD', 3.25, 3250],
+    ['USD', 12.5, 1250],
+  ])(
+    "CH-2b: a %s order is charged in that currency's smallest unit",
+    async (currency, balanceDue, minor) => {
+      // The Dodo order product is priced in the order's currency.
+      const h = harness(order({ currency, balanceDue }), {
+        dodoCurrency: currency,
+      });
+      await h.service.createDodoPaymentSession('tok', RETURN);
+      expect(h.dodo.createOrderPaymentCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({ amountInSmallestUnit: minor, currency }),
+      );
+    },
+  );
+
+  it("CH-2b: an order not in the Dodo product's currency is not offered (null, nothing marked)", async () => {
+    const h = harness(order({ currency: 'JPY', balanceDue: 1200 }));
+    await expect(
+      h.service.createDodoPaymentSession('tok', RETURN),
+    ).resolves.toBeNull();
+    expect(markPaymentStarted).not.toHaveBeenCalled();
+    expect(h.dodo.createOrderPaymentCheckout).not.toHaveBeenCalled();
+  });
 });
 
 describe('generatePublicPaymentQr (characterisation)', () => {
@@ -333,6 +420,25 @@ describe('generatePublicPaymentQr (characterisation)', () => {
       .catch((e) => e);
     expect(statusOf(till)).toBe(409);
     expect(codeOf(till)).toBe('SELF_REPORT_NOT_AVAILABLE');
+  });
+
+  it.each(['paid', 'partially_refunded', 'refunded'])(
+    'CH-2b: a %s order: 400 "already paid", even with money on balanceDue',
+    async (paymentStatus) => {
+      const h = harness(order({ paymentStatus, balanceDue: 50 }));
+      const err = await h.service
+        .generatePublicPaymentQr('cafe', undefined, undefined, 'tok')
+        .catch((e) => e);
+      expect(statusOf(err)).toBe(400);
+      expect(messageOf(err)).toBe('Order is already paid');
+      expect(h.upi.generatePaymentQr).not.toHaveBeenCalled();
+    },
+  );
+
+  it('CH-2b: a partly paid order draws its balance', async () => {
+    const h = harness(order({ paymentStatus: 'partial', balanceDue: 120.5 }));
+    await h.service.generatePublicPaymentQr('cafe', undefined, 'x', 'tok');
+    expect(h.upi.generatePaymentQr).toHaveBeenCalledWith('r-1', 120.5, 'x');
   });
 
   it('nothing due: 400', async () => {
@@ -429,9 +535,12 @@ describe('createCustomerPayment (characterisation)', () => {
     expect(res.status).toBe('pending_verification');
   });
 
-  it('paid, cancelled or nothing due: 400', async () => {
+  it('paid, cancelled or nothing due: 400 (CH-2b: refunded ones too)', async () => {
     const cases: Array<[Row, string]> = [
       [{ paymentStatus: 'paid' }, 'Order is already paid'],
+      // CH-2b: the shared payable-status rule; only `paid` was refused.
+      [{ paymentStatus: 'partially_refunded' }, 'Order is already paid'],
+      [{ paymentStatus: 'refunded' }, 'Order is already paid'],
       [{ status: 'cancelled' }, 'Order has been cancelled'],
       [{ balanceDue: 0 }, 'Nothing is due on this order'],
     ];
@@ -459,6 +568,36 @@ describe('createCustomerPayment (characterisation)', () => {
       amount: 450,
       gatewayTransactionId: null,
     });
+  });
+
+  it.each([
+    // [currency, balance, accepted, refused]: 100 minor units of slack.
+    ['INR', 450, 449, 448.99],
+    ['JPY', 9800, 9700, 9699],
+    ['KWD', 3.25, 3.15, 3.149],
+  ])(
+    'CH-2b: the %s slack is 100 minor units, not 1 major unit',
+    async (currency, balanceDue, accepted, refused) => {
+      const ok = await harness(order({ currency, balanceDue }), {
+        payment: payments(),
+      }).service.createCustomerPayment('tok', dto({ amount: accepted }));
+      expect(ok.payment).toMatchObject({ amount: balanceDue, currency });
+      const off = await harness(order({ currency, balanceDue }), {
+        payment: payments(),
+      })
+        .service.createCustomerPayment('tok', dto({ amount: refused }))
+        .catch((e) => e);
+      expect(messageOf(off)).toBe(
+        'Payment amount does not match the amount due',
+      );
+    },
+  );
+
+  it('CH-2b: a non-number amount is refused (NaN slipped past the old check)', async () => {
+    const err = await harness(order(), { payment: payments() })
+      .service.createCustomerPayment('tok', dto({ amount: Number.NaN }))
+      .catch((e) => e);
+    expect(messageOf(err)).toBe('Payment amount does not match the amount due');
   });
 
   it('an open report is updated in place; one processed meanwhile is a 409', async () => {

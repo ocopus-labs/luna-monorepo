@@ -9,7 +9,10 @@ jest.mock('src/modules/tax', () => ({
 }));
 
 import { Logger } from '@nestjs/common';
-import { DodoOrderSettlement } from './dodo-order-settlement';
+import {
+  DodoOrderSettlement,
+  dodoCaptureAmounts,
+} from './dodo-order-settlement';
 import {
   createFakeMoneyDb,
   netHeld,
@@ -262,5 +265,93 @@ describe('Dodo underpayment (round 2, item 2)', () => {
 
     expect(rows()[0]).toMatchObject({ amount: 450 });
     expect(order()).toMatchObject({ paymentStatus: 'partial', balanceDue: 50 });
+  });
+});
+
+describe('Dodo settles in the currency minor unit (CH-2b)', () => {
+  const paidIn = (currency: string, minor: number) => {
+    const p = orderPaid({ total_amount: minor, tax: 0, currency });
+    p.data.metadata = {
+      ...p.data.metadata,
+      amount_minor: String(minor),
+      currency,
+    } as never;
+    return p;
+  };
+
+  it('a yen checkout settles whole yen (was ÷100: a hundredth applied)', async () => {
+    const { deliver, rows, order } = setup({
+      currency: 'JPY',
+      balanceDue: 1200,
+      pricing: { total: 1200 },
+    });
+    await deliver(paidIn('JPY', 1200));
+    expect(rows()[0]).toMatchObject({ amount: 1200, currency: 'JPY' });
+    expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+  });
+
+  it('a dinar checkout settles fils (was ÷100: ten times too much)', async () => {
+    const { deliver, rows, order } = setup({
+      currency: 'KWD',
+      balanceDue: 3.25,
+      pricing: { total: 3.25 },
+    });
+    await deliver(paidIn('KWD', 3250));
+    expect(rows()[0]).toMatchObject({ amount: 3.25, currency: 'KWD' });
+    expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+  });
+
+  it('an INR checkout Dodo reports in USD settles the checkout amount and logs the mismatch', async () => {
+    const { deliver, rows, order } = setup();
+    const p = orderPaid({ total_amount: 600, tax: 0, currency: 'USD' });
+    p.data.metadata = {
+      ...p.data.metadata,
+      amount_minor: '50000',
+      currency: 'INR',
+    } as never;
+    await deliver(p);
+    expect(rows()[0]).toMatchObject({ amount: 500, currency: 'INR' });
+    expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+    expect(Logger.prototype.error).toHaveBeenCalledWith(
+      expect.stringContaining("currency USD differs from the checkout's INR"),
+    );
+  });
+
+  it('dodoCaptureAmounts reads each figure with its own currency', () => {
+    expect(
+      dodoCaptureAmounts(
+        { amount_minor: '1200', currency: 'JPY' },
+        { total_amount: 1300, tax: 100, currency: 'JPY' },
+        'INR',
+      ),
+    ).toEqual({
+      metaAmount: 1200,
+      reportedNet: 1200,
+      amount: 1200,
+      currency: 'JPY',
+    });
+    // Dodo reports another currency: its figures can't be compared, so the
+    // checkout amount applies alone (no min() of USD cents against paise).
+    expect(
+      dodoCaptureAmounts(
+        { amount_minor: '50000', currency: 'INR' },
+        { total_amount: 600, tax: 0, currency: 'USD' },
+        'INR',
+      ),
+    ).toEqual({
+      metaAmount: 500,
+      reportedNet: null,
+      amount: 500,
+      currency: 'INR',
+    });
+    // No metadata currency: Dodo's, then the order's.
+    expect(
+      dodoCaptureAmounts({ amount_minor: '50000' }, undefined, 'INR'),
+    ).toEqual({
+      metaAmount: 500,
+      reportedNet: null,
+      amount: 500,
+      currency: 'INR',
+    });
   });
 });

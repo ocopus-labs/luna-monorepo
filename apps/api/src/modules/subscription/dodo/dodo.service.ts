@@ -306,8 +306,12 @@ export class DodoService implements BillingGateway {
     orderNumber: string;
     trackingToken: string;
     businessId: string;
-    amountInSmallestUnit: number; // paise for INR, cents for USD
-    /** The order's currency; recorded with the amount for settlement. */
+    /** In the smallest unit of `currency` (CH-2b: ISO 4217 exponent). */
+    amountInSmallestUnit: number;
+    /**
+     * The order's currency; recorded with the amount for settlement. Must
+     * be `orderPaymentCurrency()` (the product's), which Dodo charges in.
+     */
     currency: string;
     customerName: string;
     customerPhone: string;
@@ -317,6 +321,12 @@ export class DodoService implements BillingGateway {
     if (!productId) {
       this.logger.warn(
         'DODO_ORDER_PRODUCT_ID not configured — order payments via Dodo disabled',
+      );
+      return null;
+    }
+    if (params.currency.toUpperCase() !== this.orderPaymentCurrency()) {
+      this.logger.warn(
+        `Order ${params.orderNumber} is in ${params.currency}; the Dodo order product charges ${this.orderPaymentCurrency()}. Not offered.`,
       );
       return null;
     }
@@ -357,6 +367,18 @@ export class DodoService implements BillingGateway {
       checkoutUrl: checkout.checkout_url,
       sessionId: checkout.session_id,
     };
+  }
+
+  /**
+   * CH-2b: the currency of the order product's price
+   * (`DODO_ORDER_CURRENCY`, default INR). Dodo reads a cart line's `amount`
+   * in the smallest unit of the product price's currency, whatever the
+   * order's, so only orders in this currency can be charged through Dodo.
+   */
+  orderPaymentCurrency(): string {
+    return (
+      this.configService.get<string>('DODO_ORDER_CURRENCY') || 'INR'
+    ).toUpperCase();
   }
 
   /**

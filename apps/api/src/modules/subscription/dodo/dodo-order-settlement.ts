@@ -1,11 +1,12 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { PrismaService } from '../../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   emitOrderMoneyChanged,
   OrderMoneyChangedEvent,
 } from 'src/lib/events/order.events';
 import {
+  fromCurrencyMinorUnits,
   recordUnappliedCaptureAlert,
   roundMoney,
   settleGatewayPayment,
@@ -20,6 +21,96 @@ export type DodoPaymentData = Record<string, unknown> & {
   currency?: unknown;
   payment_method?: unknown;
 };
+
+/** What a Dodo order payment settles, in major units of `currency`. */
+interface DodoCaptureAmounts {
+  /** What our checkout asked for (metadata `amount_minor`). */
+  metaAmount: number | null;
+  /** Dodo's `total_amount − tax`: a cross-check only. */
+  reportedNet: number | null;
+  /** The amount to apply; null when neither figure is there. */
+  amount: number | null;
+  currency: string;
+}
+
+/** A positive finite smallest-unit figure in major units, else null. */
+function majorOrNull(minor: unknown, currency: string): number | null {
+  const n = Number(minor);
+  return Number.isFinite(n) && n > 0
+    ? roundMoney(fromCurrencyMinorUnits(n, currency))
+    : null;
+}
+
+/** A finite smallest-unit figure in major units, else null. */
+function finiteMajor(minor: number, currency: string): number | null {
+  return Number.isFinite(minor)
+    ? roundMoney(fromCurrencyMinorUnits(minor, currency))
+    : null;
+}
+
+/** The first non-empty string currency, upper-cased (INR when none). */
+function firstCurrency(...candidates: unknown[]): string {
+  const found = candidates.find((c) => typeof c === 'string' && c);
+  return ((found as string | undefined) ?? 'INR').toUpperCase();
+}
+
+/**
+ * Dodo's own figures (`total_amount`, `total_amount − tax`) in major units of
+ * the checkout currency. Both null when Dodo reports another currency
+ * (CH-2b): an INR checkout paid as USD cents can't be compared with paise,
+ * and a min() across them would credit ₹6 for a ₹500 payment. The checkout
+ * amount then applies alone (settle logs the currency mismatch).
+ */
+function dodoReported(
+  data: DodoPaymentData | undefined,
+  currency: string,
+): { reportedNet: number | null; reportedGross: number | null } {
+  if (firstCurrency(data?.currency, currency) !== currency) {
+    return { reportedNet: null, reportedGross: null };
+  }
+  const reported = Number(data?.total_amount);
+  const tax = Number(data?.tax ?? 0);
+  return {
+    reportedNet: finiteMajor(
+      reported - (Number.isFinite(tax) ? tax : 0),
+      currency,
+    ),
+    reportedGross: finiteMajor(reported, currency),
+  };
+}
+
+/**
+ * What we asked Dodo to charge, from the checkout metadata our server wrote
+ * (amount_minor + currency). Dodo is merchant of record and its
+ * `total_amount` can include tax it added on top, so it is only a
+ * cross-check (total_amount − tax), never the amount applied. Smallest
+ * units are read with the currency's own exponent (CH-2b: was ÷100, so a
+ * yen checkout settled a hundredth of what was charged); Dodo's figures
+ * count only in the checkout's currency (`dodoReported`).
+ *
+ * Applies min(what we asked, what Dodo charged): a Dodo-side discount or
+ * adjustment that charged less leaves the order partial instead of being
+ * credited as fully paid. Tax Dodo adds on top never raises it above the
+ * checkout amount.
+ */
+export function dodoCaptureAmounts(
+  metadata: Record<string, string>,
+  data: DodoPaymentData | undefined,
+  orderCurrency: string | null | undefined,
+): DodoCaptureAmounts {
+  const currency = firstCurrency(
+    metadata.currency,
+    data?.currency,
+    orderCurrency,
+  );
+  const metaAmount = majorOrNull(metadata.amount_minor, currency);
+  const { reportedNet, reportedGross } = dodoReported(data, currency);
+  const amount =
+    metaAmount !== null && reportedGross !== null
+      ? Math.min(metaAmount, reportedGross)
+      : (metaAmount ?? reportedNet);
+  return { metaAmount, reportedNet, amount, currency };
+}
 
 /**
  * `payment.succeeded` for a customer order paid through Dodo checkout
@@ -84,38 +175,11 @@ export class DodoOrderSettlement {
       },
     });
 
-    // What we asked Dodo to charge, from the checkout metadata our server
-    // wrote (amount_minor + currency). Dodo is merchant of record and its
-    // `total_amount` can include tax it added on top, so it is only a
-    // cross-check (total_amount − tax), never the amount applied.
-    const metaMinor = Number(metadata.amount_minor);
-    const metaAmount =
-      Number.isFinite(metaMinor) && metaMinor > 0
-        ? roundMoney(metaMinor / 100)
-        : null;
-    const reported = Number(data?.total_amount);
-    const tax = Number(data?.tax ?? 0);
-    const reportedNet = Number.isFinite(reported)
-      ? roundMoney((reported - (Number.isFinite(tax) ? tax : 0)) / 100)
-      : null;
-    const reportedGross = Number.isFinite(reported)
-      ? roundMoney(reported / 100)
-      : null;
-    // Apply min(what we asked, what Dodo charged): a Dodo-side discount or
-    // adjustment that charged less leaves the order partial instead of being
-    // credited as fully paid. Tax Dodo adds on top never raises it above the
-    // checkout amount.
-    const amount =
-      metaAmount !== null && reportedGross !== null
-        ? Math.min(metaAmount, reportedGross)
-        : (metaAmount ?? reportedNet);
-    const currency = (
-      (typeof metadata.currency === 'string' && metadata.currency) ||
-      (typeof data?.currency === 'string' && data.currency) ||
-      order?.currency ||
-      'INR'
-    ).toUpperCase();
-
+    const { metaAmount, reportedNet, amount, currency } = dodoCaptureAmounts(
+      metadata,
+      data,
+      order?.currency,
+    );
     if (
       metaAmount !== null &&
       reportedNet !== null &&
