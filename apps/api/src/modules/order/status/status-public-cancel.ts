@@ -30,20 +30,15 @@ function findSelfReport(tx: Tx, req: StatusRequest) {
 }
 
 /**
- * Not a waiting unpaid cancel, a report or a reject under way, or a Stripe
- * or Dodo payment the customer started that may still capture (cancelling
- * under it would charge a cancelled order).
+ * Not a waiting unpaid cancel, a reject under way, or a Stripe or Dodo
+ * payment the customer started that may still capture (cancelling under it
+ * would charge a cancelled order). Read from the locked row alone.
  */
-function cancelStateBlocks(
-  req: StatusRequest,
-  existing: LockedOrder,
-  reported: unknown,
-): boolean {
+function cancelStateBlocks(req: StatusRequest, existing: LockedOrder): boolean {
   return (
     req.dto.status !== 'cancelled' ||
     existing.status !== 'pending_approval' ||
     existing.paymentStatus !== 'pending' ||
-    Boolean(reported) ||
     Boolean(orderMark(existing, 'rejectingAt')) ||
     gatewayPaymentInFlight(existing.timestamps)
   );
@@ -76,9 +71,11 @@ export async function assertPublicCancelAllowed(
   existing: LockedOrder,
 ): Promise<void> {
   if (!req.publicCancel) return;
-  const reported = await findSelfReport(tx, req);
+  // CH-FX1: the open "I paid" report is read only for a cancel the row
+  // itself allows (not on every public status change).
   const blocked =
-    cancelStateBlocks(req, existing, reported) ||
+    cancelStateBlocks(req, existing) ||
+    Boolean(await findSelfReport(tx, req)) ||
     (await expiryBlocks(tx, req, existing));
   if (!blocked) return;
   throw new ConflictException({

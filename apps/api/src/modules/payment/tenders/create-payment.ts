@@ -139,17 +139,28 @@ export async function replayPayment(
 }
 
 /**
- * True when a write failed because of the `(businessId, idempotencyKey)`
- * unique constraint — i.e. a concurrent/retried request already inserted a
- * payment with the same key. This is the authoritative duplicate guard; the
- * pre-check `findFirst` only catches the common serial-retry case.
+ * The unique constraints that mean "this request (or this client-minted id)
+ * was already written": the `(businessId, idempotencyKey)` /
+ * `(businessId, clientKey)` keys and the primary key (an offline device's
+ * own id). Matched on the index name adapter-pg reports
+ * (`payments_business_id_idempotency_key_key`, `payments_pkey`) or a
+ * `target` field list.
+ */
+const REQUEST_KEY_CONSTRAINT = /idempotency_?key|client_?key|_pkey\b|"id"/i;
+
+/**
+ * True when a write failed because a concurrent/retried request already
+ * inserted a row with the same key. This is the authoritative duplicate
+ * guard; the pre-check `findFirst` only catches the common serial-retry case.
+ * CH-FX1: only those constraints: a clash on any other unique column (a
+ * payment or invoice number) is a real failure, rethrown as is (nothing was
+ * written; the client's retry with the same key goes through), never a 409
+ * "already processed".
  */
 export function isIdempotencyConflict(error: unknown): boolean {
   if (!isPrismaUniqueViolation(error)) return false;
-  // Only the idempotency key: a clash on another unique column (an invoice
-  // number) is a real failure, not a replayed request.
   const meta = JSON.stringify((error as { meta?: unknown }).meta ?? {});
-  return !/invoice_?number/i.test(meta);
+  return REQUEST_KEY_CONSTRAINT.test(meta);
 }
 
 function isPrismaUniqueViolation(error: unknown): boolean {

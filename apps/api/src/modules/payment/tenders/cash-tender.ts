@@ -45,12 +45,34 @@ export interface CashHandedOver {
 }
 
 /**
+ * CH-FX1: the change from the cash handed over (a cash tip comes out of it),
+ * rounded to the paisa; negative when it falls short. `null` when no amount
+ * was stated: absent or 0 (the till sends none for "exact"; an empty keypad
+ * is never sent as 0), so the cash covers the tender exactly. Single, split
+ * and instant-sale payments all judge cash through here.
+ */
+export function cashChangeOf(
+  cashReceived: number | null | undefined,
+  amount: number,
+  tip = 0,
+): number | null {
+  if (!cashReceived) return null;
+  return roundMoney(cashReceived - amount - tip);
+}
+
+/** Stated cash that doesn't cover the tender (and its tip). */
+export function cashFallsShort(dto: CashHandedOver, tip = 0): boolean {
+  if (dto.method !== 'cash') return false;
+  return (cashChangeOf(dto.cashReceived, dto.amount, tip) ?? 0) < 0;
+}
+
+/**
  * The change for a cash payment (a cash tip comes out of what was handed
  * over); 0 for anything else or when nothing was handed over.
  */
 export function cashChangeFor(dto: CashHandedOver, tip: number): number {
-  if (dto.method !== 'cash' || !dto.cashReceived) return 0;
-  const change = roundMoney(dto.cashReceived - dto.amount - tip);
+  if (dto.method !== 'cash') return 0;
+  const change = cashChangeOf(dto.cashReceived, dto.amount, tip) ?? 0;
   if (change < 0) {
     throw new BadRequestException('Cash received is less than payment amount');
   }

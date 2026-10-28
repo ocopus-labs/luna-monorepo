@@ -364,7 +364,10 @@ d('ORD-4 returns on pos_test', () => {
     expect(Number(row.creditNoteAmount)).toBe(1050);
   });
 
-  it('3. multiple payments: the rest goes back over UPI then cash (largest holding first), one credit note each', async () => {
+  // CH-FX1: QA-F1 RCP-5 (#368) made a return ONE GST credit note on its
+  // first refund (CGST s.34 / Rule 53); this suite still expected one per
+  // refund. Updated: [C000002, null] here, and the series below shifts by one.
+  it('3. multiple payments: the rest goes back over UPI then cash (largest holding first), one credit note for the return', async () => {
     const res = await ret(billA.id, [
       { orderLineId: lineId(billA, 'm-shirt'), qty: 2 },
       { orderLineId: lineId(billA, 'm-cap'), qty: 1 },
@@ -376,14 +379,11 @@ d('ORD-4 returns on pos_test', () => {
       ['cash', 950],
     ]);
     const numbers = res.salesReturn.refunds.map((r) => r.creditNoteNumber);
-    expect(numbers).toEqual([
-      expect.stringMatching(/\/C000002$/),
-      expect.stringMatching(/\/C000003$/),
-    ]);
-    creditNotes.push(...numbers);
+    expect(numbers).toEqual([expect.stringMatching(/\/C000002$/), null]);
+    creditNotes.push(numbers[0]);
     expect(res.orderPaymentStatus).toBe('refunded');
-    // B1: the two credit notes carry the returned lines' own taxable value
-    // and tax, split over the payments, adding up to the return exactly.
+    // B1: the one credit note carries the returned lines' own taxable value
+    // and tax, the whole return exactly (the cash refund carries none).
     const notes = await prisma.refund.findMany({
       where: {
         businessId,
@@ -455,7 +455,7 @@ d('ORD-4 returns on pos_test', () => {
     ]);
     const [refund] = res.salesReturn.refunds;
     expect(refund.creditNoteFinancialYear).toBe('2026-27');
-    expect(refund.creditNoteNumber).toBe('INV2627/C000005');
+    expect(refund.creditNoteNumber).toBe('INV2627/C000004');
     creditNotes.push(refund.creditNoteNumber);
   });
 
@@ -483,10 +483,9 @@ d('ORD-4 returns on pos_test', () => {
       '000003',
       '000004',
       '000005',
-      '000006',
     ]);
     expect(await cnCounter()).toEqual([
-      { financialYear: '2026-27', lastNumber: 6 },
+      { financialYear: '2026-27', lastNumber: 5 },
     ]);
     // Credit notes don't move the invoice series (the sale above took one invoice).
     const after = await prisma.invoiceCounter.findMany({

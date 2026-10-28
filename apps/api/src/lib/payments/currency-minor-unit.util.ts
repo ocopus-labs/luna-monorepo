@@ -75,3 +75,21 @@ export function fromCurrencyMinorUnits(
     .dividedBy(new Prisma.Decimal(10).pow(currencyMinorExponent(currency)))
     .toNumber();
 }
+
+/**
+ * An amount as a sentence shows it (CH-FX1): the currency code and the
+ * amount rounded half-up to the currency's own digits (`INR 0.10`, not
+ * `0.09999999999999998`; `JPY 1200`). For error messages, not receipts
+ * (clients format money with their locale; they translate by `code`).
+ */
+export function moneyText(
+  amount: number,
+  currency: string | null | undefined,
+): string {
+  const code = String(currency || 'INR').toUpperCase();
+  const digits = currencyMinorExponent(code);
+  const rounded = new Prisma.Decimal(String(Number(amount) || 0))
+    .toDecimalPlaces(digits, Prisma.Decimal.ROUND_HALF_UP)
+    .toFixed(digits);
+  return `${code} ${rounded}`;
+}

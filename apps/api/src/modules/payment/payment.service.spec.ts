@@ -171,6 +171,19 @@ describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  // CH-FX1: a P2002 counts as the key race only on the key's constraint (as
+  // adapter-pg names it); a bare P2002 is no longer read as one.
+  const KEY_CLASH = {
+    code: 'P2002',
+    meta: {
+      driverAdapterError: {
+        cause: {
+          constraint: { index: 'payments_business_id_idempotency_key_key' },
+        },
+      },
+    },
+  };
+
   it('a lost race on the key replays the winner (P2002 then re-read)', async () => {
     const { service, prisma } = makeMocks();
     prisma.payment.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
@@ -179,7 +192,7 @@ describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
       idempotencyHash: requestFingerprint(dto),
     });
     prisma.order.findFirst.mockResolvedValue(anOrder());
-    prisma.$transaction.mockRejectedValue({ code: 'P2002' });
+    prisma.$transaction.mockRejectedValue(KEY_CLASH);
 
     await expect(
       service.createPayment('r-1', 'staff-1', dto),
@@ -194,7 +207,7 @@ describe('PaymentService.createPayment — idempotency (Bug 2)', () => {
     prisma.payment.findFirst.mockResolvedValue(null); // pre-check passes
     prisma.order.findFirst.mockResolvedValue(anOrder());
     // Two requests race past the pre-check; the DB constraint rejects the loser.
-    prisma.$transaction.mockRejectedValue({ code: 'P2002' });
+    prisma.$transaction.mockRejectedValue(KEY_CLASH);
 
     await expect(service.createPayment('r-1', 'staff-1', dto)).rejects.toThrow(
       ConflictException,

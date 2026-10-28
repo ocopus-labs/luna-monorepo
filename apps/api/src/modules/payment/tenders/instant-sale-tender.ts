@@ -1,19 +1,19 @@
 import { BadRequestException } from '@nestjs/common';
 import { assertStoredValueTenderShape } from 'src/lib/stored-value';
-import { roundMoney, tipFromRequest } from 'src/lib/payments';
+import { tipFromRequest } from 'src/lib/payments';
 import type { InstantSaleTender } from 'src/lib/orders/instant-sale';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
+import { cashFallsShort } from './cash-tender';
 import { assertManualMethod } from './tender-rules';
 import { assertCreditTender } from './return-credit-tender';
 import { assertOnAccountTender } from './on-account-tender';
 
-/** Cash handed over that doesn't cover the tender and its tip. */
+/**
+ * Cash handed over that doesn't cover the tender and its tip. CH-FX1: 0 is
+ * "not stated" (the exact amount), as for a single payment.
+ */
 function cashShort(t: InstantSaleTender): boolean {
-  if (t.method !== 'cash') return false;
-  if (t.cashReceived === undefined || t.cashReceived === null) return false;
-  return (
-    roundMoney(t.cashReceived - t.amount - tipFromRequest(t.tipAmount)) < 0
-  );
+  return cashFallsShort(t, tipFromRequest(t.tipAmount));
 }
 
 /** OFF-06: card terminal or UPI details on the tender. */

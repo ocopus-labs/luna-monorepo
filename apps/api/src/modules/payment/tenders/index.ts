@@ -17,7 +17,12 @@ export { assertManualMethod } from './tender-rules';
 export { assertInstantSaleTender } from './instant-sale-tender';
 export { assertCreditTender } from './return-credit-tender';
 export { assertOnAccountTender } from './on-account-tender';
-export { assertDrawerReadyForCash, cashIntoDrawer } from './cash-tender';
+export {
+  assertDrawerReadyForCash,
+  cashChangeOf,
+  cashFallsShort,
+  cashIntoDrawer,
+} from './cash-tender';
 export {
   splitOrderInput,
   splitPriorPayments,

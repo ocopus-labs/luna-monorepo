@@ -9,7 +9,6 @@ import {
 } from '@ocopus/domain';
 import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
-import type { OrderItem } from '../interfaces';
 import type {
   LockedOrder,
   OrderStatusDeps,
@@ -18,6 +17,7 @@ import type {
   Tx,
 } from '../interfaces/order-status.interface';
 import {
+  liveLineSentToKitchen,
   offlineNoopOutcome,
   paymentStateOf,
   unchangedOutcome,
@@ -70,16 +70,14 @@ function offlineReplayIsNoop(
 const isOfflineCancel = (offline: OfflineContext, status: string): boolean =>
   status === 'cancelled' && !offline.online;
 
-/** The kitchen got it, or it has a payment. */
+/** The kitchen got a live line, or it has a payment (CH-FX1: as online). */
 function orderHasMoneyOrKitchen(
   existing: LockedOrder,
   deps: OrderStatusDeps,
 ): boolean {
   return (
     existing.paymentStatus !== 'pending' ||
-    (existing.items as unknown as OrderItem[]).some((i) =>
-      deps.lineSentToKitchen(existing, i),
-    )
+    liveLineSentToKitchen(existing, deps)
   );
 }
 
