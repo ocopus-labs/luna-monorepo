@@ -232,7 +232,7 @@ function addStep(
   step: ReturnStep,
   done: Awaited<ReturnType<typeof refundReturnStep>>,
 ): void {
-  if (done.recorded !== undefined) {
+  if (step.method === 'cash') {
     totals.drawerRecorded = (totals.drawerRecorded ?? true) && done.recorded;
   }
   if (step.method === EXCHANGE_CREDIT_METHOD) {
