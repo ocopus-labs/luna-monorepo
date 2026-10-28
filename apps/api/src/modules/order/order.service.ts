@@ -307,6 +307,7 @@ import type {
 import { OrderCreation } from './create/order-create';
 import { OrderRecall } from './status/order-recall';
 import * as tableOps from './table-ops';
+import * as orderItems from './items';
 import type {
   KotPrintRequest,
   ManagerApprovalCheck,
@@ -651,22 +652,6 @@ export class OrderService {
       req.knownMenuItems,
     );
     return result.stockStates;
-  }
-
-  /**
-   * D3: a line's stock becomes waste once the kitchen started it. A line
-   * created `ready` (no kitchen: a bottled drink) hasn't been started, so
-   * cancelling or removing it returns its stock; `prepStartedAt` is stamped
-   * when the kitchen moves a line out of `pending`.
-   */
-  private static markKitchenStart(item: OrderItem, from: string): void {
-    if (
-      from === 'pending' &&
-      !item.prepStartedAt &&
-      item.status !== 'cancelled'
-    ) {
-      item.prepStartedAt = new Date().toISOString();
-    }
   }
 
   static kitchenStarted(item: OrderItem): boolean {
@@ -1990,26 +1975,6 @@ export class OrderService {
     return approver && !verdict.ownOk ? approver.userId : null;
   }
 
-  private static assertItemStatusValue(status: unknown): void {
-    if (
-      typeof status !== 'string' ||
-      !(ITEM_STATUSES as readonly string[]).includes(status)
-    ) {
-      throw new BadRequestException(
-        `status must be one of: ${ITEM_STATUSES.join(', ')}`,
-      );
-    }
-    if (status === 'cancelled') {
-      throw new BadRequestException(
-        'Use the cancel-item endpoint to cancel an item (it re-prices the order).',
-      );
-    }
-  }
-
-  private static canMoveItem(from: string, to: string): boolean {
-    return (ITEM_STATUS_TRANSITIONS[from] ?? []).includes(to as ItemStatus);
-  }
-
   /**
    * Derive the order-level status from item statuses, or null for no change.
    * The rules are `@ocopus/domain`'s `deriveOrderStatus`, shared with the web
@@ -2063,24 +2028,7 @@ export class OrderService {
     allItems: OrderItem[],
     derive: (items: OrderItem[], current: string) => string | null,
   ): { status: string; timestamps: OrderTimestamps } | null {
-    if (order.status !== 'ready' && order.status !== 'serving') return null;
-    const timestamps = {
-      ...((order.timestamps ?? {}) as OrderTimestamps),
-    };
-    const now = new Date().toISOString();
-    if (newItems.some(isKitchenLine)) {
-      delete timestamps.readyAt;
-      delete timestamps.servingAt;
-      const started = allItems.some(
-        (i) => isKitchenLine(i) && i.status !== 'pending',
-      );
-      return { status: started ? 'preparing' : 'active', timestamps };
-    }
-    const derived = derive(allItems, order.status);
-    if (!derived) return null;
-    if (derived === 'ready') timestamps.readyAt = now;
-    else if (derived === 'serving') timestamps.servingAt = now;
-    return { status: derived, timestamps };
+    return orderItems.statusAfterAddingItems(order, newItems, allItems, derive);
   }
 
   /**
@@ -3951,37 +3899,6 @@ export class OrderService {
     return { order: updated, state };
   }
 
-  /** Move order status forward when item statuses say so (inside the tx). */
-  private applyDerivedStatus(
-    items: OrderItem[],
-    order: {
-      status: string;
-      timestamps: unknown;
-      auditTrail: unknown;
-      orderType?: string | null;
-    },
-    auditTrail: OrderAuditEntry[],
-  ): { status: string; timestamps: OrderTimestamps } | null {
-    const derivedStatus = this.deriveOrderStatus(
-      items,
-      order.status,
-      order.orderType,
-    );
-    if (!derivedStatus) return null;
-    const timestamps = (order.timestamps ?? {}) as unknown as OrderTimestamps;
-    const statusNow = new Date().toISOString();
-    if (derivedStatus === 'preparing') timestamps.preparingAt = statusNow;
-    else if (derivedStatus === 'ready') timestamps.readyAt = statusNow;
-    else if (derivedStatus === 'serving') timestamps.servingAt = statusNow;
-    auditTrail.push({
-      action: `order.auto_status_${derivedStatus}`,
-      performedBy: 'system',
-      performedAt: statusNow,
-      details: { trigger: 'item_status_change', previousStatus: order.status },
-    });
-    return { status: derivedStatus, timestamps };
-  }
-
   /**
    * `actor` is the caller's business role. Deciding a `pending_approval`
    * order (→ active / cancelled) needs STAFF or above for a table-QR dine-in
@@ -4214,324 +4131,30 @@ export class OrderService {
     }
   }
 
+  /**
+   * Add a round of lines to an open order. `offline` (OFF-03a) is a round
+   * replayed from a device (see `CreateOrderOptions.offline`).
+   *
+   * CH-8: the steps live in `order/items/` (`item-add.ts`): the idempotent
+   * replay, the round priced, the transaction (`add-write.ts`) and the
+   * after-commit events.
+   */
   async addItemsToOrder(
     businessId: string,
     orderId: string,
     staffId: string,
     dto: AddItemsToOrderDto,
     actor?: OrderActor,
-    /** OFF-03a: a round replayed from a device (see `CreateOrderOptions.offline`). */
     offline?: OfflineContext,
   ) {
-    // Idempotent retry: answered before anything else (menu prices, stock,
-    // whether the order still takes items), so a round that already went in
-    // is replayed even if the order moved on since. A device's round is
-    // deduplicated by its command id instead (`sync_commands`).
-    const idempotencyKey = offline ? undefined : dto.idempotencyKey;
-    const fingerprint = idempotencyKey
-      ? requestFingerprint({ orderId, items: dto.items })
-      : null;
-    if (idempotencyKey) {
-      const replay = await this.replayRound(
-        businessId,
-        orderId,
-        idempotencyKey,
-        fingerprint!,
-      );
-      if (replay) return replay;
-    }
-
-    // Price the new lines from the menu, exactly as createOrder does
-    // (offline: the verified price book revision, else today's menu).
-    const lenient = !!offline && !offline.online;
-    // RX-20: no line discount or seller on a round (400 online, dropped
-    // from a synced one).
-    dto = {
-      ...dto,
-      items: OrderService.roundItemsWithoutSaleFields(dto.items, lenient),
-    };
-    const { menu, lines: priced } = lenient
-      ? await this.priceLinesSync(businessId, dto.items, offline)
-      : await this.priceLines(businessId, dto.items);
-    const overridden = await this.checkTillStock(
-      businessId,
-      priced,
-      lenient
-        ? dto.items.map((i) => ({ ...i, stockOverride: true }))
-        : dto.items,
-      menu.items,
+    const staff = OrderService.itemActor(businessId, staffId, actor);
+    return orderItems.addItemsToOrder(
+      { actor: staff, orderId, dto, offline },
+      this.itemsDeps(),
     );
-    if (lenient && overridden.size > 0) offline.flags.add('oversold');
-    const atCapture = await this.taxAtCapture(businessId, offline);
-
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        assertAppOrderEditable(existing);
-        OrderService.assertInvoiceNotIssued(existing);
-        // Open while `active`, and on an order the kitchen has nothing on
-        // (only ready-to-serve lines: the water went first, food follows).
-        if (
-          !canAddItems({
-            status: existing.status,
-            items: existing.items as unknown as OrderItem[],
-          })
-        ) {
-          throw new BadRequestException('Cannot modify a non-active order');
-        }
-        const afterPayment = OrderService.assertCanEditSettledOrder(
-          existing,
-          actor,
-        );
-
-        const now = new Date().toISOString();
-        const existingItems = existing.items as unknown as OrderItem[];
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-
-        // OFF-03a: the device's line ids; one already on the order is a
-        // conflict (never two lines with one id).
-        if (
-          offline?.fields.lineIds?.some((id) =>
-            existingItems.some((i) => i.id === id),
-          )
-        ) {
-          throw OrderService.offlineIdConflict();
-        }
-        const newItems: OrderItem[] = priced.map((line, lineIndex) => {
-          const readyToServe = OrderService.readyToServeOf(
-            menu,
-            line.menuItem,
-            existing.orderType,
-          );
-          return {
-            id: offline?.fields.lineIds?.[lineIndex] ?? uuidv4(),
-            menuItemId: line.menuItem.id,
-            name: line.name,
-            ...lineTranslations(line.menuItem),
-            quantity: line.quantity,
-            basePrice: line.basePrice,
-            totalPrice: line.totalPrice,
-            ...(line.variant && {
-              variantId: line.variant.id,
-              variant: line.variant,
-            }),
-            ...(line.modifiers && { modifiers: line.modifiers }),
-            status: readyToServe ? ('ready' as const) : ('pending' as const),
-            ...(readyToServe && { readyToServe: true }),
-            categoryId: line.menuItem.categoryId,
-            ...(overridden.has(lineIndex) && { stockOverride: true }),
-            ...OrderService.underChargedStamp(offline, lineIndex, line),
-          };
-        });
-        // New lines are rated under the order's own tax context (legacy
-        // orders re-price at their blended rate regardless).
-        const existingPricing = existing.pricing as unknown as OrderPricing;
-        if (existingPricing.taxContext) {
-          const tax = await this.resolveTax(
-            businessId,
-            existing.customerId,
-            OrderService.pricingSettings(
-              atCapture
-                ? {
-                    taxRate: atCapture.taxRate,
-                    serviceCharge: atCapture.serviceCharge,
-                  }
-                : (
-                    await tx.business.findUnique({
-                      where: { id: businessId },
-                      select: { settings: true },
-                    })
-                  )?.settings,
-            ).taxRate,
-            menu.items,
-            existingPricing.taxContext.orderTaxRegime === 'ecom_9_5'
-              ? 'ecom_9_5'
-              : 'regular',
-            atCapture,
-          );
-          for (const item of newItems) {
-            const info =
-              existingPricing.taxContext.mode === tax.context.mode
-                ? tax.rateFor(item.menuItemId)
-                : { taxRate: Number(existingPricing.taxRate) || 0 };
-            item.taxRate = info.taxRate;
-            if ('taxCode' in info && info.taxCode) item.taxCode = info.taxCode;
-            // TAX-2: under the order's own (stamped) context, never today's
-            // setting: an item costs the same on the whole bill.
-            const inclusive = linePriceInclusion(
-              existingPricing.taxContext,
-              item.menuItemId,
-              tax.priceInclusion,
-            );
-            if (inclusive !== undefined) item.taxInclusive = inclusive;
-          }
-          // TAX-2: a line sold at the tag never above its MRP; CH-6b: a
-          // command captured online is checked too (only a lenient one isn't).
-          if (!lenient) {
-            newItems.forEach((item, lineIndex) =>
-              asHttpOrderItemErrors(() =>
-                assertLineWithinMrp(
-                  {
-                    menuItemId: item.menuItemId,
-                    name: item.name,
-                    unitPrice:
-                      item.quantity > 0 ? item.totalPrice / item.quantity : 0,
-                    lineIndex,
-                  },
-                  // CAT-9: the variant's own MRP, else the item's.
-                  pricedLineMrp(priced[lineIndex]),
-                  item.taxInclusive ??
-                    existingPricing.taxContext?.pricesIncludeTax === true,
-                ),
-              ),
-            );
-          }
-        }
-        const allItems = [...existingItems, ...newItems];
-        const pricing = this.repriceFrom(
-          existing.pricing as unknown as OrderPricing,
-          allItems.filter((i) => i.status !== 'cancelled'),
-        );
-
-        auditTrail.push({
-          action: 'order.items_added',
-          performedBy: staffId,
-          performedAt: now,
-          details: {
-            itemsAdded: newItems.length,
-            newItemNames: newItems.map((i) => i.name),
-            ...(afterPayment && { afterPayment: true }),
-            ...(overridden.size > 0 && {
-              soldOverStock: newItems
-                .filter((i) => i.stockOverride)
-                .map((i) => i.name),
-            }),
-          },
-        });
-
-        // A kitchen line on an order that was `ready`/`serving` (only
-        // ready-to-serve lines so far) sends it back to the kitchen; ready-
-        // to-serve lines alone just re-derive (served water + a new cola →
-        // `ready`).
-        const moved = OrderService.statusAfterAddingItems(
-          existing,
-          newItems,
-          allItems,
-          (items, current) =>
-            this.deriveOrderStatus(items, current, existing.orderType),
-        );
-        if (moved) {
-          auditTrail.push({
-            action: `order.auto_status_${moved.status}`,
-            performedBy: 'system',
-            performedAt: now,
-            details: {
-              trigger: 'items_added',
-              previousStatus: existing.status,
-            },
-          });
-        }
-
-        // The key, in the order's own transaction: a concurrent copy of
-        // this round waited on the order lock and fails here on the unique
-        // key (P2002), so the round is added once.
-        if (idempotencyKey) {
-          await tx.orderRound.create({
-            data: {
-              businessId,
-              orderId: existing.id,
-              idempotencyKey,
-              idempotencyHash: fingerprint!,
-              itemIds: newItems.map((i) => i.id),
-              createdBy: staffId,
-            },
-          });
-        }
-
-        const written = await this.withStock(
-          tx,
-          await this.writeRepricedOrder(tx, existing, staffId, {
-            items: allItems,
-            pricing,
-            auditTrail,
-            ...(moved && {
-              status: moved.status,
-              timestamps: moved.timestamps,
-            }),
-          }),
-          { businessId, orderId: existing.id, staffId },
-        );
-        return { ...written, moved, previousStatus: existing.status };
-      },
-      offline,
-    ).catch(async (error: unknown) => {
-      // Lost the race to a concurrent copy of this round: replay the winner.
-      if (idempotencyKey && isUniqueViolation(error)) {
-        const replay = await this.replayRound(
-          businessId,
-          orderId,
-          idempotencyKey,
-          fingerprint!,
-        );
-        if (replay) return replay;
-      }
-      throw error;
-    });
-    if ('idempotentReplay' in result) return result;
-
-    emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
-    if (result.moved) {
-      this.eventEmitter.emit(
-        'order.status_changed',
-        new OrderStatusChangedEvent(
-          businessId,
-          orderId,
-          result.previousStatus,
-          result.moved.status,
-          result.order,
-        ),
-      );
-    }
-    this.orderGateway.emitOrderUpdated(businessId, result.order);
-    return {
-      message: 'Items added to order',
-      order: result.order,
-      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
-    };
   }
 
-  /**
-   * The answer to a round already added under this key: the order as it is
-   * now, flagged `idempotentReplay`. Null when the key is new. The key
-   * reused with other lines or on another order is a 409
-   * (`IDEMPOTENCY_KEY_REUSED`).
-   */
-  private async replayRound(
-    businessId: string,
-    orderId: string,
-    idempotencyKey: string,
-    fingerprint: string,
-  ) {
-    const round = await this.prisma.orderRound.findUnique({
-      where: { businessId_idempotencyKey: { businessId, idempotencyKey } },
-      select: { orderId: true, idempotencyHash: true },
-    });
-    if (!round) return null;
-    if (round.orderId !== orderId) throw idempotencyKeyReused();
-    assertSameRequest(round.idempotencyHash, fingerprint);
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-      include: ORDER_TABLE_INCLUDE,
-    });
-    if (!order) throw new NotFoundException('Order not found');
-    return {
-      message: 'Items added to order',
-      order,
-      idempotentReplay: true as const,
-    };
-  }
-
+  /** CH-8: `order/items/item-quantity.ts` (fewer is a void after the KOT). */
   async updateItemQuantity(
     businessId: string,
     orderId: string,
@@ -4539,118 +4162,9 @@ export class OrderService {
     dto: UpdateItemQuantityDto,
     actor?: OrderActor,
   ) {
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        assertAppOrderEditable(existing);
-        OrderService.assertInvoiceNotIssued(existing);
-        if (existing.status !== 'active') {
-          throw new BadRequestException('Cannot modify a non-active order');
-        }
-        const items = existing.items as unknown as OrderItem[];
-        const item = items.find((i) => i.id === dto.itemId);
-        if (!item) throw new NotFoundException('Item not found in order');
-        if (item.status === 'cancelled') {
-          throw new BadRequestException('Cannot change a cancelled item');
-        }
-        const afterPayment = OrderService.assertCanEditSettledOrder(
-          existing,
-          actor,
-        );
-
-        // QA P1-7: fewer of a line the kitchen already has is a void of
-        // part of it: MANAGER+ or their approval, as a whole-line void.
-        const lessApprovedBy =
-          dto.quantity < item.quantity
-            ? await this.requireOrderActionApproval(tx, {
-                businessId,
-                orderId,
-                staffId,
-                actor,
-                action: 'void',
-                sentToKitchen: OrderService.lineSentToKitchen(existing, item),
-                token: dto.managerApprovalToken,
-                itemId: item.id,
-              })
-            : null;
-
-        // More of an out dish is the same till decision as a new line (D5).
-        if (dto.quantity > item.quantity) {
-          const { overridden } = await this.orderConsumption.checkLines(
-            businessId,
-            'pos',
-            [
-              {
-                lineIndex: 0,
-                menuItemId: item.menuItemId,
-                name: item.name,
-                optionIds: optionIdsOf(item.modifiers, item.variantId),
-                stockOverride: dto.stockOverride === true,
-              },
-            ],
-            new Map(),
-          );
-          if (overridden.length) item.stockOverride = true;
-        }
-
-        const oldQuantity = item.quantity;
-        item.quantity = dto.quantity;
-        // RX-20: a fixed line discount scales with the line, so a quantity
-        // change never turns it into a bigger share of the line (5 × ₹200
-        // with ₹200 off cut to 1 is ₹40 off, not free).
-        if (item.lineDiscount?.type === 'fixed') {
-          item.lineDiscount = {
-            ...item.lineDiscount,
-            value: roundMoney(
-              (item.lineDiscount.value * dto.quantity) / oldQuantity,
-            ),
-          };
-        }
-        item.totalPrice = roundMoney(
-          (item.totalPrice / oldQuantity) * dto.quantity,
-        );
-
-        const pricing = this.repriceFrom(
-          existing.pricing as unknown as OrderPricing,
-          items.filter((i) => i.status !== 'cancelled'),
-        );
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-        auditTrail.push({
-          action: 'order.item_quantity_updated',
-          performedBy: staffId,
-          performedAt: new Date().toISOString(),
-          details: {
-            itemId: dto.itemId,
-            oldQuantity,
-            newQuantity: dto.quantity,
-            ...(afterPayment && { afterPayment: true }),
-            ...(lessApprovedBy && {
-              approvedBy: lessApprovedBy,
-              approval: 'manager_pin',
-            }),
-          },
-        });
-
-        return this.withStock(
-          tx,
-          await this.writeRepricedOrder(tx, existing, staffId, {
-            items,
-            pricing,
-            auditTrail,
-          }),
-          { businessId, orderId: existing.id, staffId },
-        );
-      },
-    );
-
-    emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
-    this.orderGateway.emitOrderUpdated(businessId, result.order);
-    return {
-      message: 'Item quantity updated',
-      order: result.order,
-      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
-    };
+    const deps = this.itemsDeps();
+    const staff = OrderService.itemActor(businessId, staffId, actor);
+    return orderItems.updateItemQuantity({ actor: staff, orderId, dto }, deps);
   }
 
   /**
@@ -4658,6 +4172,8 @@ export class OrderService {
    * ITEM_STATUS_TRANSITIONS: `served` and `cancelled` are terminal, so a
    * cancelled (and already re-priced) item can never be brought back for
    * free (ORD-08). Cancelling goes through cancelItem, which re-prices.
+   *
+   * CH-8: the steps live in `order/items/item-status.ts`.
    */
   async updateItemStatus(
     businessId: string,
@@ -4666,277 +4182,37 @@ export class OrderService {
     itemId: string,
     status: ItemStatus,
   ) {
-    OrderService.assertItemStatusValue(status);
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        const modifiableStatuses = ['active', 'preparing', 'ready'];
-        if (!modifiableStatuses.includes(existing.status)) {
-          throw new BadRequestException(
-            `Cannot modify items on an order with status '${existing.status}'`,
-          );
-        }
-        const items = existing.items as unknown as OrderItem[];
-        const item = items.find((i) => i.id === itemId);
-        if (!item) throw new NotFoundException('Item not found in order');
-
-        const oldStatus = item.status;
-        if (oldStatus === status) {
-          // Idempotent re-send from a KDS: nothing to change.
-          const order = await tx.order.findFirst({
-            where: { id: orderId, businessId },
-            include: ORDER_TABLE_INCLUDE,
-          });
-          return { order, derived: null, previousStatus: existing.status };
-        }
-        if (!OrderService.canMoveItem(oldStatus, status)) {
-          throw new BadRequestException(
-            `Cannot move an item from '${oldStatus}' to '${status}'`,
-          );
-        }
-        // Ready to serve skips the kitchen: the waiter only serves it.
-        if (item.readyToServe && status !== 'served') {
-          throw new BadRequestException(
-            'This item is ready to serve and skips the kitchen. It can only be marked served.',
-          );
-        }
-        item.status = status;
-        OrderService.markKitchenStart(item, oldStatus);
-
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-        auditTrail.push({
-          action: 'order.item_status_updated',
-          performedBy: staffId,
-          performedAt: new Date().toISOString(),
-          details: { itemId, oldStatus, newStatus: status },
-        });
-        const derived = this.applyDerivedStatus(items, existing, auditTrail);
-
-        await tx.order.updateMany({
-          where: { id: orderId, businessId },
-          data: {
-            items: items as unknown as object[],
-            auditTrail: auditTrail as unknown as object[],
-            ...(derived && {
-              status: derived.status,
-              timestamps: derived.timestamps as unknown as object,
-            }),
-          },
-        });
-        const order = await tx.order.findFirst({
-          where: { id: orderId, businessId },
-          include: ORDER_TABLE_INCLUDE,
-        });
-        return { order, derived, previousStatus: existing.status };
-      },
+    return orderItems.updateItemStatus(
+      { actor: { businessId, userId: staffId }, orderId, itemId, status },
+      this.itemsDeps(),
     );
-
-    this.orderGateway.emitItemStatusChanged(businessId, {
-      orderId,
-      itemId,
-      status,
-      order: result.order,
-    });
-    if (result.derived) {
-      this.eventEmitter.emit(
-        'order.status_changed',
-        new OrderStatusChangedEvent(
-          businessId,
-          orderId,
-          result.previousStatus,
-          result.derived.status,
-          result.order,
-        ),
-      );
-      this.orderGateway.emitOrderUpdated(businessId, result.order);
-      // The last line served on a paid order: kitchen done and settled, so
-      // it closes (QA P0-1), as the KDS Complete would.
-      if (result.derived.status === 'serving') {
-        await this.closeWhenSettled({
-          businessId,
-          orderId,
-          cause: 'settlement',
-        });
-      }
-    }
-
-    return { message: 'Item status updated', order: result.order };
   }
 
+  /**
+   * A KDS bump of several lines. `offline` (OFF-03a) is a bump replayed from
+   * a device: item status never regresses (`max(server, command)`,
+   * offline-write-brief §4.6), so a bump the server is already past, or on
+   * an order the server completed or cancelled, is a no-op answered
+   * `replayed`, never an error.
+   *
+   * CH-8: the steps live in `order/items/item-status-bulk.ts`.
+   */
   async bulkUpdateItemStatuses(
     businessId: string,
     orderId: string,
     staffId: string,
     itemIds: string[],
     status: ItemStatus,
-    /**
-     * OFF-03a: a KDS bump replayed from a device. Item status never regresses
-     * (`max(server, command)`, offline-write-brief §4.6): a bump the server
-     * is already past, or on an order the server completed or cancelled, is a
-     * no-op answered `replayed`, never an error.
-     */
     offline?: OfflineContext,
   ) {
-    OrderService.assertItemStatusValue(status);
-    if (!Array.isArray(itemIds) || itemIds.length === 0) {
-      throw new BadRequestException('itemIds must be a non-empty array');
-    }
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        const modifiableStatuses = ['active', 'preparing', 'ready'];
-        if (!modifiableStatuses.includes(existing.status)) {
-          if (
-            offline &&
-            ['serving', 'completed', 'cancelled'].includes(existing.status)
-          ) {
-            offline.noop = true;
-            return {
-              order: await tx.order.findFirst({
-                where: { id: orderId, businessId },
-                include: ORDER_TABLE_INCLUDE,
-              }),
-              derived: null,
-              previousStatus: existing.status,
-              updatedItemIds: [] as string[],
-              skippedItemIds: [] as string[],
-            };
-          }
-          throw new BadRequestException(
-            `Cannot modify items on an order with status '${existing.status}'`,
-          );
-        }
-
-        const items = existing.items as unknown as OrderItem[];
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-        const now = new Date().toISOString();
-        const updatedItemIds: string[] = [];
-        const skippedItemIds: string[] = [];
-
-        let found = 0;
-        for (const id of itemIds) {
-          const item = items.find((i) => i.id === id);
-          if (!item) continue;
-          found += 1;
-          if (item.status === status) continue; // already there: no-op
-          // Offline: never move a line backwards (the server's later state wins).
-          if (
-            offline &&
-            (OFFLINE_ITEM_STATUS_RANK[item.status] ?? 99) >=
-              (OFFLINE_ITEM_STATUS_RANK[status] ?? -1)
-          ) {
-            continue;
-          }
-          // Not allowed (e.g. a cancelled or served item): skip it rather
-          // than fail the whole KDS bump.
-          if (
-            !OrderService.canMoveItem(item.status, status) ||
-            (item.readyToServe && status !== 'served')
-          ) {
-            skippedItemIds.push(id);
-            continue;
-          }
-          const oldStatus = item.status;
-          item.status = status;
-          OrderService.markKitchenStart(item, oldStatus);
-          updatedItemIds.push(id);
-          auditTrail.push({
-            action: 'order.item_status_updated',
-            performedBy: staffId,
-            performedAt: now,
-            details: { itemId: id, oldStatus, newStatus: status },
-          });
-        }
-
-        if (found === 0) {
-          throw new NotFoundException('No matching items found in order');
-        }
-        if (offline && updatedItemIds.length === 0) {
-          offline.noop = true;
-          return {
-            order: await tx.order.findFirst({
-              where: { id: orderId, businessId },
-              include: ORDER_TABLE_INCLUDE,
-            }),
-            derived: null,
-            previousStatus: existing.status,
-            updatedItemIds,
-            skippedItemIds,
-          };
-        }
-        if (updatedItemIds.length === 0 && skippedItemIds.length > 0) {
-          throw new BadRequestException(
-            `None of these items can be moved to '${status}'`,
-          );
-        }
-
-        const derived = this.applyDerivedStatus(items, existing, auditTrail);
-        await tx.order.updateMany({
-          where: { id: orderId, businessId },
-          data: {
-            items: items as unknown as object[],
-            auditTrail: auditTrail as unknown as object[],
-            ...(derived && {
-              status: derived.status,
-              timestamps: derived.timestamps as unknown as object,
-            }),
-          },
-        });
-        const order = await tx.order.findFirst({
-          where: { id: orderId, businessId },
-          include: ORDER_TABLE_INCLUDE,
-        });
-        return {
-          order,
-          derived,
-          previousStatus: existing.status,
-          updatedItemIds,
-          skippedItemIds,
-        };
-      },
-      offline,
+    const bump = { orderId, itemIds, status, offline };
+    return orderItems.bulkUpdateItemStatuses(
+      { ...bump, actor: { businessId, userId: staffId } },
+      this.itemsDeps(),
     );
-
-    if (result.updatedItemIds.length > 0 || !offline) {
-      this.orderGateway.emitItemStatusChanged(businessId, {
-        orderId,
-        itemId: result.updatedItemIds.join(','),
-        status,
-        order: result.order,
-      });
-    }
-    if (result.derived) {
-      this.eventEmitter.emit(
-        'order.status_changed',
-        new OrderStatusChangedEvent(
-          businessId,
-          orderId,
-          result.previousStatus,
-          result.derived.status,
-          result.order,
-        ),
-      );
-      this.orderGateway.emitOrderUpdated(businessId, result.order);
-      if (result.derived.status === 'serving' && !offline) {
-        await this.closeWhenSettled({
-          businessId,
-          orderId,
-          cause: 'settlement',
-        });
-      }
-    }
-
-    return {
-      message: `${result.updatedItemIds.length} item(s) status updated`,
-      order: result.order,
-      ...(result.skippedItemIds.length > 0 && {
-        skippedItemIds: result.skippedItemIds,
-      }),
-    };
   }
 
+  /** CH-8: `order/items/item-remove.ts` (never the last live line). */
   async removeItemFromOrder(
     businessId: string,
     orderId: string,
@@ -4944,97 +4220,27 @@ export class OrderService {
     itemId: string,
     actor?: OrderActor,
   ) {
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        assertAppOrderEditable(existing);
-        OrderService.assertInvoiceNotIssued(existing);
-        if (existing.status !== 'active') {
-          throw new BadRequestException('Cannot modify a non-active order');
-        }
-        const items = existing.items as unknown as OrderItem[];
-        const itemToRemove = items.find((i) => i.id === itemId);
-        if (!itemToRemove) {
-          throw new NotFoundException('Item not found in order');
-        }
-        const filteredItems = items.filter((i) => i.id !== itemId);
-        if (
-          filteredItems.filter((i) => i.status !== 'cancelled').length === 0
-        ) {
-          throw new BadRequestException(
-            'Cannot remove the last item. Cancel the order instead.',
-          );
-        }
-        const afterPayment = OrderService.assertCanEditSettledOrder(
-          existing,
-          actor,
-        );
-        // QA P1-7: removing a line the kitchen already has is a void after
-        // the KOT. Below MANAGER it goes through Void (cancel the line) with
-        // a manager's approval; this route carries no token, so it refuses.
-        await this.requireOrderActionApproval(tx, {
-          businessId,
-          orderId,
-          staffId,
-          actor,
-          action: 'void',
-          sentToKitchen: OrderService.lineSentToKitchen(existing, itemToRemove),
-          itemId: itemToRemove.id,
-        });
-
-        // RX-20: a STAFF removal can't leave the bill's discounts above the cap.
-        OrderService.assertLineDiscountShareKept(
-          items,
-          filteredItems,
-          existing.pricing as unknown as OrderPricing,
-          actor,
-        );
-        const pricing = this.repriceFrom(
-          existing.pricing as unknown as OrderPricing,
-          filteredItems.filter((i) => i.status !== 'cancelled'),
-        );
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
-        auditTrail.push({
-          action: 'order.item_removed',
-          performedBy: staffId,
-          performedAt: new Date().toISOString(),
-          details: {
-            itemId,
-            itemName: itemToRemove.name,
-            ...(afterPayment && { afterPayment: true }),
-          },
-        });
-
-        // The removed line's stock comes back, or is waste if the kitchen
-        // had started it (D3).
-        return this.withStock(
-          tx,
-          await this.writeRepricedOrder(tx, existing, staffId, {
-            items: filteredItems,
-            pricing,
-            auditTrail,
-          }),
-          { businessId, orderId: existing.id, staffId },
-          [
-            {
-              ...itemToRemove,
-              cancelledAfterPrep: OrderService.kitchenStarted(itemToRemove),
-            },
-          ],
-        );
+    return orderItems.removeItemFromOrder(
+      {
+        actor: OrderService.itemActor(businessId, staffId, actor),
+        orderId,
+        itemId,
       },
+      this.itemsDeps(),
     );
-
-    emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
-    this.orderGateway.emitOrderUpdated(businessId, result.order);
-    return {
-      message: 'Item removed from order',
-      order: result.order,
-      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
-    };
   }
 
+  /**
+   * Void a line. `offline` (OFF-03a) is a void replayed from a device:
+   * voiding a line that is already cancelled is the same end state
+   * (`replayed`); a line served on the server meanwhile is refused; a void
+   * after the KOT needs the grant's `voidAfterKot` (MANAGER+) or a valid
+   * offline approval (§4.5).
+   *
+   * CH-8: the steps live in `order/items/item-cancel.ts`: the offline
+   * replay's rules, the online rules and approval, the line cancelled and
+   * re-priced, the last line cancelling the order, the after-commit events.
+   */
   async cancelItem(
     businessId: string,
     orderId: string,
@@ -5042,302 +4248,53 @@ export class OrderService {
     itemId: string,
     dto: CancelItemDto,
     actor?: OrderActor,
-    /**
-     * OFF-03a: a void replayed from a device. Voiding a line that is already
-     * cancelled is the same end state (`replayed`); a line served on the
-     * server meanwhile is refused; a void after the KOT needs the grant's
-     * `voidAfterKot` (MANAGER+) or a valid offline approval (§4.5).
-     */
     offline?: OfflineContext,
   ) {
-    const effects = new AfterCommitEffects();
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        let freedStatus: TableStatus | null = null;
-        if (offline) {
-          const line = (existing.items as unknown as OrderItem[]).find(
-            (i) => i.id === itemId,
-          );
-          if (line?.status === 'cancelled') {
-            offline.noop = true;
-            return {
-              order: await tx.order.findFirst({
-                where: { id: orderId, businessId },
-                include: ORDER_TABLE_INCLUDE,
-              }),
-              state: { excess: 0 },
-              stockStates: [] as CatalogStockStateChange[],
-              orderCancelled: false,
-              derived: null,
-              previousStatus: existing.status,
-              freedStatus,
-            };
-          }
-          if (
-            line &&
-            !offline.online &&
-            OrderService.lineSentToKitchen(existing, line) &&
-            !offline.grantStaff?.caps.voidAfterKot &&
-            !offline.approver?.caps.approveOffline
-          ) {
-            // OFF-07 (§9): the approver was in the grant but no longer a
-            // manager at capture (an honest device that had not heard). The
-            // VOID slip went to the kitchen and the till's bill already left
-            // the line out, so the void stands, flagged for the owner
-            // (`offline_approval_refused`). An approver who isn't an approver
-            // in the grant (only a tampered device sends that) stays refused.
-            if (offline.approval && offline.approvalStale) {
-              offline.notes.voidAfterKotApprovalRefused = true;
-            } else {
-              throw new ForbiddenException({
-                code: 'OFFLINE_ACTION_NOT_ALLOWED',
-                message:
-                  'This line went to the kitchen. Voiding it offline needs a manager or a manager’s approval on the device.',
-              });
-            }
-          }
-          // A valid approval of a void after the KOT is recorded with it.
-          if (
-            line &&
-            !offline.online &&
-            offline.approver &&
-            OrderService.lineSentToKitchen(existing, line)
-          ) {
-            offline.notes.voidApprovedBy = offline.approver.userId;
-          }
-        }
-        const modifiableStatuses = ['active', 'preparing', 'ready'];
-        if (!modifiableStatuses.includes(existing.status)) {
-          throw new BadRequestException(
-            `Cannot cancel items on an order with status '${existing.status}'`,
-          );
-        }
-        OrderService.assertInvoiceNotIssued(existing);
-        if (
-          (existing.timestamps as { recalledAt?: unknown } | null)?.recalledAt
-        ) {
-          throw new ConflictException({
-            code: 'ORDER_RECALL_NOT_ALLOWED',
-            message:
-              'This order was recalled after it was completed, so its items stay. Complete it again.',
-            details: { status: existing.status },
-          });
-        }
-        const items = existing.items as unknown as OrderItem[];
-        const item = items.find((i) => i.id === itemId);
-        if (!item) throw new NotFoundException('Item not found in order');
-        if (item.status === 'cancelled') {
-          throw new BadRequestException('Item is already cancelled');
-        }
-        if (item.status === 'served') {
-          throw new BadRequestException('Cannot cancel a served item');
-        }
-        const afterPayment = OrderService.assertCanEditSettledOrder(
-          existing,
-          actor,
-        );
-        // QA P1-7: a void after the KOT needs MANAGER+ or their approval,
-        // online as offline (offline replays were judged above).
-        // A command captured online and sent through sync follows the
-        // online rule: a manager's device-PIN approval stands in for the
-        // token (nothing else can carry one there).
-        const voidApprovedBy =
-          offline && !offline.online
-            ? null
-            : offline?.approver
-              ? offline.approver.userId
-              : await this.requireOrderActionApproval(tx, {
-                  businessId,
-                  orderId,
-                  staffId,
-                  actor,
-                  action: 'void',
-                  sentToKitchen: OrderService.lineSentToKitchen(existing, item),
-                  token: offline ? undefined : dto.managerApprovalToken,
-                  itemId: item.id,
-                });
+    const input = { orderId, itemId, dto, offline };
+    const staff = OrderService.itemActor(businessId, staffId, actor);
+    return orderItems.cancelItem({ ...input, actor: staff }, this.itemsDeps());
+  }
 
-        const now = new Date().toISOString();
-        const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
+  /** The staff user editing lines, and the member whose role the rules read. */
+  private static itemActor(
+    businessId: string,
+    userId: string,
+    member: OrderActor | undefined,
+  ): orderItems.ItemActor {
+    return { businessId, userId, member };
+  }
 
-        // The kitchen had started it: what it used is waste (D3).
-        if (OrderService.kitchenStarted(item)) item.cancelledAfterPrep = true;
-        item.status = 'cancelled';
-        item.cancellationReason = dto.reason;
-        item.cancellationNote = dto.note;
-        item.cancelledBy = staffId;
-        item.cancelledAt = now;
-
-        const activeItems = items.filter((i) => i.status !== 'cancelled');
-        const existingPricing = existing.pricing as unknown as OrderPricing;
-        // RX-20: a STAFF void can't leave the bill's discounts above the cap
-        // (online; an offline replay was taken already).
-        if (!offline || offline.online) {
-          OrderService.assertLineDiscountShareKept(
-            [
-              ...items.filter((i) => i.id !== item.id),
-              { ...item, status: 'pending' },
-            ],
-            items,
-            existingPricing,
-            actor,
-          );
-        }
-        // Nothing left: a zero bill (no flat service charge on an empty order).
-        const pricing =
-          activeItems.length === 0
-            ? priceOrder({
-                lines: [],
-                // RX-21: the order keeps the schemes it was rung up under.
-                promotions: pricingPromotionRules(existingPricing),
-                tax: existingPricing.taxContext ?? { mode: 'flat' },
-              })
-            : this.repriceFrom(existingPricing, activeItems);
-
-        auditTrail.push({
-          action: 'order.item_cancelled',
-          performedBy: staffId,
-          performedAt: now,
-          details: {
-            itemId,
-            itemName: item.name,
-            reason: dto.reason,
-            note: dto.note,
-            ...(afterPayment && { afterPayment: true }),
-            // OFF-07: a manager's device-PIN approval the server accepted.
-            ...(offline?.notes.voidApprovedBy !== undefined && {
-              approvedBy: offline.notes.voidApprovedBy,
-              approval: 'offline_device_pin',
-            }),
-            // QA P1-7: a manager's till-PIN approval, used here.
-            ...(voidApprovedBy && {
-              approvedBy: voidApprovedBy,
-              approval: 'manager_pin',
-            }),
-          },
-        });
-
-        // Last item: the order itself is cancelled — same rule as a direct
-        // cancel, so money still held must be refunded first (ORD-16).
-        if (activeItems.length === 0) {
-          const held = deriveOrderPaymentState(
-            0,
-            await loadOrderPayments(tx, existing),
-          );
-          if (held.netPaid > MONEY_EPSILON) {
-            throw new BadRequestException({
-              code: 'REFUND_REQUIRED',
-              message: `This is the last item and the order has ${moneyText(held.netPaid, existing.currency)} paid on it. Refund the payment(s) before cancelling it.`,
-            });
-          }
-          await assertNoArmedGatewayAttempt(tx, businessId, orderId);
-          const timestamps = existing.timestamps as unknown as OrderTimestamps;
-          timestamps.cancelledAt = now;
-          auditTrail.push({
-            action: 'order.status_cancelled',
-            performedBy: staffId,
-            performedAt: now,
-            details: {
-              reason: 'all items cancelled',
-              previousStatus: existing.status,
-            },
-          });
-          const written = await this.withStock(
-            tx,
-            await this.writeRepricedOrder(tx, existing, staffId, {
-              items,
-              pricing,
-              auditTrail,
-              status: 'cancelled',
-              timestamps,
-            }),
-            { businessId, orderId: existing.id, staffId },
-          );
-          // The shared release rule (QA P1-1): the table pack's `onSettle`
-          // (ORD-2; a cancelled QR order leaves the host's session).
-          const settle: OrderSettleContext = {
-            businessId,
-            order: {
-              id: orderId,
-              orderSource: existing.orderSource,
-              tableId: existing.tableId,
-            },
-            status: 'cancelled',
-            trigger: 'lines_cancelled',
-            recalledBefore: false,
-            afterCommit: effects.add,
-          };
-          await this.lifecycle.onSettle(tx, settle);
-          if (settle.table?.released) freedStatus = settle.table.status;
-          await clearGatewayAttempts(tx, businessId, orderId);
-          return {
-            ...written,
-            orderCancelled: true,
-            derived: null,
-            previousStatus: existing.status,
-            freedStatus,
-          };
-        }
-
-        const derived = this.applyDerivedStatus(items, existing, auditTrail);
-        const written = await this.withStock(
-          tx,
-          await this.writeRepricedOrder(tx, existing, staffId, {
-            items,
-            pricing,
-            auditTrail,
-            ...(derived && {
-              status: derived.status,
-              timestamps: derived.timestamps,
-            }),
-          }),
-          { businessId, orderId: existing.id, staffId },
-        );
-        return {
-          ...written,
-          orderCancelled: false,
-          derived,
-          previousStatus: existing.status,
-          freedStatus: null,
-        };
-      },
-      offline,
-    );
-
-    emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
-    if (!offline?.noop) {
-      this.orderGateway.emitItemStatusChanged(businessId, {
-        orderId,
-        itemId,
-        status: 'cancelled',
-        order: result.order,
-      });
-    }
-
-    if (result.orderCancelled || result.derived) {
-      // Same event the normal status path emits (notifications, delivery).
-      // The coupon use and points were given back in the transaction.
-      this.eventEmitter.emit(
-        'order.status_changed',
-        new OrderStatusChangedEvent(
-          businessId,
-          orderId,
-          result.previousStatus,
-          result.orderCancelled ? 'cancelled' : result.derived!.status,
-          result.order,
-        ),
-      );
-      this.orderGateway.emitOrderUpdated(businessId, result.order);
-    }
-    // The freed table's floor event (ORD-2: queued by the table pack).
-    await effects.run();
-
+  /** What the item lifecycle needs from this service, bound now (spies included). */
+  private itemsDeps(): orderItems.OrderItemsDeps {
     return {
-      message: 'Item cancelled',
-      order: result.order,
-      ...(result.state.excess > 0 && { refundDue: result.state.excess }),
+      prisma: this.prisma,
+      events: this.eventEmitter,
+      gateway: this.orderGateway,
+      lifecycle: this.lifecycle,
+      consumption: this.orderConsumption,
+      withLockedOrder: this.withLockedOrder.bind(this),
+      withStock: this.withStock.bind(this),
+      writeRepricedOrder: this.writeRepricedOrder.bind(this),
+      repriceFrom: this.repriceFrom.bind(this),
+      deriveOrderStatus: this.deriveOrderStatus.bind(this),
+      requireOrderActionApproval: this.requireOrderActionApproval.bind(this),
+      priceLines: this.priceLines.bind(this),
+      priceLinesSync: this.priceLinesSync.bind(this),
+      checkTillStock: this.checkTillStock.bind(this),
+      taxAtCapture: this.taxAtCapture.bind(this),
+      resolveTax: this.resolveTax.bind(this),
+      closeWhenSettled: this.closeWhenSettled.bind(this),
+      roundItemsWithoutSaleFields: OrderService.roundItemsWithoutSaleFields,
+      assertInvoiceNotIssued: OrderService.assertInvoiceNotIssued,
+      assertCanEditSettledOrder: OrderService.assertCanEditSettledOrder,
+      assertLineDiscountShareKept: OrderService.assertLineDiscountShareKept,
+      statusAfterAddingItems: OrderService.statusAfterAddingItems,
+      lineSentToKitchen: OrderService.lineSentToKitchen,
+      kitchenStarted: OrderService.kitchenStarted,
+      offlineIdConflict: OrderService.offlineIdConflict,
+      readyToServeOf: OrderService.readyToServeOf,
+      underChargedStamp: OrderService.underChargedStamp,
+      pricingSettings: OrderService.pricingSettings,
     };
   }
 
