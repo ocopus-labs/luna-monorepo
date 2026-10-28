@@ -1,6 +1,10 @@
 // CH-6: the parameter and pipeline types of OrderService.createOrder and
 // its transaction (order/create/). Declarations only.
 import type { Payment, Prisma } from '@prisma/client';
+import type {
+  PerformedCommissionRequest,
+  SalesCommissionRequest,
+} from './order-commission.interface';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   OrderTaxRegime,
@@ -423,17 +427,10 @@ export interface CreateOrderDeps {
     discountedSubtotal: number,
   ): Promise<OrderLoyaltyRedemption>;
   resolveCommissions(
-    businessId: string,
-    orderItems: OrderItem[],
-    catalogItems: CatalogItems,
-    performedBy: (string | null)[] | undefined,
+    req: PerformedCommissionRequest,
   ): Promise<CommissionEarning[]>;
   resolveSalesCommissions(
-    businessId: string,
-    orderItems: OrderItem[],
-    pricing: OrderPricing,
-    catalogItems: CatalogItems,
-    sales: SalespeopleOnOrder | null,
+    req: SalesCommissionRequest,
   ): Promise<CommissionEarning[]>;
   deriveOrderStatus(
     items: OrderItem[],
