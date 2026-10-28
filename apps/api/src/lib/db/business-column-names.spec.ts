@@ -37,10 +37,16 @@ const METADATA_LINE =
 const METADATA_KEY = /^\s*restaurant_id: /;
 const METADATA_OPENER = /\b(metadata|notes|updateMetadata)\b/i;
 
-/** This spec, and the helper that reads pre-FND-1b migrations as renamed. */
+/**
+ * This spec, the helper that reads pre-FND-1b migrations as renamed, and the
+ * order-create clash mapper (CH-6b), which reads a not-yet-renamed database's
+ * `…_restaurant_id_…` index names as the renamed ones.
+ */
 const SELF_AND_HISTORY = [
   'src/lib/db/business-column-names.spec.ts',
   'test/helpers/fnd1b-history.ts',
+  'src/modules/order/create/create-clash.ts',
+  'src/modules/order/create/create-ch6b.spec.ts',
 ];
 
 const OLD_TABLE =
