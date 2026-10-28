@@ -4,7 +4,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { billingConfig } from 'src/lib/billing';
+import { LIVE_STATUSES, billingConfig } from 'src/lib/billing';
 import { FROZEN_PLAN_FIELDS } from './admin.service';
 import {
   type Where,
@@ -290,6 +290,55 @@ describe('updatePlan', () => {
     expect(h.prisma.subscriptionPlan.findUnique).toHaveBeenCalledTimes(1);
   });
 
+  // CH-4c: behaviour change. Uniqueness was checked after the Dodo product
+  // lookup; now every local check runs first and Dodo is never asked about
+  // an edit that would be refused anyway.
+  it.each([
+    [{ name: 'PRO' }, 'A plan with name "PRO" already exists'],
+    [{ slug: 'pro' }, 'A plan with slug "pro" already exists'],
+  ])(
+    'CH-4c: a taken name/slug is refused before Dodo is called: %o',
+    async (rename, message) => {
+      const h = planService(basic({ dodoProductId: 'pdt_basic' }), [
+        'PRO',
+        'pro',
+      ]);
+      await expectHttp(
+        h.svc.updatePlan('plan-basic', { ...rename, priceMonthly: 599 }, CTX),
+        BadRequestException,
+        { message },
+      );
+      expect(h.gateway.describeProduct).not.toHaveBeenCalled();
+      expect(h.prisma.subscriptionPlan.findFirst).not.toHaveBeenCalled();
+      expect(h.tx.subscriptionPlan.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('CH-4c: a frozen price is refused without a Dodo call', async () => {
+    const h = planService(basic({ dodoProductId: 'pdt_basic' }));
+    h.prisma.subscription.count.mockResolvedValue(2);
+    await expect(
+      h.svc.updatePlan('plan-basic', { priceMonthly: 599 }, CTX),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(h.gateway.describeProduct).not.toHaveBeenCalled();
+  });
+
+  it('CH-4c: the Dodo product check runs after the name/slug checks', async () => {
+    const h = planService(basic({ dodoProductId: 'pdt_basic' }));
+    await h.svc.updatePlan(
+      'plan-basic',
+      { name: 'BASIC2', priceMonthly: 599 },
+      CTX,
+    );
+    const nameLookup = (
+      h.prisma.subscriptionPlan.findUnique.mock.calls as Where[][]
+    ).findIndex(([a]) => a.where.name === 'BASIC2');
+    expect(nameLookup).toBeGreaterThan(-1);
+    expect(
+      order(h.prisma.subscriptionPlan.findUnique, nameLookup),
+    ).toBeLessThan(order(h.gateway.describeProduct));
+  });
+
   it.each([
     [{ name: 'PRO' }, 'A plan with name "PRO" already exists'],
     [{ slug: 'pro' }, 'A plan with slug "pro" already exists'],
@@ -486,6 +535,7 @@ describe('archivePlan', () => {
     );
   });
 
+  // CH-4c: the audit row and the result carry the live/scheduled counts.
   it.each([
     ['basic', 'active', 'archived'],
     ['basic', 'archived', 'active'],
@@ -493,7 +543,11 @@ describe('archivePlan', () => {
   ])('%s: %s → %s, audited', async (slug, status, next) => {
     const h = planService(basic({ slug, status }));
     const row = (await h.svc.archivePlan('plan-basic', CTX)) as Row;
-    expect(row.status).toBe(next);
+    expect(row).toMatchObject({
+      status: next,
+      liveSubscribers: 0,
+      scheduledSubscribers: 0,
+    });
     expect(h.tx.subscriptionPlan.update).toHaveBeenCalledWith({
       where: { id: 'plan-basic' },
       data: { status: next },
@@ -505,9 +559,45 @@ describe('archivePlan', () => {
         targetType: 'plan',
         targetId: 'plan-basic',
         before: { status },
-        after: { status: next },
+        after: { status: next, liveSubscribers: 0, scheduledSubscribers: 0 },
       }),
     );
+  });
+
+  // CH-4c: archiving with subscribers is allowed and keeps serving them
+  // (PRD 18 ADM-FR-24, §9 case 8). Their rows are not touched.
+  it('CH-4c: archives a plan with live and scheduled subscribers, keeping them on it', async () => {
+    const h = planService(basic());
+    h.prisma.subscription.count.mockImplementation(
+      ({ where }: { where: Row }) =>
+        Promise.resolve(where.planId ? 4 : where.pendingPlanId ? 1 : 0),
+    );
+    const row = (await h.svc.archivePlan('plan-basic', CTX)) as Row;
+    expect(row).toMatchObject({
+      status: 'archived',
+      liveSubscribers: 4,
+      scheduledSubscribers: 1,
+    });
+    expect(h.prisma.subscription.count).toHaveBeenCalledWith({
+      where: {
+        planId: 'plan-basic',
+        status: { in: [...LIVE_STATUSES] },
+      },
+    });
+    expect(h.tx.platformAuditLog.create).toHaveBeenCalledWith(
+      platformRow({
+        action: 'admin.plan.archive_toggle',
+        targetType: 'plan',
+        targetId: 'plan-basic',
+        before: { status: 'active' },
+        after: {
+          status: 'archived',
+          liveSubscribers: 4,
+          scheduledSubscribers: 1,
+        },
+      }),
+    );
+    expect(h.tx.subscriptionPlan.update).toHaveBeenCalledTimes(1);
   });
 
   it.each([

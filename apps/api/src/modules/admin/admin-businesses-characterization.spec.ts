@@ -229,7 +229,7 @@ describe('updateBusinessStatus', () => {
     expect(order(h.tx.$queryRaw)).toBeLessThan(order(h.tx.business.findUnique));
     expect(h.tx.business.findUnique).toHaveBeenCalledWith({
       where: { id: 'b-1' },
-      select: { status: true, piiErasedAt: true, closingPurgeAfter: true },
+      select: { status: true, piiErasedAt: true },
     });
   });
 
@@ -258,13 +258,9 @@ describe('updateBusinessStatus', () => {
   });
 
   it.each([
-    ['active → deleted', prev()],
-    ['deleted without purge date → deleted', prev({ status: 'deleted' })],
-    [
-      'offboarded → deleted',
-      prev({ status: 'deleted', piiErasedAt: at(-DAY) }),
-    ],
-  ])('%s starts a closing period', async (_label, previous) => {
+    ['active', prev()],
+    ['suspended', prev({ status: 'suspended' })],
+  ])('%s → deleted starts a closing period', async (_label, previous) => {
     const h = statusService(previous);
     const startedAt = Date.now();
     await h.svc.updateBusinessStatus('b-1', 'deleted', CTX);
@@ -273,16 +269,49 @@ describe('updateBusinessStatus', () => {
     expectClosingColumns(data, startedAt);
   });
 
-  it('deleted with a purge date already set adds no closing columns', async () => {
-    const h = statusService(
+  // CH-4c: behaviour change. Before, the legacy and offboarded rows got a
+  // fresh 30-day closing period; now an already-deleted business is left as
+  // it is (no write, so `updatedAt`, the legacy closing clock, stays put).
+  it.each([
+    [
+      'inside its closing period',
       prev({ status: 'deleted', closingPurgeAfter: at(5 * DAY) }),
-    );
-    await h.svc.updateBusinessStatus('b-1', 'deleted', CTX);
-    expect(h.tx.business.update).toHaveBeenCalledWith({
-      where: { id: 'b-1' },
-      data: { status: 'deleted' },
-    });
-  });
+    ],
+    ['deleted before PR-3 (no purge date)', prev({ status: 'deleted' })],
+    [
+      'offboarded with no purge date',
+      prev({ status: 'deleted', piiErasedAt: at(-DAY) }),
+    ],
+    [
+      'offboarded with a past purge date',
+      prev({
+        status: 'deleted',
+        piiErasedAt: at(-DAY),
+        closingPurgeAfter: at(-2 * DAY),
+      }),
+    ],
+  ])(
+    'CH-4c: deleted → deleted %s keeps the row and starts no period',
+    async (_label, previous) => {
+      const h = statusService(previous);
+      const result = (await h.svc.updateBusinessStatus(
+        'b-1',
+        'deleted',
+        CTX,
+      )) as Row;
+      expect(h.tx.business.update).not.toHaveBeenCalled();
+      expect(h.tx.business.findUniqueOrThrow).toHaveBeenCalledWith({
+        where: { id: 'b-1' },
+      });
+      expect(result).toMatchObject({ id: 'b-1', status: 'deleted' });
+      expect(JSON.stringify(result)).not.toContain('secret');
+      expect(dataOf(h.tx.platformAuditLog.create)).toMatchObject({
+        action: 'admin.business.status_update',
+        before: { status: 'deleted' },
+        after: { status: 'deleted' },
+      });
+    },
+  );
 
   it.each(['active', 'suspended'])(
     'status %s clears the closing columns',
@@ -464,43 +493,65 @@ describe('adminUpdateBusiness', () => {
 
 function deleteService(stored: Row | null) {
   const h = makeService();
-  h.prisma.business.findUnique.mockResolvedValue(stored);
+  h.tx.business.findUnique.mockResolvedValue(stored);
   return h;
 }
 
 describe('adminDeleteBusiness', () => {
-  it('throws NotFound before any transaction', async () => {
+  // CH-4c: the read moved inside the transaction, behind FOR UPDATE.
+  it('CH-4c: locks the row FOR UPDATE, then reads it, inside the transaction', async () => {
+    const h = deleteService({ status: 'active' });
+    await h.svc.adminDeleteBusiness('b-1', CTX);
+    const [strings, ...values] = (h.tx.$queryRaw.mock.calls as unknown[][])[0];
+    expect((strings as string[]).join('?')).toBe(
+      'SELECT "id" FROM "businesses" WHERE "id" = ? FOR UPDATE',
+    );
+    expect(values).toEqual(['b-1']);
+    expect(order(h.tx.$queryRaw)).toBeLessThan(order(h.tx.business.findUnique));
+    expect(h.tx.business.findUnique).toHaveBeenCalledWith({
+      where: { id: 'b-1' },
+      select: { status: true },
+    });
+    // Outside the transaction only the access-cache lookup reads the row.
+    const outside = (h.prisma.business.findUnique.mock.calls as Row[][]).map(
+      ([a]) => a.select as Row,
+    );
+    expect(outside.some((select) => select?.status)).toBe(false);
+  });
+
+  it('throws NotFound and writes nothing', async () => {
     const h = deleteService(null);
     await expectHttp(h.svc.adminDeleteBusiness('b-1', CTX), NotFoundException, {
       message: 'Business not found',
     });
-    expect(h.prisma.$transaction).not.toHaveBeenCalled();
+    expect(h.tx.business.update).not.toHaveBeenCalled();
+    expect(h.tx.auditLog.create).not.toHaveBeenCalled();
+    expect(h.cache.del).not.toHaveBeenCalled();
   });
 
   it('starts a closing period for a live business', async () => {
-    const h = deleteService({ status: 'active', closingPurgeAfter: null });
+    const h = deleteService({ status: 'active' });
     const startedAt = Date.now();
     await h.svc.adminDeleteBusiness('b-1', CTX);
-    expect(h.prisma.business.findUnique).toHaveBeenCalledWith({
-      where: { id: 'b-1' },
-      select: { status: true, closingPurgeAfter: true },
-    });
     const data = dataOf(h.tx.business.update);
     expect(data.status).toBe('deleted');
     expectClosingColumns(data, startedAt);
   });
 
-  it('keeps an existing closing period', async () => {
-    const h = deleteService({ status: 'deleted', closingPurgeAfter: at(DAY) });
+  // CH-4c: behaviour change. A deleted business (closing, legacy or
+  // offboarded) is no longer written: no new period, `updatedAt` kept.
+  it('CH-4c: leaves an already-deleted business as it is, still audited', async () => {
+    const h = deleteService({ status: 'deleted' });
     await h.svc.adminDeleteBusiness('b-1', CTX);
-    expect(h.tx.business.update).toHaveBeenCalledWith({
-      where: { id: 'b-1' },
-      data: { status: 'deleted' },
+    expect(h.tx.business.update).not.toHaveBeenCalled();
+    expect(dataOf(h.tx.platformAuditLog.create)).toMatchObject({
+      action: 'admin.business.delete',
+      before: { status: 'deleted' },
     });
   });
 
   it('writes both audit rows and invalidates access', async () => {
-    const h = deleteService({ status: 'suspended', closingPurgeAfter: null });
+    const h = deleteService({ status: 'suspended' });
     await h.svc.adminDeleteBusiness('b-1', CTX);
     expect(h.tx.auditLog.create).toHaveBeenCalledWith(
       tenantRow({

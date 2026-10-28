@@ -1,9 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { redactWebhookPayload } from './admin.service';
+import { auditRangeEnd, auditRangeStart } from './admin-audit-export.service';
 import {
   type Row,
   CTX,
@@ -309,7 +311,8 @@ describe('batch exports: rows', () => {
     [
       'every filter',
       { startDate: START, endDate: END, businessId: 'b-1', action: 'x' },
-      { action: 'x', businessId: 'b-1', createdAt: { gte: START, lt: END } },
+      // CH-4c: `lte`, the list's inclusive end (was `lt`)
+      { action: 'x', businessId: 'b-1', createdAt: { gte: START, lte: END } },
     ],
     ['only a start', { startDate: START }, { createdAt: { gte: START } }],
     ['none', {}, {}],
@@ -355,8 +358,9 @@ describe('auditExport', () => {
 // ── 17. getAuditLogs ─────────────────────────────────────────────────────
 
 describe('getAuditLogs', () => {
+  // CH-4c: limit 0 now means the default 50 (was 1), as in every offset list.
   it.each([
-    [0, 1, 2],
+    [0, 50, 100],
     [500, 100, 200],
     [25, 25, 50],
   ])('limit %i → take %i, page 3 skips %i', async (limit, take, skip) => {
@@ -393,6 +397,62 @@ describe('getAuditLogs', () => {
     expect(h.prisma.auditLog.count).toHaveBeenCalledWith({ where });
   });
 
+  // CH-4c: a page ≤ 0 or NaN was passed on as a negative skip.
+  it.each([
+    [0, 1, 0],
+    [-3, 1, 0],
+    [Number.NaN, 1, 0],
+    [2.7, 2, 50],
+    [50_000, 10_000, 9_999 * 50],
+  ])(
+    'CH-4c: page %d is clamped to %d (skip %d)',
+    async (page, clamped, skip) => {
+      const h = makeService();
+      const result = await h.svc.getAuditLogs(page, 50);
+      expect(argOf(h.prisma.auditLog.findMany)).toMatchObject({
+        skip,
+        take: 50,
+      });
+      expect(result.page).toBe(clamped);
+    },
+  );
+
+  it('CH-4c: list and export build the same where for the same filters', async () => {
+    const h = makeService();
+    const filters = {
+      userId: 'u-1',
+      resource: 'order',
+      action: 'order.create',
+      startDate: new Date('2026-10-01T00:00:00.000Z'),
+      endDate: new Date('2026-10-02T00:00:00.000Z'),
+    };
+    await h.svc.getAuditLogs(1, 50, filters);
+    await h.svc.exportAuditLogsBatch(filters, null, 10);
+    expect(argOf(h.prisma.auditLog.findMany, 1).where).toEqual(
+      argOf(h.prisma.auditLog.findMany, 0).where,
+    );
+  });
+
+  // CH-4c: the actor's email was returned in full, details unscrubbed.
+  it('CH-4c: masks the actor email and scrubs details', async () => {
+    const h = makeService();
+    h.prisma.auditLog.findMany.mockResolvedValue([
+      {
+        id: 'l-1',
+        businessId: 'b-1',
+        business: null,
+        details: { customerPhone: '+919876543210', note: 'mail ravi@x.test' },
+        user: { id: 'u-1', name: 'Ravi', email: 'ravi@example.test' },
+      },
+    ]);
+    const { data } = await h.svc.getAuditLogs();
+    expect(data[0]).toMatchObject({
+      user: { id: 'u-1', name: 'Ravi', email: 'r•••@example.test' },
+      details: { customerPhone: '[redacted]', note: 'mail [redacted]' },
+    });
+    expect(JSON.stringify(data)).not.toContain('ravi@example.test');
+  });
+
   it('adds the restaurantId / restaurant aliases', async () => {
     const h = makeService();
     const business = { id: 'b-1', name: 'Cafe', slug: 'cafe' };
@@ -404,12 +464,53 @@ describe('getAuditLogs', () => {
       {
         id: 'l-1',
         businessId: 'b-1',
+        details: undefined,
         user: null,
         restaurantId: 'b-1',
         business,
         restaurant: business,
       },
     ]);
+  });
+});
+
+// CH-4c: the tenant audit range is inclusive on both ends, list and export.
+describe('audit range query dates (CH-4c)', () => {
+  it('a YYYY-MM-DD start is 00:00 IST that day', () => {
+    expect(auditRangeStart('2026-10-01')).toEqual(
+      new Date('2026-09-30T18:30:00.000Z'),
+    );
+  });
+
+  it('a YYYY-MM-DD end covers that whole IST day', () => {
+    expect(auditRangeEnd('2026-10-01')).toEqual(
+      new Date('2026-10-01T18:29:59.999Z'),
+    );
+  });
+
+  it('instants pass through; blank or unparseable is no bound', () => {
+    const iso = '2026-10-01T10:15:00.000Z';
+    expect(auditRangeStart(iso)).toEqual(new Date(iso));
+    expect(auditRangeEnd(iso)).toEqual(new Date(iso));
+    expect(auditRangeEnd(undefined)).toBeUndefined();
+    expect(auditRangeEnd('')).toBeUndefined();
+    expect(auditRangeEnd('soon')).toBeUndefined();
+  });
+
+  it('a day that is not on the calendar is a 400', () => {
+    expect(() => auditRangeEnd('2026-02-31')).toThrow(BadRequestException);
+  });
+
+  it('a row at 23:59 IST on the end day is in the export', async () => {
+    const h = makeService();
+    const endDate = auditRangeEnd('2026-10-01');
+    await h.svc.exportAuditLogsBatch({ endDate }, null, 10);
+    const { createdAt } = argOf(h.prisma.auditLog.findMany).where as {
+      createdAt: { lte: Date };
+    };
+    expect(new Date('2026-10-01T18:29:00.000Z').getTime()).toBeLessThanOrEqual(
+      createdAt.lte.getTime(),
+    );
   });
 });
 
@@ -698,8 +799,9 @@ describe('retryWebhookEvent', () => {
     expect(h.billingWebhooks.process).not.toHaveBeenCalled();
   });
 
+  // CH-4c: the claim and its audit row are one transaction.
   it.each(['failed', 'needs_attention'])(
-    'retries a %s event: claim, audit, process',
+    'retries a %s event: claim + audit in one transaction, then process',
     async (status) => {
       const h = retryService(status);
       await expect(h.svc.retryWebhookEvent('wh-1', CTX)).resolves.toEqual(
@@ -707,8 +809,9 @@ describe('retryWebhookEvent', () => {
       );
       expect(h.billingWebhooks.reclaim).toHaveBeenCalledWith('wh-1', {
         force: true,
+        tx: h.tx,
       });
-      expect(h.prisma.platformAuditLog.create).toHaveBeenCalledWith(
+      expect(h.tx.platformAuditLog.create).toHaveBeenCalledWith(
         platformRow({
           action: 'admin.webhook.retry',
           targetType: 'webhook_event',
@@ -717,21 +820,137 @@ describe('retryWebhookEvent', () => {
           before: { status, eventType: 'payment.failed' },
         }),
       );
+      expect(h.prisma.platformAuditLog.create).not.toHaveBeenCalled();
       expect(order(h.billingWebhooks.reclaim)).toBeLessThan(
-        order(h.prisma.platformAuditLog.create),
+        order(h.tx.platformAuditLog.create),
       );
-      expect(order(h.prisma.platformAuditLog.create)).toBeLessThan(
+      expect(order(h.tx.platformAuditLog.create)).toBeLessThan(
         order(h.billingWebhooks.process),
       );
+      expect(h.tx.platformAuditLog.create).toHaveBeenCalledTimes(1);
     },
   );
 
-  it('still returns the row when processing throws', async () => {
+  it('CH-4c: a refused claim rolls back inside the transaction: no audit row', async () => {
+    const h = retryService('failed', false);
+    await expect(h.svc.retryWebhookEvent('wh-1', CTX)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(h.prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(h.tx.platformAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  // CH-4c: behaviour change. The throw was swallowed with no trace.
+  it('CH-4c: a throwing handler is logged, audited and its open claim marked failed', async () => {
     const h = retryService('failed');
-    h.billingWebhooks.process.mockRejectedValue(new Error('boom'));
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    h.billingWebhooks.process.mockRejectedValue(
+      new Error('boom for ravi@x.test\nsecond line'),
+    );
+    h.tx.webhookEvent.updateMany.mockResolvedValue({ count: 1 });
     await expect(h.svc.retryWebhookEvent('wh-1', CTX)).resolves.toEqual(
       RETRIED,
     );
+    expect(h.tx.webhookEvent.updateMany).toHaveBeenCalledWith({
+      where: { id: 'wh-1', status: 'processing', attempts: 3 },
+      data: {
+        status: 'failed',
+        errorMessage: 'Admin retry failed: boom for [email]',
+        nextAttemptAt: null,
+      },
+    });
+    expect(h.tx.platformAuditLog.create).toHaveBeenLastCalledWith(
+      platformRow({
+        action: 'admin.webhook.retry.outcome',
+        targetType: 'webhook_event',
+        targetId: 'wh-1',
+        businessId: 'b-1',
+        after: {
+          outcome: 'error',
+          error: 'boom for [email]',
+          eventStatus: 'failed',
+          markedFailedHere: true,
+        },
+      }),
+    );
+    expect(error).toHaveBeenCalledWith(
+      'Admin admin-1 retry of webhook wh-1 failed: boom for [email]',
+    );
+    expect(
+      JSON.stringify(h.tx.platformAuditLog.create.mock.calls),
+    ).not.toContain('ravi@x.test');
+  });
+
+  it('CH-4c: a handler that recorded its own failure is not overwritten', async () => {
+    const h = retryService('failed');
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    h.billingWebhooks.process.mockRejectedValue(new Error('timeout'));
+    h.tx.webhookEvent.updateMany.mockResolvedValue({ count: 0 });
+    await h.svc.retryWebhookEvent('wh-1', CTX);
+    expect(dataOf(h.tx.platformAuditLog.create, 1)).toMatchObject({
+      action: 'admin.webhook.retry.outcome',
+      after: {
+        outcome: 'error',
+        error: 'timeout',
+        eventStatus: 'failed',
+        markedFailedHere: false,
+      },
+    });
+  });
+
+  it('CH-4c: a throw after the handler committed is recorded with the processed status', async () => {
+    const h = retryService('failed');
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    h.billingWebhooks.process.mockRejectedValue(new Error('cache down'));
+    h.tx.webhookEvent.findUnique.mockResolvedValue({ status: 'processed' });
+    await h.svc.retryWebhookEvent('wh-1', CTX);
+    expect(h.tx.webhookEvent.findUnique).toHaveBeenCalledWith({
+      where: { id: 'wh-1' },
+      select: { status: true },
+    });
+    expect(dataOf(h.tx.platformAuditLog.create, 1)).toMatchObject({
+      after: { eventStatus: 'processed', markedFailedHere: false },
+    });
+  });
+
+  it('CH-4c: the claim attempt is read inside the claim transaction', async () => {
+    const h = retryService('failed');
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    h.tx.webhookEvent.findUniqueOrThrow.mockResolvedValue({ attempts: 7 });
+    h.billingWebhooks.process.mockRejectedValue(new Error('x'));
+    await h.svc.retryWebhookEvent('wh-1', CTX);
+    expect(order(h.billingWebhooks.reclaim)).toBeLessThan(
+      order(h.tx.webhookEvent.findUniqueOrThrow),
+    );
+    expect(argOf(h.tx.webhookEvent.updateMany).where).toEqual({
+      id: 'wh-1',
+      status: 'processing',
+      attempts: 7,
+    });
+  });
+
+  it('CH-4c: a failing failure record is logged; the retry still answers', async () => {
+    const h = retryService('failed');
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    h.billingWebhooks.process.mockRejectedValue(new Error('timeout'));
+    h.tx.webhookEvent.updateMany.mockRejectedValue(new Error('db down'));
+    await expect(h.svc.retryWebhookEvent('wh-1', CTX)).resolves.toEqual(
+      RETRIED,
+    );
+    expect(error).toHaveBeenCalledWith(
+      'Admin retry of webhook wh-1: recording the failure failed: db down',
+    );
+  });
+
+  it('a successful retry writes no outcome row', async () => {
+    const h = retryService('failed');
+    await h.svc.retryWebhookEvent('wh-1', CTX);
+    expect(h.tx.webhookEvent.updateMany).not.toHaveBeenCalled();
+    expect(h.tx.platformAuditLog.create).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -140,10 +140,13 @@ describe('updateUserGlobalRole (BE-PA-03)', () => {
 describe('bulkBusinessAction (BE-PA-02)', () => {
   it('one transaction per business: a failing item is listed, the rest go through', async () => {
     const t = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       business: {
         findUnique: jest.fn(({ where }: { where: { id: string } }) =>
           Promise.resolve(
-            where.id === 'b-missing' ? null : { status: 'active' },
+            where.id === 'b-missing'
+              ? null
+              : { status: 'active', piiErasedAt: null },
           ),
         ),
         update: jest.fn().mockResolvedValue({}),
@@ -179,6 +182,66 @@ describe('bulkBusinessAction (BE-PA-02)', () => {
         before: { status: 'active' },
         after: { status: 'suspended' },
       }),
+    });
+  });
+
+  // CH-4c: the bulk path follows the single status change's closing rules.
+  function bulkWorld(previous: Record<string, unknown>) {
+    const t = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      business: {
+        findUnique: jest.fn().mockResolvedValue(previous),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service } = makeService(t, {
+      business: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ slug: 's', franchiseId: null }),
+      },
+    });
+    return { t, service };
+  }
+
+  it('CH-4c: bulk activate refuses an offboarded business (BUSINESS_CLOSING_ENDED)', async () => {
+    const { t, service } = bulkWorld({
+      status: 'deleted',
+      piiErasedAt: new Date('2026-09-01T00:00:00.000Z'),
+    });
+    const result = await service.bulkBusinessAction(
+      { ids: ['b-1'], action: BulkBusinessAction.ACTIVATE },
+      CTX,
+    );
+    expect(result).toMatchObject({
+      processed: 0,
+      failed: 1,
+      failures: [{ id: 'b-1', reason: expect.stringContaining('offboarded') }],
+    });
+    expect(t.business.update).not.toHaveBeenCalled();
+    expect(t.platformAuditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('CH-4c: bulk activate of a closing business ends its closing period, under a row lock', async () => {
+    const { t, service } = bulkWorld({ status: 'deleted', piiErasedAt: null });
+    await service.bulkBusinessAction(
+      { ids: ['b-1'], action: BulkBusinessAction.ACTIVATE },
+      CTX,
+    );
+    const [strings] = t.$queryRaw.mock.calls[0] as [string[]];
+    expect(strings.join('?')).toContain('FOR UPDATE');
+    expect(t.business.update).toHaveBeenCalledWith({
+      where: { id: 'b-1' },
+      data: {
+        status: 'active',
+        closingRequestedAt: null,
+        closingRequestedBy: null,
+        closingSource: null,
+        closingPurgeAfter: null,
+      },
     });
   });
 });

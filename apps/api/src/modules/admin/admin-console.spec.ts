@@ -813,6 +813,33 @@ describe('ownership transfer is Dodo first (§3.6, money-path review)', () => {
     ).rejects.toMatchObject({ response: { code: 'BILLING_PROVIDER_ERROR' } });
     expect(t.prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  // CH-4c (CH-4a review nit): the new-owner notice runs after the commit;
+  // its failure is logged and never undoes or fails the transfer.
+  it('CH-4c: a rejecting new-owner notice still transfers, with a warning', async () => {
+    const t = transferWorld(null);
+    (t.svc as any).notices.notifyNewOwner.mockRejectedValueOnce(
+      new Error('smtp down'),
+    );
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    await expect(
+      t.svc.adminTransferOwnership('b-1', 'u-new', CTX, 'Sold the cafe'),
+    ).resolves.toEqual({ message: 'Ownership transferred successfully' });
+    expect((t.svc as any).notices.notifyNewOwner).toHaveBeenCalledWith(
+      'b-1',
+      'u-new',
+    );
+    expect(t.prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(t.prisma.$transaction.mock.invocationCallOrder[0]).toBeLessThan(
+      (t.svc as any).notices.notifyNewOwner.mock.invocationCallOrder[0],
+    );
+    expect(warn).toHaveBeenCalledWith(
+      'Ownership transfer of b-1: new-owner notice failed: smtp down',
+    );
+    warn.mockRestore();
+  });
 });
 
 describe('redaction of PII in admin payloads (D19)', () => {

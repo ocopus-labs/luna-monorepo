@@ -13025,7 +13025,9 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager"
+        "manager",
+        "staff",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,

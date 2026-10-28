@@ -339,9 +339,7 @@ describe('§4 transitions', () => {
     await t.deliver(subEvent('subscription.on_hold', 2, { status: 'on_hold' }));
     expect(t.paid().status).toBe('on_hold');
     // KDS (PRO) is over the Free tier: read-only grace opens.
-    expect(t.db.tables.business[0].featureGraceExpiresAt).toBeInstanceOf(
-      Date,
-    );
+    expect(t.db.tables.business[0].featureGraceExpiresAt).toBeInstanceOf(Date);
     expect(t.db.tables.subscriptionMrrEvent.at(-1)).toMatchObject({
       kind: 'churn',
       mrrAfterPaise: 0,
@@ -592,6 +590,24 @@ describe('failures and retries', () => {
     expect((await t.service.claim('evt_r', p, new Date())).kind).toBe(
       'in_flight',
     );
+  });
+
+  it('CH-4c: reclaim claims through the caller transaction when given one', async () => {
+    const t = setup();
+    const tx = {
+      webhookEvent: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const own = jest.spyOn(t.db.webhookEvent, 'updateMany');
+    await expect(
+      t.service.reclaim('wh-x', { force: true, tx: tx as never }),
+    ).resolves.toBe(true);
+    expect(tx.webhookEvent.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'wh-x' }),
+        data: { status: 'processing', attempts: { increment: 1 } },
+      }),
+    );
+    expect(own).not.toHaveBeenCalled();
   });
 
   it('after the last attempt the event is parked as needs_attention', async () => {

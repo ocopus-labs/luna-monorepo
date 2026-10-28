@@ -116,14 +116,6 @@ export function closingColumns(adminId: string, now: Date) {
   };
 }
 
-/** A business already in its closing period keeps the period it has. */
-function closingStarted(previous: {
-  status: string;
-  closingPurgeAfter: Date | null;
-}): boolean {
-  return previous.status === 'deleted' && !!previous.closingPurgeAfter;
-}
-
 const CLOSING_CLEARED = {
   closingRequestedAt: null,
   closingRequestedBy: null,
@@ -132,16 +124,32 @@ const CLOSING_CLEARED = {
 };
 
 /**
- * Leaving `deleted` ends the closing period; entering it starts one, as an
- * admin closure (unless one is already running).
+ * The closing columns a status change writes (compliance PR-3, 30-day
+ * closing). Leaving `deleted` ends the closing period. Entering it from a
+ * live status starts one, as an admin closure. A business that is already
+ * `deleted` keeps what it has (CH-4c): one inside its closing period keeps
+ * its dates; one deleted before PR-3 (no `closingPurgeAfter`) keeps the
+ * legacy clock the offboarding sweep reads; an offboarded one (guest data
+ * erased) is final. Before CH-4c the last two got a fresh 30-day period.
  */
 function closingFor(
   status: string,
-  previous: { status: string; closingPurgeAfter: Date | null },
+  previous: { status: string },
   adminId: string,
 ) {
   if (status !== 'deleted') return { ...CLOSING_CLEARED };
-  return closingStarted(previous) ? {} : closingColumns(adminId, new Date());
+  return previous.status === 'deleted'
+    ? {}
+    : closingColumns(adminId, new Date());
+}
+
+/**
+ * Whether a status change leaves the row as it is (CH-4c): `deleted` set
+ * again on a deleted business. Writing it anyway would bump `updatedAt`,
+ * which is the closing clock of a business deleted before PR-3.
+ */
+function keepsDeletedRow(status: string, previous: { status: string }) {
+  return status === 'deleted' && previous.status === 'deleted';
 }
 
 /**
@@ -426,14 +434,16 @@ export class AdminBusinessesService {
       await tx.$queryRaw`SELECT "id" FROM "businesses" WHERE "id" = ${id} FOR UPDATE`;
       const previous = await tx.business.findUnique({
         where: { id },
-        select: { status: true, piiErasedAt: true, closingPurgeAfter: true },
+        select: { status: true, piiErasedAt: true },
       });
       if (!previous) throw new NotFoundException('Business not found');
       assertRestorable(previous, status);
-      const business = await tx.business.update({
-        where: { id },
-        data: { status, ...closingFor(status, previous, ctx.adminId) },
-      });
+      const business = keepsDeletedRow(status, previous)
+        ? await tx.business.findUniqueOrThrow({ where: { id } })
+        : await tx.business.update({
+            where: { id },
+            data: { status, ...closingFor(status, previous, ctx.adminId) },
+          });
 
       await tx.auditLog.create({
         data: tenantAuditRow(ctx, id, 'business.status_update', {
@@ -504,28 +514,31 @@ export class AdminBusinessesService {
     return withoutSecrets(business);
   }
 
+  /**
+   * Admin closure (compliance PR-3): starts the same 30-day closing period
+   * as an owner's (exports open), but only an admin can cancel it. A
+   * business that is already deleted is left as it is (CH-4c, see
+   * `closingFor`); the attempt is still audited.
+   */
   async adminDeleteBusiness(id: BusinessId, ctx: AdminContext): Promise<void> {
-    const business = await this.prisma.business.findUnique({
-      where: { id },
-      select: { status: true, closingPurgeAfter: true },
-    });
-
-    if (!business) {
-      throw new NotFoundException('Business not found');
-    }
-
     await this.prisma.$transaction(async (tx) => {
-      // Compliance PR-3: an admin closure starts the same closing period as
-      // an owner's (exports open), but only an admin can cancel it.
-      await tx.business.update({
+      // FOR UPDATE: the offboarding erase holds this row lock (CH-4c: the
+      // read used to sit outside the transaction).
+      await tx.$queryRaw`SELECT "id" FROM "businesses" WHERE "id" = ${id} FOR UPDATE`;
+      const business = await tx.business.findUnique({
         where: { id },
-        data: {
-          status: 'deleted',
-          ...(closingStarted(business)
-            ? {}
-            : closingColumns(ctx.adminId, new Date())),
-        },
+        select: { status: true },
       });
+      if (!business) throw new NotFoundException('Business not found');
+      if (!keepsDeletedRow('deleted', business)) {
+        await tx.business.update({
+          where: { id },
+          data: {
+            status: 'deleted',
+            ...closingFor('deleted', business, ctx.adminId),
+          },
+        });
+      }
       await tx.auditLog.create({
         data: tenantAuditRow(ctx, id, 'admin.delete_business', {
           previousStatus: business.status,
@@ -553,14 +566,19 @@ export class AdminBusinessesService {
     ctx: AdminContext,
   ) {
     await this.prisma.$transaction(async (tx) => {
+      // CH-4c: the same closing rules as one business's status change. The
+      // bulk path restored an offboarded business and left a stale closing
+      // period on one it brought back.
+      await tx.$queryRaw`SELECT "id" FROM "businesses" WHERE "id" = ${businessId} FOR UPDATE`;
       const previous = await tx.business.findUnique({
         where: { id: businessId },
-        select: { status: true },
+        select: { status: true, piiErasedAt: true },
       });
       if (!previous) throw new NotFoundException('Business not found');
+      assertRestorable(previous, status);
       await tx.business.update({
         where: { id: businessId },
-        data: { status },
+        data: { status, ...closingFor(status, previous, ctx.adminId) },
       });
       await tx.auditLog.create({
         data: {

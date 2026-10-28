@@ -1,5 +1,5 @@
 import { decryptField } from 'src/lib/crypto/field-encryption';
-import { maskPhone } from 'src/lib/common/utils/pii-mask';
+import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
 import { asRecord } from './admin-shared';
 
 /** Keys whose values never reach the console from a webhook payload. */
@@ -84,6 +84,22 @@ export function redactWebhookPayload(value: unknown, depth = 0): unknown {
   }
   if (typeof value === 'string') return scrubString(value);
   return value;
+}
+
+/**
+ * A staff actor on an admin list with the email masked (`a••••@x.in`),
+ * as every console list shows it (CH-4c: the tenant audit list and the
+ * activity feed returned it in full).
+ */
+export function maskedActor<T extends { email: string }>(
+  user: T | null,
+): T | null {
+  return user ? { ...user, email: maskEmail(user.email) } : null;
+}
+
+/** Tenant audit `details` for the console: contact values scrubbed (D19). */
+export function scrubbedAuditDetails(details: unknown) {
+  return redactWebhookPayload(details) as Record<string, unknown> | null;
 }
 
 /** GSTIN masked for admin screens: first 2 and last 1 kept. */

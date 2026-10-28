@@ -568,9 +568,10 @@ describe('getActivityFeed', () => {
         action: 'business.status_update',
         resource: 'business',
         resourceId: 'b-1',
-        description: 'a@x.test changed status of "Cafe" to suspended',
-        userName: 'a@x.test',
-        userEmail: 'a@x.test',
+        // CH-4c: masked (was the full address in all three)
+        description: 'a•••@x.test changed status of "Cafe" to suspended',
+        userName: 'a•••@x.test',
+        userEmail: 'a•••@x.test',
         userImage: null,
         businessName: 'Cafe',
         timestamp: NOW,
@@ -590,6 +591,31 @@ describe('getActivityFeed', () => {
         details: null,
       },
     ]);
+  });
+
+  // CH-4c: the feed returned emails unmasked, in the row and the text.
+  it('CH-4c: masks emails in userEmail, the name fallback, details and the description', async () => {
+    const h = makeService();
+    h.prisma.auditLog.findMany.mockResolvedValue([
+      {
+        id: 'l-1',
+        action: 'admin.ban_user',
+        resource: 'user',
+        resourceId: 'u-2',
+        user: { name: 'Asha', email: 'asha@example.test', image: null },
+        business: null,
+        createdAt: NOW,
+        details: { targetEmail: 'ravi@example.test', email: 'r@x.test' },
+      },
+    ]);
+    const [row] = (await h.svc.getActivityFeed()) as Row[];
+    expect(row).toMatchObject({
+      userName: 'Asha',
+      userEmail: 'a•••@example.test',
+      description: 'Admin banned user [redacted]',
+      details: { targetEmail: '[redacted]', email: '[redacted]' },
+    });
+    expect(JSON.stringify(row)).not.toMatch(/(asha|ravi)@example\.test/);
   });
 });
 

@@ -1,8 +1,15 @@
 import { Prisma, type PlatformAuditLog } from '@prisma/client';
 import type { AuditRecord } from 'src/lib/billing';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
-import { istDateRange } from 'src/lib/admin-list';
+import {
+  IST_DAY_KEY,
+  istDateRange,
+  istDayEnd,
+  istDayStart,
+  offsetPage,
+} from 'src/lib/admin-list';
 import type { PlatformAuditListQueryDto } from './dto/admin-list-queries.dto';
+import { maskedActor, scrubbedAuditDetails } from './admin-redaction';
 import {
   businessWhere,
   type BusinessListFilters,
@@ -33,13 +40,46 @@ export type PlatformAuditFilters = Omit<
   'cursor' | 'limit' | 'sortOrder'
 >;
 
-/** Tenant audit log filters (console list and export). */
+/**
+ * Tenant audit log filters (console list and export). Both ends are
+ * inclusive (CH-4c): `startDate` is the first instant shown, `endDate` the
+ * last. Build them from the query with `auditRangeStart`/`auditRangeEnd`.
+ */
 export interface AuditLogFilters {
   userId?: string;
   resource?: string;
   action?: string;
   startDate?: Date;
   endDate?: Date;
+}
+
+/** A query date: `YYYY-MM-DD` as an IST day, else an ISO instant. */
+function queryDate(
+  v: string | undefined,
+  day: (key: string) => Date,
+): Date | undefined {
+  if (!v) return undefined;
+  if (IST_DAY_KEY.test(v)) return day(v);
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+/**
+ * The tenant audit range's start (CH-4c): a `YYYY-MM-DD` day starts at
+ * 00:00 IST (the platform audit's day, pa15); an instant is used as is.
+ */
+export function auditRangeStart(v?: string): Date | undefined {
+  return queryDate(v, istDayStart);
+}
+
+/**
+ * The tenant audit range's last included instant (CH-4c): a `YYYY-MM-DD`
+ * day covers that whole IST day, the way a date picker's "to" reads; an
+ * instant is included itself. The list and the CSV export use the same
+ * inclusive bound, so the export holds exactly the rows on screen.
+ */
+export function auditRangeEnd(v?: string): Date | undefined {
+  return queryDate(v, (key) => new Date(istDayEnd(key).getTime() - 1));
 }
 
 type Labels = {
@@ -52,38 +92,21 @@ function whenSet<K extends string, V>(key: K, value: V | undefined) {
   return value ? ({ [key]: value } as Record<K, V>) : {};
 }
 
-/** The console list's created range: `gte` start, `lte` end. */
-function auditListRange(filters: AuditLogFilters) {
-  const range: Prisma.DateTimeFilter = {};
-  if (filters.startDate) range.gte = filters.startDate;
-  if (filters.endDate) range.lte = filters.endDate;
-  return range;
-}
-
-function auditListWhere(filters: AuditLogFilters): Prisma.AuditLogWhereInput {
-  const where: Prisma.AuditLogWhereInput = {
-    ...whenSet('userId', filters.userId),
-    ...whenSet('resource', filters.resource),
-    ...whenSet('action', filters.action),
-  };
-  if (filters.startDate || filters.endDate) {
-    where.createdAt = auditListRange(filters);
-  }
-  return where;
-}
-
-/** The export's created range: `gte` start, `lt` end. */
-function exportRange(filters: AuditLogFilters) {
+/**
+ * The created range the list and the export share: `gte` start, `lte` end,
+ * both inclusive (CH-4c; the export used `lt` before).
+ */
+function createdRange(filters: AuditLogFilters) {
   if (!filters.startDate && !filters.endDate) return {};
   return {
     createdAt: {
       ...whenSet('gte', filters.startDate),
-      ...whenSet('lt', filters.endDate),
+      ...whenSet('lte', filters.endDate),
     },
   };
 }
 
-function auditExportWhere(
+function auditLogWhere(
   filters: AuditLogFilters & { businessId?: string },
 ): Prisma.AuditLogWhereInput {
   return {
@@ -91,7 +114,7 @@ function auditExportWhere(
     ...whenSet('resource', filters.resource),
     ...whenSet('action', filters.action),
     ...whenSet('businessId', filters.businessId),
-    ...exportRange(filters),
+    ...createdRange(filters),
   };
 }
 
@@ -223,20 +246,24 @@ export class AdminAuditExportService {
     return this.deps.prisma;
   }
 
+  /**
+   * Tenant audit logs, newest first. `page` and `limit` are clamped
+   * (CH-4c): page 1..10,000, limit 1..100 (a missing or 0 limit is 50), so
+   * a page ≤ 0 can't reach Prisma as a negative `skip`.
+   */
   async getAuditLogs(
     page: number = 1,
     limit: number = 50,
     filters: AuditLogFilters = {},
   ): Promise<PaginatedResult<any>> {
-    const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * safeLimit;
-    const where = auditListWhere(filters);
+    const p = offsetPage(page, limit, 50);
+    const where = auditLogWhere(filters);
 
     const [data, total] = await Promise.all([
       this.prisma.auditLog.findMany({
         where,
-        skip,
-        take: safeLimit,
+        skip: p.skip,
+        take: p.limit,
         orderBy: { createdAt: 'desc' },
         include: {
           user: {
@@ -253,16 +280,18 @@ export class AdminAuditExportService {
     return {
       // `businessId` / `business`, plus the deprecated wire names
       // `restaurantId` / `restaurant` until FND-3
-      data: data.map(({ business, ...log }) => ({
+      data: data.map(({ business, user, ...log }) => ({
         ...log,
+        details: scrubbedAuditDetails(log.details),
+        user: maskedActor(user),
         restaurantId: log.businessId,
         business,
         restaurant: business,
       })),
       total,
-      page,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
+      page: p.page,
+      limit: p.limit,
+      totalPages: Math.ceil(total / p.limit),
     };
   }
 
@@ -362,7 +391,7 @@ export class AdminAuditExportService {
     take: number,
   ) {
     const rows = await this.prisma.auditLog.findMany({
-      where: auditExportWhere(filters),
+      where: auditLogWhere(filters),
       orderBy: { id: 'asc' },
       take,
       ...cursorArgs(cursor),
