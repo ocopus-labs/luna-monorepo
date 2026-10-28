@@ -1,5 +1,7 @@
 // The API's own state machine, read as text so a drift fails CI.
-import service from '../../../apps/api/src/modules/order/order.service.ts?raw';
+// CH-5: ITEM_STATUS_TRANSITIONS lives in the order module's config/.
+import serviceSource from '../../../apps/api/src/modules/order/order.service.ts?raw';
+import orderConfigSource from '../../../apps/api/src/modules/order/config/order.config.ts?raw';
 import { describe, expect, it } from 'vitest';
 import {
   ITEM_STATUS_META,
@@ -34,6 +36,8 @@ import {
   priorityWeight,
   statusLabel,
 } from '../src';
+
+const service = `${serviceSource}\n${orderConfigSource}`;
 
 
 /** Parse the `{ key: ['a', 'b'], … }` literal that follows `marker` in the service source. */
