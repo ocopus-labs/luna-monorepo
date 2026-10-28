@@ -178,6 +178,19 @@ describe('under-charge stamp and instant-sale guard (CH-10 characterisation)', (
   });
 });
 
+describe('trusted capture time (CH-10 characterisation)', () => {
+  it('an unreadable capture time inside a grant is passed through (latent, pinned)', () => {
+    const at = new Date('not a date');
+    const offline = {
+      online: false,
+      flags: new Set<string>(),
+      capturedAt: at,
+      grant: { issuedAt: new Date('2026-10-01T00:00:00.000Z') },
+    };
+    expect(OrderService.trustedCaptureAt(offline as never)).toBe(at);
+  });
+});
+
 describe('sales commission re-sync (CH-10 characterisation)', () => {
   const tx = (seed: Row = {}): Row => ({
     staffCommission: {

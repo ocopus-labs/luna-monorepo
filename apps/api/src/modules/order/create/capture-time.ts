@@ -13,7 +13,8 @@ function insideGrant(offline: OfflineContext): boolean {
   const tolerance = OFFLINE_SYNC_LIMITS.clockToleranceMs;
   const at = offline.capturedAt.getTime();
   if (at < offline.grant.issuedAt.getTime() - tolerance) return false;
-  return at <= Date.now() + tolerance;
+  // Written as "not after" so an unreadable time passes, as before.
+  return !(at > Date.now() + tolerance);
 }
 
 /**
