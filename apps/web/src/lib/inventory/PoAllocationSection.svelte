@@ -108,7 +108,10 @@
           .filter(([, v]) => Number(v) > 0)
           .map(([bid, v]) => ({ purchaseOrderItemId, businessId: bid, qty: Number(v) })),
       );
-      const next = await savePoAllocation(client, businessId, purchaseOrderId, entries, editKey);
+      const next = await savePoAllocation(client, businessId, purchaseOrderId, {
+        entries,
+        idempotencyKey: editKey,
+      });
       queryClient.setQueryData(centralPoKeys.allocation(businessId, purchaseOrderId), next);
       editing = false;
       toast.success(m.inv_ca_saved());

@@ -53,6 +53,22 @@ describe('RX-49 alteration slip', () => {
     expect(lines(doc).join('\n')).not.toMatch(/61 cm/);
   });
 
+  it('lays out a full slip exactly as recorded (characterization, CS-1b)', () => {
+    expect(alterationSlipDocument(SLIP, { formatTimestamp: pinned }).ops).toMatchSnapshot();
+  });
+
+  it('lays out a bare slip exactly as recorded (characterization, CS-1b)', () => {
+    const bare: AlterationSlipData = {
+      ticketNumber: '###',
+      itemName: 'Shirt',
+      work: [],
+      dueDate: 'Mon 3 Nov',
+      measurements: [],
+      timestamp: new Date('2026-10-27T10:30:00Z'),
+    };
+    expect(alterationSlipDocument(bare, { formatTimestamp: pinned }).ops).toMatchSnapshot();
+  });
+
   it('fits 58 mm and 80 mm paper', () => {
     for (const paperWidth of [58, 80] as const) {
       const doc = alterationSlipDocument(SLIP, { formatTimestamp: pinned, paperWidth });

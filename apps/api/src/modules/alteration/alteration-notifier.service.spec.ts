@@ -48,41 +48,43 @@ afterAll(() => {
   else process.env.FIELD_ENCRYPTION_KEY = savedKey;
 });
 
-function makeMocks(
-  o: {
-    ticket?: Record<string, unknown> | null;
-    customer?: Record<string, unknown> | null;
-    settings?: unknown;
-    unsubscribed?: string[];
-    env?: Record<string, string>;
-    whatsapp?: string | (() => Promise<string>);
-    channels?: boolean;
-    mailThrows?: boolean;
-    suppressed?: boolean;
-  } = {},
-) {
-  const ticket =
-    o.ticket === null
-      ? null
-      : {
-          ticketNumber: 42,
-          status: 'ready',
-          customerId: 'c-1',
-          notifyCustomer: true,
-          locale: null,
-          ...o.ticket,
-        };
-  const customer =
-    o.customer === null
-      ? null
-      : {
-          phone: encryptField(PHONE),
-          email: encryptField(EMAIL),
-          status: 'active',
-          erasedAt: null,
-          ...o.customer,
-        };
-  const consents = [
+interface MockOpts {
+  ticket?: Record<string, unknown> | null;
+  customer?: Record<string, unknown> | null;
+  settings?: unknown;
+  unsubscribed?: string[];
+  env?: Record<string, string>;
+  whatsapp?: string | (() => Promise<string>);
+  channels?: boolean;
+  mailThrows?: boolean;
+  suppressed?: boolean;
+}
+
+function ticketRow(o: MockOpts) {
+  if (o.ticket === null) return null;
+  return {
+    ticketNumber: 42,
+    status: 'ready',
+    customerId: 'c-1',
+    notifyCustomer: true,
+    locale: null,
+    ...o.ticket,
+  };
+}
+
+function customerRow(o: MockOpts) {
+  if (o.customer === null) return null;
+  return {
+    phone: encryptField(PHONE),
+    email: encryptField(EMAIL),
+    status: 'active',
+    erasedAt: null,
+    ...o.customer,
+  };
+}
+
+function consentRows(o: MockOpts) {
+  return [
     ...(o.unsubscribed ?? []).map((channel) => ({
       channel,
       state: 'unsubscribed',
@@ -90,7 +92,13 @@ function makeMocks(
     // A withdrawn marketing consent on another state must not stop a service notice.
     { channel: 'sms', state: 'withdrawn' },
   ];
-  const prisma = {
+}
+
+function prismaMock(o: MockOpts) {
+  const ticket = ticketRow(o);
+  const customer = customerRow(o);
+  const consents = consentRows(o);
+  return {
     alterationTicket: {
       findFirst: jest.fn(async (..._a: any[]) => ticket),
       updateMany: jest.fn(async (..._a: any[]) => ({ count: 1 })),
@@ -111,18 +119,30 @@ function makeMocks(
       ),
     },
   };
-  const notifications = { queueSms: jest.fn(async (..._a: any[]) => ({})) };
-  const mail = {
+}
+
+function mailMock(o: MockOpts) {
+  return {
     sendGuestNotice: jest.fn(async (..._a: any[]) => {
       if (o.mailThrows) throw new Error('smtp down');
       return { suppressed: o.suppressed ?? false };
     }),
   };
-  const channels = {
+}
+
+function channelsMock(o: MockOpts) {
+  return {
     sendWhatsapp: jest.fn(async (..._a: any[]) =>
       typeof o.whatsapp === 'function' ? o.whatsapp() : (o.whatsapp ?? 'off'),
     ),
   };
+}
+
+function makeMocks(o: MockOpts = {}) {
+  const prisma = prismaMock(o);
+  const notifications = { queueSms: jest.fn(async (..._a: any[]) => ({})) };
+  const mail = mailMock(o);
+  const channels = channelsMock(o);
   const registry = { register: jest.fn() };
   const service = new AlterationNotifierService(
     prisma as any,

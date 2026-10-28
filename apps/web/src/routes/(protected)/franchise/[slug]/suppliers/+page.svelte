@@ -89,7 +89,7 @@
     if (!deleting) return;
     const s = deleting;
     try {
-      await deleteBrandSupplier(client, brand!.id, s.id);
+      await deleteBrandSupplier(client, { franchiseId: brand!.id, id: s.id });
       toast.success(m.hq_sup_toast_deleted({ name: s.name }));
       deleting = null;
       await refresh();
@@ -116,9 +116,9 @@
     }
   }
 
-  async function save(body: Parameters<typeof updateBrandSupplier>[3]) {
+  async function save(body: Parameters<typeof updateBrandSupplier>[2]) {
     if (editing) {
-      const r = await updateBrandSupplier(client, brand!.id, editing.id, body);
+      const r = await updateBrandSupplier(client, { franchiseId: brand!.id, id: editing.id }, body);
       results = r.results;
       reportResults(r.results);
       await refresh();
@@ -144,7 +144,7 @@
     busy = true;
     linkError = null;
     try {
-      const r = await linkBrandSupplier(client, brand!.id, linking.id, picked);
+      const r = await linkBrandSupplier(client, { franchiseId: brand!.id, id: linking.id }, picked);
       linking = r.supplier;
       results = r.results;
       picked = [];
@@ -170,7 +170,7 @@
     busy = true;
     linkError = null;
     try {
-      await unlinkBrandSupplier(client, brand!.id, linking.id, businessId);
+      await unlinkBrandSupplier(client, { franchiseId: brand!.id, id: linking.id }, businessId);
       linking = {
         ...linking,
         links: linking.links.filter((l) => l.businessId !== businessId),

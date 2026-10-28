@@ -86,7 +86,12 @@ export interface AlterationSlipOptions extends LayoutOptions {
   shopCopy?: boolean;
 }
 
-function header(doc: DocumentBuilder, data: AlterationSlipData, t: AlterationSlipLabels, copy: string): void {
+function header(
+  doc: DocumentBuilder,
+  data: AlterationSlipData,
+  t: AlterationSlipLabels,
+  copy: string,
+): void {
   doc.align('center');
   if (data.businessName) doc.bold(true).line(data.businessName).bold(false);
   doc.bold(true).line(t.title).size(2).line(data.ticketNumber).size(1).bold(false);
@@ -103,38 +108,63 @@ function body(doc: DocumentBuilder, data: AlterationSlipData, t: AlterationSlipL
   if (data.charge) doc.pair(t.charge, data.charge);
 }
 
+/** What both copies share: the builder, the words and the printed time. */
+interface SlipContext {
+  readonly doc: DocumentBuilder;
+  readonly data: AlterationSlipData;
+  readonly t: AlterationSlipLabels;
+  readonly cols: number;
+  readonly printedAt: string;
+}
+
+function customerCopy({ doc, data, t, cols, printedAt }: SlipContext): void {
+  const code = data.ticketNumber.replace(/[^A-Za-z0-9-]/g, '');
+  header(doc, data, t, t.customerCopy);
+  body(doc, data, t);
+  doc.rule().line(printedAt);
+  doc.align('center');
+  if (code && barcodeFits(code, cols)) doc.barcode(code);
+  doc.line(t.keep).newline().newline().cut();
+}
+
+function measurementsBlock(
+  doc: DocumentBuilder,
+  data: AlterationSlipData,
+  t: AlterationSlipLabels,
+): void {
+  const measurements = data.measurements ?? [];
+  if (!measurements.length) return;
+  doc.rule().bold(true).line(t.measurements).bold(false);
+  for (const m of measurements) doc.pair(`  ${m.label}`, m.value);
+}
+
+function shopCopy({ doc, data, t, printedAt }: SlipContext): void {
+  header(doc, data, t, t.shopCopy);
+  body(doc, data, t);
+  if (data.customerLabel) doc.pair(t.customer, data.customerLabel);
+  if (data.tailorName) doc.pair(t.tailor, data.tailorName);
+  measurementsBlock(doc, data, t);
+  if (data.notes) doc.rule().bold(true).line(t.notes).bold(false).line(data.notes);
+  doc.rule().line(printedAt).newline().newline().cut();
+}
+
 export function alterationSlipDocument(
   data: AlterationSlipData,
   options: AlterationSlipOptions = {},
 ): PrintDocument {
-  const t = options.labels ?? ALTERATION_SLIP_LABELS_EN;
   const cols = columnsFor(options.paperWidth);
   const fmt = options.formatTimestamp ?? defaultTimestamp;
   const at = data.timestamp instanceof Date ? data.timestamp : new Date(data.timestamp);
-  const doc = new DocumentBuilder(cols);
-  const code = data.ticketNumber.replace(/[^A-Za-z0-9-]/g, '');
-
-  // Customer copy.
-  header(doc, data, t, t.customerCopy);
-  body(doc, data, t);
-  doc.rule().line(fmt(at));
-  doc.align('center');
-  if (code && barcodeFits(code, cols)) doc.barcode(code);
-  doc.line(t.keep).newline().newline().cut();
-
-  if (options.shopCopy !== false) {
-    header(doc, data, t, t.shopCopy);
-    body(doc, data, t);
-    if (data.customerLabel) doc.pair(t.customer, data.customerLabel);
-    if (data.tailorName) doc.pair(t.tailor, data.tailorName);
-    if (data.measurements?.length) {
-      doc.rule().bold(true).line(t.measurements).bold(false);
-      for (const m of data.measurements) doc.pair(`  ${m.label}`, m.value);
-    }
-    if (data.notes) doc.rule().bold(true).line(t.notes).bold(false).line(data.notes);
-    doc.rule().line(fmt(at)).newline().newline().cut();
-  }
-  return doc.build();
+  const ctx: SlipContext = {
+    doc: new DocumentBuilder(cols),
+    data,
+    t: options.labels ?? ALTERATION_SLIP_LABELS_EN,
+    cols,
+    printedAt: fmt(at),
+  };
+  customerCopy(ctx);
+  if (options.shopCopy !== false) shopCopy(ctx);
+  return ctx.doc.build();
 }
 
 /** ESC/POS bytes for an alteration slip. */

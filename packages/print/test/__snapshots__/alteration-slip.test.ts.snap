@@ -1,0 +1,459 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`RX-49 alteration slip > lays out a bare slip exactly as recorded (characterization, CS-1b) 1`] = `
+[
+  {
+    "op": "align",
+    "value": "center",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "op": "line",
+    "text": "ALTERATION",
+  },
+  {
+    "op": "size",
+    "value": 2,
+  },
+  {
+    "op": "line",
+    "text": "###",
+  },
+  {
+    "op": "size",
+    "value": 1,
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "line",
+    "text": "Customer copy",
+  },
+  {
+    "op": "align",
+    "value": "left",
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "left": "Item",
+    "op": "pair",
+    "right": "Shirt",
+  },
+  {
+    "left": "Work",
+    "op": "pair",
+    "right": "",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "left": "Ready by",
+    "op": "pair",
+    "right": "Mon 3 Nov",
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "op": "line",
+    "text": "27 Oct, 4:00 pm",
+  },
+  {
+    "op": "align",
+    "value": "center",
+  },
+  {
+    "op": "line",
+    "text": "Bring this slip to collect.",
+  },
+  {
+    "op": "newline",
+  },
+  {
+    "op": "newline",
+  },
+  {
+    "op": "cut",
+  },
+  {
+    "op": "align",
+    "value": "center",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "op": "line",
+    "text": "ALTERATION",
+  },
+  {
+    "op": "size",
+    "value": 2,
+  },
+  {
+    "op": "line",
+    "text": "###",
+  },
+  {
+    "op": "size",
+    "value": 1,
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "line",
+    "text": "Shop copy - keep with garment",
+  },
+  {
+    "op": "align",
+    "value": "left",
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "left": "Item",
+    "op": "pair",
+    "right": "Shirt",
+  },
+  {
+    "left": "Work",
+    "op": "pair",
+    "right": "",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "left": "Ready by",
+    "op": "pair",
+    "right": "Mon 3 Nov",
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "op": "line",
+    "text": "27 Oct, 4:00 pm",
+  },
+  {
+    "op": "newline",
+  },
+  {
+    "op": "newline",
+  },
+  {
+    "op": "cut",
+  },
+]
+`;
+
+exports[`RX-49 alteration slip > lays out a full slip exactly as recorded (characterization, CS-1b) 1`] = `
+[
+  {
+    "op": "align",
+    "value": "center",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "op": "line",
+    "text": "Kapda House",
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "op": "line",
+    "text": "ALTERATION",
+  },
+  {
+    "op": "size",
+    "value": 2,
+  },
+  {
+    "op": "line",
+    "text": "ALT-0042",
+  },
+  {
+    "op": "size",
+    "value": 1,
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "line",
+    "text": "Customer copy",
+  },
+  {
+    "op": "align",
+    "value": "left",
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "left": "Item",
+    "op": "pair",
+    "right": "Denim jacket",
+  },
+  {
+    "left": "Bill",
+    "op": "pair",
+    "right": "INV2627/000123",
+  },
+  {
+    "left": "Work",
+    "op": "pair",
+    "right": "Hem, Sleeves",
+  },
+  {
+    "op": "line",
+    "text": "  Shorten sleeves 2 cm",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "left": "Ready by",
+    "op": "pair",
+    "right": "Fri 31 Oct",
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "left": "Charge",
+    "op": "pair",
+    "right": "Rs 157.50, paid",
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "op": "line",
+    "text": "27 Oct, 4:00 pm",
+  },
+  {
+    "op": "align",
+    "value": "center",
+  },
+  {
+    "op": "barcode",
+    "value": "ALT-0042",
+  },
+  {
+    "op": "line",
+    "text": "Bring this slip to collect.",
+  },
+  {
+    "op": "newline",
+  },
+  {
+    "op": "newline",
+  },
+  {
+    "op": "cut",
+  },
+  {
+    "op": "align",
+    "value": "center",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "op": "line",
+    "text": "Kapda House",
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "op": "line",
+    "text": "ALTERATION",
+  },
+  {
+    "op": "size",
+    "value": 2,
+  },
+  {
+    "op": "line",
+    "text": "ALT-0042",
+  },
+  {
+    "op": "size",
+    "value": 1,
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "line",
+    "text": "Shop copy - keep with garment",
+  },
+  {
+    "op": "align",
+    "value": "left",
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "left": "Item",
+    "op": "pair",
+    "right": "Denim jacket",
+  },
+  {
+    "left": "Bill",
+    "op": "pair",
+    "right": "INV2627/000123",
+  },
+  {
+    "left": "Work",
+    "op": "pair",
+    "right": "Hem, Sleeves",
+  },
+  {
+    "op": "line",
+    "text": "  Shorten sleeves 2 cm",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "left": "Ready by",
+    "op": "pair",
+    "right": "Fri 31 Oct",
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "left": "Charge",
+    "op": "pair",
+    "right": "Rs 157.50, paid",
+  },
+  {
+    "left": "Customer",
+    "op": "pair",
+    "right": "Asha (xx3210)",
+  },
+  {
+    "left": "Tailor",
+    "op": "pair",
+    "right": "Ramesh",
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "op": "line",
+    "text": "Measurements",
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "left": "  Sleeve",
+    "op": "pair",
+    "right": "61 cm",
+  },
+  {
+    "left": "  Length",
+    "op": "pair",
+    "right": "70 cm",
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "op": "bold",
+    "value": true,
+  },
+  {
+    "op": "line",
+    "text": "Notes",
+  },
+  {
+    "op": "bold",
+    "value": false,
+  },
+  {
+    "op": "line",
+    "text": "Keep the original buttons",
+  },
+  {
+    "op": "line",
+    "text": "──────────────────────────────────────────",
+  },
+  {
+    "op": "line",
+    "text": "27 Oct, 4:00 pm",
+  },
+  {
+    "op": "newline",
+  },
+  {
+    "op": "newline",
+  },
+  {
+    "op": "cut",
+  },
+]
+`;

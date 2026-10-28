@@ -45,11 +45,10 @@ const alloc = (
   ...over,
 });
 
+/** A branch's transfer figures on a PO: [on transfer, dispatched, received]. */
 const move = (
   to: string,
-  onTransfer: string,
-  dispatched: string,
-  received: string,
+  [onTransfer, dispatched, received]: [string, string, string],
   po = 'po-1',
 ): HqCentralPoMoveRow => ({
   business_id: 'wh1',
@@ -80,8 +79,8 @@ describe('aggregateHqCentralPos (RX-51)', () => {
         alloc('C', '49.700', 2),
       ],
       moves: [
-        move('A', '30.100', '30.100', '12.000'),
-        move('B', '0.200', '0', '0'),
+        move('A', ['30.100', '30.100', '12.000']),
+        move('B', ['0.200', '0', '0']),
       ],
       ...maps(),
     });
@@ -110,7 +109,7 @@ describe('aggregateHqCentralPos (RX-51)', () => {
     const [po] = aggregateHqCentralPos({
       heads: [head()],
       allocs: [alloc('C', '10', 1), alloc('A', '5', 0), alloc('B', '5', 1)],
-      moves: [move('A', '5', '5', '4')],
+      moves: [move('A', ['5', '5', '4'])],
       ...maps(),
     });
     expect(po.branches).toEqual([
@@ -141,7 +140,7 @@ describe('aggregateHqCentralPos (RX-51)', () => {
     const [po] = aggregateHqCentralPos({
       heads: [head()],
       allocs: [alloc('A', '10', 0)],
-      moves: [move('Z', '3', '3', '0')],
+      moves: [move('Z', ['3', '3', '0'])],
       ...maps(),
     });
     expect(
@@ -162,20 +161,20 @@ describe('aggregateHqCentralPos (RX-51)', () => {
     expect(
       run(
         [alloc('A', '10', 0), alloc('B', '10', 1)],
-        [move('A', '10', '0', '0')],
+        [move('A', ['10', '0', '0'])],
       ),
     ).toBe('partly_sent');
     expect(
       run(
         [alloc('A', '10', 0), alloc('B', '10', 1)],
-        [move('A', '10', '10', '10'), move('B', '10', '0', '0')],
+        [move('A', ['10', '10', '10']), move('B', ['10', '0', '0'])],
       ),
     ).toBe('sent');
     // More on transfer for one branch can't make up another branch's shortfall.
     expect(
       run(
         [alloc('A', '10', 0), alloc('B', '10', 1)],
-        [move('A', '20', '20', '0')],
+        [move('A', ['20', '20', '0'])],
       ),
     ).toBe('partly_sent');
   });
@@ -202,7 +201,7 @@ describe('aggregateHqCentralPos (RX-51)', () => {
           short: null,
         }),
       ],
-      moves: [move('A', '4', '0', '0'), move('A', '9', '9', '0', 'po-2')],
+      moves: [move('A', ['4', '0', '0']), move('A', ['9', '9', '0'], 'po-2')],
       ...maps(),
     });
     expect(

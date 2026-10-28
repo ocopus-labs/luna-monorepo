@@ -86,6 +86,27 @@ function sendNow(
 
 const ABC = () => [alloc('A', 30, 0), alloc('B', 20, 1), alloc('C', 50, 2)];
 
+/** The plan for `branches` on L1, in pcs × 1000. */
+const planned = (plan: ReturnType<typeof centralPoPlan>, branches: string[]) =>
+  branches.map((b) => planCell(plan, 'L1', b));
+
+/** 10 received over 5 each for three branches listed in this order. */
+const tenOverFives = (branches: [string, string, string]) =>
+  sendNow(
+    [line({ ordered: q(15), received: q(10) })],
+    branches.map((b, i) => alloc(b, 5, i)),
+  ).plan;
+
+/** 30 received, all allocated to A, with one transfer to A. */
+const aWith = (t: CoreTransfer) => {
+  const { figures, plan } = sendNow(
+    [line({ received: q(30) })],
+    [alloc('A', 30, 0)],
+    [t],
+  );
+  return { figures, plan, cell: figures[0].cells.get('A') };
+};
+
 describe('central-po-core (RX-51)', () => {
   describe('full receipt', () => {
     it('gives every branch exactly its allocation', () => {
@@ -122,26 +143,14 @@ describe('central-po-core (RX-51)', () => {
     });
 
     it('10 received vs 5/5/5 → 4/3/3: the first-listed branch gets the extra piece', () => {
-      const allocs = [alloc('A', 5, 0), alloc('B', 5, 1), alloc('C', 5, 2)];
-      const { plan } = sendNow(
-        [line({ ordered: q(15), received: q(10) })],
-        allocs,
-      );
-      expect(planCell(plan, 'L1', 'A')).toBe(q(4));
-      expect(planCell(plan, 'L1', 'B')).toBe(q(3));
-      expect(planCell(plan, 'L1', 'C')).toBe(q(3));
+      const plan = tenOverFives(['A', 'B', 'C']);
+      expect(planned(plan, ['A', 'B', 'C'])).toEqual([q(4), q(3), q(3)]);
     });
 
     it('the tie goes by listing order (sortOrder), not by branch id', () => {
       // "z" is listed first, so it — not "a" — wins the odd piece.
-      const allocs = [alloc('z', 5, 0), alloc('a', 5, 1), alloc('m', 5, 2)];
-      const { plan } = sendNow(
-        [line({ ordered: q(15), received: q(10) })],
-        allocs,
-      );
-      expect(planCell(plan, 'L1', 'z')).toBe(q(4));
-      expect(planCell(plan, 'L1', 'a')).toBe(q(3));
-      expect(planCell(plan, 'L1', 'm')).toBe(q(3));
+      const plan = tenOverFives(['z', 'a', 'm']);
+      expect(planned(plan, ['z', 'a', 'm'])).toEqual([q(4), q(3), q(3)]);
     });
 
     it('whole pieces are never split into fractions', () => {
@@ -207,12 +216,7 @@ describe('central-po-core (RX-51)', () => {
 
   describe('what a transfer carries', () => {
     it('a cancelled transfer carries nothing: the quantity is free again', () => {
-      const { figures, plan } = sendNow(
-        [line({ received: q(30) })],
-        [alloc('A', 30, 0)],
-        [transfer('A', 'cancelled', 30)],
-      );
-      const c = figures[0].cells.get('A');
+      const { figures, plan, cell: c } = aWith(transfer('A', 'cancelled', 30));
       expect(c.onTransfer).toBe(0);
       expect(c.want).toBe(q(30));
       expect(figures[0].available).toBe(q(30));
@@ -220,12 +224,7 @@ describe('central-po-core (RX-51)', () => {
     });
 
     it('a pending transfer carries its requested quantity', () => {
-      const { figures, plan } = sendNow(
-        [line({ received: q(30) })],
-        [alloc('A', 30, 0)],
-        [transfer('A', 'requested', 12)],
-      );
-      const c = figures[0].cells.get('A');
+      const { figures, plan, cell: c } = aWith(transfer('A', 'requested', 12));
       expect(c.onTransfer).toBe(q(12));
       expect(c.dispatched).toBe(0);
       expect(c.want).toBe(q(18));
@@ -236,12 +235,9 @@ describe('central-po-core (RX-51)', () => {
     it.each(['in_transit', 'partially_received', 'received'])(
       'a %s transfer carries the sent quantity, not the requested one',
       (status) => {
-        const { figures } = sendNow(
-          [line({ received: q(30) })],
-          [alloc('A', 30, 0)],
-          [transfer('A', status, 30, { sent: 20, received: 5 })],
+        const { figures, cell: c } = aWith(
+          transfer('A', status, 30, { sent: 20, received: 5 }),
         );
-        const c = figures[0].cells.get('A');
         expect(c.onTransfer).toBe(q(20));
         expect(c.dispatched).toBe(q(20));
         expect(c.received).toBe(q(5));
@@ -251,12 +247,10 @@ describe('central-po-core (RX-51)', () => {
     );
 
     it('a transfer line for another PO line does not count here', () => {
-      const { figures } = sendNow(
-        [line({ received: q(30) })],
-        [alloc('A', 30, 0)],
-        [transfer('A', 'approved', 30, { itemId: 'L2' })],
+      const { figures, cell } = aWith(
+        transfer('A', 'approved', 30, { itemId: 'L2' }),
       );
-      expect(figures[0].cells.get('A').onTransfer).toBe(0);
+      expect(cell.onTransfer).toBe(0);
       expect(figures[0].available).toBe(q(30));
     });
 

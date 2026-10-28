@@ -1,0 +1,1124 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`the list queries a customer 1`] = `
+{
+  "counts": [
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+            "customerId": "c-1",
+          },
+          {
+            "dueDate": 2026-10-28T00:00:00.000Z,
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+            "customerId": "c-1",
+          },
+          {
+            "dueDate": {
+              "lt": 2026-10-28T00:00:00.000Z,
+            },
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  "findMany": {
+    "orderBy": [
+      {
+        "dueDate": "asc",
+      },
+      {
+        "ticketNumber": "asc",
+      },
+    ],
+    "take": 200,
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+          "customerId": "c-1",
+        },
+        {},
+        {},
+        {},
+      ],
+    },
+  },
+  "groupBy": {
+    "_count": {
+      "_all": true,
+    },
+    "by": [
+      "status",
+    ],
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+          "customerId": "c-1",
+        },
+        {},
+      ],
+    },
+  },
+}
+`;
+
+exports[`the list queries an order 1`] = `
+{
+  "counts": [
+    {
+      "where": {
+        "AND": [
+          {
+            "OR": [
+              {
+                "orderId": "o-1",
+              },
+              {
+                "chargeOrderId": "o-1",
+              },
+            ],
+            "businessId": "biz-A",
+          },
+          {
+            "dueDate": 2026-10-28T00:00:00.000Z,
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      "where": {
+        "AND": [
+          {
+            "OR": [
+              {
+                "orderId": "o-1",
+              },
+              {
+                "chargeOrderId": "o-1",
+              },
+            ],
+            "businessId": "biz-A",
+          },
+          {
+            "dueDate": {
+              "lt": 2026-10-28T00:00:00.000Z,
+            },
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  "findMany": {
+    "orderBy": [
+      {
+        "dueDate": "asc",
+      },
+      {
+        "ticketNumber": "asc",
+      },
+    ],
+    "take": 200,
+    "where": {
+      "AND": [
+        {
+          "OR": [
+            {
+              "orderId": "o-1",
+            },
+            {
+              "chargeOrderId": "o-1",
+            },
+          ],
+          "businessId": "biz-A",
+        },
+        {},
+        {},
+        {},
+      ],
+    },
+  },
+  "groupBy": {
+    "_count": {
+      "_all": true,
+    },
+    "by": [
+      "status",
+    ],
+    "where": {
+      "AND": [
+        {
+          "OR": [
+            {
+              "orderId": "o-1",
+            },
+            {
+              "chargeOrderId": "o-1",
+            },
+          ],
+          "businessId": "biz-A",
+        },
+        {},
+      ],
+    },
+  },
+}
+`;
+
+exports[`the list queries due today 1`] = `
+{
+  "counts": [
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+          },
+          {
+            "dueDate": 2026-10-28T00:00:00.000Z,
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+          },
+          {
+            "dueDate": {
+              "lt": 2026-10-28T00:00:00.000Z,
+            },
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  "findMany": {
+    "orderBy": [
+      {
+        "dueDate": "asc",
+      },
+      {
+        "ticketNumber": "asc",
+      },
+    ],
+    "take": 200,
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+        {
+          "status": "received",
+        },
+        {
+          "dueDate": 2026-10-28T00:00:00.000Z,
+          "status": {
+            "in": [
+              "received",
+              "in_progress",
+              "ready",
+            ],
+          },
+        },
+      ],
+    },
+  },
+  "groupBy": {
+    "_count": {
+      "_all": true,
+    },
+    "by": [
+      "status",
+    ],
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`the list queries one tailor 1`] = `
+{
+  "counts": [
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+            "tailorUserId": "u-tailor",
+          },
+          {
+            "dueDate": 2026-10-28T00:00:00.000Z,
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+            "tailorUserId": "u-tailor",
+          },
+          {
+            "dueDate": {
+              "lt": 2026-10-28T00:00:00.000Z,
+            },
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  "findMany": {
+    "orderBy": [
+      {
+        "dueDate": "asc",
+      },
+      {
+        "ticketNumber": "asc",
+      },
+    ],
+    "take": 200,
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+          "tailorUserId": "u-tailor",
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+        {},
+        {},
+      ],
+    },
+  },
+  "groupBy": {
+    "_count": {
+      "_all": true,
+    },
+    "by": [
+      "status",
+    ],
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+          "tailorUserId": "u-tailor",
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`the list queries outside tailors 1`] = `
+{
+  "counts": [
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+            "tailorName": {
+              "not": null,
+            },
+          },
+          {
+            "dueDate": 2026-10-28T00:00:00.000Z,
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+            "tailorName": {
+              "not": null,
+            },
+          },
+          {
+            "dueDate": {
+              "lt": 2026-10-28T00:00:00.000Z,
+            },
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  "findMany": {
+    "orderBy": [
+      {
+        "dueDate": "asc",
+      },
+      {
+        "ticketNumber": "asc",
+      },
+    ],
+    "take": 200,
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+          "tailorName": {
+            "not": null,
+          },
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+        {},
+        {},
+      ],
+    },
+  },
+  "groupBy": {
+    "_count": {
+      "_all": true,
+    },
+    "by": [
+      "status",
+    ],
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+          "tailorName": {
+            "not": null,
+          },
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`the list queries overdue 1`] = `
+{
+  "counts": [
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+          },
+          {
+            "dueDate": 2026-10-28T00:00:00.000Z,
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+          },
+          {
+            "dueDate": {
+              "lt": 2026-10-28T00:00:00.000Z,
+            },
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  "findMany": {
+    "orderBy": [
+      {
+        "dueDate": "asc",
+      },
+      {
+        "ticketNumber": "asc",
+      },
+    ],
+    "take": 5,
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+        {},
+        {
+          "dueDate": {
+            "lt": 2026-10-28T00:00:00.000Z,
+          },
+          "status": {
+            "in": [
+              "received",
+              "in_progress",
+              "ready",
+            ],
+          },
+        },
+      ],
+    },
+  },
+  "groupBy": {
+    "_count": {
+      "_all": true,
+    },
+    "by": [
+      "status",
+    ],
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`the list queries the board 1`] = `
+{
+  "counts": [
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+          },
+          {
+            "dueDate": 2026-10-28T00:00:00.000Z,
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+          },
+          {
+            "dueDate": {
+              "lt": 2026-10-28T00:00:00.000Z,
+            },
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  "findMany": {
+    "orderBy": [
+      {
+        "dueDate": "asc",
+      },
+      {
+        "ticketNumber": "asc",
+      },
+    ],
+    "take": 200,
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+        {},
+        {},
+      ],
+    },
+  },
+  "groupBy": {
+    "_count": {
+      "_all": true,
+    },
+    "by": [
+      "status",
+    ],
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`the list queries unassigned 1`] = `
+{
+  "counts": [
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+            "tailorName": null,
+            "tailorUserId": null,
+          },
+          {
+            "dueDate": 2026-10-28T00:00:00.000Z,
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      "where": {
+        "AND": [
+          {
+            "businessId": "biz-A",
+            "tailorName": null,
+            "tailorUserId": null,
+          },
+          {
+            "dueDate": {
+              "lt": 2026-10-28T00:00:00.000Z,
+            },
+            "status": {
+              "in": [
+                "received",
+                "in_progress",
+                "ready",
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+  "findMany": {
+    "orderBy": [
+      {
+        "dueDate": "asc",
+      },
+      {
+        "ticketNumber": "asc",
+      },
+    ],
+    "take": 200,
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+          "tailorName": null,
+          "tailorUserId": null,
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+        {},
+        {},
+      ],
+    },
+  },
+  "groupBy": {
+    "_count": {
+      "_all": true,
+    },
+    "by": [
+      "status",
+    ],
+    "where": {
+      "AND": [
+        {
+          "businessId": "biz-A",
+          "tailorName": null,
+          "tailorUserId": null,
+        },
+        {
+          "OR": [
+            {
+              "status": {
+                "in": [
+                  "received",
+                  "in_progress",
+                  "ready",
+                ],
+              },
+            },
+            {
+              "collectedAt": {
+                "gte": 2026-10-21T06:30:00.000Z,
+              },
+              "status": "collected",
+            },
+          ],
+        },
+      ],
+    },
+  },
+}
+`;
+
+exports[`the ticket DTO a separate charge, a team tailor, due today 1`] = `
+{
+  "cancelReason": null,
+  "cancelledAt": null,
+  "charge": {
+    "balanceDue": 50.5,
+    "currency": "INR",
+    "itemName": "Hemming",
+    "lineAmount": 105,
+    "mode": "separate",
+    "orderId": "o-charge",
+    "orderItemId": "l-charge-1",
+    "orderNumber": "ORD-2",
+    "paid": false,
+    "state": "due",
+  },
+  "collectedAt": null,
+  "createdAt": 2026-10-27T10:00:00.000Z,
+  "customer": {
+    "id": "c-1",
+    "name": "Priya Sharma",
+    "phoneLast4": "3210",
+  },
+  "description": null,
+  "dueBucket": "today",
+  "dueDate": "2026-10-28",
+  "id": "t-1",
+  "invoiceNumber": "INV2627/000001",
+  "itemName": "Slim jeans",
+  "locale": "hi",
+  "measurements": [
+    {
+      "label": "Inseam",
+      "value": "31 in",
+    },
+  ],
+  "notes": "call before 6",
+  "notifiedAt": null,
+  "notifyCustomer": true,
+  "notifyResult": null,
+  "number": "ALT-0007",
+  "orderId": "o-1",
+  "orderItemId": "l-jeans",
+  "orderNumber": "ORD-1",
+  "readyAt": null,
+  "status": "in_progress",
+  "tailor": {
+    "external": false,
+    "name": "Ramesh",
+    "userId": "u-tailor",
+  },
+  "ticketNumber": 7,
+  "updatedAt": 2026-10-27T10:00:00.000Z,
+  "work": [
+    "hem",
+  ],
+}
+`;
+
+exports[`the ticket DTO an outside tailor, overdue, no charge, no detail 1`] = `
+{
+  "cancelReason": null,
+  "cancelledAt": null,
+  "charge": null,
+  "collectedAt": null,
+  "createdAt": 2026-10-27T10:00:00.000Z,
+  "customer": {
+    "id": "c-1",
+    "name": "Priya Sharma",
+    "phoneLast4": "3210",
+  },
+  "description": null,
+  "dueBucket": "overdue",
+  "dueDate": "2026-10-20",
+  "id": "t-1",
+  "invoiceNumber": "INV2627/000001",
+  "itemName": "Slim jeans",
+  "locale": null,
+  "measurements": [],
+  "notes": null,
+  "notifiedAt": null,
+  "notifyCustomer": false,
+  "notifyResult": null,
+  "number": "ALT-0007",
+  "orderId": "o-1",
+  "orderItemId": "l-jeans",
+  "orderNumber": "ORD-1",
+  "readyAt": null,
+  "status": "received",
+  "tailor": {
+    "external": true,
+    "name": "Ramesh",
+    "userId": null,
+  },
+  "ticketNumber": 7,
+  "updatedAt": 2026-10-27T10:00:00.000Z,
+  "work": [
+    "hem",
+  ],
+}
+`;
+
+exports[`the ticket DTO collected, no tailor, no customer, a line charge on a missing line 1`] = `
+{
+  "cancelReason": null,
+  "cancelledAt": null,
+  "charge": {
+    "balanceDue": 0,
+    "currency": "INR",
+    "itemName": "",
+    "lineAmount": 0,
+    "mode": "line",
+    "orderId": "o-1",
+    "orderItemId": "l-missing",
+    "orderNumber": "ORD-1",
+    "paid": false,
+    "state": "void",
+  },
+  "collectedAt": 2026-10-27T10:00:00.000Z,
+  "createdAt": 2026-10-27T10:00:00.000Z,
+  "customer": null,
+  "description": null,
+  "dueBucket": null,
+  "dueDate": "2026-10-20",
+  "id": "t-1",
+  "invoiceNumber": "INV2627/000001",
+  "itemName": "Slim jeans",
+  "locale": null,
+  "measurements": [
+    {
+      "label": "Inseam",
+      "value": "31 in",
+    },
+  ],
+  "notes": "call before 6",
+  "notifiedAt": null,
+  "notifyCustomer": false,
+  "notifyResult": null,
+  "number": "ALT-0007",
+  "orderId": "o-1",
+  "orderItemId": "l-jeans",
+  "orderNumber": "ORD-1",
+  "readyAt": null,
+  "status": "collected",
+  "tailor": null,
+  "ticketNumber": 7,
+  "updatedAt": 2026-10-27T10:00:00.000Z,
+  "work": [
+    "hem",
+  ],
+}
+`;

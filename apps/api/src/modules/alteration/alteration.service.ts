@@ -8,9 +8,7 @@ import { Prisma } from '@prisma/client';
 import {
   ALTERATION_LIMITS,
   ALTERATION_OPEN_STATUSES,
-  alterationDueBucket,
   canMoveAlteration,
-  formatAlterationNumber,
   isOpenAlteration,
   type AlterationStatus,
 } from '@ocopus/domain';
@@ -28,20 +26,52 @@ import {
   alterationInvalid,
   alterationLineInvalid,
   checkDueDate,
-  isChargeItem,
   liveLine,
-  normalizeDescription,
-  normalizeMeasurements,
   normalizeTailor,
-  normalizeWork,
-  parseSealedMeasurements,
-  sealMeasurements,
-  sealNotes,
 } from 'src/lib/alterations';
-import { openText } from 'src/lib/crypto';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import { AlterationNotifierService } from './alteration-notifier.service';
+import {
+  billableChargeItem,
+  chargeLineMenuItemId,
+  chargeBillKey,
+  createdAuditDetails,
+  customerHop,
+  firstLineId,
+  isUniqueViolation,
+  lineTaken,
+  needsBill,
+  serviceItem,
+  ticketCreateData,
+  ticketFields,
+  type CatalogItemLite,
+  type ChargeBill,
+  type NewTicket,
+  type TicketCharge,
+} from './alteration-create';
+import {
+  editDetails,
+  editSchedule,
+  emptyEdit,
+  type TicketEdit,
+} from './alteration-edit';
+import {
+  boardFilter,
+  columnCounts,
+  dueTodayFilter,
+  listScope,
+  listWhere,
+  overdueFilter,
+} from './alteration-list-query';
+import {
+  presentIds,
+  ticketDto,
+  type CustomerLite,
+  type OrderLite,
+  type Ticket,
+} from './alteration-present';
 import type {
+  AlterationChargeInputDto,
   AlterationListQueryDto,
   AlterationListResponseDto,
   AlterationTicketDto,
@@ -57,7 +87,6 @@ export interface AlterationActor {
   context?: { ipAddress?: string; userAgent?: string };
 }
 
-type Ticket = Prisma.AlterationTicketGetPayload<object>;
 type Tx = Prisma.TransactionClient;
 
 const notFound = () =>
@@ -73,15 +102,6 @@ const statusInvalid = (status: string, to: string, message: string) =>
     details: { status, to },
   });
 
-/** The catalog fields a charge reads (from the pricing menu). */
-interface CatalogItemLite {
-  id: string;
-  name?: string | null;
-  price?: number | string | null;
-  taxCode?: string | null;
-  isAvailable?: boolean | null;
-}
-
 const MANAGER_ROLES: readonly string[] = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
@@ -89,15 +109,84 @@ const MANAGER_ROLES: readonly string[] = [
   USER_ROLES.MANAGER,
 ];
 
-interface OrderLite {
+const CLOSED_TICKET: readonly string[] = ['collected', 'cancelled'];
+
+const MOVED_MEANWHILE = 'This ticket moved meanwhile. Reload and try again.';
+
+const isClosedSale = (status: string): boolean =>
+  (CLOSED_ORDER_STATUSES as readonly string[]).includes(status);
+
+const isManager = (actor: AlterationActor): boolean =>
+  MANAGER_ROLES.includes(actor.role ?? '');
+
+const balanceDue = (bill: { id: string; balanceDue: Prisma.Decimal }) =>
+  new ConflictException({
+    code: 'ALTERATION_BALANCE_DUE',
+    message:
+      'The alteration charge is still unpaid. Take the payment on its bill, then collect.',
+    details: {
+      orderId: bill.id,
+      balanceDue: roundMoney(Number(bill.balanceDue)),
+    },
+  });
+
+const chargeVoid = (orderId: string) =>
+  new ConflictException({
+    code: 'ALTERATION_CHARGE_VOID',
+    message:
+      'The alteration charge was cancelled or refunded. A manager can hand the garment back without it.',
+    details: { orderId },
+  });
+
+/**
+ * A charge that stands needs no waiver; money due is a 409 (take the payment
+ * first); a void charge is a 409 unless a manager waives it (true).
+ */
+function waiverFor(c: {
+  state: string;
+  bill: { id: string; balanceDue: Prisma.Decimal } | null;
+  chargeOrderId: string;
+  mayWaive: boolean;
+}): boolean {
+  if (c.state === 'due' && c.bill) throw balanceDue(c.bill);
+  if (c.state !== 'void') return false;
+  if (!c.mayWaive) throw chargeVoid(c.chargeOrderId);
+  return true;
+}
+
+/** What the separate charge bill is opened with. */
+interface ChargeBillRequest {
+  idempotencyKey: string;
+  customerId: string | null;
+  item: CatalogItemLite;
+}
+
+/** The ids-only details of a collect / cancel audit row. */
+const chargeDetails = (row: Ticket) => ({
+  ticketNumber: row.ticketNumber,
+  chargeOrderId: row.chargeOrderId,
+});
+
+/** The sale a garment is taken in on (its lines and customer). */
+interface SaleLite {
   id: string;
   status: string;
-  orderNumber: string;
-  invoiceNumber: string | null;
   items: unknown;
-  balanceDue: Prisma.Decimal;
-  paymentStatus: string;
-  currency: string;
+  customerId: string | null;
+}
+
+/** A conditional write that must hit exactly the one ticket. */
+interface GuardedWrite {
+  where: Prisma.AlterationTicketWhereInput;
+  data: Prisma.AlterationTicketUpdateManyMutationInput;
+  conflict: () => Error;
+}
+
+/** One `audit_logs` row about a ticket (ids only). */
+interface TicketAudit {
+  action: string;
+  id: string;
+  details: Record<string, unknown>;
 }
 
 /**
@@ -144,47 +233,11 @@ export class AlterationService {
     const since = new Date(
       Date.now() - (query.collectedDays ?? 7) * 86_400_000,
     );
-    const open = [...ALTERATION_OPEN_STATUSES] as string[];
-    const scope: Prisma.AlterationTicketWhereInput = {
-      businessId,
-      ...(query.customerId && { customerId: query.customerId }),
-      ...(query.orderId && {
-        OR: [{ orderId: query.orderId }, { chargeOrderId: query.orderId }],
-      }),
-      ...(query.tailor === 'external'
-        ? { tailorName: { not: null } }
-        : query.tailor === 'none'
-          ? { tailorUserId: null, tailorName: null }
-          : query.tailor
-            ? { tailorUserId: query.tailor }
-            : {}),
-    };
-    // An order's or a customer's tickets: all of them. The board: the open
-    // ones plus the recent collections.
-    const board: Prisma.AlterationTicketWhereInput =
-      query.orderId || query.customerId
-        ? {}
-        : {
-            OR: [
-              { status: { in: open } },
-              { status: 'collected', collectedAt: { gte: since } },
-            ],
-          };
-    const where: Prisma.AlterationTicketWhereInput = {
-      AND: [
-        scope,
-        board,
-        query.status ? { status: query.status } : {},
-        query.due === 'today'
-          ? { status: { in: open }, dueDate: todayDate }
-          : query.due === 'overdue'
-            ? { status: { in: open }, dueDate: { lt: todayDate } }
-            : {},
-      ],
-    };
+    const scope = listScope(businessId, query);
+    const board = boardFilter(query, since);
     const [rows, grouped, dueToday, overdue, tailors] = await Promise.all([
       this.prisma.alterationTicket.findMany({
-        where,
+        where: listWhere(scope, board, query, todayDate),
         orderBy: [{ dueDate: 'asc' }, { ticketNumber: 'asc' }],
         take: query.limit ?? ALTERATION_LIMITS.pageMax,
       }),
@@ -194,29 +247,16 @@ export class AlterationService {
         _count: { _all: true },
       }),
       this.prisma.alterationTicket.count({
-        where: {
-          AND: [scope, { status: { in: open }, dueDate: todayDate }],
-        },
+        where: { AND: [scope, dueTodayFilter(todayDate)] },
       }),
       this.prisma.alterationTicket.count({
-        where: {
-          AND: [scope, { status: { in: open }, dueDate: { lt: todayDate } }],
-        },
+        where: { AND: [scope, overdueFilter(todayDate)] },
       }),
-      this.prisma.businessUser.findMany({
-        where: { businessId, status: 'active' },
-        select: { userId: true, user: { select: { name: true } } },
-        orderBy: { joinedAt: 'asc' },
-      }),
+      this.teamTailors(businessId),
     ]);
-    const counts = { received: 0, in_progress: 0, ready: 0, collected: 0 };
-    for (const g of grouped) {
-      if (g.status in counts)
-        counts[g.status as keyof typeof counts] = g._count._all;
-    }
     return {
       tickets: await this.present(businessId, rows, today, { detail: false }),
-      counts,
+      counts: columnCounts(grouped),
       dueToday,
       overdue,
       today,
@@ -225,6 +265,15 @@ export class AlterationService {
         name: t.user?.name ?? '',
       })),
     };
+  }
+
+  /** Active team members, for the tailor picker and filter. */
+  private teamTailors(businessId: string) {
+    return this.prisma.businessUser.findMany({
+      where: { businessId, status: 'active' },
+      select: { userId: true, user: { select: { name: true } } },
+      orderBy: { joinedAt: 'asc' },
+    });
   }
 
   /**
@@ -266,139 +315,59 @@ export class AlterationService {
     opts: { detail: boolean },
   ): Promise<AlterationTicketDto[]> {
     if (rows.length === 0) return [];
-    const orderIds = [
-      ...new Set(
-        rows.flatMap((r) =>
-          r.chargeOrderId ? [r.orderId, r.chargeOrderId] : [r.orderId],
-        ),
-      ),
-    ];
-    const customerIds = [
-      ...new Set(rows.map((r) => r.customerId).filter(Boolean)),
-    ] as string[];
-    const tailorIds = [
-      ...new Set(rows.map((r) => r.tailorUserId).filter(Boolean)),
-    ] as string[];
+    const ids = presentIds(rows);
     const [orders, customers, users] = await Promise.all([
-      this.prisma.order.findMany({
-        where: { businessId, id: { in: orderIds } },
-        select: {
-          id: true,
-          status: true,
-          orderNumber: true,
-          invoiceNumber: true,
-          items: true,
-          balanceDue: true,
-          paymentStatus: true,
-          currency: true,
-        },
-      }),
-      customerIds.length
-        ? this.prisma.customer.findMany({
-            where: { businessId, id: { in: customerIds } },
-            select: { id: true, name: true, phoneLast4: true },
-          })
-        : Promise.resolve(
-            [] as { id: string; name: string; phoneLast4: string | null }[],
-          ),
-      tailorIds.length
-        ? this.prisma.businessUser.findMany({
-            where: { businessId, userId: { in: tailorIds } },
-            select: { userId: true, user: { select: { name: true } } },
-          })
-        : Promise.resolve(
-            [] as { userId: string; user: { name: string } | null }[],
-          ),
+      this.ticketOrders(businessId, ids.orderIds),
+      this.ticketCustomers(businessId, ids.customerIds),
+      this.ticketTailors(businessId, ids.tailorIds),
     ]);
-    const orderById = new Map<string, OrderLite>(orders.map((o) => [o.id, o]));
-    const returned = await this.returnedQty(
-      businessId,
-      rows.flatMap((r) => (r.chargeItemId ? [r.chargeItemId] : [])),
-    );
-    const customerById = new Map(customers.map((c) => [c.id, c]));
-    const tailorById = new Map(
-      users.map((u) => [u.userId, u.user?.name ?? '']),
-    );
-    return rows.map((r) => {
-      const order = orderById.get(r.orderId);
-      const customer = r.customerId ? customerById.get(r.customerId) : null;
-      const chargeOrder = r.chargeOrderId
-        ? orderById.get(r.chargeOrderId)
-        : undefined;
-      const chargeLine =
-        chargeOrder && r.chargeItemId
-          ? liveLine(chargeOrder.items, r.chargeItemId)
-          : null;
-      const dueDate = r.dueDate.toISOString().slice(0, 10);
-      const state = r.chargeItemId
-        ? alterationChargeState(
-            chargeOrder,
-            r.chargeItemId,
-            returned.get(r.chargeItemId) ?? 0,
-          )
-        : null;
-      return {
-        id: r.id,
-        ticketNumber: r.ticketNumber,
-        number: formatAlterationNumber(r.ticketNumber),
-        status: r.status as AlterationStatus,
-        orderId: r.orderId,
-        orderNumber: order?.orderNumber ?? '',
-        invoiceNumber: order?.invoiceNumber ?? null,
-        orderItemId: r.orderItemId,
-        itemName: r.itemName,
-        customer: customer
-          ? {
-              id: customer.id,
-              name: customer.name,
-              phoneLast4: customer.phoneLast4 ?? null,
-            }
-          : null,
-        work: r.work,
-        description: r.description,
-        measurements: opts.detail
-          ? parseSealedMeasurements(r.measurements)
-          : [],
-        notes: opts.detail ? openText(r.notes) : null,
-        tailor: r.tailorUserId
-          ? {
-              userId: r.tailorUserId,
-              name: tailorById.get(r.tailorUserId) ?? '',
-              external: false,
-            }
-          : r.tailorName
-            ? { userId: null, name: r.tailorName, external: true }
-            : null,
-        dueDate,
-        dueBucket: isOpenAlteration(r.status)
-          ? alterationDueBucket(dueDate, today)
-          : null,
-        charge:
-          r.chargeMode && chargeOrder && r.chargeItemId
-            ? {
-                mode: r.chargeMode as 'line' | 'separate',
-                orderId: chargeOrder.id,
-                orderNumber: chargeOrder.orderNumber,
-                orderItemId: r.chargeItemId,
-                itemName: chargeLine?.name ?? '',
-                lineAmount: roundMoney(Number(chargeLine?.totalPrice) || 0),
-                balanceDue: roundMoney(Number(chargeOrder.balanceDue) || 0),
-                paid: state === 'paid',
-                state: state ?? 'void',
-                currency: chargeOrder.currency,
-              }
-            : null,
-        notifyCustomer: r.notifyCustomer,
-        locale: r.locale,
-        readyAt: r.readyAt,
-        notifiedAt: r.notifiedAt,
-        notifyResult: r.notifyResult,
-        collectedAt: r.collectedAt,
-        cancelledAt: r.cancelledAt,
-        cancelReason: r.cancelReason,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-      };
+    const returned = await this.returnedQty(businessId, ids.chargeLineIds);
+    const ctx = {
+      orderById: new Map<string, OrderLite>(orders.map((o) => [o.id, o])),
+      customerById: new Map(customers.map((c) => [c.id, c])),
+      tailorById: new Map(users.map((u) => [u.userId, u.user?.name ?? ''])),
+      returned,
+      today,
+      detail: opts.detail,
+    };
+    return rows.map((r) => ticketDto(r, ctx));
+  }
+
+  private ticketOrders(businessId: string, ids: string[]) {
+    return this.prisma.order.findMany({
+      where: { businessId, id: { in: ids } },
+      select: {
+        id: true,
+        status: true,
+        orderNumber: true,
+        invoiceNumber: true,
+        items: true,
+        balanceDue: true,
+        paymentStatus: true,
+        currency: true,
+      },
+    });
+  }
+
+  private async ticketCustomers(
+    businessId: string,
+    ids: string[],
+  ): Promise<CustomerLite[]> {
+    if (!ids.length) return [];
+    return this.prisma.customer.findMany({
+      where: { businessId, id: { in: ids } },
+      select: { id: true, name: true, phoneLast4: true },
+    });
+  }
+
+  private async ticketTailors(
+    businessId: string,
+    ids: string[],
+  ): Promise<{ userId: string; user: { name: string } | null }[]> {
+    if (!ids.length) return [];
+    return this.prisma.businessUser.findMany({
+      where: { businessId, userId: { in: ids } },
+      select: { userId: true, user: { select: { name: true } } },
     });
   }
 
@@ -444,16 +413,19 @@ export class AlterationService {
     if (!customerId) return null;
     let id = customerId;
     for (let hop = 0; hop < 8; hop++) {
-      const row = await this.prisma.customer.findFirst({
-        where: { id, businessId },
-        select: { id: true, status: true, mergedIntoId: true, erasedAt: true },
-      });
-      if (!row || row.erasedAt || row.status === 'erased') return null;
-      if (row.status === 'merged' && row.mergedIntoId) {
-        id = row.mergedIntoId;
-        continue;
-      }
-      return row.id;
+      const step = customerHop(
+        await this.prisma.customer.findFirst({
+          where: { id, businessId },
+          select: {
+            id: true,
+            status: true,
+            mergedIntoId: true,
+            erasedAt: true,
+          },
+        }),
+      );
+      if ('id' in step) return step.id;
+      id = step.next;
     }
     return null;
   }
@@ -466,6 +438,14 @@ export class AlterationService {
     const menu = await this.menu.getPricingMenu(businessId, ids);
     const items = (menu.items ?? []) as unknown as CatalogItemLite[];
     return new Map(items.map((i) => [i.id, i]));
+  }
+
+  /** One catalog item by id (undefined when not live). */
+  private async catalogItem(
+    businessId: string,
+    id: string,
+  ): Promise<CatalogItemLite | undefined> {
+    return (await this.catalogItems(businessId, [id])).get(id);
   }
 
   // ── Writes ───────────────────────────────────────────────────────────
@@ -485,7 +465,52 @@ export class AlterationService {
     // one charge bill), whatever changed since.
     const replay = await this.byKey(businessId, dto.idempotencyKey);
     if (replay) return replay;
-    const order = await this.prisma.order.findFirst({
+    const { order, garment } = await this.garmentLine(businessId, dto);
+    const fields = ticketFields(dto);
+    const today = await this.today(businessId);
+    const dueDate = checkDueDate(dto.dueDate, today);
+    await this.assertTailor(businessId, fields.tailor.tailorUserId);
+    const customerId = await this.ticketCustomer(
+      businessId,
+      dto,
+      order.customerId,
+    );
+    // The charge: checked before anything is written.
+    const charge = await this.checkCharge(businessId, dto, order, garment.id);
+    if (charge?.mode === 'separate' && charge.menuItem) {
+      Object.assign(
+        charge,
+        await this.openChargeBill(businessId, actor, {
+          idempotencyKey: dto.idempotencyKey,
+          customerId,
+          item: charge.menuItem,
+        }),
+      );
+    }
+    const t: NewTicket = {
+      dto,
+      orderId: order.id,
+      garment,
+      customerId,
+      fields,
+      dueDate,
+      charge,
+    };
+    let row: Ticket;
+    try {
+      row = await this.insertTicket(businessId, actor, t);
+    } catch (err) {
+      return this.afterFailedInsert(businessId, actor, t, err);
+    }
+    const [ticket] = await this.present(businessId, [row], today, {
+      detail: true,
+    });
+    return ticket;
+  }
+
+  /** The live sale of this business and the live garment line on it. */
+  private async garmentLine(businessId: string, dto: CreateAlterationDto) {
+    const order: SaleLite | null = await this.prisma.order.findFirst({
       where: { id: dto.orderId, businessId, deletedAt: null },
       select: {
         id: true,
@@ -494,10 +519,7 @@ export class AlterationService {
         customerId: true,
       },
     });
-    if (
-      !order ||
-      (CLOSED_ORDER_STATUSES as readonly string[]).includes(order.status)
-    ) {
+    if (!order || isClosedSale(order.status)) {
       throw alterationLineInvalid(
         'orderId',
         'Alterations go on a live sale of this shop. Open the bill again and retry.',
@@ -510,212 +532,201 @@ export class AlterationService {
         'That item isn’t on the bill any more.',
       );
     }
+    return { order, garment };
+  }
 
-    const work = normalizeWork(dto.work);
-    const description = normalizeDescription(work, dto.description);
-    const measurements = normalizeMeasurements(dto.measurements);
-    const notes = sealNotes(dto.notes);
-    const tailor = normalizeTailor(dto.tailorUserId, dto.tailorName);
-    const today = await this.today(businessId);
-    const dueDate = checkDueDate(dto.dueDate, today);
-    await this.assertTailor(businessId, tailor.tailorUserId);
-
+  /** The ticket's customer (the request's, else the sale's), checked. */
+  private async ticketCustomer(
+    businessId: string,
+    dto: CreateAlterationDto,
+    saleCustomerId: string | null,
+  ): Promise<string | null> {
     const customerId = await this.resolveCustomer(
       businessId,
-      dto.customerId ?? order.customerId,
+      dto.customerId ?? saleCustomerId,
     );
     if (dto.customerId && !customerId) {
       throw alterationInvalid('customerId', 'That customer was not found.');
     }
-    const notify = dto.notifyCustomer === true;
-    if (notify && !customerId) {
+    if (dto.notifyCustomer === true && !customerId) {
       throw alterationInvalid(
         'notifyCustomer',
         'Add the customer to the bill to tell them when it’s ready.',
       );
     }
+    return customerId;
+  }
 
-    // The charge: checked before anything is written.
-    let charge: {
-      mode: 'line' | 'separate';
-      orderId?: string;
-      orderItemId?: string;
-      menuItem?: CatalogItemLite;
-    } | null = null;
+  private async checkCharge(
+    businessId: string,
+    dto: CreateAlterationDto,
+    order: SaleLite,
+    garmentId: string,
+  ): Promise<TicketCharge | null> {
     if (dto.charge?.mode === 'line') {
-      const lineId = dto.charge.orderItemId ?? '';
-      const line = liveLine(order.items, lineId);
-      if (!line || lineId === garment.id) {
-        throw alterationChargeInvalid(
-          'charge.orderItemId',
-          'Pick the alteration service line on this bill.',
-        );
-      }
-      const menuItemId =
-        typeof line.menuItemId === 'string' ? line.menuItemId : '';
-      const item = (await this.catalogItems(businessId, [menuItemId])).get(
-        menuItemId,
-      );
-      if (!item || !isChargeItem(item)) {
-        throw alterationChargeInvalid(
-          'charge.orderItemId',
-          'That line isn’t an alteration service (SAC 9987/9988 in the catalog).',
-        );
-      }
-      const taken = await this.prisma.alterationTicket.findFirst({
-        where: {
-          businessId,
-          chargeOrderId: order.id,
-          chargeItemId: lineId,
-          status: { not: 'cancelled' },
-        },
-        select: { id: true },
-      });
-      if (taken) {
-        throw alterationChargeInvalid(
-          'charge.orderItemId',
-          'That service line already pays for another ticket.',
-        );
-      }
-      charge = { mode: 'line', orderId: order.id, orderItemId: lineId };
-    } else if (dto.charge?.mode === 'separate') {
-      const menuItemId = dto.charge.menuItemId ?? '';
-      const item = (await this.catalogItems(businessId, [menuItemId])).get(
-        menuItemId,
-      );
-      if (!item || item.isAvailable === false || !isChargeItem(item)) {
-        throw alterationChargeInvalid(
-          'charge.menuItemId',
-          'Pick an available alteration service from the catalog.',
-        );
-      }
-      charge = { mode: 'separate', menuItem: item };
+      return this.checkLineCharge(businessId, dto.charge, order, garmentId);
     }
+    if (dto.charge?.mode === 'separate') {
+      return this.checkSeparateCharge(businessId, dto.charge);
+    }
+    return null;
+  }
 
-    // A separate charge is its own bill, priced by the server from the
-    // catalog (never an amount from here), unpaid until the normal payment
-    // flow settles it. Opened before the ticket: if the ticket then fails,
-    // the empty bill is cancelled again.
-    if (charge?.mode === 'separate' && charge.menuItem) {
-      const item = charge.menuItem;
-      // A retry of this create gets the same bill back (keyed). If an earlier
-      // attempt's ticket failed and its bill was cancelled again, the next
-      // key in the chain opens a fresh one: deterministic, so retries of
-      // this attempt still share one bill.
-      let bill: { id: string; status?: string; items: unknown } | null = null;
-      for (let n = 0; n < 5 && (!bill || bill.status === 'cancelled'); n++) {
-        const created = (await this.orders.createOrder(
-          businessId,
-          actor.userId,
-          actor.name,
-          {
-            orderType: 'counter',
-            idempotencyKey:
-              n === 0
-                ? `alteration:${dto.idempotencyKey}`
-                : `alteration:${dto.idempotencyKey}:${n}`,
-            ...(customerId && { customerId }),
-            items: [
-              {
-                menuItemId: item.id,
-                name: item.name ?? '',
-                quantity: 1,
-                basePrice: Number(item.price),
-              },
-            ],
-          },
-          {
-            actorRole: actor.role ?? undefined,
-            ipAddress: actor.context?.ipAddress,
-            userAgent: actor.context?.userAgent,
-          },
-        )) as { order: { id: string; status?: string; items: unknown } };
-        bill = created.order;
-      }
-      if (!bill || bill.status === 'cancelled') {
-        throw alterationChargeInvalid(
-          'charge.menuItemId',
-          'The charge bill could not be opened. Try again with a new ticket.',
-        );
-      }
-      const line = Array.isArray(bill.items)
-        ? (bill.items as { id?: unknown }[])[0]
-        : undefined;
-      charge.orderId = bill.id;
-      charge.orderItemId = typeof line?.id === 'string' ? line.id : '';
+  /** A live catalog service line of the same bill, paying for no other ticket. */
+  private async checkLineCharge(
+    businessId: string,
+    input: AlterationChargeInputDto,
+    order: SaleLite,
+    garmentId: string,
+  ): Promise<TicketCharge> {
+    const lineId = input.orderItemId ?? '';
+    const menuItemId = chargeLineMenuItemId(order.items, lineId, garmentId);
+    const item = await this.catalogItem(businessId, menuItemId);
+    if (!serviceItem(item)) {
+      throw alterationChargeInvalid(
+        'charge.orderItemId',
+        'That line isn’t an alteration service (SAC 9987/9988 in the catalog).',
+      );
     }
+    await this.assertLineFree(businessId, order.id, lineId);
+    return { mode: 'line', orderId: order.id, orderItemId: lineId };
+  }
 
-    let row: Ticket;
-    try {
-      row = await this.prisma.$transaction(async (tx) => {
-        const ticketNumber = await this.nextNumber(tx, businessId);
-        const created = await tx.alterationTicket.create({
-          data: {
-            businessId,
-            ticketNumber,
-            orderId: order.id,
-            orderItemId: garment.id,
-            itemName: garment.name.slice(0, 200),
-            customerId,
-            work,
-            description,
-            measurements: sealMeasurements(measurements),
-            notes,
-            tailorUserId: tailor.tailorUserId,
-            tailorName: tailor.tailorName,
-            dueDate: new Date(`${dueDate}T00:00:00Z`),
-            status: 'received',
-            chargeMode: charge?.mode ?? null,
-            chargeOrderId: charge?.orderId ?? null,
-            chargeItemId: charge?.orderItemId ?? null,
-            notifyCustomer: notify,
-            locale: dto.locale ?? null,
-            idempotencyKey: dto.idempotencyKey,
-            createdBy: actor.userId,
-          },
-        });
-        await this.audit.create(
-          businessId,
-          actor.userId,
-          'alteration.created',
-          'alteration_ticket',
-          created.id,
-          {
-            ticketNumber,
-            orderId: order.id,
-            orderItemId: garment.id,
-            customerId,
-            chargeMode: charge?.mode ?? null,
-            chargeOrderId: charge?.orderId ?? null,
-            dueDate,
-          },
-          actor.context,
-        );
-        return created;
-      });
-    } catch (err) {
-      // The same key won a race: that request's ticket (and the shared,
-      // keyed bill) is the answer; nothing to undo.
-      const raced = await this.byKey(businessId, dto.idempotencyKey);
-      if (raced) return raced;
-      if (charge?.mode === 'separate' && charge.orderId) {
-        await this.cancelChargeBill(businessId, actor, charge.orderId);
-      }
-      if (
-        err instanceof Prisma.PrismaClientKnownRequestError &&
-        err.code === 'P2002'
-      ) {
-        throw alterationChargeInvalid(
-          'charge.orderItemId',
-          'That service line already pays for another ticket.',
-        );
-      }
-      throw err;
-    }
-    const [ticket] = await this.present(businessId, [row], today, {
-      detail: true,
+  /** The service line pays for no other (uncancelled) ticket. */
+  private async assertLineFree(
+    businessId: string,
+    orderId: string,
+    lineId: string,
+  ): Promise<void> {
+    const taken = await this.prisma.alterationTicket.findFirst({
+      where: {
+        businessId,
+        chargeOrderId: orderId,
+        chargeItemId: lineId,
+        status: { not: 'cancelled' },
+      },
+      select: { id: true },
     });
-    return ticket;
+    if (taken) throw lineTaken();
+  }
+
+  /** An available catalog alteration service, billed on its own bill. */
+  private async checkSeparateCharge(
+    businessId: string,
+    input: AlterationChargeInputDto,
+  ): Promise<TicketCharge> {
+    const item = await this.catalogItem(businessId, input.menuItemId ?? '');
+    if (!billableChargeItem(item)) {
+      throw alterationChargeInvalid(
+        'charge.menuItemId',
+        'Pick an available alteration service from the catalog.',
+      );
+    }
+    return { mode: 'separate', menuItem: item };
+  }
+
+  /**
+   * A separate charge is its own bill, priced by the server from the
+   * catalog (never an amount from here), unpaid until the normal payment
+   * flow settles it. Opened before the ticket: if the ticket then fails,
+   * the empty bill is cancelled again.
+   *
+   * A retry of this create gets the same bill back (keyed). If an earlier
+   * attempt's ticket failed and its bill was cancelled again, the next key
+   * in the chain opens a fresh one: deterministic, so retries of this
+   * attempt still share one bill.
+   */
+  private async openChargeBill(
+    businessId: string,
+    actor: AlterationActor,
+    req: ChargeBillRequest,
+  ): Promise<{ orderId: string; orderItemId: string }> {
+    let bill: ChargeBill | null = null;
+    for (let n = 0; n < 5 && needsBill(bill); n++) {
+      bill = await this.createChargeOrder(businessId, actor, req, n);
+    }
+    if (!bill || needsBill(bill)) {
+      throw alterationChargeInvalid(
+        'charge.menuItemId',
+        'The charge bill could not be opened. Try again with a new ticket.',
+      );
+    }
+    return { orderId: bill.id, orderItemId: firstLineId(bill) };
+  }
+
+  /** Attempt `n` of the charge bill: one catalog line, keyed, server-priced. */
+  private async createChargeOrder(
+    businessId: string,
+    actor: AlterationActor,
+    req: ChargeBillRequest,
+    n: number,
+  ): Promise<ChargeBill> {
+    const { item, customerId } = req;
+    const created = (await this.orders.createOrder(
+      businessId,
+      actor.userId,
+      actor.name,
+      {
+        orderType: 'counter',
+        idempotencyKey: chargeBillKey(req.idempotencyKey, n),
+        ...(customerId && { customerId }),
+        items: [
+          {
+            menuItemId: item.id,
+            name: item.name ?? '',
+            quantity: 1,
+            basePrice: Number(item.price),
+          },
+        ],
+      },
+      {
+        actorRole: actor.role ?? undefined,
+        ipAddress: actor.context?.ipAddress,
+        userAgent: actor.context?.userAgent,
+      },
+    )) as { order: ChargeBill };
+    return created.order;
+  }
+
+  /** The ticket row: number under the lock, insert and audit, in one transaction. */
+  private insertTicket(
+    businessId: string,
+    actor: AlterationActor,
+    t: NewTicket,
+  ): Promise<Ticket> {
+    return this.prisma.$transaction(async (tx) => {
+      const ticketNumber = await this.nextNumber(tx, businessId);
+      const created = await tx.alterationTicket.create({
+        data: ticketCreateData(businessId, ticketNumber, actor.userId, t),
+      });
+      await this.auditTicket(businessId, actor, {
+        action: 'alteration.created',
+        id: created.id,
+        details: createdAuditDetails(ticketNumber, t),
+      });
+      return created;
+    });
+  }
+
+  /**
+   * The insert failed. The same key won a race: that request's ticket (and
+   * the shared, keyed bill) is the answer; nothing to undo. Else the new
+   * separate bill is cancelled again and the error answered.
+   */
+  private async afterFailedInsert(
+    businessId: string,
+    actor: AlterationActor,
+    t: NewTicket,
+    err: unknown,
+  ): Promise<AlterationTicketDto> {
+    const raced = await this.byKey(businessId, t.dto.idempotencyKey);
+    if (raced) return raced;
+    const charge = t.charge;
+    if (charge?.mode === 'separate' && charge.orderId) {
+      await this.cancelChargeBill(businessId, actor, charge.orderId);
+    }
+    if (isUniqueViolation(err)) throw lineTaken();
+    throw err;
   }
 
   /** The ticket a create with this key made, presented; null when none. */
@@ -779,6 +790,31 @@ export class AlterationService {
     }
   }
 
+  /** One conditional update that must hit exactly the one ticket, else a conflict. */
+  private async writeOne(tx: Tx, w: GuardedWrite): Promise<void> {
+    const res = await tx.alterationTicket.updateMany({
+      where: w.where,
+      data: w.data,
+    });
+    if (res.count !== 1) throw w.conflict();
+  }
+
+  private async auditTicket(
+    businessId: string,
+    actor: AlterationActor,
+    entry: TicketAudit,
+  ): Promise<void> {
+    await this.audit.create(
+      businessId,
+      actor.userId,
+      entry.action,
+      'alteration_ticket',
+      entry.id,
+      entry.details,
+      actor.context,
+    );
+  }
+
   /** Change an open ticket's details (not its status or its charge). */
   async update(
     businessId: string,
@@ -795,87 +831,55 @@ export class AlterationService {
       );
     }
     const today = await this.today(businessId);
-    const data: Prisma.AlterationTicketUpdateManyMutationInput = {};
-    const changed: string[] = [];
-    const work = dto.work ? normalizeWork(dto.work) : row.work;
-    if (dto.work) {
-      data.work = work;
-      changed.push('work');
-    }
-    if (dto.work || dto.description !== undefined) {
-      data.description = normalizeDescription(
-        work,
-        dto.description !== undefined ? dto.description : row.description,
-      );
-      if (dto.description !== undefined) changed.push('description');
-    }
-    if (dto.measurements) {
-      data.measurements = sealMeasurements(
-        normalizeMeasurements(dto.measurements),
-      );
-      changed.push('measurements');
-    }
-    if (dto.notes !== undefined) {
-      data.notes = sealNotes(dto.notes);
-      changed.push('notes');
-    }
-    if (dto.tailorUserId !== undefined || dto.tailorName !== undefined) {
-      const tailor = normalizeTailor(dto.tailorUserId, dto.tailorName);
-      await this.assertTailor(businessId, tailor.tailorUserId);
-      data.tailorUserId = tailor.tailorUserId;
-      data.tailorName = tailor.tailorName;
-      changed.push('tailor');
-    }
-    if (dto.dueDate !== undefined) {
-      const current = row.dueDate.toISOString().slice(0, 10);
-      data.dueDate = new Date(
-        `${checkDueDate(dto.dueDate, today, { allowPast: dto.dueDate === current })}T00:00:00Z`,
-      );
-      changed.push('dueDate');
-    }
-    if (dto.notifyCustomer !== undefined) {
-      if (dto.notifyCustomer && !row.customerId) {
-        throw alterationInvalid(
-          'notifyCustomer',
-          'This ticket has no customer to tell.',
-        );
-      }
-      data.notifyCustomer = dto.notifyCustomer;
-      changed.push('notifyCustomer');
-    }
-    if (dto.locale !== undefined) {
-      data.locale = dto.locale;
-      changed.push('locale');
-    }
-    if (changed.length) {
-      await this.prisma.$transaction(async (tx) => {
-        const res = await tx.alterationTicket.updateMany({
-          where: {
-            id,
-            businessId,
-            status: { in: [...ALTERATION_OPEN_STATUSES] },
-          },
-          data,
-        });
-        if (res.count !== 1) {
-          throw statusInvalid(
+    const edit = emptyEdit();
+    editDetails(edit, row, dto);
+    await this.editTailor(businessId, edit, dto);
+    editSchedule(edit, row, dto, today);
+    if (edit.changed.length) await this.saveEdit(businessId, actor, row, edit);
+    return this.get(businessId, id);
+  }
+
+  /** A team member or an outside name (checked against the team). */
+  private async editTailor(
+    businessId: string,
+    edit: TicketEdit,
+    dto: UpdateAlterationDto,
+  ): Promise<void> {
+    if (dto.tailorUserId === undefined && dto.tailorName === undefined) return;
+    const tailor = normalizeTailor(dto.tailorUserId, dto.tailorName);
+    await this.assertTailor(businessId, tailor.tailorUserId);
+    edit.data.tailorUserId = tailor.tailorUserId;
+    edit.data.tailorName = tailor.tailorName;
+    edit.changed.push('tailor');
+  }
+
+  private saveEdit(
+    businessId: string,
+    actor: AlterationActor,
+    row: Ticket,
+    edit: TicketEdit,
+  ): Promise<void> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.writeOne(tx, {
+        where: {
+          id: row.id,
+          businessId,
+          status: { in: [...ALTERATION_OPEN_STATUSES] },
+        },
+        data: edit.data,
+        conflict: () =>
+          statusInvalid(
             row.status,
             row.status,
             'This ticket changed meanwhile. Reload and try again.',
-          );
-        }
-        await this.audit.create(
-          businessId,
-          actor.userId,
-          'alteration.updated',
-          'alteration_ticket',
-          id,
-          { ticketNumber: row.ticketNumber, changed },
-          actor.context,
-        );
+          ),
       });
-    }
-    return this.get(businessId, id);
+      await this.auditTicket(businessId, actor, {
+        action: 'alteration.updated',
+        id: row.id,
+        details: { ticketNumber: row.ticketNumber, changed: edit.changed },
+      });
+    });
   }
 
   /**
@@ -894,47 +898,44 @@ export class AlterationService {
       throw statusInvalid(
         row.status,
         to,
-        row.status === 'collected' || row.status === 'cancelled'
+        CLOSED_TICKET.includes(row.status)
           ? 'This ticket is closed.'
           : 'Use Collect to hand the garment back.',
       );
     }
     await this.prisma.$transaction(async (tx) => {
-      const res = await tx.alterationTicket.updateMany({
+      await this.writeOne(tx, {
         where: { id, businessId, status: row.status },
         data: {
           status: to,
           readyAt: to === 'ready' ? new Date() : null,
         },
+        conflict: () => statusInvalid(row.status, to, MOVED_MEANWHILE),
       });
-      if (res.count !== 1) {
-        throw statusInvalid(
-          row.status,
-          to,
-          'This ticket moved meanwhile. Reload and try again.',
-        );
-      }
-      await this.audit.create(
-        businessId,
-        actor.userId,
-        'alteration.moved',
-        'alteration_ticket',
+      await this.auditTicket(businessId, actor, {
+        action: 'alteration.moved',
         id,
-        { ticketNumber: row.ticketNumber, from: row.status, to },
-        actor.context,
-      );
-    });
-    // Outside the transaction (an SMS queue add or a mail send never holds
-    // a pool connection); never throws. Only the first time it is ready.
-    if (to === 'ready' && row.notifyCustomer && !row.notifiedAt) {
-      await this.notifier.notifyReady(businessId, id);
-    } else if (to === 'ready' && !row.notifyCustomer && !row.notifiedAt) {
-      await this.prisma.alterationTicket.updateMany({
-        where: { id, businessId },
-        data: { notifyResult: 'declined' },
+        details: { ticketNumber: row.ticketNumber, from: row.status, to },
       });
-    }
+    });
+    if (to === 'ready') await this.afterReady(businessId, row);
     return this.get(businessId, id);
+  }
+
+  /**
+   * Outside the transaction (an SMS queue add or a mail send never holds a
+   * pool connection); never throws. Only the first time it is ready.
+   */
+  private async afterReady(businessId: string, row: Ticket): Promise<void> {
+    if (row.notifiedAt) return;
+    if (row.notifyCustomer) {
+      await this.notifier.notifyReady(businessId, row.id);
+      return;
+    }
+    await this.prisma.alterationTicket.updateMany({
+      where: { id: row.id, businessId },
+      data: { notifyResult: 'declined' },
+    });
   }
 
   /**
@@ -960,85 +961,80 @@ export class AlterationService {
           : 'Only a ready alteration can be collected. Move it to Ready first.',
       );
     }
-    let waived = false;
-    if (row.chargeOrderId && row.chargeItemId) {
-      const bill = await this.prisma.order.findFirst({
-        where: { id: row.chargeOrderId, businessId },
-        select: {
-          id: true,
-          status: true,
-          paymentStatus: true,
-          balanceDue: true,
-          items: true,
-        },
-      });
-      const returned = await this.returnedQty(businessId, [row.chargeItemId]);
-      const state = alterationChargeState(
-        bill,
-        row.chargeItemId,
-        returned.get(row.chargeItemId) ?? 0,
-      );
-      if (state === 'due' && bill) {
-        throw new ConflictException({
-          code: 'ALTERATION_BALANCE_DUE',
-          message:
-            'The alteration charge is still unpaid. Take the payment on its bill, then collect.',
-          details: {
-            orderId: bill.id,
-            balanceDue: roundMoney(Number(bill.balanceDue)),
-          },
-        });
-      }
-      if (state === 'void') {
-        if (!opts.waiveCharge || !MANAGER_ROLES.includes(actor.role ?? '')) {
-          throw new ConflictException({
-            code: 'ALTERATION_CHARGE_VOID',
-            message:
-              'The alteration charge was cancelled or refunded. A manager can hand the garment back without it.',
-            details: { orderId: row.chargeOrderId },
-          });
-        }
-        waived = true;
-      }
-    }
+    const waived = await this.chargeWaived(businessId, actor, row, opts);
     await this.prisma.$transaction(async (tx) => {
-      const res = await tx.alterationTicket.updateMany({
+      await this.writeOne(tx, {
         where: { id, businessId, status: 'ready' },
         data: {
           status: 'collected',
           collectedAt: new Date(),
           collectedBy: actor.userId,
         },
+        conflict: () => statusInvalid(row.status, 'collected', MOVED_MEANWHILE),
       });
-      if (res.count !== 1) {
-        throw statusInvalid(
-          row.status,
-          'collected',
-          'This ticket moved meanwhile. Reload and try again.',
-        );
-      }
       if (waived) {
-        await this.audit.create(
-          businessId,
-          actor.userId,
-          'alteration.charge_waived',
-          'alteration_ticket',
+        await this.auditTicket(businessId, actor, {
+          action: 'alteration.charge_waived',
           id,
-          { ticketNumber: row.ticketNumber, chargeOrderId: row.chargeOrderId },
-          actor.context,
-        );
+          details: chargeDetails(row),
+        });
       }
-      await this.audit.create(
-        businessId,
-        actor.userId,
-        'alteration.collected',
-        'alteration_ticket',
+      await this.auditTicket(businessId, actor, {
+        action: 'alteration.collected',
         id,
-        { ticketNumber: row.ticketNumber, chargeOrderId: row.chargeOrderId },
-        actor.context,
-      );
+        details: chargeDetails(row),
+      });
     });
     return this.get(businessId, id);
+  }
+
+  /**
+   * Whether the charge is waived: false without a charge or when it stands;
+   * a 409 while money is due, or when it is void and no manager waives it.
+   */
+  private async chargeWaived(
+    businessId: string,
+    actor: AlterationActor,
+    row: Ticket,
+    opts: { waiveCharge?: boolean },
+  ): Promise<boolean> {
+    if (!row.chargeOrderId || !row.chargeItemId) return false;
+    const { bill, state } = await this.chargeStanding(
+      businessId,
+      row.chargeOrderId,
+      row.chargeItemId,
+    );
+    return waiverFor({
+      state,
+      bill,
+      chargeOrderId: row.chargeOrderId,
+      mayWaive: Boolean(opts.waiveCharge) && isManager(actor),
+    });
+  }
+
+  /** The charge bill and whether the charge still stands (paid / due / void). */
+  private async chargeStanding(
+    businessId: string,
+    chargeOrderId: string,
+    chargeItemId: string,
+  ) {
+    const bill = await this.prisma.order.findFirst({
+      where: { id: chargeOrderId, businessId },
+      select: {
+        id: true,
+        status: true,
+        paymentStatus: true,
+        balanceDue: true,
+        items: true,
+      },
+    });
+    const returned = await this.returnedQty(businessId, [chargeItemId]);
+    const state = alterationChargeState(
+      bill,
+      chargeItemId,
+      returned.get(chargeItemId) ?? 0,
+    );
+    return { bill, state };
   }
 
   /**
@@ -1065,7 +1061,7 @@ export class AlterationService {
     const why = scrubContactDetails(reason.trim(), 300);
     if (!why) throw alterationInvalid('reason', 'Say why it is cancelled.');
     await this.prisma.$transaction(async (tx) => {
-      const res = await tx.alterationTicket.updateMany({
+      await this.writeOne(tx, {
         where: { id, businessId, status: row.status },
         data: {
           status: 'cancelled',
@@ -1073,44 +1069,40 @@ export class AlterationService {
           cancelledBy: actor.userId,
           cancelReason: why,
         },
+        conflict: () => statusInvalid(row.status, 'cancelled', MOVED_MEANWHILE),
       });
-      if (res.count !== 1) {
-        throw statusInvalid(
-          row.status,
-          'cancelled',
-          'This ticket moved meanwhile. Reload and try again.',
-        );
-      }
-      await this.audit.create(
-        businessId,
-        actor.userId,
-        'alteration.cancelled',
-        'alteration_ticket',
+      await this.auditTicket(businessId, actor, {
+        action: 'alteration.cancelled',
         id,
-        { ticketNumber: row.ticketNumber, chargeOrderId: row.chargeOrderId },
-        actor.context,
-      );
+        details: chargeDetails(row),
+      });
     });
-    let chargeBillLeftOpen = false;
-    if (row.chargeMode === 'separate' && row.chargeOrderId) {
-      const done = await this.cancelChargeBill(
-        businessId,
-        actor,
-        row.chargeOrderId,
-      );
-      if (!done) {
-        chargeBillLeftOpen = true;
-        await this.audit.create(
-          businessId,
-          actor.userId,
-          'alteration.charge_bill_left_open',
-          'alteration_ticket',
-          id,
-          { ticketNumber: row.ticketNumber, chargeOrderId: row.chargeOrderId },
-          actor.context,
-        );
-      }
-    }
+    const chargeBillLeftOpen = await this.leftOpenChargeBill(
+      businessId,
+      actor,
+      row,
+    );
     return { ticket: await this.get(businessId, id), chargeBillLeftOpen };
+  }
+
+  /** A cancelled ticket's separate bill: cancelled, or reported left open (audited). */
+  private async leftOpenChargeBill(
+    businessId: string,
+    actor: AlterationActor,
+    row: Ticket,
+  ): Promise<boolean> {
+    if (row.chargeMode !== 'separate' || !row.chargeOrderId) return false;
+    const done = await this.cancelChargeBill(
+      businessId,
+      actor,
+      row.chargeOrderId,
+    );
+    if (done) return false;
+    await this.auditTicket(businessId, actor, {
+      action: 'alteration.charge_bill_left_open',
+      id: row.id,
+      details: chargeDetails(row),
+    });
+    return true;
   }
 }

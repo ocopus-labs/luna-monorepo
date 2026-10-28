@@ -59,97 +59,88 @@ export async function fetchAlterations(
   );
 }
 
-export async function fetchAlteration(
+type TicketResponse = Promise<{
+  data?: { ticket: AlterationTicket };
+  error?: unknown;
+  response: Response;
+}>;
+
+/** The ticket out of a `{ ticket }` response. */
+const ticketOf = async (call: TicketResponse): Promise<AlterationTicket> =>
+  (await unwrap(call)).ticket;
+
+const ticketPath = (businessId: string, ticketId: string) => ({
+  params: { path: { businessId, ticketId } },
+});
+
+const TICKETS = '/api/v1/business/{businessId}/alterations';
+const TICKET = '/api/v1/business/{businessId}/alterations/{ticketId}';
+
+export const fetchAlteration = (
   client: PolicyClient,
   businessId: string,
   ticketId: string,
-): Promise<AlterationTicket> {
-  const res = await unwrap(
-    client.api.GET('/api/v1/business/{businessId}/alterations/{ticketId}', {
-      params: { path: { businessId, ticketId } },
-    }),
-  );
-  return res.ticket;
-}
+): Promise<AlterationTicket> => ticketOf(client.api.GET(TICKET, ticketPath(businessId, ticketId)));
 
-export async function createAlteration(
+export const createAlteration = (
   client: PolicyClient,
   businessId: string,
   body: CreateAlterationInput,
-): Promise<AlterationTicket> {
-  const res = await unwrap(
-    client.api.POST('/api/v1/business/{businessId}/alterations', {
-      params: { path: { businessId } },
-      body,
-    }),
-  );
-  return res.ticket;
-}
+): Promise<AlterationTicket> =>
+  ticketOf(client.api.POST(TICKETS, { params: { path: { businessId } }, body }));
 
-export async function updateAlteration(
+export const updateAlteration = (
   client: PolicyClient,
   businessId: string,
   ticketId: string,
   body: UpdateAlterationInput,
-): Promise<AlterationTicket> {
-  const res = await unwrap(
-    client.api.PATCH('/api/v1/business/{businessId}/alterations/{ticketId}', {
-      params: { path: { businessId, ticketId } },
-      body,
-    }),
-  );
-  return res.ticket;
-}
+): Promise<AlterationTicket> =>
+  ticketOf(client.api.PATCH(TICKET, { ...ticketPath(businessId, ticketId), body }));
 
-export async function moveAlteration(
+export const moveAlteration = (
   client: PolicyClient,
   businessId: string,
   ticketId: string,
   to: AlterationMoveTarget,
-): Promise<AlterationTicket> {
-  const res = await unwrap(
-    client.api.POST('/api/v1/business/{businessId}/alterations/{ticketId}/move', {
-      params: { path: { businessId, ticketId } },
+): Promise<AlterationTicket> =>
+  ticketOf(
+    client.api.POST(`${TICKET}/move` as const, {
+      ...ticketPath(businessId, ticketId),
       body: { to },
     }),
   );
-  return res.ticket;
-}
 
 /**
  * Hand the garment back: 409 `ALTERATION_BALANCE_DUE` while its charge is
  * unpaid, `ALTERATION_CHARGE_VOID` when the charge was cancelled or refunded
  * (a manager may pass `waiveCharge`, audited).
  */
-export async function collectAlteration(
+export const collectAlteration = (
   client: PolicyClient,
   businessId: string,
   ticketId: string,
   opts: { waiveCharge?: boolean } = {},
-): Promise<AlterationTicket> {
-  const res = await unwrap(
-    client.api.POST('/api/v1/business/{businessId}/alterations/{ticketId}/collect', {
-      params: { path: { businessId, ticketId } },
+): Promise<AlterationTicket> =>
+  ticketOf(
+    client.api.POST(`${TICKET}/collect` as const, {
+      ...ticketPath(businessId, ticketId),
       body: opts.waiveCharge ? { waiveCharge: true } : {},
     }),
   );
-  return res.ticket;
-}
 
 /** Cancel (MANAGER+); `chargeBillLeftOpen` = its separate bill still needs settling. */
-export async function cancelAlteration(
+export const cancelAlteration = (
   client: PolicyClient,
   businessId: string,
   ticketId: string,
   reason: string,
-): Promise<Schema<'AlterationCancelResponseDto'>> {
-  return unwrap(
-    client.api.POST('/api/v1/business/{businessId}/alterations/{ticketId}/cancel', {
-      params: { path: { businessId, ticketId } },
+): Promise<Schema<'AlterationCancelResponseDto'>> =>
+  unwrap(
+    client.api.POST(`${TICKET}/cancel` as const, {
+      ...ticketPath(businessId, ticketId),
       body: { reason },
     }),
   );
-}
 
 export function invalidateAlterations(queryClient: QueryClient, businessId: string): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: alterationKeys.all(businessId) });

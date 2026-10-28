@@ -39,6 +39,87 @@ interface Recipient {
   optedOut: Set<string>;
 }
 
+/** One ready notice being sent: who to, and the channels that threw. */
+interface NoticeSend {
+  readonly businessId: string;
+  readonly ticketId: string;
+  readonly target: Recipient;
+  readonly failed: string[];
+}
+
+/** There is a number and the customer didn't unsubscribe this channel. */
+const phoneAllows = (target: Recipient, channel: 'whatsapp' | 'sms') =>
+  target.phone !== null && !target.optedOut.has(channel);
+
+const phoneOptedOut = (target: Recipient): boolean =>
+  !target.phone ||
+  (target.optedOut.has('sms') && target.optedOut.has('whatsapp'));
+
+const emailOptedOut = (target: Recipient): boolean =>
+  !target.email || target.optedOut.has('email');
+
+/** Why nothing went when no channel threw. */
+function nothingSentReason(target: Recipient): AlterationNotifyResult {
+  if (!target.phone && !target.email) return 'no-contact';
+  return phoneOptedOut(target) && emailOptedOut(target) ? 'opted-out' : 'off';
+}
+
+interface TicketGate {
+  status: string;
+  notifyCustomer: boolean;
+  customerId: string | null;
+}
+
+/** The ticket when a notice may go (ready, wanted, with a customer), else why not. */
+function readyTicket<T extends TicketGate>(
+  ticket: T | null,
+): (T & { customerId: string }) | AlterationNotifyResult {
+  if (!ticket || ticket.status !== 'ready') return 'not-ready';
+  if (!ticket.notifyCustomer) return 'declined';
+  if (!ticket.customerId) return 'no-customer';
+  return ticket;
+}
+
+/** Not missing, deleted or suspended. */
+function openBusiness<B extends { status: string }>(
+  business: B | null,
+): business is B {
+  return !!business && !BLOCKED_BUSINESS.includes(business.status);
+}
+
+/** The customer's number and address, opened only to send. */
+function openContact(customer: {
+  phone: string | null;
+  email: string | null;
+}): {
+  phone: string | null;
+  email: string | null;
+} {
+  // Opened only to send (sealed at rest in the Customer path).
+  const phone = normalizePhone(openSealed(customer.phone));
+  return { phone, email: asEmail(openSealed(customer.email)) };
+}
+
+const openSealed = (v: string | null): string | null =>
+  v ? decryptField(v) : null;
+
+const asEmail = (v: string | null): string | null =>
+  v?.includes('@') ? v : null;
+
+/** The number a queued SMS goes to, or why it shouldn't go. */
+function smsTo(target: Recipient): { to: string } | { skip: string } {
+  if (!target.phone) return { skip: 'no-phone' };
+  return target.optedOut.has('sms') ? { skip: 'prefs' } : { to: target.phone };
+}
+
+/** Not missing, erased or merged away. */
+function usableCustomer<C extends { status: string; erasedAt: Date | null }>(
+  customer: C | null,
+): customer is C {
+  if (!customer || customer.erasedAt) return false;
+  return customer.status === 'active';
+}
+
 /**
  * RX-49: tells the customer their alteration is ready (the ticket moved to
  * `ready`), by the channels this deployment has switched on:
@@ -110,73 +191,80 @@ export class AlterationNotifierService {
   ): Promise<AlterationNotifyResult> {
     const target = await this.recipient(businessId, ticketId);
     if (typeof target === 'string') return target;
-    const sent: string[] = [];
     /** Channels that threw: each is tried on its own, so one down never stops the next. */
-    const failed: string[] = [];
-    const phoneOk = target.phone !== null;
-
-    // One phone message: WhatsApp when its template is live, else SMS.
-    let phoneSent = false;
-    if (phoneOk && !target.optedOut.has('whatsapp') && this.channels) {
-      const prefs: GuestNotifyPrefs | null = null;
-      const r = await this.attempt(failed, 'whatsapp', () =>
-        this.channels.sendWhatsapp('alteration_ready', {
-          phone: target.phone,
-          locale: target.locale,
-          params: {
-            business: target.businessName,
-            ticketNumber: target.ticket,
-          },
-          prefs,
-        }),
-      );
-      if (r === 'sent') {
-        sent.push('whatsapp');
-        phoneSent = true;
-      }
-    }
-    if (phoneOk && !phoneSent && !target.optedOut.has('sms')) {
-      const templateId = guestSmsTemplateId('alteration_ready', this.env);
-      if (templateId) {
-        const queued = await this.attempt(failed, 'sms', () =>
-          this.notifications.queueSms(businessId, {
-            recipient: target.phone,
-            logBody: alterationNoticeCopy(target.locale).sms(
-              target.businessName,
-              target.ticket,
-            ),
-            template: 'alteration_ready',
-            refs: { ticketId },
-            dltTemplateId: templateId,
-          }),
-        );
-        if (queued !== null) sent.push('sms');
-      }
-    }
-    if (target.email && !target.optedOut.has('email')) {
-      const t = alterationNoticeCopy(target.locale);
-      const r = await this.attempt(failed, 'email', () =>
-        this.mail.sendGuestNotice(
-          target.email,
-          t.email(target.businessName, target.ticket),
-          target.locale,
-          {
-            fromName: target.businessName,
-            footerNote: t.because(target.businessName),
-            idempotencyKey: `alteration-ready-${ticketId}`,
-          },
-        ),
-      );
-      if (r) sent.push(r.suppressed ? 'email-suppressed' : 'email');
-    }
+    const send: NoticeSend = { businessId, ticketId, target, failed: [] };
+    // Phone first, then email; each channel waits for the one before it.
+    const phone = await this.sendPhone(send);
+    const email = await this.sendEmail(send);
+    const sent = [phone, email].filter((c): c is string => c !== null);
     if (sent.length) return sent.join('+');
-    if (failed.length) return 'failed';
-    if (!target.phone && !target.email) return 'no-contact';
-    const allOptedOut =
-      (!target.phone ||
-        (target.optedOut.has('sms') && target.optedOut.has('whatsapp'))) &&
-      (!target.email || target.optedOut.has('email'));
-    return allOptedOut ? 'opted-out' : 'off';
+    return send.failed.length ? 'failed' : nothingSentReason(target);
+  }
+
+  /** One phone message: WhatsApp when its template is live, else SMS. */
+  private async sendPhone(send: NoticeSend): Promise<string | null> {
+    return (await this.sendWhatsapp(send)) ?? this.sendSms(send);
+  }
+
+  /** `whatsapp` when the template message went, else null. */
+  private async sendWhatsapp(send: NoticeSend): Promise<string | null> {
+    const { target, failed } = send;
+    if (!this.channels || !phoneAllows(target, 'whatsapp')) return null;
+    const prefs: GuestNotifyPrefs | null = null;
+    const r = await this.attempt(failed, 'whatsapp', () =>
+      this.channels.sendWhatsapp('alteration_ready', {
+        phone: target.phone,
+        locale: target.locale,
+        params: {
+          business: target.businessName,
+          ticketNumber: target.ticket,
+        },
+        prefs,
+      }),
+    );
+    return r === 'sent' ? 'whatsapp' : null;
+  }
+
+  /** `sms` when the DLT message was queued, else null. */
+  private async sendSms(send: NoticeSend): Promise<string | null> {
+    const { businessId, ticketId, target, failed } = send;
+    if (!phoneAllows(target, 'sms')) return null;
+    const templateId = guestSmsTemplateId('alteration_ready', this.env);
+    if (!templateId) return null;
+    const queued = await this.attempt(failed, 'sms', () =>
+      this.notifications.queueSms(businessId, {
+        recipient: target.phone,
+        logBody: alterationNoticeCopy(target.locale).sms(
+          target.businessName,
+          target.ticket,
+        ),
+        template: 'alteration_ready',
+        refs: { ticketId },
+        dltTemplateId: templateId,
+      }),
+    );
+    return queued !== null ? 'sms' : null;
+  }
+
+  /** `email` (or `email-suppressed`) when the notice went, else null. */
+  private async sendEmail(send: NoticeSend): Promise<string | null> {
+    const { ticketId, target, failed } = send;
+    if (!target.email || target.optedOut.has('email')) return null;
+    const t = alterationNoticeCopy(target.locale);
+    const r = await this.attempt(failed, 'email', () =>
+      this.mail.sendGuestNotice(
+        target.email,
+        t.email(target.businessName, target.ticket),
+        target.locale,
+        {
+          fromName: target.businessName,
+          footerNote: t.because(target.businessName),
+          idempotencyKey: `alteration-ready-${ticketId}`,
+        },
+      ),
+    );
+    if (!r) return null;
+    return r.suppressed ? 'email-suppressed' : 'email';
   }
 
   /** Run one channel; a throw is logged (no details) and gives null. */
@@ -211,43 +299,33 @@ export class AlterationNotifierService {
         locale: true,
       },
     });
-    if (!ticket || ticket.status !== 'ready') return 'not-ready';
-    if (!ticket.notifyCustomer) return 'declined';
-    if (!ticket.customerId) return 'no-customer';
+    const ready = readyTicket(ticket);
+    if (typeof ready === 'string') return ready;
     const [business, customer, consents] = await Promise.all([
       this.prisma.business.findUnique({
         where: { id: businessId },
         select: { name: true, settings: true, status: true },
       }),
       this.prisma.customer.findFirst({
-        where: { id: ticket.customerId, businessId },
+        where: { id: ready.customerId, businessId },
         select: { phone: true, email: true, status: true, erasedAt: true },
       }),
       this.prisma.customerConsent.findMany({
         where: {
           businessId,
-          customerId: ticket.customerId,
+          customerId: ready.customerId,
           state: 'unsubscribed',
         },
         select: { channel: true },
       }),
     ]);
-    if (!business || BLOCKED_BUSINESS.includes(business.status))
-      return 'business';
-    if (!customer || customer.erasedAt || customer.status !== 'active')
-      return 'no-customer';
-    // Opened only to send (sealed at rest in the Customer path).
-    const phone = normalizePhone(
-      customer.phone ? decryptField(customer.phone) : null,
-    );
-    const emailRaw = customer.email ? decryptField(customer.email) : null;
-    const email = emailRaw && emailRaw.includes('@') ? emailRaw : null;
+    if (!openBusiness(business)) return 'business';
+    if (!usableCustomer(customer)) return 'no-customer';
     return {
       businessName: business.name,
-      ticket: formatAlterationNumber(ticket.ticketNumber),
-      locale: guestLocale(ticket.locale, business.settings),
-      phone,
-      email,
+      ticket: formatAlterationNumber(ready.ticketNumber),
+      locale: guestLocale(ready.locale, business.settings),
+      ...openContact(customer),
       optedOut: new Set(consents.map((c) => c.channel)),
     };
   }
@@ -263,10 +341,10 @@ export class AlterationNotifierService {
     if (!ticketId) return { skip: 'bad-job' };
     const target = await this.recipient(job.businessId, ticketId);
     if (typeof target === 'string') return { skip: target };
-    if (!target.phone) return { skip: 'no-phone' };
-    if (target.optedOut.has('sms')) return { skip: 'prefs' };
+    const to = smsTo(target);
+    if ('skip' in to) return to;
     return {
-      to: target.phone,
+      ...to,
       body: alterationNoticeCopy(target.locale).sms(
         target.businessName,
         target.ticket,
