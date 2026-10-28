@@ -11,10 +11,8 @@ import {
   generateReceiptNumber,
 } from 'src/lib/common/utils/number-generator.util';
 import {
-  aggregatorDuplicate,
   assertAppOrderEditable,
   resolveAggregatorOrder,
-  validateAggregatorRequest,
   type AggregatorOrder,
 } from './order-aggregator';
 import {
@@ -56,9 +54,7 @@ import {
   lineDiscountProblem,
   linePromotedAmount,
   netSubtotal,
-  sameMoney,
   settingsVersionOf,
-  tillTrackingToken,
   OFFLINE_FLAGS,
   assertLineWithinMrp,
   pricedLineMrp,
@@ -67,7 +63,6 @@ import {
   linePriceInclusion,
   orderActionApproval,
   type OrderApprovalAction,
-  counterSaleRule,
   settlesAtCreate,
 } from '@ocopus/domain';
 import {
@@ -79,7 +74,6 @@ import {
 // From its file, not a barrel: the pure line valuation the returns use too.
 import { orderLineValues } from 'src/lib/orders/returns';
 import {
-  consumeOrderQuota,
   orderQuotaHintOf,
   resolveEntitlement,
   type OrderQuotaHint,
@@ -142,8 +136,6 @@ import type {
 import { OrderGateway } from './order.gateway';
 import {
   AfterCommitEffects,
-  type DeliveryFeeOverrideRecord,
-  type OrderBeforeCreateContext,
   type OrderDeliveryCharge,
   type OrderSettleContext,
   type OrderSplitContext,
@@ -158,7 +150,6 @@ import {
   type ApprovalGrant,
 } from 'src/modules/manager-approval';
 import { priceSubmittedLines, type PricedLine } from './order-line-pricing';
-import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
 import { UsageTrackingService } from 'src/modules/subscription';
 import {
@@ -227,7 +218,6 @@ import {
 // inventory controllers (re-exported by the barrel's module) decorate with.
 import {
   OrderConsumptionService,
-  inventoryFlagsOf,
   type ConsumableLine,
   type InventoryFlags,
 } from 'src/modules/inventory';
@@ -246,7 +236,6 @@ import {
   requestFingerprint,
 } from 'src/lib/common';
 import type { ReceiptData } from 'src/lib/common';
-import { withoutVoucherCodes } from 'src/lib/stored-value';
 import {
   receiptDocumentTitle,
   receiptDueDate,
@@ -259,8 +248,6 @@ import {
 } from 'src/lib/commission';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import {
-  OrderCreatedEvent,
-  OrderCompletedEvent,
   OrderStatusChangedEvent,
   ORDER_MONEY_CHANGED_EVENT,
   TABLE_UPDATED_EVENT,
@@ -291,7 +278,6 @@ import {
   ITEM_STATUSES,
   NON_USER_ACTORS,
   ORDER_LIST_OMIT,
-  ORDER_OUTLET_SELECT,
   SELLING_ROLES,
   SETTLED_ORDER_PAYMENT_STATUSES,
 } from './config/order.config';
@@ -314,6 +300,11 @@ import type {
   UpdateOrderStatusResult,
 } from './interfaces/order-status.interface';
 import { OrderStatusTransition } from './status/order-status-transition';
+import type {
+  CreateOrderDeps,
+  CreateOrderResult,
+} from './interfaces/order-create.interface';
+import { OrderCreation } from './create/order-create';
 import { OrderRecall } from './status/order-recall';
 import type {
   KotPrintRequest,
@@ -2831,6 +2822,16 @@ export class OrderService {
     });
   }
 
+  /**
+   * Create a till (or service-to-service) order: priced from the menu,
+   * every side effect in one transaction, events after the commit.
+   *
+   * CH-6: the steps live in `order/create/` (`OrderCreation`): the request,
+   * an idempotent replay, the outlet and offline ids, the lines, the table
+   * and customer, tax, schemes, the discount approval, delivery, the bill,
+   * the instant sale's payments, the rows, the transaction
+   * (`create/create-tx.ts`) and the after-commit events.
+   */
   async createOrder(
     businessId: string,
     staffId: string | null,
@@ -2838,772 +2839,56 @@ export class OrderService {
     dto: CreateOrderDto,
     context?: CreateOrderContext,
     options?: CreateOrderOptions,
-  ) {
-    // ORD-1: a `service` order is an appointment's checkout, stamped by the
-    // appointment service only. A body naming it (a till, a sync replay)
-    // would file a kitchen-less order outside any appointment.
-    if (dto.orderType === 'service' && options?.orderSource !== 'appointment') {
-      throw new BadRequestException(
-        'Service orders are created by checking out an appointment.',
-      );
-    }
-    // Idempotent retry (BE-01): answered before anything else (order limit,
-    // menu prices), so a retry of an order that already went through returns
-    // it even if the menu or the limit changed since.
-    const idempotencyKey = dto.idempotencyKey;
-    // RX-48: a voucher code is fingerprinted as its salted hash only.
-    const fingerprint = idempotencyKey
-      ? requestFingerprint(withoutVoucherCodes(businessId, dto))
-      : null;
-    // ORD-3: an instant sale moves money, so a retry must be recognisable.
-    const settle: InstantSaleSettle | undefined = dto.settle;
-    if (settle && !idempotencyKey) {
-      throw new BadRequestException({
-        code: 'IDEMPOTENCY_KEY_REQUIRED',
-        message:
-          'A sale paid as it is rung up needs an idempotencyKey, resent unchanged on every retry.',
-      });
-    }
-    if (idempotencyKey) {
-      const replay = await this.findOrderByIdempotencyKey(
-        businessId,
-        idempotencyKey,
-        fingerprint!,
-      );
-      if (replay) {
-        return {
-          message: 'Order created successfully',
-          order: replay,
-          idempotentReplay: true,
-          ...(settle && {
-            sale: await this.replayedSale(businessId, replay.id),
-          }),
-        };
-      }
-    }
-
-    // ORD-3: an instant sale is a `direct`-flow till order only.
-    if (settle) OrderService.assertInstantSaleAllowed(dto, options);
-
-    // AG-02: an app order's own rules first (no table, customer, coupon or
-    // points; a channel and app id), before any id in the body is read.
-    validateAggregatorRequest(dto);
-
-    const offline = options?.offline;
-    // Captured offline (not online through the same outbox): the commit-and-
-    // flag rules apply. A command captured online gets the online rules.
-    const lenient = !!offline && !offline.online;
-    // OFF-03a: a client-minted order id (UUIDv7) is used as the primary key
-    // on the sync path only. Taken already, here or by another business:
-    // one generic answer, no hint whose (offline-write-brief §3.4).
-    if (offline?.fields.orderId) {
-      const taken = await this.prisma.order.findUnique({
-        where: { id: offline.fields.orderId },
-        select: { id: true },
-      });
-      if (taken) throw OrderService.offlineIdConflict();
-    }
-    // OFF-05a: the guest tracking token printed on the provisional bill,
-    // bound to this business (`tillTrackingToken`): another business's device
-    // copying a printed token derives a different value, so it can neither
-    // take nor block this one. Taken already = a replay or a real collision.
-    const trackingToken = offline?.fields.trackingToken
-      ? await tillTrackingToken(businessId, offline.fields.trackingToken)
-      : undefined;
-    if (trackingToken) {
-      const taken = await this.prisma.order.findUnique({
-        where: { trackingToken },
-        select: { id: true },
-      });
-      if (taken) throw OrderService.offlineIdConflict();
-    }
-
-    // The outlet, read once for the whole create (perf PR 2): its currency,
-    // stamped onto the order below, and its pricing settings (tax rate and
-    // service charge come from the business, never from the request body,
-    // ORD-07), the inventory switches, the tax registration and type, and
-    // the timezone for the call number and the plan month.
-    const outlet = await this.prisma.business.findUnique({
-      where: { id: businessId },
-      select: ORDER_OUTLET_SELECT,
-    });
-    const inventory = inventoryFlagsOf(outlet);
-    // ORD-3 gating: in a food business a counter sale skips the kitchen, so
-    // it is only ever an instant sale (paid as it is rung up), never an open
-    // order that could sit outside the KOT and its void approvals.
-    if (
-      dto.orderType === 'counter' &&
-      !settle &&
-      counterSaleRule(outlet?.type) === 'instant'
-    ) {
-      throw new BadRequestException({
-        code: 'COUNTER_SALE_NEEDS_PAYMENT',
-        message:
-          'Counter sales are paid as they are rung up here. Add the payment, or choose takeaway.',
-      });
-    }
-
-    // Price every line from the menu (prices, names, options, combos,
-    // modifier-group rules); nothing priced comes from the request. Offline:
-    // from the verified price book revision the device cites, else today's
-    // menu, flagged (offline-write-brief §4.1).
-    const { menu: menuForCategories, lines: priced } = lenient
-      ? await this.priceLinesSync(businessId, dto.items, offline)
-      : await this.priceLines(
-          businessId,
-          dto.items,
-          options?.allowUnavailableItems,
-        );
-    // An appointment checkout bills work already done: stock never gates it.
-    // Offline, the sale happened: an out-of-stock line is sold over the out
-    // state (the ledger records the oversell) and flagged (§4.2).
-    const overridden = options?.allowUnavailableItems
-      ? new Set<number>()
-      : await this.checkTillStock(
-          businessId,
-          priced,
-          lenient
-            ? dto.items.map((i) => ({ ...i, stockOverride: true }))
-            : dto.items,
-          menuForCategories.items,
-          inventory,
-        );
-    if (lenient && overridden.size > 0) offline.flags.add('oversold');
-    // RX-20: line discounts in range (against the server's line price) and
-    // the salespeople on the team. Offline the sale was made: the domain
-    // clamps a discount and an unknown salesperson is dropped.
-    if (!lenient) OrderService.assertLineDiscounts(priced, dto.items);
-    const sales = await this.resolveSalespeople(businessId, dto, lenient);
-
-    // ORD-2: the order's table is the table pack's (`beforeCreate`): it
-    // checks the id belongs to this business (ORD-11, ORD-41), asks staff
-    // about a due booking (QA P1-6), drops a table taken out of service
-    // offline (§4.3) and reads the order's `table` for the response
-    // (display fields only), so the insert needs no read-back. A table no
-    // hook claimed is refused here, so a foreign id never reaches the FK.
-    const lifecycleCreate: OrderBeforeCreateContext = {
+  ): Promise<CreateOrderResult> {
+    return new OrderCreation(this.createDeps()).run({
       businessId,
-      orderType: dto.orderType,
-      tableId: dto.tableId,
-      tableChoice: dto.tableChoice,
-      outlet: {
-        enabledFeatures: outlet?.enabledFeatures ?? [],
-        timezone: outlet?.timezone ?? null,
-      },
-      offline,
-      lenient,
-    };
-    await this.lifecycle.beforeCreate(lifecycleCreate);
-    if (dto.tableId && !lifecycleCreate.table) {
-      throw new NotFoundException('Table not found');
-    }
-    let orderTable = lifecycleCreate.table?.row ?? null;
-    if (lifecycleCreate.table?.drop) {
-      dto = { ...dto, tableId: undefined };
-      orderTable = null;
-    }
-    if (dto.customerId) {
-      const customer = await this.prisma.customer.findFirst({
-        where: { id: dto.customerId, businessId },
-        select: { id: true },
-      });
-      if (!customer) throw new NotFoundException('Customer not found');
-    }
-
-    const orderNumber = generateOrderNumber();
-    const now = new Date().toISOString();
-
-    // Order lines carry the server's prices, names and options.
-    const orderItems: OrderItem[] = priced.map((line, lineIndex) => {
-      const menuItem = line.menuItem;
-      const categoryId = menuItem.categoryId;
-      // Ready to serve (bottled water): handed over as sold, never queued.
-      const readyToServe = OrderService.readyToServeOf(
-        menuForCategories,
-        menuItem,
-        dto.orderType,
-      );
-
-      return {
-        // Offline: the device's line id, so a later void or KDS bump it
-        // captured can name the line (W2).
-        id: offline?.fields.lineIds?.[lineIndex] ?? uuidv4(),
-        menuItemId: menuItem.id,
-        name: line.name,
-        // i18n PR 4: the menu's Hindi / Marathi names, for the KDS and KOT
-        // in the kitchen's language. Display only, never priced.
-        ...lineTranslations(menuItem),
-        quantity: line.quantity,
-        basePrice: line.basePrice,
-        totalPrice: line.totalPrice,
-        ...(line.variant && {
-          variantId: line.variant.id,
-          variant: line.variant,
-        }),
-        ...(line.modifiers && { modifiers: line.modifiers }),
-        status: readyToServe ? 'ready' : 'pending',
-        ...(readyToServe && { readyToServe: true }),
-        categoryId,
-        ...(overridden.has(lineIndex) && { stockOverride: true }),
-        ...OrderService.underChargedStamp(offline, lineIndex, line),
-        // RX-20: the line's discount (worked out against `totalPrice`, the
-        // gross line) and its own seller, when on the team.
-        ...(line.lineDiscount && { lineDiscount: line.lineDiscount }),
-        ...(sales?.soldBy[lineIndex] && { soldBy: sales.soldBy[lineIndex] }),
-      };
-    });
-
-    const currency = outlet?.currency ?? 'INR';
-    // AG-02: an app (Swiggy/Zomato) order: the channel must be on, the app
-    // id is one order per business and channel, and the tax treatment is
-    // derived here (s.9(5): no output GST), never taken from the body.
-    const app = resolveAggregatorOrder(dto, outlet?.settings);
-    if (app?.externalOrderId) {
-      const existing = await this.prisma.order.findFirst({
-        where: {
-          businessId,
-          channel: app.channel,
-          externalOrderId: app.externalOrderId,
-        },
-        select: { id: true, orderNumber: true },
-      });
-      if (existing) {
-        throw aggregatorDuplicate(app.channel, app.externalOrderId, existing);
-      }
-    }
-    // Offline: the tax inputs in force at capture when they changed since
-    // (offline-write-brief §4.1); else the current settings.
-    const atCapture = await this.taxAtCapture(businessId, offline);
-    const rates = OrderService.appOrderRates(
-      OrderService.pricingSettings(
-        atCapture
-          ? {
-              taxRate: atCapture.taxRate,
-              serviceCharge: atCapture.serviceCharge,
-            }
-          : outlet?.settings,
-      ),
-      app,
-    );
-
-    // Each line keeps its own tax rate / code, so later re-prices rebuild
-    // the per-line breakdown (and the CGST/SGST/IGST split).
-    const tax = await this.resolveTax(
-      businessId,
-      dto.customerId,
-      rates.taxRate,
-      menuForCategories.items,
-      app?.taxRegime,
-      atCapture,
-      outlet,
-    );
-    for (const [lineIndex, item] of orderItems.entries()) {
-      const info = tax.rateFor(item.menuItemId);
-      item.taxRate = info.taxRate;
-      if (info.taxCode) item.taxCode = info.taxCode;
-      if (info.taxInclusive !== undefined)
-        item.taxInclusive = info.taxInclusive;
-      // TAX-2: a line sold at the tag never above its MRP. A sale already
-      // taken offline is not refused at sync (the money was taken).
-      if (!offline) {
-        asHttpOrderItemErrors(() =>
-          assertLineWithinMrp(
-            {
-              menuItemId: item.menuItemId,
-              name: item.name,
-              unitPrice:
-                item.quantity > 0 ? item.totalPrice / item.quantity : 0,
-              lineIndex,
-            },
-            // CAT-9: the variant's own MRP, else the item's.
-            pricedLineMrp(priced[lineIndex]),
-            info.taxInclusive,
-          ),
-        );
-      }
-    }
-    // TAX-1: the rate rules in force when the sale happened: a trusted
-    // offline capture, else now. Stamped on the context so every re-price
-    // of this order reads the same rule set and date.
-    const taxContext = withTaxRules(
-      tax.context,
-      OrderService.trustedCaptureAt(offline) ?? new Date(),
-    );
-
-    // Above the STAFF cap the discount needs a manager's PIN approval; it is
-    // checked here and used (single-use) inside the order transaction.
-    let approval: ApprovalGrant | null = null;
-    let offlineApprovedBy: string | null = null;
-    // RX-21: the schemes running when the sale happened (a trusted offline
-    // capture, else now), applied to the lines first: price rules, so the
-    // STAFF cap below judges discounts on the bill after them.
-    // Never on an app order (the app priced it) or an appointment's
-    // checkout (work billed at the booked price).
-    const schemes =
-      app || options?.orderSource === 'appointment'
-        ? []
-        : await this.runningSchemes(
-            businessId,
-            outlet,
-            OrderService.trustedCaptureAt(offline) ?? new Date(),
-          );
-    if (schemes.length > 0) {
-      orderItems.splice(
-        0,
-        orderItems.length,
-        ...itemsWithPromotions(orderItems, schemes),
-      );
-      // A line's own discount is on what the schemes left of it.
-      for (const item of orderItems) {
-        if (item.lineDiscount) {
-          item.lineDiscount = {
-            ...item.lineDiscount,
-            amount: lineDiscountAmount(
-              linePromotedAmount(item),
-              item.lineDiscount,
-            ),
-          };
-        }
-      }
-    }
-    // RX-20: with line discounts, the cap and the approval judge everything
-    // taken off the bill as one fixed discount on the gross subtotal
-    // (`billDiscountForApproval`); without them, the order discount alone,
-    // exactly as before.
-    const bill = billDiscountForApproval(orderItems, dto.discount);
-    if (bill && offline && !offline.online) {
-      // Offline: the grant's caps and the manager's device-PIN approval
-      // stand in for a server-held approval token (offline-write-brief §9).
-      offlineApprovedBy = await this.applyOfflineDiscountPolicy(
-        businessId,
-        offline,
-        bill.discount,
-        bill.subtotal,
-      );
-    } else if (bill) {
-      const actor = { role: context?.actorRole, userId: staffId };
-      // The order discount's own range is on the net subtotal.
-      if (dto.discount && hasLineDiscounts(orderItems)) {
-        OrderService.assertDiscountAllowed(
-          dto.discount,
-          netSubtotal(orderItems),
-          { role: USER_ROLES.RESTAURANT_OWNER },
-        );
-      }
-      const needsApproval = OrderService.assertDiscountAllowed(
-        bill.discount,
-        bill.subtotal,
-        actor,
-        !!dto.managerApprovalToken,
-      );
-      if (needsApproval) {
-        approval = await this.checkManagerApproval({
-          businessId,
-          token: dto.managerApprovalToken!,
-          discount: bill.discount,
-          subtotal: bill.subtotal,
-          actor,
-        });
-      }
-    }
-
-    // Delivery orders: the zone fee for the pin, server-side (BE-24). The
-    // app delivers its own orders: no zone fee, no dispatch row.
-    const delivery =
-      dto.orderType === 'delivery' && !app
-        ? await this.deliveryChargeFor(
-            businessId,
-            dto,
-            orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
-            outlet?.address,
-            context?.actorRole,
-          )
-        : null;
-
-    // Coupon or manual discount (never both), then points, then service
-    // charge on the discounted subtotal, tax per line, delivery fee.
-    // RX-20: a coupon's minimum and value are on the net subtotal (after
-    // line discounts); without line discounts it is Σ lines, as before.
-    const promos = await this.resolveTillPromotions(
-      businessId,
+      staffId,
+      staffName,
       dto,
-      netSubtotal(orderItems),
-    );
-    const priceWith = (pointsValue?: number) =>
-      priceOrder({
-        lines: toPricingLines(orderItems),
-        ...(promos.discount && { discount: promos.discount }),
-        ...(pointsValue && { pointsValue }),
-        ...(rates.serviceChargeRate != null && {
-          serviceChargeRate: rates.serviceChargeRate,
-        }),
-        // QA P0-4: dine-in only (one rule in `priceOrder`).
-        orderType: dto.orderType ?? 'dine_in',
-        ...(delivery && { deliveryFee: delivery.fee }),
-        // CX5 (plan §4.13): the fee is taxed at the principal supply's rate.
-        ...(delivery && { deliveryFeeTaxed: true }),
-        ...(schemes.length > 0 && { promotions: schemes }),
-        tax: taxContext,
-      });
-    let pricing: OrderPricing = priceWith();
-    const discountedSubtotal = roundMoney(
-      pricing.subtotal - pricing.discountAmount,
-    );
-    let redemption: OrderLoyaltyRedemption | null = null;
-    if (dto.loyaltyRedemption) {
-      // Checked here against the balance now; spent (and re-checked under
-      // the account lock) inside the order transaction.
-      redemption = await this.previewRedemption(
-        businessId,
-        dto.customerId,
-        dto.loyaltyRedemption.points,
-        discountedSubtotal,
-      );
-      pricing = priceWith(redemption.value);
-      redemption = { ...redemption, value: pricing.pointsDiscount ?? 0 };
-      pricing.loyaltyRedemption = redemption;
-    }
-    if (promos.coupon) pricing.coupon = promos.coupon.terms;
-    // Offline till promotions aren't in the price book: the server's result
-    // under today's rules stands, and a total that differs from the one the
-    // device showed goes to the manager (OFF-03a as-built, brief §4.1).
-    if (
-      offline?.fields.capturedTotal !== undefined &&
-      !sameMoney(offline.fields.capturedTotal, pricing.total)
-    ) {
-      offline.flags.add('repriced');
-      offline.notes.capturedTotal = offline.fields.capturedTotal;
-      offline.notes.serverTotal = pricing.total;
-    }
-    // ORD-3: the payments must cover the server's bill exactly (never the
-    // client's figure). Offline the money was taken: a gap is settled by
-    // the OFF-06 rules in the transaction (write-off of a re-price, excess
-    // cash owed back), never refused.
-    if (settle) {
-      const tendered = roundMoney(
-        settle.payments.reduce((sum, t) => sum + t.amount, 0),
-      );
-      // A sale with something to pay carries a payment, offline too: a
-      // counter order may never sit open and unpaid in a food business.
-      const nothingTendered =
-        settle.payments.length === 0 && pricing.total > 0.005;
-      if (
-        nothingTendered ||
-        (!lenient && !sameMoney(tendered, pricing.total))
-      ) {
-        throw new ConflictException({
-          code: 'INSTANT_SALE_TOTAL_MISMATCH',
-          message: `The bill is ${pricing.total}; the payments add up to ${tendered}. Take the bill's total.`,
-          details: { expected: pricing.total, tendered },
-        });
-      }
-      await this.payments().prepareInstantSale(
-        businessId,
-        settle,
-        {
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-          actorRole: context?.actorRole,
-        },
-        offline,
-      );
-    }
+      context,
+      options,
+    });
+  }
 
-    // Build timestamps
-    const timestamps: OrderTimestamps = {
-      placedAt: now,
-    };
-
-    // Build discounts array
-    const discountsApplied: OrderDiscount[] = [];
-    if (promos.coupon) {
-      discountsApplied.push({
-        id: uuidv4(),
-        code: promos.coupon.terms.code,
-        couponId: promos.coupon.terms.couponId,
-        type: 'fixed',
-        value: pricing.discountAmount,
-        amount: pricing.discountAmount,
-        reason: 'coupon',
-      });
-    } else if (dto.discount) {
-      discountsApplied.push({
-        id: uuidv4(),
-        code: dto.discount.code,
-        type: dto.discount.type,
-        value: dto.discount.value,
-        amount: pricing.discountAmount,
-        reason: dto.discount.reason,
-        ...(approval && { approvedBy: approval.approverUserId }),
-        ...(offlineApprovedBy && { approvedBy: offlineApprovedBy }),
-      });
-    }
-
-    // Initial audit trail
-    const auditTrail: OrderAuditEntry[] = [
-      {
-        action: 'order.create',
-        performedBy: staffId || 'customer',
-        performedAt: now,
-        details: {
-          orderType: dto.orderType,
-          itemCount: orderItems.length,
-          // RX-20: the salesperson (an id), line discounts taken off, and
-          // any salesperson a synced offline sale named who isn't on the team.
-          ...(sales?.salesStaffId && { salesStaffId: sales.salesStaffId }),
-          ...(pricing.lineDiscountAmount && {
-            lineDiscountAmount: pricing.lineDiscountAmount,
-          }),
-          // RX-21: the schemes the sale got and what they took off.
-          ...(pricing.promotionAmount && {
-            promotionAmount: pricing.promotionAmount,
-            promotionIds: (pricing.promotions ?? []).map((p) => p.id),
-          }),
-          ...(sales?.dropped.length && { salespeopleDropped: sales.dropped }),
-          ...(approval && { discountApprovedBy: approval.approverUserId }),
-          ...(offlineApprovedBy && {
-            discountApprovedBy: offlineApprovedBy,
-            approval: 'offline_device_pin',
-          }),
-          ...(offline && {
-            source: offline.online ? 'online' : 'offline',
-            capturedAt: offline.capturedAt.toISOString(),
-            deviceId: offline.deviceId,
-            commandId: offline.commandId,
-          }),
-          ...(app && {
-            orderSource: app.orderSource,
-            channel: app.channel,
-            externalOrderId: app.externalOrderId,
-            taxRegime: app.taxRegime,
-          }),
-        },
-      },
-    ];
-
-    // Kitchen target time (BE-DR-05): the caller's estimate, else the longest
-    // line prep time, else a default. Appointment checkouts bill work already
-    // done, so they get none.
-    const targetMinutes =
-      options?.orderSource === 'appointment'
-        ? null
-        : defaultTargetMinutes(
-            dto.estimatedMinutes,
-            orderItems.map((i) => i.menuItemId),
-            menuForCategories.items,
-          );
-    const estimatedCompletionTime =
-      targetMinutes != null
-        ? new Date(Date.now() + targetMinutes * 60000)
-        : null;
-
-    // Rates are resolved before the transaction opens. The arithmetic is pure
-    // and lives in `commission.calculator`; all this does is feed it.
-    // RX-20: an appointment checkout earns by who performed each line (the
-    // salon rule); a till sale by its salespeople (retail rules, net taxable).
-    const earnings = options?.performedBy?.some(Boolean)
-      ? await this.resolveCommissions(
-          businessId,
-          orderItems,
-          menuForCategories.items,
-          options.performedBy,
-        )
-      : await this.resolveSalesCommissions(
-          businessId,
-          orderItems,
-          pricing,
-          menuForCategories.items,
-          sales,
-        );
-
-    // An order of only ready-to-serve lines (a water bottle, a cola) has
-    // nothing for the kitchen: it is `ready` as it is placed.
-    const initialStatus =
-      this.deriveOrderStatus(orderItems, 'active', dto.orderType) === 'ready'
-        ? 'ready'
-        : 'active';
-    if (initialStatus === 'ready') {
-      timestamps.readyAt = now;
-      auditTrail.push({
-        action: 'order.auto_status_ready',
-        performedBy: 'system',
-        performedAt: now,
-        details: { trigger: 'ready_to_serve', previousStatus: 'active' },
-      });
-    }
-
-    // The plan limit, resolved before the transaction (the cached access
-    // state carries it on staff routes), so the counter is one statement.
-    const quotaHint = context?.quota ?? (await this.orderQuotaHint(businessId));
-
-    let order: Awaited<ReturnType<typeof this.createOrderTx>>;
-    // ORD-3: what the instant sale recorded, filled in the transaction.
-    const sale: { tenders?: InstantSaleTenders; completed?: boolean } = {};
-    // Effects the packs' hooks queue in the transaction (floor and board
-    // events, the booking link), run once it committed (ORD-2).
-    const effects = new AfterCommitEffects();
-    const stock: { states: CatalogStockStateChange[] } = { states: [] };
-    try {
-      order = await this.createOrderTx({
-        initialStatus,
-        stock,
-        ...(!lenient && { stockMenuItems: menuForCategories.items }),
-        lifecycle: lifecycleCreate,
-        effects,
-        ...(settle && { settle, sale }),
-        ...(offline && { offline }),
-        ...(trackingToken && { trackingToken }),
-        businessId,
-        staffId,
-        staffName,
-        dto,
-        context,
-        options,
-        orderNumber,
-        currency,
-        // Read with the outlet above, so the call number and the plan month
-        // need no extra round-trip inside the transaction.
-        timezone: outlet?.timezone ?? null,
-        inventory,
-        quotaHint,
-        table: orderTable,
-        orderItems,
-        pricing,
-        discountsApplied,
-        estimatedCompletionTime,
-        timestamps,
-        auditTrail,
-        earnings,
-        idempotencyKey: idempotencyKey ?? null,
-        idempotencyHash: fingerprint,
-        ...(promos.coupon && { coupon: promos.coupon }),
-        ...(redemption && {
-          redemption: { points: redemption.points, discountedSubtotal },
-        }),
-        ...(approval && {
-          managerApprovalToken: dto.managerApprovalToken,
-          // RX-20: the discount the approval was checked for (the bill's,
-          // with line discounts) and, then, the amount it takes off.
-          approvalDiscount: bill!.discount,
-          ...(hasLineDiscounts(orderItems) && {
-            approvalAmount: bill!.discount.value,
-          }),
-        }),
-        ...(sales?.salesStaffId && { salesStaffId: sales.salesStaffId }),
-        ...(app && { app }),
-        ...(delivery && {
-          deliveryZone: {
-            zoneId: delivery.zoneId,
-            bandId: delivery.bandId,
-            estimatedMinutes: delivery.estimatedMinutes,
-            ...(delivery.override && { override: delivery.override }),
-          },
-        }),
-      });
-    } catch (error) {
-      // Lost a race with a concurrent send of the same key: everything above
-      // rolled back; return the winner's order.
-      if (idempotencyKey && isUniqueViolation(error)) {
-        const replay = await this.findOrderByIdempotencyKey(
-          businessId,
-          idempotencyKey,
-          fingerprint!,
-        );
-        if (replay) {
-          return {
-            message: 'Order created successfully',
-            order: replay,
-            idempotentReplay: true,
-            ...(settle && {
-              sale: await this.replayedSale(businessId, replay.id),
-            }),
-          };
-        }
-      }
-      // Two tills keyed in the same app order at once: the unique index
-      // (business, channel, app id) let one through; this is the other.
-      if (app?.externalOrderId && isUniqueViolation(error)) {
-        const winner = await this.prisma.order.findFirst({
-          where: {
-            businessId,
-            channel: app.channel,
-            externalOrderId: app.externalOrderId,
-          },
-          select: { id: true, orderNumber: true },
-        });
-        if (winner) {
-          throw aggregatorDuplicate(app.channel, app.externalOrderId, winner);
-        }
-      }
-      // OFF-03a: a client-minted id another row took meanwhile.
-      if (offline && isUniqueViolation(error)) {
-        throw OrderService.offlineIdConflict();
-      }
-      throw error;
-    }
-
-    // Dishes the sale took out of stock: POS and menus patch in place.
-    emitCatalogStockState(this.eventEmitter, businessId, stock.states);
-
-    // ORD-2: what the packs queued in the transaction, now that it
-    // committed: the delivery board's pending ticket (BE-DLV-02), the
-    // floor's table event (BE-TBL-03) and a seated booking's link (best
-    // effort, as the manual session start does).
-    await effects.run();
-
-    // Emit event — listeners handle WebSocket, usage tracking, notifications asynchronously
-    this.eventEmitter.emit(
-      'order.created',
-      new OrderCreatedEvent(
-        businessId,
-        order.id,
-        order.orderNumber,
-        dto.orderType,
-        orderItems.length,
-        pricing.total,
-        staffId,
-        order,
-      ),
-    );
-
-    if (!settle) return { message: 'Order created successfully', order };
-
-    // ORD-3: the instant sale's after-commit side: open screens hear the
-    // money change, the close is announced as any completion is (the
-    // loyalty job is idempotent on `earn:<orderId>`), and the cashier is told
-    // when cash reached no drawer.
-    if (sale.completed) {
-      this.eventEmitter.emit(
-        'order.completed',
-        new OrderCompletedEvent(
-          businessId,
-          order.id,
-          order.orderNumber,
-          order.customerId ?? null,
-          pricing.total,
-        ),
-      );
-    }
-    const tenders = sale.tenders;
-    const drawerWarning = await this.payments().afterInstantSale(
-      businessId,
-      order.id,
-      tenders?.drawerRecorded,
-    );
+  /** What the create pipeline needs from this service, bound now (spies included). */
+  private createDeps(): CreateOrderDeps {
     return {
-      message: 'Order created successfully',
-      order,
-      sale: {
-        payments: (tenders?.outcomes ?? []).map((o) => o.payment),
-        ...(tenders && tenders.change > 0 && { change: tenders.change }),
-        ...(tenders?.drawerRecorded !== undefined && {
-          drawerRecorded: tenders.drawerRecorded,
-        }),
-        ...(drawerWarning && { drawerWarning }),
-        ...(tenders?.lateCashSessionId && {
-          lateCash: { sessionId: tenders.lateCashSessionId },
-        }),
-      },
+      prisma: this.prisma,
+      lifecycle: this.lifecycle,
+      loyalty: this.loyaltyService,
+      events: this.eventEmitter,
+      payments: this.payments.bind(this),
+      coupons: this.coupons.bind(this),
+      findOrderByIdempotencyKey: this.findOrderByIdempotencyKey.bind(this),
+      replayedSale: this.replayedSale.bind(this),
+      priceLines: this.priceLines.bind(this),
+      priceLinesSync: this.priceLinesSync.bind(this),
+      checkTillStock: this.checkTillStock.bind(this),
+      resolveSalespeople: this.resolveSalespeople.bind(this),
+      taxAtCapture: this.taxAtCapture.bind(this),
+      resolveTax: this.resolveTax.bind(this),
+      runningSchemes: this.runningSchemes.bind(this),
+      applyOfflineDiscountPolicy: this.applyOfflineDiscountPolicy.bind(this),
+      checkManagerApproval: this.checkManagerApproval.bind(this),
+      deliveryChargeFor: this.deliveryChargeFor.bind(this),
+      resolveTillPromotions: this.resolveTillPromotions.bind(this),
+      previewRedemption: this.previewRedemption.bind(this),
+      resolveCommissions: this.resolveCommissions.bind(this),
+      resolveSalesCommissions: this.resolveSalesCommissions.bind(this),
+      deriveOrderStatus: this.deriveOrderStatus.bind(this),
+      orderQuotaHint: this.orderQuotaHint.bind(this),
+      reconcileStock: this.reconcileStock.bind(this),
+      settleInstantSaleTx: this.settleInstantSaleTx.bind(this),
+      recordAppPaymentTx: OrderService.recordAppPaymentTx,
+      assertInstantSaleAllowed: OrderService.assertInstantSaleAllowed,
+      offlineIdConflict: OrderService.offlineIdConflict,
+      assertLineDiscounts: OrderService.assertLineDiscounts,
+      readyToServeOf: OrderService.readyToServeOf,
+      underChargedStamp: OrderService.underChargedStamp,
+      pricingSettings: OrderService.pricingSettings,
+      appOrderRates: OrderService.appOrderRates,
+      trustedCaptureAt: OrderService.trustedCaptureAt,
+      assertDiscountAllowed: OrderService.assertDiscountAllowed,
     };
   }
 
@@ -3697,436 +2982,6 @@ export class OrderService {
     } catch {
       return null;
     }
-  }
-
-  /** The order-creation transaction: the order and every side-effect row. */
-  private createOrderTx(p: {
-    businessId: string;
-    staffId: string | null;
-    staffName: string | null;
-    dto: CreateOrderDto;
-    context?: CreateOrderContext;
-    options?: CreateOrderOptions;
-    orderNumber: string;
-    currency: string;
-    /** The business timezone, for the daily call number and the plan month. */
-    timezone?: string | null;
-    /** The business's inventory switches, read with the outlet. */
-    inventory?: InventoryFlags;
-    /** The plan limit read before the transaction. */
-    quotaHint?: OrderQuotaHint | null;
-    /** The order's table (display fields), read before the transaction. */
-    table?: Prisma.TableGetPayload<{
-      select: typeof ORDER_TABLE_SELECT;
-    }> | null;
-    orderItems: OrderItem[];
-    pricing: OrderPricing;
-    discountsApplied: OrderDiscount[];
-    estimatedCompletionTime: Date | null;
-    timestamps: OrderTimestamps;
-    auditTrail: OrderAuditEntry[];
-    earnings: Awaited<ReturnType<OrderService['resolveCommissions']>>;
-    idempotencyKey: string | null;
-    idempotencyHash: string | null;
-    deliveryZone?: {
-      zoneId: string | null;
-      bandId?: string | null;
-      estimatedMinutes?: number | null;
-      /** BE-DLV-07: a manager's fee, audited in the transaction. */
-      override?: DeliveryFeeOverrideRecord;
-    };
-    managerApprovalToken?: string;
-    /** The discount the approval token was checked for. */
-    approvalDiscount?: { type: 'percentage' | 'fixed'; value: number };
-    /** RX-20: the amount that discount takes off (with line discounts). */
-    approvalAmount?: number;
-    /** RX-20: the sale's salesperson (validated user id). */
-    salesStaffId?: string;
-    /** A POS coupon, redeemed in the transaction (BE-CUS-27). */
-    coupon?: { terms: OrderCouponTerms; discountAmount: number };
-    /** Points to spend on the bill, in the transaction (BE-CUS-01). */
-    redemption?: { points: number; discountedSubtotal: number };
-    /** ORD-2: what the packs' `beforeCreate` decided (the order's table). */
-    lifecycle: OrderBeforeCreateContext;
-    /** ORD-2: the hooks' after-commit effects, run by the caller. */
-    effects: AfterCommitEffects;
-    /** Filled in with the availability changes the sale caused (BE-INV-08). */
-    stock?: { states: CatalogStockStateChange[] };
-    /**
-     * CAT-6: the catalog items the lines were priced from (today's pricing
-     * menu), so stock consumption pins recipes without a catalog read inside
-     * the transaction. Absent for an offline replay priced from an older
-     * price book: consumption then reads today's items, as before.
-     */
-    stockMenuItems?: MenuResponse['items'];
-    /** `ready` when every line is ready to serve; else `active`. */
-    initialStatus?: 'active' | 'ready';
-    /** AG-02: an app order, paid to the app in this transaction. */
-    app?: AggregatorOrder;
-    /** OFF-03a: an offline command, recorded in this transaction. */
-    offline?: OfflineContext;
-    /** OFF-05a: the till order's tracking token (`tillTrackingToken`). */
-    trackingToken?: string;
-    /** ORD-3: settle the order in this transaction (an instant sale). */
-    settle?: InstantSaleSettle;
-    /** ORD-3: filled in with what the instant sale recorded. */
-    sale?: { tenders?: InstantSaleTenders; completed?: boolean };
-  }) {
-    const {
-      businessId,
-      staffId,
-      staffName,
-      dto,
-      context,
-      options,
-      orderNumber,
-      currency,
-      orderItems,
-      pricing,
-      discountsApplied,
-      estimatedCompletionTime,
-      timestamps,
-      auditTrail,
-      earnings,
-    } = p;
-    return this.prisma.$transaction(async (tx) => {
-      // BE-ORD-11: the call number, inside the create transaction.
-      const daily = await assignDailyNumber(
-        tx,
-        businessId,
-        new Date(),
-        p.timezone,
-      );
-      const inserted = await tx.order.create({
-        data: {
-          // OFF-03a: the device's ids and capture facts (sync path only).
-          ...(p.offline && {
-            ...(p.offline.fields.orderId && { id: p.offline.fields.orderId }),
-            clientCapturedAt: p.offline.capturedAt,
-            offlineDeviceId: p.offline.deviceId,
-            ...(p.offline.fields.localRef && {
-              offlineRef: p.offline.fields.localRef,
-            }),
-            ...(p.offline.fields.callLabel && {
-              callLabel: p.offline.fields.callLabel,
-            }),
-            // OFF-05a: where the guest finds the tax invoice after sync.
-            ...(p.trackingToken && { trackingToken: p.trackingToken }),
-          }),
-          orderNumber,
-          dailyNumber: daily.dailyNumber,
-          businessDay: daily.businessDay,
-          businessId,
-          currency,
-          idempotencyKey: p.idempotencyKey,
-          idempotencyHash: p.idempotencyHash,
-          customerId: dto.customerId || null,
-          tableId: dto.tableId || null,
-          tableNumber: dto.tableNumber || null,
-          staffId,
-          staffName,
-          ...(p.salesStaffId && { salesStaffId: p.salesStaffId }),
-          orderType: dto.orderType,
-          // Column defaults are `pos` / NULL, which is what every till order
-          // keeps. Only a service-to-service caller sets these.
-          ...(options?.orderSource && { orderSource: options.orderSource }),
-          ...(options?.orderChannel && { orderChannel: options.orderChannel }),
-          // AG-02: an app order. Paid to the app as it is placed, so it is
-          // settled (and its supply dated, D10) now; it never gets a tax
-          // invoice number (the operator invoices the customer under 9(5)).
-          ...(p.app && {
-            orderSource: p.app.orderSource,
-            channel: p.app.channel,
-            externalOrderId: p.app.externalOrderId,
-            taxRegime: p.app.taxRegime,
-          }),
-          customerInfo: sealContact(dto.customerInfo, {
-            untrusted: true,
-          }) as object,
-          items: orderItems as unknown as object[],
-          pricing: pricing as unknown as object,
-          discountsApplied: discountsApplied as unknown as object[],
-          // A zero-total order (100% discount) has nothing to collect.
-          paymentStatus: pricing.total > 0 && !p.app ? 'pending' : 'paid',
-          // D10: a zero-total order is settled, so invoiced, as it is placed.
-          ...(pricing.total > 0 && !p.app ? {} : { invoicedAt: new Date() }),
-          balanceDue: p.app ? 0 : pricing.total,
-          status: p.initialStatus ?? 'active',
-          priority: dto.priority || 'normal',
-          estimatedCompletionTime,
-          timestamps: timestamps as unknown as object,
-          auditTrail: auditTrail as unknown as object[],
-        },
-      });
-      // The table as read before the transaction (an include would cost a
-      // read-back of the order and a table read inside it); like the old
-      // include, it is the table as it was before this order seated it.
-      const created = {
-        ...inserted,
-        table: inserted.tableId ? (p.table ?? null) : null,
-      };
-      // AG-02: "Paid to Swiggy". The app collected from its customer and
-      // settles with the restaurant in its payout, so this is a receivable,
-      // never cash: no drawer entry, and staff can't record this method.
-      if (p.app && pricing.total > 0) {
-        await OrderService.recordAppPaymentTx(tx, {
-          businessId,
-          order: created,
-          app: p.app,
-          amount: pricing.total,
-          pricing,
-          staffId,
-        });
-      }
-
-      // The rollup (BE-ANA-10): a new order moves its day's count, and a
-      // zero-total one is invoiced as it is placed. One statement (perf PR
-      // 2): a failure fails this create, which the till retries.
-      await markOrderSalesDays(tx, businessId, [created.id], new Date(), {
-        savepoint: false,
-      });
-
-      // Dual-write: also create relational OrderItem rows
-      if (orderItems.length > 0) {
-        await tx.orderItem.createMany({
-          data: orderItems.map((item: any) => ({
-            orderId: created.id,
-            businessId,
-            menuItemId: item.menuItemId || null,
-            name: item.name,
-            quantity: item.quantity || 1,
-            unitPrice: item.basePrice || item.price || 0,
-            totalPrice:
-              item.totalPrice ||
-              (item.basePrice || item.price || 0) * (item.quantity || 1),
-            categoryId: item.categoryId || null,
-            modifiers: item.modifiers || null,
-            notes: item.notes || null,
-            status: item.status || 'pending',
-          })),
-        });
-      }
-
-      // ORD-2: the packs' part of the order, in this transaction, so it
-      // commits or rolls back with the order: a dine-in order takes its
-      // table (BE-POS-02), a delivery order gets its one pending delivery row
-      // with the fee charged (BE-DLV-01, BE-14). Events wait for the commit.
-      await this.lifecycle.afterCreateInTx(tx, {
-        businessId,
-        order: {
-          id: created.id,
-          orderNumber,
-          orderType: dto.orderType,
-          tableId: created.tableId,
-        },
-        staffId,
-        staffName,
-        create: p.lifecycle,
-        app: !!p.app,
-        customerInfo: dto.customerInfo,
-        deliveryLocation: dto.deliveryLocation,
-        pricing: {
-          deliveryFee: pricing.deliveryFee,
-          deliveryFeeTax: pricing.deliveryFeeTax,
-        },
-        delivery: p.deliveryZone,
-        estimatedCompletionTime: p.estimatedCompletionTime,
-        request: context,
-        afterCommit: p.effects.add,
-      });
-
-      // The manager approval is used here, once: a rolled-back order leaves
-      // it unused, and a second order can't reuse it (BE-POS-03).
-      if (p.managerApprovalToken && p.approvalDiscount) {
-        await consumeManagerApproval(tx, {
-          businessId,
-          token: p.managerApprovalToken,
-          requestedByUserId: staffId ?? '',
-          discount: p.approvalDiscount,
-          // The order's own priced discount (BE-NAT-01 cap); RX-20: the
-          // bill's line + order discounts when it has line discounts.
-          discountAmount: p.approvalAmount ?? Number(pricing.discountAmount),
-          orderId: created.id,
-        });
-      }
-
-      // Coupon use and points, in this transaction (BE-CUS-01/27): a refused
-      // coupon or a balance that moved rolls the whole order back.
-      if (p.coupon) {
-        await this.coupons().recordRedemption(tx, {
-          couponId: p.coupon.terms.couponId,
-          businessId,
-          customerId: dto.customerId ?? null,
-          orderId: created.id,
-          discountAmount: pricing.discountAmount,
-          channel: 'pos',
-          audience: 'staff',
-        });
-      }
-      if (p.redemption && dto.customerId) {
-        const spent = await this.loyaltyService.redeemForOrderTx(tx, {
-          businessId,
-          orderId: created.id,
-          orderNumber,
-          customerId: dto.customerId,
-          points: p.redemption.points,
-          discountedSubtotal: p.redemption.discountedSubtotal,
-          seq: 1,
-          userId: staffId,
-        });
-        if (
-          Math.abs(
-            spent.value - Number(pricing.loyaltyRedemption?.value ?? 0),
-          ) > 0.005
-        ) {
-          throw new ConflictException({
-            code: 'ORDER_CHANGED',
-            message: 'The points value changed. Check the bill and try again.',
-          });
-        }
-      }
-
-      // Create audit log
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId: staffId || null,
-          action: 'order.create',
-          resource: 'order',
-          resourceId: created.id,
-          details: {
-            orderNumber,
-            orderType: dto.orderType,
-            itemCount: orderItems.length,
-            total: pricing.total,
-            ...(p.app && {
-              orderSource: p.app.orderSource,
-              channel: p.app.channel,
-              externalOrderId: p.app.externalOrderId,
-              taxRegime: p.app.taxRegime,
-            }),
-          } as object,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        },
-      });
-
-      // Write to outbox for guaranteed event delivery
-      await tx.outboxEvent.create({
-        data: {
-          type: 'order.created',
-          payload: {
-            businessId,
-            orderId: created.id,
-            orderNumber,
-            total: pricing.total,
-            customerId: dto.customerId || null,
-          },
-        },
-      });
-
-      // Commission, inside the transaction with the order it was earned on.
-      // A rolled-back order must not leave a payout line behind, and the
-      // reverse — an order that commits without its commission — would be
-      // discovered on payday rather than here.
-      if (earnings.length > 0) {
-        await tx.staffCommission.createMany({
-          data: earnings.map((earning) => ({
-            businessId,
-            businessUserId: earning.businessUserId,
-            orderId: created.id,
-            appointmentId: options?.appointmentId ?? null,
-            menuItemId: earning.menuItemId,
-            ...(earning.orderLineId && { orderLineId: earning.orderLineId }),
-            itemName: earning.itemName,
-            basisAmount: earning.basisAmount,
-            rateType: earning.rateType,
-            rateValue: earning.rateValue,
-            amount: earning.amount,
-            currency,
-            source: earning.source,
-            // The order's own placed time, so a pay period buckets on when the
-            // work happened rather than on when a row got written.
-            earnedAt: created.createdAt,
-          })),
-        });
-      }
-
-      // Stock (BE-INV-07): the committed lines take their recipes, in this
-      // transaction, so a rolled-back order never moved stock.
-      // A business that doesn't take sales from stock has nothing to do for
-      // a new order (its fresh lines carry no snapshot to reverse).
-      if (p.stock && p.inventory?.consumes !== false) {
-        p.stock.states = await this.reconcileStock(tx, {
-          businessId,
-          orderId: created.id,
-          staffId,
-          knownFlags: p.inventory,
-          knownMenuItems: p.stockMenuItems,
-        });
-      }
-
-      // ORD-3: the instant sale, in this transaction: its tenders (cash into
-      // the drawer, the invoice number with the one that settles the bill),
-      // then the close. Any failure rolls the order back with them.
-      let result = created;
-      if (p.settle) {
-        const settled = await this.settleInstantSaleTx(tx, {
-          businessId,
-          staffId,
-          order: created,
-          settle: p.settle,
-          total: pricing.total,
-          context,
-          offline: p.offline,
-          afterCommit: p.effects.add,
-        });
-        result = settled.order;
-        if (p.sale) {
-          p.sale.tenders = settled.tenders;
-          p.sale.completed = settled.completed;
-        }
-      }
-
-      // Claim the appointment, last, inside the same transaction. `orderId:
-      // null` in the WHERE is the lock: a second checkout of the same
-      // appointment blocks on this row until the first commits, then matches
-      // nothing and unwinds everything above it. `businessId` is in there
-      // too because an id from another service is still an id from outside
-      // this tenant until a query says otherwise.
-      if (options?.appointmentId) {
-        const claimed = await tx.appointment.updateMany({
-          where: {
-            id: options.appointmentId,
-            businessId,
-            orderId: null,
-          },
-          data: { orderId: created.id },
-        });
-        if (claimed.count !== 1) {
-          throw new ConflictException(
-            'This appointment has already been checked out.',
-          );
-        }
-      }
-
-      // Count it against the plan, last in the transaction (BE-PA-08/20): the
-      // limit is checked and the usage row incremented atomically, and a
-      // rolled-back order un-counts itself.
-      const quota = await consumeOrderQuota(tx, businessId, {
-        ...(p.offline && !p.offline.online && { allowOver: true }),
-        hint: p.quotaHint ?? null,
-        ...(p.timezone !== undefined && { timezone: p.timezone }),
-      });
-      // OFF-03a: a sale a till made offline past the plan's monthly bills
-      // happened: it is counted and flagged, never refused.
-      if (quota?.over && p.offline) p.offline.flags.add('plan_limit_exceeded');
-
-      // OFF-03a: the command is recorded with its effect, or not at all.
-      if (p.offline) await p.offline.commit(tx, { orderId: created.id });
-
-      return result;
-    });
   }
 
   /**
