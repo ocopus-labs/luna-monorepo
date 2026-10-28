@@ -3,6 +3,7 @@ import { m } from '@ocopus/i18n/messages';
 import { renderComponent } from './render';
 import RowActions, { type RowAction } from './RowActions.svelte';
 import Cell from '../page/Cell.svelte';
+import { toNumber } from '../page/format';
 import './types';
 
 export type { RowAction };
@@ -64,11 +65,8 @@ interface FigureColumnOptions<T> {
   def?: Partial<ColumnDef<T>>;
 }
 
-const numberOf = (v: number | string | null | undefined): number => {
-  if (v === null || v === undefined || v === '') return 0;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
-};
+/** Sort key of a figure: the number, or 0 for no figure. */
+const numberOf = (v: number | string | null | undefined): number => toNumber(v) ?? 0;
 
 /**
  * A money column in the outlet's own currency: whole units, never compact

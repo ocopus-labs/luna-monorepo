@@ -176,7 +176,8 @@ export function deltaText(
 ): Delta | null {
   const c = toNumber(current);
   const b = toNumber(basis);
-  if (c === null || b === null || b === 0) return null;
+  // No basis (none, or zero) means no comparison.
+  if (!b || c === null) return null;
   const pct = ((c - b) / Math.abs(b)) * 100;
   const rounded = Math.round(Math.abs(pct));
   if (rounded === 0) return { text: `0% ${vs}`, tone: 'neutral', direction: 'flat' };

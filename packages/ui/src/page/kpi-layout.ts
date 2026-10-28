@@ -2,8 +2,8 @@
  * The `KpiGrid` layout rules as a pure function (archetypes.md §3). The grid
  * itself lays out with container queries in CSS (no JS measuring, no layout
  * shift on first paint); this function states the same rules so they can be
- * tested and reasoned about, and the style block in `KpiGrid.svelte` must agree with
- * it (`test/page-parts.test.ts`, and the Storybook layout probe).
+ * tested and reasoned about, and the style block in `KpiGrid.svelte` must
+ * agree with it (`test/page.test.ts`, and the Storybook layout probe).
  *
  * - A secondary tile is never narrower than 240 px (`TILE_MIN`).
  * - The lead sits beside the tiles only when the grid is at least 44 rem
@@ -17,6 +17,11 @@
 
 export const TILE_MIN = 240;
 const REM = 16;
+const TWO_COLUMNS = 30 * REM;
+const THREE_COLUMNS = 45 * REM;
+const FOUR_COLUMNS = 60 * REM;
+const LEAD_BESIDE = 44 * REM;
+const LEAD_MIN = 17 * REM;
 
 export interface KpiLayoutInput {
   /** Width of the grid surface in px. */
@@ -41,31 +46,35 @@ export interface KpiLayout {
   tileWidth: number;
 }
 
-export function kpiGridLayout({
-  width,
-  tiles,
-  hasLead,
-  leadBreakdown,
-  stack = false,
-}: KpiLayoutInput): KpiLayout {
-  const leadBeside =
-    hasLead && !stack && leadBreakdown && tiles > 0 && tiles % 2 === 0 && width >= 44 * REM;
+/** The lead earns its own column: a breakdown, tiles that pair up, room. */
+function leadSitsBeside({ width, tiles, hasLead, leadBreakdown, stack }: KpiLayoutInput): boolean {
+  const pairs = tiles > 0 && tiles % 2 === 0;
+  return hasLead && !stack && leadBreakdown && pairs && width >= LEAD_BESIDE;
+}
+
+/** Columns for `tiles` in `cellsWidth`: auto-fit at 240 px, then the even-row overrides. */
+function columnsFor(tiles: number, cellsWidth: number): number {
+  const fit = Math.max(1, Math.min(tiles, Math.floor(cellsWidth / TILE_MIN)));
+  if (cellsWidth < TWO_COLUMNS) return fit;
+  if (tiles === 2) return 2;
+  if (tiles === 3) return cellsWidth >= THREE_COLUMNS ? 3 : fit;
+  if (tiles === 4) return cellsWidth >= FOUR_COLUMNS ? 4 : 2;
+  return fit;
+}
+
+export function kpiGridLayout(input: KpiLayoutInput): KpiLayout {
+  const leadBeside = leadSitsBeside(input);
   // grid-template-columns: minmax(17rem, 0.9fr) 1.6fr
-  const leadWidth = leadBeside ? Math.max(17 * REM, (width * 0.9) / 2.5) : 0;
-  const cellsWidth = width - leadWidth;
-
-  let columns = Math.max(1, Math.min(tiles, Math.floor(cellsWidth / TILE_MIN)));
-  if (tiles === 2 && cellsWidth >= 30 * REM) columns = 2;
-  if (tiles === 3 && cellsWidth >= 45 * REM) columns = 3;
-  if (tiles === 4 && cellsWidth >= 30 * REM) columns = cellsWidth >= 60 * REM ? 4 : 2;
-
-  const spanLast =
-    columns === 2 && tiles % 2 === 1 && cellsWidth >= 30 * REM && cellsWidth < 45 * REM;
+  const leadWidth = leadBeside ? Math.max(LEAD_MIN, (input.width * 0.9) / 2.5) : 0;
+  const cellsWidth = input.width - leadWidth;
+  const columns = columnsFor(input.tiles, cellsWidth);
+  const twoColumnBand = cellsWidth >= TWO_COLUMNS && cellsWidth < THREE_COLUMNS;
+  const spanLast = columns === 2 && input.tiles % 2 === 1 && twoColumnBand;
   return {
     leadBeside,
     cellsWidth,
     columns,
     spanLast,
-    tileWidth: tiles === 0 ? 0 : cellsWidth / columns,
+    tileWidth: input.tiles === 0 ? 0 : cellsWidth / columns,
   };
 }

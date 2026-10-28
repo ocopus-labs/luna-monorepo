@@ -4,23 +4,20 @@ import { describe, expect, it } from 'vitest';
 import DataTableV2Fixture, { type Outlet } from './fixtures/DataTableV2Fixture.svelte';
 import { expectAccessible } from './axe';
 
-const outlet = (id: string, name: string, owed: string, overdue: string, pos: number): Outlet => ({
-  id,
-  name,
-  city: 'Mumbai',
-  currency: 'INR',
-  owed,
-  overdue,
-  pos,
-});
+const outlet = (
+  id: string,
+  name: string,
+  [owed, overdue]: [string, string],
+  pos: number,
+): Outlet => ({ id, name, city: 'Mumbai', currency: 'INR', owed, overdue, pos });
 
 const rows: Outlet[] = [
-  outlet('a', 'Andheri', '742044.00', '0.00', 2),
-  outlet('b', 'Bandra', '1250000.00', '125000.00', 3),
-  outlet('c', 'Colaba', '0.00', '0.00', 0),
-  outlet('d', 'Dadar', '0.00', '0.00', 0),
-  outlet('e', 'Powai', '0.00', '0.00', 0),
-  outlet('f', 'Thane', '0.00', '0.00', 0),
+  outlet('a', 'Andheri', ['742044.00', '0.00'], 2),
+  outlet('b', 'Bandra', ['1250000.00', '125000.00'], 3),
+  outlet('c', 'Colaba', ['0.00', '0.00'], 0),
+  outlet('d', 'Dadar', ['0.00', '0.00'], 0),
+  outlet('e', 'Powai', ['0.00', '0.00'], 0),
+  outlet('f', 'Thane', ['0.00', '0.00'], 0),
 ];
 
 describe('DataTable v2', () => {
@@ -57,12 +54,10 @@ describe('DataTable v2', () => {
   it('row menu: a labelled button whose link items navigate', async () => {
     render(DataTableV2Fixture, { props: { rows } });
     document.body.style.removeProperty('pointer-events');
-    await userEvent
-      .setup()
-      .pointer({
-        keys: '[MouseLeft>]',
-        target: screen.getByRole('button', { name: 'Actions for Bandra' }),
-      });
+    await userEvent.setup().pointer({
+      keys: '[MouseLeft>]',
+      target: screen.getByRole('button', { name: 'Actions for Bandra' }),
+    });
     const link = await waitFor(() => {
       const match = screen
         .queryAllByRole('menuitem', { hidden: true })

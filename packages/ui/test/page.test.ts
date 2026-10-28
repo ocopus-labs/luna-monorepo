@@ -147,13 +147,15 @@ describe('KpiGrid layout rules (kpi-layout.ts)', () => {
   });
 
   it('a tile is never under 240 px', () => {
-    for (const width of [480, 560, 704, 794, 890, 1000, 1184, 1400]) {
-      for (const tiles of [1, 2, 3, 4, 5, 6]) {
-        for (const leadBreakdown of [true, false]) {
-          const l = kpiGridLayout({ width, tiles, hasLead: true, leadBreakdown });
-          if (width >= TILE_MIN) expect(l.cellsWidth / l.columns).toBeGreaterThanOrEqual(TILE_MIN);
-        }
-      }
+    const widths = [480, 560, 704, 794, 890, 1000, 1184, 1400];
+    const cases = widths.flatMap((width) =>
+      [1, 2, 3, 4, 5, 6].flatMap((tiles) =>
+        [true, false].map((leadBreakdown) => ({ width, tiles, hasLead: true, leadBreakdown })),
+      ),
+    );
+    for (const input of cases) {
+      const l = kpiGridLayout(input);
+      expect(l.cellsWidth / l.columns).toBeGreaterThanOrEqual(TILE_MIN);
     }
   });
 
