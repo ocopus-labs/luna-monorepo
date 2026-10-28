@@ -88,7 +88,7 @@ class AnsweredPayment extends Error {
 function paymentByKey(
   db: PaymentDb,
   businessId: string,
-  idempotencyKey: string | undefined,
+  idempotencyKey: string,
 ): Promise<Payment | null> {
   return db.payment.findFirst({
     where: {
