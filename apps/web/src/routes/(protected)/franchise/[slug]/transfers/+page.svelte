@@ -21,6 +21,7 @@
     Button,
     Cell,
     DataTable,
+    Field,
     Kpi,
     KpiGrid,
     MiniBar,
@@ -409,14 +410,16 @@
     description={money ? m.hq_tr_list_description() : undefined}
   >
     {#snippet actions()}
-      <div class="w-48">
-        <Select
-          value={state}
-          options={stateOptions}
-          aria-label={m.hq_tr_state_label()}
-          onValueChange={(v) => setParams({ state: v === 'open' ? null : v, page: null })}
-        />
-      </div>
+      <Field.Root orientation="horizontal" class="items-center gap-3">
+        <Field.Label class="whitespace-nowrap">{m.hq_tr_state_label()}</Field.Label>
+        <div class="w-48">
+          <Select
+            value={state}
+            options={stateOptions}
+            onValueChange={(v) => setParams({ state: v === 'open' ? null : v, page: null })}
+          />
+        </div>
+      </Field.Root>
     {/snippet}
     {#if d.transfers.length === 0}
       <PageEmpty
@@ -481,14 +484,16 @@
         </span>
       {/snippet}
       {#snippet actions()}
-        <div class="w-44">
-          <Select
-            value={String(days)}
-            options={windowOptions}
-            aria-label={m.hq_tr_window_label()}
-            onValueChange={(v) => setParams({ days: v === '30' ? null : v, page: null })}
-          />
-        </div>
+        <Field.Root orientation="horizontal" class="items-center gap-3">
+          <Field.Label class="whitespace-nowrap">{m.hq_tr_window_label()}</Field.Label>
+          <div class="w-44">
+            <Select
+              value={String(days)}
+              options={windowOptions}
+              onValueChange={(v) => setParams({ days: v === '30' ? null : v, page: null })}
+            />
+          </div>
+        </Field.Root>
       {/snippet}
     </PageHeader>
 

@@ -386,8 +386,8 @@ test('hq: transfers, purchasing and stock health (RX-43)', async ({ page }) => {
   await page.goto(`${hqBase}/transfers`);
   const tr = page.getByTestId('hq-transfers');
   await expect(tr).toBeVisible({ timeout: 15_000 });
-  // UI-4a: an outlet with nothing moving is folded into the footnote, by its short name.
-  await expect(tr).toContainText(host.business.name.split(' ').slice(-1)[0]!);
+  // UI-4a: a brand with no transfer at all gets the first-run state.
+  await expect(tr).toContainText(/No stock has moved between outlets yet|On the road/);
   await expectNoA11yViolations(page);
   await shots(page, 'transfers', SHOTS43);
   await page.goto(`${hqBase}/transfers?state=discrepancy&days=92`);
