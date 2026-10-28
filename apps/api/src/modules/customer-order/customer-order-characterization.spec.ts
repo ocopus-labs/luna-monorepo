@@ -69,8 +69,14 @@ jest.mock('src/lib/common', () => ({
     .normalizePhone,
 }));
 // The payment-start stamp has its own spec; here it only records the call.
-const STARTED_AT = '2026-10-28T10:00:00.000Z';
-const markPaymentStarted = jest.fn(async (..._args: unknown[]) => STARTED_AT);
+const DODO_START = {
+  businessId: 'r-1',
+  orderId: 'o-1',
+  gateway: 'dodo',
+  startId: 'start-1',
+  previous: {},
+};
+const markPaymentStarted = jest.fn(async (..._args: unknown[]) => DODO_START);
 const clearPaymentStarted = jest.fn(async (..._args: unknown[]) => true);
 jest.mock('src/lib/payments', () => ({
   ...jest.requireActual('src/lib/payments'),
@@ -145,6 +151,8 @@ function harness(
   opts: {
     business?: Row | null;
     dodoConfigured?: boolean;
+    /** The Dodo order product's currency (CH-2b). */
+    dodoCurrency?: string;
     payment?: Row;
     gateway?: Row;
     dodoCheckout?: jest.Mock;
@@ -166,6 +174,7 @@ function harness(
   };
   const dodo = {
     isOrderPaymentConfigured: () => opts.dodoConfigured ?? true,
+    orderPaymentCurrency: () => opts.dodoCurrency ?? 'INR',
     createOrderPaymentCheckout:
       opts.dodoCheckout ??
       jest.fn(async () => ({ checkoutUrl: 'https://x', sessionId: 's-1' })),
@@ -307,12 +316,8 @@ describe('createDodoPaymentSession (characterisation)', () => {
     );
   });
 
-  const dodoStart = {
-    businessId: 'r-1',
-    orderId: 'o-1',
-    gateway: 'dodo',
-    startedAt: STARTED_AT,
-  };
+  // What the (mocked) markPaymentStarted returned: the clear gets exactly it.
+  const dodoStart = DODO_START;
   const failingCheckout = () =>
     jest.fn(async () => {
       throw new Error('down');
@@ -360,13 +365,25 @@ describe('createDodoPaymentSession (characterisation)', () => {
   ])(
     "CH-2b: a %s order is charged in that currency's smallest unit",
     async (currency, balanceDue, minor) => {
-      const h = harness(order({ currency, balanceDue }));
+      // The Dodo order product is priced in the order's currency.
+      const h = harness(order({ currency, balanceDue }), {
+        dodoCurrency: currency,
+      });
       await h.service.createDodoPaymentSession('tok', RETURN);
       expect(h.dodo.createOrderPaymentCheckout).toHaveBeenCalledWith(
         expect.objectContaining({ amountInSmallestUnit: minor, currency }),
       );
     },
   );
+
+  it("CH-2b: an order not in the Dodo product's currency is not offered (null, nothing marked)", async () => {
+    const h = harness(order({ currency: 'JPY', balanceDue: 1200 }));
+    await expect(
+      h.service.createDodoPaymentSession('tok', RETURN),
+    ).resolves.toBeNull();
+    expect(markPaymentStarted).not.toHaveBeenCalled();
+    expect(h.dodo.createOrderPaymentCheckout).not.toHaveBeenCalled();
+  });
 });
 
 describe('generatePublicPaymentQr (characterisation)', () => {

@@ -1,6 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { PrismaService } from '../../prisma/prisma.service';
+import { PrismaService } from 'src/modules/prisma';
 import {
   emitOrderMoneyChanged,
   OrderMoneyChangedEvent,
@@ -55,13 +55,38 @@ function firstCurrency(...candidates: unknown[]): string {
 }
 
 /**
+ * Dodo's own figures (`total_amount`, `total_amount − tax`) in major units of
+ * the checkout currency. Both null when Dodo reports another currency
+ * (CH-2b): an INR checkout paid as USD cents can't be compared with paise,
+ * and a min() across them would credit ₹6 for a ₹500 payment. The checkout
+ * amount then applies alone (settle logs the currency mismatch).
+ */
+function dodoReported(
+  data: DodoPaymentData | undefined,
+  currency: string,
+): { reportedNet: number | null; reportedGross: number | null } {
+  if (firstCurrency(data?.currency, currency) !== currency) {
+    return { reportedNet: null, reportedGross: null };
+  }
+  const reported = Number(data?.total_amount);
+  const tax = Number(data?.tax ?? 0);
+  return {
+    reportedNet: finiteMajor(
+      reported - (Number.isFinite(tax) ? tax : 0),
+      currency,
+    ),
+    reportedGross: finiteMajor(reported, currency),
+  };
+}
+
+/**
  * What we asked Dodo to charge, from the checkout metadata our server wrote
  * (amount_minor + currency). Dodo is merchant of record and its
  * `total_amount` can include tax it added on top, so it is only a
  * cross-check (total_amount − tax), never the amount applied. Smallest
  * units are read with the currency's own exponent (CH-2b: was ÷100, so a
- * yen checkout settled a hundredth of what was charged); Dodo's figures in
- * Dodo's currency, ours in the checkout's.
+ * yen checkout settled a hundredth of what was charged); Dodo's figures
+ * count only in the checkout's currency (`dodoReported`).
  *
  * Applies min(what we asked, what Dodo charged): a Dodo-side discount or
  * adjustment that charged less leaves the order partial instead of being
@@ -78,15 +103,8 @@ export function dodoCaptureAmounts(
     data?.currency,
     orderCurrency,
   );
-  const reportedCurrency = firstCurrency(data?.currency, currency);
   const metaAmount = majorOrNull(metadata.amount_minor, currency);
-  const reported = Number(data?.total_amount);
-  const tax = Number(data?.tax ?? 0);
-  const reportedNet = finiteMajor(
-    reported - (Number.isFinite(tax) ? tax : 0),
-    reportedCurrency,
-  );
-  const reportedGross = finiteMajor(reported, reportedCurrency);
+  const { reportedNet, reportedGross } = dodoReported(data, currency);
   const amount =
     metaAmount !== null && reportedGross !== null
       ? Math.min(metaAmount, reportedGross)

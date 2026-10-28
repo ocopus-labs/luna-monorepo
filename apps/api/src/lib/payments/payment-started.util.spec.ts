@@ -52,33 +52,48 @@ const openRow = (o: Partial<Row> = {}): Row => ({
 
 const NOW = new Date('2026-10-28T10:00:00.000Z');
 
+const mark = (prisma: unknown, now: Date = NOW) =>
+  markPaymentStarted(prisma as never, 'r-1', 'o-1', 'dodo', now);
+const clear = (
+  prisma: unknown,
+  start: Parameters<typeof clearPaymentStarted>[1],
+) => clearPaymentStarted(prisma as never, start);
+
 describe('markPaymentStarted (CH-2b)', () => {
-  it('stamps the start under the lock and returns the stamp', async () => {
+  it('stamps the start under the lock and returns it with a unique id', async () => {
     const row = openRow();
     const { prisma, calls } = db(row);
-    const at = await markPaymentStarted(
-      prisma as never,
-      'r-1',
-      'o-1',
-      'dodo',
-      NOW,
-    );
-    expect(at).toBe(NOW.toISOString());
+    const start = await mark(prisma);
+    expect(start).toMatchObject({
+      businessId: 'r-1',
+      orderId: 'o-1',
+      gateway: 'dodo',
+      previous: {},
+    });
+    expect(typeof start.startId).toBe('string');
     expect(calls).toEqual(['lock', 'read', 'write']);
     expect(row.timestamps).toEqual({
       placedAt: '2026-10-28T09:00:00.000Z',
       paymentStartedAt: NOW.toISOString(),
       paymentStartedVia: 'dodo',
+      paymentStartId: start.startId,
     });
+  });
+
+  it('two starts in the same millisecond still get different ids', async () => {
+    const { prisma } = db(openRow());
+    const a = await mark(prisma);
+    const b = await mark(prisma);
+    expect(a.startId).not.toBe(b.startId);
   });
 
   it.each(['paid', 'partially_refunded', 'refunded'])(
     'refuses a %s order (the shared payable-status rule)',
     async (paymentStatus) => {
       const { prisma } = db(openRow({ paymentStatus }));
-      await expect(
-        markPaymentStarted(prisma as never, 'r-1', 'o-1', 'dodo', NOW),
-      ).rejects.toThrow('Nothing is due on this order');
+      await expect(mark(prisma)).rejects.toThrow(
+        'Nothing is due on this order',
+      );
     },
   );
 
@@ -92,23 +107,14 @@ describe('markPaymentStarted (CH-2b)', () => {
 });
 
 describe('clearPaymentStarted (CH-2b)', () => {
-  const start = {
-    businessId: 'r-1',
-    orderId: 'o-1',
-    gateway: 'dodo' as const,
-    startedAt: NOW.toISOString(),
-  };
-
   it('removes exactly the marks of that start, under the lock; other stamps stay', async () => {
     const row = openRow();
     const { prisma, calls } = db(row);
-    await markPaymentStarted(prisma as never, 'r-1', 'o-1', 'dodo', NOW);
+    const start = await mark(prisma);
     expect(gatewayPaymentInFlight(row.timestamps, NOW)).toBe(true);
     calls.length = 0;
 
-    await expect(clearPaymentStarted(prisma as never, start)).resolves.toBe(
-      true,
-    );
+    await expect(clear(prisma, start)).resolves.toBe(true);
 
     expect(calls).toEqual(['lock', 'read', 'write']);
     expect(row.timestamps).toEqual({ placedAt: '2026-10-28T09:00:00.000Z' });
@@ -116,38 +122,57 @@ describe('clearPaymentStarted (CH-2b)', () => {
     expect(gatewayPaymentInFlight(row.timestamps, NOW)).toBe(false);
   });
 
-  it('leaves a newer start (another tab) alone', async () => {
-    const later = new Date(NOW.getTime() + 5_000).toISOString();
-    const row = openRow({
-      timestamps: { paymentStartedAt: later, paymentStartedVia: 'dodo' },
-    });
-    const { prisma, tx } = db(row);
-    await expect(clearPaymentStarted(prisma as never, start)).resolves.toBe(
-      false,
-    );
-    expect(tx.order.updateMany).not.toHaveBeenCalled();
-    expect(row.timestamps.paymentStartedAt).toBe(later);
-  });
-
-  it("leaves another gateway's start alone", async () => {
+  it('an earlier Stripe start (3DS still open) keeps its guard when the Dodo start is undone', async () => {
+    const stripeAt = new Date(NOW.getTime() - 60_000).toISOString();
     const row = openRow({
       timestamps: {
-        paymentStartedAt: start.startedAt,
+        placedAt: '2026-10-28T09:00:00.000Z',
+        paymentStartedAt: stripeAt,
         paymentStartedVia: 'stripe',
       },
     });
+    const { prisma } = db(row);
+    const start = await mark(prisma);
+    expect(start.previous).toEqual({
+      paymentStartedAt: stripeAt,
+      paymentStartedVia: 'stripe',
+    });
+
+    await expect(clear(prisma, start)).resolves.toBe(true);
+
+    expect(row.timestamps).toEqual({
+      placedAt: '2026-10-28T09:00:00.000Z',
+      paymentStartedAt: stripeAt,
+      paymentStartedVia: 'stripe',
+    });
+    expect(gatewayPaymentInFlight(row.timestamps, NOW)).toBe(true);
+  });
+
+  it('leaves a newer start (another tab, even in the same millisecond) alone', async () => {
+    const row = openRow();
     const { prisma, tx } = db(row);
-    await expect(clearPaymentStarted(prisma as never, start)).resolves.toBe(
-      false,
-    );
+    const first = await mark(prisma);
+    const second = await mark(prisma);
+    tx.order.updateMany.mockClear();
+
+    await expect(clear(prisma, first)).resolves.toBe(false);
+
     expect(tx.order.updateMany).not.toHaveBeenCalled();
+    expect(row.timestamps.paymentStartId).toBe(second.startId);
   });
 
   it('a gone order is a 404 from the lock, nothing written', async () => {
     const { prisma, tx } = db(null);
-    await expect(
-      clearPaymentStarted(prisma as never, start),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    const start = {
+      businessId: 'r-1',
+      orderId: 'o-1',
+      gateway: 'dodo' as const,
+      startId: 'x',
+      previous: {},
+    };
+    await expect(clear(prisma, start)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect(tx.order.updateMany).not.toHaveBeenCalled();
   });
 

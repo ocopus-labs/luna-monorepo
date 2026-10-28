@@ -70,6 +70,7 @@ function setup(row: Record<string, unknown>) {
   };
   const dodo = {
     isOrderPaymentConfigured: () => true,
+    orderPaymentCurrency: () => 'INR',
     createOrderPaymentCheckout: jest.fn(async () => ({
       checkoutUrl: 'https://checkout.example/x',
       sessionId: 's-1',

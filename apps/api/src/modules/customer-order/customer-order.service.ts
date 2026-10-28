@@ -1835,17 +1835,18 @@ export class CustomerOrderService {
 
     const request = dodoCheckoutRequest(order, { trackingToken, returnUrl });
     // A payment is starting (see markPaymentStarted).
-    const start: PaymentStart = {
-      businessId: order.businessId,
-      orderId: order.id,
-      gateway: 'dodo',
-      startedAt: await markPaymentStarted(
-        this.prisma,
-        order.businessId,
-        order.id,
-        'dodo',
-      ),
-    };
+    // CH-2b: Dodo charges in its order product's currency; an order in any
+    // other currency would be charged the wrong amount. Not offered.
+    const dodoCurrency = this.dodoService.orderPaymentCurrency();
+    if (request.currency.toUpperCase() !== dodoCurrency) {
+      return null;
+    }
+    const start = await markPaymentStarted(
+      this.prisma,
+      order.businessId,
+      order.id,
+      'dodo',
+    );
     const checkout = await this.dodoService
       .createOrderPaymentCheckout(request)
       .catch(async (error) => {

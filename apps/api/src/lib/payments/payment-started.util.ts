@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { lockOrderForPayment } from './order-payment.util';
 import { isPayableOrderPaymentStatus } from './payable-status.util';
@@ -23,7 +24,15 @@ const CAPTURE_AFTER_CANCEL: readonly StartedGateway[] = ['stripe', 'dodo'];
 interface PaymentStartedMarks {
   paymentStartedAt?: unknown;
   paymentStartedVia?: unknown;
+  /** CH-2b: which start wrote the marks (compare-and-clear identity). */
+  paymentStartId?: unknown;
 }
+
+const MARK_KEYS = [
+  'paymentStartedAt',
+  'paymentStartedVia',
+  'paymentStartId',
+] as const;
 
 /**
  * Whether a payment the customer started may still capture: Stripe or Dodo,
@@ -85,7 +94,7 @@ interface StartTx {
  * between the caller's read and here wins, and the payment is refused before
  * any gateway call (money-path re-review R1).
  *
- * Returns the stamp written (`paymentStartedAt`), which
+ * Returns the start (its id and the marks it replaced), which
  * `clearPaymentStarted` takes to undo exactly this start.
  */
 export async function markPaymentStarted(
@@ -94,9 +103,9 @@ export async function markPaymentStarted(
   orderId: string,
   gateway: StartedGateway,
   now: Date = new Date(),
-): Promise<string> {
-  const startedAt = now.toISOString();
-  await prisma.$transaction(async (tx) => {
+): Promise<PaymentStart> {
+  const startId = randomUUID();
+  const previous = await prisma.$transaction(async (tx) => {
     await lockStartedOrder(tx, businessId, orderId);
     const row = await tx.order.findFirst({
       where: { id: orderId, businessId },
@@ -107,27 +116,46 @@ export async function markPaymentStarted(
         balanceDue: true,
       },
     });
-    if (!row) throw new NotFoundException('Order not found');
-    if (row.status === 'cancelled') {
-      throw new BadRequestException('This order was cancelled');
-    }
-    if (
-      !isPayableOrderPaymentStatus(row.paymentStatus) ||
-      !(Number(row.balanceDue) > 0)
-    ) {
-      throw new BadRequestException('Nothing is due on this order');
-    }
+    assertStartable(row);
+    const current = (row.timestamps as Record<string, unknown> | null) ?? {};
     const timestamps = {
-      ...((row?.timestamps as Record<string, unknown> | null) ?? {}),
-      paymentStartedAt: startedAt,
+      ...current,
+      paymentStartedAt: now.toISOString(),
       paymentStartedVia: gateway,
+      paymentStartId: startId,
     };
     await tx.order.updateMany({
       where: { id: orderId, businessId },
       data: { timestamps },
     });
+    return marksOf(current);
   });
-  return startedAt;
+  return { businessId, orderId, gateway, startId, previous };
+}
+
+/** Under the lock: the order is still there, open and owes money. */
+function assertStartable(
+  row: { status: string; paymentStatus: string; balanceDue: unknown } | null,
+): asserts row {
+  if (!row) throw new NotFoundException('Order not found');
+  if (row.status === 'cancelled') {
+    throw new BadRequestException('This order was cancelled');
+  }
+  if (
+    !isPayableOrderPaymentStatus(row.paymentStatus) ||
+    !(Number(row.balanceDue) > 0)
+  ) {
+    throw new BadRequestException('Nothing is due on this order');
+  }
+}
+
+/** The payment-start marks present in `timestamps` (absent keys left out). */
+function marksOf(timestamps: Record<string, unknown>): PaymentStartedMarks {
+  const marks: Record<string, unknown> = {};
+  for (const key of MARK_KEYS) {
+    if (timestamps[key] !== undefined) marks[key] = timestamps[key];
+  }
+  return marks;
 }
 
 /** Take the order's row lock inside `tx` (404 when it is gone). */
@@ -144,21 +172,15 @@ async function lockStartedOrder(
   if (!locked) throw new NotFoundException('Order not found');
 }
 
-/** The start a `clearPaymentStarted` undoes. */
+/** The start a `clearPaymentStarted` undoes (what `markPaymentStarted` returned). */
 export interface PaymentStart {
   businessId: string;
   orderId: string;
   gateway: StartedGateway;
-  /** The stamp `markPaymentStarted` returned. */
-  startedAt: string;
-}
-
-/** Whether the order's marks are still exactly `start`'s. */
-function isSameStart(marks: PaymentStartedMarks, start: PaymentStart): boolean {
-  return (
-    marks.paymentStartedVia === start.gateway &&
-    marks.paymentStartedAt === start.startedAt
-  );
+  /** Unique per start: two starts in the same millisecond still differ. */
+  startId: string;
+  /** The marks this start replaced (an earlier Stripe start, say). */
+  previous: PaymentStartedMarks;
 }
 
 /**
@@ -166,8 +188,10 @@ function isSameStart(marks: PaymentStartedMarks, start: PaymentStart): boolean {
  * exists, so nothing can capture). Left in place, the mark would block the
  * guest's cancel and the unpaid-order sweep for `PAYMENT_IN_FLIGHT_MINUTES`
  * for a payment that never started. Under the same order lock, and only when
- * the marks are still this start's: a newer start (another tab) keeps its
- * own. The compensation of a failure, so callers log rather than rethrow its
+ * the marks are still this start's (`paymentStartId`): a newer start (another
+ * tab) keeps its own. The marks this start replaced are put back, so an
+ * earlier Stripe 3DS still open keeps its guard (its own expiry applies).
+ * The compensation of a failure, so callers log rather than rethrow its
  * errors over the gateway's.
  */
 export async function clearPaymentStarted(
@@ -187,13 +211,12 @@ export async function clearPaymentStarted(
       },
     });
     const marks = (row?.timestamps ?? {}) as Record<string, unknown>;
-    if (!row || !isSameStart(marks, start)) return false;
-    const rest = { ...marks };
-    delete rest.paymentStartedAt;
-    delete rest.paymentStartedVia;
+    if (!row || marks.paymentStartId !== start.startId) return false;
+    const timestamps = { ...marks };
+    for (const key of MARK_KEYS) delete timestamps[key];
     await tx.order.updateMany({
       where: { id: orderId, businessId },
-      data: { timestamps: rest },
+      data: { timestamps: { ...timestamps, ...start.previous } },
     });
     return true;
   });
