@@ -309,15 +309,11 @@
     />
     <Kpi
       label="Average bill"
-      value={(rupees(s?.averageBill ?? null)?.short ?? null)}
+      value={rupees(s?.averageBill ?? null)?.short ?? null}
       exact={moneyText(s?.averageBill ?? null, 'INR', { compactFrom: Infinity, paise: true })
         ?.exact}
     />
-    <Kpi
-      label="Pieces sold"
-      value={countText(s?.itemsSold)}
-      sub="5 returned this week"
-    />
+    <Kpi label="Pieces sold" value={countText(s?.itemsSold)} sub="5 returned this week" />
   </KpiGrid>
 {/snippet}
 
