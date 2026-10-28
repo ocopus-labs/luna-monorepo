@@ -171,18 +171,9 @@ export interface FakeMoneyDb {
  * constraint's index name in `meta.driverAdapterError.cause` (CH-FX1: the
  * payment path tells a request-key clash from any other by that name).
  */
-const UNIQUE_INDEX: Record<string, string> = {
-  '(business_id, idempotency_key)': 'business_id_idempotency_key_key',
-  '(business_id, client_key)': 'refunds_business_id_client_key_key',
-  '(business_id, credit_note_number)':
-    'refunds_business_id_credit_note_number_key',
-  '(payment_id)': 'return_credit_redemptions_payment_id_key',
-  '(order_id)': 'pending_gateway_attempts_order_id_key',
-};
-
-function uniqueViolation(columns: string) {
+function uniqueViolation(index: string) {
   return new Prisma.PrismaClientKnownRequestError(
-    `Unique constraint failed on ${columns}`,
+    `Unique constraint failed on ${index}`,
     {
       code: 'P2002',
       clientVersion: 'fake',
@@ -190,7 +181,7 @@ function uniqueViolation(columns: string) {
         driverAdapterError: {
           cause: {
             kind: 'UniqueConstraintViolation',
-            constraint: { index: UNIQUE_INDEX[columns] },
+            constraint: { index },
           },
         },
       },
@@ -285,7 +276,7 @@ export function createFakeMoneyDb(seed: {
         p.idempotencyKey === candidate.idempotencyKey,
     );
     if (clash) {
-      throw uniqueViolation('(business_id, idempotency_key)');
+      throw uniqueViolation('payments_business_id_idempotency_key_key');
     }
   };
 
@@ -699,7 +690,7 @@ export function createFakeMoneyDb(seed: {
               r.idempotencyKey === data.idempotencyKey,
           )
         ) {
-          throw uniqueViolation('(business_id, idempotency_key)');
+          throw uniqueViolation('order_rounds_business_id_idempotency_key_key');
         }
         const row = {
           id: `round-${db.orderRounds.length + 1}`,
@@ -717,7 +708,7 @@ export function createFakeMoneyDb(seed: {
         ),
       create: ({ data }: { data: Row }) => {
         if (db.creditRedemptions.some((r) => r.paymentId === data.paymentId)) {
-          throw uniqueViolation('(payment_id)');
+          throw uniqueViolation('return_credit_redemptions_payment_id_key');
         }
         const row = { id: `rcr-${db.creditRedemptions.length + 1}`, ...data };
         db.creditRedemptions.push(row);
@@ -742,7 +733,7 @@ export function createFakeMoneyDb(seed: {
               r.idempotencyKey === row.idempotencyKey,
           )
         ) {
-          throw uniqueViolation('(business_id, idempotency_key)');
+          throw uniqueViolation('refunds_business_id_idempotency_key_key');
         }
         if (
           row.clientKey &&
@@ -751,7 +742,7 @@ export function createFakeMoneyDb(seed: {
               r.businessId === row.businessId && r.clientKey === row.clientKey,
           )
         ) {
-          throw uniqueViolation('(business_id, client_key)');
+          throw uniqueViolation('refunds_business_id_client_key_key');
         }
         if (
           row.creditNoteNumber &&
@@ -761,7 +752,7 @@ export function createFakeMoneyDb(seed: {
               r.creditNoteNumber === row.creditNoteNumber,
           )
         ) {
-          throw uniqueViolation('(business_id, credit_note_number)');
+          throw uniqueViolation('refunds_business_id_credit_note_number_key');
         }
         db.refunds.push(row);
         return Promise.resolve(clone(row));
@@ -980,7 +971,7 @@ export function createFakeMoneyDb(seed: {
         ),
       create: ({ data }: { data: Row }) => {
         if (db.gatewayAttempts.some((a) => a.orderId === data.orderId)) {
-          throw uniqueViolation('(order_id)');
+          throw uniqueViolation('pending_gateway_attempts_order_id_key');
         }
         const row = {
           id: `ga-${db.gatewayAttempts.length + 1}`,

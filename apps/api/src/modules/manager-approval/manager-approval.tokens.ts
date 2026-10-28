@@ -47,8 +47,11 @@ export function hashApprovalToken(token: string): string {
 export interface ApprovalRequest {
   businessId: string;
   token: string;
-  /** The cashier using the token: it was issued to them. */
-  requestedByUserId: string;
+  /**
+   * The cashier using the token: it was issued to them. Null when there is
+   * no staff user (a system or guest path): no approval matches it.
+   */
+  requestedByUserId: string | null;
   discount: { type: 'percentage' | 'fixed'; value: number };
   /** The order it is applied to, when known. */
   orderId?: string;
@@ -119,6 +122,7 @@ export async function findUsableManagerApproval(
   });
   if (
     !row ||
+    !req.requestedByUserId ||
     row.businessId !== req.businessId ||
     row.requestedByUserId !== req.requestedByUserId ||
     row.action !== 'discount' ||

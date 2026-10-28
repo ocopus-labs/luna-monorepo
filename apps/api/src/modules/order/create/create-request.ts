@@ -6,6 +6,7 @@ import { withoutVoucherCodes } from 'src/lib/stored-value';
 import type { InstantSaleSettle } from 'src/lib/orders/instant-sale';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
 import type {
+  CreateOrderDeps,
   CreateOrderInput,
   CreateRequest,
 } from '../interfaces/order-create.interface';
@@ -63,5 +64,16 @@ export function buildCreateRequest(input: CreateOrderInput): CreateRequest {
     settle,
     offline,
     lenient: capturedOffline(offline),
+    now: new Date(),
   };
 }
+
+/**
+ * CH-6b: when the sale happened, for the tax rules (TAX-1) and the schemes
+ * (RX-21) alike: a trusted offline capture (OFF-05a), else this create's
+ * own clock reading. One date, so the two never straddle a boundary.
+ */
+export const saleTimeOf = (
+  req: CreateRequest,
+  deps: Pick<CreateOrderDeps, 'trustedCaptureAt'>,
+): Date => deps.trustedCaptureAt(req.offline) ?? req.now;

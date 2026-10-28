@@ -3,6 +3,11 @@
 // (OFF-03a).
 import { isUniqueViolation } from 'src/lib/common';
 import { aggregatorDuplicate, type AggregatorOrder } from '../order-aggregator';
+import {
+  couponAlreadyOnOrder,
+  createClashOf,
+  type CreateClash,
+} from './create-clash';
 import type {
   CreateOrderDeps,
   CreateOrderResult,
@@ -65,12 +70,20 @@ export async function assertAppOrderNew(
   }
 }
 
+/** Whether this clash may be answered by the matching rule (or is unnamed). */
+const clashIs = (clash: CreateClash, kind: CreateClash): boolean =>
+  clash === kind || clash === 'unknown';
+
 /**
  * The create transaction failed. A unique violation is a lost race: with a
  * concurrent send of the same key (everything rolled back: the winner's
  * order is the answer), with another till keying in the same app order (the
  * other one's 409), or over a client-minted id another row took (the
- * generic offline conflict). Anything else is rethrown as it is.
+ * generic offline conflict). CH-6b: told apart by the index it hit (a
+ * coupon already live on the order is that coupon's 409; a concurrent copy
+ * of the offline command goes back to the sync path as it is); an unnamed
+ * index gets every answer in turn, as before. Anything else is rethrown as
+ * it is.
  */
 export async function recoverCreateRace(
   error: unknown,
@@ -79,9 +92,41 @@ export async function recoverCreateRace(
   deps: CreateOrderDeps,
 ): Promise<CreateOrderResult> {
   if (!isUniqueViolation(error)) throw error;
-  const replay = await findCreateReplay(req, deps);
+  const clash = createClashOf(error);
+  const replay = await replayOfClash(clash, req, deps);
   if (replay) return replay;
+  await assertAppOrderAfterClash(clash, req, app, deps);
+  throw refusalOfClash(clash, req, deps) ?? error;
+}
+
+/** The winner of a race on the order's own key, when there is one. */
+function replayOfClash(
+  clash: CreateClash,
+  req: CreateRequest,
+  deps: CreateOrderDeps,
+): Promise<CreateOrderResult | null> {
+  if (!clashIs(clash, 'request_key')) return Promise.resolve(null);
+  return findCreateReplay(req, deps);
+}
+
+/** Another till keyed in the same app order: its 409. */
+async function assertAppOrderAfterClash(
+  clash: CreateClash,
+  req: CreateRequest,
+  app: AggregatorOrder | null,
+  deps: CreateOrderDeps,
+): Promise<void> {
+  if (!clashIs(clash, 'app_order')) return;
   await assertAppOrderNew(req.businessId, app, deps);
-  if (req.offline) throw deps.offlineIdConflict();
-  throw error;
+}
+
+/** The clash's own answer, or null to rethrow the error as it is. */
+function refusalOfClash(
+  clash: CreateClash,
+  req: CreateRequest,
+  deps: CreateOrderDeps,
+): Error | null {
+  if (clash === 'coupon') return couponAlreadyOnOrder();
+  const offlineId = !!req.offline && clashIs(clash, 'client_id');
+  return offlineId ? deps.offlineIdConflict() : null;
 }

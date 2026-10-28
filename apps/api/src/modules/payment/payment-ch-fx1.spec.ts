@@ -210,6 +210,29 @@ describe('CH-FX1 (6): only the request-key constraints mean "already processed"'
     expect(isIdempotencyConflict(uniqueClash(index))).toBe(conflict);
   });
 
+  it.each([
+    ['refunds_business_id_idempotency_key_key', true],
+    ['sync_commands_pkey', true],
+    ['orders_business_id_idempotency_key_key', false],
+    ['order_rounds_business_id_idempotency_key_key', false],
+    ['orders_pkey', false],
+    ['business_id_idempotency_key_key', false],
+  ])(
+    'CH-6b: a request key counts only on payments, refunds, sync_commands: %s → %s',
+    (index, conflict) => {
+      expect(isIdempotencyConflict(uniqueClash(index))).toBe(conflict);
+    },
+  );
+
+  it('CH-6b: the `target` form naming another model is not a request key', () => {
+    const clash = (modelName: string) => ({
+      code: 'P2002',
+      meta: { modelName, target: ['business_id', 'idempotency_key'] },
+    });
+    expect(isIdempotencyConflict(clash('Order'))).toBe(false);
+    expect(isIdempotencyConflict(clash('Refund'))).toBe(true);
+  });
+
   it('the `target` field-list form too; never a non-P2002', () => {
     const target = (fields: string[]) => ({
       code: 'P2002',

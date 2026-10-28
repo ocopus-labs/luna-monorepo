@@ -379,6 +379,38 @@ describe('cancelling lines on an app order', () => {
     ).toBe('REFUND_REQUIRED');
     expect(writes).toEqual([]);
   });
+
+  it.each([
+    ['INR', 'INR 500.00'],
+    ['JPY', 'JPY 500'],
+  ])(
+    'CH-6b: the last-line message names the money held in %s digits (moneyText)',
+    async (currency, text) => {
+      const order = appOrder({
+        currency,
+        items: [{ ...items[0] }],
+        pricing: priceOrder({
+          lines: [{ id: 'l1', name: 'Biryani', amount: 300, taxRate: 0 }],
+          tax: ECOM,
+        }),
+      });
+      const { service } = setup(order);
+      const err = await service
+        .cancelItem(
+          'r-1',
+          'o-app',
+          'u-1',
+          'l1',
+          { reason: 'out_of_stock' } as never,
+          manager,
+        )
+        .catch((e: unknown) => e);
+      const body = (
+        err as { getResponse: () => { message: string } }
+      ).getResponse();
+      expect(body.message).toContain(`has ${text} paid on it`);
+    },
+  );
 });
 
 describe('an app order stays in the records', () => {

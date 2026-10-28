@@ -191,6 +191,7 @@ export const ERROR_MESSAGES = {
   REAUTH_FAILED: m.err_reauth_failed,
   ORDER_APPROVAL_REQUIRES_MANAGER: m.err_order_approval_requires_manager,
   ORDER_CHANGED: m.err_order_changed,
+  ORDER_NUMBER_UNAVAILABLE: m.err_order_number_unavailable,
   ORDER_ALREADY_DECIDED: m.err_order_already_decided,
   ORDER_RECALL_REQUIRES_MANAGER: m.err_order_recall_requires_manager,
   ORDER_INVOICE_ISSUED: m.err_order_invoice_issued,

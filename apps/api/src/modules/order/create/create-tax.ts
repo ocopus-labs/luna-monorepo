@@ -6,7 +6,6 @@ import {
   pricedLineMrp,
   withTaxRules,
 } from '@ocopus/domain';
-import type { OfflineContext } from 'src/lib/sync/offline-context';
 import {
   resolveAggregatorOrder,
   type AggregatorOrder,
@@ -26,6 +25,7 @@ import type {
   CreateTaxResolution,
 } from '../interfaces/order-create.interface';
 import { assertAppOrderNew } from './create-replay';
+import { saleTimeOf } from './create-request';
 import type { TaxContext } from '@ocopus/domain';
 
 /**
@@ -66,15 +66,18 @@ interface MrpCheck {
   lineIndex: number;
   priced: PricedLine;
   info: LineTax;
-  offline: OfflineContext | undefined;
+  /** Captured offline (`CreateRequest.lenient`). */
+  lenient: boolean;
 }
 
 /**
  * TAX-2: a line sold at the tag never above its MRP. A sale already taken
- * offline is not refused at sync (the money was taken).
+ * offline is not refused at sync (the money was taken). CH-6b: a command
+ * captured online through the outbox is an online sale: its lines are
+ * checked like any till's (it was gated on `offline`, not `lenient`).
  */
 function assertWithinMrp(c: MrpCheck): void {
-  if (c.offline) return;
+  if (c.lenient) return;
   const { item } = c;
   asHttpOrderItemErrors(() =>
     assertLineWithinMrp(
@@ -104,7 +107,7 @@ function stampLines(b: CreateBasis, tax: CreateTaxResolution): void {
       lineIndex,
       priced: b.lines.priced[lineIndex],
       info,
-      offline: b.req.offline,
+      lenient: b.req.lenient,
     });
   }
 }
@@ -132,9 +135,6 @@ export async function taxCreateLines(
   // TAX-1: the rate rules in force when the sale happened: a trusted
   // offline capture, else now. Stamped on the context so every re-price of
   // this order reads the same rule set and date.
-  const taxContext = withTaxRules(
-    tax.context,
-    deps.trustedCaptureAt(req.offline) ?? new Date(),
-  );
+  const taxContext = withTaxRules(tax.context, saleTimeOf(req, deps));
   return { rates, taxContext };
 }

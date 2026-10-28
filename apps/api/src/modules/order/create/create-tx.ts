@@ -81,7 +81,9 @@ async function consumeApproval({ tx, p, created }: TxStep) {
   await consumeManagerApproval(tx, {
     businessId: p.businessId,
     token: p.managerApprovalToken,
-    requestedByUserId: p.staffId ?? '',
+    // CH-6b: the cashier the token was issued to; no staff user means no
+    // cashier, which no approval matches (never an empty-string id).
+    requestedByUserId: p.staffId ?? null,
     discount: p.approvalDiscount,
     // The order's own priced discount (BE-NAT-01 cap); RX-20: the bill's
     // line + order discounts when it has line discounts.

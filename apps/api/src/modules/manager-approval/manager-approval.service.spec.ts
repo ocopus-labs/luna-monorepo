@@ -522,6 +522,8 @@ describe('approval tokens', () => {
     ['another business', { businessId: 'r-2' }],
     ['a bigger discount', { discount: { type: 'percentage', value: 50 } }],
     ['a fixed discount', { discount: { type: 'fixed', value: 30 } }],
+    // CH-6b: no staff user is no cashier (it used to be sent as '').
+    ['no cashier (null)', { requestedByUserId: null }],
   ])('is refused for %s', async (_label, over) => {
     const { prisma, token } = await issued();
     await expect(
@@ -529,6 +531,17 @@ describe('approval tokens', () => {
     ).rejects.toMatchObject({
       response: { code: 'MANAGER_APPROVAL_EXPIRED' },
     });
+  });
+
+  it('CH-6b: a row stored with an empty requester never matches a null one', async () => {
+    const { prisma, token, approvals } = await issued();
+    approvals[0].requestedByUserId = '';
+    await expect(
+      consumeManagerApproval(prisma, req(token, { requestedByUserId: null })),
+    ).rejects.toMatchObject({
+      response: { code: 'MANAGER_APPROVAL_EXPIRED' },
+    });
+    expect(approvals[0].usedAt ?? null).toBeNull();
   });
 
   it('expires', async () => {

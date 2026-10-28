@@ -1000,6 +1000,12 @@ export const ERROR_CODES = {
     description:
       "The order changed since the client read it (`expectedUpdatedAt`, or a price that moved inside the transaction). Refresh and retry.",
   },
+  ORDER_NUMBER_UNAVAILABLE: {
+    httpStatus: 503,
+    area: "orders",
+    description:
+      "Every try at a random order or payment number hit one already taken (CH-6b: the create retries a few times first; in practice never). Nothing was written; send the same request again. The offline sync path answers it `retry`.",
+  },
   ORDER_ALREADY_DECIDED: {
     httpStatus: 409,
     area: "orders",

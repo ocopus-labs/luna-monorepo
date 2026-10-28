@@ -24,6 +24,47 @@ async function tenantTables(prisma: PrismaService): Promise<string[]> {
   return rows.map((r) => r.table_name).filter((t) => !SKIP.has(t));
 }
 
+/**
+ * CH-6b: the tenant tables children first, from the database's own foreign
+ * keys, so a row is deleted before the row it points at (`recipe_lines`
+ * before `inventory_items`: that FK is NO ACTION, and the alphabetical
+ * sweep hit it on every pass). Tables in a cycle keep their place and are
+ * left to the retry passes.
+ */
+async function childrenFirst(
+  prisma: PrismaService,
+  tables: string[],
+): Promise<string[]> {
+  const edges = await prisma.$queryRaw<{ child: string; parent: string }[]>`
+    SELECT DISTINCT con.conrelid::regclass::text AS child,
+                    con.confrelid::regclass::text AS parent
+      FROM pg_constraint con
+     WHERE con.contype = 'f'
+       AND con.connamespace = 'public'::regnamespace
+       AND con.conrelid <> con.confrelid`;
+  const unquote = (t: string) => t.replace(/"/g, '');
+  const wanted = new Set(tables);
+  const children = new Map<string, Set<string>>();
+  for (const { child, parent } of edges) {
+    const [c, p] = [unquote(child), unquote(parent)];
+    if (!wanted.has(c) || !wanted.has(p)) continue;
+    const set = children.get(p) ?? new Set<string>();
+    set.add(c);
+    children.set(p, set);
+  }
+  const ordered: string[] = [];
+  const state = new Map<string, 'visiting' | 'done'>();
+  const visit = (table: string) => {
+    if (state.has(table)) return;
+    state.set(table, 'visiting');
+    for (const child of children.get(table) ?? []) visit(child);
+    state.set(table, 'done');
+    ordered.push(table);
+  };
+  for (const table of tables) visit(table);
+  return ordered;
+}
+
 function assertTestDb(): void {
   if (!/\/pos_test(\?|$)/.test(process.env.DATABASE_URL ?? '')) {
     throw new Error('golden cleanup refuses any database but pos_test');
@@ -58,7 +99,7 @@ export async function purgeBusinesses(
   businessIds: string[],
 ): Promise<void> {
   assertTestDb();
-  const tables = await tenantTables(prisma);
+  const tables = await childrenFirst(prisma, await tenantTables(prisma));
   // The journal is append-only and a period lock only moves forward (RX-45):
   // both are lifted for this one transaction (pos_test only), so the sweep
   // below doesn't retry them pass after pass.
@@ -93,6 +134,12 @@ export async function purgeBusinesses(
       }
     }
     pending = failed;
+  }
+  if (pending.length > 0) {
+    // Say so instead of leaving rows in pos_test silently.
+    console.warn(
+      `golden cleanup: rows left in ${[...new Set(pending)].join(', ')}`,
+    );
   }
   await deleteTestAuditRows(prisma, businessIds);
   await prisma.business.deleteMany({ where: { id: { in: businessIds } } });

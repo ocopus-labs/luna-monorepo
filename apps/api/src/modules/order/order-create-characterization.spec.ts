@@ -504,3 +504,144 @@ describe('CH-6 createOrder: the instant sale end to end', () => {
     });
   });
 });
+
+/** CH-6b: a P2002 as Prisma 7 + adapter-pg reports it, naming the index. */
+const clashOn = (index: string) =>
+  Object.assign(new Error(`Unique constraint failed on ${index}`), {
+    code: 'P2002',
+    meta: { driverAdapterError: { cause: { constraint: { index } } } },
+  });
+
+const codeOf = (err: unknown) =>
+  (err as { getResponse?: () => { code?: string } })?.getResponse?.()?.code;
+
+describe('CH-6b createOrder: unique clashes, told apart by index', () => {
+  it('a random order number already taken is tried again with a fresh one', async () => {
+    const { service, store } = setup();
+    let first: string | undefined;
+    store.client.order.create.mockImplementationOnce(
+      ({ data }: { data: Row }) => {
+        first = data.orderNumber as string;
+        return Promise.reject(clashOn('orders_order_number_key'));
+      },
+    );
+    const { order } = await create(service, cart());
+    expect(store.client.order.create).toHaveBeenCalledTimes(2);
+    expect(store.orders).toHaveLength(1);
+    expect(order.orderNumber).toEqual(expect.any(String));
+    expect(order.orderNumber).not.toBe(first);
+  });
+
+  it('three taken numbers in a row: 503 ORDER_NUMBER_UNAVAILABLE, nothing written', async () => {
+    const { service, store } = setup();
+    for (let i = 0; i < 3; i++) {
+      store.client.order.create.mockImplementationOnce(() =>
+        Promise.reject(clashOn('orders_order_number_key')),
+      );
+    }
+    const err = await create(service, cart()).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe('ORDER_NUMBER_UNAVAILABLE');
+    expect((err as { getStatus: () => number }).getStatus()).toBe(503);
+    expect(store.client.order.create).toHaveBeenCalledTimes(3);
+    expect(store.orders).toHaveLength(0);
+  });
+
+  it('a retry puts back what the rolled-back attempt wrote on the offline command', async () => {
+    const { service, store } = setup();
+    const offline = onlineCommand({});
+    store.client.order.create.mockImplementationOnce(() => {
+      offline.flags.add('plan_limit_exceeded');
+      (offline.notes as Row).leftover = true;
+      Object.assign(offline, {
+        takings: 99,
+        cap: { bucket: 'cash', amount: 99 },
+        noop: true,
+      });
+      return Promise.reject(clashOn('orders_order_number_key'));
+    });
+    await create(service, cart({ idempotencyKey: 'cmd-r1' }), { offline });
+    expect(offline.flags.has('plan_limit_exceeded')).toBe(false);
+    expect(offline.notes).not.toHaveProperty('leftover');
+    expect(offline).toMatchObject({ takings: undefined, cap: undefined });
+    expect((offline as Row).noop).toBeFalsy();
+    expect(offline.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['orders_pkey', 'OFFLINE_ID_CONFLICT'],
+    ['orders_tracking_token_key', 'OFFLINE_ID_CONFLICT'],
+    ['payments_pkey', 'OFFLINE_ID_CONFLICT'],
+    ['coupon_redemptions_order_id_live_key', 'COUPON_ONE_PER_ORDER'],
+  ])('an offline command losing on %s answers %s', async (index, code) => {
+    const { service, store } = setup();
+    store.client.order.create.mockImplementationOnce(() =>
+      Promise.reject(clashOn(index)),
+    );
+    const err = await create(service, cart({ idempotencyKey: 'cmd-c' }), {
+      offline: onlineCommand({}),
+    }).catch((e: unknown) => e);
+    expect(codeOf(err)).toBe(code);
+  });
+
+  it.each([
+    // A concurrent copy of the command: the sync path answers its winner.
+    'sync_commands_pkey',
+    // Was the generic id conflict (a stored rejection); now a real failure.
+    'orders_business_id_invoice_number_key',
+  ])(
+    'an offline command losing on %s gets the raw error back',
+    async (index) => {
+      const { service, store } = setup();
+      const raw = clashOn(index);
+      store.client.order.create.mockImplementationOnce(() =>
+        Promise.reject(raw),
+      );
+      const err = await create(service, cart({ idempotencyKey: 'cmd-d' }), {
+        offline: onlineCommand({}),
+      }).catch((e: unknown) => e);
+      expect(err).toBe(raw);
+    },
+  );
+
+  it('an online order losing on the coupon index is that coupon 409, not a 500', async () => {
+    const { service, store } = setup();
+    store.client.order.create.mockImplementationOnce(() =>
+      Promise.reject(clashOn('coupon_redemptions_order_id_live_key')),
+    );
+    const err = await create(service, cart()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(codeOf(err)).toBe('COUPON_ONE_PER_ORDER');
+  });
+});
+
+describe('CH-6b createOrder: approval and clock', () => {
+  it('no staff user: the approval is consumed for no cashier (null), never an empty id', async () => {
+    const { service } = setup();
+    jest
+      .spyOn(service as any, 'checkManagerApproval')
+      .mockResolvedValue({ approverUserId: 'mgr-1' });
+    await create(
+      service,
+      cart({
+        discount: { type: 'percentage', value: 30 },
+        managerApprovalToken: 'tok-9',
+      }),
+      undefined,
+      null,
+    );
+    const consume = consumeManagerApproval as jest.Mock;
+    expect(consume).toHaveBeenCalledTimes(1);
+    expect(consume.mock.calls[0][1].requestedByUserId).toBeNull();
+    consume.mockClear();
+  });
+
+  it('one clock reading: the placed time and the schemes date are the same instant', async () => {
+    const { service } = setup();
+    const schemes = jest
+      .spyOn(service as any, 'runningSchemes')
+      .mockResolvedValue([]);
+    const { order } = await create(service, cart());
+    const placedAt = (order.timestamps as Row).placedAt as string;
+    expect((schemes.mock.calls[0] as unknown[])[2]).toEqual(new Date(placedAt));
+  });
+});
