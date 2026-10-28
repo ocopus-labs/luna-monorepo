@@ -2,7 +2,14 @@
   import { formatMoney, isBrandOwner, type CatalogItem } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, DataTable, createDataTable, renderSnippet, type ColumnDef } from '@ocopus/ui';
+  import {
+    Badge,
+    DataTable,
+    PageEmpty,
+    createDataTable,
+    renderSnippet,
+    type ColumnDef,
+  } from '@ocopus/ui';
   import BulkActions from '$lib/catalog/BulkActions.svelte';
   import { brandCatalogHost } from '$lib/catalog/host';
   import ItemThumb from '$lib/catalog/ItemThumb.svelte';
@@ -13,7 +20,7 @@
   import type { PageProps } from './$types';
 
   /**
-   * HQ › Catalog › Items (RX-40): every live brand item, searchable and
+   * HQ › Catalog › Items (RX-40; List archetype, UI-4a): every live brand item, searchable and
    * filterable by category, with its price, MRP and sizes. Owners select
    * rows to change prices in bulk (the same preview as an outlet's); a row
    * opens the shared item editor writing to the brand catalog.
@@ -157,9 +164,19 @@
       <BulkActions catalog={page} selected={rows} {host} />
     {/snippet}
     {#snippet empty()}
-      <p class="py-8 text-sm text-muted-foreground">
-        {page.access.editItems ? m.hq_cat_items_empty_owner() : m.hq_cat_items_empty()}
-      </p>
+      <PageEmpty
+        kind="first-run"
+        icon="menu"
+        title={m.hq_cat_items_empty()}
+        description={page.access.editItems ? m.hq_cat_items_empty_owner() : undefined}
+        action={page.access.editItems
+          ? {
+              label: loaded?.categories.length ? m.hq_cat_new_item() : m.catalog_add_a_category(),
+              href: loaded?.categories.length ? `${host.itemsBase}/new` : `${page.base}/categories`,
+              icon: 'plus',
+            }
+          : null}
+      />
     {/snippet}
   </DataTable>
 {/if}

@@ -6,7 +6,7 @@ import { m } from '@ocopus/i18n/messages';
 export function brandSupplierSkipLabel(reason: BrandSupplierSkipReason | string): string {
   switch (reason) {
     case 'not_covered':
-      return m.hq_sup_skip_not_covered();
+      return m.hq_sup_skip_plan();
     case 'console_access':
       return m.hq_sup_skip_console();
     case 'inactive':

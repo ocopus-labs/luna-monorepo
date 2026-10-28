@@ -231,7 +231,7 @@ test('hq: a join code brings a franchisee in; an area manager sees only its outl
   await page.reload();
   const nashik = page
     .getByTestId('hq-outlets')
-    .locator('li', { hasText: 'QA Golden Kurta Nashik' });
+    .locator('tr', { hasText: 'QA Golden Kurta Nashik' });
   await expect(nashik).toContainText('Franchisee', { timeout: 15_000 });
   await expect(page.getByTestId('hq-join-codes')).toContainText('Used by QA Golden Kurta Nashik');
   await shots(page, 'outlets', SHOTS42);
@@ -445,7 +445,7 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   const sheet = page.getByRole('dialog');
   await sheet.getByLabel(/^Name(?!s? in)/).fill('Brand kurtas');
   await sheet.getByRole('button', { name: 'Add category' }).click();
-  await expect(page.getByRole('list', { name: 'Categories' })).toContainText('Brand kurtas', {
+  await expect(page.getByRole('table', { name: 'Categories' })).toContainText('Brand kurtas', {
     timeout: 15_000,
   });
   await shots(page, 'hq-categories', SHOTS40);
@@ -492,7 +492,7 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   await page.goto(`${hqBase}/catalog/policy`);
   await page.getByRole('radio', { name: /Within a range/ }).click();
   await page.getByTestId('hq-policy-band').fill('10');
-  await page.getByTestId('hq-policy-save').click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Price policy saved')).toBeVisible({ timeout: 15_000 });
   await shots(page, 'hq-policy', SHOTS40);
 
@@ -504,7 +504,7 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   const outlets = page.getByTestId('hq-publish-outlets');
   await expect(outlets).toContainText(host.business.name, { timeout: 15_000 });
   await expect(outlets.locator('li', { hasText: 'QA Golden Kurta Nashik' })).toContainText(
-    'Skipped: not on Enterprise',
+    /Skipped: its plan doesn.t include Brand HQ/,
   );
   await page.getByTestId('hq-publish').click();
   const pune = outlets.locator('li', { hasText: host.business.name });

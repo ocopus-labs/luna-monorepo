@@ -14,35 +14,45 @@
   import { m } from '@ocopus/i18n/messages';
   import {
     Alert,
-    Badge,
     Button,
     ConfirmDialog,
-    EmptyState,
+    DataTable,
     Icon,
-    ListSkeleton,
+    PageEmpty,
     PageHeader,
+    TableSkeleton,
+    actionsColumn,
+    createDataTable,
+    textColumn,
     toast,
+    type ColumnDef,
+    type RowAction,
   } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { publicEnv } from '$lib/env';
   import AddOwnBusinessDialog from '$lib/hq/AddOwnBusinessDialog.svelte';
-  import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
-  import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
   import JoinCodes from '$lib/hq/JoinCodes.svelte';
-  import { hqAccessLabel, hqWriteFailure, relationLabel, type HqWriteFailure } from '$lib/hq/admin';
+  import {
+    hqAccessLabel,
+    hqLocked,
+    hqWriteFailure,
+    relationLabel,
+    type HqWriteFailure,
+  } from '$lib/hq/admin';
+  import { hqMeta } from '$lib/hq/page';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
-  import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
 
   /**
-   * HQ Outlets (franchise-plan §5 "Outlets", RX-42): every outlet in the
-   * caller's HQ scope with its kind, relation, HQ access and Enterprise
-   * coverage. Owners add a business they own (company outlet), create a new
-   * outlet linked to the brand, invite an outlet owner with a join code
-   * (franchisee) and remove outlets. The list itself is scoped by the
-   * server (an area manager sees only its outlets).
+   * HQ Outlets (franchise-plan §5 "Outlets", RX-42; List archetype, UI-4a):
+   * every outlet in the caller's HQ scope with its kind, relation and HQ
+   * access. Only exceptions are marked on a row (not live, read only, left
+   * out of HQ's figures). Owners add a business they own (company outlet),
+   * create a new outlet linked to the brand, invite an outlet owner with a
+   * join code (franchisee) and remove outlets. The list itself is scoped by
+   * the server (an area manager sees only its outlets).
    */
   let { data }: PageProps = $props();
   const brand = $derived(data.outcome === 'ok' ? data.brand : null);
@@ -59,6 +69,8 @@
     gcTime: 60_000,
   }));
   const section = $derived(toSectionState(outlets, { isEmpty: (d) => d.length === 0 }));
+  const list = $derived(outlets.data ?? []);
+  const writable = $derived(coverage?.writable ?? false);
 
   let addOpen = $state(false);
   let removing = $state<BrandOutlet | null>(null);
@@ -92,26 +104,22 @@
     }
   }
 
-  function coverageBadge(o: BrandOutlet): {
-    tone: 'success' | 'warning' | 'neutral';
-    text: string;
-  } {
-    if (o.coverage === 'covered') return { tone: 'success', text: m.hq_on_enterprise() };
+  /** An exception on the row only: not live, read only, or left out of HQ's figures. */
+  function exception(o: BrandOutlet): string | null {
+    if (o.status !== 'active') return m.hq_outlets_status_paused();
     if (o.coverage === 'grace') {
-      return {
-        tone: 'warning',
-        text: o.graceUntil
-          ? m.hq_badge_grace_until({ date: formatDate(o.graceUntil) })
-          : m.hq_badge_grace(),
-      };
+      return o.graceUntil
+        ? m.hq_badge_grace_until({ date: formatDate(o.graceUntil) })
+        : m.hq_badge_grace();
     }
-    return { tone: 'neutral', text: m.hq_not_on_enterprise() };
+    if (o.coverage !== 'covered') return m.hq_outlets_not_included();
+    return null;
   }
 
   function detailLine(o: BrandOutlet): string {
     return [
+      ...(o.kind === 'warehouse' ? [m.hq_kind_warehouse()] : []),
       relationLabel(o.relation),
-      m.hq_outlets_access({ access: hqAccessLabel(o.hqAccess) }),
       ...(o.joinedAt ? [m.hq_outlets_joined({ date: formatDate(o.joinedAt) })] : []),
     ].join(' · ');
   }
@@ -119,6 +127,65 @@
   /** HQ opens an outlet's own screens only where it has manager access. */
   const canOpen = (o: BrandOutlet) =>
     !!brand && brand.role !== 'viewer' && o.hqAccess === 'manager' && o.status === 'active';
+
+  /** HQ access is a column only when it differs between outlets (no dead columns). */
+  const sameAccess = $derived.by(() => {
+    const first = list[0];
+    return first && list.every((o) => o.hqAccess === first.hqAccess)
+      ? hqAccessLabel(first.hqAccess)
+      : null;
+  });
+
+  function rowActions(o: BrandOutlet): RowAction[] {
+    const open: RowAction[] = canOpen(o)
+      ? [{ label: m.hq_outlets_open_outlet(), icon: 'store', href: tenantBase(o.type, o.slug) }]
+      : [];
+    const removal: RowAction[] = owner
+      ? [
+          {
+            label: m.hq_outlets_remove_named({ name: o.name }),
+            icon: 'trash',
+            variant: 'destructive',
+            separatorBefore: open.length > 0,
+            onSelect: () => {
+              removing = o;
+              removeOpen = true;
+            },
+          },
+        ]
+      : [];
+    return [...open, ...removal];
+  }
+
+  // `createDataTable` reads its columns once, so the two shapes (with and
+  // without the HQ access column) are two models, picked once data is in.
+  const nameColumn = textColumn<BrandOutlet>({
+    id: 'name',
+    header: m.hq_col_outlet(),
+    primary: true,
+    value: (o) => o.name,
+    sub: detailLine,
+    tag: exception,
+  });
+  const accessColumn = textColumn<BrandOutlet>({
+    id: 'access',
+    header: m.hq_outlets_col_access(),
+    value: (o) => hqAccessLabel(o.hqAccess),
+  });
+  const menuColumn = actionsColumn<BrandOutlet>({ label: (o) => o.name, actions: rowActions });
+  const tableOptions = (columns: ColumnDef<BrandOutlet>[]) => ({
+    get data() {
+      return list;
+    },
+    columns,
+    getRowId: (o: BrandOutlet) => o.id,
+    features: { sorting: true },
+  });
+  const withAccess = createDataTable<BrandOutlet>(
+    tableOptions([nameColumn, accessColumn, menuColumn]),
+  );
+  const sameAccessModel = createDataTable<BrandOutlet>(tableOptions([nameColumn, menuColumn]));
+  const model = $derived(sameAccess ? sameAccessModel : withAccess);
 </script>
 
 <svelte:head
@@ -130,99 +197,87 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_outlets_title()} description={m.hq_outlets_lead()}>
-    {#snippet actions()}
-      {#if owner}
-        <Button variant="outline" onclick={() => (addOpen = true)} data-testid="hq-add-own"
-          ><Icon name="plus" /> {m.hq_outlets_add_own()}</Button
-        >
-        <Button variant="outline" href={createOutletHref(brand.id)}
-          ><Icon name="store" /> {m.hq_outlets_create()}</Button
-        >
-      {/if}
-    {/snippet}
-  </PageHeader>
-  {#if coverage}<CoverageHeader {coverage} {owner} />{/if}
-
-  {#if failure}
-    {#if failure.plan}
-      <HqPlanNotice {owner} />
-    {:else}
-      <Alert tone="destructive">{failure.message}</Alert>
-    {/if}
-  {/if}
-
-  <SectionView
-    state={section}
-    noun={m.hq_noun_outlets()}
-    onRetry={() => outlets.refetch()}
-    retrying={outlets.isFetching}
-  >
-    {#snippet loading()}<ListSkeleton />{/snippet}
-    {#snippet empty()}
-      <EmptyState
-        align="start"
-        icon="store"
-        title={m.hq_no_outlets_title()}
-        description={owner ? m.hq_outlets_empty_owner() : m.hq_no_outlets_member()}
-      />
-    {/snippet}
-    {#snippet data(list)}
-      <ul class="flex flex-col divide-y border-y" data-testid="hq-outlets">
-        {#each list as o (o.id)}
-          {@const cov = coverageBadge(o)}
-          <li class="flex flex-col gap-3 py-3 sm:flex-row sm:items-center" data-outlet={o.name}>
-            <div class="flex min-w-0 flex-1 items-center gap-3">
-              <BusinessMark name={o.name} size="sm" />
-              <div class="flex min-w-0 flex-col gap-0.5">
-                <span class="flex min-w-0 items-center gap-2">
-                  <span class="truncate text-sm font-medium text-foreground">{o.name}</span>
-                  {#if o.kind === 'warehouse'}<Badge tone="info">{m.hq_kind_warehouse()}</Badge
-                    >{/if}
-                  {#if o.status !== 'active'}<Badge tone="warning"
-                      >{m.hq_outlets_status_paused()}</Badge
-                    >{/if}
-                </span>
-                <span class="text-xs text-muted-foreground">{detailLine(o)}</span>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 pl-12 sm:pl-0">
-              <Badge tone={cov.tone}>{cov.text}</Badge>
-              {#if canOpen(o)}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  href={tenantBase(o.type, o.slug)}
-                  aria-label={m.hq_outlets_open_named({ name: o.name })}
-                  >{m.hq_outlets_open()}</Button
-                >
-              {/if}
-              {#if owner}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onclick={() => {
-                    removing = o;
-                    removeOpen = true;
-                  }}
-                  aria-label={m.hq_outlets_remove_named({ name: o.name })}
-                  >{m.hq_outlets_remove()}</Button
-                >
-              {/if}
-            </div>
-          </li>
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.hq_outlets_title()} description={m.hq_outlets_lead()}>
+      {#snippet meta()}
+        {#each hqMeta(coverage) as part, i (i)}
+          {#if i > 0}<span aria-hidden="true">·</span>{/if}<span>{part}</span>
         {/each}
-      </ul>
-    {/snippet}
-  </SectionView>
+      {/snippet}
+      {#snippet actions()}
+        {#if owner && list.length > 0}
+          <Button variant="outline" onclick={() => (addOpen = true)} data-testid="hq-add-own"
+            ><Icon name="plus" /> {m.hq_outlets_add_own()}</Button
+          >
+          <Button variant="outline" href={createOutletHref(brand.id)}
+            ><Icon name="store" /> {m.hq_outlets_create()}</Button
+          >
+        {/if}
+      {/snippet}
+    </PageHeader>
+
+    {#if failure}
+      {#if failure.plan}
+        <PageEmpty kind="locked" {...hqLocked(owner, 'write')} />
+      {:else}
+        <Alert tone="destructive">{failure.message}</Alert>
+      {/if}
+    {:else if coverage && !writable && list.length > 0}
+      <PageEmpty kind="locked" {...hqLocked(owner, 'readonly')} />
+    {/if}
+
+    <SectionView
+      state={section}
+      noun={m.hq_noun_outlets()}
+      onRetry={() => outlets.refetch()}
+      retrying={outlets.isFetching}
+    >
+      {#snippet loading()}<TableSkeleton
+          label={m.hq_outlets_list_label()}
+          columns={[{ label: m.hq_col_outlet() }, { label: m.hq_outlets_col_access() }, {}]}
+          rows={4}
+        />{/snippet}
+      {#snippet empty()}
+        <PageEmpty
+          kind="first-run"
+          icon="store"
+          title={m.hq_no_outlets_title()}
+          description={owner ? m.hq_outlets_empty_owner() : m.hq_no_outlets_member()}
+        >
+          {#snippet actions()}
+            {#if owner}
+              <Button href={createOutletHref(brand.id)}
+                ><Icon name="store" /> {m.hq_outlets_create()}</Button
+              >
+              <Button variant="ghost" onclick={() => (addOpen = true)} data-testid="hq-add-own"
+                >{m.hq_outlets_add_own()}</Button
+              >
+            {/if}
+          {/snippet}
+        </PageEmpty>
+      {/snippet}
+      {#snippet data()}
+        <div class="flex flex-col gap-3" data-testid="hq-outlets">
+          <DataTable {model} label={m.hq_outlets_list_label()} stickyFirstColumn />
+          {#if sameAccess}
+            <p class="text-xs text-muted-foreground">
+              {m.hq_outlets_access_all({ access: sameAccess })}
+            </p>
+          {/if}
+        </div>
+      {/snippet}
+    </SectionView>
+
+    {#if owner}
+      <JoinCodes brandId={brand.id} {owner} onChanged={refresh} />
+    {/if}
+  </div>
 
   {#if owner}
-    <JoinCodes brandId={brand.id} {owner} onChanged={refresh} />
     <AddOwnBusinessDialog
       bind:open={addOpen}
       brandId={brand.id}
       userId={data.user.id}
-      {owner}
       onAdded={refresh}
     />
   {/if}

@@ -29,11 +29,10 @@ import QueryHarness from '$lib/returns/test/QueryHarness.svelte';
 import HqPnlPage from '../../routes/(protected)/franchise/[slug]/pnl/+page.svelte';
 
 /**
- * RX-44 HQ › Profit and loss: an outlet column per outlet (linked to its
- * own Books P&L where the caller may open it), the brand total per currency
- * with the inter-branch eliminations, shortened and closed outlets noted,
- * console-only and uncovered outlets named, money hidden for a role without
- * it; no axe violations.
+ * RX-44 / UI-4a HQ › Profit and loss: the brand statement per currency
+ * with the inter-branch eliminations, each outlet's own totals (shortened
+ * and closed outlets noted on their row), console-only and uncovered
+ * outlets named, money hidden for a role without it; no axe violations.
  */
 
 let app: Record<string, unknown> | null = null;
@@ -227,23 +226,20 @@ describe('HQ › Profit and loss (RX-44)', () => {
     expect(sent[0]?.pathname).toBe('/api/v1/franchise/f1/hq/profit-and-loss');
     expect(sent[0]?.search).toBe('');
     const page = root.querySelector('[data-testid="hq-pnl"]')!;
-    // The warehouse links to its own Books P&L for the same days; Surat (no access) doesn't.
-    const link = page.querySelector<HTMLAnchorElement>('[data-outlet-col="wh"] a')!;
-    expect(link.getAttribute('href')).toBe(
-      '/retail/dc/books/profit-and-loss?from=2026-10-01&to=2026-10-27',
-    );
-    expect(page.querySelector('[data-outlet-col="gj"] a')).toBeNull();
-    const sale = text(page.querySelector('[data-row="sales.branch_transfer"]'));
-    expect(sale).toContain('₹1,100.00');
-    expect(text(page.querySelector('[data-row="sales.branch_transfer"] [data-consolidated]'))).toBe(
-      '₹0.00',
-    );
-    expect(text(page.querySelector('[data-brand-gross]'))).toContain('₹4,960.00');
-    expect(text(page.querySelector('[data-brand-gross]'))).toContain('38.2%');
-    expect(text(page.querySelector('[data-brand-net]'))).toBe('₹4,160.00');
-    const notes = text(root.querySelector('[data-testid="hq-pl-notes"]'));
-    expect(notes).toContain('Surat');
-    expect(notes).toContain('Closed through');
+    // UI-4a: the brand statement has one figure column per meaning (moved
+    // between outlets, brand total), never one per outlet, so it fits 1280.
+    const transferRow = page.querySelector('[data-row="sales.branch_transfer"]')!.closest('tr')!;
+    expect(text(transferRow)).toContain('₹1,100');
+    expect(text(page.querySelector('[data-consolidated="sales.branch_transfer"]'))).toContain('—');
+    expect(text(page.querySelector('[data-consolidated="gross"]'))).toContain('₹4,960');
+    expect(text(page.querySelector('[data-consolidated="gross"]'))).toContain('38.2%');
+    expect(text(page.querySelector('[data-consolidated="net"]'))).toContain('₹4,160');
+    // Each outlet's own totals, by outlet; its lines are in its own books.
+    const outlets = text(page.querySelector('[data-testid="hq-pnl-outlets"]'));
+    expect(outlets).toContain('DC Bhiwandi');
+    expect(outlets).toContain('Closed through');
+    expect(page.querySelectorAll('[data-outlet-col]')).toHaveLength(0);
+    expect(text(root)).toContain('Surat');
     expect(text(root.querySelector('[data-testid="hq-console-only"]'))).toContain('Pune franchise');
     expect(text(root)).toContain('Thane');
     await noAxeViolations(root);
@@ -272,8 +268,7 @@ describe('HQ › Profit and loss (RX-44)', () => {
     });
     const root = mountPage();
     await settle();
-    expect(text(root)).toContain('doesn’t show money');
-    expect(text(root)).toContain('DC Bhiwandi');
+    expect(text(root)).toContain('Profit and loss is shown to brand owners');
     expect(text(root)).not.toContain('₹');
     await noAxeViolations(root);
   });

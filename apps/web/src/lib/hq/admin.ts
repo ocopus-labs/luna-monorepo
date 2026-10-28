@@ -1,5 +1,6 @@
 import { ApiError, toPresentedError } from '@ocopus/client-core';
 import { m } from '@ocopus/i18n/messages';
+import { PLANS_HREF } from './page';
 
 export { hqAccessLabel, hqAccessOptions } from '$lib/settings/brand/labels';
 
@@ -10,9 +11,10 @@ export function relationLabel(r: string | null | undefined): string {
 
 /**
  * RX-42 Brand HQ admin screens (franchise-plan §5): labels and the one rule
- * for HQ write failures. An HQ change needs an outlet on Enterprise (RX-36):
- * the API refuses with 403 `FEATURE_NOT_IN_PLAN`, which shows the calm plan
- * notice (`HqPlanNotice`) instead of an error.
+ * for HQ write failures. An HQ change needs an outlet whose plan includes
+ * Brand HQ (RX-36): the API refuses with 403 `FEATURE_NOT_IN_PLAN`, which a
+ * page shows as `PageEmpty kind="locked"` (`hqLocked`) and a dialog as an
+ * info `Alert`, never as an error.
  */
 
 export interface HqWriteFailure {
@@ -24,6 +26,28 @@ export interface HqWriteFailure {
 export function hqWriteFailure(e: unknown): HqWriteFailure {
   const plan = e instanceof ApiError && e.status === 403 && e.code === 'FEATURE_NOT_IN_PLAN';
   return { plan, message: plan ? m.hq_plan_notice_body() : toPresentedError(e).message };
+}
+
+/**
+ * UI-4a: the words of the locked state (`PageEmpty kind="locked"`), for a
+ * write the plan refused (`write`) or a brand HQ can only read (`readonly`:
+ * no outlet's plan includes it). Owners get the way to the plans; members
+ * are told who can fix it.
+ */
+export function hqLocked(
+  owner: boolean,
+  reason: 'write' | 'readonly',
+): { title: string; description: string; action: { label: string; href: string } | null } {
+  return {
+    title: reason === 'write' ? m.hq_plan_notice_title() : m.hq_readonly_title(),
+    description:
+      reason === 'write'
+        ? m.hq_plan_notice_body()
+        : owner
+          ? m.hq_readonly_owner()
+          : m.hq_readonly_member(),
+    action: owner ? { label: m.hq_coverage_see_plans(), href: PLANS_HREF } : null,
+  };
 }
 
 export function inviteStatusLabel(status: string): string {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Button, EmptyState, ErrorState, Icon, PageHeader } from '@ocopus/ui';
+  import { Badge, Button, ErrorState, Icon, PageEmpty, PageHeader } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { publicEnv } from '$lib/env';
   import { roleLabel } from '$lib/hq/format';
@@ -11,6 +11,8 @@
    * Brands (franchise-plan §5 "brand list", RX-38): one plain row per brand
    * the caller belongs to; a draft resumes its create wizard. New brand
    * starts the wizard (founding needs Enterprise; the wizard says so).
+   * List archetype (UI-4a): one primary action in the header; with no brand
+   * yet the first-run state takes its place.
    */
   let { data }: PageProps = $props();
   const env = publicEnv();
@@ -34,15 +36,13 @@
 <svelte:head><title>{m.hq_brands_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col gap-8">
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_brands_title()} description={m.hq_brands_lead()}>
+  <PageHeader title={m.hq_brands_title()} description={m.hq_brands_lead()}>
     {#snippet actions()}
-      <Button href="/dashboard/brand-invite" variant="ghost"
-        ><Icon name="key" /> {m.hq_brands_have_code()}</Button
-      >
       {#if brands && brands.length > 0}
-        <Button href="/franchise/new" variant="outline"
-          ><Icon name="plus" /> {m.hq_new_brand()}</Button
+        <Button href="/dashboard/brand-invite" variant="outline"
+          ><Icon name="key" /> {m.hq_brands_have_code()}</Button
         >
+        <Button href="/franchise/new"><Icon name="plus" /> {m.hq_new_brand()}</Button>
       {/if}
     {/snippet}
   </PageHeader>
@@ -56,23 +56,21 @@
       onRetry={retry}
     />
   {:else if brands && brands.length === 0}
-    <EmptyState
-      align="start"
+    <PageEmpty
+      kind="first-run"
       icon="branch"
       title={m.hq_brands_empty_title()}
       description={m.hq_brands_empty_body()}
-    >
-      {#snippet actions()}
-        <Button href="/franchise/new">{m.hq_new_brand()} <Icon name="arrow-right" /></Button>
-      {/snippet}
-    </EmptyState>
+      action={{ label: m.hq_new_brand(), href: '/franchise/new', icon: 'plus' }}
+      secondary={{ label: m.hq_brands_have_code(), href: '/dashboard/brand-invite', icon: 'key' }}
+    />
   {:else if brands}
     <ul class="flex flex-col divide-y border-y" data-testid="brand-list">
       {#each brands as brand (brand.id)}
         <li>
           <a
             href={href(brand)}
-            class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 tabular-nums transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
           >
             <BusinessMark name={brand.name} logo={brand.logo} size="lg" />
             <span class="min-w-0 flex-1">

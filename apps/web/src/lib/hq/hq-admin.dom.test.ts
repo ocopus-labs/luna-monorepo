@@ -8,14 +8,14 @@ vi.hoisted(() => {
   g.ImageData ??= class {};
 });
 import { ApiError, type BrandOutlet } from '@ocopus/client-core';
-import HqPlanNotice from './HqPlanNotice.svelte';
+import { PageEmpty } from '@ocopus/ui';
 import RoleOutletFields from './RoleOutletFields.svelte';
-import { activityLabel, hqWriteFailure } from './admin';
+import { activityLabel, hqLocked, hqWriteFailure } from './admin';
 
 /**
  * RX-42 HQ admin building blocks: the owner role is offered to the founder
- * only, an area manager's outlets appear only for that role, the plan
- * notice offers plans to owners only, the RX-36 refusal is told apart from
+ * only, an area manager's outlets appear only for that role, the locked
+ * state offers plans to owners only, the RX-36 refusal is told apart from
  * other errors, and no axe violations.
  */
 
@@ -92,16 +92,21 @@ describe('RoleOutletFields', () => {
   });
 });
 
-describe('HqPlanNotice', () => {
-  it('shows See plans to owners only', async () => {
-    const root = render(HqPlanNotice, { owner: true });
+describe('HQ locked state (PageEmpty kind="locked")', () => {
+  it('shows See plans to owners only, and never an error', async () => {
+    const props = hqLocked(true, 'write');
+    expect(props.action?.href).toBe('/dashboard/billing');
+    const root = render(PageEmpty as unknown as Component<Record<string, unknown>>, {
+      kind: 'locked',
+      ...props,
+    });
     expect(root.querySelector('a[href="/dashboard/billing"]')).not.toBeNull();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
     await noAxeViolations(root);
-    unmount(app!);
-    app = null;
-    document.body.innerHTML = '';
-    const member = render(HqPlanNotice, { owner: false });
-    expect(member.querySelector('a[href="/dashboard/billing"]')).toBeNull();
+    expect(hqLocked(false, 'write').action).toBeNull();
+    expect(hqLocked(false, 'readonly').description).not.toBe(
+      hqLocked(true, 'readonly').description,
+    );
   });
 });
 

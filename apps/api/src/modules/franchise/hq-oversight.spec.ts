@@ -543,6 +543,161 @@ describe('HQ purchasing payables = the outlet’s own Payables totals', () => {
       ageing: null,
     });
   });
+
+  it('UI-4a breakdowns: POs by state, receipts by age, old advances, per currency', () => {
+    const outlet = (id: string, currency: string) => ({
+      ...ctx(id, { currency }),
+    });
+    const base = {
+      outlets: [outlet('a', 'INR'), outlet('b', 'INR'), outlet('c', 'AED')],
+      pos: [
+        {
+          business_id: 'a',
+          drafts: 0,
+          awaiting: 1,
+          open: 4,
+          overdue: 1,
+          sent: 1,
+          partly: 1,
+          open_value: '1000.00',
+          awaiting_value: '100.00',
+          sent_value: '200.00',
+          partly_value: '300.00',
+          late_value: '400.00',
+        },
+        {
+          business_id: 'b',
+          drafts: 0,
+          awaiting: 0,
+          open: 1,
+          overdue: 0,
+          sent: 1,
+          partly: 0,
+          open_value: '50.00',
+          awaiting_value: '0',
+          sent_value: '50.00',
+          partly_value: '0',
+          late_value: '0',
+        },
+        {
+          business_id: 'c',
+          drafts: 0,
+          awaiting: 0,
+          open: 1,
+          overdue: 1,
+          sent: 0,
+          partly: 0,
+          open_value: '20',
+          awaiting_value: '0',
+          sent_value: '0',
+          partly_value: '0',
+          late_value: '20',
+        },
+      ],
+      receipts: [
+        {
+          business_id: 'a',
+          receipts: 3,
+          value: '600.00',
+          oldest: D('2026-09-01T00:00:00Z'),
+          week: 1,
+          month: 1,
+          older: 1,
+          week_value: '100.00',
+          month_value: '200.00',
+          older_value: '300.00',
+        },
+        {
+          business_id: 'b',
+          receipts: 1,
+          value: '10.00',
+          oldest: D('2026-10-20T00:00:00Z'),
+          week: 1,
+          month: 0,
+          older: 0,
+          week_value: '10.00',
+          month_value: '0',
+          older_value: '0',
+        },
+      ],
+      suppliers: [
+        {
+          business_id: 'a',
+          id: 's',
+          opening_balance: '0',
+          opening_paid: '0',
+          opening_balance_on: D('2026-10-01'),
+          created_at: D('2026-10-01T00:00:00Z'),
+        },
+      ],
+      billed: [],
+      notes: [],
+      paid: [
+        {
+          business_id: 'a',
+          supplier_id: 's',
+          total: '500',
+          extra: '500',
+          old_extra: '300',
+        },
+      ],
+      openBills: [],
+      now: NOW,
+    };
+    const m = aggregateHqPurchasing({ ...base, money: true });
+    const inr = m.currencies.find((c) => c.currency === 'INR')!;
+    const aed = m.currencies.find((c) => c.currency === 'AED')!;
+    expect(inr.posByState).toEqual({
+      awaiting: '100.00',
+      sent: '250.00',
+      partlyReceived: '300.00',
+      late: '400.00',
+    });
+    // The parts add up to the currency's "on order" figure.
+    const sum = (o: Record<string, string>) =>
+      Object.values(o).reduce((s, v) => s + Number(v), 0);
+    expect(sum(inr.posByState)).toBe(Number(inr.openPoValue));
+    expect(inr.receiptsByAge).toEqual({
+      thisWeek: '110.00',
+      weeks1to4: '200.00',
+      older: '300.00',
+    });
+    expect(sum(inr.receiptsByAge)).toBe(Number(inr.receiptsToBillValue));
+    expect(inr.advances).toBe('500.00');
+    expect(inr.advancesOver30Days).toBe('300.00');
+    // Never summed across currencies.
+    expect(aed.posByState.late).toBe('20.00');
+    expect(aed.receiptsByAge.thisWeek).toBe('0.00');
+    expect(m.outlets[0]).toMatchObject({
+      posByState: { awaiting: 1, sent: 1, partlyReceived: 1, late: 1 },
+      receiptsByAge: { thisWeek: 1, weeks1to4: 1, older: 1 },
+      advancesOver30Days: '300.00',
+    });
+
+    // Counts-only roles: the count parts stay, every money part is gone.
+    const c = aggregateHqPurchasing({ ...base, money: false });
+    expect(c.currencies).toEqual([]);
+    expect(c.outlets[0]).toMatchObject({
+      posByState: { awaiting: 1, sent: 1, partlyReceived: 1, late: 1 },
+      receiptsByAge: { thisWeek: 1, weeks1to4: 1, older: 1 },
+      advancesOver30Days: null,
+    });
+    // A row without the new columns (older callers) reads as zero.
+    const bare = aggregateHqPurchasing({
+      ...base,
+      pos: [],
+      receipts: [],
+      paid: [],
+      money: true,
+    });
+    expect(bare.outlets[0].posByState).toEqual({
+      awaiting: 0,
+      sent: 0,
+      partlyReceived: 0,
+      late: 0,
+    });
+    expect(bare.currencies[1].advancesOver30Days).toBe('0.00');
+  });
 });
 
 // ── Tenant scope through the service ────────────────────────────────────
@@ -674,6 +829,12 @@ describe('HqOversightService tenant scope', () => {
     ]);
     // Each statement is filtered on the scope's ids.
     for (const c of calls) expect(c.text).toMatch(/business_id = ANY\(/);
+    // UI-4a breakdowns ride on the same statements (no extra query), and the
+    // outlet calendar (date + time zone) comes from the scope's own outlets.
+    expect(calls.some((c) => /AS late_value/.test(c.text))).toBe(true);
+    expect(calls.some((c) => /AS older_value/.test(c.text))).toBe(true);
+    expect(calls.some((c) => /AS old_extra/.test(c.text))).toBe(true);
+    expect(bound(calls)).not.toContain('b-pune');
   });
 
   it('a viewer sees counts only and gets no outlet links', async () => {
