@@ -290,7 +290,10 @@
 
   // ── Columns ────────────────────────────────────────────────────────────
   const selectable = $derived(access.bulkAvailability || access.bulkPrice);
-  const seeFoodCost = $derived(kitchen && !!catalog.stock?.seeCost);
+  // Food cost is a column only when some item has one (no dead column of "—").
+  const seeFoodCost = $derived(
+    kitchen && !!catalog.stock?.seeCost && (summary.data ?? []).some((r) => !!r.foodCost),
+  );
   const columns = $derived<ColumnDef<CatalogItem>[]>([
     {
       id: 'name',

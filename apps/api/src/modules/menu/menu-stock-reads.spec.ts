@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import {
   MenuStockReadService,
   foldSales,
+  inDisplayUnit,
   summariseStock,
   type StockLink,
 } from './menu-stock-reads.service';
@@ -74,6 +75,23 @@ describe('summariseStock (UI-4b Products list stock)', () => {
   });
 });
 
+describe('inDisplayUnit', () => {
+  it('base units become the display unit; an unknown unit stays in base', () => {
+    expect(inDisplayUnit('5000', 'g', 'kg')).toEqual({
+      onHand: D(5),
+      unit: 'kg',
+    });
+    expect(inDisplayUnit('3', 'pc', 'piece')).toEqual({
+      onHand: D(3),
+      unit: 'piece',
+    });
+    expect(inDisplayUnit('12', 'pc', 'crate')).toEqual({
+      onHand: D(12),
+      unit: 'pc',
+    });
+  });
+});
+
 describe('foldSales (UI-4b product sales)', () => {
   const rows = [
     { currency: 'INR', variant: 'm', quantity: '3', net: '7497.00' },
@@ -95,6 +113,18 @@ describe('foldSales (UI-4b product sales)', () => {
     });
   });
 
+  it('weighed or by-the-metre lines keep their fraction', () => {
+    const out = foldSales(
+      [
+        { currency: 'INR', variant: '', quantity: '1.5', net: '150.00' },
+        { currency: 'INR', variant: '', quantity: '0.75', net: '75.00' },
+      ],
+      false,
+    );
+    expect(out.quantity).toBe('2.25');
+    expect(out.variants).toEqual([{ variantId: '', quantity: '2.25' }]);
+  });
+
   it('counts-only roles get no money at all', () => {
     const out = foldSales(rows, false);
     expect(out).not.toHaveProperty('currencies');
@@ -113,7 +143,7 @@ describe('foldSales (UI-4b product sales)', () => {
 describe('MenuStockReadService', () => {
   function setup() {
     const prisma = {
-      $queryRaw: jest.fn(),
+      $queryRaw: jest.fn<Promise<unknown[]>, [Prisma.Sql]>(),
       business: { findUnique: jest.fn() },
     };
     const reader = { items: jest.fn() };
@@ -132,6 +162,7 @@ describe('MenuStockReadService', () => {
         option_id: 'm',
         owner_type: 'catalog_option',
         on_hand: '3',
+        base_unit: 'pc',
         unit: 'piece',
       },
     ]);
@@ -205,9 +236,21 @@ describe('MenuStockReadService', () => {
       now,
     );
     expect(manager.currencies).toEqual([{ currency: 'INR', net: '4998.00' }]);
-    const calls: unknown[][] = s.prisma.$queryRaw.mock.calls;
-    const sales = calls.find((c) => sqlOf(c).includes('WITH lines AS'))!;
+    const calls = s.prisma.$queryRaw.mock.calls;
+    const sales = calls.find((c) => sqlOf(c).includes('WITH lines AS'));
     expect(sqlOf(sales)).toContain('WHERE key = ');
+    // The window is the outlet's business days (IST midnight = 18:30 UTC the
+    // day before) on the tax point: supplied_at, then invoiced_at, created_at.
+    const instants = valuesOf(sales)
+      .filter((v): v is Date => v instanceof Date)
+      .map((d) => d.toISOString());
+    expect(instants).toEqual(
+      expect.arrayContaining([
+        '2026-09-29T18:30:00.000Z',
+        '2026-10-29T18:30:00.000Z',
+      ]),
+    );
+    expect(sqlOf(sales)).toMatch(/supplied_at/);
     expect(valuesOf(sales)).toContain('kurta');
     expect(valuesOf(sales)).toContain('b1');
   });

@@ -733,8 +733,10 @@ export interface ItemsPageQuery {
  * counted, in one statement. An empty page when there is no head.
  */
 /**
- * UI-4b: the item has at least one stock link (a variant's or the item's own
- * one-line recipe, this outlet's) and none of them has anything on hand.
+ * UI-4b: the item has at least one stock link and none of them has anything
+ * on hand. A link is this outlet's one-line recipe of a **current** variant
+ * (a deleted variant keeps its recipe) or, for a plain item, the item's own:
+ * the same rule as `summariseStock`, so the filter and the row agree.
  * Index probes on `recipes (business_id, menu_item_id)` per matched item.
  */
 function soldOutSql(businessId: string): Prisma.Sql {
@@ -743,7 +745,12 @@ function soldOutSql(businessId: string): Prisma.Sql {
         JOIN recipe_lines l ON l.business_id = r.business_id AND l.recipe_id = r.id
         JOIN inventory_items i ON i.business_id = l.business_id AND i.id = l.inventory_item_id
        WHERE r.business_id = ${businessId} AND r.menu_item_id = t.id
-         AND r.owner_type IN ('catalog_item', 'catalog_option')
+         AND ((r.owner_type = 'catalog_option' AND r.option_id IN (
+                SELECT v.id FROM catalog_variants v
+                 WHERE v.catalog_id = t.catalog_id AND v.item_id = t.id))
+           OR (r.owner_type = 'catalog_item' AND r.option_id IS NULL AND NOT EXISTS (
+                SELECT 1 FROM catalog_variants v
+                 WHERE v.catalog_id = t.catalog_id AND v.item_id = t.id)))
          AND (SELECT count(*) FROM recipe_lines c WHERE c.business_id = r.business_id AND c.recipe_id = r.id) = 1
          ${extra})`;
   return Prisma.sql`(${linked(Prisma.empty)} AND NOT ${linked(Prisma.sql`AND i.stock_base > 0`)})`;

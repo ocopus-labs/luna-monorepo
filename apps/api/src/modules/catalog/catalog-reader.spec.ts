@@ -110,6 +110,13 @@ describe('CatalogReader (CAT-4)', () => {
     const t = sql.sql.replace(/\s+/g, ' ');
     expect(t).toContain('AND NOT EXISTS ( SELECT 1 FROM recipes r');
     expect(t).toContain('AND i.stock_base > 0');
+    // Only current variants' links (or a plain item's own), as the row figure.
+    expect(t).toContain(
+      "r.owner_type = 'catalog_option' AND r.option_id IN ( SELECT v.id FROM catalog_variants v WHERE v.catalog_id = t.catalog_id AND v.item_id = t.id)",
+    );
+    expect(t).toContain(
+      "r.owner_type = 'catalog_item' AND r.option_id IS NULL AND NOT EXISTS",
+    );
     expect(t).toContain('WHERE r.business_id = ? AND r.menu_item_id = t.id');
     expect(isCatalogScoped(sql, BIZ)).toBe(true);
     expect(sql.values).not.toContain('biz-2');

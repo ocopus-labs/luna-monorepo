@@ -42,7 +42,8 @@ export function quantityText(value: string | number, unit: string | null): strin
   const shown = Number.isInteger(n)
     ? countText(n)
     : n.toLocaleString('en-IN', { maximumFractionDigits: 3 });
-  if (!unit || unit === 'piece' || unit === 'pc' || unit === 'pcs')
+  if (unit === null) return shown; // links in different units: no one unit
+  if (unit === 'piece' || unit === 'pc' || unit === 'pcs')
     return m.catalog_list_pcs({ count: shown });
   return `${shown} ${unit}`;
 }

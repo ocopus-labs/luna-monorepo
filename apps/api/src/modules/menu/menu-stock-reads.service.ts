@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { canSeeStockCost } from '@ocopus/domain';
+import { canSeeRevenue } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
+import { isBaseUnit, unitFactor } from 'src/lib/inventory/units';
 import { CatalogReader } from 'src/modules/catalog';
 import {
   formatDateOnlyInTz,
@@ -78,6 +79,29 @@ interface SalesRow {
   net: string;
 }
 
+/**
+ * On hand (stored in the base unit: g, ml, pc) in the item's display unit
+ * (5000 g → 5 kg); a custom display unit the standard table doesn't know
+ * stays in the base unit, labelled as such.
+ */
+export function inDisplayUnit(
+  onHandBase: Prisma.Decimal.Value,
+  baseUnit: string,
+  displayUnit: string,
+): { onHand: Prisma.Decimal; unit: string } {
+  const factor = isBaseUnit(baseUnit)
+    ? unitFactor(displayUnit, baseUnit)
+    : null;
+  return factor
+    ? { onHand: new Prisma.Decimal(onHandBase).div(factor), unit: displayUnit }
+    : { onHand: new Prisma.Decimal(onHandBase), unit: baseUnit };
+}
+
+/** A quantity as a decimal string: whole pieces as "3", a weighed line as "2.25". */
+function quantityString(q: Prisma.Decimal): string {
+  return q.toDecimalPlaces(3).toString();
+}
+
 /** Fold the per currency × variant rows of one item's sales. */
 export function foldSales(
   rows: readonly SalesRow[],
@@ -100,9 +124,9 @@ export function foldSales(
     );
   }
   return {
-    quantity: quantity.toFixed(0),
+    quantity: quantityString(quantity),
     variants: [...variants.entries()]
-      .map(([variantId, q]) => ({ variantId, quantity: q.toFixed(0) }))
+      .map(([variantId, q]) => ({ variantId, quantity: quantityString(q) }))
       .sort((a, b) => a.variantId.localeCompare(b.variantId)),
     ...(seesMoney && {
       currencies: [...currencies.entries()]
@@ -150,11 +174,12 @@ export class MenuStockReadService {
         option_id: string | null;
         owner_type: string;
         on_hand: Prisma.Decimal;
+        base_unit: string;
         unit: string;
       }>
     >(Prisma.sql`
       SELECT r.menu_item_id, r.option_id, r.owner_type,
-             i.stock_base AS on_hand, i.display_unit AS unit
+             i.stock_base AS on_hand, i.base_unit, i.display_unit AS unit
         FROM recipes r
         JOIN recipe_lines l ON l.business_id = r.business_id AND l.recipe_id = r.id
         JOIN inventory_items i ON i.business_id = l.business_id AND i.id = l.inventory_item_id
@@ -168,8 +193,7 @@ export class MenuStockReadService {
     return rows.map((r) => ({
       menuItemId: r.menu_item_id,
       optionId: r.owner_type === 'catalog_option' ? r.option_id : null,
-      onHand: new Prisma.Decimal(r.on_hand),
-      unit: r.unit,
+      ...inDisplayUnit(r.on_hand, r.base_unit, r.unit),
     }));
   }
 
@@ -225,7 +249,7 @@ export class MenuStockReadService {
       days,
       from: range.from,
       to: range.to,
-      ...foldSales(rows, canSeeStockCost(role)),
+      ...foldSales(rows, canSeeRevenue(role)),
     };
   }
 }

@@ -134,8 +134,7 @@
       id: 'qty',
       header: m.inv_qty_placeholder(),
       meta: { numeric: true, label: m.inv_qty_placeholder() },
-      cell: ({ row }) =>
-        renderSnippet(qtyCell, row.original),
+      cell: ({ row }) => renderSnippet(qtyCell, row.original),
     },
     {
       id: 'reason',
@@ -220,7 +219,10 @@
   </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <PageHeader title={m.inv_tab_wastage({ vertical })} description={m.inv_ui_waste_lead({ vertical })}>
+    <PageHeader
+      title={m.inv_tab_wastage({ vertical })}
+      description={m.inv_ui_waste_lead({ vertical })}
+    >
       {#snippet tabs()}<InventoryTabs page={p} {access} current="wastage" />{/snippet}
       {#snippet actions()}
         {#if access.move && !empty}
@@ -270,7 +272,10 @@
       <PageEmpty
         kind="first-run"
         icon="inventory"
-        title={m.inv_ui_waste_empty_title({ vertical, period: label.toLowerCase() })}
+        title={m.inv_ui_waste_empty_title({
+          vertical,
+          period: label.charAt(0).toLowerCase() + label.slice(1),
+        })}
         description={m.inv_ui_waste_empty_desc({ vertical })}
         action={access.move
           ? {

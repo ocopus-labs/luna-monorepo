@@ -164,7 +164,7 @@
       list.push({
         id: 'sold',
         label: m.catalog_detail_sold_30(),
-        value: quantityText(sales.data.quantity, stockRow?.unit ?? 'piece'),
+        value: quantityText(sales.data.quantity, stockRow?.unit ?? (retail ? 'piece' : null)),
         sub: money ? (cellMoneyText(money.net, catalog.currency)?.short ?? null) : null,
       });
     }
@@ -362,7 +362,9 @@
   });
   const stockLine = $derived.by(() => {
     if (!stockOn) return null;
-    if (!stockRow) return m.catalog_detail_stock_none({ vertical });
+    // A kitchen's dishes take stock through their recipe (the editor's
+    // Recipe section); only a shop's "not linked" is worth saying here.
+    if (!stockRow) return retail ? m.catalog_detail_stock_none({ vertical }) : null;
     return hasVariants ? m.catalog_detail_stock_each({ vertical }) : m.catalog_detail_stock_one();
   });
 </script>

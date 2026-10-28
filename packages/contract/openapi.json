@@ -89188,7 +89188,7 @@
             }
           },
           {
-            "description": "Case-insensitive match on name, description or barcode.",
+            "description": "Case-insensitive match on name, description, barcode, SKU or style\ncode, or a variant's barcode or SKU.",
             "in": "query",
             "name": "q",
             "required": false,

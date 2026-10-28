@@ -580,12 +580,20 @@ export async function fetchItemStockSummary(
   itemIds: readonly string[],
 ): Promise<ReadonlyMap<string, ItemStockSummary>> {
   if (!itemIds.length) return new Map();
-  const raw = await unwrap(
-    client.api.GET('/api/v1/business/{businessId}/menu/stock-summary', {
-      params: { path: { businessId }, query: { ids: [...itemIds] } },
-    }),
+  // ≤ 100 ids a request keeps the query string well under proxy limits (a
+  // 200-row page of uuids would be ~8 KB).
+  const chunks: string[][] = [];
+  for (let i = 0; i < itemIds.length; i += 100) chunks.push(itemIds.slice(i, i + 100));
+  const pages = await Promise.all(
+    chunks.map((ids) =>
+      unwrap(
+        client.api.GET('/api/v1/business/{businessId}/menu/stock-summary', {
+          params: { path: { businessId }, query: { ids } },
+        }),
+      ),
+    ),
   );
-  return new Map((raw.items ?? []).map((r) => [r.menuItemId, r]));
+  return new Map(pages.flatMap((raw) => (raw.items ?? []).map((r) => [r.menuItemId, r] as const)));
 }
 
 /** UI-4b: one item's sales over the last `days` business days. */

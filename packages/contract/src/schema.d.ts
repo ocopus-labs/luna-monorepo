@@ -47401,7 +47401,10 @@ export interface operations {
     MenuController_getItems: {
         parameters: {
             query?: {
-                /** @description Case-insensitive match on name, description or barcode. */
+                /**
+                 * @description Case-insensitive match on name, description, barcode, SKU or style
+                 *     code, or a variant's barcode or SKU.
+                 */
                 q?: string;
                 categoryId?: string;
                 /** @description `true` = available only, `false` = 86'd only, absent = both. */
