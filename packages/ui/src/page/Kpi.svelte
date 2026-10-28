@@ -1,11 +1,8 @@
 <script lang="ts" module>
-  export interface KpiDelta {
-    /** Preformatted comparison ("+41% vs last Wed"). Never "New": no basis = no delta. */
-    text: string;
-    /** Whether the change is good, bad or neither; never colour alone (an arrow too). */
-    tone: 'success' | 'destructive' | 'neutral';
-    direction: 'up' | 'down' | 'flat';
-  }
+  import type { Delta } from './format';
+
+  /** A comparison ("+41% vs last Wed"); build it with `deltaText`. No basis = no delta. */
+  export type KpiDelta = Delta;
 
   export interface KpiAction {
     href: string;
@@ -16,14 +13,16 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { m } from '@ocopus/i18n/messages';
+  import Button from '../button/Button.svelte';
   import Icon from '../icons/Icon.svelte';
   import Skeleton from '../skeleton/Skeleton.svelte';
   import Tooltip from '../tooltip/Tooltip.svelte';
   import { cn } from '../utils';
+  import { moneyText } from './format';
 
   /**
-   * One figure in a `KpiGrid` (UI-1 draft, archetypes.md §3). Renders a
-   * `dt`/`dd` pair, so it lives inside the grid's `<dl>`.
+   * One figure in a `KpiGrid` (archetypes.md §3). Renders its own
+   * `dl` (term + figure), so it is read as a pair anywhere.
    *
    * Top: the label (one line) and the figure, shown whole: no ellipsis.
    * Pass the compact form (`moneyText().short`, "₹18.4L") and the exact one
@@ -38,12 +37,27 @@
    * (`delta`) or a coloured status. A zero that needs no action is never
    * drawn big: pass `quietLine` ("Nothing to approve") and the tile becomes
    * one quiet line across the grid.
+   *
+   * Money: pass `amount` + `currency` (the outlet's own) and the tile shows
+   * the compact form from one lakh with the exact amount on hover, focus and
+   * for screen readers. Or pass a preformatted `value` (+ `exact`).
+   *
+   * States: `loading` (skeleton of the same shape), `value={null}` without
+   * `amount` = this figure's own load failed ("—", Couldn't load, Retry),
+   * `restricted` = this role doesn't see the figure (one quiet line naming
+   * who does; counts-only roles), `quietLine` = a zero that needs nothing.
    */
   interface Props {
     label: string;
     /** Preformatted figure; `null` = its own load failed ("—" + Retry). */
-    value: string | null;
+    value?: string | null;
     exact?: string | null;
+    /** A money figure from the server (decimal string): formatted here, compact from ₹1L. */
+    amount?: number | string | null;
+    /** ISO currency of `amount` (the outlet's `currency`); required with `amount`. */
+    currency?: string;
+    /** This role can't see the figure: one quiet line saying who can ("Shown to owners"). */
+    restricted?: string | null;
     emphasis?: 'lead' | 'default';
     sub?: string | null;
     subTone?: 'default' | 'warning' | 'destructive';
@@ -61,8 +75,11 @@
 
   let {
     label,
-    value,
-    exact = null,
+    value: valueProp = null,
+    exact: exactProp = null,
+    amount,
+    currency,
+    restricted = null,
     emphasis = 'default',
     sub = null,
     subTone = 'default',
@@ -76,6 +93,9 @@
     class: className,
   }: Props = $props();
 
+  const money = $derived(amount !== undefined && currency ? moneyText(amount, currency) : null);
+  const value = $derived(money ? money.short : valueProp);
+  const exact = $derived(money ? money.exact : exactProp);
   const lead = $derived(emphasis === 'lead');
   const showExact = $derived(!!exact && exact !== value);
   const TONE_TEXT = {
@@ -131,17 +151,31 @@
       <Icon name="warning" size={16} />{m.ui_stat_failed()}
     </span>
     {#if onRetry}
-      <button
-        type="button"
-        class="inline-flex h-10 cursor-pointer items-center font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-        onclick={() => onRetry?.()}>{m.common_retry()}</button
+      <Button
+        variant="link"
+        size="sm"
+        class="h-10 px-0 text-[0.8125rem]"
+        aria-label={m.ui_kpi_retry({ label })}
+        onclick={() => onRetry?.()}>{m.common_retry()}</Button
       >
     {/if}
   </span>
 {/snippet}
 
-{#if quietLine}
-  <div
+{#if restricted && !loading}
+  <dl
+    data-slot="kpi"
+    data-quiet=""
+    data-restricted=""
+    class={cn('flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1', className)}
+  >
+    <dt class="text-[0.8125rem] leading-5 whitespace-nowrap text-muted-foreground">{label}</dt>
+    <dd class="flex items-center gap-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
+      <Icon name="eye-off" size={16} />{restricted}
+    </dd>
+  </dl>
+{:else if quietLine && !loading}
+  <dl
     data-slot="kpi"
     data-quiet=""
     class={cn('flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1', className)}
@@ -150,9 +184,9 @@
     <dd class="flex items-center gap-1.5 text-[0.8125rem] leading-5 text-muted-foreground">
       <Icon name="check" size={16} />{quietLine}
     </dd>
-  </div>
+  </dl>
 {:else}
-  <div
+  <dl
     data-slot="kpi"
     data-emphasis={emphasis}
     class={cn('flex h-full min-w-0 flex-col', lead ? 'gap-2' : 'gap-1.5', className)}
@@ -218,5 +252,5 @@
         {/if}
       {/if}
     </dd>
-  </div>
+  </dl>
 {/if}

@@ -12,14 +12,22 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Badge, Button, ConfirmDialog, EmptyState, Icon, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Badge,
+    Button,
+    ConfirmDialog,
+    EmptyState,
+    Icon,
+    ListSkeleton,
+    PageHeader,
+    toast,
+  } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import AddOwnBusinessDialog from '$lib/hq/AddOwnBusinessDialog.svelte';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
-  import HqRowsSkeleton from '$lib/hq/HqRowsSkeleton.svelte';
   import JoinCodes from '$lib/hq/JoinCodes.svelte';
   import { hqAccessLabel, hqWriteFailure, relationLabel, type HqWriteFailure } from '$lib/hq/admin';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -122,7 +130,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_outlets_title()} lead={m.hq_outlets_lead()}>
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_outlets_title()} description={m.hq_outlets_lead()}>
     {#snippet actions()}
       {#if owner}
         <Button variant="outline" onclick={() => (addOpen = true)} data-testid="hq-add-own"
@@ -150,7 +158,7 @@
     onRetry={() => outlets.refetch()}
     retrying={outlets.isFetching}
   >
-    {#snippet loading()}<HqRowsSkeleton />{/snippet}
+    {#snippet loading()}<ListSkeleton />{/snippet}
     {#snippet empty()}
       <EmptyState
         align="start"

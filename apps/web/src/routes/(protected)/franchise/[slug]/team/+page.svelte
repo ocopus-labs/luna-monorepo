@@ -25,13 +25,13 @@
     EmptyState,
     Icon,
     IconButton,
+    ListSkeleton,
+    PageHeader,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqPlanNotice from '$lib/hq/HqPlanNotice.svelte';
-  import HqRowsSkeleton from '$lib/hq/HqRowsSkeleton.svelte';
   import InviteMemberDialog from '$lib/hq/InviteMemberDialog.svelte';
   import MemberAccessDialog from '$lib/hq/MemberAccessDialog.svelte';
   import { hqWriteFailure, inviteStatusLabel, type HqWriteFailure } from '$lib/hq/admin';
@@ -171,7 +171,7 @@
   <PageHeader
     class="pb-0 sm:pb-0"
     title={m.hq_team_title()}
-    lead={owner ? m.hq_team_lead_owner() : m.hq_team_lead_member()}
+    description={owner ? m.hq_team_lead_owner() : m.hq_team_lead_member()}
   >
     {#snippet actions()}
       {#if owner}
@@ -195,7 +195,7 @@
     onRetry={() => team.refetch()}
     retrying={team.isFetching}
   >
-    {#snippet loading()}<HqRowsSkeleton mark="round" />{/snippet}
+    {#snippet loading()}<ListSkeleton mark="round" />{/snippet}
     {#snippet empty()}<EmptyState align="start" icon="team" title={m.hq_team_empty()} />{/snippet}
     {#snippet data(list)}
       <ul class="flex flex-col divide-y border-y" data-testid="hq-team">

@@ -8,8 +8,7 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, EmptyState, Icon } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { Button, EmptyState, Icon, PageHeader } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqCompareSkeleton from '$lib/hq/HqCompareSkeleton.svelte';
@@ -55,7 +54,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_today_title()} lead={m.hq_today_lead()}>
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_today_title()} description={m.hq_today_lead()}>
     {#snippet actions()}
       {#if today.data}
         <p class="text-xs text-muted-foreground">

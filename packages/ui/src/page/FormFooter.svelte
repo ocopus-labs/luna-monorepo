@@ -6,7 +6,7 @@
   import { cn } from '../utils';
 
   /**
-   * The save bar of a settings form or editor (UI-1 draft; from PO new):
+   * The save bar of a settings form or editor (from PO new):
    * stuck to the bottom of the content surface while anything is unsaved,
    * one Save for the whole page with Discard beside it, and the state in
    * words on the left.

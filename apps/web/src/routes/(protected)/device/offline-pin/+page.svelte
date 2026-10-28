@@ -17,12 +17,12 @@
     Field,
     Icon,
     Input,
+    PageHeader,
     StatusBadge,
     toast,
   } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import AccountShell from '$lib/account/AccountShell.svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { appLock } from '$lib/device/app-lock.svelte';
   import { publicEnv } from '$lib/env';
@@ -202,7 +202,11 @@
     <Icon name="arrow-left" size={16} />{m.pwa_section_title()}
   </a>
 
-  <PageHeader title={m.device_pin_title()} lead={m.device_pin_lead({ app: appName })} />
+  <PageHeader
+    class="pb-8 sm:pb-10"
+    title={m.device_pin_title()}
+    description={m.device_pin_lead({ app: appName })}
+  />
 
   {#if !available}
     <StateNotice

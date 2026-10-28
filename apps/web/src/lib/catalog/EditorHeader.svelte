@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Icon } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { Icon, PageHeader } from '@ocopus/ui';
 
   /** An editor page's title block: a way back to the list, then the title. */
   interface Props {
@@ -22,4 +21,4 @@
   <Icon name="arrow-left" />
   {backLabel}
 </a>
-<PageHeader {title} {lead} {actions} class="pt-2" />
+<PageHeader {title} description={lead} {actions} class="pt-2 pb-8 sm:pb-10" />

@@ -9,14 +9,12 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { PAYMENT_TENDERS, type PaymentTender } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Field, Icon, Switch } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { Field, FormSkeleton, Icon, PageHeader, Switch } from '@ocopus/ui';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { tenderLabel } from '$lib/settings/money-labels';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
@@ -99,7 +97,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_payment_methods()} lead={m.settings_methods_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_payment_methods()}
+  description={m.settings_methods_lead()}
+/>
 
 {#if business.isError}
   <SectionError

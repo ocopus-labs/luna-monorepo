@@ -3,9 +3,8 @@
   import { formatDateKey, timeZoneLabel, type WaitlistEntryView } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { tablesKeys } from '@ocopus/client-core';
-  import { ConnectionIndicator, PageTabs } from '@ocopus/ui';
+  import { ConnectionIndicator, PageHeader, PageTabs } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -116,7 +115,7 @@
 {#if !t || !business}
   {@render children()}
 {:else if !t.access.read}
-  <PageHeader title={m.nav_tables()} />
+  <PageHeader class="pb-8 sm:pb-10" title={m.nav_tables()} />
   {#if t.access.reason === 'feature_disabled' || t.access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"

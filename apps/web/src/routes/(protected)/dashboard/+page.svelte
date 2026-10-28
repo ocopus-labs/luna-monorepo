@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Icon } from '@ocopus/ui';
+  import { Icon, PageHeader } from '@ocopus/ui';
   import {
     BUSINESS_TYPE_CONFIG,
     ONBOARDING_STEP_IDS,
@@ -12,7 +12,6 @@
   import { invalidate } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
@@ -108,7 +107,7 @@
   <PageHeader
     class="pb-0 sm:pb-0"
     title={m.account_home_title()}
-    lead={isEmpty ? m.account_home_lead_empty() : m.account_home_lead()}
+    description={isEmpty ? m.account_home_lead_empty() : m.account_home_lead()}
   >
     {#snippet actions()}
       <!-- QA DSH-7: owners start businesses; a manager or cashier gets a quiet link below. -->

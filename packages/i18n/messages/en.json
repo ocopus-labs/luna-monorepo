@@ -20051,5 +20051,12 @@
   "finance_recv_received_on_drawer": "Cash into the drawer is received today.",
   "finance_recv_received_on_future": "A receipt can’t be dated in the future.",
   "finance_recv_keep_advance": "Keep as an advance",
-  "finance_recv_keep_advance_help": "Don’t apply it to bills now; apply it from the account later."
+  "finance_recv_keep_advance_help": "Don’t apply it to bills now; apply it from the account later.",
+  "ui_page_names_more": "{names} and {count} more",
+  "ui_kpi_retry": "Retry {label}",
+  "ui_kpi_loading": "Loading {label}",
+  "ui_kpi_error_title": "Couldn’t load {label}",
+  "ui_section_loading": "Loading {label}",
+  "ui_section_error_title": "Couldn’t load {label}",
+  "ui_cell_none": "none"
 }

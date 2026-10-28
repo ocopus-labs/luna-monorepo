@@ -17,6 +17,7 @@
     ConfirmDialog,
     Field,
     Icon,
+    PageHeader,
     Select,
     Skeleton,
     StatusBadge,
@@ -27,7 +28,6 @@
   import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import AccountShell from '$lib/account/AccountShell.svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import { devicePrinting, printRuntime, tillPrinterFor } from '$lib/print/device-printing.svelte';
@@ -213,7 +213,11 @@
     <Icon name="arrow-left" size={16} />{m.device_page_title()}
   </a>
 
-  <PageHeader title={m.device_page_printers()} lead={m.device_printers_lead()}>
+  <PageHeader
+    class="pb-8 sm:pb-10"
+    title={m.device_page_printers()}
+    description={m.device_printers_lead()}
+  >
     {#snippet actions()}
       {#if transport && ready}
         <Button size="touch" onclick={add}

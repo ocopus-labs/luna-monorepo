@@ -20,16 +20,16 @@
     ErrorState,
     Field,
     Icon,
+    PageHeader,
     Select,
     Table,
+    TableSkeleton,
     Textarea,
     toast,
   } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import Pager from '$lib/admin/Pager.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { dateTimeOrDash as formatWhen } from '$lib/admin/format';
   import { withStepUp } from '$lib/admin/step-up.svelte';
   import { pageParam, setUrlParams } from '$lib/admin/url';
@@ -175,9 +175,9 @@
 <svelte:head><title>Hidden reviews · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader
+  <PageHeader class="pb-8 sm:pb-10"
     title="Hidden reviews"
-    lead="Reviews and dish ratings a business hid, newest first. Owners hide only for a listed reason, never for a low rating; restore one that was hidden without a fair reason."
+    description="Reviews and dish ratings a business hid, newest first. Owners hide only for a listed reason, never for a low rating; restore one that was hidden without a fair reason."
   />
 
   <div class="flex flex-wrap items-end gap-3 pb-4" role="group" aria-label="Filter hidden reviews">

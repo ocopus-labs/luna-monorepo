@@ -62,7 +62,7 @@
       minute: '2-digit',
       hour12: false,
     });
-  const compact = (v: string | null) => moneyText(v);
+  const compact = (v: string | null) => moneyText(v, 'INR');
   const n = (v: string | null) => Number(v ?? 0);
 
   type Part = { value: string; count: number };

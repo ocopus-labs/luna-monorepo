@@ -8,12 +8,21 @@
     type AdminWebhookQuery,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { Badge, Button, ErrorState, Field, Input, Select, StatusBadge, Table } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    Field,
+    Input,
+    PageHeader,
+    Select,
+    StatusBadge,
+    Table,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import Pager from '$lib/admin/Pager.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import WebhookDrawer from '$lib/admin/WebhookDrawer.svelte';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
@@ -116,8 +125,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Webhooks"
-    lead="Deliveries from Dodo and the payment gateways, with what our handler did with each. The list refreshes every 30 seconds while it’s open."
+    description="Deliveries from Dodo and the payment gateways, with what our handler did with each. The list refreshes every 30 seconds while it’s open."
   />
 
   <ListToolbar

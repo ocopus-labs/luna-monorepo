@@ -8,9 +8,8 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { DATA_EXPORT_LINK_HOURS } from '@ocopus/domain/browser';
-  import { Button, Icon, toast } from '@ocopus/ui';
+  import { Button, Icon, PageHeader, toast } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { effectiveDeletion } from '$lib/account/deletion.svelte';
   import ConsentSection from '$lib/account/privacy/ConsentSection.svelte';
@@ -93,7 +92,7 @@
 <svelte:head><title>{m.account_privacy_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader title={m.account_privacy_title()} lead={m.account_privacy_lead()} />
+  <PageHeader class="pb-8 sm:pb-10" title={m.account_privacy_title()} description={m.account_privacy_lead()} />
 
   <SettingsSection
     id="consent"

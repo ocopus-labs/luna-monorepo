@@ -10,15 +10,21 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, ConfirmDialog, RadioGroup, toast } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Alert,
+    Button,
+    ConfirmDialog,
+    FormSkeleton,
+    PageHeader,
+    RadioGroup,
+    toast,
+  } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import ConsentSummary from '$lib/settings/brand/ConsentSummary.svelte';
   import JoinBrand from '$lib/settings/brand/JoinBrand.svelte';
   import TransferOwnership from '$lib/settings/brand/TransferOwnership.svelte';
   import { hqAccessLabel, hqAccessOptions, relationLabel } from '$lib/settings/brand/labels';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
@@ -93,7 +99,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_brand()} lead={m.settings_brand_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_brand()}
+  description={m.settings_brand_lead()}
+/>
 
 {#if brand.isError}
   <SectionError

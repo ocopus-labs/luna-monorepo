@@ -2,8 +2,7 @@
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { adminConsoleKeys, fetchAdminOverview, formatDateTime } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { ErrorState, FigureStrip, Icon, Skeleton, type Figure } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { ErrorState, FigureStrip, Icon, PageHeader, Skeleton, type Figure } from '@ocopus/ui';
   import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';
   import { listFreshness, livePoll, pageVisibility } from '$lib/admin/list/freshness.svelte';
   import { paise, count } from '$lib/billing/copy';
@@ -99,7 +98,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title="Overview"
-    lead={overview.data
+    description={overview.data
       ? `Platform figures as of ${formatDateTime(overview.data.asOf)}. Revenue movement and churn arrive with the revenue page.`
       : 'Platform figures, what needs attention, and the newest businesses and sign-ups.'}
     class="pb-0 sm:pb-0"

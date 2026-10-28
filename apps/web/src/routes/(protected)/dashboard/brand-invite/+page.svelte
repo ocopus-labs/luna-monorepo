@@ -8,9 +8,8 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Button, Field, Input, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Input, PageHeader, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { publicEnv } from '$lib/env';
   import { roleLabel } from '$lib/hq/format';
@@ -63,7 +62,11 @@
 <svelte:head><title>{m.account_brand_invite_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head
 >
 
-<PageHeader title={m.account_brand_invite_title()} lead={m.account_brand_invite_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.account_brand_invite_title()}
+  description={m.account_brand_invite_lead()}
+/>
 
 <SettingsSection
   id="brand-invite"

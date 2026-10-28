@@ -3,7 +3,10 @@
 
   export interface RowAction {
     readonly label: string;
-    readonly onSelect: () => void;
+    /** What the item does; or give `href` and the item navigates there. */
+    readonly onSelect?: () => void;
+    /** A link item ("Open purchase orders"): navigates through the app's router. */
+    readonly href?: string;
     readonly icon?: IconName;
     readonly variant?: 'default' | 'destructive';
     readonly separatorBefore?: boolean;
@@ -19,6 +22,24 @@
   /** The row actions menu (`actionsColumn`): one labelled "more" button per row. */
 
   let { actions, label }: { actions: readonly RowAction[]; label: string } = $props();
+
+  /**
+   * Follow a link item. A real anchor click, so SvelteKit's router (which
+   * listens for anchor clicks on the document) navigates without a reload.
+   */
+  function follow(href: string) {
+    const a = document.createElement('a');
+    a.href = href;
+    a.hidden = true;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+
+  function select(action: RowAction) {
+    if (action.href) follow(action.href);
+    else action.onSelect?.();
+  }
 </script>
 
 {#if actions.length > 0}
@@ -36,7 +57,7 @@
     <DropdownMenu.Content align="end">
       {#each actions as action (action.label)}
         {#if action.separatorBefore}<DropdownMenu.Separator />{/if}
-        <DropdownMenu.Item variant={action.variant ?? 'default'} onSelect={action.onSelect}>
+        <DropdownMenu.Item variant={action.variant ?? 'default'} onSelect={() => select(action)}>
           {#if action.icon}<Icon name={action.icon} size={16} />{/if}
           {action.label}
         </DropdownMenu.Item>

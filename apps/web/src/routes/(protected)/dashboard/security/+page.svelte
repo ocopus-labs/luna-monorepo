@@ -9,14 +9,13 @@
     type StaffDeviceSession,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Badge, Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
+  import { Badge, Button, ErrorState, Icon, PageHeader, Skeleton } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
   import { accountZoneLabel } from '$lib/account/time.svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import PasswordSection from '$lib/account/security/PasswordSection.svelte';
   import PersonalDevices from '$lib/account/security/PersonalDevices.svelte';
@@ -120,7 +119,7 @@
 <svelte:head><title>{m.account_security_page_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader title={m.account_security_title()} lead={m.account_security_lead()} />
+  <PageHeader class="pb-8 sm:pb-10" title={m.account_security_title()} description={m.account_security_lead()} />
 
   <SettingsSection
     id="password"

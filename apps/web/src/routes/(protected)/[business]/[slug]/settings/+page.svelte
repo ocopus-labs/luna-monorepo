@@ -25,20 +25,20 @@
     Combobox,
     Field,
     FileButton,
+    FormSkeleton,
     Icon,
     Input,
     MoneyInput,
+    PageHeader,
     Select,
     Textarea,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { imageToDataUrl, timezoneOptions } from '$lib/onboarding/essentials';
   import { MANAGERS_PLUS, OWNERS_ONLY } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace, taxQuery } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import RateInEffect from '$lib/settings/RateInEffect.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
@@ -360,7 +360,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_general()} lead={m.settings_general_lead({ name: ws.name })} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_general()}
+  description={m.settings_general_lead({ name: ws.name })}
+/>
 
 {#if business.isError}
   <SectionError

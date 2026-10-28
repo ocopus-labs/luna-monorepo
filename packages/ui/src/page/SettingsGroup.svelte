@@ -3,7 +3,7 @@
   import { cn } from '../utils';
 
   /**
-   * One group of a settings form (UI-1 draft, archetypes.md §2 Settings):
+   * One group of a settings form (archetypes.md §2 Settings):
    * what the group is for on the left, its settings on the right as hairline
    * rows. No card. Groups are separated by a rule and the page gap; each
    * group has one subject (what a sale does to stock, what happens when
@@ -23,7 +23,8 @@
   }
 
   let { title, description, id, footnote, children, class: className }: Props = $props();
-  const headingId = $derived(id ? `${id}-title` : undefined);
+  const uid = $props.id();
+  const headingId = $derived(`${id ?? uid}-title`);
 </script>
 
 <section

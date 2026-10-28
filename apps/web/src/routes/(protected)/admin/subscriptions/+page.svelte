@@ -13,12 +13,20 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import { BUSINESS_TYPE_CONFIG, type BusinessType } from '@ocopus/domain/browser';
-  import { Badge, Button, ErrorState, Field, Select, StatusBadge, Table } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    Field,
+    PageHeader,
+    Select,
+    StatusBadge,
+    Table,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import Pager from '$lib/admin/Pager.svelte';
   import SubscriptionDrawer from '$lib/admin/SubscriptionDrawer.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { dateOrDash } from '$lib/admin/format';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
@@ -106,8 +114,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Subscriptions"
-    lead="One row per business. MRR is each subscription’s own monthly amount before GST; nothing here is totalled."
+    description="One row per business. MRR is each subscription’s own monthly amount before GST; nothing here is totalled."
   />
 
   <ListToolbar

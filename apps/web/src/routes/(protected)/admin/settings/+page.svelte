@@ -11,6 +11,7 @@
     ErrorState,
     Field,
     Input,
+    PageHeader,
     Skeleton,
     StatusBadge,
     Switch,
@@ -19,7 +20,6 @@
   } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { withStepUp } from '$lib/admin/step-up.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -103,8 +103,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Maintenance"
-    lead="The only platform setting. While it’s on, everyone except super admins sees the maintenance page; payment webhooks keep arriving so billing stays current."
+    description="The only platform setting. While it’s on, everyone except super admins sees the maintenance page; payment webhooks keep arriving so billing stays current."
   />
 
   {#if section.current.status === 'loading'}

@@ -4,7 +4,7 @@
   import { cn } from '../utils';
 
   /**
-   * The page header (UI-1 draft, archetypes.md §2). One per page, the first
+   * The page header (archetypes.md §2). One per page, the first
    * thing in the content column:
    *
    *   [back link]

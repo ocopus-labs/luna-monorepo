@@ -10,10 +10,9 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { EmptyState, SegmentedControl } from '@ocopus/ui';
+  import { EmptyState, PageHeader, SegmentedControl } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqCompareSkeleton from '$lib/hq/HqCompareSkeleton.svelte';
@@ -70,7 +69,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_compare_title()} lead={m.hq_compare_lead()} />
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_compare_title()} description={m.hq_compare_lead()} />
   {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
 
   <SegmentedControl

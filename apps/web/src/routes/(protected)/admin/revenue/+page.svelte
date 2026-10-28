@@ -12,16 +12,24 @@
     type MrrMonth,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { ErrorState, Field, FigureStrip, Select, Skeleton, Table, type Figure } from '@ocopus/ui';
+  import {
+    ErrorState,
+    Field,
+    FigureStrip,
+    PageHeader,
+    Select,
+    Skeleton,
+    Table,
+    type Figure,
+    TableSkeleton,
+  } from '@ocopus/ui';
   import {
     ComparisonBars,
     TrendChart,
     type ComparisonDatum,
     type TrendDatum,
   } from '@ocopus/ui/charts';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import BillingDrifts from '$lib/admin/BillingDrifts.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { istDay, istMonth, monthLabel, monthShortLabel, shiftMonth } from '$lib/admin/months';
   import { count, paise } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
@@ -202,7 +210,7 @@
 <div class="flex flex-col gap-10">
   <PageHeader
     title="Revenue"
-    lead={movementFrom
+    description={movementFrom
       ? `Platform subscriptions in INR, before GST, from the billing ledger. Movement from ${formatDate(movementFrom)}.`
       : 'Platform subscriptions in INR, before GST, from the billing ledger.'}
     class="pb-0 sm:pb-0"

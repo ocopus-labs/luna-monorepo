@@ -16,14 +16,14 @@
     ErrorState,
     Field,
     Icon,
+    PageHeader,
     SegmentedControl,
     Select,
     StatStrip,
     Table,
+    TableSkeleton,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
-  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
   import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
   import SortHead from '$lib/admin/list/SortHead.svelte';
@@ -213,8 +213,9 @@
 
 <div class="flex flex-col">
   <PageHeader
+    class="pb-8 sm:pb-10"
     title="Invoices"
-    lead="Every GST tax invoice and credit note we issued to the businesses we bill. Buyer names and GSTINs are on the PDF; each download is audited."
+    description="Every GST tax invoice and credit note we issued to the businesses we bill. Buyer names and GSTINs are on the PDF; each download is audited."
   />
 
   <ListToolbar

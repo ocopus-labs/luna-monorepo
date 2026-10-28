@@ -8,10 +8,9 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Button, EmptyState, Icon, SegmentedControl } from '@ocopus/ui';
+  import { Button, EmptyState, Icon, PageHeader, SegmentedControl } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import HqCompareSkeleton from '$lib/hq/HqCompareSkeleton.svelte';
   import { periodLabel } from '$lib/hq/format';
@@ -49,7 +48,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_offers_title()} lead={m.settings_offers_lead()}>
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_offers_title()}
+  description={m.settings_offers_lead()}
+>
   {#snippet actions()}
     <Button variant="ghost" href="{ws.base}/promotions"
       ><Icon name="arrow-left" /> {m.settings_rail_promotions()}</Button

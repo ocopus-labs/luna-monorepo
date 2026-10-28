@@ -6,12 +6,21 @@
     validateName,
     type PresentedError,
   } from '@ocopus/client-core';
-  import { Avatar, Badge, Button, Field, Icon, Input, RadioGroup, toast } from '@ocopus/ui';
+  import {
+    Avatar,
+    Badge,
+    Button,
+    Field,
+    Icon,
+    Input,
+    PageHeader,
+    RadioGroup,
+    toast,
+  } from '@ocopus/ui';
   import { cloudImage } from '$lib/media/image';
   import { onMount } from 'svelte';
   import { invalidate } from '$app/navigation';
   import FormAlert from '$lib/auth/FormAlert.svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import ProfilePhoto from '$lib/account/ProfilePhoto.svelte';
   import DisplayPreferences from '$lib/account/DisplayPreferences.svelte';
@@ -80,7 +89,11 @@
 <svelte:head><title>{m.account_profile_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader title={m.account_profile_title()} lead={m.account_profile_lead()} />
+  <PageHeader
+    class="pb-8 sm:pb-10"
+    title={m.account_profile_title()}
+    description={m.account_profile_lead()}
+  />
 
   <SettingsSection
     id="identity"

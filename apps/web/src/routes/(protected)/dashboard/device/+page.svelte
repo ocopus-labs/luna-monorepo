@@ -6,9 +6,8 @@
     type AppMode,
     type DeviceMode,
   } from '@ocopus/domain/browser';
-  import { Alert, Button, Field, Icon, StatusBadge, Switch, toast } from '@ocopus/ui';
+  import { Alert, Button, Field, Icon, PageHeader, StatusBadge, Switch, toast } from '@ocopus/ui';
   import { onMount } from 'svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import { isKioskMode, lockSummary } from '$lib/device/kiosk';
   import { kioskState } from '$lib/device/kiosk.svelte';
@@ -130,9 +129,9 @@
 
 <svelte:head><title>{m.device_page_page_title({ app: appName })}</title></svelte:head>
 
-<PageHeader
+<PageHeader class="pb-8 sm:pb-10"
   title={m.device_page_title()}
-  lead={desktop
+  description={desktop
     ? m.device_page_lead_desktop({ app: appName })
     : m.device_page_lead({ app: appName })}
 />

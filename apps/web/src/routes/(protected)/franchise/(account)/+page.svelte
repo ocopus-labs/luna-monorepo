@@ -1,8 +1,7 @@
 <script lang="ts">
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Button, EmptyState, ErrorState, Icon } from '@ocopus/ui';
+  import { Badge, Button, EmptyState, ErrorState, Icon, PageHeader } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { roleLabel } from '$lib/hq/format';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
@@ -35,7 +34,7 @@
 <svelte:head><title>{m.hq_brands_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col gap-8">
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_brands_title()} lead={m.hq_brands_lead()}>
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_brands_title()} description={m.hq_brands_lead()}>
     {#snippet actions()}
       <Button href="/dashboard/brand-invite" variant="ghost"
         ><Icon name="key" /> {m.hq_brands_have_code()}</Button

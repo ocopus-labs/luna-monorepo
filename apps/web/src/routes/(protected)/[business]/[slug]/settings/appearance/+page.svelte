@@ -2,15 +2,13 @@
   import { m } from '@ocopus/i18n/messages';
   import { saveBusinessSettings, settingsKeys, toPresentedError } from '@ocopus/client-core';
   import type { BusinessPalette } from '@ocopus/domain/browser';
-  import { Field, RadioGroup } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import { Field, FormSkeleton, PageHeader, RadioGroup } from '@ocopus/ui';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import PaletteSwatch from '$lib/settings/PaletteSwatch.svelte';
   import { PALETTE_OPTIONS as options } from '$lib/settings/palettes';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import SaveBar from '$lib/settings/SaveBar.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
@@ -64,7 +62,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_appearance()} lead={m.settings_appearance_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_appearance()}
+  description={m.settings_appearance_lead()}
+/>
 
 {#if business.isError}
   <SectionError

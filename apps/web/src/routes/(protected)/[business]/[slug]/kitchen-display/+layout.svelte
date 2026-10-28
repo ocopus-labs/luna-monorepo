@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { PageHeader } from '@ocopus/ui';
   import { getFeatureLabel } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
   import { navItemLabel } from '$lib/i18n/labels';
   import { businessVertical } from '$lib/i18n/vertical';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { LayoutProps } from './$types';
@@ -28,7 +28,7 @@
 </svelte:head>
 
 {#if access && !access.view && business}
-  <PageHeader title={label} />
+  <PageHeader class="pb-8 sm:pb-10" title={label} />
   {#if access.reason === 'plan'}
     <PlanLockedNotice
       feature="kds"

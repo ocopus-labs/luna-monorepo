@@ -22,16 +22,25 @@
     isValidInvoicePrefix,
   } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Badge, Button, Field, Icon, Input, Select, Switch } from '@ocopus/ui';
+  import {
+    Alert,
+    Badge,
+    Button,
+    Field,
+    FormSkeleton,
+    Icon,
+    Input,
+    PageHeader,
+    Select,
+    Switch,
+  } from '@ocopus/ui';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace, taxQuery } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import RateInEffect from '$lib/settings/RateInEffect.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
@@ -296,7 +305,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_tax()} lead={m.settings_tax_lead()} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_tax()}
+  description={m.settings_tax_lead()}
+/>
 
 {#if tax.data || business.data}
   <div class="pb-8">

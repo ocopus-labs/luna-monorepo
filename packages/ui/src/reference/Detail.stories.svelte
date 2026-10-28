@@ -199,7 +199,7 @@
             id: 'sold',
             label: 'Sold, last 30 days',
             value: `${SALES_30D.pieces} pcs`,
-            sub: moneyText(SALES_30D.amount)?.short,
+            sub: moneyText(SALES_30D.amount, 'INR')?.short,
           },
         ]),
   ]}

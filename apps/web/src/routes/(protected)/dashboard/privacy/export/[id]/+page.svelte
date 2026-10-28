@@ -1,11 +1,10 @@
 <script lang="ts">
   import { ApiError, downloadAccountExport, toPresentedError } from '@ocopus/client-core';
-  import { Alert, Button, Icon } from '@ocopus/ui';
+  import { Alert, Button, Icon, PageHeader } from '@ocopus/ui';
   import { onMount } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { saveFile } from '$lib/files/save';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -79,7 +78,7 @@
 >
 
 <div class="flex max-w-xl flex-col gap-6">
-  <PageHeader title={m.account_privacy_export_title()} />
+  <PageHeader class="pb-8 sm:pb-10" title={m.account_privacy_export_title()} />
 
   {#if phase === 'working'}
     <p class="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite">

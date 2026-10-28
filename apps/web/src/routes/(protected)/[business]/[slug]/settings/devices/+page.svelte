@@ -23,13 +23,13 @@
     Icon,
     IconButton,
     Input,
+    PageHeader,
     Skeleton,
     StatusBadge,
     Switch,
     Table,
     toast,
   } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
@@ -257,7 +257,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_devices()} lead={m.settings_dev_lead({ name: ws.name })}>
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_devices()}
+  description={m.settings_dev_lead({ name: ws.name })}
+>
   {#snippet actions()}
     {#if canManage && list}
       <Button onclick={() => (pairOpen = true)} disabled={atCap} data-testid="pair-device">

@@ -1,8 +1,16 @@
 <script lang="ts">
   import { billingKeys, fetchAccountBilling, type AccountBillingRow } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { Alert, Button, EmptyState, ErrorState, Icon, Skeleton, StatusBadge } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Alert,
+    Button,
+    EmptyState,
+    ErrorState,
+    Icon,
+    PageHeader,
+    Skeleton,
+    StatusBadge,
+  } from '@ocopus/ui';
   import MovePlanDialog from '$lib/billing/MovePlanDialog.svelte';
   import { accountRowView, trialLine } from '$lib/billing/account-rows';
   import { billingDate } from '$lib/billing/copy';
@@ -45,7 +53,11 @@
 <svelte:head><title>{m.billing_page_title()} · {env.PUBLIC_APP_NAME}</title></svelte:head>
 
 <div class="flex flex-col">
-  <PageHeader title={m.billing_page_title()} lead={m.billing_dash_lead()} />
+  <PageHeader
+    class="pb-8 sm:pb-10"
+    title={m.billing_page_title()}
+    description={m.billing_dash_lead()}
+  />
 
   {#if section.current.status === 'loading'}
     <div aria-busy="true" aria-label={m.billing_dash_loading()} class="flex flex-col gap-6">

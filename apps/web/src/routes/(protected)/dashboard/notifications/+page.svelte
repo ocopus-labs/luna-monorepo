@@ -11,11 +11,10 @@
     type NotificationPreferences,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Button, ErrorState, Field, Skeleton, Switch, toast } from '@ocopus/ui';
+  import { Button, ErrorState, Field, PageHeader, Skeleton, Switch, toast } from '@ocopus/ui';
   import { beforeNavigate } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
   import FormAlert from '$lib/auth/FormAlert.svelte';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import DeviceAppSection from '$lib/pwa/DeviceAppSection.svelte';
   import DailySummarySubscriptions from '$lib/account/DailySummarySubscriptions.svelte';
@@ -201,8 +200,9 @@
 
 <form class="flex flex-col" novalidate onsubmit={save}>
   <PageHeader
+    class="pb-8 sm:pb-10"
     title={m.account_notif_title()}
-    lead={m.account_notif_lead({ email: data.user.email })}
+    description={m.account_notif_lead({ email: data.user.email })}
   />
 
   <FormAlert message={failure} />

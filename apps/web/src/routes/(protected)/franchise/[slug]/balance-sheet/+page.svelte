@@ -23,12 +23,12 @@
     DateStepper,
     EmptyState,
     Icon,
+    PageHeader,
     Table,
     cn,
     toast,
   } from '@ocopus/ui';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import { saveFile } from '$lib/files/save';
   import { accountLabel, bsLineLabel, bsSectionLabel, groupLabel } from '$lib/finance/books/labels';
@@ -125,7 +125,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_bs_title()} lead={m.hq_bs_lead()} />
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_bs_title()} description={m.hq_bs_lead()} />
   {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
 
   <div class="flex flex-wrap items-center gap-2 pt-2">

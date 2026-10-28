@@ -21,6 +21,7 @@
     Button,
     EmptyState,
     Field,
+    PageHeader,
     Select,
     StatStrip,
     Table,
@@ -28,7 +29,6 @@
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';
   import CoverageHeader from '$lib/hq/CoverageHeader.svelte';
   import HqOutletList, { type HqOutletListRow } from '$lib/hq/HqOutletList.svelte';
@@ -199,7 +199,7 @@
 >
 
 {#if brand}
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_tr_title()} lead={m.hq_tr_lead()} />
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_tr_title()} description={m.hq_tr_lead()} />
   {#if coverage}<CoverageHeader {coverage} owner={isBrandOwner(brand.role)} />{/if}
 
   <div class="flex flex-wrap items-end gap-x-6 gap-y-4">

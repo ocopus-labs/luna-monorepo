@@ -13,14 +13,21 @@
     type WeekHours,
   } from '@ocopus/client-core';
   import { WEEKDAYS, type Weekday } from '@ocopus/domain/browser';
-  import { Alert, Button, Field, Icon, Switch, TimeInput } from '@ocopus/ui';
-  import PageHeader from '$lib/account/PageHeader.svelte';
+  import {
+    Alert,
+    Button,
+    Field,
+    FormSkeleton,
+    Icon,
+    PageHeader,
+    Switch,
+    TimeInput,
+  } from '@ocopus/ui';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
-  import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import SaveBar from '$lib/settings/SaveBar.svelte';
@@ -138,7 +145,11 @@
   ></svelte:head
 >
 
-<PageHeader title={m.settings_rail_hours()} lead={m.settings_hours_lead({ name: ws.name })} />
+<PageHeader
+  class="pb-8 sm:pb-10"
+  title={m.settings_rail_hours()}
+  description={m.settings_hours_lead({ name: ws.name })}
+/>
 
 {#if business.isError}
   <SectionError

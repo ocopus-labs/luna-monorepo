@@ -16,13 +16,13 @@
     Field,
     Icon,
     Input,
+    PageHeader,
     Stepper,
     Textarea,
     toast,
     type StepperStep,
   } from '@ocopus/ui';
   import { goto, invalidate } from '$app/navigation';
-  import PageHeader from '$lib/account/PageHeader.svelte';
   import { enterpriseAnchorArgs } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
@@ -139,7 +139,7 @@
 <svelte:head><title>{m.hq_wizard_head({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 <div class="flex flex-col gap-8">
-  <PageHeader class="pb-0 sm:pb-0" title={m.hq_wizard_title()} lead={m.hq_wizard_lead()} />
+  <PageHeader class="pb-0 sm:pb-0" title={m.hq_wizard_title()} description={m.hq_wizard_lead()} />
 
   <div class="grid gap-10 lg:grid-cols-[14rem_minmax(0,1fr)]">
     <Stepper {steps} label={m.hq_wizard_steps()} />
