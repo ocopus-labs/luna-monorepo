@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { currencyMinorExponent } from './currency-minor-unit.util';
+import { roundMoney } from './order-payment.util';
 
 /**
  * Gateway minor units (CH-1c). Razorpay and Stripe take amounts in "the
@@ -133,4 +134,18 @@ export function fromGatewayMinorUnits(
       new Prisma.Decimal(10).pow(gatewayMinorExponent(gateway, currency)),
     )
     .toNumber();
+}
+
+/**
+ * What a Stripe PaymentIntent received, in major units of its currency as
+ * money is stored (to the paisa): the same table the intent was created
+ * with, so a charge and its settlement agree.
+ */
+export function stripeReceivedAmount(intent: {
+  amountReceived: number;
+  currency: string | null | undefined;
+}): number {
+  return roundMoney(
+    fromGatewayMinorUnits('stripe', intent.amountReceived, intent.currency),
+  );
 }

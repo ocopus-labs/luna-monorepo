@@ -18,11 +18,10 @@ import { generatePaymentNumber } from 'src/lib/common';
 import {
   CONTACT_RESTAURANT_MESSAGE,
   findRecordedPayment,
-  fromGatewayMinorUnits,
   GatewayChargeNotTakenException,
   recordUnappliedCaptureAlert,
-  roundMoney,
   settleGatewayPayment,
+  stripeReceivedAmount,
 } from 'src/lib/payments';
 import { StripeGateway } from '../gateways/stripe.gateway';
 import type { PaymentIntentSnapshot } from '../gateways/payment-gateway.interface';
@@ -59,17 +58,6 @@ function normalizeStripeMethod(type: string | null): {
   if (!type) return { method: 'stripe', gatewayMethod: null };
   if (type === 'card') return { method: 'card', gatewayMethod: type };
   return { method: 'other', gatewayMethod: type };
-}
-
-/**
- * What an intent received, in major units of its currency. CH-1c: Stripe's
- * smallest unit for that currency (paise, whole yen, fils), the same table
- * the intent was created with.
- */
-function receivedAmountOf(intent: PaymentIntentSnapshot): number {
-  return roundMoney(
-    fromGatewayMinorUnits('stripe', intent.amountReceived, intent.currency),
-  );
 }
 
 /**
@@ -167,7 +155,7 @@ export class StripeSettlementService {
       );
     }
 
-    const amount = receivedAmountOf(intent);
+    const amount = stripeReceivedAmount(intent);
     if (!(amount > 0)) {
       throw new BadRequestException('Payment has no received amount');
     }

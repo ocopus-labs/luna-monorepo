@@ -113,9 +113,9 @@ function gatewayWorld(order: Record<string, unknown>) {
         paymentStatus: 'pending',
         balanceDue: order.balanceDue,
       }),
-      updateMany: jest.fn(async (args: unknown) => {
+      updateMany: jest.fn((args: unknown) => {
         writes.push(args);
-        return { count: 1 };
+        return Promise.resolve({ count: 1 });
       }),
     },
   };

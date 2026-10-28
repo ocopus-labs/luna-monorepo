@@ -4,6 +4,7 @@ import {
   fromGatewayMinorUnits,
   gatewayChargesCurrency,
   gatewayMinorExponent,
+  stripeReceivedAmount,
   toGatewayMinorUnits,
   type MinorUnitGateway,
 } from './gateway-minor-unit.util';
@@ -94,6 +95,18 @@ describe('toGatewayMinorUnits / fromGatewayMinorUnits', () => {
       expect(differs).toEqual([]);
     },
   );
+
+  it('stripeReceivedAmount reads an intent back in major units (INR, JPY, KWD)', () => {
+    expect(
+      stripeReceivedAmount({ amountReceived: 12345, currency: 'INR' }),
+    ).toBe(123.45);
+    expect(
+      stripeReceivedAmount({ amountReceived: 1200, currency: 'JPY' }),
+    ).toBe(1200);
+    expect(
+      stripeReceivedAmount({ amountReceived: 3250, currency: 'KWD' }),
+    ).toBe(3.25);
+  });
 
   it('settlement reads never throw, even for a currency the gateway cannot charge', () => {
     expect(fromGatewayMinorUnits('stripe', 1000, 'IQD')).toBe(1);
