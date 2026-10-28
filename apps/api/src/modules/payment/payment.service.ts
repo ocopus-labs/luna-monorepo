@@ -159,6 +159,7 @@ import {
   supersedePendingSelfReport,
   paymentTip,
   tipFromRequest,
+  toGatewayMinorUnits,
 } from 'src/lib/payments';
 import type { Payment, Prisma, Refund } from '@prisma/client';
 import { sealContact, sealJson } from 'src/lib/crypto';
@@ -4254,7 +4255,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     const label = gateway === 'razorpay' ? 'Razorpay' : 'Stripe';
     const payment = await this.prisma.payment.findFirst({
       where: { id: refund.paymentId, businessId },
-      select: { gatewayPaymentId: true, orderId: true },
+      select: { gatewayPaymentId: true, orderId: true, currency: true },
     });
     if (!payment?.gatewayPaymentId) {
       throw new NotFoundException('Payment not found');
@@ -4265,7 +4266,10 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       gatewayRefund = await this.sendGatewayRefund(
         businessId,
         gateway,
-        payment.gatewayPaymentId,
+        {
+          gatewayPaymentId: payment.gatewayPaymentId,
+          currency: payment.currency,
+        },
         refund,
         opts.resume,
       );
@@ -4450,16 +4454,21 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * header on refunds, so it is always looked up by `notes.refund_key` first.
    * On a resume, Stripe is looked up by `metadata.refund_key` too — its
    * Idempotency-Key expires after 24h, so it can't be the only guard.
+   *
+   * CH-1c: the amount goes out in the smallest unit of the payment's own
+   * currency (the one it was charged in), so a refund and its charge agree.
    */
   private async sendGatewayRefund(
     businessId: string,
     gateway: GatewayName,
-    gatewayPaymentId: string,
+    charge: { gatewayPaymentId: string; currency: string | null },
     refund: Refund,
     resume: boolean,
   ): Promise<{ id: string; status: string }> {
     const key = refund.idempotencyKey ?? `refund:${refund.id}`;
     const amount = Number(refund.amount);
+    const { gatewayPaymentId } = charge;
+    const currency = charge.currency || 'INR';
     if (gateway === 'razorpay') {
       const rzp = this.razorpayService!;
       const existing = await withGatewayTimeout(
@@ -4469,10 +4478,12 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
       const created =
         existing ??
         (await withGatewayTimeout(
-          rzp.createRefundForBusiness(businessId, gatewayPaymentId, amount, {
-            refund_key: key,
-            refund_id: refund.id,
-          }),
+          rzp.createRefundForBusiness(
+            businessId,
+            gatewayPaymentId,
+            { amount, currency },
+            { refund_key: key, refund_id: refund.id },
+          ),
           'Razorpay refund',
         ));
       return { id: String(created.id), status: String(created.status ?? '') };
@@ -4488,7 +4499,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     const result = await withGatewayTimeout(
       stripe.refundForBusiness(businessId, {
         paymentIntentId: gatewayPaymentId,
-        amount: Math.round(amount * 100),
+        amount: toGatewayMinorUnits('stripe', amount, currency),
         idempotencyKey: key,
         metadata: { refund_key: key, refund_id: refund.id },
       }),

@@ -962,6 +962,55 @@ describe('CH-1 gateway preconditions: Stripe intent', () => {
     });
   });
 
+  it.each([
+    ['INR', 250.5, 25050],
+    ['JPY', 1200, 1200],
+    ['KWD', 3.25, 3250],
+  ])(
+    'CH-1c: a %s order of %s is charged %s minor units (the client sees major units)',
+    async (currency, balanceDue, minor) => {
+      const { service, stripe } = gatewayService(
+        payable({ currency, balanceDue }),
+      );
+      const result = await service.createOnlineStripeIntent('cafe', {
+        orderId: 'o-1',
+      });
+      expect(stripe.createPaymentIntentForBusiness).toHaveBeenCalledWith(
+        'r-1',
+        expect.objectContaining({ amount: minor, currency }),
+      );
+      expect(result).toMatchObject({ amount: balanceDue, currency });
+    },
+  );
+
+  it.each([
+    ['stripe', 'IQD'],
+    ['stripe', 'LYD'],
+    ['razorpay', 'LYD'],
+    ['razorpay', 'CLF'],
+  ])(
+    'CH-1c: %s refuses a %s order up front: PAYMENTS_UNAVAILABLE, nothing started, no gateway call',
+    async (gateway, currency) => {
+      const w = gatewayService(payable({ currency, balanceDue: 10 }));
+      const start =
+        gateway === 'stripe'
+          ? w.service.createOnlineStripeIntent('cafe', { orderId: 'o-1' })
+          : w.service.createOnlineRazorpayOrder('cafe', {
+              orderId: 'o-1',
+              amount: 10,
+              currency,
+            });
+      const err = await start.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ServiceUnavailableException);
+      expect((err as ServiceUnavailableException).getResponse()).toMatchObject({
+        code: 'PAYMENTS_UNAVAILABLE',
+      });
+      expect(w.locked.writes).toHaveLength(0);
+      expect(w.stripe.createPaymentIntentForBusiness).not.toHaveBeenCalled();
+      expect(w.razorpay.createOrderForBusiness).not.toHaveBeenCalled();
+    },
+  );
+
   it('CH-1b: the order currency wins over the business and the client (outlet changed currency since)', async () => {
     const { service, stripe } = gatewayService(payable({ currency: 'INR' }), {
       business: { id: 'r-1', status: 'active', currency: 'AED' },
@@ -1114,6 +1163,17 @@ describe('CH-1 gateway preconditions: Razorpay order', () => {
     expect(err.getResponse()).toMatchObject({ code: 'PAYMENTS_UNAVAILABLE' });
     expect(w.locked.writes).toHaveLength(0);
     expect(w.razorpay.createOrderForBusiness).not.toHaveBeenCalled();
+  });
+
+  it('CH-1c: gets the major-unit charge and its currency (RazorpayService converts)', async () => {
+    const { service, razorpay } = gatewayService(
+      payable({ currency: 'KWD', balanceDue: 3.25 }),
+    );
+    await service.createOnlineRazorpayOrder('cafe', dto(3.25, 'KWD'));
+    expect(razorpay.createOrderForBusiness).toHaveBeenCalledWith(
+      'r-1',
+      expect.objectContaining({ amount: 3.25, currency: 'KWD' }),
+    );
   });
 
   it('404s an order that is not this business’s payable order (a soft-deleted one never matches the lookup)', async () => {

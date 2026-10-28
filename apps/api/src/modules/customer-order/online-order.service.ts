@@ -48,10 +48,12 @@ import {
   StripeGateway,
 } from 'src/modules/payment';
 import {
+  assertGatewayChargesCurrency,
   CONTACT_RESTAURANT_MESSAGE,
   markPaymentStarted,
   recordUnappliedCaptureAlert,
   sumMoney,
+  toGatewayMinorUnits,
 } from 'src/lib/payments';
 import {
   storeOpenState,
@@ -679,12 +681,15 @@ export class OnlineOrderService {
   /**
    * The business must have its own keys for the gateway (no platform
    * fallback, ORD-15). Removed mid-checkout → a clear code the checkout turns
-   * into "contact the restaurant" instead of a Pay button.
+   * into "contact the restaurant" instead of a Pay button. CH-1c: so is a
+   * currency the gateway can't charge (never a mis-scaled charge).
    */
   private async assertGatewayAvailable(
     businessId: string,
     provider: 'stripe' | 'razorpay',
+    currency: string,
   ): Promise<void> {
+    assertGatewayChargesCurrency(provider, currency);
     const cred = await this.paymentCredentialsService
       .getCredential(businessId, provider)
       .catch(() => null);
@@ -703,11 +708,11 @@ export class OnlineOrderService {
    * customer cancel nor the unpaid-order sweep can cancel under it.
    */
   private async startGatewayPayment(
-    businessId: string,
-    orderId: string,
+    order: { businessId: string; orderId: string; currency: string },
     provider: 'stripe' | 'razorpay',
   ): Promise<void> {
-    await this.assertGatewayAvailable(businessId, provider);
+    const { businessId, orderId, currency } = order;
+    await this.assertGatewayAvailable(businessId, provider, currency);
     await markPaymentStarted(this.prisma, businessId, orderId, provider);
   }
 
@@ -758,13 +763,17 @@ export class OnlineOrderService {
       dto,
     );
     const { amount, currency } = charge;
-    await this.startGatewayPayment(restaurant.id, order.id, 'stripe');
+    await this.startGatewayPayment(
+      { businessId: restaurant.id, orderId: order.id, currency },
+      'stripe',
+    );
 
     // Create payment intent via per-business Stripe credentials
     const result = await this.stripeGateway.createPaymentIntentForBusiness(
       restaurant.id,
       {
-        amount: Math.round(amount * 100), // minor units
+        // CH-1c: the currency's own smallest unit (paise, yen, fils).
+        amount: toGatewayMinorUnits('stripe', amount, currency),
         currency,
         orderId: order.id,
         customerEmail: dto.customerEmail,
@@ -794,10 +803,17 @@ export class OnlineOrderService {
       slug,
       dto,
     );
-    await this.startGatewayPayment(restaurant.id, order.id, 'razorpay');
+    await this.startGatewayPayment(
+      {
+        businessId: restaurant.id,
+        orderId: order.id,
+        currency: charge.currency,
+      },
+      'razorpay',
+    );
 
-    // RazorpayService.createOrderForBusiness converts to paise internally
-    // (amount * 100), so pass the raw currency-unit amount here.
+    // RazorpayService.createOrderForBusiness converts to the currency's
+    // smallest unit (CH-1c), so pass the major-unit amount here.
     const rzpOrder = await this.razorpayService.createOrderForBusiness(
       restaurant.id,
       {
@@ -1078,7 +1094,11 @@ export class OnlineOrderService {
       method,
     );
     if (isBusinessGateway(method)) {
-      await this.assertGatewayAvailable(ctx.restaurant.id, method);
+      await this.assertGatewayAvailable(
+        ctx.restaurant.id,
+        method,
+        ctx.restaurant.currency || 'INR',
+      );
     }
   }
 

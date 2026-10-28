@@ -1,5 +1,6 @@
 export * from './order-payment.util';
 export * from './currency-minor-unit.util';
+export * from './gateway-minor-unit.util';
 export * from './payable-status.util';
 export * from './order-payment-state.util';
 export * from './gateway-settlement.util';

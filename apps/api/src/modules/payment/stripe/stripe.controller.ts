@@ -13,7 +13,12 @@ import {
 import { Session } from '@thallesp/nestjs-better-auth';
 import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { GatewayChargeNotTakenException, roundMoney } from 'src/lib/payments';
+import {
+  assertGatewayChargesCurrency,
+  GatewayChargeNotTakenException,
+  roundMoney,
+  toGatewayMinorUnits,
+} from 'src/lib/payments';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { StripeGateway } from '../gateways/stripe.gateway';
 import { GatewayAttemptService } from '../gateway-attempt.service';
@@ -85,14 +90,17 @@ export class StripeController {
         `Payment amount (${amount}) exceeds balance due (${balanceDue})`,
       );
     }
+    const currency = order.currency || 'INR';
+    // CH-1c: a currency Stripe can't charge is refused before anything starts.
+    assertGatewayChargesCurrency('stripe', currency);
     // Another charge on this order may already have taken money (BE-POS-06).
     await this.attempts.assertCanStart(businessId, order.id);
 
     const result = await this.stripeGateway.createPaymentIntentForBusiness(
       businessId,
       {
-        amount: Math.round(amount * 100),
-        currency: order.currency || 'INR',
+        amount: toGatewayMinorUnits('stripe', amount, currency),
+        currency,
         orderId: order.id,
         customerEmail: dto.customerEmail,
         metadata: { source: 'pos', orderNumber: order.orderNumber },

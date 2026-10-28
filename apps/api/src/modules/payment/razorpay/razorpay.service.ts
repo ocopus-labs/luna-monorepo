@@ -6,10 +6,13 @@ import { PaymentCredentialsService } from 'src/modules/payment-credentials';
 import {
   GatewayCredentialsMissingException,
   gatewayErrorStatus,
+  toGatewayMinorUnits,
 } from 'src/lib/payments';
 
 export interface RazorpayOrderOptions {
-  amount: number; // in smallest currency unit (paise for INR)
+  /** Major units (₹123.45); converted to the currency's smallest unit here. */
+  amount: number;
+  /** ISO 4217 code; INR when absent. */
   currency?: string;
   receipt?: string;
   notes?: Record<string, string>;
@@ -213,9 +216,11 @@ export class RazorpayService {
   ): Promise<any> {
     const { instance } = await this.getClientForBusiness(businessId);
 
+    const currency = options.currency || 'INR';
     const order = await instance.orders.create({
-      amount: Math.round(options.amount * 100), // Convert to paise
-      currency: options.currency || 'INR',
+      // CH-1c: the currency's own smallest unit (paise, yen, fils).
+      amount: toGatewayMinorUnits('razorpay', options.amount, currency),
+      currency,
       receipt: options.receipt,
       notes: options.notes || {},
     });
@@ -307,17 +312,23 @@ export class RazorpayService {
   }
 
   /**
-   * Process a refund for a specific business
+   * Process a refund for a specific business. `money.amount` is in major
+   * units of `money.currency` (the payment's currency) and is sent in that
+   * currency's smallest unit (CH-1c); no `money` = a full refund.
    */
   async createRefundForBusiness(
     businessId: string,
     paymentId: string,
-    amount?: number,
+    money?: { amount: number; currency: string },
     notes?: Record<string, string>,
   ): Promise<any> {
     const refundOptions: any = { notes: notes || {} };
-    if (amount) {
-      refundOptions.amount = Math.round(amount * 100); // paise
+    if (money?.amount) {
+      refundOptions.amount = toGatewayMinorUnits(
+        'razorpay',
+        money.amount,
+        money.currency,
+      );
     }
 
     const refund = await this.withLegacyRefundFallback(
@@ -380,7 +391,8 @@ export class RazorpayService {
       name: options.description || 'Payment',
       usage: 'single_use',
       fixed_amount: true,
-      payment_amount: Math.round(options.amount * 100),
+      // UPI is rupees only.
+      payment_amount: toGatewayMinorUnits('razorpay', options.amount, 'INR'),
       description: options.description || 'Order payment',
       close_by: options.closeBy || Math.floor(Date.now() / 1000) + 1800, // 30 min default
     });

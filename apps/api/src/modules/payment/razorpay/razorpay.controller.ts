@@ -28,6 +28,7 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import { BusinessRoles, UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
+  assertGatewayChargesCurrency,
   GatewayChargeNotTakenException,
   gatewayErrorStatus,
   roundMoney,
@@ -101,11 +102,14 @@ export class RazorpayController {
         `Payment amount (${amount}) exceeds balance due (${balanceDue})`,
       );
     }
+    // CH-1c: a currency Razorpay can't charge is refused before anything
+    // starts.
+    assertGatewayChargesCurrency('razorpay', order.currency || 'INR');
     // Another charge on this order may already have taken money (BE-POS-06).
     await this.attempts.assertCanStart(businessId, order.id);
 
     // Per-business credentials only (no platform fallback, ORD-15).
-    // createOrderForBusiness converts to paise.
+    // createOrderForBusiness converts to the currency's smallest unit.
     const razorpayOrder = await this.razorpayService.createOrderForBusiness(
       businessId,
       {

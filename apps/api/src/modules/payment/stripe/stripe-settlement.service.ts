@@ -18,6 +18,7 @@ import { generatePaymentNumber } from 'src/lib/common';
 import {
   CONTACT_RESTAURANT_MESSAGE,
   findRecordedPayment,
+  fromGatewayMinorUnits,
   GatewayChargeNotTakenException,
   recordUnappliedCaptureAlert,
   roundMoney,
@@ -155,7 +156,11 @@ export class StripeSettlementService {
       );
     }
 
-    const amount = roundMoney(intent.amountReceived / 100);
+    // CH-1c: Stripe's smallest unit for the intent's currency (paise, whole
+    // yen, fils), the same table the intent was created with.
+    const amount = roundMoney(
+      fromGatewayMinorUnits('stripe', intent.amountReceived, intent.currency),
+    );
     if (!(amount > 0)) {
       throw new BadRequestException('Payment has no received amount');
     }
