@@ -556,8 +556,11 @@ describe('HQ purchasing payables = the outlet’s own Payables totals', () => {
       partlyReceived: '300.00',
       late: '400.00',
     });
-    const sum = (o: Record<string, string>) =>
-      Object.values(o).reduce((t, v) => t + Number(v), 0);
+    const sum = (o: object) =>
+      Object.values(o as Record<string, string>).reduce(
+        (t, v) => t + Number(v),
+        0,
+      );
     expect(sum(inr.posByState)).toBe(Number(inr.openPoValue));
     expect(inr.receiptsByAge).toEqual({
       thisWeek: '110.00',
