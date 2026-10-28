@@ -39,10 +39,19 @@ export function makeTx() {
     $queryRaw: resolved([]),
     business: {
       findUnique: resolved(null),
+      findUniqueOrThrow: resolved({
+        id: 'b-1',
+        status: 'deleted',
+        settings: { paymentCredentials: { key: 'secret' }, tax: { gst: 5 } },
+      }),
       update: echoData({
         id: 'b-1',
         settings: { paymentCredentials: { key: 'secret' }, tax: { gst: 5 } },
       }),
+    },
+    webhookEvent: {
+      findUniqueOrThrow: resolved({ attempts: 3 }),
+      updateMany: resolved({ count: 0 }),
     },
     auditLog: { create: resolved({}) },
     platformAuditLog: { create: resolved({}) },

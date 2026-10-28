@@ -210,8 +210,8 @@ export class AdminPlansService {
 
   /**
    * D22: with live or scheduled subscribers, slug, price, currency,
-   * product and limits are frozen; a change is a new version. A price or
-   * product change is checked (yearly bound, the product at Dodo).
+   * product and limits are frozen; a change is a new version. A price
+   * change must keep the yearly price in bounds. Local checks only.
    */
   private async assertPlanEditAllowed(
     id: PlanId,
@@ -219,10 +219,7 @@ export class AdminPlansService {
     dto: UpdatePlanDto,
   ) {
     const subscribers = await this.planSubscriberCount(id);
-    const changed = changedPlanFields(
-      existing as unknown as Record<string, unknown>,
-      dto as unknown as Record<string, unknown>,
-    );
+    const changed = this.changedFields(existing, dto);
     assertNotFrozen(changed, subscribers);
     if (changesPrice(changed)) {
       assertYearlyPrice(
@@ -230,17 +227,37 @@ export class AdminPlansService {
         nextYearlyPrice(dto, existing),
       );
     }
+  }
+
+  private changedFields(existing: SubscriptionPlan, dto: UpdatePlanDto) {
+    return changedPlanFields(
+      existing as unknown as Record<string, unknown>,
+      dto as unknown as Record<string, unknown>,
+    );
+  }
+
+  /**
+   * A price or product change is checked at Dodo (the product exists, is
+   * free and matches). Called last (CH-4c): nothing local can still refuse
+   * the edit once Dodo has been asked.
+   */
+  private async assertProductStillMatches(
+    id: PlanId,
+    existing: SubscriptionPlan,
+    dto: UpdatePlanDto,
+  ) {
     const nextProduct = nextProductId(dto, existing);
-    if (nextProduct && needsProductCheck(changed)) {
-      await this.validateDodoProduct(
-        nextProduct,
-        {
-          priceMonthly: nextMonthlyPrice(dto, existing),
-          currency: dto.currency ?? existing.currency,
-        },
-        id,
-      );
+    if (!nextProduct || !needsProductCheck(this.changedFields(existing, dto))) {
+      return;
     }
+    await this.validateDodoProduct(
+      nextProduct,
+      {
+        priceMonthly: nextMonthlyPrice(dto, existing),
+        currency: dto.currency ?? existing.currency,
+      },
+      id,
+    );
   }
 
   /** A changed name or slug must be free. */
@@ -270,8 +287,11 @@ export class AdminPlansService {
       throw planNotFound(id);
     }
 
+    // CH-4c: every local check (freeze, yearly bound, name/slug free)
+    // before the Dodo product lookup, which is the slow, remote one.
     await this.assertPlanEditAllowed(id, existing, dto);
     await this.assertRenameFree(dto, existing);
+    await this.assertProductStillMatches(id, existing, dto);
 
     const plan = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.subscriptionPlan.update({
@@ -298,6 +318,15 @@ export class AdminPlansService {
     return plan;
   }
 
+  /**
+   * Archive (or restore) a plan. Archiving a plan with live or scheduled
+   * subscribers is allowed and keeps serving them (CH-4c, PRD 18 ADM-FR-24
+   * and §9 case 8): their subscriptions, renewals and scheduled changes stay
+   * on it; only new purchases and the admin change-plan picker refuse an
+   * archived plan (`PLAN_NOT_PURCHASABLE`). The counts are recorded on the
+   * audit row and returned, so the console's confirmation can say how many
+   * are affected.
+   */
   async archivePlan(id: PlanId, ctx: AdminContext): Promise<any> {
     const plan = await this.prisma.subscriptionPlan.findUnique({
       where: { id },
@@ -315,6 +344,8 @@ export class AdminPlansService {
       });
     }
 
+    const [liveSubscribers, scheduledSubscribers] =
+      await this.planSubscriberCounts(id);
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.subscriptionPlan.update({
         where: { id },
@@ -326,7 +357,7 @@ export class AdminPlansService {
         targetType: 'plan',
         targetId: id,
         before: { status: plan.status },
-        after: { status: newStatus },
+        after: { status: newStatus, liveSubscribers, scheduledSubscribers },
       });
       return row;
     });
@@ -335,12 +366,12 @@ export class AdminPlansService {
       `Plan "${updated.name}" (${updated.id}) status changed to ${newStatus}`,
     );
 
-    return updated;
+    return { ...updated, liveSubscribers, scheduledSubscribers };
   }
 
-  /** Live (trialing/active/past due/on hold) or scheduled subscribers. */
-  private async planSubscriberCount(planId: PlanId): Promise<number> {
-    const [live, scheduled] = await Promise.all([
+  /** [live (trialing/active/past due/on hold), scheduled] subscribers. */
+  private planSubscriberCounts(planId: PlanId): Promise<[number, number]> {
+    return Promise.all([
       this.prisma.subscription.count({
         where: { planId, status: { in: [...LIVE_STATUSES] } },
       }),
@@ -348,6 +379,11 @@ export class AdminPlansService {
         where: { pendingPlanId: planId, status: { in: [...LIVE_STATUSES] } },
       }),
     ]);
+  }
+
+  /** Live or scheduled subscribers, together. */
+  private async planSubscriberCount(planId: PlanId): Promise<number> {
+    const [live, scheduled] = await this.planSubscriberCounts(planId);
     return live + scheduled;
   }
 

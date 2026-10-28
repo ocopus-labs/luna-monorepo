@@ -24,6 +24,7 @@ import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Roles, Session } from '@thallesp/nestjs-better-auth';
 import { AdminService, type AdminContext } from './admin.service';
+import { auditRangeEnd, auditRangeStart } from './admin-audit-export.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { BULK_STEP_UP_THRESHOLD } from 'src/lib/auth/step-up';
 import { streamCsv, UserSession } from 'src/lib/common';
@@ -106,11 +107,20 @@ import {
 import { AdminTwoFactorGuard, AllowWithout2fa } from './admin-two-factor.guard';
 
 const day = () => new Date().toISOString().split('T')[0];
-const optionalDate = (v?: string) => {
-  if (!v) return undefined;
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? undefined : d;
-};
+
+/** The archive toggle's message; archived subscribers stay on it (CH-4c). */
+function archiveMessage(plan: {
+  status: string;
+  liveSubscribers?: number;
+  scheduledSubscribers?: number;
+}): string {
+  if (plan.status !== 'archived') return 'Plan restored successfully';
+  const staying =
+    (plan.liveSubscribers ?? 0) + (plan.scheduledSubscribers ?? 0);
+  return staying > 0
+    ? `Plan archived successfully; its ${staying} current subscriber(s) stay on it`
+    : 'Plan archived successfully';
+}
 
 /**
  * The admin console API (platform-admin brief §12.2). SUPER_ADMIN only
@@ -999,8 +1009,8 @@ export class AdminController {
       userId,
       resource,
       action,
-      startDate: optionalDate(startDate),
-      endDate: optionalDate(endDate),
+      startDate: auditRangeStart(startDate),
+      endDate: auditRangeEnd(endDate),
     });
   }
 
@@ -1021,8 +1031,8 @@ export class AdminController {
       resource,
       action,
       businessId,
-      startDate: optionalDate(startDate),
-      endDate: optionalDate(endDate),
+      startDate: auditRangeStart(startDate),
+      endDate: auditRangeEnd(endDate),
     };
     await this.adminService.auditExport(
       this.ctx(session, req),
@@ -1195,10 +1205,7 @@ export class AdminController {
       id,
       this.ctx(session, req),
     );
-    return {
-      message: `Plan ${plan.status === 'archived' ? 'archived' : 'restored'} successfully`,
-      plan,
-    };
+    return { message: archiveMessage(plan), plan };
   }
 
   // ==================== MAINTENANCE (pa18, D17) ====================

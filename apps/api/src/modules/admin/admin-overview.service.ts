@@ -6,6 +6,7 @@ import {
   type LedgerEvent,
 } from 'src/lib/billing';
 import { businessNames, type AdminDeps } from './admin-shared';
+import { maskedActor, scrubbedAuditDetails } from './admin-redaction';
 
 /** Reconcile finding fields, as the attention list says them. */
 const DRIFT_LABEL: Record<string, string> = {
@@ -134,11 +135,28 @@ const ACTIVITY_DESCRIPTIONS: Record<
     `Admin changed role for ${d?.targetEmail || ''} to ${d?.newRole || ''}`,
 };
 
-function actorName(log: any): string {
+/** An activity feed row as read (`getActivityFeed`'s include). */
+type ActivityLog = {
+  id: string;
+  action: string;
+  resource: string;
+  resourceId: string | null;
+  createdAt: Date;
+  details: unknown;
+  user: { name: string | null; email: string; image?: string | null } | null;
+  business: { name: string } | null;
+};
+
+/** The row after masking: what the description and the response read. */
+type MaskedActivityLog = Omit<ActivityLog, 'details'> & {
+  details: Record<string, unknown> | null;
+};
+
+function actorName(log: MaskedActivityLog): string {
   return log.user?.name || log.user?.email || 'System';
 }
 
-function formatActivityDescription(log: any): string {
+function formatActivityDescription(log: MaskedActivityLog): string {
   const userName = actorName(log);
   const businessName = log.business?.name || '';
   const formatter = ACTIVITY_DESCRIPTIONS[log.action];
@@ -152,7 +170,18 @@ function formatActivityDescription(log: any): string {
   return `${userName} performed ${log.action} on ${log.resource}`;
 }
 
-function activityRow(log: any) {
+/**
+ * One activity feed row. The actor's email is masked and `details` scrubbed
+ * before anything reads them (CH-4c), so neither `userEmail`, the
+ * `userName` fallback nor the description (`targetEmail`) carries a full
+ * address.
+ */
+function activityRow(raw: ActivityLog) {
+  const log: MaskedActivityLog = {
+    ...raw,
+    user: maskedActor(raw.user),
+    details: scrubbedAuditDetails(raw.details),
+  };
   return {
     id: log.id,
     action: log.action,

@@ -16,6 +16,7 @@ import {
   type OffsetResult,
 } from 'src/lib/admin-list';
 import type { AdminWebhookListQueryDto } from './dto/admin-list-queries.dto';
+import { scrubContactDetails } from 'src/lib/common/utils/audit-redaction.util';
 import { redactWebhookPayload } from './admin-redaction';
 import {
   adminAudit,
@@ -63,6 +64,22 @@ function webhookFilterWhere(
         }
       : {}),
   };
+}
+
+/** What a retry needs to know about the event it claims. */
+type RetryEvent = {
+  id: string;
+  status: string;
+  eventType: string;
+  businessId: string | null;
+};
+
+/** An error's first line (driver errors can echo argument values below). */
+function firstLine(error: unknown): string {
+  let raw = 'Non-Error thrown';
+  if (error instanceof Error) raw = error.message;
+  else if (typeof error === 'string') raw = error;
+  return raw.split(String.fromCharCode(10))[0].trim();
 }
 
 function nameOf(names: Map<string, string>, businessId: string | null) {
@@ -196,7 +213,10 @@ export class AdminWebhooksService {
    * Retry a webhook event (pa14): re-runs the **handler** from the stored
    * payload through the same claim as a delivery (BE-PA-14), so a retry
    * can't race Dodo's own redelivery. `failed` and `needs_attention`
-   * events can be retried; the attempt is audited.
+   * events can be retried. The claim and its audit row commit together
+   * (CH-4c); a handler that throws is logged, audited as
+   * `admin.webhook.retry.outcome` and, if it left the claim open, marked
+   * `failed`, instead of being swallowed.
    */
   async retryWebhookEvent(id: string, ctx: AdminContext): Promise<any> {
     const event = await this.prisma.webhookEvent.findUnique({
@@ -212,21 +232,9 @@ export class AdminWebhooksService {
         'Only failed or needs-attention webhook events can be retried',
       );
     }
-    if (!(await this.deps.billingWebhooks.reclaim(id, { force: true }))) {
-      throw new ConflictException({
-        code: 'WEBHOOK_IN_FLIGHT',
-        message: 'That event is being processed right now. Try again shortly.',
-      });
-    }
-    await adminAudit(this.prisma, ctx, {
-      action: 'admin.webhook.retry',
-      targetType: 'webhook_event',
-      targetId: id,
-      businessId: event.businessId,
-      before: { status: event.status, eventType: event.eventType },
-    });
+    const attempts = await this.claimForRetry(event, ctx);
 
-    const status = await this.processWebhook(id);
+    const status = await this.processWebhook(id, attempts, event, ctx);
     this.deps.logger.log(
       `Admin ${ctx.adminId} retried webhook ${id}: ${status}`,
     );
@@ -245,12 +253,92 @@ export class AdminWebhooksService {
     });
   }
 
-  /** The handler's outcome; a throw counts as `failed`. */
-  private async processWebhook(id: string): Promise<string> {
+  /**
+   * Claim the event and write the retry's audit row in one transaction
+   * (CH-4c): no audit row for a claim that didn't commit, no claim without
+   * one. Resolves with the claim's attempt number (the handler's fence).
+   */
+  private claimForRetry(event: RetryEvent, ctx: AdminContext) {
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await this.deps.billingWebhooks.reclaim(event.id, {
+        force: true,
+        tx,
+      });
+      if (!claimed) {
+        throw new ConflictException({
+          code: 'WEBHOOK_IN_FLIGHT',
+          message:
+            'That event is being processed right now. Try again shortly.',
+        });
+      }
+      await adminAudit(tx, ctx, {
+        action: 'admin.webhook.retry',
+        targetType: 'webhook_event',
+        targetId: event.id,
+        businessId: event.businessId,
+        before: { status: event.status, eventType: event.eventType },
+      });
+      const row = await tx.webhookEvent.findUniqueOrThrow({
+        where: { id: event.id },
+        select: { attempts: true },
+      });
+      return row.attempts;
+    });
+  }
+
+  /** The handler's outcome; a throw is recorded, then counts as `failed`. */
+  private async processWebhook(
+    id: string,
+    attempts: number,
+    event: RetryEvent,
+    ctx: AdminContext,
+  ): Promise<string> {
     try {
       return await this.deps.billingWebhooks.process(id);
-    } catch {
+    } catch (error) {
+      await this.recordRetryFailure(attempts, event, ctx, error);
       return 'failed';
     }
+  }
+
+  /**
+   * A retry whose handler threw (CH-4c). The handler records `failed` itself
+   * on a transient error; when it threw before that (event gone, pipeline
+   * unavailable, the status write failing) the claim would sit on
+   * `processing` until the stale-claim takeover, so it is marked `failed`
+   * here, fenced on this claim's attempt. The outcome row is written in the
+   * same transaction. The message is scrubbed: audit rows are append-only.
+   */
+  private async recordRetryFailure(
+    attempts: number,
+    event: RetryEvent,
+    ctx: AdminContext,
+    error: unknown,
+  ) {
+    const message = scrubContactDetails(firstLine(error));
+    this.deps.logger.error(
+      `Admin ${ctx.adminId} retry of webhook ${event.id} failed: ${message}`,
+    );
+    await this.prisma.$transaction(async (tx) => {
+      const stuck = await tx.webhookEvent.updateMany({
+        where: { id: event.id, status: 'processing', attempts },
+        data: {
+          status: 'failed',
+          errorMessage: `Admin retry failed: ${message}`,
+          nextAttemptAt: null,
+        },
+      });
+      await adminAudit(tx, ctx, {
+        action: 'admin.webhook.retry.outcome',
+        targetType: 'webhook_event',
+        targetId: event.id,
+        businessId: event.businessId,
+        after: {
+          outcome: 'error',
+          error: message,
+          claimReleased: stuck.count === 1,
+        },
+      });
+    });
   }
 }

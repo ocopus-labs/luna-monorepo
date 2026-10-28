@@ -267,15 +267,18 @@ export class BillingWebhookService implements OnModuleInit {
   /**
    * Re-claim a stored event for our retry job or the admin Retry (pa14).
    * `force` lets an admin re-run a `needs_attention` event after fixing the
-   * cause. Returns false when someone else holds it.
+   * cause. Returns false when someone else holds it. `tx` claims inside the
+   * caller's transaction, so the admin Retry commits the claim and its audit
+   * row together (CH-4c).
    */
   async reclaim(
     id: string,
-    opts: { force?: boolean; now?: Date } = {},
+    opts: { force?: boolean; now?: Date; tx?: Prisma.TransactionClient } = {},
   ): Promise<boolean> {
     const now = opts.now ?? new Date();
     const statuses = opts.force ? ['failed', 'needs_attention'] : ['failed'];
-    const claimed = await this.prisma.webhookEvent.updateMany({
+    const db = opts.tx ?? this.prisma;
+    const claimed = await db.webhookEvent.updateMany({
       where: {
         id,
         OR: [
