@@ -80,20 +80,108 @@ export function branchOrder(
   transfers: readonly CoreTransfer[] = [],
 ): string[] {
   const order = new Map<string, number>();
-  for (const a of allocations) {
-    const was = order.get(a.toBusinessId);
-    if (was === undefined || a.sortOrder < was) {
-      order.set(a.toBusinessId, a.sortOrder);
-    }
-  }
+  for (const a of allocations) keepLowest(order, a.toBusinessId, a.sortOrder);
   for (const t of transfers) {
     if (!order.has(t.toBusinessId)) {
       order.set(t.toBusinessId, Number.MAX_SAFE_INTEGER);
     }
   }
   return [...order.entries()]
-    .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .sort((a, b) => a[1] - b[1] || compareIds(a[0], b[0]))
     .map(([id]) => id);
+}
+
+function compareIds(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+/** Keeps the lowest sort order seen per branch. */
+function keepLowest(
+  order: Map<string, number>,
+  branch: string,
+  sortOrder: number,
+): void {
+  const was = order.get(branch);
+  if (was === undefined || sortOrder < was) order.set(branch, sortOrder);
+}
+
+const DISPATCHED_STATES =
+  CENTRAL_PO_DISPATCHED_TRANSFER_STATES as readonly string[];
+
+/** A line's per-branch cell, created on first touch (insertion order kept). */
+function cellOf(cells: Map<string, CoreCell>, branch: string): CoreCell {
+  let c = cells.get(branch);
+  if (!c) {
+    c = emptyCell();
+    cells.set(branch, c);
+  }
+  return c;
+}
+
+function addAllocations(
+  cells: Map<string, CoreCell>,
+  lineId: string,
+  allocations: readonly CoreAllocation[],
+): void {
+  for (const a of allocations) {
+    if (a.itemId !== lineId) continue;
+    const c = cellOf(cells, a.toBusinessId);
+    c.allocated += a.qty;
+    c.short += a.short;
+  }
+}
+
+/** Adds one transfer's lines for this PO line; returns what they carry. */
+function addTransfer(
+  cells: Map<string, CoreCell>,
+  lineId: string,
+  t: CoreTransfer,
+): number {
+  let carried = 0;
+  for (const l of t.lines) {
+    if (l.itemId !== lineId) continue;
+    const on = transferLineCarries(t.status, l.requested, l.sent);
+    if (on === 0 && t.status === 'cancelled') continue;
+    const c = cellOf(cells, t.toBusinessId);
+    c.onTransfer += on;
+    if (DISPATCHED_STATES.includes(t.status)) c.dispatched += l.sent ?? 0;
+    c.received += l.received;
+    carried += on;
+  }
+  return carried;
+}
+
+/** Sets each cell's want; returns the line's total allocated. */
+function settleWants(cells: Map<string, CoreCell>): number {
+  let allocated = 0;
+  for (const c of cells.values()) {
+    c.want = Math.max(0, c.allocated - c.onTransfer);
+    allocated += c.allocated;
+  }
+  return allocated;
+}
+
+function lineFigures(
+  line: CoreLine,
+  allocations: readonly CoreAllocation[],
+  transfers: readonly CoreTransfer[],
+  excludeRunKey: string | undefined,
+): CoreLineFigures {
+  const cells = new Map<string, CoreCell>();
+  addAllocations(cells, line.id, allocations);
+  let carried = 0;
+  for (const t of transfers) {
+    if (excludeRunKey && t.runKey === excludeRunKey) continue;
+    carried += addTransfer(cells, line.id, t);
+  }
+  const allocated = settleWants(cells);
+  return {
+    line,
+    allocated,
+    available: Math.max(0, line.received - carried),
+    cells,
+  };
 }
 
 /**
@@ -106,52 +194,11 @@ export function centralPoFigures(
   transfers: readonly CoreTransfer[],
   opts: { excludeRunKey?: string } = {},
 ): CoreLineFigures[] {
-  const dispatchedStates =
-    CENTRAL_PO_DISPATCHED_TRANSFER_STATES as readonly string[];
   return [...lines]
     .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((line) => {
-      const cells = new Map<string, CoreCell>();
-      const cell = (b: string) => {
-        let c = cells.get(b);
-        if (!c) {
-          c = emptyCell();
-          cells.set(b, c);
-        }
-        return c;
-      };
-      for (const a of allocations) {
-        if (a.itemId !== line.id) continue;
-        const c = cell(a.toBusinessId);
-        c.allocated += a.qty;
-        c.short += a.short;
-      }
-      let carried = 0;
-      for (const t of transfers) {
-        if (opts.excludeRunKey && t.runKey === opts.excludeRunKey) continue;
-        for (const l of t.lines) {
-          if (l.itemId !== line.id) continue;
-          const on = transferLineCarries(t.status, l.requested, l.sent);
-          if (on === 0 && t.status === 'cancelled') continue;
-          const c = cell(t.toBusinessId);
-          c.onTransfer += on;
-          if (dispatchedStates.includes(t.status)) c.dispatched += l.sent ?? 0;
-          c.received += l.received;
-          carried += on;
-        }
-      }
-      let allocated = 0;
-      for (const c of cells.values()) {
-        c.want = Math.max(0, c.allocated - c.onTransfer);
-        allocated += c.allocated;
-      }
-      return {
-        line,
-        allocated,
-        available: Math.max(0, line.received - carried),
-        cells,
-      };
-    });
+    .map((line) =>
+      lineFigures(line, allocations, transfers, opts.excludeRunKey),
+    );
 }
 
 /**
@@ -193,6 +240,14 @@ export function planCell(
   return plan.get(branch)?.find((p) => p.itemId === itemId)?.qty ?? 0;
 }
 
+/** One allocation row a short receipt changes. */
+export interface ShortSettlementRow {
+  itemId: string;
+  toBusinessId: string;
+  qty: number;
+  addShort: number;
+}
+
 /**
  * Short receipt: on a closed line with nothing left to send, each branch's
  * unmet want comes off its allocation (recorded as short). Figures must
@@ -200,29 +255,29 @@ export function planCell(
  */
 export function shortSettlement(
   figures: readonly CoreLineFigures[],
-): Array<{
-  itemId: string;
-  toBusinessId: string;
-  qty: number;
-  addShort: number;
-}> {
-  const out: Array<{
-    itemId: string;
-    toBusinessId: string;
-    qty: number;
-    addShort: number;
-  }> = [];
+): ShortSettlementRow[] {
+  const out: ShortSettlementRow[] = [];
   for (const f of figures) {
-    if (!f.line.closed || f.available > 0) continue;
-    for (const [b, c] of f.cells) {
-      if (c.want <= 0 || c.allocated <= 0) continue;
-      out.push({
-        itemId: f.line.id,
-        toBusinessId: b,
-        qty: c.allocated - c.want,
-        addShort: c.want,
-      });
-    }
+    if (lineSettlesShort(f)) out.push(...lineShortfalls(f));
+  }
+  return out;
+}
+
+/** A closed line with nothing left to send. */
+function lineSettlesShort(f: CoreLineFigures): boolean {
+  return f.line.closed && f.available <= 0;
+}
+
+function lineShortfalls(f: CoreLineFigures): ShortSettlementRow[] {
+  const out: ShortSettlementRow[] = [];
+  for (const [b, c] of f.cells) {
+    if (c.want <= 0 || c.allocated <= 0) continue;
+    out.push({
+      itemId: f.line.id,
+      toBusinessId: b,
+      qty: c.allocated - c.want,
+      addShort: c.want,
+    });
   }
   return out;
 }

@@ -1,0 +1,57 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`BrandSupplierService.update — what an edit writes (CS-1b) every field: the brand row data in order, the audit field list in order 1`] = `
+{
+  "address": "14 Milk Lane",
+  "bankAccountLast4": "7777",
+  "bankDetails": "<sealed>",
+  "categories": [
+    "dairy",
+    "cheese",
+  ],
+  "city": "Mumbai",
+  "code": "DDF",
+  "contactPerson": "Meera",
+  "creditDays": 30,
+  "email": "new@dairy.example",
+  "name": "Dairy Direct Foods",
+  "nameKey": "dairy direct foods",
+  "notes": "HQ note 2",
+  "pan": "AAACR5055K",
+  "paymentTerms": "Net 30",
+  "phone": "+919000000001",
+  "pincode": "400001",
+  "stateCode": "24",
+  "status": "inactive",
+  "taxId": "24AAACR5055K1ZD",
+  "version": {
+    "increment": 1,
+  },
+}
+`;
+
+exports[`BrandSupplierService.update — what an edit writes (CS-1b) every field: the brand row data in order, the audit field list in order 2`] = `
+{
+  "fields": [
+    "name",
+    "code",
+    "contactPerson",
+    "phone",
+    "email",
+    "address",
+    "city",
+    "pincode",
+    "stateCode",
+    "pan",
+    "taxId",
+    "categories",
+    "paymentTerms",
+    "creditDays",
+    "bank",
+    "notes",
+    "status",
+  ],
+  "status": "inactive",
+  "version": 3,
+}
+`;

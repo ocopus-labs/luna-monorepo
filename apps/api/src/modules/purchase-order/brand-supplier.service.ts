@@ -18,7 +18,7 @@ import {
   type HqOutlet,
 } from 'src/lib/franchise';
 import { TenantContext } from 'src/lib/tenant';
-import { isUniqueViolation, normalizePhone } from 'src/lib/common';
+import { isUniqueViolation } from 'src/lib/common';
 import { PrismaService } from 'src/modules/prisma';
 import { franchiseCoverageRefusal } from 'src/lib/billing';
 import {
@@ -36,6 +36,51 @@ import type {
   UpdateBrandSupplierDto,
 } from './dto/brand-supplier.dto';
 import type { SupplierBankDetailsDto } from './dto/supplier.dto';
+import {
+  adoptVerdict,
+  brandUpdateData,
+  changedColumns,
+  cleanName,
+  editedFields,
+  linkView,
+  nameAndCodeOf,
+  phoneOf,
+  skip,
+  skippedAt,
+  type NameAndCode,
+  type OutletOutcome,
+} from './brand-supplier-steps';
+
+type Tx = Prisma.TransactionClient;
+
+/** How a push writes each outlet. */
+interface SyncOptions {
+  userId: string;
+  /** Copy the brand's status too (a link, or an edit that changed it). */
+  withStatus: boolean;
+  /** Adopt or create when the outlet has no linked supplier yet (a link). */
+  mayCreate: boolean;
+}
+
+/** One outlet's sync, inside its transaction. */
+interface OutletSync extends SyncOptions {
+  businessId: string;
+  row: BrandSupplier;
+  now: Date;
+}
+
+/** The outlet supplier a sync writes, and how it got there. */
+interface SyncTarget {
+  supplierId: string;
+  status: 'synced' | 'adopted';
+}
+
+/** A brand supplier being written, and by whom. */
+interface BrandKey {
+  franchiseId: string;
+  id: string;
+  userId: string;
+}
 
 /** The outlet-supplier columns a brand supplier sets (its managed fields). */
 export function brandSupplierColumns(b: BrandSupplier) {
@@ -71,8 +116,6 @@ export function brandSupplierSkip(o: HqOutlet): BrandSupplierSkipReason | null {
   }
   return null;
 }
-
-type OutletOutcome = Omit<BrandSupplierOutletResultDto, 'name'>;
 
 /** One outlet's write, one transaction. */
 const OUTLET_TX = { timeout: 20_000, maxWait: 10_000 } as const;
@@ -178,16 +221,12 @@ export class BrandSupplierService {
     for (const s of linked) {
       if (!s.brandSupplierId) continue;
       const list = out.get(s.brandSupplierId) ?? [];
-      list.push({
-        businessId: s.businessId,
-        outletName: names.get(s.businessId) ?? '',
-        supplierId: s.id,
-        state:
-          (s.brandVersion ?? 0) >= (version.get(s.brandSupplierId) ?? 0)
-            ? 'in_sync'
-            : 'out_of_date',
-        syncedAt: s.brandSyncedAt?.toISOString() ?? null,
-      });
+      list.push(
+        linkView(s, {
+          outletName: names.get(s.businessId) ?? '',
+          brandVersion: version.get(s.brandSupplierId) ?? 0,
+        }),
+      );
       out.set(s.brandSupplierId, list);
     }
     for (const list of out.values()) {
@@ -196,9 +235,9 @@ export class BrandSupplierService {
     return out;
   }
 
-  private async findRow(franchiseId: string, id: string) {
+  private async findRow(key: { franchiseId: string; id: string }) {
     const row = await this.prisma.brandSupplier.findFirst({
-      where: { id, franchiseId },
+      where: { id: key.id, franchiseId: key.franchiseId },
     });
     if (!row) throw BrandSupplierService.notFound();
     return row;
@@ -263,7 +302,7 @@ export class BrandSupplierService {
     const scope = await hqScope(this.prisma, franchiseId, userId, {
       roles: FRANCHISE_ROLES.MEMBER,
     });
-    const row = await this.findRow(franchiseId, id);
+    const row = await this.findRow({ franchiseId, id });
     const links = await this.linksOf([row], scope.outlets);
     return BrandSupplierService.view(
       row,
@@ -281,7 +320,7 @@ export class BrandSupplierService {
     await hqScope(this.prisma, franchiseId, userId, {
       roles: FRANCHISE_ROLES.OWNER,
     });
-    const row = await this.findRow(franchiseId, id);
+    const row = await this.findRow({ franchiseId, id });
     const bank = openSupplierBank(row.bankDetails);
     await recordFranchiseAudit(this.prisma, {
       franchiseId,
@@ -300,8 +339,11 @@ export class BrandSupplierService {
    * The franchise owner, and HQ writable (RX-36: at least one active outlet
    * covered by Enterprise; grace is read-only), as `assertHqWritable`.
    */
-  private async assertOwnerWritable(franchiseId: string, userId: string) {
-    const scope = await hqScope(this.prisma, franchiseId, userId, {
+  private async assertOwnerWritable(by: {
+    franchiseId: string;
+    userId: string;
+  }) {
+    const scope = await hqScope(this.prisma, by.franchiseId, by.userId, {
       roles: FRANCHISE_ROLES.OWNER,
       activeOnly: true,
     });
@@ -317,28 +359,14 @@ export class BrandSupplierService {
     }
   }
 
-  private static taken(name: string) {
-    return new ConflictException({
-      code: 'SUPPLIER_NAME_TAKEN',
-      message: `The brand already has a supplier named ${name}.`,
-      details: { field: 'name', supplier: name },
-    });
-  }
-
-  private static codeTaken(code: string) {
-    return new ConflictException({
-      code: 'SUPPLIER_CODE_TAKEN',
-      message: `Another brand supplier already has the code ${code}.`,
-      details: { field: 'code', code },
-    });
-  }
-
-  private async clashOf(
-    franchiseId: string,
-    name: string,
-    code: string | null | undefined,
-    exceptId?: string,
-  ): Promise<ConflictException> {
+  /** Which brand unique key a write hit: the code when another row has it. */
+  private async clashOf(clash: {
+    franchiseId: string;
+    name: string;
+    code: string | null | undefined;
+    exceptId?: string;
+  }): Promise<ConflictException> {
+    const { franchiseId, name, code, exceptId } = clash;
     if (code) {
       const hit = await this.prisma.brandSupplier.findFirst({
         where: {
@@ -348,9 +376,19 @@ export class BrandSupplierService {
         },
         select: { id: true },
       });
-      if (hit) return BrandSupplierService.codeTaken(code);
+      if (hit) {
+        return new ConflictException({
+          code: 'SUPPLIER_CODE_TAKEN',
+          message: `Another brand supplier already has the code ${code}.`,
+          details: { field: 'code', code },
+        });
+      }
     }
-    return BrandSupplierService.taken(name);
+    return new ConflictException({
+      code: 'SUPPLIER_NAME_TAKEN',
+      message: `The brand already has a supplier named ${name}.`,
+      details: { field: 'name', supplier: name },
+    });
   }
 
   async create(
@@ -358,10 +396,10 @@ export class BrandSupplierService {
     dto: CreateBrandSupplierDto,
     userId: string,
   ): Promise<BrandSupplierDto> {
-    await this.assertOwnerWritable(franchiseId, userId);
+    await this.assertOwnerWritable({ franchiseId, userId });
     SupplierService.checkTaxId(dto.taxId);
     const identity = SupplierService.identity(dto);
-    const name = dto.name.trim().replace(/\s+/g, ' ');
+    const name = cleanName(dto.name);
     const code = supplierCodeKey(dto.code);
     const count = await this.prisma.brandSupplier.count({
       where: { franchiseId },
@@ -412,7 +450,7 @@ export class BrandSupplierService {
       return BrandSupplierService.view(row, true, []);
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw await this.clashOf(franchiseId, name, code);
+        throw await this.clashOf({ franchiseId, name, code });
       }
       throw err;
     }
@@ -431,83 +469,79 @@ export class BrandSupplierService {
     supplier: BrandSupplierDto;
     results: BrandSupplierOutletResultDto[];
   }> {
-    await this.assertOwnerWritable(franchiseId, userId);
+    await this.assertOwnerWritable({ franchiseId, userId });
     SupplierService.checkTaxId(dto.taxId);
-    const name =
-      dto.name !== undefined ? dto.name.trim().replace(/\s+/g, ' ') : undefined;
-    const code = dto.code !== undefined ? supplierCodeKey(dto.code) : undefined;
-    let row: BrandSupplier;
-    let statusChanged = false;
+    const edit = nameAndCodeOf(dto);
+    const key: BrandKey = { franchiseId, id, userId };
+    let saved: { row: BrandSupplier; statusChanged: boolean };
     try {
-      row = await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "brand_suppliers"
-          WHERE "franchise_id" = ${franchiseId} AND "id" = ${id} FOR UPDATE`;
-        const before = await tx.brandSupplier.findFirst({
-          where: { id, franchiseId },
-        });
-        if (!before) throw BrandSupplierService.notFound();
-        const identity = SupplierService.identity(dto, before);
-        statusChanged =
-          dto.status !== undefined && dto.status !== before.status;
-        const data: Prisma.BrandSupplierUpdateManyMutationInput = {
-          ...(name !== undefined && { name, nameKey: supplierNameKey(name) }),
-          ...(code !== undefined && { code }),
-          ...(dto.contactPerson !== undefined && {
-            contactPerson: dto.contactPerson,
-          }),
-          ...(dto.phone !== undefined && { phone: phoneOf(dto.phone) }),
-          ...(dto.email !== undefined && {
-            email: dto.email?.toLowerCase() ?? null,
-          }),
-          ...(dto.address !== undefined && { address: dto.address }),
-          ...(dto.city !== undefined && { city: dto.city }),
-          ...(dto.pincode !== undefined && { pincode: dto.pincode }),
-          ...identity,
-          ...(dto.taxId !== undefined && { taxId: dto.taxId }),
-          ...(dto.categories !== undefined && {
-            categories: [...new Set(dto.categories)],
-          }),
-          ...(dto.paymentTerms !== undefined && {
-            paymentTerms: dto.paymentTerms,
-          }),
-          ...(dto.creditDays !== undefined && { creditDays: dto.creditDays }),
-          ...(dto.bank !== undefined && sealSupplierBank(dto.bank)),
-          ...(dto.notes !== undefined && { notes: dto.notes }),
-          ...(dto.status !== undefined && { status: dto.status }),
-          version: { increment: 1 },
-        };
-        await tx.brandSupplier.updateMany({
-          where: { id, franchiseId },
-          data,
-        });
-        const after = await tx.brandSupplier.findFirst({
-          where: { id, franchiseId },
-        });
-        await recordFranchiseAudit(tx, {
-          franchiseId,
-          actorUserId: userId,
-          action: 'franchise.supplier_updated',
-          targetType: 'brand_supplier',
-          targetId: id,
-          details: {
-            version: after!.version,
-            fields: Object.keys(data)
-              .filter((k) => k !== 'version' && k !== 'nameKey')
-              .map((k) =>
-                k === 'bankDetails' || k === 'bankAccountLast4' ? 'bank' : k,
-              )
-              .filter((k, i, a) => a.indexOf(k) === i),
-            ...(statusChanged && { status: dto.status }),
-          },
-        });
-        return after!;
-      });
+      saved = await this.prisma.$transaction((tx) =>
+        this.updateRowInTx(tx, key, dto, edit),
+      );
     } catch (err) {
       if (isUniqueViolation(err)) {
-        throw await this.clashOf(franchiseId, name ?? '', code, id);
+        throw await this.clashOf({
+          franchiseId,
+          name: edit.name ?? '',
+          code: edit.code,
+          exceptId: id,
+        });
       }
       throw err;
     }
+    return this.pushEdit(key, saved);
+  }
+
+  /** The brand row's edit under its row lock (version + 1), audited. */
+  private async updateRowInTx(
+    tx: Tx,
+    key: BrandKey,
+    dto: UpdateBrandSupplierDto,
+    edit: NameAndCode,
+  ): Promise<{ row: BrandSupplier; statusChanged: boolean }> {
+    const { franchiseId, id, userId } = key;
+    await tx.$queryRaw`SELECT "id" FROM "brand_suppliers"
+      WHERE "franchise_id" = ${franchiseId} AND "id" = ${id} FOR UPDATE`;
+    const before = await tx.brandSupplier.findFirst({
+      where: { id, franchiseId },
+    });
+    if (!before) throw BrandSupplierService.notFound();
+    const identity = SupplierService.identity(dto, before);
+    const statusChanged =
+      dto.status !== undefined && dto.status !== before.status;
+    const data = brandUpdateData(dto, { ...edit, identity });
+    await tx.brandSupplier.updateMany({
+      where: { id, franchiseId },
+      data,
+    });
+    const after = await tx.brandSupplier.findFirst({
+      where: { id, franchiseId },
+    });
+    await recordFranchiseAudit(tx, {
+      franchiseId,
+      actorUserId: userId,
+      action: 'franchise.supplier_updated',
+      targetType: 'brand_supplier',
+      targetId: id,
+      details: {
+        version: after!.version,
+        fields: editedFields(data),
+        ...(statusChanged && { status: dto.status }),
+      },
+    });
+    return { row: after!, statusChanged };
+  }
+
+  /** Copy a saved edit to every linked outlet the caller may write to. */
+  private async pushEdit(
+    key: BrandKey,
+    saved: { row: BrandSupplier; statusChanged: boolean },
+  ): Promise<{
+    supplier: BrandSupplierDto;
+    results: BrandSupplierOutletResultDto[];
+  }> {
+    const { franchiseId, id, userId } = key;
+    const { row } = saved;
     const scope = await hqScope(this.prisma, franchiseId, userId, {
       roles: FRANCHISE_ROLES.OWNER,
     });
@@ -520,13 +554,11 @@ export class BrandSupplierService {
     const targets = scope.outlets.filter((o) =>
       linkedAt.some((l) => l.businessId === o.businessId),
     );
-    const results = await this.pushTo(
-      targets,
-      row,
+    const results = await this.pushTo(targets, row, {
       userId,
-      statusChanged,
-      false,
-    );
+      withStatus: saved.statusChanged,
+      mayCreate: false,
+    });
     const links = await this.linksOf([row], scope.outlets);
     return {
       supplier: BrandSupplierService.view(row, true, links.get(id) ?? []),
@@ -544,13 +576,17 @@ export class BrandSupplierService {
     supplier: BrandSupplierDto;
     results: BrandSupplierOutletResultDto[];
   }> {
-    await this.assertOwnerWritable(franchiseId, userId);
-    const row = await this.findRow(franchiseId, id);
+    await this.assertOwnerWritable({ franchiseId, userId });
+    const row = await this.findRow({ franchiseId, id });
     const scope = await hqScope(this.prisma, franchiseId, userId, {
       roles: FRANCHISE_ROLES.OWNER,
       businessIds,
     });
-    const results = await this.pushTo(scope.outlets, row, userId, true, true);
+    const results = await this.pushTo(scope.outlets, row, {
+      userId,
+      withStatus: true,
+      mayCreate: true,
+    });
     await recordFranchiseAudit(this.prisma, {
       franchiseId,
       actorUserId: userId,
@@ -592,8 +628,8 @@ export class BrandSupplierService {
     businessId: string,
     userId: string,
   ): Promise<BrandSupplierOutletResultDto> {
-    await this.assertOwnerWritable(franchiseId, userId);
-    await this.findRow(franchiseId, id);
+    await this.assertOwnerWritable({ franchiseId, userId });
+    await this.findRow({ franchiseId, id });
     const scope = await hqScope(this.prisma, franchiseId, userId, {
       roles: FRANCHISE_ROLES.OWNER,
       businessIds: [businessId],
@@ -606,38 +642,13 @@ export class BrandSupplierService {
     // nothing there (its own supplier stops following the brand anyway, see
     // `SupplierService.brandLinkLive`).
     const skipped = brandSupplierSkip(o);
-    if (skipped) {
-      return {
-        businessId,
-        name: o.name,
-        status: 'skipped',
-        reason: skipped,
-        supplierId: null,
-      };
-    }
+    if (skipped) return skippedAt(o, skipped);
     const result = await this.inOutlet(o, async () =>
-      this.prisma.$transaction(async (tx) => {
-        const s = await tx.supplier.findFirst({
-          where: { businessId, brandSupplierId: id },
-          select: { id: true },
-        });
-        if (!s) return null;
-        await tx.supplier.updateMany({
-          where: { id: s.id, businessId },
-          data: { brandSupplierId: null, brandVersion: null },
-        });
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId,
-            action: 'supplier.brand_unlinked',
-            resource: 'supplier',
-            resourceId: s.id,
-            details: { brandSupplierId: id, franchiseId } as object,
-          },
-        });
-        return s.id;
-      }, OUTLET_TX),
+      this.prisma.$transaction(
+        (tx) =>
+          BrandSupplierService.unlinkInTx(tx, { franchiseId, id, userId }, o),
+        OUTLET_TX,
+      ),
     );
     if (!result) {
       throw new NotFoundException('That outlet isn’t linked to this supplier.');
@@ -664,6 +675,36 @@ export class BrandSupplierService {
     };
   }
 
+  /** The outlet's linked supplier stops following the brand (its id, or null). */
+  private static async unlinkInTx(
+    tx: Tx,
+    key: BrandKey,
+    o: HqOutlet,
+  ): Promise<string | null> {
+    const { franchiseId, id, userId } = key;
+    const { businessId } = o;
+    const s = await tx.supplier.findFirst({
+      where: { businessId, brandSupplierId: id },
+      select: { id: true },
+    });
+    if (!s) return null;
+    await tx.supplier.updateMany({
+      where: { id: s.id, businessId },
+      data: { brandSupplierId: null, brandVersion: null },
+    });
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId,
+        action: 'supplier.brand_unlinked',
+        resource: 'supplier',
+        resourceId: s.id,
+        details: { brandSupplierId: id, franchiseId } as object,
+      },
+    });
+    return s.id;
+  }
+
   /**
    * Delete a brand supplier (owner, write gate). Every linked outlet
    * supplier becomes an outlet-only one (FK ON DELETE SET NULL): its
@@ -672,7 +713,7 @@ export class BrandSupplierService {
    * request at brand level.
    */
   async remove(franchiseId: string, id: string, userId: string): Promise<void> {
-    await this.assertOwnerWritable(franchiseId, userId);
+    await this.assertOwnerWritable({ franchiseId, userId });
     await this.prisma.$transaction(async (tx) => {
       const gone = await tx.brandSupplier.deleteMany({
         where: { id, franchiseId },
@@ -702,47 +743,38 @@ export class BrandSupplierService {
   private async pushTo(
     outlets: readonly HqOutlet[],
     row: BrandSupplier,
-    userId: string,
-    withStatus: boolean,
-    mayCreate: boolean,
+    opts: SyncOptions,
   ): Promise<BrandSupplierOutletResultDto[]> {
     const out: BrandSupplierOutletResultDto[] = [];
     for (const o of outlets) {
-      const reason = brandSupplierSkip(o);
-      if (reason) {
-        out.push({
-          businessId: o.businessId,
-          name: o.name,
-          status: 'skipped',
-          reason,
-          supplierId: null,
-        });
-        continue;
-      }
-      try {
-        const r = await this.inOutlet(o, () =>
-          this.syncOutlet(o.businessId, row, userId, withStatus, mayCreate),
-        );
-        out.push({ ...r, name: o.name });
-      } catch (err) {
-        if (!isUniqueViolation(err)) throw err;
-        out.push({
-          businessId: o.businessId,
-          name: o.name,
-          status: 'skipped',
-          reason: await this.clashReason(o.businessId, row),
-          supplierId: null,
-        });
-      }
+      out.push(await this.pushOne(o, row, opts));
     }
     return out;
   }
 
+  /** One outlet of a push: skipped with a reason, or synced in its scope. */
+  private async pushOne(
+    o: HqOutlet,
+    row: BrandSupplier,
+    opts: SyncOptions,
+  ): Promise<BrandSupplierOutletResultDto> {
+    const reason = brandSupplierSkip(o);
+    if (reason) return skippedAt(o, reason);
+    try {
+      const r = await this.inOutlet(o, () => this.syncOutlet(o, row, opts));
+      return { ...r, name: o.name };
+    } catch (err) {
+      if (!isUniqueViolation(err)) throw err;
+      return skippedAt(o, await this.clashReason(o, row));
+    }
+  }
+
   /** Which unique key a failed copy hit at the outlet. */
   private async clashReason(
-    businessId: string,
+    o: HqOutlet,
     row: BrandSupplier,
   ): Promise<BrandSupplierSkipReason> {
+    const { businessId } = o;
     if (row.code) {
       const hit = await this.prisma.supplier.findFirst({
         where: {
@@ -763,190 +795,217 @@ export class BrandSupplierService {
    * a different GSTIN (or a GSTIN on another name) is a conflict, left alone.
    */
   private async syncOutlet(
-    businessId: string,
+    o: HqOutlet,
     row: BrandSupplier,
-    userId: string,
-    withStatus: boolean,
-    mayCreate: boolean,
+    opts: SyncOptions,
   ): Promise<OutletOutcome> {
+    const { businessId } = o;
     return this.prisma.$transaction(async (tx) => {
-      const cols = brandSupplierColumns(row);
-      const now = new Date();
-      const linked = await tx.supplier.findFirst({
-        where: { businessId, brandSupplierId: row.id },
-        select: { id: true, brandVersion: true },
-      });
-      let supplierId: string;
-      let status: OutletOutcome['status'];
-      if (linked) {
-        await tx.$queryRaw`SELECT "id" FROM "suppliers"
-          WHERE "business_id" = ${businessId} AND "id" = ${linked.id} FOR UPDATE`;
-        if ((linked.brandVersion ?? 0) >= row.version) {
-          return {
-            businessId,
-            status: 'unchanged',
-            reason: null,
-            supplierId: linked.id,
-          };
-        }
-        supplierId = linked.id;
-        status = 'synced';
-      } else {
-        if (!mayCreate) {
-          return {
-            businessId,
-            status: 'unchanged',
-            reason: null,
-            supplierId: null,
-          };
-        }
-        const candidates = await tx.supplier.findMany({
-          where: {
-            businessId,
-            OR: [
-              { nameKey: row.nameKey },
-              ...(row.taxId ? [{ taxId: row.taxId }] : []),
-            ],
-          },
-          select: {
-            id: true,
-            nameKey: true,
-            taxId: true,
-            brandSupplierId: true,
-          },
-          take: 3,
-        });
-        if (candidates.length > 1) {
-          return skip(businessId, 'conflict');
-        }
-        const hit = candidates[0];
-        if (hit) {
-          if (hit.brandSupplierId) return skip(businessId, 'name_taken');
-          const gstinDiffers =
-            !!hit.taxId && !!row.taxId && hit.taxId !== row.taxId;
-          if (gstinDiffers) return skip(businessId, 'conflict');
-          supplierId = hit.id;
-          status = 'adopted';
-        } else {
-          const created = await tx.supplier.create({
-            data: {
-              businessId,
-              ...cols,
-              status: row.status,
-              createdBy: userId,
-              brandSupplierId: row.id,
-              brandVersion: row.version,
-              brandSyncedAt: now,
-            },
-            select: { id: true },
-          });
-          await tx.auditLog.create({
-            data: {
-              businessId,
-              userId,
-              action: 'supplier.brand_linked',
-              resource: 'supplier',
-              resourceId: created.id,
-              details: {
-                brandSupplierId: row.id,
-                franchiseId: row.franchiseId,
-                version: row.version,
-                created: true,
-              } as object,
-            },
-          });
-          return {
-            businessId,
-            status: 'created',
-            reason: null,
-            supplierId: created.id,
-          };
-        }
+      const sync: OutletSync = { ...opts, businessId, row, now: new Date() };
+      const target = await BrandSupplierService.syncTarget(tx, sync);
+      if ('outcome' in target) return target.outcome;
+      if ('create' in target) {
+        return BrandSupplierService.createLinked(tx, sync);
       }
-      if (row.code) {
-        const codeClash = await tx.supplier.findFirst({
-          where: { businessId, code: row.code, id: { not: supplierId } },
-          select: { id: true },
-        });
-        if (codeClash) return skip(businessId, 'code_taken');
-      }
-      const before = await tx.supplier.findFirst({
-        where: { id: supplierId, businessId },
-      });
-      // Adopting the outlet's own supplier keeps its bank details when the
-      // brand has none (a brand removal still reaches linked copies).
-      const keepBank = status === 'adopted' && !row.bankDetails;
-      const data = {
-        ...cols,
-        ...(keepBank && {
-          bankDetails: before?.bankDetails ?? null,
-          bankAccountLast4: before?.bankAccountLast4 ?? null,
-        }),
-      };
-      const changed = before ? changedColumns(before, data) : [];
-      await tx.supplier.updateMany({
-        where: { id: supplierId, businessId },
-        data: {
-          ...data,
-          ...(withStatus && { status: row.status }),
-          brandSupplierId: row.id,
-          brandVersion: row.version,
-          brandSyncedAt: now,
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId,
-          action:
-            status === 'adopted'
-              ? 'supplier.brand_linked'
-              : 'supplier.brand_synced',
-          resource: 'supplier',
-          resourceId: supplierId,
-          details: {
-            brandSupplierId: row.id,
-            franchiseId: row.franchiseId,
-            version: row.version,
-            adopted: status === 'adopted',
-            // Names only: which of the outlet's details the brand replaced.
-            fields: changed,
-          } as object,
-        },
-      });
-      return { businessId, status, reason: null, supplierId };
+      return BrandSupplierService.copyInto(tx, sync, target);
     }, OUTLET_TX);
   }
-}
 
-function skip(
-  businessId: string,
-  reason: BrandSupplierSkipReason,
-): OutletOutcome {
-  return { businessId, status: 'skipped', reason, supplierId: null };
-}
-
-/** The managed columns whose value `data` changes (bank reported once). */
-function changedColumns(
-  before: Record<string, unknown>,
-  data: Record<string, unknown>,
-): string[] {
-  const out = new Set<string>();
-  for (const [k, v] of Object.entries(data)) {
-    if (k === 'nameKey') continue;
-    const was = before[k];
-    const same = Array.isArray(v)
-      ? JSON.stringify([...v].sort()) ===
-        JSON.stringify([...((was as unknown[]) ?? [])].sort())
-      : (was ?? null) === (v ?? null);
-    if (!same) {
-      out.add(k === 'bankDetails' || k === 'bankAccountLast4' ? 'bank' : k);
+  /**
+   * Which outlet supplier the sync writes: the linked one (locked; nothing
+   * to do when it has this version), else the one it adopts, else a new
+   * one (`create`), or an outcome that ends the sync here.
+   */
+  private static async syncTarget(
+    tx: Tx,
+    sync: OutletSync,
+  ): Promise<SyncTarget | { create: true } | { outcome: OutletOutcome }> {
+    const { businessId, row } = sync;
+    const linked = await tx.supplier.findFirst({
+      where: { businessId, brandSupplierId: row.id },
+      select: { id: true, brandVersion: true },
+    });
+    if (linked) {
+      await tx.$queryRaw`SELECT "id" FROM "suppliers"
+        WHERE "business_id" = ${businessId} AND "id" = ${linked.id} FOR UPDATE`;
+      if ((linked.brandVersion ?? 0) >= row.version) {
+        return { outcome: unchanged({ businessId, supplierId: linked.id }) };
+      }
+      return { supplierId: linked.id, status: 'synced' };
     }
+    if (!sync.mayCreate) {
+      return { outcome: unchanged({ businessId, supplierId: null }) };
+    }
+    return BrandSupplierService.adoptTarget(tx, sync);
   }
-  return [...out];
+
+  /** The outlet's own supplier with the brand's name or GSTIN, if one fits. */
+  private static async adoptTarget(
+    tx: Tx,
+    sync: OutletSync,
+  ): Promise<SyncTarget | { create: true } | { outcome: OutletOutcome }> {
+    const { businessId, row } = sync;
+    const candidates = await tx.supplier.findMany({
+      where: {
+        businessId,
+        OR: [
+          { nameKey: row.nameKey },
+          ...(row.taxId ? [{ taxId: row.taxId }] : []),
+        ],
+      },
+      select: {
+        id: true,
+        nameKey: true,
+        taxId: true,
+        brandSupplierId: true,
+      },
+      take: 3,
+    });
+    const verdict = adoptVerdict(candidates, row);
+    if ('skip' in verdict) return { outcome: skip(businessId, verdict.skip) };
+    if ('create' in verdict) return verdict;
+    return { supplierId: verdict.adopt, status: 'adopted' };
+  }
+
+  /** A new outlet supplier from the brand row, linked, audited. */
+  private static async createLinked(
+    tx: Tx,
+    sync: OutletSync,
+  ): Promise<OutletOutcome> {
+    const { businessId, row, userId } = sync;
+    const created = await tx.supplier.create({
+      data: {
+        businessId,
+        ...brandSupplierColumns(row),
+        status: row.status,
+        createdBy: userId,
+        brandSupplierId: row.id,
+        brandVersion: row.version,
+        brandSyncedAt: sync.now,
+      },
+      select: { id: true },
+    });
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId,
+        action: 'supplier.brand_linked',
+        resource: 'supplier',
+        resourceId: created.id,
+        details: {
+          brandSupplierId: row.id,
+          franchiseId: row.franchiseId,
+          version: row.version,
+          created: true,
+        } as object,
+      },
+    });
+    return {
+      businessId,
+      status: 'created',
+      reason: null,
+      supplierId: created.id,
+    };
+  }
+
+  /**
+   * Copy the brand's managed columns onto the target (code clash: skipped),
+   * audited with the names of the columns it replaced.
+   */
+  private static async copyInto(
+    tx: Tx,
+    sync: OutletSync,
+    target: SyncTarget,
+  ): Promise<OutletOutcome> {
+    const { businessId, row, userId } = sync;
+    const { supplierId, status } = target;
+    if (await BrandSupplierService.codeClashAt(tx, sync, target)) {
+      return skip(businessId, 'code_taken');
+    }
+    const before = await tx.supplier.findFirst({
+      where: { id: supplierId, businessId },
+    });
+    const data = BrandSupplierService.copyData(row, target, before);
+    const changed = before ? changedColumns(before, data) : [];
+    await tx.supplier.updateMany({
+      where: { id: supplierId, businessId },
+      data: {
+        ...data,
+        ...(sync.withStatus && { status: row.status }),
+        brandSupplierId: row.id,
+        brandVersion: row.version,
+        brandSyncedAt: sync.now,
+      },
+    });
+    const adopted = status === 'adopted';
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId,
+        action: adopted ? 'supplier.brand_linked' : 'supplier.brand_synced',
+        resource: 'supplier',
+        resourceId: supplierId,
+        details: {
+          brandSupplierId: row.id,
+          franchiseId: row.franchiseId,
+          version: row.version,
+          adopted,
+          // Names only: which of the outlet's details the brand replaced.
+          fields: changed,
+        } as object,
+      },
+    });
+    return { businessId, status, reason: null, supplierId };
+  }
+
+  /** Another of the outlet's suppliers already has the brand's code. */
+  private static async codeClashAt(
+    tx: Tx,
+    sync: OutletSync,
+    target: SyncTarget,
+  ): Promise<boolean> {
+    const { businessId, row } = sync;
+    const { supplierId } = target;
+    if (!row.code) return false;
+    const codeClash = await tx.supplier.findFirst({
+      where: { businessId, code: row.code, id: { not: supplierId } },
+      select: { id: true },
+    });
+    return !!codeClash;
+  }
+
+  /**
+   * The managed columns to write. Adopting the outlet's own supplier keeps
+   * its bank details when the brand has none (a brand removal still reaches
+   * linked copies).
+   */
+  private static copyData(
+    row: BrandSupplier,
+    target: SyncTarget,
+    before: {
+      bankDetails: string | null;
+      bankAccountLast4: string | null;
+    } | null,
+  ) {
+    const keepBank = target.status === 'adopted' && !row.bankDetails;
+    return {
+      ...brandSupplierColumns(row),
+      ...(keepBank && {
+        bankDetails: before?.bankDetails ?? null,
+        bankAccountLast4: before?.bankAccountLast4 ?? null,
+      }),
+    };
+  }
 }
 
-function phoneOf(phone: string | null | undefined) {
-  if (phone == null) return phone;
-  return normalizePhone(phone) ?? phone;
+function unchanged(at: {
+  businessId: string;
+  supplierId: string | null;
+}): OutletOutcome {
+  return {
+    businessId: at.businessId,
+    status: 'unchanged',
+    reason: null,
+    supplierId: at.supplierId,
+  };
 }

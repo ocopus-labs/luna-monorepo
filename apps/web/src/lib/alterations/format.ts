@@ -99,14 +99,21 @@ export function notifyResultLabel(
 ): string | null {
   const r = ticket.notifyResult;
   if (!r) return ticket.notifyCustomer ? m.orders_alt_notify_pending() : null;
-  if (r === 'declined') return m.orders_alt_notify_declined();
-  if (r === 'off') return m.orders_alt_notify_off();
-  if (r === 'no-contact' || r === 'no-customer') return m.orders_alt_notify_no_contact();
-  if (r === 'opted-out') return m.orders_alt_notify_opted_out();
-  if (r === 'failed') return m.orders_alt_notify_failed();
+  const known = NOTIFY_RESULT_LABELS.get(r);
+  if (known) return known();
   if (/(^|\+)(sms|whatsapp|email)/.test(r)) return m.orders_alt_notify_sent();
   return m.orders_alt_notify_off();
 }
+
+/** The non-channel results, each with its staff label. */
+const NOTIFY_RESULT_LABELS = new Map<string, () => string>([
+  ['declined', () => m.orders_alt_notify_declined()],
+  ['off', () => m.orders_alt_notify_off()],
+  ['no-contact', () => m.orders_alt_notify_no_contact()],
+  ['no-customer', () => m.orders_alt_notify_no_contact()],
+  ['opted-out', () => m.orders_alt_notify_opted_out()],
+  ['failed', () => m.orders_alt_notify_failed()],
+]);
 
 /** The next board move from a status (the card's one-tap action), or null. */
 export function nextMove(status: string): { to: 'in_progress' | 'ready'; label: string } | null {

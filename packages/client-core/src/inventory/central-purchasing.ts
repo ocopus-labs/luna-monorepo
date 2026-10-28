@@ -40,12 +40,17 @@ export async function fetchPoAllocation(
   return r.allocation;
 }
 
+/** The whole allocation to save, with the edit's idempotency key. */
+export interface SavePoAllocationInput {
+  readonly entries: PoAllocationEntry[];
+  readonly idempotencyKey: string;
+}
+
 export async function savePoAllocation(
   client: PolicyClient,
   businessId: string,
   purchaseOrderId: string,
-  entries: PoAllocationEntry[],
-  idempotencyKey: string,
+  { entries, idempotencyKey }: SavePoAllocationInput,
 ): Promise<PoAllocation> {
   const r = await unwrap(
     client.api.PUT('/api/v1/business/{businessId}/purchase-orders/{id}/allocations', {

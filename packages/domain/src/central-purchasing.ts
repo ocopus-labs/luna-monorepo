@@ -111,31 +111,57 @@ export function splitAvailable(
     return out;
   }
   const step = allocationStep(available, live);
+  for (const r of proRataShares(available, live, step)) {
+    out.set(r.w.key, Number(r.base) * step);
+  }
+  return out;
+}
+
+/** One live want's pro-rata share, in step units. */
+interface ShareRow {
+  w: AllocationWant;
+  wantU: bigint;
+  base: bigint;
+  rem: bigint;
+}
+
+/** Pro-rata shares of a short `available`, the remainder already placed. */
+function proRataShares(
+  available: number,
+  live: readonly AllocationWant[],
+  step: number,
+): ShareRow[] {
   const avU = BigInt(Math.floor(available / step));
   const totU = BigInt(live.reduce((s, w) => s + Math.floor(w.want / step), 0));
-  if (totU === 0n) return out;
+  if (totU === 0n) return [];
   const rows = live.map((w) => {
     const wantU = BigInt(Math.floor(w.want / step));
     const num = avU * wantU;
     return { w, wantU, base: num / totU, rem: num % totU };
   });
-  let left = avU - rows.reduce((s, r) => s + r.base, 0n);
-  const ranked = [...rows].sort((a, b) =>
-    a.rem === b.rem
-      ? a.w.order - b.w.order || (a.w.key < b.w.key ? -1 : a.w.key > b.w.key ? 1 : 0)
-      : a.rem > b.rem
-        ? -1
-        : 1,
-  );
-  for (const r of ranked) {
+  placeRemainder(rows, avU - rows.reduce((s, r) => s + r.base, 0n));
+  return rows;
+}
+
+/** Largest remainder first; ties to the lower order, then the key. */
+function compareShares(a: ShareRow, b: ShareRow): number {
+  if (a.rem !== b.rem) return a.rem > b.rem ? -1 : 1;
+  return a.w.order - b.w.order || compareKeys(a.w.key, b.w.key);
+}
+
+function compareKeys(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+/** Hands `left` units out one each in rank order, never past a want. */
+function placeRemainder(rows: ShareRow[], left: bigint): void {
+  for (const r of [...rows].sort(compareShares)) {
     if (left <= 0n) break;
-    if (r.base < r.wantU) {
-      r.base += 1n;
-      left -= 1n;
-    }
+    if (r.base >= r.wantU) continue;
+    r.base += 1n;
+    left -= 1n;
   }
-  for (const r of rows) out.set(r.w.key, Number(r.base) * step);
-  return out;
 }
 
 /** One branch's figures on one line (thousandths). */

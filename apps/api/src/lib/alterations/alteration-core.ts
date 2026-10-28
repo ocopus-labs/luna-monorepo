@@ -133,32 +133,41 @@ export function sealNotes(notes: string | null | undefined): string | null {
   return n ? sealText(n) : null;
 }
 
+/** Trimmed, or null when empty. */
+const trimmedOrNull = (v: string | null | undefined): string | null =>
+  (v ?? '').trim() || null;
+
+/** An outside tailor's name, length-checked. */
+function outsideTailorName(name: string | null): string | null {
+  if (!name) return null;
+  if (name.length > ALTERATION_LIMITS.tailorNameMax) {
+    throw alterationInvalid('tailorName', 'The tailor’s name is too long.');
+  }
+  // A business name, plaintext: a number typed with it goes.
+  return scrubContactDetails(name, ALTERATION_LIMITS.tailorNameMax);
+}
+
 /** At most one of a member and an outside name; both empty = unassigned. */
 export function normalizeTailor(
   tailorUserId: string | null | undefined,
   tailorName: string | null | undefined,
 ): { tailorUserId: string | null; tailorName: string | null } {
-  const id = (tailorUserId ?? '').trim() || null;
-  const name = (tailorName ?? '').trim() || null;
+  const id = trimmedOrNull(tailorUserId);
+  const name = trimmedOrNull(tailorName);
   if (id && name) {
     throw alterationInvalid(
       'tailor',
       'Pick a team member or type an outside tailor, not both.',
     );
   }
-  if (name && name.length > ALTERATION_LIMITS.tailorNameMax) {
-    throw alterationInvalid('tailorName', 'The tailor’s name is too long.');
-  }
-  // A business name, plaintext: a number typed with it goes.
-  return {
-    tailorUserId: id,
-    tailorName: name
-      ? scrubContactDetails(name, ALTERATION_LIMITS.tailorNameMax)
-      : null,
-  };
+  return { tailorUserId: id, tailorName: outsideTailorName(name) };
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `YYYY-MM-DD` that is a real date. */
+const isIsoDate = (d: string): boolean =>
+  DATE_RE.test(d) && !Number.isNaN(Date.parse(d));
 
 /** Days from `from` to `to` (both YYYY-MM-DD). */
 function daysBetween(from: string, to: string): number {
@@ -177,7 +186,7 @@ export function checkDueDate(
   businessToday: string,
   opts: { allowPast?: boolean } = {},
 ): string {
-  if (!DATE_RE.test(dueDate) || Number.isNaN(Date.parse(dueDate))) {
+  if (!isIsoDate(dueDate)) {
     throw alterationInvalid('dueDate', 'Pick a due date.');
   }
   const ahead = daysBetween(businessToday, dueDate);

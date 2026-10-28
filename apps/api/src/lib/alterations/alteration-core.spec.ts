@@ -366,7 +366,8 @@ describe('alterationChargeState', () => {
     ['3 of 3 units returned', bill(), 'l-3', 3, 'void'],
     ['no quantity reads as 1 (1 returned)', bill(), 'l-4', 1, 'void'],
     ['no quantity reads as 1 (none returned)', bill(), 'l-4', 0, 'paid'],
-  ])('%s → %s', (_l, b, lineId, returned, want) => {
+  ])('%s → %s', (...row) => {
+    const [, b, lineId, returned, want] = row;
     expect(alterationChargeState(b, lineId, returned)).toBe(want);
   });
 });

@@ -1,36 +1,65 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   HttpException,
   Injectable,
   Logger,
   NotFoundException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  CENTRAL_PO_MAX_BRANCHES,
   CENTRAL_PO_RUN_LEASE_MS,
   isWarehouse,
   milliToQty,
-  qtyToMilli,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
 import { TransferService, type InventoryActor } from 'src/modules/inventory';
 import {
   branchOrder,
-  centralPoFigures,
   centralPoPlan,
   figuresState,
-  planCell,
   shortSettlement,
-  type CoreAllocation,
-  type CoreLine,
   type CoreLineFigures,
   type CoreTransfer,
 } from './central-po-core';
+import {
+  PO_INCLUDE,
+  allocKey,
+  allocationClosed,
+  allocationRows,
+  assertSameStockItems,
+  branchList,
+  busy,
+  coreAllocations,
+  coreTransferOf,
+  exceedsFigures,
+  goneBranches,
+  keyHash,
+  leaseHeld,
+  leaseStillOurs,
+  lineView,
+  liveFigures,
+  partnerGoneResult,
+  pendingTransfers,
+  poFigures,
+  readAllocationRequest,
+  refusedResult,
+  releasedBranches,
+  replayedResult,
+  resultIds,
+  sameStockItemTwice,
+  transferLinesFor,
+  transferViews,
+  type AllocationRequest,
+  type Partner,
+  type Plan,
+  type PlannedLines,
+  type PoItem,
+  type PoLink,
+  type PoRow,
+  type TransferRow,
+} from './central-po-steps';
 import type {
-  PoAllocationBranchDto,
   PoAllocationRunResultDto,
   PoAllocationViewDto,
   SetPoAllocationsDto,
@@ -38,41 +67,39 @@ import type {
 
 type Tx = Prisma.TransactionClient;
 
-const PO_INCLUDE = {
-  items: {
-    orderBy: { sortOrder: 'asc' },
-    include: { inventoryItem: { select: { baseUnit: true } } },
-  },
-  allocations: true,
-  allocationTransfers: true,
-} satisfies Prisma.PurchaseOrderInclude;
-type PoRow = Prisma.PurchaseOrderGetPayload<{ include: typeof PO_INCLUDE }>;
-
-interface Partner {
+/** One of the warehouse's orders. */
+interface PoKey {
+  businessId: string;
   id: string;
-  name: string;
-  kind: string;
-  document: string;
 }
 
-/** The link row's `lines`: which PO line each transfer line carries. */
-interface LinkLine {
-  lineNo: number;
-  purchaseOrderItemId: string;
+/** The order an attempt works on, and who acts. */
+interface PoScope extends PoKey {
+  actor: InventoryActor;
 }
 
-const linkLines = (v: unknown): LinkLine[] =>
-  Array.isArray(v)
-    ? v.filter(
-        (l): l is LinkLine =>
-          !!l &&
-          typeof (l as LinkLine).lineNo === 'number' &&
-          typeof (l as LinkLine).purchaseOrderItemId === 'string',
-      )
-    : [];
+/** An edit holding the order's lease. */
+interface EditAttempt extends PoScope {
+  idempotencyKey: string;
+  token: string;
+}
 
-const keyHash = (key: string) =>
-  createHash('sha256').update(key).digest('hex').slice(0, 16);
+/** A run holding the order's lease, with what it read up front. */
+interface RunAttempt extends PoScope {
+  runKey: string;
+  token: string;
+  po: PoRow;
+  names: Map<string, string>;
+  items: Map<string, PoItem>;
+}
+
+/** What a run plans from the figures it read. */
+interface RunPlan {
+  order: string[];
+  plan: Plan;
+  gone: string[];
+  done: Map<string, PoLink>;
+}
 
 /**
  * RX-51 central buying at the warehouse (retail-erp-plan §6 M2 lane A, §8
@@ -91,9 +118,9 @@ const keyHash = (key: string) =>
  *
  * Quantities are in each line's base unit. Rules (short receipt, editing
  * until dispatch) are in `@ocopus/domain` `central-purchasing.ts`; the math
- * in `central-po-core.ts`. One run at a time per order (a row lease); a
- * retried run (same key) plans exactly what its first attempt planned and
- * replays the transfers it already made.
+ * in `central-po-core.ts`, the pure steps in `central-po-steps.ts`. One run
+ * at a time per order (a row lease); a retried run (same key) plans exactly
+ * what its first attempt planned and replays the transfers it already made.
  */
 @Injectable()
 export class CentralPoService {
@@ -124,11 +151,10 @@ export class CentralPoService {
 
   private async load(
     db: Pick<Tx, 'purchaseOrder'>,
-    businessId: string,
-    id: string,
+    key: PoKey,
   ): Promise<PoRow> {
     const po = await db.purchaseOrder.findFirst({
-      where: { id, businessId },
+      where: { id: key.id, businessId: key.businessId },
       include: PO_INCLUDE,
     });
     if (!po) throw new NotFoundException('Purchase order not found');
@@ -138,13 +164,13 @@ export class CentralPoService {
   /** The order's transfers (the warehouse is their source), in core form. */
   private async transfersOf(
     db: Pick<Tx, 'stockTransfer'>,
-    businessId: string,
+    key: PoKey,
     po: Pick<PoRow, 'allocationTransfers'>,
   ) {
     const ids = po.allocationTransfers.map((l) => l.transferId);
     if (!ids.length) return { core: [] as CoreTransfer[], rows: [] };
     const rows = await db.stockTransfer.findMany({
-      where: { businessId, id: { in: ids } },
+      where: { businessId: key.businessId, id: { in: ids } },
       include: { lines: { orderBy: { lineNo: 'asc' } } },
       orderBy: { createdAt: 'asc' },
     });
@@ -152,61 +178,19 @@ export class CentralPoService {
     const core: CoreTransfer[] = [];
     for (const link of po.allocationTransfers) {
       const t = byId.get(link.transferId);
-      if (!t) continue;
-      const map = new Map(
-        linkLines(link.lines).map((l) => [l.lineNo, l.purchaseOrderItemId]),
-      );
-      core.push({
-        transferId: t.id,
-        toBusinessId: t.toBusinessId,
-        status: t.status,
-        runKey: link.runKey,
-        lines: t.lines.flatMap((l) => {
-          const itemId = map.get(l.lineNo);
-          if (!itemId) return [];
-          return [
-            {
-              itemId,
-              requested: qtyToMilli(l.qtyRequestedBase.toString()),
-              sent:
-                l.qtySentBase == null
-                  ? null
-                  : qtyToMilli(l.qtySentBase.toString()),
-              received: qtyToMilli(l.qtyReceivedBase.toString()),
-            },
-          ];
-        }),
-      });
+      if (t) core.push(coreTransferOf(link, t));
     }
     return { core, rows };
   }
 
-  private static coreLines(po: PoRow): CoreLine[] {
-    return po.items.map((i) => ({
-      id: i.id,
-      ordered: qtyToMilli(i.qtyBase.toString()),
-      received: qtyToMilli(i.receivedBase.toString()),
-      closed: !!i.closedAt,
-      sortOrder: i.sortOrder,
-    }));
-  }
-
-  private static coreAllocations(po: PoRow): CoreAllocation[] {
-    return po.allocations.map((a) => ({
-      itemId: a.purchaseOrderItemId,
-      toBusinessId: a.toBusinessId,
-      qty: qtyToMilli(a.qtyBase.toString()),
-      short: qtyToMilli(a.shortBase.toString()),
-      sortOrder: a.sortOrder,
-    }));
-  }
-
-  private static leaseHeld(po: PoRow, now: Date, key?: string): boolean {
-    return (
-      !!po.allocationLeaseUntil &&
-      po.allocationLeaseUntil > now &&
-      po.allocationLeaseKey !== key
-    );
+  /** The order and its figures, read through `db` (a tx or the client). */
+  private async figuresOf(
+    db: Pick<Tx, 'purchaseOrder' | 'stockTransfer'>,
+    key: PoKey,
+  ): Promise<{ po: PoRow; core: CoreTransfer[]; figures: CoreLineFigures[] }> {
+    const po = await this.load(db, key);
+    const { core } = await this.transfersOf(db, key, po);
+    return { po, core, figures: poFigures(po, core) };
   }
 
   /**
@@ -215,17 +199,13 @@ export class CentralPoService {
    * another's. Returns the attempt's token; 409 `PO_ALLOCATION_BUSY` when
    * held.
    */
-  private async acquireLease(
-    businessId: string,
-    id: string,
-    key: string,
-  ): Promise<string> {
+  private async acquireLease(order: PoKey, key: string): Promise<string> {
     const token = `${keyHash(key)}:${randomUUID().slice(0, 12)}`;
     const now = new Date();
     const lease = await this.prisma.purchaseOrder.updateMany({
       where: {
-        id,
-        businessId,
+        id: order.id,
+        businessId: order.businessId,
         OR: [
           { allocationLeaseUntil: null },
           { allocationLeaseUntil: { lt: now } },
@@ -240,7 +220,8 @@ export class CentralPoService {
     return token;
   }
 
-  private async releaseLease(businessId: string, id: string, token: string) {
+  private async releaseLease(order: PoKey, token: string) {
+    const { businessId, id } = order;
     await this.prisma.purchaseOrder
       .updateMany({
         where: { id, businessId, allocationLeaseKey: token },
@@ -253,35 +234,43 @@ export class CentralPoService {
       );
   }
 
+  /** Runs `work` holding the order's lease; always releases this token. */
+  private async withLease<T>(
+    order: PoKey,
+    key: string,
+    work: (token: string) => Promise<T>,
+  ): Promise<T> {
+    const token = await this.acquireLease(order, key);
+    try {
+      return await work(token);
+    } finally {
+      await this.releaseLease(order, token);
+    }
+  }
+
   /**
    * Inside a write's transaction: lock the order row and check this attempt
    * still holds the lease (it may have expired and been taken by another).
    */
   private static async assertLeaseInTx(
     tx: Tx,
-    businessId: string,
-    id: string,
+    order: PoKey,
     token: string,
   ): Promise<void> {
+    const { businessId, id } = order;
     await tx.$queryRaw`SELECT "id" FROM "purchase_orders"
       WHERE "business_id" = ${businessId} AND "id" = ${id} FOR UPDATE`;
     const fresh = await tx.purchaseOrder.findFirst({
       where: { id, businessId },
       select: { allocationLeaseKey: true, allocationLeaseUntil: true },
     });
-    if (
-      fresh?.allocationLeaseKey !== token ||
-      !fresh.allocationLeaseUntil ||
-      fresh.allocationLeaseUntil <= new Date()
-    ) {
-      throw busy();
-    }
+    if (!leaseStillOurs(fresh, token)) throw busy();
   }
 
   // ── Read ───────────────────────────────────────────────────────────
 
   async view(businessId: string, id: string): Promise<PoAllocationViewDto> {
-    const po = await this.load(this.prisma, businessId, id);
+    const po = await this.load(this.prisma, { businessId, id });
     if (!(await this.isWarehouseBusiness(businessId))) {
       return {
         purchaseOrderId: po.id,
@@ -295,118 +284,39 @@ export class CentralPoService {
       };
     }
     const partners = await this.transfers.partnersOf(businessId);
-    const { core, rows } = await this.transfersOf(this.prisma, businessId, po);
-    return this.build(po, partners, core, rows, new Date());
+    const transfers = await this.transfersOf(
+      this.prisma,
+      { businessId, id },
+      po,
+    );
+    return CentralPoService.build(po, partners, transfers, new Date());
   }
 
-  private build(
+  private static build(
     po: PoRow,
     partners: readonly Partner[],
-    core: readonly CoreTransfer[],
-    rows: ReadonlyArray<{
-      id: string;
-      toBusinessId: string;
-      status: string;
-      documentKind: string;
-      challanNumber: string | null;
-      invoiceNumber: string | null;
-      createdAt: Date;
-    }>,
+    transfers: { core: readonly CoreTransfer[]; rows: readonly TransferRow[] },
     now: Date,
   ): PoAllocationViewDto {
-    const allocations = CentralPoService.coreAllocations(po);
-    const figures = centralPoFigures(
-      CentralPoService.coreLines(po),
-      allocations,
-      core,
-    );
+    const { core, rows } = transfers;
+    const allocations = coreAllocations(po);
+    const figures = poFigures(po, core);
     const order = branchOrder(allocations, core);
     const live = new Set(partners.map((p) => p.id));
-    const plan = centralPoPlan(
-      figures.map((f) => ({
-        ...f,
-        cells: new Map([...f.cells].filter(([b]) => live.has(b))),
-      })),
-      order,
-    );
-    const rank = new Map(order.map((b, i) => [b, i]));
-    const branches: PoAllocationBranchDto[] = partners
-      .map((p) => ({
-        businessId: p.id,
-        name: p.name,
-        kind: p.kind === 'warehouse' ? 'warehouse' : 'store',
-        document: p.document === 'invoice' ? 'invoice' : 'challan',
-        order: rank.get(p.id) ?? order.length + partners.indexOf(p),
-        available: true,
-      }))
-      .sort((a, b) => a.order - b.order);
-    // A branch on the allocation that is no longer a partner stays listed.
-    for (const b of order) {
-      if (live.has(b)) continue;
-      branches.push({
-        businessId: b,
-        name: '',
-        kind: 'store',
-        document: 'challan',
-        order: rank.get(b) ?? 0,
-        available: false,
-      });
-    }
-    const cancelled = po.status === 'cancelled';
-    const leased = CentralPoService.leaseHeld(po, now);
-    const description = new Map(
-      po.items.map((i) => [i.id, { text: i.description ?? '', unit: i.unit }]),
-    );
-    const baseUnits = new Map(po.items.map((i) => [i.id, i]));
+    const plan = centralPoPlan(liveFigures(figures, live), order);
+    const open = po.status !== 'cancelled' && !leaseHeld(po, now);
+    const items = new Map(po.items.map((i) => [i.id, i]));
     return {
       purchaseOrderId: po.id,
       warehouse: true,
-      editable: !cancelled && !leased,
+      editable: open,
       state: figuresState(figures),
       // Something to send, or a closed line's shortfall to settle.
       canCreateTransfers:
-        !cancelled &&
-        !leased &&
-        (plan.size > 0 || shortSettlement(figures).length > 0),
-      branches,
-      lines: figures.map((f) => this.lineView(f, plan, description, baseUnits)),
-      transfers: rows.map((t) => ({
-        transferId: t.id,
-        businessId: t.toBusinessId,
-        status: t.status,
-        documentKind: t.documentKind,
-        documentNumber: t.invoiceNumber ?? t.challanNumber ?? null,
-        createdAt: t.createdAt.toISOString(),
-      })),
-    };
-  }
-
-  private lineView(
-    f: CoreLineFigures,
-    plan: ReturnType<typeof centralPoPlan>,
-    description: Map<string, { text: string; unit: string | null }>,
-    items: Map<string, PoRow['items'][number]>,
-  ) {
-    const item = items.get(f.line.id);
-    return {
-      purchaseOrderItemId: f.line.id,
-      description: description.get(f.line.id)?.text ?? '',
-      baseUnit: baseUnitOf(item),
-      ordered: milliToQty(f.line.ordered),
-      received: milliToQty(f.line.received),
-      available: milliToQty(f.available),
-      allocated: milliToQty(f.allocated),
-      closed: f.line.closed,
-      closedShort: !!item?.closedShort,
-      cells: [...f.cells.entries()].map(([b, c]) => ({
-        businessId: b,
-        allocated: milliToQty(c.allocated),
-        short: milliToQty(c.short),
-        onTransfer: milliToQty(c.onTransfer),
-        dispatched: milliToQty(c.dispatched),
-        want: milliToQty(c.want),
-        sendNow: milliToQty(planCell(plan, f.line.id, b)),
-      })),
+        open && (plan.size > 0 || shortSettlement(figures).length > 0),
+      branches: branchList(partners, order, live),
+      lines: figures.map((f) => lineView(f, plan, items.get(f.line.id))),
+      transfers: transferViews(rows),
     };
   }
 
@@ -425,206 +335,119 @@ export class CentralPoService {
     actor: InventoryActor,
   ): Promise<PoAllocationViewDto> {
     await this.assertWarehouse(businessId);
-    const po = await this.load(this.prisma, businessId, id);
-    if (po.status === 'cancelled') {
-      throw new ConflictException({
-        code: 'PO_ALLOCATION_CLOSED',
-        message: 'This order is cancelled, so its allocation can’t change.',
-        details: { status: po.status },
-      });
-    }
-    const now = new Date();
-    if (CentralPoService.leaseHeld(po, now)) throw busy();
+    const po = await this.load(this.prisma, { businessId, id });
+    if (po.status === 'cancelled') throw allocationClosed(po, 'edit');
+    if (leaseHeld(po, new Date())) throw busy();
     const partners = await this.transfers.partnersOf(businessId);
-    const partnerIds = new Set(partners.map((p) => p.id));
     const items = new Map(po.items.map((i) => [i.id, i]));
-
     // Validate the request on its own.
-    const known = new Set(
-      po.allocations.map(
-        (a) => `${a.purchaseOrderItemId}\u0000${a.toBusinessId}`,
+    const req = readAllocationRequest(
+      {
+        businessId,
+        items,
+        known: new Set(
+          po.allocations.map((a) =>
+            allocKey(a.purchaseOrderItemId, a.toBusinessId),
+          ),
+        ),
+        partnerIds: new Set(partners.map((p) => p.id)),
+      },
+      dto.entries,
+    );
+    // Hold the order (no run meanwhile), then check against fresh figures.
+    const key = dto.idempotencyKey;
+    await this.withLease({ businessId, id }, key, (token) =>
+      this.applyAllocations(
+        { businessId, id, actor, idempotencyKey: key, token },
+        { ...req, items },
       ),
     );
-    const seen = new Set<string>();
-    const wanted = new Map<string, number>(); // item\0branch → milli
-    const perLine = new Map<string, number>();
-    const branchesInOrder: string[] = [];
-    const branchSet = new Set<string>();
-    dto.entries.forEach((e, index) => {
-      const item = items.get(e.purchaseOrderItemId);
-      if (!item) throw invalid(index, 'line', e);
-      const k = `${e.purchaseOrderItemId}\u0000${e.businessId}`;
-      if (seen.has(k)) throw invalid(index, 'duplicate', e);
-      seen.add(k);
-      const qty = qtyToMilli(e.qty);
-      if (qty < 0) throw invalid(index, 'qty', e);
-      if (e.businessId === businessId) throw invalid(index, 'branch', e);
-      // A new branch must be a partner now; one already on the order that
-      // stopped being one may stay (its run is refused) or be removed.
-      if (qty > 0 && !known.has(k) && !partnerIds.has(e.businessId)) {
-        throw invalid(index, 'branch', e);
-      }
-      wanted.set(k, qty);
-      perLine.set(
-        e.purchaseOrderItemId,
-        (perLine.get(e.purchaseOrderItemId) ?? 0) + qty,
-      );
-      if (qty > 0 && !branchSet.has(e.businessId)) {
-        branchSet.add(e.businessId);
-        branchesInOrder.push(e.businessId);
-      }
-    });
-    for (const [itemId, total] of perLine) {
-      const ordered = qtyToMilli(items.get(itemId)!.qtyBase.toString());
-      if (total > ordered) {
-        throw new UnprocessableEntityException({
-          code: 'PO_ALLOCATION_INVALID',
-          message: `${items.get(itemId)!.description ?? 'A line'}: the branches get more than the order has (${milliToQty(ordered)}).`,
-          details: { purchaseOrderItemId: itemId, reason: 'over_ordered' },
-        });
-      }
-    }
-    if (branchesInOrder.length > CENTRAL_PO_MAX_BRANCHES) {
-      throw new UnprocessableEntityException({
-        code: 'PO_ALLOCATION_INVALID',
-        message: `Split an order among up to ${CENTRAL_PO_MAX_BRANCHES} branches.`,
-        details: { reason: 'too_many_branches' },
-      });
-    }
-    // Hold the order (no run meanwhile), then check against fresh figures.
-    const token = await this.acquireLease(businessId, id, dto.idempotencyKey);
-    try {
-      await this.applyAllocations(businessId, id, dto, actor, token, {
-        items,
-        wanted,
-        branchesInOrder,
-      });
-    } finally {
-      await this.releaseLease(businessId, id, token);
-    }
     return this.view(businessId, id);
   }
 
   private async applyAllocations(
-    businessId: string,
-    id: string,
-    dto: SetPoAllocationsDto,
-    actor: InventoryActor,
-    token: string,
-    req: {
-      items: Map<string, PoRow['items'][number]>;
-      wanted: Map<string, number>;
-      branchesInOrder: string[];
-    },
+    attempt: EditAttempt,
+    req: AllocationRequest & { items: Map<string, PoItem> },
   ): Promise<void> {
-    const { items, wanted, branchesInOrder } = req;
-    const po = await this.load(this.prisma, businessId, id);
-    const { core } = await this.transfersOf(this.prisma, businessId, po);
-    const figures = centralPoFigures(
-      CentralPoService.coreLines(po),
-      CentralPoService.coreAllocations(po),
-      core,
+    const { businessId, id } = attempt;
+    const { po, core, figures } = await this.figuresOf(this.prisma, {
+      businessId,
+      id,
+    });
+    const release = releasedBranches(figures, req.wanted, req.items);
+    const cancelled = await this.cancelPending(
+      attempt,
+      po,
+      pendingTransfers(core, release),
     );
-    const release = new Set<string>(); // branches whose pending transfers go
-    for (const f of figures) {
-      for (const [b, c] of f.cells) {
-        const next = wanted.get(`${f.line.id}\u0000${b}`) ?? 0;
-        if (next < c.dispatched) {
-          throw new ConflictException({
-            code: 'PO_ALLOCATION_BELOW_SENT',
-            message: `${items.get(f.line.id)?.description ?? 'A line'}: ${milliToQty(c.dispatched)} already left for that branch, so its allocation can’t go below it.`,
-            details: {
-              purchaseOrderItemId: f.line.id,
-              businessId: b,
-              sentBase: milliToQty(c.dispatched),
-            },
-          });
-        }
-        if (next < c.onTransfer) release.add(b);
-      }
-    }
-    const pending = core.filter(
-      (t) =>
-        release.has(t.toBusinessId) &&
-        (t.status === 'requested' || t.status === 'approved'),
+    await this.prisma.$transaction((tx) =>
+      this.writeAllocationsInTx(tx, attempt, { po, req, cancelled }),
     );
+  }
+
+  /** Cancels the released branches' pending transfers, one at a time. */
+  private async cancelPending(
+    attempt: EditAttempt,
+    po: PoRow,
+    pending: readonly CoreTransfer[],
+  ): Promise<string[]> {
     const cancelled: string[] = [];
     for (const t of pending) {
       await this.transfers.cancel(
-        businessId,
+        attempt.businessId,
         t.transferId,
         {
-          idempotencyKey: `rx51-edit:${keyHash(dto.idempotencyKey)}:${t.transferId}`,
+          idempotencyKey: `rx51-edit:${keyHash(attempt.idempotencyKey)}:${t.transferId}`,
           reason: `Allocation of PO ${po.orderNumber} changed`,
         },
-        actor,
+        attempt.actor,
       );
       cancelled.push(t.transferId);
     }
+    return cancelled;
+  }
 
-    await this.prisma.$transaction(async (tx) => {
-      await CentralPoService.assertLeaseInTx(tx, businessId, id, token);
-      const fresh = await tx.purchaseOrder.findFirst({
-        where: { id, businessId },
-        select: { status: true },
-      });
-      if (!fresh || fresh.status === 'cancelled') {
-        throw new ConflictException({
-          code: 'PO_ALLOCATION_CLOSED',
-          message: 'This order is cancelled, so its allocation can’t change.',
-          details: { status: fresh?.status ?? null },
-        });
-      }
-      const before = new Map(
-        po.allocations.map((a) => [
-          `${a.purchaseOrderItemId}\u0000${a.toBusinessId}`,
-          a,
-        ]),
-      );
-      await tx.purchaseOrderAllocation.deleteMany({
-        where: { businessId, purchaseOrderId: id },
-      });
-      const rows = [...wanted.entries()]
-        .filter(([, qty]) => qty > 0)
-        .map(([k, qty]) => {
-          const [itemId, b] = k.split('\u0000');
-          const was = before.get(k);
-          // An unchanged row keeps what a short receipt took off it.
-          const keepShort =
-            was && qtyToMilli(was.qtyBase.toString()) === qty
-              ? was.shortBase
-              : new Prisma.Decimal(0);
-          return {
-            businessId,
-            purchaseOrderId: id,
-            purchaseOrderItemId: itemId,
-            toBusinessId: b,
-            qtyBase: milliToQty(qty),
-            shortBase: keepShort,
-            sortOrder: branchesInOrder.indexOf(b),
-            updatedBy: actor.userId,
-          };
-        });
-      if (rows.length) {
-        await tx.purchaseOrderAllocation.createMany({ data: rows });
-      }
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId: actor.userId,
-          action: 'purchase_order.allocation_set',
-          resource: 'purchase_order',
-          resourceId: id,
-          details: {
-            purchaseOrderId: id,
-            rows: rows.length,
-            branches: branchesInOrder,
-            cancelledTransfers: cancelled,
-          } as object,
-          ipAddress: actor.context?.ipAddress,
-          userAgent: actor.context?.userAgent,
-        },
-      });
+  private async writeAllocationsInTx(
+    tx: Tx,
+    attempt: EditAttempt,
+    edit: { po: PoRow; req: AllocationRequest; cancelled: string[] },
+  ): Promise<void> {
+    const { businessId, id, actor, token } = attempt;
+    await CentralPoService.assertLeaseInTx(tx, { businessId, id }, token);
+    const fresh = await tx.purchaseOrder.findFirst({
+      where: { id, businessId },
+      select: { status: true },
+    });
+    if (!fresh || fresh.status === 'cancelled') {
+      throw allocationClosed(fresh, 'edit');
+    }
+    await tx.purchaseOrderAllocation.deleteMany({
+      where: { businessId, purchaseOrderId: id },
+    });
+    const rows = allocationRows(edit.po.allocations, edit.req, {
+      businessId,
+      purchaseOrderId: id,
+      updatedBy: actor.userId,
+    });
+    if (rows.length) {
+      await tx.purchaseOrderAllocation.createMany({ data: rows });
+    }
+    await tx.auditLog.create({
+      data: {
+        businessId,
+        userId: actor.userId,
+        action: 'purchase_order.allocation_set',
+        resource: 'purchase_order',
+        resourceId: id,
+        details: {
+          purchaseOrderId: id,
+          rows: rows.length,
+          branches: edit.req.branchesInOrder,
+          cancelledTransfers: edit.cancelled,
+        } as object,
+        ipAddress: actor.context?.ipAddress,
+        userAgent: actor.context?.userAgent,
+      },
     });
   }
 
@@ -647,117 +470,113 @@ export class CentralPoService {
     allocation: PoAllocationViewDto;
   }> {
     await this.assertWarehouse(businessId);
-    const head = await this.load(this.prisma, businessId, id);
-    if (head.status === 'cancelled') {
-      throw new ConflictException({
-        code: 'PO_ALLOCATION_CLOSED',
-        message: 'This order is cancelled; nothing can be sent from it.',
-        details: { status: head.status },
-      });
-    }
-    const token = await this.acquireLease(businessId, id, idempotencyKey);
-    try {
+    const head = await this.load(this.prisma, { businessId, id });
+    if (head.status === 'cancelled') throw allocationClosed(head, 'run');
+    return this.withLease({ businessId, id }, idempotencyKey, async (token) => {
       const results = await this.run(
-        businessId,
-        id,
+        { businessId, id, actor },
         idempotencyKey,
         token,
-        actor,
       );
       return { results, allocation: await this.view(businessId, id) };
-    } finally {
-      await this.releaseLease(businessId, id, token);
-    }
+    });
   }
 
   private async run(
-    businessId: string,
-    id: string,
+    scope: PoScope,
     runKey: string,
     token: string,
-    actor: InventoryActor,
   ): Promise<PoAllocationRunResultDto[]> {
-    const po = await this.load(this.prisma, businessId, id);
+    const { businessId, id } = scope;
+    const po = await this.load(this.prisma, { businessId, id });
     const partners = await this.transfers.partnersOf(businessId);
     const names = new Map(partners.map((p) => [p.id, p.name]));
-    const { core } = await this.transfersOf(this.prisma, businessId, po);
-    const allocations = CentralPoService.coreAllocations(po);
-    const lines = CentralPoService.coreLines(po);
-    // Planned from every live transfer (a retry's earlier transfers count,
-    // so nothing is ever planned twice); branches the warehouse can no
-    // longer send to are left out of the split, as in the preview.
-    const figures = centralPoFigures(lines, allocations, core);
-    const order = branchOrder(allocations);
-    const plan = centralPoPlan(
-      figures.map((f) => ({
-        ...f,
-        cells: new Map([...f.cells].filter(([b]) => names.has(b))),
-      })),
-      order,
+    const { core } = await this.transfersOf(
+      this.prisma,
+      { businessId, id },
+      po,
     );
-    const gone = order.filter(
-      (b) =>
-        !names.has(b) &&
-        figures.some((f) => (f.cells.get(b)?.want ?? 0) > 0 && f.available > 0),
-    );
-    const done = new Map(
-      po.allocationTransfers
-        .filter((l) => l.runKey === runKey)
-        .map((l) => [l.toBusinessId, l]),
-    );
-    if (plan.size === 0 && done.size === 0 && gone.length === 0) {
-      // Nothing to send, but a closed line may still owe its short settlement.
-      if ((await this.settleShort(businessId, id, actor)) > 0) return [];
-      throw new ConflictException({
-        code: 'PO_ALLOCATION_NOTHING_TO_SEND',
-        message:
-          'Nothing received on this order is waiting for a branch. Receive the goods, or allocate them first.',
-      });
+    const planned = CentralPoService.planRun(po, core, names, runKey);
+    if (CentralPoService.nothingToRun(planned)) {
+      return this.settleOrRefuse(scope);
     }
-    const items = new Map(po.items.map((i) => [i.id, i]));
+    const attempt: RunAttempt = {
+      ...scope,
+      runKey,
+      token,
+      po,
+      names,
+      items: new Map(po.items.map((i) => [i.id, i])),
+    };
     const results: PoAllocationRunResultDto[] = [];
-    for (const b of order) {
-      const planned = plan.get(b);
-      const prior = done.get(b);
-      if (prior) {
-        results.push({
-          businessId: b,
-          name: names.get(b) ?? '',
-          status: 'replayed',
-          transferId: prior.transferId,
-          lines: linkLines(prior.lines).length,
-          code: null,
-          message: null,
-        });
-        continue;
-      }
-      if (gone.includes(b)) {
-        results.push({
-          businessId: b,
-          name: '',
-          status: 'failed',
-          transferId: null,
-          lines: 0,
-          code: 'TRANSFER_PARTNER_NOT_FOUND',
-          message: 'The warehouse can’t send stock to this branch any more.',
-        });
-        continue;
-      }
-      if (!planned?.length) continue;
-      results.push(
-        await this.createOne(
-          businessId,
-          po,
-          b,
-          names.get(b)!,
-          planned,
-          items,
-          { runKey, token },
-          actor,
-        ),
-      );
+    for (const b of planned.order) {
+      const result = await this.runBranch(attempt, planned, b);
+      if (result) results.push(result);
     }
-    await this.settleShort(businessId, id, actor);
+    await this.settleShort(scope);
+    await this.auditRun(attempt, results);
+    return results;
+  }
+
+  /**
+   * Planned from every live transfer (a retry's earlier transfers count, so
+   * nothing is ever planned twice); branches the warehouse can no longer
+   * send to are left out of the split, as in the preview.
+   */
+  private static planRun(
+    po: PoRow,
+    core: readonly CoreTransfer[],
+    names: Map<string, string>,
+    runKey: string,
+  ): RunPlan {
+    const figures = poFigures(po, core);
+    const order = branchOrder(coreAllocations(po));
+    return {
+      order,
+      plan: centralPoPlan(liveFigures(figures, names), order),
+      gone: goneBranches(order, figures, names),
+      done: new Map(
+        po.allocationTransfers
+          .filter((l) => l.runKey === runKey)
+          .map((l) => [l.toBusinessId, l]),
+      ),
+    };
+  }
+
+  /** Nothing to send, but a closed line may still owe its short settlement. */
+  private async settleOrRefuse(scope: PoScope): Promise<[]> {
+    if ((await this.settleShort(scope)) > 0) return [];
+    throw new ConflictException({
+      code: 'PO_ALLOCATION_NOTHING_TO_SEND',
+      message:
+        'Nothing received on this order is waiting for a branch. Receive the goods, or allocate them first.',
+    });
+  }
+
+  private static nothingToRun(p: RunPlan): boolean {
+    return p.plan.size === 0 && p.done.size === 0 && p.gone.length === 0;
+  }
+
+  /** One branch of a run: replayed, refused as gone, created, or skipped. */
+  private async runBranch(
+    attempt: RunAttempt,
+    p: RunPlan,
+    branch: string,
+  ): Promise<PoAllocationRunResultDto | null> {
+    const target = { branch, name: attempt.names.get(branch) ?? '' };
+    const prior = p.done.get(branch);
+    if (prior) return replayedResult(target, prior);
+    if (p.gone.includes(branch)) return partnerGoneResult(target);
+    const planned = p.plan.get(branch);
+    if (!planned?.length) return null;
+    return this.createOne(attempt, branch, planned);
+  }
+
+  private async auditRun(
+    attempt: RunAttempt,
+    results: readonly PoAllocationRunResultDto[],
+  ): Promise<void> {
+    const { businessId, id, actor } = attempt;
     await this.prisma.auditLog
       .create({
         data: {
@@ -768,13 +587,9 @@ export class CentralPoService {
           resourceId: id,
           details: {
             purchaseOrderId: id,
-            run: keyHash(runKey),
-            created: results
-              .filter((r) => r.status === 'created')
-              .map((r) => r.transferId),
-            failed: results
-              .filter((r) => r.status === 'failed')
-              .map((r) => r.businessId),
+            run: keyHash(attempt.runKey),
+            created: resultIds(results, 'created', (r) => r.transferId),
+            failed: resultIds(results, 'failed', (r) => r.businessId),
           } as object,
           ipAddress: actor.context?.ipAddress,
           userAgent: actor.context?.userAgent,
@@ -783,31 +598,16 @@ export class CentralPoService {
       .catch((e: unknown) =>
         this.logger.error(`PO ${id} run audit failed: ${(e as Error).message}`),
       );
-    return results;
   }
 
   private async createOne(
-    businessId: string,
-    po: PoRow,
+    attempt: RunAttempt,
     branch: string,
-    name: string,
-    planned: ReadonlyArray<{ itemId: string; qty: number }>,
-    items: Map<string, PoRow['items'][number]>,
-    attempt: { runKey: string; token: string },
-    actor: InventoryActor,
+    planned: PlannedLines,
   ): Promise<PoAllocationRunResultDto> {
-    const { runKey, token } = attempt;
-    const lines = planned.map((p) => {
-      const item = items.get(p.itemId)!;
-      const qty = Number(milliToQty(p.qty));
-      return item.catalogItemId
-        ? {
-            catalogItemId: item.catalogItemId,
-            ...(item.variantId ? { variantId: item.variantId } : {}),
-            qty,
-          }
-        : { inventoryItemId: item.inventoryItemId, qty };
-    });
+    const { businessId, po, runKey, actor } = attempt;
+    const name = attempt.names.get(branch)!;
+    const lines = transferLinesFor(planned, attempt.items);
     try {
       const { transfer, idempotentReplay } = await this.transfers.create(
         businessId,
@@ -820,49 +620,8 @@ export class CentralPoService {
         },
         actor,
         {
-          inTx: async (tx, transferId, made) => {
-            if (made.length !== planned.length) {
-              throw new ConflictException({
-                code: 'PO_ALLOCATION_STOCK_LINK_CHANGED',
-                message:
-                  'Two lines of this order now move the same stock item at the warehouse. Fix the products’ stock links, then try again.',
-                details: { purchaseOrderItemId: planned[0]?.itemId ?? null },
-              });
-            }
-            // Still this attempt's order, and still within what was received
-            // and what the branch is allocated (fresh, under the row lock).
-            await CentralPoService.assertLeaseInTx(
-              tx,
-              businessId,
-              po.id,
-              token,
-            );
-            await this.assertWithinInTx(tx, businessId, po.id, branch, planned);
-            made.forEach((m, i) => {
-              const item = items.get(planned[i].itemId)!;
-              if (m.fromItemId !== item.inventoryItemId) {
-                throw new ConflictException({
-                  code: 'PO_ALLOCATION_STOCK_LINK_CHANGED',
-                  message: `${item.description ?? 'A line'} is now linked to another stock item at the warehouse than the one this order received into. Fix the product’s stock link, then try again.`,
-                  details: { purchaseOrderItemId: item.id },
-                });
-              }
-            });
-            await tx.purchaseOrderTransfer.create({
-              data: {
-                businessId,
-                purchaseOrderId: po.id,
-                toBusinessId: branch,
-                transferId,
-                runKey,
-                lines: made.map((m, i) => ({
-                  lineNo: m.lineNo,
-                  purchaseOrderItemId: planned[i].itemId,
-                })) as unknown as Prisma.InputJsonValue,
-                createdBy: actor.userId,
-              },
-            });
-          },
+          inTx: (tx, transferId, made) =>
+            this.linkInTx(tx, attempt, { branch, planned, transferId, made }),
         },
       );
       return {
@@ -876,25 +635,49 @@ export class CentralPoService {
       };
     } catch (err) {
       if (!(err instanceof HttpException)) throw err;
-      const body = err.getResponse() as
-        { code?: string; message?: string | string[] } | string;
-      const code = typeof body === 'object' ? (body.code ?? null) : null;
-      const message =
-        typeof body === 'object'
-          ? Array.isArray(body.message)
-            ? body.message.join(' ')
-            : (body.message ?? null)
-          : body;
-      return {
-        businessId: branch,
-        name,
-        status: 'failed',
-        transferId: null,
-        lines: 0,
-        code,
-        message,
-      };
+      return refusedResult({ branch, name }, err);
     }
+  }
+
+  /**
+   * Inside the transfer's own transaction: still this attempt's order, still
+   * within what was received and what the branch is allocated (fresh, under
+   * the row lock), the same stock items; then the link row.
+   */
+  private async linkInTx(
+    tx: Tx,
+    attempt: RunAttempt,
+    link: {
+      branch: string;
+      planned: PlannedLines;
+      transferId: string;
+      made: ReadonlyArray<{ lineNo: number; fromItemId: string }>;
+    },
+  ): Promise<void> {
+    const { businessId, po, token, items } = attempt;
+    const { branch, planned, made } = link;
+    if (made.length !== planned.length) throw sameStockItemTwice(planned);
+    await CentralPoService.assertLeaseInTx(
+      tx,
+      { businessId, id: po.id },
+      token,
+    );
+    await this.assertWithinInTx(tx, { businessId, id: po.id }, branch, planned);
+    assertSameStockItems(made, planned, items);
+    await tx.purchaseOrderTransfer.create({
+      data: {
+        businessId,
+        purchaseOrderId: po.id,
+        toBusinessId: branch,
+        transferId: link.transferId,
+        runKey: attempt.runKey,
+        lines: made.map((m, i) => ({
+          lineNo: m.lineNo,
+          purchaseOrderItemId: planned[i].itemId,
+        })) as unknown as Prisma.InputJsonValue,
+        createdBy: attempt.actor.userId,
+      },
+    });
   }
 
   /**
@@ -903,46 +686,25 @@ export class CentralPoService {
    */
   private async assertWithinInTx(
     tx: Tx,
-    businessId: string,
-    id: string,
+    order: PoKey,
     branch: string,
-    planned: ReadonlyArray<{ itemId: string; qty: number }>,
+    planned: PlannedLines,
   ): Promise<void> {
-    const po = await this.load(tx, businessId, id);
-    const { core } = await this.transfersOf(tx, businessId, po);
-    const figures = centralPoFigures(
-      CentralPoService.coreLines(po),
-      CentralPoService.coreAllocations(po),
-      core,
-    );
-    for (const p of planned) {
-      const f = figures.find((x) => x.line.id === p.itemId);
-      const want = f?.cells.get(branch)?.want ?? 0;
-      if (!f || p.qty > f.available || p.qty > want) throw busy();
-    }
+    const { figures } = await this.figuresOf(tx, order);
+    if (exceedsFigures(figures, branch, planned)) throw busy();
   }
 
   /**
    * Short receipt: a closed line with nothing left to send takes each
    * branch's unmet want off its allocation (recorded in `short_base`).
    */
-  private async settleShort(
-    businessId: string,
-    id: string,
-    actor: InventoryActor,
-  ): Promise<number> {
+  private async settleShort(scope: PoScope): Promise<number> {
+    const { businessId, id, actor } = scope;
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "purchase_orders"
         WHERE "business_id" = ${businessId} AND "id" = ${id} FOR UPDATE`;
-      const po = await this.load(tx, businessId, id);
-      const { core } = await this.transfersOf(tx, businessId, po);
-      const changes = shortSettlement(
-        centralPoFigures(
-          CentralPoService.coreLines(po),
-          CentralPoService.coreAllocations(po),
-          core,
-        ),
-      );
+      const { figures } = await this.figuresOf(tx, scope);
+      const changes = shortSettlement(figures);
       for (const c of changes) {
         await tx.purchaseOrderAllocation.updateMany({
           where: {
@@ -961,43 +723,4 @@ export class CentralPoService {
       return changes.length;
     });
   }
-}
-
-function baseUnitOf(
-  item: { inventoryItem?: { baseUnit: string } | null } | undefined,
-): string {
-  return item?.inventoryItem?.baseUnit ?? 'pc';
-}
-
-function busy() {
-  return new ConflictException({
-    code: 'PO_ALLOCATION_BUSY',
-    message:
-      'Transfers are being created from this order right now. Wait a moment and refresh.',
-  });
-}
-
-function invalid(
-  index: number,
-  reason: string,
-  e: { purchaseOrderItemId: string; businessId: string },
-) {
-  const message =
-    reason === 'line'
-      ? 'An allocation names a line that isn’t on this order.'
-      : reason === 'duplicate'
-        ? 'A branch is on the same line twice. Enter it once.'
-        : reason === 'qty'
-          ? 'Enter a quantity of zero or more.'
-          : 'The warehouse can’t send stock to that branch.';
-  return new UnprocessableEntityException({
-    code: 'PO_ALLOCATION_INVALID',
-    message,
-    details: {
-      index,
-      purchaseOrderItemId: e.purchaseOrderItemId,
-      businessId: e.businessId,
-      reason,
-    },
-  });
 }

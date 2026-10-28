@@ -29,8 +29,18 @@ export const brandSupplierKeys = {
     ['franchise', franchiseId, 'suppliers', filters] as const,
 };
 
+/** One brand supplier of one franchise (the `{franchiseId}/suppliers/{id}` path). */
+export interface BrandSupplierRef {
+  readonly franchiseId: string;
+  readonly id: string;
+}
+
 const fp = (franchiseId: string) => ({ params: { path: { franchiseId } } });
-const fpi = (franchiseId: string, id: string) => ({ params: { path: { franchiseId, id } } });
+const at = ({ franchiseId, id }: BrandSupplierRef) => ({
+  params: { path: { franchiseId, id } },
+});
+const ONE = '/api/v1/franchise/{franchiseId}/suppliers/{id}';
+const LINKS = '/api/v1/franchise/{franchiseId}/suppliers/{id}/links';
 
 export async function fetchBrandSuppliers(
   client: PolicyClient,
@@ -64,52 +74,36 @@ export async function createBrandSupplier(
 
 export async function updateBrandSupplier(
   client: PolicyClient,
-  franchiseId: string,
-  id: string,
+  ref: BrandSupplierRef,
   body: UpdateBrandSupplierInput,
 ): Promise<BrandSupplierResult> {
-  return unwrap(
-    client.api.PATCH('/api/v1/franchise/{franchiseId}/suppliers/{id}', {
-      ...fpi(franchiseId, id),
-      body,
-    }),
-  );
+  return unwrap(client.api.PATCH(ONE, { ...at(ref), body }));
 }
 
 export async function linkBrandSupplier(
   client: PolicyClient,
-  franchiseId: string,
-  id: string,
+  ref: BrandSupplierRef,
   businessIds: string[],
 ): Promise<BrandSupplierResult> {
-  return unwrap(
-    client.api.POST('/api/v1/franchise/{franchiseId}/suppliers/{id}/links', {
-      ...fpi(franchiseId, id),
-      body: { businessIds },
-    }),
-  );
+  return unwrap(client.api.POST(LINKS, { ...at(ref), body: { businessIds } }));
 }
 
 /** Delete a brand supplier; linked outlet suppliers stay as the outlets' own. */
 export async function deleteBrandSupplier(
   client: PolicyClient,
-  franchiseId: string,
-  id: string,
+  ref: BrandSupplierRef,
 ): Promise<void> {
-  await unwrap(
-    client.api.DELETE('/api/v1/franchise/{franchiseId}/suppliers/{id}', fpi(franchiseId, id)),
-  );
+  await unwrap(client.api.DELETE(ONE, at(ref)));
 }
 
 export async function unlinkBrandSupplier(
   client: PolicyClient,
-  franchiseId: string,
-  id: string,
+  ref: BrandSupplierRef,
   outletId: string,
 ): Promise<BrandSupplierOutletResult> {
   return unwrap(
     client.api.DELETE('/api/v1/franchise/{franchiseId}/suppliers/{id}/links/{outletId}', {
-      params: { path: { franchiseId, id, outletId } },
+      params: { path: { franchiseId: ref.franchiseId, id: ref.id, outletId } },
     }),
   );
 }
