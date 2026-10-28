@@ -9,7 +9,11 @@ export interface InventorySettings {
   deductFromSales: boolean;
   lowPortionThreshold: number;
   foodCostTargetPct: number;
-  availability: { pos: 'warn' | 'off'; qr: 'warn' | 'off' | 'block'; online: 'warn' | 'off' | 'block' };
+  availability: {
+    pos: 'warn' | 'off';
+    qr: 'warn' | 'off' | 'block';
+    online: 'warn' | 'off' | 'block';
+  };
   requireApprovalOutsideTolerance: boolean;
   blindCountsForStaff: boolean;
   varianceTargetPct: number;

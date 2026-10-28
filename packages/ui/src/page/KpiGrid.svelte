@@ -47,12 +47,7 @@
     className,
   )}
 >
-  <dl
-    class={cn(
-      'grid',
-      lead && children && '@[44rem]:grid-cols-[minmax(17rem,0.9fr)_1.6fr]',
-    )}
-  >
+  <dl class={cn('grid', lead && children && '@[44rem]:grid-cols-[minmax(17rem,0.9fr)_1.6fr]')}>
     {#if lead}
       <div
         class={cn(

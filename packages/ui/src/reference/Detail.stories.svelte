@@ -72,15 +72,13 @@
         header: 'Size',
         meta: { primary: true, label: 'Size', cellClass: 'w-16 font-semibold' },
       },
-      ...AXES.colours.map(
-        (colour): ColumnDef<SizeRow> => ({
-          id: colour,
-          header: colour,
-          enableSorting: false,
-          meta: { label: colour, cellClass: 'px-1 first:pl-0' },
-          cell: ({ row }) => renderSnippet(variantCell, { r: row.original, colour }),
-        }),
-      ),
+      ...AXES.colours.map((colour): ColumnDef<SizeRow> => ({
+        id: colour,
+        header: colour,
+        enableSorting: false,
+        meta: { label: colour, cellClass: 'px-1 first:pl-0' },
+        cell: ({ row }) => renderSnippet(variantCell, { r: row.original, colour }),
+      })),
       ...(view.staff
         ? []
         : [
@@ -120,7 +118,9 @@
     {#if off}
       <span class="text-xs font-medium text-muted-foreground">Not sold</span>
     {:else if view.staff}
-      <span class="text-sm font-medium text-foreground tabular-nums">{rupees(v.price ?? PRODUCT.price)}</span>
+      <span class="text-sm font-medium text-foreground tabular-nums"
+        >{rupees(v.price ?? PRODUCT.price)}</span
+      >
     {:else}
       <span
         class={cn(
@@ -155,7 +155,13 @@
           actions={[
             { label: 'Duplicate', icon: 'copy', onSelect: () => {} },
             { label: 'Hide from the POS', icon: 'eye-off', onSelect: () => {} },
-            { label: 'Delete product', icon: 'trash', variant: 'destructive', separatorBefore: true, onSelect: () => {} },
+            {
+              label: 'Delete product',
+              icon: 'trash',
+              variant: 'destructive',
+              separatorBefore: true,
+              onSelect: () => {},
+            },
           ]}
         />
       {:else}
@@ -168,7 +174,9 @@
 {#snippet facts(view: View)}
   {@const stock = view.scope === 'chain' ? CHAIN_STOCK : STOCK}
   {@const total = PRODUCT.variants.reduce((s, v) => s + qty(stock, v), 0)}
-  {@const out = PRODUCT.variants.filter((v) => v.isAvailable !== false && qty(stock, v) === 0).length}
+  {@const out = PRODUCT.variants.filter(
+    (v) => v.isAvailable !== false && qty(stock, v) === 0,
+  ).length}
   {@const list: Fact[] = [
     { id: 'price', label: 'Price', value: '₹2,499–2,699', sub: 'MRP the same · XL costs more' },
     {
@@ -254,40 +262,55 @@
       {#if view.selected}
         {@const v = PRODUCT.variants.find((x) => x.id === view.selected)!}
         <!-- R17: the cell expands in place; no dialog, no new page. -->
-        <div class="mt-3 grid gap-6 rounded-xl border bg-card p-5 @container md:grid-cols-[1fr_1fr_auto]">
+        <div
+          class="@container mt-3 grid gap-6 rounded-xl border bg-card p-5 md:grid-cols-[1fr_1fr_auto]"
+        >
           <div class="flex flex-col gap-3">
             <div class="flex items-baseline gap-2">
               <h3 class="text-base font-semibold">{v.values.colour}, {v.values.size}</h3>
               <span class="text-sm text-muted-foreground tabular-nums">{qty(STOCK, v)} here</span>
             </div>
             <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[0.8125rem]">
-              <dt class="text-muted-foreground">SKU</dt><dd class="font-mono text-xs leading-5">{v.sku}</dd>
-              <dt class="text-muted-foreground">Barcode</dt><dd class="font-mono text-xs leading-5">{v.barcode}</dd>
-              <dt class="text-muted-foreground">Price</dt><dd class="tabular-nums">{rupees(v.price ?? PRODUCT.price)}, MRP the same</dd>
+              <dt class="text-muted-foreground">SKU</dt>
+              <dd class="font-mono text-xs leading-5">{v.sku}</dd>
+              <dt class="text-muted-foreground">Barcode</dt>
+              <dd class="font-mono text-xs leading-5">{v.barcode}</dd>
+              <dt class="text-muted-foreground">Price</dt>
+              <dd class="tabular-nums">{rupees(v.price ?? PRODUCT.price)}, MRP the same</dd>
             </dl>
           </div>
           <div class="flex flex-col gap-2">
             <h4 class="text-xs font-medium text-muted-foreground">Also in stock at</h4>
             <ul class="flex flex-col gap-1 text-[0.8125rem]">
               {#each ELSEWHERE as e (e.name)}
-                <li class="flex justify-between gap-4 tabular-nums"><span>{e.name}</span><span class="font-medium">{e.onHand}</span></li>
+                <li class="flex justify-between gap-4 tabular-nums">
+                  <span>{e.name}</span><span class="font-medium">{e.onHand}</span>
+                </li>
               {/each}
             </ul>
           </div>
           <div class="flex flex-col gap-2 md:items-end">
             <Button variant="outline" size="sm"><Icon name="edit" size={16} />Edit this one</Button>
-            <Button variant="outline" size="sm"><Icon name="transfer" size={16} />Ask DC for more</Button>
+            <Button variant="outline" size="sm"
+              ><Icon name="transfer" size={16} />Ask DC for more</Button
+            >
           </div>
         </div>
       {/if}
     {/if}
     {#snippet footnote()}
       {#if view.staff}
-        <span class="inline-flex items-center gap-1.5"><Icon name="eye-off" size={16} />Stock counts are shown to managers and owners.</span>
+        <span class="inline-flex items-center gap-1.5"
+          ><Icon name="eye-off" size={16} />Stock counts are shown to managers and owners.</span
+        >
       {:else}
         <span class="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-[3px] bg-destructive-soft"></span>Sold out</span>
-          <span class="inline-flex items-center gap-1.5"><span class="hatch size-3 rounded-[3px] text-border"></span>Not sold in this size</span>
+          <span class="inline-flex items-center gap-1.5"
+            ><span class="size-3 rounded-[3px] bg-destructive-soft"></span>Sold out</span
+          >
+          <span class="inline-flex items-center gap-1.5"
+            ><span class="size-3 rounded-[3px] hatch text-border"></span>Not sold in this size</span
+          >
           <span>XL is ₹200 more</span>
         </span>
       {/if}
@@ -297,7 +320,7 @@
 
 {#snippet about()}
   <Section id="about" title="About this product">
-    <dl class="grid gap-x-10 gap-y-4 text-sm @container sm:grid-cols-2">
+    <dl class="@container grid gap-x-10 gap-y-4 text-sm sm:grid-cols-2">
       <div class="flex flex-col gap-1 border-b pb-3">
         <dt class="text-xs text-muted-foreground">Description on the bill and online</dt>
         <dd class="text-pretty">{PRODUCT.description}</dd>
@@ -331,10 +354,14 @@
       {#if view.status === 'loading'}
         <div aria-busy="true" class="flex flex-col gap-8">
           <div class="grid grid-cols-4 gap-5 border-y py-4">
-            {#each [0, 1, 2, 3] as i (i)}<div class="flex flex-col gap-2"><Skeleton class="h-3 w-20" /><Skeleton class="h-5 w-24" /></div>{/each}
+            {#each [0, 1, 2, 3] as i (i)}<div class="flex flex-col gap-2">
+                <Skeleton class="h-3 w-20" /><Skeleton class="h-5 w-24" />
+              </div>{/each}
           </div>
           <div class="grid grid-cols-5 gap-1">
-            {#each Array.from({ length: 25 }, (_, i) => i) as i (i)}<Skeleton class="h-14 rounded-lg" />{/each}
+            {#each Array.from({ length: 25 }, (_, i) => i) as i (i)}<Skeleton
+                class="h-14 rounded-lg"
+              />{/each}
           </div>
         </div>
       {:else if view.status === 'error'}
@@ -359,7 +386,7 @@
               {#snippet preview()}
                 <div class="grid grid-cols-4 gap-1">
                   {#each Array.from({ length: 12 }, (_, i) => i) as i (i)}
-                    <span class="hatch block h-12 rounded-lg text-border"></span>
+                    <span class="block h-12 rounded-lg hatch text-border"></span>
                   {/each}
                 </div>
               {/snippet}

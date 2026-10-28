@@ -47,6 +47,7 @@
         {#snippet actions()}
           {#if !opts.staff}
             <Button variant="outline"><Icon name="upload" size={16} />Import</Button>
+            <Button variant="outline"><Icon name="export" size={16} />Export</Button>
             <Button><Icon name="plus" size={16} />Add product</Button>
           {/if}
         {/snippet}
@@ -58,20 +59,24 @@
 {/snippet}
 
 <Story name="Loaded (350 products)">
-  {#snippet template()}{@render page({ rows: PRODUCT_ROWS })}{/snippet}
+  {#snippet template()}{@render page({ rows: PRODUCT_ROWS, rowCount: PRODUCTS_TOTAL })}{/snippet}
 </Story>
 
 <Story name="Rows selected">
   {#snippet template()}
     {@render page({
       rows: PRODUCT_ROWS,
+      rowCount: PRODUCTS_TOTAL,
       initialState: { rowSelection: { 'item-1': true, 'item-3': true, 'item-6': true } },
     })}
   {/snippet}
 </Story>
 
 <Story name="Staff (no stock figures)">
-  {#snippet template()}{@render page({ rows: PRODUCT_ROWS, staff: true }, { staff: true })}{/snippet}
+  {#snippet template()}{@render page(
+      { rows: PRODUCT_ROWS, rowCount: PRODUCTS_TOTAL, staff: true },
+      { staff: true },
+    )}{/snippet}
 </Story>
 
 <Story name="First run">
@@ -81,7 +86,8 @@
 <Story name="Filtered empty">
   {#snippet template()}
     {@render page({
-      rows: PRODUCT_ROWS,
+      rows: [],
+      rowCount: 0,
       initialState: { globalFilter: 'silk', columnFilters: [{ id: 'category', value: 'c-kids' }] },
     })}
   {/snippet}

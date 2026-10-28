@@ -280,7 +280,10 @@ export const PURCHASING_CALM: Purchasing = {
     overduePos: 0,
     suppliersOverdue: 0,
     overdue: '0.00',
-    ageing: o.ageing && o.balance ? { ...o.ageing, not_due: o.balance, d0_30: '0.00', d31_60: '0.00', d61_90: '0.00' } : o.ageing,
+    ageing:
+      o.ageing && o.balance
+        ? { ...o.ageing, not_due: o.balance, d0_30: '0.00', d31_60: '0.00', d61_90: '0.00' }
+        : o.ageing,
   })),
   currencies: PURCHASING.currencies.map((c) => ({
     ...c,

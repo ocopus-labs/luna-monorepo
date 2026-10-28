@@ -6,9 +6,10 @@
   import { cn } from '../utils';
 
   /**
-   * The sticky save bar of a settings form or editor (UI-1 draft; from PO
-   * new): stuck to the bottom of the content surface, one Save for the
-   * whole page with Discard beside it, and the state in words on the left.
+   * The save bar of a settings form or editor (UI-1 draft; from PO new):
+   * stuck to the bottom of the content surface while anything is unsaved,
+   * one Save for the whole page with Discard beside it, and the state in
+   * words on the left.
    * Save is the only filled primary on the page; it is disabled, not
    * hidden, while nothing has changed.
    */
@@ -39,7 +40,10 @@
 <div
   data-slot="form-footer"
   class={cn(
-    'sticky bottom-0 z-10 mt-10 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-3 backdrop-blur-sm',
+    'z-10 mt-10 flex flex-wrap items-center justify-between gap-3 border-t bg-background/95 py-3 backdrop-blur-sm',
+    // Stuck to the bottom only while there is something to save, so a saved
+    // form never covers its own last rows.
+    (changes > 0 || error) && 'sticky bottom-0',
     className,
   )}
 >

@@ -50,7 +50,11 @@
 
   const rupees = (v: number | null) => moneyText(v, 'INR', { compactFrom: Infinity });
   const time = (iso: string) =>
-    new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    new Date(iso).toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
   const longDay = (iso: string) =>
     new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   const pct = (a: number, b: number) => Math.round(((a - b) / b) * 100);
@@ -168,7 +172,11 @@
 </script>
 
 {#snippet whoCell(o: Recent)}
-  <Cell value={o.customer ?? 'Walk-in'} quiet={!o.customer} sub={`${time(o.createdAt)} · ${o.method}`} />
+  <Cell
+    value={o.customer ?? 'Walk-in'}
+    quiet={!o.customer}
+    sub={`${time(o.createdAt)} · ${o.method}`}
+  />
 {/snippet}
 
 {#snippet amountCell(o: Recent)}
@@ -212,19 +220,25 @@
       {:else}
         <span>{longDay(h.asOf)}</span>
         <span aria-hidden="true">·</span>
-        <span>{fresh ? 'No sales yet' : h.isToday ? `Open since 10:00 · updated ${time(h.asOf)}` : 'Closed all day'}</span>
+        <span
+          >{fresh
+            ? 'No sales yet'
+            : h.isToday
+              ? `Open since 10:00 · updated ${time(h.asOf)}`
+              : 'Closed all day'}</span
+        >
       {/if}
     {/snippet}
     {#snippet actions()}
       {#if !fresh}
-      <div class="flex items-center rounded-lg border bg-card">
-        <IconButton icon="chevron-left" label="Previous day" size="sm" />
-        <Button variant="ghost" size="sm" class="px-2"
-          ><Icon name="date" size={16} />{h.isToday ? 'Today' : longDay(h.asOf)}</Button
-        >
-        <IconButton icon="chevron-right" label="Next day" size="sm" disabled={h.isToday} />
-      </div>
-      <Button><Icon name="plus" size={16} />New sale</Button>
+        <div class="flex items-center rounded-lg border bg-card">
+          <IconButton icon="chevron-left" label="Previous day" size="sm" />
+          <Button variant="ghost" size="sm" class="px-2"
+            ><Icon name="date" size={16} />{h.isToday ? 'Today' : longDay(h.asOf)}</Button
+          >
+          <IconButton icon="chevron-right" label="Next day" size="sm" disabled={h.isToday} />
+        </div>
+        <Button><Icon name="plus" size={16} />New sale</Button>
       {/if}
     {/snippet}
   </PageHeader>
@@ -238,7 +252,7 @@
         {@const future = h.hours.currentHour !== null && b.hour > h.hours.currentHour}
         <span class="relative flex h-full flex-1 items-end">
           <span
-            class="hatch absolute inset-x-0 bottom-0 rounded-[3px] text-muted-foreground/45"
+            class="absolute inset-x-0 bottom-0 rounded-[3px] hatch text-muted-foreground/45"
             style:height={`${(b.previousOrders / max) * 100}%`}
           ></span>
           {#if !future && b.orders > 0}
@@ -281,7 +295,8 @@
               ><span class="size-2.5 rounded-[2px] bg-chart-1"></span>Bills today</span
             >
             <span class="flex items-center gap-1.5"
-              ><span class="hatch size-2.5 rounded-[2px] text-muted-foreground/60"></span>Last Wednesday</span
+              ><span class="size-2.5 rounded-[2px] hatch text-muted-foreground/60"></span>Last
+              Wednesday</span
             >
           </span>
         {/if}
@@ -295,16 +310,23 @@
     <Kpi
       label="Average bill"
       value={failed ? null : (rupees(s?.averageBill ?? null)?.short ?? null)}
-      exact={moneyText(s?.averageBill ?? null, 'INR', { compactFrom: Infinity, paise: true })?.exact}
+      exact={moneyText(s?.averageBill ?? null, 'INR', { compactFrom: Infinity, paise: true })
+        ?.exact}
     />
-    <Kpi label="Pieces sold" value={failed ? null : countText(s?.itemsSold)} sub="5 returned this week" />
+    <Kpi
+      label="Pieces sold"
+      value={failed ? null : countText(s?.itemsSold)}
+      sub="5 returned this week"
+    />
   </KpiGrid>
 {/snippet}
 
 {#snippet recent(h: Home)}
   <Section title="Recent sales" id="recent">
     {#snippet actions()}
-      <Button variant="ghost" size="sm" href="#orders">All orders<Icon name="chevron-right" size={16} /></Button>
+      <Button variant="ghost" size="sm" href="#orders"
+        >All orders<Icon name="chevron-right" size={16} /></Button
+      >
     {/snippet}
     <RefTable
       label="Recent sales"
@@ -323,7 +345,9 @@
     description={`${rupees(OUTLETS_TOTAL)?.short} net sales across 8 outlets, as of 14:32.`}
   >
     {#snippet actions()}
-      <Button variant="ghost" size="sm" href="#compare">Compare<Icon name="chevron-right" size={16} /></Button>
+      <Button variant="ghost" size="sm" href="#compare"
+        >Compare<Icon name="chevron-right" size={16} /></Button
+      >
     {/snippet}
     <RefTable
       label="Outlets today"
@@ -342,27 +366,27 @@
   <div class="grid gap-x-10 gap-y-10 xl:grid-cols-[minmax(0,1fr)_19rem]">
     <div class="flex min-w-0 flex-col gap-10">
       {@render sales(h, view.status === 'partial-error')}
-      <div class="grid gap-10 @container lg:grid-cols-2">
-        <Section title="Top products" id="top">
-          <BarList
-            label="Top products today"
-            total={h.topItemsTotalQuantity}
-            items={h.topItems.map((i) => ({
-              id: i.key,
-              label: i.name,
-              value: i.quantity,
-              display: `${i.quantity} pcs`,
-              tone: 1,
-            }))}
-          />
-        </Section>
-        {@render recent(h)}
-      </div>
+      <Section title="Top products" id="top">
+        <BarList
+          label="Top products today"
+          total={h.topItemsTotalQuantity}
+          items={h.topItems.map((i) => ({
+            id: i.key,
+            label: i.name,
+            value: i.quantity,
+            display: `${i.quantity} pcs`,
+            tone: 1,
+          }))}
+        />
+      </Section>
       {#if view.hq}{@render outlets()}{/if}
     </div>
-    <Section title="Needs you" id="now" class="xl:pt-1">
-      <ActionList label="Needs you" items={actions(h)} />
-    </Section>
+    <div class="flex min-w-0 flex-col gap-10">
+      <Section title="Needs you" id="now" class="xl:pt-1">
+        <ActionList label="Needs you" items={actions(h)} />
+      </Section>
+      {@render recent(h)}
+    </div>
   </div>
 {/snippet}
 
@@ -406,23 +430,22 @@
           {/snippet}
           {#snippet preview()}
             <ol class="flex flex-col divide-y rounded-2xl border text-foreground">
-              {#each [
-                { t: 'Add your products', d: '40 products · 212 sizes and colours', done: true },
-                { t: 'Set up GST and the bill', d: 'GSTIN 27ABCDE1234F1Z5', done: true },
-                { t: 'Open the cash drawer', d: 'Count the float before the first sale', done: false },
-                { t: 'Make your first sale', d: 'From the POS, or scan a tag', done: false },
-              ] as step, i (step.t)}
+              {#each [{ t: 'Add your products', d: '40 products · 212 sizes and colours', done: true }, { t: 'Set up GST and the bill', d: 'GSTIN 27ABCDE1234F1Z5', done: true }, { t: 'Open the cash drawer', d: 'Count the float before the first sale', done: false }, { t: 'Make your first sale', d: 'From the POS, or scan a tag', done: false }] as step, i (step.t)}
                 <li class="flex items-center gap-3 px-4 py-3">
                   <span
                     class={[
                       'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                      step.done ? 'bg-success-soft text-success-soft-foreground' : 'border text-muted-foreground',
+                      step.done
+                        ? 'bg-success-soft text-success-soft-foreground'
+                        : 'border text-muted-foreground',
                     ]}
                   >
                     {#if step.done}<Icon name="check" size={16} />{:else}{i + 1}{/if}
                   </span>
                   <span class="flex flex-col">
-                    <span class={['text-sm font-medium', step.done && 'text-muted-foreground']}>{step.t}</span>
+                    <span class={['text-sm font-medium', step.done && 'text-muted-foreground']}
+                      >{step.t}</span
+                    >
                     <span class="text-xs text-muted-foreground">{step.d}</span>
                   </span>
                 </li>

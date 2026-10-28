@@ -32,7 +32,7 @@
   aria-label={label}
   class={cn(
     'grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-y-4 border-y py-4',
-    '[&>div]:px-5 [&>div:first-child]:pl-0 [&>div+div]:border-l',
+    '[&>div]:px-5 [&>div+div]:border-l [&>div:first-child]:pl-0',
     className,
   )}
 >

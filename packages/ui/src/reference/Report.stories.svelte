@@ -55,7 +55,11 @@
   const day = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
   const time = (iso: string) =>
-    new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    new Date(iso).toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
   const compact = (v: string | null) => moneyText(v);
   const n = (v: string | null) => Number(v ?? 0);
 
@@ -160,17 +164,24 @@
   <div class="flex max-w-80 min-w-56 flex-col gap-1.5">
     <div aria-hidden="true" class="flex h-2 overflow-hidden rounded-full bg-muted">
       <span class="h-full bg-chart-1" style:width={`${(sent / ordered) * 100}%`}></span>
-      <span class="hatch h-full text-chart-1" style:width={`${((received - sent) / ordered) * 100}%`}></span>
+      <span
+        class="h-full hatch text-chart-1"
+        style:width={`${((received - sent) / ordered) * 100}%`}
+      ></span>
     </div>
     <span class="text-xs text-muted-foreground tabular-nums">
-      <span class="font-medium text-foreground">{countText(sent)}</span> of {countText(ordered)} pcs sent to {po.branches}
+      <span class="font-medium text-foreground">{countText(sent)}</span> of {countText(ordered)} pcs sent
+      to {po.branches}
       branches{received > sent ? ` · ${countText(received - sent)} still at the DC` : ''}
     </span>
   </div>
 {/snippet}
 
 {#snippet stateCell(po: CentralPo)}
-  <StatusBadge tone={po.state === 'partly_sent' ? 'info' : 'neutral'} label={STATE_LABEL[po.state]} />
+  <StatusBadge
+    tone={po.state === 'partly_sent' ? 'info' : 'neutral'}
+    label={STATE_LABEL[po.state]}
+  />
 {/snippet}
 
 {#snippet header(d: Purchasing, loading: boolean, empty = false)}
@@ -203,10 +214,11 @@
   {@const latePos = d.outlets.reduce((s, o) => s + o.overduePos, 0)}
   {@const receipts = d.outlets.reduce((s, o) => s + o.receiptsToBill, 0)}
   {@const approvals = d.outlets.reduce((s, o) => s + o.awaitingApproval, 0)}
-  {@const oldest = d.outlets
-    .map((o) => o.oldestReceiptToBill)
-    .filter(Boolean)
-    .sort()[0] ?? null}
+  {@const oldest =
+    d.outlets
+      .map((o) => o.oldestReceiptToBill)
+      .filter(Boolean)
+      .sort()[0] ?? null}
   {#if d.money && c}
     <KpiGrid label="Purchasing summary" cellMin="14rem">
       {#snippet lead()}
@@ -219,7 +231,11 @@
             ? `${compact(c.overdue)?.short} past due · ${lateSuppliers} suppliers at ${late} outlets`
             : 'Nothing past due'}
         >
-          <BucketBar label="What is owed, by days past due" buckets={ageing(d)} total={n(c.balance)} />
+          <BucketBar
+            label="What is owed, by days past due"
+            buckets={ageing(d)}
+            total={n(c.balance)}
+          />
         </Kpi>
       {/snippet}
       <Kpi
@@ -253,7 +269,7 @@
     </KpiGrid>
   {:else}
     <!-- Counts only: the role sees no money. Same grid, no empty money slots. -->
-    <KpiGrid label="Purchasing summary" cellMin="14rem">
+    <KpiGrid label="Purchasing summary">
       {#snippet lead()}
         <Kpi
           emphasis="lead"
@@ -411,9 +427,9 @@
             {/snippet}
             {#snippet preview()}
               <div class="flex flex-col gap-4 rounded-2xl border border-dashed p-6">
-                <span class="hatch block h-10 w-40 rounded-md text-border"></span>
+                <span class="block h-10 w-40 rounded-md hatch text-border"></span>
                 <div class="flex h-3 gap-[3px]">
-                  <span class="hatch block h-full flex-[5] rounded-[3px] text-border"></span>
+                  <span class="block h-full flex-[5] rounded-[3px] hatch text-border"></span>
                   <span class="block h-full flex-[2] rounded-[3px] bg-border"></span>
                   <span class="block h-full flex-1 rounded-[3px] bg-border/70"></span>
                 </div>

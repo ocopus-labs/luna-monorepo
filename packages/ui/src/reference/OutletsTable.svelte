@@ -104,7 +104,10 @@
     exact={money ? rupees(o.openPoValue).exact : null}
     quiet={o.openPos === 0}
     sub={o.openPos
-      ? [money ? `${o.openPos} PO${o.openPos > 1 ? 's' : ''}` : null, o.overduePos ? `${o.overduePos} late` : null]
+      ? [
+          money ? `${o.openPos} PO${o.openPos > 1 ? 's' : ''}` : null,
+          o.overduePos ? `${o.overduePos} late` : null,
+        ]
           .filter(Boolean)
           .join(' · ') || null
       : null}
@@ -129,10 +132,16 @@
 {#snippet owedCell(o: PurchasingOutlet)}
   <Cell
     numeric
-    value={o.suppliersOwed === 0 ? '—' : money ? rupees(o.balance).short : countText(o.suppliersOwed)}
+    value={o.suppliersOwed === 0
+      ? '—'
+      : money
+        ? rupees(o.balance).short
+        : countText(o.suppliersOwed)}
     exact={money ? rupees(o.balance).exact : null}
     quiet={o.suppliersOwed === 0}
-    sub={o.suppliersOwed && money ? `${o.suppliersOwed} supplier${o.suppliersOwed > 1 ? 's' : ''}` : null}
+    sub={o.suppliersOwed && money
+      ? `${o.suppliersOwed} supplier${o.suppliersOwed > 1 ? 's' : ''}`
+      : null}
   />
 {/snippet}
 
@@ -146,7 +155,9 @@
         : countText(o.suppliersOverdue)}
     tone="warning"
     quiet={o.suppliersOverdue === 0}
-    sub={o.suppliersOverdue && money ? `${o.suppliersOverdue} supplier${o.suppliersOverdue > 1 ? 's' : ''}` : null}
+    sub={o.suppliersOverdue && money
+      ? `${o.suppliersOverdue} supplier${o.suppliersOverdue > 1 ? 's' : ''}`
+      : null}
   />
 {/snippet}
 

@@ -23,10 +23,19 @@ export interface Home {
     averageBill: number;
     itemsSold: number;
   } | null;
-  hours: { buckets: HomeHour[]; currentHour: number | null; tradingHours: { first: number; last: number } };
+  hours: {
+    buckets: HomeHour[];
+    currentHour: number | null;
+    tradingHours: { first: number; last: number };
+  };
   live: {
     openOrders: number;
-    drawer: { status: 'open' | 'closed'; openedAt: string; openedBy: string; expected: number } | null;
+    drawer: {
+      status: 'open' | 'closed';
+      openedAt: string;
+      openedBy: string;
+      expected: number;
+    } | null;
     approvals: { expenses: number };
     lowStock: { count: number; low: number; out: number; withoutLevels: number; items: string[] };
     transfers: { incoming: number; from: string | null };
@@ -78,9 +87,20 @@ export const HOME: Home = {
   },
   live: {
     openOrders: 2,
-    drawer: { status: 'open', openedAt: '2026-10-28T10:02:00+05:30', openedBy: 'Priya', expected: 18450 },
+    drawer: {
+      status: 'open',
+      openedAt: '2026-10-28T10:02:00+05:30',
+      openedBy: 'Priya',
+      expected: 18450,
+    },
     approvals: { expenses: 1 },
-    lowStock: { count: 52, low: 4, out: 48, withoutLevels: 48, items: ['Anarkali Kurta · S / Mustard'] },
+    lowStock: {
+      count: 52,
+      low: 4,
+      out: 48,
+      withoutLevels: 48,
+      items: ['Anarkali Kurta · S / Mustard'],
+    },
     transfers: { incoming: 1, from: 'DC Bhiwandi' },
     onDuty: { count: 3, names: ['Priya', 'Arjun', 'Meera'] },
     alterations: { dueToday: 2 },
@@ -94,17 +114,64 @@ export const HOME: Home = {
   ],
   topItemsTotalQuantity: 41,
   recentOrders: [
-    { id: 'o1', dailyNumber: 23, createdAt: '2026-10-28T14:26:00+05:30', customer: 'Kavya S.', method: 'UPI', total: 4998, status: 'completed' },
-    { id: 'o2', dailyNumber: 22, createdAt: '2026-10-28T14:11:00+05:30', customer: null, method: 'Cash', total: 699, status: 'completed' },
-    { id: 'o3', dailyNumber: 21, createdAt: '2026-10-28T13:58:00+05:30', customer: 'Rahul D.', method: 'Card', total: 7497, status: 'completed' },
-    { id: 'o4', dailyNumber: 20, createdAt: '2026-10-28T13:40:00+05:30', customer: null, method: 'UPI', total: 1299, status: 'refunded' },
-    { id: 'o5', dailyNumber: 19, createdAt: '2026-10-28T13:12:00+05:30', customer: 'Sneha P.', method: 'Split', total: 3598, status: 'completed' },
+    {
+      id: 'o1',
+      dailyNumber: 23,
+      createdAt: '2026-10-28T14:26:00+05:30',
+      customer: 'Kavya S.',
+      method: 'UPI',
+      total: 4998,
+      status: 'completed',
+    },
+    {
+      id: 'o2',
+      dailyNumber: 22,
+      createdAt: '2026-10-28T14:11:00+05:30',
+      customer: null,
+      method: 'Cash',
+      total: 699,
+      status: 'completed',
+    },
+    {
+      id: 'o3',
+      dailyNumber: 21,
+      createdAt: '2026-10-28T13:58:00+05:30',
+      customer: 'Rahul D.',
+      method: 'Card',
+      total: 7497,
+      status: 'completed',
+    },
+    {
+      id: 'o4',
+      dailyNumber: 20,
+      createdAt: '2026-10-28T13:40:00+05:30',
+      customer: null,
+      method: 'UPI',
+      total: 1299,
+      status: 'refunded',
+    },
+    {
+      id: 'o5',
+      dailyNumber: 19,
+      createdAt: '2026-10-28T13:12:00+05:30',
+      customer: 'Sneha P.',
+      method: 'Split',
+      total: 3598,
+      status: 'completed',
+    },
   ],
 };
 
 export const OUTLETS_TODAY: OutletToday[] = [
   { businessId: 'b-ahd', name: 'Ahmedabad', isOpenNow: true, bills: 31, netSales: 64210 },
-  { businessId: 'b-and', name: 'Andheri', isOpenNow: true, bills: 23, netSales: 48395, current: true },
+  {
+    businessId: 'b-and',
+    name: 'Andheri',
+    isOpenNow: true,
+    bills: 23,
+    netSales: 48395,
+    current: true,
+  },
   { businessId: 'b-pph', name: 'Pune Phoenix', isOpenNow: true, bills: 19, netSales: 41870 },
   { businessId: 'b-ban', name: 'Bandra', isOpenNow: true, bills: 17, netSales: 39940 },
   { businessId: 'b-thn', name: 'Thane', isOpenNow: true, bills: 12, netSales: 22576 },
@@ -118,8 +185,18 @@ export const OUTLETS_TOTAL = 252833;
 export const HOME_FIRST_RUN: Home = {
   ...HOME,
   firstOrderAt: null,
-  sales: { netSales: 0, previousNetSales: null, bills: 0, previousBills: null, averageBill: 0, itemsSold: 0 },
-  hours: { ...HOME.hours, buckets: HOME.hours.buckets.map((b) => ({ ...b, orders: 0, previousOrders: 0 })) },
+  sales: {
+    netSales: 0,
+    previousNetSales: null,
+    bills: 0,
+    previousBills: null,
+    averageBill: 0,
+    itemsSold: 0,
+  },
+  hours: {
+    ...HOME.hours,
+    buckets: HOME.hours.buckets.map((b) => ({ ...b, orders: 0, previousOrders: 0 })),
+  },
   live: {
     ...HOME.live,
     openOrders: 0,

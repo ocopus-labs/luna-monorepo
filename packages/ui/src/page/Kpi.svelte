@@ -126,8 +126,7 @@
               class={cn(
                 figureClass,
                 'w-fit cursor-default rounded-sm decoration-border decoration-dotted underline-offset-[6px] hover:underline focus-visible:outline-2 focus-visible:outline-ring',
-              )}
-              ><span aria-hidden="true">{value}</span><span class="sr-only">{exact}</span></span
+              )}><span aria-hidden="true">{value}</span><span class="sr-only">{exact}</span></span
             >
           {/snippet}
         </Tooltip>

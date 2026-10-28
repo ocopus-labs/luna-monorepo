@@ -73,7 +73,9 @@
           </p>
         {/if}
       </div>
-      {#if actions}<div class="flex shrink-0 flex-wrap items-center gap-2">{@render actions()}</div>{/if}
+      {#if actions}<div class="flex shrink-0 flex-wrap items-center gap-2">
+          {@render actions()}
+        </div>{/if}
     </div>
   {/if}
   <div class="min-w-0">{@render children()}</div>

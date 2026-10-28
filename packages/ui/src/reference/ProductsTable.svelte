@@ -18,17 +18,24 @@
    * Storybook only: the Products list on the shared `DataTable` (UI-1 List
    * reference). Search, category filter, selection, sticky name column,
    * row actions and pagination are the table's own features; the page adds
-   * cells (one value + one sub-line), the exceptions-only status column and
-   * the empty states.
+   * cells (one value + one sub-line, an exception tag) and the empty states.
    */
   interface Props {
     rows: readonly ItemListRow[];
     status?: DataTableStatus;
     staff?: boolean;
     initialState?: Partial<TableState>;
+    /** Matches across all pages (the API's `total`). */
+    rowCount?: number;
   }
 
-  let { rows, status = 'data', staff = false, initialState = {} }: Props = $props();
+  let {
+    rows,
+    status = 'data',
+    staff = false,
+    initialState = {},
+    rowCount = undefined,
+  }: Props = $props();
 
   const rupees = (v: number) => moneyText(v, 'INR', { compactFrom: Infinity })?.short ?? '';
   const catName = (id: string) => CATEGORIES.find((c) => c.id === id)?.name ?? '';
@@ -112,6 +119,11 @@
     },
     columns,
     getRowId: (r) => r.item.id,
+    // The API pages, searches and filters (`MenuItemListResponseDto.total`).
+    mode: 'server',
+    get rowCount() {
+      return rowCount ?? rows.length;
+    },
     features: {
       sorting: true,
       globalFilter: { placeholder: 'Name, style code or barcode' },
@@ -160,7 +172,6 @@
   />
 {/snippet}
 
-
 <DataTable
   {model}
   label="Products"
@@ -198,7 +209,7 @@
         <div class="flex flex-col divide-y divide-dashed rounded-2xl border border-dashed">
           {#each ['Anarkali Kurta', 'Slim Fit Oxford Shirt', 'Chiffon Dupatta'] as name (name)}
             <div class="flex items-center gap-3 px-4 py-3">
-              <span class="hatch size-10 rounded-lg text-border"></span>
+              <span class="size-10 rounded-lg hatch text-border"></span>
               <span class="flex flex-1 flex-col gap-1">
                 <span class="text-sm font-medium text-muted-foreground">{name}</span>
                 <span class="text-xs text-muted-foreground">20 sizes and colours</span>
@@ -215,7 +226,6 @@
       kind="filtered"
       title={`No products match “${String(model.table.getState().globalFilter ?? '')}” in this category`}
       description="Search looks at names, style codes and barcodes."
-      onClear={() => model.resetFilters()}
     />
   {/snippet}
   {#snippet selectionBar()}

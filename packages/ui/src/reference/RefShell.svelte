@@ -28,8 +28,7 @@
     children: Snippet;
   }
 
-  let { business, nav, navLabel, user, contentClass = 'max-w-[76rem]', children }: Props =
-    $props();
+  let { business, nav, navLabel, user, contentClass = 'max-w-[76rem]', children }: Props = $props();
 </script>
 
 <div class="min-h-dvh bg-canvas p-3 md:flex md:items-start md:gap-3">

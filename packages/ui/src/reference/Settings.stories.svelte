@@ -9,13 +9,7 @@
   import Skeleton from '../skeleton/Skeleton.svelte';
   import ErrorState from '../error-state/ErrorState.svelte';
   import { cn } from '../utils';
-  import {
-    FormFooter,
-    PageEmpty,
-    PageHeader,
-    SettingRow,
-    SettingsGroup,
-  } from '../page';
+  import { FormFooter, PageEmpty, PageHeader, SettingRow, SettingsGroup } from '../page';
   import RefShell from './RefShell.svelte';
   import { OWNER, STORE_BUSINESS, storeNav } from './shell-data';
   import { SETTINGS, type InventorySettings } from './settings-data';
@@ -95,10 +89,7 @@
 {#snippet summary(view: View)}
   {@const s = view.s}
   <!-- Coupon new's live summary: the settings below, said as what happens. -->
-  <section
-    aria-labelledby="in-effect"
-    class="flex flex-col gap-3 rounded-2xl bg-muted/60 p-5"
-  >
+  <section aria-labelledby="in-effect" class="flex flex-col gap-3 rounded-2xl bg-muted/60 p-5">
     <h2 id="in-effect" class="text-sm font-semibold">
       {view.defaults ? 'Luna’s defaults are in effect' : 'What happens at Trendz Andheri'}
     </h2>
@@ -106,11 +97,17 @@
       {#if s.deductFromSales}
         <li class="flex gap-2.5">
           <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
-          <span>Every sale takes its pieces out of stock. {s.lowPortionThreshold} or fewer left shows as low on the till.</span>
+          <span
+            >Every sale takes its pieces out of stock. {s.lowPortionThreshold} or fewer left shows as
+            low on the till.</span
+          >
         </li>
         <li class="flex gap-2.5">
           <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
-          <span>When a size runs out, the till warns and sells after a confirm; the online store shows it as sold out.</span>
+          <span
+            >When a size runs out, the till warns and sells after a confirm; the online store shows
+            it as sold out.</span
+          >
         </li>
       {:else}
         <li class="flex gap-2.5">
@@ -120,11 +117,17 @@
       {/if}
       <li class="flex gap-2.5">
         <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
-        <span>A count off by more than {s.varianceTargetPct}% of sales needs a manager; you hear about anything over {inr(s.ownerNotifyValue)}.</span>
+        <span
+          >A count off by more than {s.varianceTargetPct}% of sales needs a manager; you hear about
+          anything over {inr(s.ownerNotifyValue)}.</span
+        >
       </li>
       <li class="flex gap-2.5">
         <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
-        <span>Purchase orders over {inr(s.poApprovalThreshold)} wait for the owner before they go to the supplier.</span>
+        <span
+          >Purchase orders over {inr(s.poApprovalThreshold)} wait for the owner before they go to the
+          supplier.</span
+        >
       </li>
     </ul>
   </section>
@@ -136,7 +139,11 @@
   <div class="flex flex-col gap-10">
     {@render summary(view)}
 
-    <SettingsGroup id="sell" title="When you sell" description="How a sale at the till or online changes what you have.">
+    <SettingsGroup
+      id="sell"
+      title="When you sell"
+      description="How a sale at the till or online changes what you have."
+    >
       <SettingRow
         label="Take stock on each sale"
         description="Each size and colour sold comes out of this store’s stock, and goes back if the sale is cancelled or returned."
@@ -152,87 +159,184 @@
       >
         {#snippet control()}
           <div class="flex items-center gap-2">
-            <Input inputmode="numeric" value={view.fieldError ? '-2' : String(s.lowPortionThreshold)} class="w-20 text-right tabular-nums" disabled={!s.deductFromSales} />
+            <Input
+              inputmode="numeric"
+              value={view.fieldError ? '-2' : String(s.lowPortionThreshold)}
+              class="w-20 text-right tabular-nums"
+              disabled={!s.deductFromSales}
+            />
             <span class="text-sm text-muted-foreground">pcs</span>
           </div>
         {/snippet}
       </SettingRow>
     </SettingsGroup>
 
-    <SettingsGroup id="out" title="When something runs out" description="What staff and customers see for a size with no stock left.">
+    <SettingsGroup
+      id="out"
+      title="When something runs out"
+      description="What staff and customers see for a size with no stock left."
+    >
       <SettingRow label="At the till" disabled={!s.deductFromSales}>
-        {#snippet control()}<Select value={s.availability.pos} options={POS_OPTIONS} class="w-64" disabled={!s.deductFromSales} />{/snippet}
+        {#snippet control()}<Select
+            value={s.availability.pos}
+            options={POS_OPTIONS}
+            class="w-64"
+            disabled={!s.deductFromSales}
+          />{/snippet}
       </SettingRow>
       <SettingRow label="On your online store" disabled={!s.deductFromSales}>
-        {#snippet control()}<Select value={s.availability.online} options={ONLINE_OPTIONS} class="w-64" disabled={!s.deductFromSales} />{/snippet}
+        {#snippet control()}<Select
+            value={s.availability.online}
+            options={ONLINE_OPTIONS}
+            class="w-64"
+            disabled={!s.deductFromSales}
+          />{/snippet}
       </SettingRow>
     </SettingsGroup>
 
-    <SettingsGroup id="counts" title="Stock counts" description="Counting is never exact. These decide what closes on its own and what needs someone to look.">
-      <SettingRow label="Manager approves counts that are off" description="A count outside the target below waits for a manager, unless they counted every line themselves.">
+    <SettingsGroup
+      id="counts"
+      title="Stock counts"
+      description="Counting is never exact. These decide what closes on its own and what needs someone to look."
+    >
+      <SettingRow
+        label="Manager approves counts that are off"
+        description="A count outside the target below waits for a manager, unless they counted every line themselves."
+      >
         {#snippet control()}<Switch checked={s.requireApprovalOutsideTolerance} />{/snippet}
       </SettingRow>
-      <SettingRow label="Hide expected numbers from staff" description="Staff count what’s on the shelf without seeing what the records say.">
+      <SettingRow
+        label="Hide expected numbers from staff"
+        description="Staff count what’s on the shelf without seeing what the records say."
+      >
         {#snippet control()}<Switch checked={s.blindCountsForStaff} />{/snippet}
       </SettingRow>
-      <SettingRow label="Target" description="A count off by more than this share of the period’s sales is marked above target.">
+      <SettingRow
+        label="Target"
+        description="A count off by more than this share of the period’s sales is marked above target."
+      >
         {#snippet control()}
-          <div class="flex items-center gap-2"><Input inputmode="decimal" value={String(s.varianceTargetPct)} class="w-20 text-right tabular-nums" /><span class="text-sm text-muted-foreground">% of sales</span></div>
+          <div class="flex items-center gap-2">
+            <Input
+              inputmode="decimal"
+              value={String(s.varianceTargetPct)}
+              class="w-20 text-right tabular-nums"
+            /><span class="text-sm text-muted-foreground">% of sales</span>
+          </div>
         {/snippet}
       </SettingRow>
-      <SettingRow label="Tell me about counts off by more than" description="Either way: missing or extra stock. Leave empty for no alert.">
+      <SettingRow
+        label="Tell me about counts off by more than"
+        description="Either way: missing or extra stock. Leave empty for no alert."
+      >
         {#snippet control()}<MoneyInput value={String(s.ownerNotifyValue)} class="w-36" />{/snippet}
       </SettingRow>
     </SettingsGroup>
 
-    <SettingsGroup id="buying" title="Deliveries and supplier bills" description="How closely what arrives, and what the supplier bills, must match the purchase order.">
+    <SettingsGroup
+      id="buying"
+      title="Deliveries and supplier bills"
+      description="How closely what arrives, and what the supplier bills, must match the purchase order."
+    >
       {#snippet footnote()}
-        {#if ro}HQ sets these for every outlet of Trendz Fashion. Ask the brand owner to change them.{:else}Products counted in pieces must match exactly; the tolerances apply to the bill’s price and quantity.{/if}
+        {#if ro}HQ sets these for every outlet of Trendz Fashion. Ask the brand owner to change
+          them.{:else}Products counted in pieces must match exactly; the tolerances apply to the
+          bill’s price and quantity.{/if}
       {/snippet}
-      <SettingRow label="Owner approves purchase orders over" description="Including GST. Below this, a manager’s order goes straight to the supplier.">
+      <SettingRow
+        label="Owner approves purchase orders over"
+        description="Including GST. Below this, a manager’s order goes straight to the supplier."
+      >
         {#snippet control()}
-          {#if ro}{@render hqNote()}<span class="ml-3 text-sm font-medium tabular-nums">{inr(s.poApprovalThreshold)}</span>{:else}<MoneyInput value={String(s.poApprovalThreshold)} class="w-36" />{/if}
+          {#if ro}{@render hqNote()}<span class="ml-3 text-sm font-medium tabular-nums"
+              >{inr(s.poApprovalThreshold)}</span
+            >{:else}<MoneyInput value={String(s.poApprovalThreshold)} class="w-36" />{/if}
         {/snippet}
       </SettingRow>
-      <SettingRow label="Accept extra pieces up to" description="With a reason. A bigger delivery is refused until the order is raised.">
+      <SettingRow
+        label="Accept extra pieces up to"
+        description="With a reason. A bigger delivery is refused until the order is raised."
+      >
         {#snippet control()}
-          {#if ro}{@render hqNote()}<span class="ml-3 text-sm font-medium tabular-nums">{s.receivingOverMaxPct}%</span>{:else}<div class="flex items-center gap-2"><Input inputmode="decimal" value={String(s.receivingOverMaxPct)} class="w-20 text-right tabular-nums" /><span class="text-sm text-muted-foreground">%</span></div>{/if}
+          {#if ro}{@render hqNote()}<span class="ml-3 text-sm font-medium tabular-nums"
+              >{s.receivingOverMaxPct}%</span
+            >{:else}<div class="flex items-center gap-2">
+              <Input
+                inputmode="decimal"
+                value={String(s.receivingOverMaxPct)}
+                class="w-20 text-right tabular-nums"
+              /><span class="text-sm text-muted-foreground">%</span>
+            </div>{/if}
         {/snippet}
       </SettingRow>
-      <SettingRow label="A bill’s price may differ by" description="A supplier bill priced further from the order than this is held for the owner.">
+      <SettingRow
+        label="A bill’s price may differ by"
+        description="A supplier bill priced further from the order than this is held for the owner."
+      >
         {#snippet control()}
-          {#if ro}{@render hqNote()}<span class="ml-3 text-sm font-medium tabular-nums">{s.billPriceTolerancePct}%</span>{:else}<div class="flex items-center gap-2"><Input inputmode="decimal" value={String(s.billPriceTolerancePct)} class="w-20 text-right tabular-nums" /><span class="text-sm text-muted-foreground">%</span></div>{/if}
+          {#if ro}{@render hqNote()}<span class="ml-3 text-sm font-medium tabular-nums"
+              >{s.billPriceTolerancePct}%</span
+            >{:else}<div class="flex items-center gap-2">
+              <Input
+                inputmode="decimal"
+                value={String(s.billPriceTolerancePct)}
+                class="w-20 text-right tabular-nums"
+              /><span class="text-sm text-muted-foreground">%</span>
+            </div>{/if}
         {/snippet}
       </SettingRow>
-      <SettingRow label="Transfers to another GSTIN are invoiced at" description="Average cost suits an outlet that claims the full input tax credit. Check with your CA.">
+      <SettingRow
+        label="Transfers to another GSTIN are invoiced at"
+        description="Average cost suits an outlet that claims the full input tax credit. Check with your CA."
+      >
         {#snippet control()}
-          {#if ro}{@render hqNote()}<span class="ml-3 text-sm font-medium">Average cost</span>{:else}<Select value={s.transferInvoiceValuation} options={VALUATION} class="w-52" />{/if}
+          {#if ro}{@render hqNote()}<span class="ml-3 text-sm font-medium">Average cost</span
+            >{:else}<Select
+              value={s.transferInvoiceValuation}
+              options={VALUATION}
+              class="w-52"
+            />{/if}
         {/snippet}
       </SettingRow>
     </SettingsGroup>
 
-    <FormFooter
-      changes={view.changes ?? 0}
-      error={view.saveError ?? null}
-    />
+    <FormFooter changes={view.changes ?? 0} error={view.saveError ?? null} />
   </div>
 {/snippet}
 
 {#snippet page(view: View)}
-  <RefShell business={STORE_BUSINESS} nav={storeNav('Settings')} navLabel="Store" user={OWNER} contentClass="max-w-[68rem]">
+  <RefShell
+    business={STORE_BUSINESS}
+    nav={storeNav('Settings')}
+    navLabel="Store"
+    user={OWNER}
+    contentClass="max-w-[68rem]"
+  >
     <div class="grid gap-x-10 gap-y-8 lg:grid-cols-[12rem_minmax(0,1fr)]">
       <div class="hidden lg:block lg:pt-1">{@render settingsNav()}</div>
       <div class="flex min-w-0 flex-col gap-8">
-        <PageHeader title="Inventory" description="How sales, counts and deliveries change your stock." />
+        <PageHeader
+          title="Inventory"
+          description="How sales, counts and deliveries change your stock."
+        />
         {#if view.status === 'loading'}
           <div aria-busy="true" class="flex flex-col gap-10">
             <Skeleton class="h-36 rounded-2xl" />
             {#each [0, 1] as g (g)}
               <div class="grid gap-10 border-t pt-8 md:grid-cols-[13rem_1fr]">
-                <div class="flex flex-col gap-2"><Skeleton class="h-5 w-32" /><Skeleton class="h-3 w-44" /><Skeleton class="h-3 w-36" /></div>
+                <div class="flex flex-col gap-2">
+                  <Skeleton class="h-5 w-32" /><Skeleton class="h-3 w-44" /><Skeleton
+                    class="h-3 w-36"
+                  />
+                </div>
                 <div class="flex flex-col divide-y">
                   {#each [0, 1, 2] as r (r)}
-                    <div class="flex items-center justify-between gap-6 py-4"><div class="flex flex-col gap-1.5"><Skeleton class="h-4 w-48" /><Skeleton class="h-3 w-72" /></div><Skeleton class="h-6 w-11 rounded-full" /></div>
+                    <div class="flex items-center justify-between gap-6 py-4">
+                      <div class="flex flex-col gap-1.5">
+                        <Skeleton class="h-4 w-48" /><Skeleton class="h-3 w-72" />
+                      </div>
+                      <Skeleton class="h-6 w-11 rounded-full" />
+                    </div>
                   {/each}
                 </div>
               </div>
@@ -272,7 +376,10 @@
 </Story>
 
 <Story name="First run (defaults, selling off)">
-  {#snippet template()}{@render page({ s: { ...SETTINGS, deductFromSales: false }, defaults: true })}{/snippet}
+  {#snippet template()}{@render page({
+      s: { ...SETTINGS, deductFromSales: false },
+      defaults: true,
+    })}{/snippet}
 </Story>
 
 <Story name="HQ outlet (buying rules set by HQ)">
@@ -292,5 +399,10 @@
 </Story>
 
 <Story name="Error (save failed)">
-  {#snippet template()}{@render page({ s: SETTINGS, changes: 1, saveError: 'Couldn’t save. Someone else changed these a moment ago; reload to see their version.' })}{/snippet}
+  {#snippet template()}{@render page({
+      s: SETTINGS,
+      changes: 1,
+      saveError:
+        'Couldn’t save. Someone else changed these a moment ago; reload to see their version.',
+    })}{/snippet}
 </Story>

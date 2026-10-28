@@ -34,6 +34,10 @@ export function actionsColumn<T>(options: {
       },
       align: 'end',
       exportValue: false,
+      // The menu button's 44 px hit area reaches 4 px past it: keep it inside
+      // the table so the last column never scrolls the table sideways.
+      cellClass: 'last:pr-1',
+      headerClass: 'last:pr-1',
     },
     cell: ({ row }) =>
       renderComponent(RowActions, {
