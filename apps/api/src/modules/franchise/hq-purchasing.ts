@@ -278,6 +278,110 @@ export function payableMaps(input: {
   return { billed, notes, paid, openBills };
 }
 
+/** One currency's running totals over its outlets. */
+interface CurrencyRun {
+  outlets: number;
+  po: Prisma.Decimal;
+  grn: Prisma.Decimal;
+  p: HqPayablesTotals;
+  poParts: PoParts;
+  grnParts: ReceiptParts;
+}
+
+function addToRun(
+  run: CurrencyRun | undefined,
+  po: HqPoRow | undefined,
+  rc: HqReceiptRow | undefined,
+  p: HqPayablesTotals,
+): CurrencyRun {
+  const t = run ?? {
+    outlets: 0,
+    po: DEC(0),
+    grn: DEC(0),
+    p: emptyTotals(),
+    poParts: poParts(undefined),
+    grnParts: receiptParts(undefined),
+  };
+  t.outlets += 1;
+  t.po = t.po.plus(DEC(po?.open_value));
+  t.grn = t.grn.plus(DEC(rc?.value));
+  addTotals(t.p, p);
+  addParts(t.poParts, poParts(po));
+  addParts(t.grnParts, receiptParts(rc));
+  return t;
+}
+
+/** UI-4a: an outlet's purchase orders as counts (every role sees counts). */
+function poCounts(po: HqPoRow | undefined) {
+  const awaiting = Number(po?.awaiting ?? 0);
+  const late = Number(po?.overdue ?? 0);
+  return {
+    draftPos: Number(po?.drafts ?? 0),
+    awaitingApproval: awaiting,
+    openPos: Number(po?.open ?? 0),
+    overduePos: late,
+    posByState: {
+      awaiting,
+      sent: Number(po?.sent ?? 0),
+      partlyReceived: Number(po?.partly ?? 0),
+      late,
+    },
+  };
+}
+
+/** UI-4a: an outlet's receipts still to bill, as counts by age. */
+function receiptCounts(rc: HqReceiptRow | undefined) {
+  return {
+    receiptsToBill: Number(rc?.receipts ?? 0),
+    receiptsByAge: {
+      thisWeek: Number(rc?.week ?? 0),
+      weeks1to4: Number(rc?.month ?? 0),
+      older: Number(rc?.older ?? 0),
+    },
+  };
+}
+
+/** What is read for one outlet. */
+interface OutletReads {
+  po: HqPoRow | undefined;
+  rc: HqReceiptRow | undefined;
+  p: HqPayablesTotals;
+}
+
+/** One outlet's row: money only for roles that see it (null otherwise). */
+function outletDto(
+  o: HqPurchasingOutletCtx,
+  { po, rc, p }: OutletReads,
+  money: boolean,
+): HqPurchasingOutletDto {
+  const v = (d: Prisma.Decimal) => (money ? m2(d) : null);
+  return {
+    businessId: o.businessId,
+    name: o.name,
+    kind: o.kind,
+    currency: o.currency,
+    coverage: o.coverage,
+    graceUntil: o.graceUntil,
+    link: o.link,
+    ...poCounts(po),
+    ...receiptCounts(rc),
+    openPoValue: v(DEC(po?.open_value)),
+    receiptsToBillValue: v(DEC(rc?.value)),
+    oldestReceiptToBill: rc?.oldest
+      ? formatDateOnlyInTz(rc.oldest, o.timeZone)
+      : null,
+    suppliersOwed: p.suppliersOwed,
+    suppliersOverdue: p.suppliersOverdue,
+    balance: v(p.balance),
+    open: v(p.open),
+    credit: v(p.credit),
+    advances: v(p.advances),
+    advancesOver30Days: v(p.advancesOld),
+    overdue: v(p.overdue),
+    ageing: money ? ageingDto(p.buckets) : null,
+  };
+}
+
 export function aggregateHqPurchasing(input: {
   outlets: readonly HqPurchasingOutletCtx[];
   pos: readonly HqPoRow[];
@@ -297,82 +401,14 @@ export function aggregateHqPurchasing(input: {
   const maps = payableMaps(input);
   const pos = new Map(input.pos.map((r) => [r.business_id, r]));
   const receipts = new Map(input.receipts.map((r) => [r.business_id, r]));
-  const v = (d: Prisma.Decimal) => (money ? m2(d) : null);
-
-  const totals = new Map<
-    string,
-    {
-      outlets: number;
-      po: Prisma.Decimal;
-      grn: Prisma.Decimal;
-      p: HqPayablesTotals;
-      poParts: PoParts;
-      grnParts: ReceiptParts;
-    }
-  >();
+  const totals = new Map<string, CurrencyRun>();
 
   const outlets = input.outlets.map((o): HqPurchasingOutletDto => {
     const po = pos.get(o.businessId);
     const rc = receipts.get(o.businessId);
     const p = outletPayables(o, { suppliers: input.suppliers, ...maps }, now);
-    const poValue = DEC(po?.open_value);
-    const grnValue = DEC(rc?.value);
-    const t = totals.get(o.currency) ?? {
-      outlets: 0,
-      po: DEC(0),
-      grn: DEC(0),
-      p: emptyTotals(),
-      poParts: poParts(undefined),
-      grnParts: receiptParts(undefined),
-    };
-    t.outlets += 1;
-    t.po = t.po.plus(poValue);
-    t.grn = t.grn.plus(grnValue);
-    addTotals(t.p, p);
-    addParts(t.poParts, poParts(po));
-    addParts(t.grnParts, receiptParts(rc));
-    totals.set(o.currency, t);
-    const awaiting = Number(po?.awaiting ?? 0);
-    const late = Number(po?.overdue ?? 0);
-    return {
-      businessId: o.businessId,
-      name: o.name,
-      kind: o.kind,
-      currency: o.currency,
-      coverage: o.coverage,
-      graceUntil: o.graceUntil,
-      link: o.link,
-      draftPos: Number(po?.drafts ?? 0),
-      awaitingApproval: awaiting,
-      openPos: Number(po?.open ?? 0),
-      overduePos: late,
-      posByState: {
-        awaiting,
-        sent: Number(po?.sent ?? 0),
-        partlyReceived: Number(po?.partly ?? 0),
-        late,
-      },
-      openPoValue: v(poValue),
-      receiptsToBill: Number(rc?.receipts ?? 0),
-      receiptsToBillValue: v(grnValue),
-      oldestReceiptToBill: rc?.oldest
-        ? formatDateOnlyInTz(rc.oldest, o.timeZone)
-        : null,
-      receiptsByAge: {
-        thisWeek: Number(rc?.week ?? 0),
-        weeks1to4: Number(rc?.month ?? 0),
-        older: Number(rc?.older ?? 0),
-      },
-      suppliersOwed: p.suppliersOwed,
-      suppliersOverdue: p.suppliersOverdue,
-      balance: v(p.balance),
-      open: v(p.open),
-      credit: v(p.credit),
-      advances: v(p.advances),
-      advancesOver30Days: v(p.advancesOld),
-      overdue: v(p.overdue),
-      ageing: money ? ageingDto(p.buckets) : null,
-    };
+    totals.set(o.currency, addToRun(totals.get(o.currency), po, rc, p));
+    return outletDto(o, { po, rc, p }, money);
   });
 
   const currencies: HqPurchasingCurrencyDto[] = money

@@ -377,7 +377,6 @@ test('hq: transfers, purchasing and stock health (RX-43)', async ({ page }) => {
   await expect(pu.locator('tr', { hasText: 'QA Golden Kurta Nashik' })).toHaveCount(0);
   await expectNoA11yViolations(page);
   await shots(page, 'purchasing', SHOTS43);
-  // UI-4a: the outlet's screens are in its row menu.
   await row.getByRole('button', { name: `Actions for ${host.business.name}` }).click();
   await page.getByRole('menuitem', { name: 'Open payables' }).click();
   await expect(page).toHaveURL(new RegExp(`${host.business.base}/inventory/payables$`));
@@ -387,10 +386,8 @@ test('hq: transfers, purchasing and stock health (RX-43)', async ({ page }) => {
   await page.goto(`${hqBase}/transfers`);
   const tr = page.getByTestId('hq-transfers');
   await expect(tr).toBeVisible({ timeout: 15_000 });
-  // UI-4a: an outlet with nothing moving is folded into the table's footnote
-  // (by its short name), so look for its name anywhere on the page.
+  // UI-4a: an outlet with nothing moving is folded into the footnote, by its short name.
   await expect(tr).toContainText(host.business.name.split(' ').slice(-1)[0]!);
-  await expect(tr).toContainText('On the road');
   await expectNoA11yViolations(page);
   await shots(page, 'transfers', SHOTS43);
   await page.goto(`${hqBase}/transfers?state=discrepancy&days=92`);

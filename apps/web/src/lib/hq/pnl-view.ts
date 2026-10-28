@@ -42,31 +42,38 @@ export function sectionTotal(s: PnlSection, t: HqPnlTotals): string {
   }
 }
 
+/** A section as a parent row carrying its total, its accounts as sub-rows. */
+function sectionRow(c: HqPnlCurrency, s: PnlSection): StatementRow | null {
+  const cmp = c.comparison;
+  const accounts = c.rows.filter((r) => r.section === s);
+  if (accounts.length === 0) return null;
+  const cost = isCostSection(s);
+  return {
+    key: `section:${s}`,
+    label: pnlSectionLabel(s),
+    kind: 'section',
+    amount: sectionTotal(s, c.consolidated),
+    eliminated: sectionTotal(s, c.eliminations),
+    comparison: cmp ? sectionTotal(s, cmp) : null,
+    cost,
+    subRows: accounts.map((r) => ({
+      key: r.key,
+      label: accountLabel(r),
+      kind: 'account',
+      amount: r.consolidated,
+      eliminated: r.eliminated,
+      comparison: cmp ? (r.comparison ?? '0') : null,
+      cost,
+    })),
+  };
+}
+
 export function statementRows(c: HqPnlCurrency): StatementRow[] {
   const cmp = c.comparison;
   const out: StatementRow[] = [];
   for (const s of PNL_SECTION_ORDER) {
-    const accounts = c.rows.filter((r) => r.section === s);
-    if (accounts.length > 0) {
-      out.push({
-        key: `section:${s}`,
-        label: pnlSectionLabel(s),
-        kind: 'section',
-        amount: sectionTotal(s, c.consolidated),
-        eliminated: sectionTotal(s, c.eliminations),
-        comparison: cmp ? sectionTotal(s, cmp) : null,
-        cost: isCostSection(s),
-        subRows: accounts.map((r) => ({
-          key: r.key,
-          label: accountLabel(r),
-          kind: 'account',
-          amount: r.consolidated,
-          eliminated: r.eliminated,
-          comparison: cmp ? (r.comparison ?? '0') : null,
-          cost: isCostSection(s),
-        })),
-      });
-    }
+    const row = sectionRow(c, s);
+    if (row) out.push(row);
     if (s === 'cost_of_sales') {
       out.push({
         key: 'gross',
