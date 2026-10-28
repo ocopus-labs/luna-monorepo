@@ -1,6 +1,5 @@
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
-import { touchAccounting } from 'src/lib/accounting';
 import {
   lineTranslations,
   loadMenuNameTranslations,
@@ -307,6 +306,7 @@ import type {
 } from './interfaces/order-create.interface';
 import { OrderCreation } from './create/order-create';
 import { OrderRecall } from './status/order-recall';
+import * as tableOps from './table-ops';
 import type {
   KotPrintRequest,
   ManagerApprovalCheck,
@@ -666,39 +666,6 @@ export class OrderService {
       item.status !== 'cancelled'
     ) {
       item.prepStartedAt = new Date().toISOString();
-    }
-  }
-
-  /**
-   * Re-point the stock ledger rows of lines that moved to another order
-   * (merge, split). Reconcile finds rows by line id either way; this keeps
-   * the order link on the movements list, the wastage log and the refund
-   * restock right.
-   */
-  private static async repointStockRows(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    fromOrderId: string,
-    toOrderId: string,
-    lineIds: readonly string[],
-  ): Promise<void> {
-    if (!lineIds.length) return;
-    const moved = await tx.stockTransaction.updateMany({
-      where: {
-        businessId,
-        orderId: fromOrderId,
-        orderLineId: { in: [...lineIds] },
-      },
-      data: { orderId: toOrderId, reference: toOrderId },
-    });
-    // RX-29: each order's COGS comes from its stock rows, so both orders'
-    // books are re-projected (the rows moved; their dates didn't).
-    if (moved?.count) {
-      await touchAccounting(tx, {
-        businessId,
-        docType: 'sales_invoice',
-        docIds: [fromOrderId, toOrderId],
-      });
     }
   }
 
@@ -5374,427 +5341,54 @@ export class OrderService {
     };
   }
 
+  /**
+   * Move an open order to another table. LAN-02: `offline` is a transfer a
+   * till captured while the outlet hub was authority (offline-write-brief
+   * §10.4), applied under the order's lock with its `sync_commands` row in
+   * the same transaction; a replay of a transfer already in effect is a
+   * no-op.
+   *
+   * CH-7: the steps live in `order/table-ops/order-transfer.ts`.
+   */
   async transferOrder(
     businessId: string,
     orderId: string,
     staffId: string,
     dto: TransferOrderDto,
-    /**
-     * LAN-02: a transfer a till captured while the outlet hub was authority
-     * (offline-write-brief §10.4). Applied under the order's lock, with its
-     * `sync_commands` row in the same transaction; a replay of a transfer
-     * already in effect (the order is on that table) is a no-op.
-     */
     offline?: OfflineContext,
   ) {
-    const effects = new AfterCommitEffects();
-    const moved = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, order) => {
-        if (order.status === 'completed' || order.status === 'cancelled') {
-          throw new BadRequestException(
-            `Cannot transfer a ${order.status} order`,
-          );
-        }
-        assertAppOrderEditable(order);
-
-        if (!order.tableId) {
-          throw new BadRequestException('Order is not assigned to a table');
-        }
-
-        if (order.tableId === dto.targetTableId) {
-          if (offline) {
-            offline.noop = true;
-            return null;
-          }
-          throw new BadRequestException('Order is already on this table');
-        }
-
-        const sourceTableId = order.tableId;
-        // ORD-2: the table pack checks the target (available or reserved,
-        // `beforeTransfer`), then, once the order row moved, frees the source
-        // and seats the target in this transaction (`onTransfer`).
-        const transfer: OrderTransferContext = {
-          businessId,
-          order: {
-            id: order.id,
-            orderNumber: order.orderNumber,
-            staffName: order.staffName ?? null,
-            customerInfo: order.customerInfo,
-          },
-          sourceTableId,
-          targetTableId: dto.targetTableId,
-          staffId,
-          afterCommit: effects.add,
-        };
-        await this.lifecycle.beforeTransfer(tx, transfer);
-        if (!transfer.target) {
-          throw new NotFoundException(
-            `Table with ID ${dto.targetTableId} not found`,
-          );
-        }
-        const targetTable = transfer.target;
-        const now = new Date().toISOString();
-        const auditTrail = order.auditTrail as unknown as OrderAuditEntry[];
-
-        auditTrail.push({
-          action: 'order.transferred',
-          performedBy: staffId,
-          performedAt: now,
-          details: {
-            fromTableId: sourceTableId,
-            fromTableNumber: order.tableNumber,
-            toTableId: dto.targetTableId,
-            toTableNumber: targetTable.tableNumber,
-            ...(offline && {
-              source: offline.online ? 'online' : 'offline',
-              capturedAt: offline.capturedAt.toISOString(),
-            }),
-          },
-        });
-
-        const updated = await tx.order.update({
-          where: { id: orderId },
-          data: {
-            tableId: dto.targetTableId,
-            tableNumber: targetTable.tableNumber,
-            auditTrail: auditTrail as unknown as object[],
-          },
-          include: ORDER_TABLE_INCLUDE,
-        });
-        // Both tables move with the order, in this transaction (QA P1-2).
-        await this.lifecycle.onTransfer(tx, transfer);
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: staffId,
-            action: 'order.transfer',
-            resource: 'order',
-            resourceId: orderId,
-            details: {
-              orderNumber: order.orderNumber,
-              fromTableId: sourceTableId,
-              toTableId: dto.targetTableId,
-              ...transfer.audit,
-            } as object,
-          },
-        });
-        return { updated, order };
-      },
-      offline,
+    return tableOps.transferOrder(
+      { actor: { businessId, userId: staffId }, orderId, dto, offline },
+      this.tableOpsDeps(),
     );
-
-    if (!moved) {
-      const order = await this.prisma.order.findFirst({
-        where: { id: orderId, businessId, deletedAt: null },
-        include: ORDER_TABLE_INCLUDE,
-      });
-      return { message: 'Order transferred', order };
-    }
-    const { updated } = moved;
-
-    // The floor events for both tables (ORD-2: queued by the table pack).
-    await effects.run();
-
-    this.orderGateway.emitOrderUpdated(businessId, updated);
-
-    return { message: 'Order transferred', order: updated };
   }
 
+  /**
+   * Merge the source order into the target and cancel the source. LAN-02:
+   * `offline` is a merge a till captured while the outlet hub was authority
+   * (offline-write-brief §10.4): the same checks as online (both open, the
+   * source unpaid), its `sync_commands` row commits with the merge, and a
+   * replay of a merge already in effect is a no-op.
+   *
+   * CH-7: the steps live in `order/table-ops/order-merge.ts`.
+   */
   async mergeOrders(
     businessId: string,
     targetOrderId: string,
     staffId: string,
     dto: MergeOrderDto,
-    /**
-     * LAN-02: a merge a till captured while the outlet hub was authority
-     * (offline-write-brief §10.4). Same checks as online (both open, the
-     * source unpaid); its `sync_commands` row commits with the merge. A
-     * replay of a merge already in effect (the source was cancelled into this
-     * target) is a no-op.
-     */
     offline?: OfflineContext,
   ) {
-    if (targetOrderId === dto.sourceOrderId) {
-      throw new BadRequestException('Cannot merge an order with itself');
-    }
-
-    const effects = new AfterCommitEffects();
-    const result = await this.prisma.$transaction(async (tx) => {
-      // Lock both orders, in a stable order so two opposite merges can't
-      // deadlock, then read them fresh.
-      for (const id of [targetOrderId, dto.sourceOrderId].sort()) {
-        await lockOrderForPayment(tx, id, businessId);
-      }
-      const [targetOrder, sourceOrder] = await Promise.all([
-        tx.order.findFirst({
-          where: {
-            id: targetOrderId,
-            businessId,
-            deletedAt: null,
-          },
-        }),
-        tx.order.findFirst({
-          where: {
-            id: dto.sourceOrderId,
-            businessId,
-            deletedAt: null,
-          },
-        }),
-      ]);
-      if (!targetOrder) throw new NotFoundException('Target order not found');
-      if (!sourceOrder) throw new NotFoundException('Source order not found');
-
-      if (
-        offline &&
-        sourceOrder.status === 'cancelled' &&
-        sourceOrder.mergedIntoOrderId
-      ) {
-        // Already merged into this target (online, by another copy, or into
-        // an order since merged into this one): the same end state.
-        let into: string | null = sourceOrder.mergedIntoOrderId;
-        for (let hop = 0; hop < 5 && into && into !== targetOrderId; hop++) {
-          const next: {
-            status: string;
-            mergedIntoOrderId: string | null;
-          } | null = await tx.order.findFirst({
-            where: { id: into, businessId },
-            select: { status: true, mergedIntoOrderId: true },
-          });
-          into = next?.status === 'cancelled' ? next.mergedIntoOrderId : null;
-        }
-        if (into === targetOrderId) {
-          offline.noop = true;
-          await offline.commit(tx, { orderId: targetOrderId });
-          return null;
-        }
-      }
-
-      // ORD-1: a kitchen order's lines can't join a `direct` one (counter,
-      // service) or the other way round: the flows have different states.
-      if (
-        orderFlowOf(targetOrder.orderType) !==
-        orderFlowOf(sourceOrder.orderType)
-      ) {
-        throw new BadRequestException(
-          `Order ${sourceOrder.orderNumber} and order ${targetOrder.orderNumber} can't be merged: one goes through the kitchen and the other doesn't.`,
-        );
-      }
-      for (const o of [targetOrder, sourceOrder]) {
-        assertAppOrderEditable(o);
-        OrderService.assertInvoiceNotIssued(o);
-        if (['completed', 'cancelled', 'pending_approval'].includes(o.status)) {
-          throw new BadRequestException(
-            `Order ${o.orderNumber} is ${o.status} and cannot be merged`,
-          );
-        }
-      }
-
-      // Payments can't move between orders; merging a paid source would leave
-      // its money on a cancelled order (ORD-10).
-      const sourceState = deriveOrderPaymentState(
-        Number((sourceOrder.pricing as { total?: unknown })?.total ?? 0),
-        await loadOrderPayments(tx, sourceOrder),
-      );
-      if (sourceState.grossPaid > MONEY_EPSILON) {
-        throw new BadRequestException(
-          `Order ${sourceOrder.orderNumber} already has payments. Merge the other way round, or refund it first.`,
-        );
-      }
-      // Nor a card/online charge that may have taken money (BE-POS-06); an
-      // unarmed one goes with the cancelled source.
-      await assertNoArmedGatewayAttempt(tx, businessId, sourceOrder.id);
-      await clearGatewayAttempts(tx, businessId, sourceOrder.id);
-
-      const now = new Date().toISOString();
-      // TAX-2: a moved line keeps what its price meant (inclusive or not).
-      const sourceItems = carryPriceInclusion(
-        sourceOrder.items as unknown as OrderItem[],
-        (sourceOrder.pricing as unknown as OrderPricing | null)?.taxContext,
-        (targetOrder.pricing as unknown as OrderPricing | null)?.taxContext,
-      );
-      const targetItems = targetOrder.items as unknown as OrderItem[];
-      const mergedItems = [...targetItems, ...sourceItems];
-      // RX-21: the merged bill is priced under both orders' schemes (each
-      // was running when its lines were rung up), the target's first.
-      const targetPricing = targetOrder.pricing as unknown as OrderPricing;
-      const mergedRules = [
-        ...pricingPromotionRules(targetPricing),
-        ...pricingPromotionRules(
-          sourceOrder.pricing as unknown as OrderPricing,
-        ),
-      ].filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i);
-      const newPricing = this.repriceFrom(
-        mergedRules.length > 0
-          ? { ...targetPricing, promotionRules: mergedRules }
-          : targetPricing,
-        mergedItems.filter((i) => i.status !== 'cancelled'),
-      );
-
-      const targetAudit =
-        targetOrder.auditTrail as unknown as OrderAuditEntry[];
-      const sourceAudit =
-        sourceOrder.auditTrail as unknown as OrderAuditEntry[];
-      targetAudit.push({
-        action: 'order.merged_in',
-        performedBy: staffId,
-        performedAt: now,
-        details: {
-          sourceOrderId: sourceOrder.id,
-          sourceOrderNumber: sourceOrder.orderNumber,
-          itemsMerged: sourceItems.length,
-        },
-      });
-      sourceAudit.push({
-        action: 'order.merged_out',
-        performedBy: staffId,
-        performedAt: now,
-        details: {
-          targetOrderId: targetOrder.id,
-          targetOrderNumber: targetOrder.orderNumber,
-        },
-      });
-
-      // A `ready` target (only ready-to-serve lines) taking kitchen lines
-      // goes back to the kitchen, as add-items does.
-      const moved = OrderService.statusAfterAddingItems(
-        targetOrder,
-        sourceItems.filter((i) => i.status !== 'cancelled'),
-        mergedItems,
-        (items, current) =>
-          this.deriveOrderStatus(items, current, targetOrder.orderType),
-      );
-      if (moved) {
-        targetAudit.push({
-          action: `order.auto_status_${moved.status}`,
-          performedBy: 'system',
-          performedAt: now,
-          details: { trigger: 'merge', previousStatus: targetOrder.status },
-        });
-      }
-
-      const written = await this.writeRepricedOrder(tx, targetOrder, staffId, {
-        items: mergedItems,
-        pricing: newPricing,
-        auditTrail: targetAudit,
-        ...(moved && { status: moved.status, timestamps: moved.timestamps }),
-      });
-      // The moved lines' stock rows follow them (phase A follow-up): the
-      // ledger, wastage log and refund restock read them by order.
-      await OrderService.repointStockRows(
-        tx,
-        businessId,
-        sourceOrder.id,
-        targetOrder.id,
-        sourceItems.map((i) => i.id),
-      );
-
-      // The source is cancelled by the merge: its coupon use and points come
-      // back now, in this transaction (BE-CUS-20).
-      await this.releaseOrderPromotionsTx(
-        tx,
-        businessId,
-        sourceOrder.id,
-        staffId,
-        'order_cancelled',
-      );
-
-      const sourceTimestamps =
-        sourceOrder.timestamps as unknown as OrderTimestamps;
-      sourceTimestamps.cancelledAt = now;
-      await tx.order.updateMany({
-        where: { id: dto.sourceOrderId, businessId },
-        data: {
-          status: 'cancelled',
-          balanceDue: 0,
-          // OFF-03a (offline-write-brief §4.4): a round, KOT or payment a
-          // device captured offline for the source is redirected here.
-          mergedIntoOrderId: targetOrderId,
-          timestamps: sourceTimestamps as unknown as object,
-          auditTrail: sourceAudit as unknown as object[],
-        },
-      });
-      await markOrderSalesDays(tx, businessId, [dto.sourceOrderId]);
-
-      // The source's table, in this transaction (QA P1-2): the table pack's
-      // `onMerge` frees it only when no open order is left on it (ORD-2).
-      await this.lifecycle.onMerge(tx, {
-        businessId,
-        source: { id: sourceOrder.id, tableId: sourceOrder.tableId },
-        target: { id: targetOrder.id, tableId: targetOrder.tableId },
-        staffId,
-        afterCommit: effects.add,
-      });
-
-      await tx.auditLog.create({
-        data: {
-          businessId,
-          userId: staffId,
-          action: 'order.merge',
-          resource: 'order',
-          resourceId: targetOrderId,
-          details: {
-            sourceOrderId: sourceOrder.id,
-            sourceOrderNumber: sourceOrder.orderNumber,
-            targetOrderNumber: targetOrder.orderNumber,
-            ...(offline && {
-              source: offline.online ? 'online' : 'offline',
-              capturedAt: offline.capturedAt.toISOString(),
-            }),
-          } as object,
-        },
-      });
-      if (offline) await offline.commit(tx, { orderId: targetOrderId });
-
-      return {
-        updated: written.order,
-        sourceOrder,
-        targetMoved: moved
-          ? { from: targetOrder.status, to: moved.status }
-          : null,
-      };
-    });
-
-    if (!result) {
-      const order = await this.prisma.order.findFirst({
-        where: { id: targetOrderId, businessId, deletedAt: null },
-      });
-      return { message: 'Orders merged', order };
-    }
-
-    // The source's freed table (ORD-2: queued by the table pack).
-    await effects.run();
-
-    // The source order was cancelled by the merge: same event as the normal
-    // status path, so its coupon is released and loyalty reversed.
-    this.eventEmitter.emit(
-      'order.status_changed',
-      new OrderStatusChangedEvent(
-        businessId,
-        result.sourceOrder.id,
-        result.sourceOrder.status,
-        'cancelled',
-        { ...result.sourceOrder, status: 'cancelled' },
-      ),
-    );
-    if (result.targetMoved && result.updated) {
-      this.eventEmitter.emit(
-        'order.status_changed',
-        new OrderStatusChangedEvent(
-          businessId,
-          result.updated.id,
-          result.targetMoved.from,
-          result.targetMoved.to,
-          result.updated,
-        ),
-      );
-    }
-    this.orderGateway.emitOrderUpdated(businessId, result.updated);
-
-    return { message: 'Orders merged', order: result.updated };
+    const deps = this.tableOpsDeps();
+    const actor = { businessId, userId: staffId };
+    return tableOps.mergeOrders({ actor, targetOrderId, dto, offline }, deps);
   }
 
+  /**
+   * Split some lines off onto a new order at another table (every line
+   * moving is a transfer). CH-7: the steps live in
+   * `order/table-ops/order-split.ts`.
+   */
   async splitOrder(
     businessId: string,
     orderId: string,
@@ -5802,234 +5396,27 @@ export class OrderService {
     staffName: string,
     dto: SplitOrderDto,
   ) {
-    const preview = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-      select: { items: true },
-    });
-    if (!preview) throw new NotFoundException('Order not found');
-    const previewItems = preview.items as unknown as OrderItem[];
-    if (!previewItems.some((i) => !dto.itemIds.includes(i.id))) {
-      // All items move: that's a transfer.
-      return this.transferOrder(businessId, orderId, staffId, {
-        targetTableId: dto.targetTableId,
-      });
-    }
-
-    // ORD-2: the table pack's `beforeSplit` checks the target (available or
-    // reserved) and starts its session for the new order after commit.
-    const effects = new AfterCommitEffects();
-    const split: OrderSplitContext = {
-      businessId,
-      targetTableId: dto.targetTableId,
-      staffId,
-      staffName,
-      afterCommit: effects.add,
-    };
-    await this.lifecycle.beforeSplit(split);
-    if (!split.target) {
-      throw new NotFoundException(
-        `Table with ID ${dto.targetTableId} not found`,
-      );
-    }
-    const targetTable = split.target;
-
-    const result = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, sourceOrder) => {
-        assertAppOrderEditable(sourceOrder);
-        OrderService.assertInvoiceNotIssued(sourceOrder);
-        const modifiableStatuses = ['active', 'preparing', 'ready'];
-        if (!modifiableStatuses.includes(sourceOrder.status)) {
-          throw new BadRequestException(
-            `Cannot split a ${sourceOrder.status} order`,
-          );
-        }
-        // Its stock was deducted on the first completion; a split-off order
-        // would deduct the moved items again (BE-ORD-08).
-        if (
-          (sourceOrder.timestamps as { recalledAt?: unknown } | null)
-            ?.recalledAt
-        ) {
-          throw new ConflictException({
-            code: 'ORDER_RECALL_NOT_ALLOWED',
-            message:
-              'This order was recalled after it was completed, so it can’t be split. Complete it again.',
-            details: { status: sourceOrder.status },
-          });
-        }
-
-        const allItems = sourceOrder.items as unknown as OrderItem[];
-        const itemsToMove = allItems.filter((i) => dto.itemIds.includes(i.id));
-        const itemsToKeep = allItems.filter((i) => !dto.itemIds.includes(i.id));
-        if (itemsToMove.length === 0) {
-          throw new BadRequestException('No matching items found to split');
-        }
-        if (itemsToKeep.length === 0) {
-          throw new ConflictException(
-            'The order changed while splitting. Refresh and try again.',
-          );
-        }
-
-        const now = new Date().toISOString();
-        const existingPricing = sourceOrder.pricing as unknown as OrderPricing;
-        const sourcePricing = this.repriceFrom(
-          existingPricing,
-          itemsToKeep.filter((i) => i.status !== 'cancelled'),
-        );
-
-        // What was already paid stays on the source order (payments can't be
-        // split). It must still be covered by the items that remain, or the
-        // customer would be charged twice for the moved ones (ORD-10).
-        const paid = deriveOrderPaymentState(
-          sourcePricing.total,
-          await loadOrderPayments(tx, sourceOrder),
-        );
-        if (paid.grossPaid > sourcePricing.total + MONEY_EPSILON) {
-          throw new BadRequestException(
-            `${paid.grossPaid} has already been paid on this order, more than the ${sourcePricing.total} the remaining items would cost. Move fewer items.`,
-          );
-        }
-
-        // The new order keeps a manual percentage discount and the
-        // business's service-charge rate. A fixed discount, a coupon and
-        // redeemed points stay on the source only (BE-CUS-04): the leftover
-        // `discountAmount` must not be re-read as a fixed discount here, or
-        // both halves would get it.
-        const keepPct =
-          existingPricing.discountType === 'percentage' &&
-          !existingPricing.coupon;
-        const newPricing = this.repriceFrom(
-          {
-            ...existingPricing,
-            coupon: undefined,
-            loyaltyRedemption: undefined,
-            ...(!keepPct && {
-              discountType: undefined,
-              discountValue: undefined,
-              discountAmount: 0,
-            }),
-            // A legacy flat service charge stays on the source order.
-            ...(existingPricing.serviceChargeRate == null && {
-              serviceCharge: 0,
-            }),
-            // So does the delivery fee: one delivery, on the source order.
-            deliveryFee: undefined,
-          },
-          itemsToMove.filter((i) => i.status !== 'cancelled'),
-        );
-
-        const sourceAudit =
-          sourceOrder.auditTrail as unknown as OrderAuditEntry[];
-        sourceAudit.push({
-          action: 'order.split_out',
-          performedBy: staffId,
-          performedAt: now,
-          details: {
-            itemIds: dto.itemIds,
-            targetTableId: dto.targetTableId,
-            targetTableNumber: targetTable.tableNumber,
-            paidOnSource: paid.grossPaid,
-          },
-        });
-
-        const written = await this.writeRepricedOrder(
-          tx,
-          sourceOrder,
-          staffId,
-          {
-            items: itemsToKeep,
-            pricing: sourcePricing,
-            auditTrail: sourceAudit,
-          },
-        );
-
-        const newOrderNumber = generateOrderNumber();
-        // The split-off order is a new ticket: it gets its own call number.
-        const daily = await assignDailyNumber(tx, businessId);
-        const newOrder = await tx.order.create({
-          data: {
-            orderNumber: newOrderNumber,
-            dailyNumber: daily.dailyNumber,
-            businessDay: daily.businessDay,
-            businessId,
-            // Inherit from the order being split, not the outlet's current
-            // setting -- a split must never reinterpret the money it carries.
-            currency: sourceOrder.currency,
-            customerId: sourceOrder.customerId,
-            tableId: dto.targetTableId,
-            tableNumber: targetTable.tableNumber,
-            staffId,
-            staffName,
-            orderType: sourceOrder.orderType,
-            // Sealed copy (idempotent: a sealed source stays as it is).
-            customerInfo: sealContact(sourceOrder.customerInfo) as object,
-            items: itemsToMove as unknown as object[],
-            pricing: newPricing as unknown as object,
-            discountsApplied: [],
-            paymentStatus: newPricing.total > 0 ? 'pending' : 'paid',
-            ...(newPricing.total > 0 ? {} : { invoicedAt: new Date() }),
-            balanceDue: newPricing.total,
-            status: sourceOrder.status,
-            priority: sourceOrder.priority,
-            timestamps: { placedAt: now } as object,
-            auditTrail: [
-              {
-                action: 'order.split_in',
-                performedBy: staffId,
-                performedAt: now,
-                details: {
-                  sourceOrderId: sourceOrder.id,
-                  sourceOrderNumber: sourceOrder.orderNumber,
-                },
-              },
-            ] as object[],
-          },
-          include: ORDER_TABLE_INCLUDE,
-        });
-        await OrderService.repointStockRows(
-          tx,
-          businessId,
-          sourceOrder.id,
-          newOrder.id,
-          itemsToMove.map((i) => i.id),
-        );
-        await markOrderSalesDays(tx, businessId, [newOrder.id]);
-
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: staffId,
-            action: 'order.split',
-            resource: 'order',
-            resourceId: orderId,
-            details: {
-              sourceOrderNumber: sourceOrder.orderNumber,
-              newOrderNumber,
-              itemCount: itemsToMove.length,
-              targetTableNumber: targetTable.tableNumber,
-            } as object,
-          },
-        });
-
-        return { updatedSource: written.order, newOrder };
-      },
+    return tableOps.splitOrder(
+      { actor: { businessId, userId: staffId, name: staffName }, orderId, dto },
+      this.tableOpsDeps(),
     );
+  }
 
-    // Start session on target table (ORD-2: queued by the table pack).
-    split.newOrder = {
-      id: result.newOrder.id,
-      orderNumber: result.newOrder.orderNumber,
-    };
-    await effects.run();
-
-    this.orderGateway.emitOrderUpdated(businessId, result.updatedSource);
-    this.orderGateway.emitOrderCreated(businessId, result.newOrder);
-
+  /** What the table operations need from this service, bound now (spies included). */
+  private tableOpsDeps(): tableOps.OrderTableOpsDeps {
     return {
-      message: 'Order split',
-      sourceOrder: result.updatedSource,
-      newOrder: result.newOrder,
+      prisma: this.prisma,
+      withLockedOrder: this.withLockedOrder.bind(this),
+      releaseOrderPromotionsTx: this.releaseOrderPromotionsTx.bind(this),
+      repriceFrom: this.repriceFrom.bind(this),
+      writeRepricedOrder: this.writeRepricedOrder.bind(this),
+      deriveOrderStatus: this.deriveOrderStatus.bind(this),
+      statusAfterAddingItems: OrderService.statusAfterAddingItems,
+      assertInvoiceNotIssued: OrderService.assertInvoiceNotIssued,
+      transferOrder: this.transferOrder.bind(this),
+      lifecycle: this.lifecycle,
+      gateway: this.orderGateway,
+      events: this.eventEmitter,
     };
   }
 
