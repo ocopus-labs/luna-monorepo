@@ -171,8 +171,10 @@ function approvedByOf(approvals: DiscountApprovals) {
  * CH-FX2: the receipt's discount lines (`discountsApplied`) follow the
  * pricing, which replaces the discount: the manual row (and any earlier
  * offline write-off folded into it) is replaced by one row for the
- * discount now in force, none when it was cleared. Coupon rows stay (a
- * coupon can't be on the bill here, `assertNoCoupon`).
+ * discount now in force, none when it was cleared (a value of 0; a value
+ * that takes nothing off an empty bill still gets its row, as the pricing
+ * keeps it). Coupon rows stay (a coupon can't be on the bill here,
+ * `assertNoCoupon`).
  */
 function replaceDiscountRow(
   step: DiscountStep,
@@ -183,7 +185,7 @@ function replaceDiscountRow(
   const previous =
     (step.existing.discountsApplied as unknown as OrderDiscount[] | null) ?? [];
   const kept = previous.filter((d) => Boolean(d.couponId));
-  if (!(amount > 0)) return kept;
+  if (!(Number(dto.value) > 0)) return kept;
   return [
     ...kept,
     {

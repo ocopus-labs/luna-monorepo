@@ -59,6 +59,7 @@ import { ConflictException } from '@nestjs/common';
 import {
   FLAT,
   UPDATED_AT,
+  item,
   order,
   TERMS,
   setup,
@@ -466,6 +467,87 @@ describe('after a re-price: coupon and points follow the new pricing', () => {
     s.db.client.$transaction((tx: unknown) =>
       (s.service as any).writeRepricedOrder(tx, ref, staffId, data),
     );
+
+  it('CH-FX2: a legacy order re-priced keeps its coupon: the use is re-amounted, never released', async () => {
+    const pct = { ...TERMS, type: 'percent', value: 10 };
+    const legacyPricing = {
+      subtotal: 150,
+      taxRate: 0,
+      taxAmount: 0,
+      discountType: 'fixed',
+      discountValue: 15,
+      discountAmount: 15,
+      serviceCharge: 0,
+      total: 135,
+      coupon: pct,
+    };
+    const s = setup({
+      orders: [
+        order({
+          items: [item('i-1'), item('i-2'), item('i-3')],
+          pricing: legacyPricing,
+          discountsApplied: [couponLine(15)],
+          balanceDue: 135,
+        }),
+      ],
+      redemptions: [{ ...use(), discountAmount: 15 }],
+    });
+    // One line voided: ₹100 left, still at the coupon's minimum.
+    const pricing = (s.service as any).repriceFrom(legacyPricing, [
+      item('i-1'),
+      item('i-2'),
+    ]);
+    expect(pricing).toMatchObject({ coupon: pct, discountAmount: 10 });
+    await write(s, 'u-1', { pricing, auditTrail: [] });
+    expect(s.redemptions[0]).toMatchObject({
+      discountAmount: 10,
+      releasedAt: null,
+    });
+    expect(s.find().discountsApplied).toEqual([couponLine(10)]);
+    expect(s.find().pricing.coupon).toEqual(pct);
+  });
+
+  it('CH-FX2: a legacy order whose points no longer fit gets them back once, audited', async () => {
+    const lr = {
+      customerId: 'cust-1',
+      points: 60,
+      value: 60,
+      rate: 1,
+      maxPctOfBill: 50,
+      seq: 1,
+    };
+    const legacyPricing = {
+      subtotal: 150,
+      taxRate: 0,
+      taxAmount: 0,
+      discountAmount: 0,
+      serviceCharge: 0,
+      pointsDiscount: 60,
+      total: 90,
+      loyaltyRedemption: lr,
+    };
+    const s = setup({
+      orders: [
+        order({
+          customerId: 'cust-1',
+          items: [item('i-1'), item('i-2'), item('i-3')],
+          pricing: legacyPricing,
+        }),
+      ],
+    });
+    // ₹100 left: a 50% cap is 50 points, under the 60 spent.
+    const pricing = (s.service as any).repriceFrom(legacyPricing, [
+      item('i-1'),
+      item('i-2'),
+    ]);
+    expect(pricing.loyaltyRedemption).toBeUndefined();
+    const data: Row = { pricing, auditTrail: [] };
+    await write(s, 'u-1', data);
+    expect(s.loyalty.releaseRedemptionTx).toHaveBeenCalledTimes(1);
+    expect(data.auditTrail).toEqual([
+      expect.objectContaining({ action: 'order.points_dropped' }),
+    ]);
+  });
 
   it('an order row without pricing: a coupon on the new pricing re-amounts the use and only the coupon lines', async () => {
     const s = setup({

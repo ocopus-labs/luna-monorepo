@@ -531,6 +531,26 @@ describe('RX-20: the STAFF cap holds after the sale is rung up', () => {
     }
   });
 
+  it('CH-FX2: a line total that does not divide by its quantity scales from the unit price rounded to the paisa (deliberate)', async () => {
+    const { service, order } = setup({
+      orders: [
+        lineOrder([
+          { ...item('i-1', 100), quantity: 3, basePrice: 33.33 },
+          item('i-2', 50),
+        ]),
+      ],
+    });
+    await service.updateItemQuantity(
+      'r-1',
+      'o-1',
+      'u-1',
+      { itemId: 'i-1', quantity: 6 } as never,
+      MANAGER,
+    );
+    // ₹33.33 a unit × 6 (was ₹100 / 3 × 6 = ₹200).
+    expect(order().items[0]).toMatchObject({ quantity: 6, totalPrice: 199.98 });
+  });
+
   it('CH-FX2: a STAFF quantity cut that would leave more than 20% off the bill needs a manager', async () => {
     const { service, order } = setup({
       orders: [

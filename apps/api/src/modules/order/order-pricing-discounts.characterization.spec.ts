@@ -383,6 +383,70 @@ describe('applyDiscount', () => {
     expect(applied.map((e: Row) => e.details.amount)).toEqual([10, 15]);
   });
 
+  it('CH-FX2: a new discount over an offline write-off replaces both lines, as the pricing replaces both (pinned; follow-up)', async () => {
+    // OFF-06 folds a write-off into the fixed discount value (₹10 + ₹5);
+    // a manager's new discount replaces that value, so the write-off leaves
+    // the pricing (as before this PR) and now its line leaves too.
+    const s = setup({
+      orders: [
+        order({
+          pricing: {
+            ...order().pricing,
+            discountType: 'fixed',
+            discountValue: 15,
+            discountAmount: 15,
+            total: 85,
+          },
+          balanceDue: 85,
+          discountsApplied: [
+            { id: 'd-1', type: 'fixed', value: 10, amount: 10 },
+            {
+              id: 'd-2',
+              type: 'fixed',
+              value: 5,
+              amount: 5,
+              reason: 'offline_price_adjustment',
+            },
+          ],
+        }),
+      ],
+    });
+    await s.service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-mgr',
+      { type: 'fixed', value: 20 } as never,
+      MANAGER,
+    );
+    const o = s.find();
+    expect(o.pricing).toMatchObject({ discountAmount: 20, total: 80 });
+    expect(o.discountsApplied).toEqual([
+      { id: expect.any(String), type: 'fixed', value: 20, amount: 20 },
+    ]);
+  });
+
+  it('CH-FX2: a discount that takes nothing off (a ₹0 bill) keeps its line at amount 0, as the pricing keeps it', async () => {
+    const s = setup({
+      orders: [order({ items: [item('i-1', 0)] })],
+    });
+    await s.service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-mgr',
+      { type: 'percentage', value: 10 } as never,
+      MANAGER,
+    );
+    const o = s.find();
+    expect(o.pricing).toMatchObject({
+      discountType: 'percentage',
+      discountValue: 10,
+      discountAmount: 0,
+    });
+    expect(o.discountsApplied).toEqual([
+      { id: expect.any(String), type: 'percentage', value: 10, amount: 0 },
+    ]);
+  });
+
   it('a token with no actor: the approval is asked for with no cashier and refused', async () => {
     const s = setup({ approval: approvalRow() });
     const p = s.service.applyDiscount('r-1', 'o-1', 'u-1', {
