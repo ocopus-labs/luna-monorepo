@@ -72,3 +72,20 @@ draws inside an `aria-hidden` box, and has a text equivalent (a visually
 hidden table or list) plus, for the trend and comparison charts, a keyboard
 read-out. Tooltips show the caller's preformatted values, never raw floats.
 Animation is a 400 ms grow-in, off under `prefers-reduced-motion`.
+
+## Map data (VIZ-6)
+
+The maps' boundaries (`geo/data/*.json`) are not code and are not bundled in
+any chunk: they are static assets fetched when a map mounts.
+
+- **India** (states, union territories, districts, and India in the world
+  map): the Survey of India's administrative boundaries, republished with
+  LGD codes by the DataMeet community (ramSeraph/indian_admin_boundaries,
+  `SOI_States` / `SOI_Districts`, 2023-12-11), CC0 1.0, credit requested to
+  DataMeet and the Survey of India.
+- **Other countries**: Natural Earth 1:10m Admin 0, India's point of view
+  (v5.1.1), public domain.
+
+Every map shows "Boundaries: Survey of India". Sources, licences and the
+boundary checks: `docs/legal/india-map-boundary.md`; the build:
+`scripts/build-geo.mjs`; the guard test: `test/geo-boundary.test.ts`.

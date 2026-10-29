@@ -111,6 +111,29 @@ export {
 export { default as SparkArea } from './SparkArea.svelte';
 export { default as SparkBar } from './SparkBar.svelte';
 export { default as WinLoss } from './WinLoss.svelte';
+export {
+  default as ChoroplethMap,
+  type GeoAsset,
+  type GeoDatum,
+  type GeoMapName,
+} from './ChoroplethMap.svelte';
+export { default as PointMap, type MapGroup, type MapPoint } from './PointMap.svelte';
+export {
+  default as FlowMap,
+  type MapFlow,
+  type MapPlace,
+  type MapPlaceKind,
+} from './FlowMap.svelte';
+export { default as MapRankList, type MapRankRow } from './MapRankList.svelte';
+export { loadGeo, GEO_URLS } from './geo/assets';
+export {
+  INDIA_STATES,
+  indiaState,
+  indiaStateByGst,
+  indiaStateByLgd,
+  indiaStateCode,
+  type IndiaState,
+} from './geo/regions';
 export { default as ScaleLegend, type ScaleLegendState } from './ScaleLegend.svelte';
 export type { PartChartProps } from './PartsBase.svelte';
 export { groupParts, type PartDatum, type PartSlice } from './options/parts';
