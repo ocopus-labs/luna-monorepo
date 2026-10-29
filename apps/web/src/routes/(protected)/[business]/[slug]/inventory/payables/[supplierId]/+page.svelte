@@ -96,8 +96,6 @@
   const stSection = $derived(toSectionState(statement, { isEmpty: () => false }));
   const currency = $derived(detail.data?.payable.currency ?? p?.currency ?? 'INR');
   const money = (v: string | null | undefined) => (v == null ? '—' : formatMoney(v, currency));
-  const balanceText = (v: string) =>
-    isNegative(v) ? m.inv_pay_credit_of({ amount: money(absMoney(v)) }) : money(v);
   /** Statement balances: Cr = we owe, Dr = they owe us. */
   const ledgerBalance = (v: string) =>
     isZero(v)

@@ -11,7 +11,6 @@
   import {
     BucketBar,
     Button,
-    Cell,
     DataTable,
     Icon,
     Kpi,

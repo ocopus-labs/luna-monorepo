@@ -131,6 +131,7 @@
     return new File([blob], `${d.orderNumber}.pdf`, { type: 'application/pdf' });
   }
   async function downloadPdf(d: PurchaseOrder) {
+    if (pdfBusy) return;
     pdfBusy = true;
     actionError = null;
     try {
@@ -153,6 +154,7 @@
    * number (attach the downloaded PDF there).
    */
   async function shareWhatsApp(d: PurchaseOrder) {
+    if (pdfBusy) return;
     pdfBusy = true;
     actionError = null;
     const text = m.inv_po_share_text({ number: d.orderNumber, business: p!.businessName });
@@ -165,6 +167,7 @@
       const phone = (d.supplier?.phone ?? '').replace(/\D/g, '');
       const to = phone.length === 10 ? `91${phone}` : phone;
       window.open(`https://wa.me/${to}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      pdfBusy = false;
       await downloadPdf(d);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) {
