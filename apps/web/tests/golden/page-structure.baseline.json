@@ -8,10 +8,10 @@
       "smallTargets": 11
     },
     "products": {
-      "smallTargets": 127
+      "smallTargets": 51
     },
     "product-detail": {
-      "smallTargets": 37
+      "smallTargets": 0
     },
     "settings-inventory": {
       "smallTargets": 4
@@ -23,13 +23,13 @@
       "smallTargets": 2
     },
     "orders-history": {
-      "smallTargets": 105
+      "smallTargets": 100
     },
     "orders-returns": {
       "smallTargets": 5
     },
     "stock": {
-      "smallTargets": 2
+      "smallTargets": 0
     },
     "purchase-orders": {
       "smallTargets": 0
