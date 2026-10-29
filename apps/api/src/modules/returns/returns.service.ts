@@ -709,11 +709,23 @@ export class ReturnsService {
           paidBy: outcome.refunds.cashForNonCash,
         },
       }),
-      ...((outcome.refunds.walletAmount ?? 0) > 0 && {
-        walletAmount: outcome.refunds.walletAmount,
+      ...ReturnsService.walletFields(outcome.refunds),
+    };
+  }
+
+  /**
+   * RX-48 / CH-FX3: the return's wallet figures for its answer: everything
+   * that went to a wallet, and (when the return credited the bill's
+   * customer) what it credited beside that wallet's balance after.
+   */
+  private static walletFields(refunds: ReturnRefundOutcome) {
+    return {
+      ...((refunds.walletAmount ?? 0) > 0 && {
+        walletAmount: refunds.walletAmount,
       }),
-      ...(outcome.refunds.walletBalanceAfter !== undefined && {
-        walletBalanceAfter: outcome.refunds.walletBalanceAfter,
+      ...(refunds.walletBalanceAfter !== undefined && {
+        walletCreditedAmount: refunds.walletCreditedAmount,
+        walletBalanceAfter: refunds.walletBalanceAfter,
       }),
     };
   }

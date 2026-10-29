@@ -278,6 +278,10 @@ export function dayRangeInTz(instant: Date, timeZone: string): InstantRange {
  * today, not calendar-to-date. Switching them to calendar periods would move
  * every historical number a business has already looked at -- worth doing
  * consciously, not as a side effect of a timezone fix.
+ *
+ * CH-FX3: `week` is the last 7 days including today (6 days back), as the
+ * app's "Last 7 days" (`7d` in `account.util.ts`, the finance presets).
+ * It used to start 7 days back: 8 calendar days.
  */
 export function rangeForPeriod(
   period: DayPeriod,
@@ -297,7 +301,7 @@ export function rangeForPeriod(
       };
     case 'week':
       return {
-        start: startOfDayOffsetInTz(now, -7, timeZone),
+        start: startOfDayOffsetInTz(now, -6, timeZone),
         end: tomorrowStart,
       };
     case 'month':

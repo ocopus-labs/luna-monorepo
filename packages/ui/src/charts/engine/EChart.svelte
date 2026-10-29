@@ -41,9 +41,15 @@
     class?: string;
     /** Show a skeleton until the first frame is drawn. */
     placeholder?: boolean;
+    /**
+     * A tap or click on a data item, with its `data` (`{ id }`). Visual
+     * only (the chart is `aria-hidden`): whatever it does must also be
+     * reachable from the page (a button, the table).
+     */
+    onItemClick?: (data: unknown) => void;
   }
 
-  let { parts, option, class: className, placeholder = true }: Props = $props();
+  let { parts, option, class: className, placeholder = true, onItemClick }: Props = $props();
 
   let host: HTMLDivElement;
   // Never a $state: an ECharts instance must not become a deep proxy.
@@ -105,6 +111,7 @@
         chart.on('rendered', () => {
           if (!drawn) drawn = true;
         });
+        chart.on('click', (p) => onItemClick?.((p as { data?: unknown }).data));
         resize.observe(host);
         retheme.observe(document.documentElement, {
           attributes: true,

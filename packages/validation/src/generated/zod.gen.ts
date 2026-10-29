@@ -13826,7 +13826,8 @@ export const zCreateReturnResponseDto = z.object({
     refundWarning: zReturnRefundWarningDto.optional(),
     salesReturn: zSalesReturnDto,
     walletAmount: z.number().optional(),
-    walletBalanceAfter: z.number().optional()
+    walletBalanceAfter: z.number().optional(),
+    walletCreditedAmount: z.number().optional()
 });
 
 export const zSalesReturnListResponseDto = z.object({

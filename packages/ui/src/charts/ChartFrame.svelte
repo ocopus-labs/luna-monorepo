@@ -56,6 +56,13 @@
     count?: number;
     readout?: (index: number) => string;
     legend?: readonly ChartLegendItem[];
+    /**
+     * One visible line under the chart (and read in order): what the chart
+     * left out and why ("Not drawn (no figure, or below zero): Refunds").
+     */
+    note?: string | null;
+    /** Controls above the chart, outside the `aria-hidden` box (a drill-down's way back). */
+    toolbar?: Snippet;
     chart: Snippet;
     table: Snippet;
     class?: string;
@@ -72,6 +79,8 @@
     count = 0,
     readout,
     legend = [],
+    note = null,
+    toolbar,
     chart,
     table,
     class: className,
@@ -130,6 +139,7 @@
       {emptyText ?? m.ui_chart_empty()}
     </p>
   {:else}
+    {#if toolbar}{@render toolbar()}{/if}
     {#if keyboard}
       <!-- Keyboard read-out: a focusable group handling arrow keys (the chart itself is aria-hidden). -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -186,6 +196,7 @@
         {/each}
       </ul>
     {/if}
+    {#if note}<p class="text-xs text-pretty text-muted-foreground" data-chart-note>{note}</p>{/if}
     {#if description}<p id="{uid}-desc" class="sr-only">{description}</p>{/if}
     <figcaption class="sr-only">{@render table()}</figcaption>
   {/if}

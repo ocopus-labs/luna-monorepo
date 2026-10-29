@@ -317,18 +317,11 @@ describe('applyDiscount', () => {
       discountAmount: 0,
       total: 100,
     });
-    expect(o.discountsApplied).toEqual([
-      {
-        id: expect.any(String),
-        type: 'fixed',
-        value: 0,
-        amount: 0,
-        reason: 'none',
-      },
-    ]);
+    // CH-FX2: no discount in force, so no discount line on the receipt.
+    expect(o.discountsApplied).toEqual([]);
   });
 
-  it('a zero discount over an existing one keeps the old amount (as an "only the amount" order)', async () => {
+  it('CH-FX2: a zero discount over an existing one clears it', async () => {
     const s = setup({
       orders: [
         order({
@@ -351,19 +344,107 @@ describe('applyDiscount', () => {
       MANAGER,
     );
     const o = s.find();
-    // Today's behaviour: value 0 is falsy, so the stored ₹10 is re-applied
-    // as a fixed discount rather than removed.
+    // CH-FX2 (was: value 0 is falsy, so the stored ₹10 was re-applied as a
+    // fixed discount rather than removed).
+    expect(o.pricing).toMatchObject({ discountAmount: 0, total: 100 });
+    expect(o.pricing.discountType).toBeUndefined();
+    expect(o.pricing.discountValue).toBeUndefined();
+    expect(o.balanceDue).toBe(100);
+    expect(o.discountsApplied).toEqual([]);
+  });
+
+  it('CH-FX2: a second discount replaces the first discount line (one line, the current amount)', async () => {
+    const s = setup();
+    const discount = (value: number, reason: string) =>
+      s.service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-mgr',
+        { type: 'fixed', value, reason } as never,
+        MANAGER,
+      );
+    await discount(10, 'regular');
+    await discount(15, 'birthday');
+    const o = s.find();
+    expect(o.pricing).toMatchObject({ discountAmount: 15, total: 85 });
+    expect(o.discountsApplied).toEqual([
+      {
+        id: expect.any(String),
+        type: 'fixed',
+        value: 15,
+        amount: 15,
+        reason: 'birthday',
+      },
+    ]);
+    // Both are on the order's trail.
+    const applied = o.auditTrail.filter(
+      (e: Row) => e.action === 'order.discount_applied',
+    );
+    expect(applied.map((e: Row) => e.details.amount)).toEqual([10, 15]);
+  });
+
+  it('CH-FX2: a new discount over an offline write-off replaces both lines, as the pricing replaces both (pinned; follow-up)', async () => {
+    // OFF-06 folds a write-off into the fixed discount value (₹10 + ₹5);
+    // a manager's new discount replaces that value, so the write-off leaves
+    // the pricing (as before this PR) and now its line leaves too.
+    const s = setup({
+      orders: [
+        order({
+          pricing: {
+            ...order().pricing,
+            discountType: 'fixed',
+            discountValue: 15,
+            discountAmount: 15,
+            total: 85,
+          },
+          balanceDue: 85,
+          discountsApplied: [
+            { id: 'd-1', type: 'fixed', value: 10, amount: 10 },
+            {
+              id: 'd-2',
+              type: 'fixed',
+              value: 5,
+              amount: 5,
+              reason: 'offline_price_adjustment',
+            },
+          ],
+        }),
+      ],
+    });
+    await s.service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-mgr',
+      { type: 'fixed', value: 20 } as never,
+      MANAGER,
+    );
+    const o = s.find();
+    expect(o.pricing).toMatchObject({ discountAmount: 20, total: 80 });
+    expect(o.discountsApplied).toEqual([
+      { id: expect.any(String), type: 'fixed', value: 20, amount: 20 },
+    ]);
+  });
+
+  it('CH-FX2: a discount that takes nothing off (a ₹0 bill) keeps its line at amount 0, as the pricing keeps it', async () => {
+    const s = setup({
+      orders: [order({ items: [item('i-1', 0)] })],
+    });
+    await s.service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-mgr',
+      { type: 'percentage', value: 10 } as never,
+      MANAGER,
+    );
+    const o = s.find();
     expect(o.pricing).toMatchObject({
-      discountType: 'fixed',
+      discountType: 'percentage',
       discountValue: 10,
-      discountAmount: 10,
-      total: 90,
+      discountAmount: 0,
     });
-    expect(o.discountsApplied[0]).toMatchObject({
-      type: 'percentage',
-      value: 0,
-      amount: 10,
-    });
+    expect(o.discountsApplied).toEqual([
+      { id: expect.any(String), type: 'percentage', value: 10, amount: 0 },
+    ]);
   });
 
   it('a token with no actor: the approval is asked for with no cashier and refused', async () => {

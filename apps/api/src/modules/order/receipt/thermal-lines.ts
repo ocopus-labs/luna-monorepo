@@ -1,8 +1,9 @@
 // CH-10: the item lines of the thermal receipt (OrderService.
-// getThermalReceiptData, unchanged): each live line with its HSN and rate,
-// line discount, scheme and options, in the summary's line order.
+// getThermalReceiptData): each live line with its HSN and rate, line
+// discount, scheme and options, in the summary's line order.
 import { linePromotionAmount } from '@ocopus/domain';
 import type { ReceiptData } from 'src/lib/common';
+import { roundMoney } from 'src/lib/payments';
 import type { OrderItem } from '../interfaces';
 import type { OrderReceiptLine } from '../order-receipt';
 
@@ -19,10 +20,23 @@ function lineTaxFields(line: OrderReceiptLine | undefined) {
   };
 }
 
+/**
+ * CH-FX2: what the line was charged, as the per-order receipt prints it
+ * (`buildOrderReceipt`): the gross line (`totalPrice`, item + options ×
+ * quantity) and its per-unit share. `@ocopus/print` prints `lineTotal`, so
+ * the lines add up to the subtotal (before line discounts and schemes, which
+ * print under them) also when options cost extra.
+ */
+function chargedFields(item: OrderItem) {
+  const lineTotal = roundMoney(Number(item.totalPrice) || 0);
+  const price = roundMoney(item.quantity > 0 ? lineTotal / item.quantity : 0);
+  return { price, lineTotal };
+}
+
 /** RX-20: printed under the line; the subtotal is net of it. */
 function lineDiscountFields(item: OrderItem) {
   if (!item.lineDiscount?.amount) return {};
-  return { lineTotal: item.totalPrice, lineDiscount: item.lineDiscount.amount };
+  return { lineDiscount: item.lineDiscount.amount };
 }
 
 /**
@@ -34,10 +48,7 @@ function linePromotionFields(item: OrderItem) {
   if (!schemes?.length) return {};
   const name =
     schemes.find((p) => p.id === item.promotionId)?.name ?? schemes[0].name;
-  return {
-    lineTotal: item.totalPrice,
-    promotion: { name, amount: linePromotionAmount(item) },
-  };
+  return { promotion: { name, amount: linePromotionAmount(item) } };
 }
 
 function modifiersText(item: OrderItem): string | undefined {
@@ -58,7 +69,7 @@ function thermalLine(
   return {
     name: item.name,
     quantity: item.quantity,
-    price: item.basePrice,
+    ...chargedFields(item),
     ...lineTaxFields(line),
     ...lineDiscountFields(item),
     ...linePromotionFields(item),

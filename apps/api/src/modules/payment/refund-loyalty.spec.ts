@@ -409,9 +409,13 @@ describe('gateway refund: loyalty settles leniently (the money already went back
     const res = await service.processRefund('r-1', 'p-1', 'mgr-1', upi(100));
 
     expect(res).toMatchObject({ message: 'Refund processed successfully' });
+    // CH-FX3: the coupon release of the full refund runs under its own
+    // savepoint too (it used to run bare in the transaction).
     expect(sqlOf(rawSql)).toEqual([
       'SAVEPOINT refund_loyalty',
       'ROLLBACK TO SAVEPOINT refund_loyalty',
+      'SAVEPOINT refund_coupon',
+      'RELEASE SAVEPOINT refund_coupon',
     ]);
     // The refund is completed and applied to the payment and the order.
     expect(db.refunds).toHaveLength(1);
@@ -444,6 +448,67 @@ describe('gateway refund: loyalty settles leniently (the money already went back
     expect(
       db.auditLogs.filter((a) => a.action === 'loyalty.refund_settle_pending'),
     ).toEqual([]);
+  });
+
+  // CH-FX3 bug 1: a coupon-release failure while recording a gateway
+  // refund that already went through used to roll the whole save back (the
+  // reconciler then retried it every 10 minutes, forever). The fake db only
+  // records the savepoint SQL; the real rollback-to-savepoint is proven on
+  // pos_test (test/refund-coupon-savepoint.e2e-spec.ts).
+  it('a coupon-release failure rolls back to its savepoint, is flagged, and the refund is still recorded (CH-FX3)', async () => {
+    const { db, service, rawSql, coupon } = setup({ gateway: true });
+    db.client.couponRedemption.findMany = () =>
+      Promise.reject(new Error('coupon table locked'));
+
+    const res = await service.processRefund('r-1', 'p-1', 'mgr-1', upi(100));
+
+    expect(res).toMatchObject({ message: 'Refund processed successfully' });
+    expect(sqlOf(rawSql)).toEqual([
+      'SAVEPOINT refund_loyalty',
+      'RELEASE SAVEPOINT refund_loyalty',
+      'SAVEPOINT refund_coupon',
+      'ROLLBACK TO SAVEPOINT refund_coupon',
+    ]);
+    expect(db.refunds[0]).toMatchObject({ status: 'completed', amount: 100 });
+    expect(db.orders[0].paymentStatus).toBe('refunded');
+    expect(coupon.redemptionCount).toBe(1);
+    expect(db.auditLogs).toContainEqual(
+      expect.objectContaining({
+        businessId: 'r-1',
+        action: 'coupon.refund_release_pending',
+        resource: 'order',
+        resourceId: 'o-1',
+      }),
+    );
+  });
+
+  it('without loyalty, a coupon-release failure on a gateway refund is still lenient (CH-FX3)', async () => {
+    const { db, service, rawSql } = setup({
+      gateway: true,
+      withLoyalty: false,
+    });
+    db.client.couponRedemption.findMany = () =>
+      Promise.reject(new Error('coupon table locked'));
+
+    await service.processRefund('r-1', 'p-1', 'mgr-1', upi(100));
+
+    expect(sqlOf(rawSql)).toEqual([
+      'SAVEPOINT refund_coupon',
+      'ROLLBACK TO SAVEPOINT refund_coupon',
+    ]);
+    expect(db.refunds[0].status).toBe('completed');
+  });
+
+  it('the cash path stays all or nothing on a coupon-release failure (CH-FX3)', async () => {
+    const { db, service, rawSql } = setup();
+    db.client.couponRedemption.findMany = () =>
+      Promise.reject(new Error('coupon table locked'));
+
+    await expect(
+      service.processRefund('r-1', 'p-1', 'mgr-1', cash(100)),
+    ).rejects.toThrow('coupon table locked');
+    expect(rawSql).toEqual([]);
+    expect(db.refunds).toHaveLength(0);
   });
 
   it('without the loyalty service a gateway refund takes no savepoint and still completes', async () => {

@@ -46,11 +46,14 @@ function gatewayFields(prior: Refund) {
   };
 }
 
-/** Completed: the current payment and order state. */
+/**
+ * Completed: the current payment and order state. CH-FX3: a payment voided
+ * since is not answered from (404, like every other read of it).
+ */
 async function replayCompleted(deps: RefundDeps, r: RefundReplay) {
   const { businessId, prior } = r;
   const payment = await deps.prisma.payment.findFirst({
-    where: { id: r.paymentId, businessId },
+    where: { id: r.paymentId, businessId, deletedAt: null },
   });
   if (!payment) throw new NotFoundException('Payment not found');
   const order = await deps.prisma.order.findFirst({

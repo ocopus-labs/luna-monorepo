@@ -160,6 +160,14 @@ const paidCash = (amount = 100, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const FREE_SPLIT_TABLE = {
+  id: 't-9',
+  businessId: 'r-1',
+  tableNumber: 'T9',
+  status: 'available',
+  currentSession: null,
+};
+
 function setup(
   seed: {
     orders?: any[];
@@ -173,7 +181,9 @@ function setup(
   const db: FakeMoneyDb = createFakeMoneyDb({
     orders: seed.orders ?? [seedOrder()],
     payments: seed.payments ?? [],
-    tables: seed.tables ?? [],
+    // CH-FX2: a split reads its target table in its transaction; `t-9` is
+    // the free table the split specs move lines to.
+    tables: [...(seed.tables ?? []), FREE_SPLIT_TABLE],
     reservations: seed.reservations ?? [],
     restaurants: [
       {

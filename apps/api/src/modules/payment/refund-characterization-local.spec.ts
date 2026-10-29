@@ -41,6 +41,8 @@ jest.mock('src/lib/stored-value', () => ({
 }));
 
 import { BadRequestException, Logger, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { requestFingerprint } from 'src/lib/common/utils/idempotency.util';
 import {
   razorpayPayment,
   razorpayStub,
@@ -228,5 +230,104 @@ describe('CH-12 getRefunds', () => {
     const res = await service.getRefunds('r-1', 'p-1');
     expect(res).toEqual({ refunds: [], total: 0, currency: 'INR' });
     expect(findUsers).not.toHaveBeenCalled();
+  });
+
+  // CH-FX3 bug 6: `limit || 50` read 0 as "the default".
+  it.each([
+    [0, 1],
+    [undefined, 50],
+    [500, 100],
+  ])('limit %p lists %p rows (CH-FX3)', async (limit, take) => {
+    const db = refundDb({});
+    const findMany = jest.spyOn(db.client.refund, 'findMany');
+    const { service } = refundService(db);
+    await service.getRefunds('r-1', 'p-1', { limit, offset: -3 });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take, skip: 0 }),
+    );
+  });
+});
+
+/** A unique violation on `index`, as Prisma 7 + adapter-pg reports it. */
+const clashOn = (index: string) =>
+  new Prisma.PrismaClientKnownRequestError(`Unique constraint failed`, {
+    code: 'P2002',
+    clientVersion: 'fake',
+    meta: {
+      driverAdapterError: {
+        cause: { kind: 'UniqueConstraintViolation', constraint: { index } },
+      },
+    },
+  });
+
+describe('CH-FX3 local refunds', () => {
+  // Bug 4: the local path answered ANY unique clash from a refund with its
+  // key; like the gateway path, only a request-key clash counts now.
+  it('a clash on another unique column is rethrown, never answered as a replay', async () => {
+    const db = refundDb({});
+    const { service } = refundService(db);
+    const body = refundBody(10, 'cash');
+    const winner = {
+      id: 'ref-w',
+      paymentId: 'p-1',
+      businessId: 'r-1',
+      amount: 10,
+      status: 'completed',
+      clientKey: (body as { idempotencyKey: string }).idempotencyKey,
+      clientKeyHash: 'whatever',
+    };
+    jest
+      .spyOn(db.client.refund, 'create')
+      .mockRejectedValueOnce(
+        clashOn('refunds_business_id_credit_note_number_key'),
+      );
+    const findUnique = jest.spyOn(db.client.refund, 'findUnique');
+    findUnique.mockResolvedValueOnce(null).mockResolvedValue(winner);
+    await expect(
+      service.processRefund('r-1', 'p-1', 'mgr-1', body),
+    ).rejects.toThrow('Unique constraint failed');
+    expect(db.refunds).toHaveLength(0);
+  });
+
+  it('a clash on the client key is still answered from the winner', async () => {
+    const db = refundDb({});
+    const { service } = refundService(db);
+    const body = refundBody(10, 'cash');
+    const key = (body as { idempotencyKey: string }).idempotencyKey;
+    jest
+      .spyOn(db.client.refund, 'create')
+      .mockRejectedValueOnce(clashOn('refunds_business_id_client_key_key'));
+    const findUnique = jest.spyOn(db.client.refund, 'findUnique');
+    findUnique.mockResolvedValueOnce(null).mockResolvedValue({
+      id: 'ref-w',
+      paymentId: 'p-1',
+      businessId: 'r-1',
+      amount: 10,
+      status: 'failed',
+      failureReason: 'raced',
+      clientKey: key,
+      clientKeyHash: requestFingerprint({
+        paymentId: 'p-1',
+        amount: '10.00',
+        refundMethod: 'cash',
+        reason: 'returned',
+      }),
+    });
+    await expect(
+      service.processRefund('r-1', 'p-1', 'mgr-1', body),
+    ).rejects.toThrow('This refund was already refused: raced');
+  });
+
+  // Bug 5: the drawer's cash-out took its own `new Date()` a few ms after
+  // the refund's; it carries the refund's own instant now, as returns do.
+  it('a cash refund leaves the drawer at the refund’s own instant', async () => {
+    const db = refundDb({});
+    const { done, drawer } = refundOnce(db, 10, 'cash');
+    await done;
+    const [, txn] = drawer.recordTransaction.mock.calls[0];
+    expect(txn.id).toBe(db.refunds[0].id);
+    expect(txn.performedAt).toBe(
+      (db.refunds[0].refundedAt as Date).toISOString(),
+    );
   });
 });

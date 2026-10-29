@@ -98,7 +98,11 @@ async function writeTransfer(
   return { updated, order };
 }
 
-async function transferInTx(
+/**
+ * The transfer under the order's lock (CH-FX2: a split that moves every
+ * line runs it under the split's lock).
+ */
+export async function transferInTx(
   tx: Tx,
   step: TransferStep,
   deps: OrderTableOpsDeps,
@@ -114,7 +118,8 @@ async function transferInTx(
   return writeTransfer(tx, { ...step, transfer, target }, deps);
 }
 
-async function finishTransfer(
+/** After commit: the floor events and the socket, and the answer. */
+export async function finishTransfer(
   input: TransferOrderInput,
   moved: TransferTxResult | null,
   effects: AfterCommitEffects,

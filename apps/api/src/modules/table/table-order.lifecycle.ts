@@ -40,6 +40,25 @@ const seatedReason = (outcome: TableSeatOutcome) =>
   outcome === 'attached' ? 'order_attached' : 'session_started';
 
 /**
+ * CH-FX2: a split's target table, read in the split's transaction while
+ * the source order is locked (the table row itself is not locked), in this
+ * business; 404 when it isn't there.
+ */
+async function findSplitTarget(
+  tx: Prisma.TransactionClient,
+  ctx: OrderSplitContext,
+): Promise<{ status: string; tableNumber: string }> {
+  const table = await tx.table.findFirst({
+    where: { id: ctx.targetTableId, businessId: ctx.businessId },
+    select: { status: true, tableNumber: true },
+  });
+  if (!table) {
+    throw new NotFoundException(`Table with ID ${ctx.targetTableId} not found`);
+  }
+  return table;
+}
+
+/**
  * ORD-2: what an order does to its table, moved out of `OrderService`
  * behind the order lifecycle hooks (`src/lib/orders/order-lifecycle.ts`).
  * Every write here goes through the order's transaction client; the floor
@@ -347,11 +366,11 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
     );
   }
 
-  async beforeSplit(ctx: OrderSplitContext): Promise<void> {
-    const targetTable = await this.tables.findByIdOrFail(
-      ctx.businessId,
-      ctx.targetTableId,
-    );
+  async beforeSplit(
+    tx: Prisma.TransactionClient,
+    ctx: OrderSplitContext,
+  ): Promise<void> {
+    const targetTable = await findSplitTarget(tx, ctx);
     if (
       targetTable.status !== 'available' &&
       targetTable.status !== 'reserved'

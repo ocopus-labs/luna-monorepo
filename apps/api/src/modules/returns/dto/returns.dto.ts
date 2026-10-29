@@ -268,11 +268,18 @@ export class CreateReturnResponseDto {
   /** A non-cash payment was handed back in cash (`REFUND_CASH_FOR_NON_CASH`). */
   refundWarning?: ReturnRefundWarningDto;
   /**
-   * RX-48: what went to the customer's store credit wallet (a return settled
-   * `store_credit`, or wallet payments given back to it), and the bill's
-   * customer's wallet balance after it (when this return credited it).
+   * RX-48: everything that went to a store credit wallet: a return settled
+   * `store_credit`, and wallet payments given back to the wallet they were
+   * spent from (which may not be the bill's customer's).
    */
   walletAmount?: number;
+  /**
+   * CH-FX3: the part of `walletAmount` this return credited to the bill's
+   * customer's wallet as its own line (restored wallet payments are not in
+   * it). Sent together with `walletBalanceAfter`; show the two together.
+   */
+  walletCreditedAmount?: number;
+  /** RX-48: the bill's customer's wallet balance after this return credited it. */
   walletBalanceAfter?: number;
   idempotentReplay?: boolean;
 }

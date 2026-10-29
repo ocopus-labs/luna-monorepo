@@ -1,9 +1,11 @@
 # Which chart
 
 A short guide to picking a chart from `@ocopus/ui/charts`. VIZ-1 set out the
-engine and the rules; VIZ-2 adds the cartesian catalog (below). Each later PR
-(VIZ-3 to VIZ-6) fills in its own rows and links a Storybook story, and VIZ-7
-finishes the guide with a Storybook docs page.
+engine and the rules; VIZ-2 adds the cartesian catalog, VIZ-3 the part-of-whole,
+radial and KPI charts, VIZ-4 the flows, relations and hierarchies (below).
+Each later PR (VIZ-5, VIZ-6) fills in its own
+rows and links a Storybook story, and VIZ-7 finishes the guide with a
+Storybook docs page.
 Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.md` §1.
 
 ## Start from the question
@@ -21,15 +23,26 @@ Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.m
 | This period vs the last, per bucket      | `ComparisonBars` (ghost bar hatched beside today)           | two colours                                             |
 | A few series per category (months)       | `BarChart` (`stacked` for parts of a total)                 | a line for unordered categories                         |
 | Ranking: which items, which staff        | `BarList` (markup)                                          | a pie with 12 slices                                    |
-| Parts of one total, at most 6 parts      | `StackedBar` (markup), or a donut (VIZ-3)                   | a pie with more than 6 slices: the rest go into "Other" |
-| One figure against a target              | a gauge, progress ring or bullet (VIZ-3)                    | a gauge for a trend or a comparison                     |
+| Parts of one total, at most 6 parts      | `DonutChart` (total in the centre), `StackedBar` (markup)   | a pie with more than 6 slices: the rest go into "Other" |
+| A share people can count (38 of 100)     | `WaffleChart` (a pending part hatched)                      | a pie of two slices                                     |
+| Parts of a total in a Kpi tile           | `MiniDonut` (markup, 56 px), `MiniBar`                      | a full chart in a 240 px tile                           |
+| Many parts (8 to 40) of one total        | `TreemapChart` (groups with `children`, tap to drill in)    | a donut of slivers                                      |
+| Which group, and what inside it          | `SunburstChart` (two rings), or a grouped `TreemapChart`    | two pies                                                |
+| Steps that narrow (views → paid)         | `FunnelChart` (conversion from the step before)             | a bar chart without the conversion                      |
+| A figure around a cycle (hour of day)    | `RoseChart` (area-true petals, the peak in lime)            | a line chart that wraps midnight                        |
+| One figure against a target              | `GaugeChart` (bands in words), `ProgressRing` (Kpi tiles)   | a gauge for a trend or a comparison                     |
+| Many figures, each against its target    | `BulletChart` (one axis), `RadialBar` (at most 6)           | a row of gauges                                         |
+| A profile across 3 to 8 measures         | `RadarChart` (1 to 3 profiles, each axis to its own top)    | 5 profiles on one radar: small multiples                |
 | When in the week or day                  | `Heatmap` (markup, weekday × hour)                          | a 3-D anything                                          |
-| Flows between states (channel → payment) | Sankey (VIZ-4)                                              | a pie per state                                         |
+| Where it went (channel → payment mode)   | `SankeyChart` (12 nodes a column at most)                   | a pie per state                                         |
+| What sits under what (menu, outlets)     | `TreeChart` (grows with the tree)                           | a treemap when size isn't the question                  |
+| How a mix of 5–8 series shifts over time | `StreamChart` (many periods; legend names each band)        | 8 overlapping lines, a stream of 2 series               |
+| What goes with what (ordered together)   | `NetworkGraph` (only when a ranked list of pairs won't do)  | a hairball of 100 nodes                                 |
+| Two-way exchange between a few places    | `ChordChart`, rarely; usually a from × to `Heatmap`         | a chord of 15 places                                    |
 | A figure per place                       | Choropleth or point map (VIZ-6, Survey of India boundaries) | a bar chart per state when location matters             |
 | Distribution and spread                  | `RangeChart`, `ScatterChart`, box plot (VIZ-5)              | averages alone                                          |
 
-_VIZ-3 to VIZ-6 fill in the remaining rows: funnel, treemap, sunburst, waffle,
-radar, radial bar, network, chord, tree, stream, calendar, Gantt, parallel,
+_VIZ-5 and VIZ-6 fill in the remaining rows: calendar, Gantt, parallel,
 scatter matrix, candlestick, pictorial bar, the spark variants._
 
 ## Rules every chart keeps
@@ -38,7 +51,9 @@ scatter matrix, candlestick, pictorial bar, the spark variants._
   `toneFill`). Ramps are one tone at stepped alpha (`sequential`) or
   `destructive` ↔ a tone (`diverging`). Never hex, never a rainbow.
 - **Hatching means "not yet / comparison"**: pending money, the open hour,
-  last week's ghost (`t.hatch`). Don't use it to decorate or for "Other".
+  last week's ghost (`t.hatch`). Don't use it to decorate or for "Other"
+  ("Other" is a quiet grey). Every hatched mark has a legend entry that says
+  what it is.
 - **Lime marks only what matters.** Lime or warning _text_ on a canvas uses
   `toneText` (`primary-ink`, `warning-ink`).
 - **Gaps, not borders**: adjacent slices, tiles and nodes are separated by 1 px
@@ -146,6 +161,237 @@ Rules specific to the catalog:
 />
 ```
 
+## Part of a whole, radial and KPI (VIZ-3)
+
+Stories: _Charts/Part of whole_ and _Charts/Radial and KPI_ (every component,
+light and dark, with one slice, 20 slices, a zero total, figures below zero or
+missing, long names, AED, and the states; all in the visual baselines). They
+keep the VIZ-2 contract (preformatted strings, `scale` for the figures a chart
+adds up itself, the states, `label` + `description`, the hidden table, the
+arrow-key read-out, a tap for the tooltip) and add the part-of-whole rules:
+
+- **Readable by construction** (the VIZ-2 waterfall lesson). Every slice,
+  tile, step and ring is named: in a legend beside the chart (donut, pie,
+  waffle, sunburst groups), inside its shape only when the shape is measured
+  big enough (treemap tiles, sunburst outer slices), or beside it in markup
+  (funnel steps, bullet rows, radial bar rings). Nothing is hidden by
+  collision; long names wrap by words and are cut with "…" only past the room
+  (the full name is in the tooltip and the table).
+- **"Other"**: at most 6 slices (`max`), biggest first; the rest, and every
+  slice under 3 % (`minShare`), go into one grey "Other" whose tooltip names
+  its biggest items, whose legend says how many it holds, and whose items are
+  each in the table ("Paneer, in Other"). A single leftover stays itself (the legend names it). The treemap folds by **measured size** instead: a tile too small for
+  its name and figure at this box size joins "Other" and the map is laid out
+  again (our own squarified layout, `options/treemap-layout.ts`).
+- **Colour follows the item**: a part keeps the tone the caller gave it (or
+  its place in the caller's list), never its rank, so a filter doesn't
+  repaint the rest. Ordered steps (funnel) are one tone fading step by step.
+- **Lime marks what matters**: the reached target (radial bar, bullet), the
+  highlighted petal (rose), the gauge figure without bands. Status tones only
+  for bands, always with their words in the legend and in the centre.
+- **Invalid figures are said, not dropped**: a part below zero or without a
+  figure is left out of the drawing and named in one visible line under the
+  chart ("Not drawn (no figure, or below zero): Refunds"). A zero total is the
+  empty state.
+- **Shares add up to 100 %** (largest remainder); a sliver reads "<1%".
+
+| Component       | Use it for                                                       | Not for                                                        | Key props                                                        | Parts                   |
+| --------------- | ---------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------- |
+| `DonutChart`    | parts of one total with the total in the centre (payment mix)    | close values, changes over time, more than 6 parts that matter | `data`, `max`, `minShare`, `scale`, `centerLabel`, `centerValue` | `radial`                |
+| `PieChart`      | the same, when there is no total worth showing                   | anything a donut does better (most things)                     | as `DonutChart`                                                  | `radial`                |
+| `WaffleChart`   | a share people can count (bills paid vs pending, 1 square = 1 %) | many parts; exact comparison                                   | as `DonutChart`, `pending` parts hatched, `unitText`             | `custom`                |
+| `MiniDonut`     | a figure's parts in a `Kpi` tile (56 px ring + compact legend)   | a page-level chart                                             | `data`, `max` (4), `scale`                                       | none (SVG markup)       |
+| `TreemapChart`  | many parts of one total (stock value by category → item)         | a few parts (donut), a ranking (`BarList`), negative figures   | `items` (+ `children`), `scale`, `tone`, `rootLabel`             | `custom`                |
+| `SunburstChart` | which group and what inside it, at a glance                      | exact comparison (grouped treemap or a table)                  | `items` with `children`, `scale`                                 | `hierarchy`             |
+| `FunnelChart`   | ordered steps that narrow, with the conversion between them      | unordered categories, steps that grow                          | `steps`, `tone`, `valueLabel`                                    | `radial`                |
+| `RoseChart`     | a figure around a cycle (orders by hour, covers by weekday)      | exact comparison (`BarChart`), weekday × hour (`Heatmap`)      | `data`, `highlight` + `highlightLabel`, `tone`                   | `cartesian` + `radial`  |
+| `GaugeChart`    | one KPI against its target, with bands in words                  | a trend (`TrendChart`), comparing outlets (`BulletChart`)      | `value`, `max`, `target`, `display`, `targetDisplay`, `bands`    | `radial`                |
+| `ProgressRing`  | how far along one figure is; `size="kpi"` for a `Kpi` tile       | a figure with no target                                        | `value`, `max`, `display`, `maxDisplay`, `size`, `caption`       | none (SVG markup)       |
+| `BulletChart`   | many figures against their targets on one axis (outlets)         | figures in different units (two charts)                        | `rows` (`value`, `target`, `bands`), `scale`, `bandLabels`       | `cartesian` + `scatter` |
+| `RadialBar`     | at most 6 items against their own targets, as rings              | more than 6 items (`BulletChart`)                              | `items` (`value`, `target`), `tone`                              | `cartesian` + `radial`  |
+| `RadarChart`    | 1 to 3 profiles across 3 to 8 measures (an outlet's scorecard)   | one measure over time; more than 3 profiles                    | `axes` (`max`, `invert`), `series`                               | `radial`                |
+
+Rules specific to these:
+
+- **The Kpi slot** (archetypes §3): `MiniDonut` and `ProgressRing size="kpi"`
+  fit the narrowest 240 px tile, are plain SVG (no engine chunk, so a grid of
+  tiles costs nothing extra) and are read as one figure ("Payment mix: UPI
+  48%, Card 29%, …"). The compact legend keeps a name to two lines.
+- **Gauges and rings say the share in words** ("77% of target", "Target
+  ₹50,000", the band's label); past the target the arc is full and the share
+  says how far ("116%"). A radial bar ring stops at 100 % so the open quarter
+  keeps the names.
+- **Radar axes are not comparable units**: each runs from 0 to its own top
+  (`max`, else the highest figure), said under the chart. Name a
+  lower-is-better axis so ("Ticket time (lower is better)") and pass `invert`:
+  it is flipped so out is always better.
+- **Drill-down** (grouped treemap): tap a group to see only its items; the
+  way back is a real button above the chart, outside the `aria-hidden` box.
+- **Funnel conversion** is from the step before; the table adds the share of
+  the first step. After a step of zero no conversion is said.
+
+Bundle (gzip, a production Vite build per component, script in the PR): each
+component's own code on top of the frame every chart shares (`ChartFrame` +
+`EChart`), and the part chunks it loads (shared by every chart of that family,
+fetched once).
+
+| Component                               | Own code        | Parts it loads                             |
+| --------------------------------------- | --------------- | ------------------------------------------ |
+| `DonutChart`, `PieChart`, `WaffleChart` | 5.9 KB          | `radial` 23.3 KB (waffle: `custom` 9.9 KB) |
+| `TreemapChart`                          | 5.9 KB          | `custom` 9.9 KB                            |
+| `SunburstChart`                         | 5.8 KB          | `hierarchy` 24.5 KB                        |
+| `FunnelChart`                           | 2.9 KB          | `radial` 23.3 KB                           |
+| `RoseChart`                             | 2.4 KB          | `radial` 23.3 KB + `cartesian` 0.2 KB      |
+| `RadialBar`                             | 2.7 KB          | `radial` 23.3 KB + `cartesian` 0.2 KB      |
+| `RadarChart`                            | 2.4 KB          | `radial` 23.3 KB                           |
+| `GaugeChart`                            | 1.9 KB          | `radial` 23.3 KB                           |
+| `BulletChart`                           | 3.9 KB          | `cartesian` 0.2 KB + `scatter` 3.6 KB      |
+| `MiniDonut` · `ProgressRing`            | 2.8 KB · 1.1 KB | none (SVG markup)                          |
+
+The core (`engine/runtime.ts`, 179.6 KB in the same build) is unchanged by
+VIZ-3. For comparison `BarChart` is 4.6 KB of own code.
+
+```svelte
+<script lang="ts">
+  import { DonutChart } from '@ocopus/ui/charts';
+  import { cellMoneyText } from '@ocopus/ui';
+  let { modes, currency } = $props(); // server rows + business.currency
+  const data = $derived(
+    modes.map((p) => ({
+      id: p.mode,
+      label: p.label,
+      value: p.amount,
+      display: cellMoneyText(p.amount, currency)?.short ?? '',
+    })),
+  );
+</script>
+
+<DonutChart
+  label="Payment mix, today"
+  {data}
+  scale={{ kind: 'money', currency }}
+  centerLabel="Collected"
+  itemLabel="Payment mode"
+/>
+```
+
+## Flows, relations and hierarchies (VIZ-4)
+
+Stories: _Charts/Flow and hierarchy_ (every component, light and dark, with a
+loop in the input, one node, 200 links, 40 children, long names, AED, and the
+states; all in the visual baselines). They keep the VIZ-2/VIZ-3 contract
+(preformatted strings, `scale` for the figures a chart adds up itself, the
+states, `label` + `description`, the hidden table, the arrow-key read-out, a
+tap for the tooltip) and add the flow rules:
+
+- **Readable by construction.** Every node and band is named: beside it
+  (sankey nodes, tree nodes, network nodes) or in a legend beside the chart
+  (chord places, stream bands). A name goes on the canvas only where the
+  builder has measured room for it, and nothing hides on collision:
+  - **sankey**: ECharts scales every column by the same factor, so each
+    node's drawn height is known first. A node too thin for a line of its
+    name, and every node past 12 in a column (`maxPerColumn`), goes into that
+    column's grey "Other", and the columns are measured again;
+  - **tree**: the box **grows with the tree** (`treeHeight`: 22 px a leaf
+    slot, cousins two slots apart, as ECharts spaces them), and a node with
+    more than `maxChildren` (10) children shows the biggest and one grey
+    "+N more"; a `radial` tree, which can't grow, folds further until every
+    leaf has a line of arc;
+  - **network**: our own deterministic spring layout (`force`, the same
+    picture every time), then every name's box is pushed apart; if two still
+    touch, the smallest node folds into "Other" and the graph is laid out
+    again. `circular` folds until every node has a line of arc.
+- **"Other"** is a quiet grey (hatching means "not yet"): its tooltip names
+  what it holds and its label or legend says how many ("Other · 11 items").
+  The table always lists every caller row, whatever the box size.
+- **Invalid input is said, not dropped.** A link without a figure (or not
+  above zero), to a node that isn't in the list, to itself, or one that
+  would close a loop in a sankey (broken at its smallest link, so ECharts
+  never meets a cycle) is left out and named in one line under the chart. A
+  tree node without a figure is drawn without one, and named.
+- **Colour follows the item.** Sankey flows take the colour of where they
+  start (`linkColour="source"`, the first column's tones) or where they end
+  (`"target"`); chord ribbons the place they leave; network dots their group
+  (named in the legend); stream bands their series. Tree dots are a quiet
+  grey so lime marks only `highlight` nodes, with `highlightLabel` in the
+  legend.
+- **Hatching** is a pending flow (stock in transit, UPI to verify), with
+  its own legend entry (`pendingLabel`) and said in the table.
+
+| Component      | Use it for                                                                               | Not for                                                                              | Key props                                                              | Parts       |
+| -------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ----------- |
+| `SankeyChart`  | where it went: sales channel → payment mode, HQ store → hubs → outlets                   | parts of one total (`DonutChart`), one flow over time (`AreaChart`), flows that loop | `nodes`, `links` (`pending`), `linkColour`, `maxPerColumn`, `scale`    | `flow`      |
+| `TreeChart`    | what sits under what: menu → section → category → item, a chain's cities and outlets     | how big each part is (`TreemapChart`, `SunburstChart`)                               | `root`, `layout` (`horizontal` / `radial`), `maxChildren`, `highlight` | `hierarchy` |
+| `StreamChart`  | how a mix of **5 to 8 series** shifts over **8+ periods** (category sales over a season) | exact figures (`AreaChart stacked`, `LineChart`), 2 to 4 series (`LineChart`)        | `data`, `series`, `max`, `minShare`, `scale`                           | `flow`      |
+| `NetworkGraph` | what goes with what: dishes ordered in the same bill, items bought together              | flows with a direction (`SankeyChart`), a ranking of pairs (`BarList`)               | `nodes` (`value`, `group`), `links`, `groups`, `layout`, `max`         | `flow`      |
+| `ChordChart`   | **rarely**: two-way exchange between a few places (stock moved between outlets)          | anything a from × to `Heatmap` or a table says better (most things)                  | `nodes`, `links`, `max` (8), `scale`                                   | `flow`      |
+
+Rules specific to these:
+
+- **Sankey**: at most ~12 nodes a column (the dataviz limit); a node's
+  column is its longest path from a start and ends go last; first-column
+  names sit left of the flow, the others' right, wrapped by words into the
+  room the columns leave, with the figure on its own line when the node is
+  tall enough. The table and read-out say each flow's share of where it
+  started ("38% of Dine-in").
+- **Stream**: only for many series over many periods; the canvas has no band
+  labels (they collide where bands thin out), the legend names each band.
+  Periods thin to a regular stride on the axis.
+- **Network**: links are undirected (A–B and B–A add up); a dot is
+  area-true to its figure (its own `value`, else what its links add up to),
+  a link's width follows its figure; tapping a node lights it and its
+  neighbours. Use it only when a real question needs it.
+- **Chord**: 8 places at most (one tone each); the legend says what each sent
+  and received, a ribbon's tooltip both directions. Prefer a `Heatmap`.
+
+Bundle (gzip, the VIZ-3 method: a production Vite build per component, own
+code on top of the `ChartFrame` + `EChart` frame every chart shares, and the
+part chunks it loads with their static imports, fetched once per family):
+
+| Component      | Own code | Parts it loads      |
+| -------------- | -------- | ------------------- |
+| `SankeyChart`  | 6.9 KB   | `flow` 30.5 KB      |
+| `NetworkGraph` | 6.9 KB   | `flow` 30.5 KB      |
+| `ChordChart`   | 5.7 KB   | `flow` 30.5 KB      |
+| `StreamChart`  | 4.3 KB   | `flow` 30.5 KB      |
+| `TreeChart`    | 4.0 KB   | `hierarchy` 24.5 KB |
+
+The core (`engine/runtime.ts`, 179.6 KB) is unchanged by VIZ-4.
+
+```svelte
+<script lang="ts">
+  import { SankeyChart, type FlowLink, type FlowNode } from '@ocopus/ui/charts';
+  import { cellMoneyText } from '@ocopus/ui';
+  let { rows, currency } = $props(); // server rows (channel, mode, amount) + business.currency
+  const nodes: FlowNode[] = $derived([
+    ...new Map(
+      rows.flatMap((r) => [
+        [r.channel, { id: r.channel, label: r.channelLabel }],
+        [r.mode, { id: r.mode, label: r.modeLabel }],
+      ]),
+    ).values(),
+  ]);
+  const links: FlowLink[] = $derived(
+    rows.map((r) => ({
+      source: r.channel,
+      target: r.mode,
+      value: r.amount,
+      display: cellMoneyText(r.amount, currency)?.short ?? '',
+      pending: r.unverified, // UPI to verify: hatched
+    })),
+  );
+</script>
+
+<SankeyChart
+  label="Sales by channel and payment mode, today"
+  {nodes}
+  {links}
+  scale={{ kind: 'money', currency }}
+  valueLabel="Collected"
+  pendingLabel="To verify"
+/>
+```
+
 ## Pay only for what you draw (engine parts)
 
 `EChart` loads the core (canvas, grid, tooltip, axis pointer, aria) plus the
@@ -157,11 +403,11 @@ Rules specific to the catalog:
 | `scatter`                     | scatter, effectScatter                                      |
 | `stats`                       | boxplot, candlestick, pictorialBar                          |
 | `heatmap` · `visualMap`       | engine heatmap + visual map · the visual map alone          |
-| `custom`                      | the custom series (waffle, Gantt)                           |
+| `custom`                      | the custom series (waffle, treemap, Gantt)                  |
 | `markers` · `legend` · `zoom` | markLine/Point/Area · the ECharts legend · dataZoom + brush |
 | `breaks`                      | axis breaks (a cut value axis, the waterfall)               |
-| `radial`                      | pie, donut, rose, gauge, funnel, radar, polar               |
-| `hierarchy`                   | treemap, sunburst, tree                                     |
+| `radial`                      | pie, donut, gauge, funnel, radar, polar (rose, radial bars) |
+| `hierarchy`                   | sunburst, tree (and ECharts' own treemap)                   |
 | `flow`                        | sankey, graph, chord, themeRiver                            |
 | `time`                        | calendar, matrix, timeline                                  |
 | `multi`                       | parallel                                                    |
@@ -183,8 +429,11 @@ A bespoke chart (the escape hatch):
 ```
 
 Option builders for the catalog components are pure functions in `options/`,
-with assertions in `test/chart-options.test.ts` (VIZ-1) and
-`test/chart-options-cartesian.test.ts` (VIZ-2); the components' states, tables
-and read-outs are tested in `test/charts-cartesian.test.ts`. A catalog
+with assertions in `test/chart-options.test.ts` (VIZ-1),
+`test/chart-options-cartesian.test.ts` (VIZ-2) and
+`test/chart-options-parts.test.ts` (VIZ-3) and `test/chart-options-flow.test.ts`
+(VIZ-4); the components' states, tables and read-outs are tested in
+`test/charts-cartesian.test.ts`, `test/charts-parts.test.ts` and
+`test/charts-flow.test.ts`. A catalog
 component computes its parts with `partsFor(base, { markers, zoom })`, so the
 opt-in parts load only when its props use them.

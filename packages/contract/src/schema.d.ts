@@ -20389,12 +20389,19 @@ export interface components {
             refundWarning?: components["schemas"]["ReturnRefundWarningDto"];
             salesReturn: components["schemas"]["SalesReturnDto"];
             /**
-             * @description RX-48: what went to the customer's store credit wallet (a return settled
-             *     `store_credit`, or wallet payments given back to it), and the bill's
-             *     customer's wallet balance after it (when this return credited it).
+             * @description RX-48: everything that went to a store credit wallet: a return settled
+             *     `store_credit`, and wallet payments given back to the wallet they were
+             *     spent from (which may not be the bill's customer's).
              */
             walletAmount?: number;
+            /** @description RX-48: the bill's customer's wallet balance after this return credited it. */
             walletBalanceAfter?: number;
+            /**
+             * @description CH-FX3: the part of `walletAmount` this return credited to the bill's
+             *     customer's wallet as its own line (restored wallet payments are not in
+             *     it). Sent together with `walletBalanceAfter`; show the two together.
+             */
+            walletCreditedAmount?: number;
         };
         CreateSchemeDto: {
             /** @description Switched on (default) or paused. */
@@ -41760,6 +41767,7 @@ export interface operations {
     CashDrawerController_getHistory: {
         parameters: {
             query?: {
+                /** @description Page size, 1–100 (default 20; 0 or less reads as 1). */
                 limit?: string;
                 offset?: string;
             };
@@ -50142,6 +50150,7 @@ export interface operations {
                  *     roles may use it too. Ignores `from`/`to`.
                  */
                 scope?: "own_shift";
+                /** @description Page size, 1–100 (default 20; 0 or less reads as 1). */
                 limit?: string;
                 offset?: string;
             };
@@ -50574,6 +50583,7 @@ export interface operations {
     PaymentController_getRefunds: {
         parameters: {
             query?: {
+                /** @description Page size, 1–100 (default 20; 0 or less reads as 1). */
                 limit?: string;
                 offset?: string;
             };
