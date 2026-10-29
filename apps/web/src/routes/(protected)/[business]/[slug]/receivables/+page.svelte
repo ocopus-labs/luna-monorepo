@@ -32,7 +32,8 @@
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { financePage } from '$lib/finance/access';
-  import { absMoney, ageingBuckets, isNegative, isZero } from '$lib/inventory/payables';
+  import { absMoney, isNegative, isZero } from '$lib/inventory/payables';
+  import { ageingBuckets } from '$lib/inventory/purchasing-figures';
   import { RECEIVABLE_FILTERS, type ReceivableFilterId } from '$lib/receivables/format';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';

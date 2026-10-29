@@ -1287,9 +1287,7 @@ export class PurchaseBillService {
       cancelledAt: r.cancelledAt ? r.cancelledAt.toISOString() : null,
       cancelReason: r.cancelReason,
       ...billSettlement(r),
-      grnNumbers: [...new Set(r.lines.map((l) => l.receipt.number))]
-        .sort((a, b) => a - b)
-        .map(formatGoodsReceiptNumber),
+      grnNumbers: grnNumbersOf(r.lines),
       lines,
     };
   }
@@ -1309,4 +1307,11 @@ export function billSettlement(
         ? money(billOutstanding(dec(r.totalAmount), returned, paid))
         : null,
   };
+}
+
+/** The bill's receipts, `GRN-0001`, in order, once each. */
+function grnNumbersOf(lines: Array<{ receipt: { number: number } }>): string[] {
+  return [...new Set(lines.map((l) => l.receipt.number))]
+    .sort((a, b) => a - b)
+    .map(formatGoodsReceiptNumber);
 }

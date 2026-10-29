@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageingBuckets } from './payables';
-import { daysAgo, phoneText, statementMonths, toBillSegments } from './purchasing-figures';
+import { ageingBuckets, daysAgo, phoneText, statementMonths, toBillSegments } from './purchasing-figures';
 
 describe('purchasing figures (UI-4c)', () => {
   it('daysAgo counts whole business days, never below zero', () => {

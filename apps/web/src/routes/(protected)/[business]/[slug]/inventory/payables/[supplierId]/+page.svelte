@@ -50,12 +50,11 @@
   import {
     absMoney,
     ageingBucketLabel,
-    ageingBuckets,
     isNegative,
     isZero,
     statementKindLabel,
   } from '$lib/inventory/payables';
-  import { daysAgo, statementMonths } from '$lib/inventory/purchasing-figures';
+  import { ageingBuckets, daysAgo, statementMonths } from '$lib/inventory/purchasing-figures';
   import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import { saveFile } from '$lib/files/save';
   import { browserStaffClient } from '$lib/session/staff';

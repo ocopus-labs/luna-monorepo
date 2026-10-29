@@ -8,7 +8,7 @@ import {
   type MiniSegment,
   type RowAction,
 } from '@ocopus/ui';
-import { ageingBuckets } from '$lib/inventory/payables';
+import { ageingBuckets } from '$lib/inventory/purchasing-figures';
 import { outletHref } from './oversight';
 
 /**

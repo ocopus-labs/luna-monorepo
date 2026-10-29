@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await -- a hand-built prisma mock */
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/require-await -- a hand-built prisma mock */
 // UI-4c purchasing reads: what of a goods receipt is still to bill, what a
 // bill still owes, and the Payables "Received, not billed yet" figure (its
 // SQL is scoped to the business and the business calendar, folded per
@@ -90,7 +90,7 @@ describe('billSettlement (UI-4c)', () => {
         totalAmount: D('11800.00'),
         paidAmount: D('5000.00'),
         returns: [{ totalAmount: D('1180.00') }, { totalAmount: D('20.50') }],
-      } as never),
+      }),
     ).toEqual({
       paidAmount: '5000.00',
       returnedAmount: '1200.50',
@@ -105,7 +105,7 @@ describe('billSettlement (UI-4c)', () => {
         totalAmount: D('1000'),
         paidAmount: D('1000'),
         returns: [{ totalAmount: D('100') }],
-      } as never).outstanding,
+      }).outstanding,
     ).toBe('-100.00');
   });
 
@@ -117,8 +117,12 @@ describe('billSettlement (UI-4c)', () => {
           totalAmount: D('1000'),
           paidAmount: D('0'),
           returns: [],
-        } as never),
-      ).toEqual({ paidAmount: '0.00', returnedAmount: '0.00', outstanding: null });
+        }),
+      ).toEqual({
+        paidAmount: '0.00',
+        returnedAmount: '0.00',
+        outstanding: null,
+      });
     }
   });
 });
@@ -191,7 +195,13 @@ describe('foldToBill (UI-4c)', () => {
           month_value: D('0.20'),
           oldest: new Date('2026-10-20T05:00:00Z'),
         }),
-        row({ supplier_id: null, receipts: 1, value: '5', week: 1, week_value: '5' }),
+        row({
+          supplier_id: null,
+          receipts: 1,
+          value: '5',
+          week: 1,
+          week_value: '5',
+        }),
       ],
       'INR',
       'Asia/Kolkata',
@@ -210,11 +220,15 @@ describe('foldToBill (UI-4c)', () => {
 
   it('keeps the business currency it is given (never assumes ₹)', () => {
     expect(
-      foldToBill([row({ receipts: 1, value: '10' })], 'AED', 'Asia/Dubai')!
+      foldToBill([row({ receipts: 1, value: '10' })], 'AED', 'Asia/Dubai')
         .currency,
     ).toBe('AED');
   });
 });
+
+/** A `Prisma.Sql` (the to-bill read), not a tagged template's strings. */
+const isSql = (x: unknown): x is Prisma.Sql =>
+  typeof x === 'object' && x !== null && !Array.isArray(x) && 'values' in x;
 
 describe('PayablesService to-bill wiring (UI-4c)', () => {
   function setup(toBillRows: ToBillRow[]) {
@@ -248,7 +262,7 @@ describe('PayablesService to-bill wiring (UI-4c)', () => {
       // Tagged-template calls (aggregates) come as (strings, ...values);
       // the to-bill read comes as one Prisma.Sql.
       $queryRaw: jest.fn(async (first: any, ...rest: any[]) => {
-        if (!Array.isArray(first) && first && 'values' in first) {
+        if (isSql(first)) {
           raws.push(first);
           return toBillRows;
         }
@@ -283,12 +297,22 @@ describe('PayablesService to-bill wiring (UI-4c)', () => {
   }
 
   it('the list carries the business-wide figure and counts suppliers past due', async () => {
-    const s = setup([row({ receipts: 3, value: '2200', week: 3, week_value: '2200' })]);
+    const s = setup([
+      row({ receipts: 3, value: '2200', week: 3, week_value: '2200' }),
+    ]);
     const r = await s.service.list('biz-1', { limit: 25, offset: 0 });
-    expect(r.toBill).toMatchObject({ receipts: 3, value: '2200.00', currency: 'INR' });
+    expect(r.toBill).toMatchObject({
+      receipts: 3,
+      value: '2200.00',
+      currency: 'INR',
+    });
     expect(r.totals[0]).toMatchObject({ suppliers: 1, suppliersOverdue: 1 });
     expect(s.raws).toHaveLength(1);
-    expect(s.raws[0]!.values).toEqual([expect.any(String), 'Asia/Kolkata', 'biz-1']);
+    expect(s.raws[0].values).toEqual([
+      expect.any(String),
+      'Asia/Kolkata',
+      'biz-1',
+    ]);
   });
 
   it('a search does not narrow it (it is the whole business), nothing to bill is null', async () => {
@@ -299,14 +323,18 @@ describe('PayablesService to-bill wiring (UI-4c)', () => {
       offset: 0,
     });
     expect(r.toBill).toBeNull();
-    expect(s.raws[0]!.values).toContain('biz-1');
+    expect(s.raws[0].values).toContain('biz-1');
   });
 
   it('the supplier page reads only that supplier', async () => {
     const s = setup([row({ supplier_id: 'sup-1', receipts: 1, value: '50' })]);
     const r = await s.service.supplierDetail('biz-1', 'sup-1');
-    expect(r.toBill).toMatchObject({ receipts: 1, value: '50.00', suppliers: 1 });
-    expect(s.raws[0]!.values).toEqual([
+    expect(r.toBill).toMatchObject({
+      receipts: 1,
+      value: '50.00',
+      suppliers: 1,
+    });
+    expect(s.raws[0].values).toEqual([
       expect.any(String),
       'Asia/Kolkata',
       'biz-1',

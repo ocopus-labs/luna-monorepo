@@ -12,6 +12,15 @@ import type { PayableToBillDto } from './dto';
  * (RX-43 / UI-4a), for one business. Reads only; scoped by `business_id`.
  */
 
+/** Who and when a to-bill read is for. */
+export interface ToBillContext {
+  businessId: string;
+  supplierId: string | null;
+  today: string;
+  timeZone: string;
+  currency: string;
+}
+
 export interface ToBillRow {
   supplier_id: string | null;
   receipts: number;
