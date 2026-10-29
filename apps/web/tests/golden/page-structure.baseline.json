@@ -2,7 +2,7 @@
   "$comment": "UI-3 page-structure ratchet (page-structure.spec.ts, archetypes.md §10). smallTargets = targets under 40 px in the main area at 1280 x 800; known = truncated figures / sideways tables a UI-4 PR still has to fix. Entries only go down: PAGE_STRUCTURE_UPDATE=1 rewrites it from a run and never raises one.",
   "pages": {
     "hq-purchasing": {
-      "smallTargets": 7
+      "smallTargets": 5
     },
     "store-dashboard": {
       "smallTargets": 11
@@ -20,7 +20,7 @@
       "smallTargets": 0
     },
     "hq-transfers": {
-      "smallTargets": 2
+      "smallTargets": 0
     },
     "orders-history": {
       "smallTargets": 100
@@ -51,6 +51,21 @@
     },
     "reports": {
       "smallTargets": 2
+    },
+    "payables": {
+      "smallTargets": 0
+    },
+    "bills": {
+      "smallTargets": 0
+    },
+    "trial-balance": {
+      "smallTargets": 0
+    },
+    "gstr3b": {
+      "smallTargets": 0
+    },
+    "receivables": {
+      "smallTargets": 0
     }
   }
 }

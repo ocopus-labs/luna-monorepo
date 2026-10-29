@@ -37,8 +37,11 @@ async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
 }
 
 const key = () => `golden-sp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const inr = (n: number) =>
-  `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// UI-4c: tables show whole rupees, paise only where an amount has them.
+const inr = (n: number) => {
+  const d = Number.isInteger(n) ? 0 : 2;
+  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+};
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
@@ -116,14 +119,15 @@ test('salespeople: the owner’s sale with its line discount, the total, and sal
 
   await openPage(page, host, `/dashboard/reports/salespeople?from=${today}&to=${today}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Salespeople' })).toBeVisible();
-  const row = page.locator(`[data-person="${userId}"]`);
+  // UI-4c: the people are a shared DataTable; the total is the summary's lead.
+  const people = page.getByRole('table', { name: /^Sales and commission by salesperson/ });
+  const row = people.getByRole('row').filter({ hasText: host.name });
   await expect(row).toBeVisible();
-  await expect(row).toContainText(host.name);
   await expect(row).toContainText(inr(2300));
-  await expect(page.locator('[data-total]')).toContainText(inr(inrBucket!.totalNetValue));
+  await expect(page.getByRole('main')).toContainText(inr(inrBucket!.totalNetValue));
 
   // By variant: both items for the owner (no variants on them).
-  const variants = page.locator('[data-section="variants"]');
+  const variants = page.getByRole('table', { name: /^Sales by variant/ });
   await expect(variants).toContainText('Oxford shirt');
   await expect(variants).toContainText('Leather belt');
   await expect(variants).toContainText(inr(1800));

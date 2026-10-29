@@ -375,8 +375,9 @@
       >
         {#snippet actions()}
           <Select
-            aria-label={m.dash_sp_filter_person()}
+            aria-label={`${m.dash_sp_filter_person()}: ${personOptions.find((o) => o.value === person)?.label ?? ''}`}
             value={person}
+            placeholder={m.dash_sp_filter_everyone()}
             options={personOptions}
             onValueChange={(v) => setParams({ person: v || null })}
             class="w-56"

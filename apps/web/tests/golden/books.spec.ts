@@ -247,6 +247,8 @@ test('books: the sale is in the day book, the trial balance balances, P&L shows 
   await shots(page, 'statement');
   // RX-45: the balance sheet balances; opening balances and the month close
   // open from their tabs.
+  // UI-4c: a statement is a Detail page (back link, no tabs); go back to the tabs.
+  await page.getByRole('link', { name: 'Accounts', exact: true }).first().click();
   await page.getByRole('link', { name: 'Balance sheet', exact: true }).click();
   await expect(page.locator('[data-balanced]')).toHaveAttribute('data-balanced', 'yes');
   await expect(page.locator('[data-check="stock"]')).toHaveAttribute('data-matches', 'yes');

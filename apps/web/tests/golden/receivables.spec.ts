@@ -30,8 +30,11 @@ let host: Owner;
 let customerId = '';
 let total = 0;
 const key = () => `golden-recv-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const inr = (n: number) =>
-  `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// UI-4c: tables show whole rupees, paise only where an amount has them.
+const inr = (n: number) => {
+  const d = Number.isInteger(n) ? 0 : 2;
+  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+};
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
@@ -87,7 +90,8 @@ test('receivables: the bill on account is listed, then a receipt clears it', asy
   // 3. Their account.
   await row.getByRole('link', { name: `Kavya Stores ${run}` }).click();
   await expect(page.getByRole('heading', { level: 1, name: `Kavya Stores ${run}` })).toBeVisible();
-  await expect(page.getByText(inr(5000 - total))).toBeVisible();
+  // UI-4c: a compact figure also carries its exact amount for screen readers.
+  await expect(page.getByText(inr(5000 - total), { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('table', { name: 'Bills still owed' })).toContainText(inr(total));
   await expectNoA11yViolations(page);
 

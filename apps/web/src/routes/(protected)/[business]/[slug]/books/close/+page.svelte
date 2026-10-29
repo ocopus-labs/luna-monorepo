@@ -272,7 +272,7 @@
           <Section title={m.finance_books_close_checklist()}>
             {#snippet actions()}
               <Select
-                aria-label={m.finance_books_close_month()}
+                aria-label={`${m.finance_books_close_month()}: ${monthOptions.find((o) => o.value === (c?.month ?? urlMonth ?? ''))?.label ?? ''}`}
                 value={c?.month ?? urlMonth ?? ''}
                 options={monthOptions}
                 onValueChange={(v) => setQuery(page.url, { month: v || null })}
