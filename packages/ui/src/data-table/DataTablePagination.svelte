@@ -27,7 +27,7 @@
         >{m.ui_datatable_rows_per_page()}</Field.Label
       >
       <Select
-        class="h-9 w-20"
+        class="h-10 w-20"
         options={model.pageSizes.map((n) => ({ value: String(n), label: String(n) }))}
         value={String(p.pageSize)}
         onValueChange={(v) => table.setPagination({ pageIndex: 0, pageSize: Number(v) })}
@@ -39,7 +39,7 @@
         icon="chevrons-left"
         label={m.ui_datatable_first_page()}
         variant="outline"
-        size="sm"
+        size="md"
         disabled={!table.getCanPreviousPage()}
         onclick={() => table.firstPage()}
       />
@@ -47,7 +47,7 @@
         icon="chevron-left"
         label={m.ui_datatable_previous_page()}
         variant="outline"
-        size="sm"
+        size="md"
         disabled={!table.getCanPreviousPage()}
         onclick={() => table.previousPage()}
       />
@@ -55,7 +55,7 @@
         icon="chevron-right"
         label={m.ui_datatable_next_page()}
         variant="outline"
-        size="sm"
+        size="md"
         disabled={!table.getCanNextPage()}
         onclick={() => table.nextPage()}
       />
@@ -63,7 +63,7 @@
         icon="chevrons-right"
         label={m.ui_datatable_last_page()}
         variant="outline"
-        size="sm"
+        size="md"
         disabled={!table.getCanNextPage()}
         onclick={() => table.lastPage()}
       />
