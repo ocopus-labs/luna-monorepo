@@ -16945,25 +16945,60 @@
   "ui_cc_tolerance_outside_long": "तय सीमा से बाहर",
   "ui_cc_tolerance_within": "सीमा में",
   "ui_cc_tolerance_within_long": "सीमा के अंदर",
+  "ui_chart_actual": "वास्तविक",
+  "ui_chart_all": "सभी",
+  "ui_chart_below_target": "लक्ष्य से कम",
   "ui_chart_change": "बदलाव",
+  "ui_chart_conversion": "पिछले चरण से",
   "ui_chart_decrease": "कमी",
   "ui_chart_empty": "इस अवधि के लिए अभी दिखाने को कुछ नहीं है।",
   "ui_chart_forecast": "{label}, अनुमान",
   "ui_chart_forecast_legend": "अनुमान",
   "ui_chart_group": "समूह",
+  "ui_chart_in_other": "{label}, अन्य में",
   "ui_chart_increase": "बढ़त",
   "ui_chart_item": "आइटम",
+  "ui_chart_item_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} आइटम",
+        "countPlural=other": "{count} आइटम"
+      }
+    }
+  ],
   "ui_chart_keyboard_hint": "हर मान पढ़ने के लिए ← और → दबाएँ",
   "ui_chart_keyboard_label": "{label}. हर मान पढ़ने के लिए तीर कुंजियाँ दबाएँ।",
+  "ui_chart_left_out": "नहीं दिखाया (कोई आंकड़ा नहीं, या शून्य से कम): {names}",
+  "ui_chart_more": "+{count} और",
   "ui_chart_no_data": "कोई डेटा नहीं",
+  "ui_chart_of_previous": "पिछले चरण का {pct}",
+  "ui_chart_of_target": "लक्ष्य का {pct}",
+  "ui_chart_other": "अन्य",
+  "ui_chart_overall": "पहले चरण का",
   "ui_chart_pending": "बाकी",
   "ui_chart_period": "अवधि",
+  "ui_chart_progress": "{label}: {max} में से {value}, {pct}",
+  "ui_chart_radar_scale": "हर अक्ष 0 से अपने सबसे ऊंचे आंकड़े तक जाता है।",
+  "ui_chart_reached_target": "लक्ष्य पूरा",
   "ui_chart_running_total": "चालू कुल",
   "ui_chart_series_pending": "{label}, बाकी",
+  "ui_chart_share": "हिस्सा",
   "ui_chart_so_far": "{value}, अब तक",
+  "ui_chart_status": "स्थिति",
   "ui_chart_step": "चरण",
+  "ui_chart_target": "लक्ष्य",
+  "ui_chart_target_value": "लक्ष्य {value}",
   "ui_chart_total": "कुल",
   "ui_chart_unavailable": "चार्ट उपलब्ध नहीं",
+  "ui_chart_value": "मान",
+  "ui_chart_waffle_unit": "हर वर्ग {total} का 1% है",
   "ui_chip_items": [
     {
       "declarations": [

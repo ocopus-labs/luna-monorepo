@@ -36,6 +36,22 @@ export {
   type WaterfallTones,
 } from './WaterfallChart.svelte';
 export { default as RangeChart, type RangeDatum, type RangeVariant } from './RangeChart.svelte';
+// VIZ-3: part of a whole, radial and KPI charts (GUIDE.md says which to use).
+export { default as DonutChart } from './DonutChart.svelte';
+export { default as PieChart } from './PieChart.svelte';
+export { default as WaffleChart } from './WaffleChart.svelte';
+export { default as MiniDonut } from './MiniDonut.svelte';
+export { default as RoseChart, type RoseDatum } from './RoseChart.svelte';
+export { default as FunnelChart, type FunnelStep } from './FunnelChart.svelte';
+export { default as TreemapChart, type TreemapItem } from './TreemapChart.svelte';
+export { default as SunburstChart } from './SunburstChart.svelte';
+export { default as RadarChart, type RadarAxis, type RadarSeries } from './RadarChart.svelte';
+export { default as RadialBar, type RadialBarItem } from './RadialBar.svelte';
+export { default as GaugeChart, type GaugeBand } from './GaugeChart.svelte';
+export { default as ProgressRing } from './ProgressRing.svelte';
+export { default as BulletChart, type BulletRow } from './BulletChart.svelte';
+export type { PartChartProps } from './PartsBase.svelte';
+export { groupParts, type PartDatum, type PartSlice } from './options/parts';
 export { default as ChartFrame, type ChartError, type ChartLegendItem } from './ChartFrame.svelte';
 export type { ChartMark, ChartSeries, SeriesDatum } from './options/cartesian';
 export { scaleTick, type ValueScale } from './options/scale';

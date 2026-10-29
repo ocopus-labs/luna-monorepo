@@ -14,3 +14,9 @@ export function forecastLegend(data: readonly { forecast?: boolean }[]): ChartLe
     },
   ];
 }
+
+/** The visible line naming what a chart left out (no figure, or below zero), or null. */
+export function leftOutNote(items: readonly { label: string }[]): string | null {
+  if (!items.length) return null;
+  return m.ui_chart_left_out({ names: items.map((d) => d.label).join(', ') });
+}
