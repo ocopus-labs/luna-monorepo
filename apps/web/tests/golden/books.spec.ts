@@ -63,6 +63,38 @@ const inr = (n: number) => {
   return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
 };
 
+/** Step 3: the trial balance balances, its totals row carries the sale, the CSV is audited. */
+async function checkTrialBalance(page: Page, total: number) {
+  await page.getByRole('link', { name: 'Trial balance' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+  await expect(page.locator('[data-balanced="yes"]')).toContainText('Balanced');
+  // UI-4c: the totals row (debit and credit) carries the same figure twice.
+  const totals = text(
+    await page.locator('tr', { has: page.locator('[data-tb-total]') }).textContent(),
+  );
+  // UPI clearing (Dr) = sales + output tax (Cr)
+  expect(totals.split(inr(total)).length - 1).toBe(2);
+  await expectNoA11yViolations(page);
+  await shots(page, 'trial-balance');
+  // The CSV downloads and the export is audited (who, as of when; never rows).
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(
+    /^trial-balance-INR-\d{4}-\d{2}-\d{2}\.csv$/,
+  );
+  await expect
+    .poll(() =>
+      db(async (c) => {
+        const r = await c.query<{ details: { rows: number; filters?: { currency?: string } } }>(
+          `select details from audit_logs where business_id = $1 and action = 'finance.ledger_trial_balance.export'`,
+          [host.business.id],
+        );
+        return r.rows.map((x) => x.details.filters?.currency ?? null);
+      }),
+    )
+    .toEqual(['INR']);
+}
+
 async function shots(page: Page, name: string) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
@@ -190,35 +222,8 @@ test('books: the sale is in the day book, the trial balance balances, P&L shows 
   await expectNoA11yViolations(page);
   await shots(page, 'day-book');
 
-  // 3. Trial balance: balanced, totals equal.
-  await page.getByRole('link', { name: 'Trial balance' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
-  await expect(page.locator('[data-balanced="yes"]')).toContainText('Balanced');
-  // UI-4c: the totals row (debit and credit) carries the same figure twice.
-  const totals = text(
-    await page.locator('tr', { has: page.locator('[data-tb-total]') }).textContent(),
-  );
-  // UPI clearing (Dr) = sales + output tax (Cr)
-  expect(totals.split(inr(total)).length - 1).toBe(2);
-  await expectNoA11yViolations(page);
-  await shots(page, 'trial-balance');
-  // The CSV downloads and the export is audited (who, as of when; never rows).
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
-  expect((await download).suggestedFilename()).toMatch(
-    /^trial-balance-INR-\d{4}-\d{2}-\d{2}\.csv$/,
-  );
-  await expect
-    .poll(() =>
-      db(async (c) => {
-        const r = await c.query<{ details: { rows: number; filters?: { currency?: string } } }>(
-          `select details from audit_logs where business_id = $1 and action = 'finance.ledger_trial_balance.export'`,
-          [host.business.id],
-        );
-        return r.rows.map((x) => x.details.filters?.currency ?? null);
-      }),
-    )
-    .toEqual(['INR']);
+  // 3. Trial balance: balanced, totals equal; the CSV is audited.
+  await checkTrialBalance(page, total);
 
   // 4. Profit and loss: the sale's taxable value, and the net equals it.
   await page.getByRole('link', { name: 'Profit and loss' }).click();
