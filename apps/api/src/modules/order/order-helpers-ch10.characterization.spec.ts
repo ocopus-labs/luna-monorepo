@@ -475,6 +475,24 @@ describe('read fallbacks (CH-10 characterisation)', () => {
     ).resolves.toBeUndefined();
   });
 
+  it('revenue trends: net sales and bills per day, 30 days by default', async () => {
+    const reporting = jest.requireMock('src/lib/reporting');
+    const byDay = jest
+      .spyOn(reporting, 'salesByDay')
+      .mockResolvedValue([{ date: '2026-10-20', netSales: 120, bills: 3 }]);
+    const { service } = ch10Service(fakePrisma());
+    const res = await service.getRevenueTrends(BIZ);
+    expect(res).toEqual({
+      trends: [{ date: '2026-10-20', revenue: 120, orders: 3 }],
+    });
+    const arg = byDay.mock.calls[0][1] as Row;
+    expect(arg.scope).toBe(BIZ);
+    expect(arg.timeZone).toBe('Asia/Kolkata');
+    await expect(service.getRevenueTrends(BIZ, 0)).rejects.toThrow(
+      'days must be between 1 and',
+    );
+  });
+
   it('peak hours: ties rank the earlier hour first', async () => {
     const reporting = jest.requireMock('src/lib/reporting');
     jest.spyOn(reporting, 'placedOrdersByHour').mockResolvedValue([
