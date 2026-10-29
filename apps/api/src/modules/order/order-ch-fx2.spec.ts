@@ -213,40 +213,55 @@ describe('CH-FX2: points redeemed at exactly the cap stay on the re-price', () =
       lineDiscount: { type: 'percentage', value: pct, amount: 0 },
     });
 
-  it.each([
-    ['no discount', {}, [line('a', 100.5), line('b', 33.33)], 0.5, 100],
-    [
-      'a percentage discount with a half-paisa',
-      { discountType: 'percentage', discountValue: 1 },
-      [line('a', 100.5)],
-      0.5,
-      100,
-    ],
-    [
-      'an odd cap',
-      { discountType: 'percentage', discountValue: 7 },
-      [line('a', 99.99), line('b', 0.07)],
-      0.01,
-      37,
-    ],
-    [
-      'line discounts and a bill discount',
-      { discountType: 'percentage', discountValue: 13 },
-      [discounted('a', 100.01, 33), discounted('b', 50.03, 17)],
-      0.01,
-      50,
-    ],
-  ] as const)('%s', (_label, over, items, rate, pct) => {
+  interface CapCase {
+    label: string;
+    over: Row;
+    items: OrderItem[];
+    rate: number;
+    pct: number;
+  }
+  const cases: CapCase[] = [
+    {
+      label: 'no discount',
+      over: {},
+      items: [line('a', 100.5), line('b', 33.33)],
+      rate: 0.5,
+      pct: 100,
+    },
+    {
+      label: 'a percentage discount with a half-paisa',
+      over: { discountType: 'percentage', discountValue: 1 },
+      items: [line('a', 100.5)],
+      rate: 0.5,
+      pct: 100,
+    },
+    {
+      label: 'an odd cap',
+      over: { discountType: 'percentage', discountValue: 7 },
+      items: [line('a', 99.99), line('b', 0.07)],
+      rate: 0.01,
+      pct: 37,
+    },
+    {
+      label: 'line discounts and a bill discount',
+      over: { discountType: 'percentage', discountValue: 13 },
+      items: [discounted('a', 100.01, 33), discounted('b', 50.03, 17)],
+      rate: 0.01,
+      pct: 50,
+    },
+  ];
+
+  it.each(cases)('$label', (c) => {
     for (const pricesIncludeTax of [false, true]) {
       const taxContext = {
         mode: 'flat',
         ...(pricesIncludeTax && { pricesIncludeTax: true }),
       };
       const { cap, after } = redeemAtCap(
-        { ...base, ...over, taxContext },
-        items as unknown as OrderItem[],
-        rate,
-        pct,
+        { ...base, ...c.over, taxContext },
+        c.items,
+        c.rate,
+        c.pct,
       );
       expect(cap.maxPoints).toBeGreaterThan(0);
       expect(after.loyaltyRedemption?.points).toBe(cap.maxPoints);

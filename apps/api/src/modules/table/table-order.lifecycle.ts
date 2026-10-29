@@ -62,6 +62,24 @@ const seatedReason = (outcome: TableSeatOutcome) =>
  *    that the host seated (BE-OO-25).
  *  - KOT: the table session's QR PIN, when PINs are on (BE-OO-26).
  */
+/**
+ * CH-FX2: a split's target table, read in the split's transaction (under
+ * the source order's lock), in this business; 404 when it isn't there.
+ */
+async function findSplitTarget(
+  tx: Prisma.TransactionClient,
+  ctx: OrderSplitContext,
+): Promise<{ status: string; tableNumber: string }> {
+  const table = await tx.table.findFirst({
+    where: { id: ctx.targetTableId, businessId: ctx.businessId },
+    select: { status: true, tableNumber: true },
+  });
+  if (!table) {
+    throw new NotFoundException(`Table with ID ${ctx.targetTableId} not found`);
+  }
+  return table;
+}
+
 @Injectable()
 export class TableOrderLifecycle implements OrderLifecycleHook {
   readonly name = 'table';
@@ -351,16 +369,7 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
     tx: Prisma.TransactionClient,
     ctx: OrderSplitContext,
   ): Promise<void> {
-    // CH-FX2: read in the split's transaction, under the source's lock.
-    const targetTable = await tx.table.findFirst({
-      where: { id: ctx.targetTableId, businessId: ctx.businessId },
-      select: { status: true, tableNumber: true },
-    });
-    if (!targetTable) {
-      throw new NotFoundException(
-        `Table with ID ${ctx.targetTableId} not found`,
-      );
-    }
+    const targetTable = await findSplitTarget(tx, ctx);
     if (
       targetTable.status !== 'available' &&
       targetTable.status !== 'reserved'
