@@ -6,6 +6,7 @@ import {
   IsInt,
   IsBoolean,
   IsArray,
+  IsIn,
   IsUrl,
   ValidateNested,
   ValidateIf,
@@ -519,7 +520,10 @@ export class AttachItemModifierGroupDto {
 
 /** `GET …/menu/items` query. */
 export class ListMenuItemsQueryDto {
-  /** Case-insensitive match on name, description or barcode. */
+  /**
+   * Case-insensitive match on name, description, barcode, SKU or style
+   * code, or a variant's barcode or SKU.
+   */
   @Transform(trim)
   @IsString()
   @IsOptional()
@@ -537,6 +541,14 @@ export class ListMenuItemsQueryDto {
   @IsBoolean()
   @IsOptional()
   isAvailable?: boolean;
+
+  /**
+   * UI-4b: `out` = only items with stock links and nothing on hand in any
+   * of them (the Products list's "Sold out").
+   */
+  @IsIn(['out'])
+  @IsOptional()
+  stock?: 'out';
 
   /** 1-based. Ignored when `offset` is sent. */
   @Type(() => Number)
@@ -565,4 +577,35 @@ export class AddFavoriteDto {
   @IsString()
   @IsNotEmpty()
   menuItemId: string;
+}
+
+/** UI-4b `GET …/menu/stock-summary?ids=a,b,c`: the items on one list page. */
+export class StockSummaryQueryDto {
+  /** Comma-separated item ids, at most 200 (one list page). */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean)
+      : value,
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ArrayUnique()
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
+  ids: string[];
+}
+
+/** UI-4b `GET …/menu/items/:itemId/variants/sales`. */
+export class ItemSalesQueryDto {
+  /** Business days back from today, today included. Default 30. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  @IsOptional()
+  days?: number;
 }

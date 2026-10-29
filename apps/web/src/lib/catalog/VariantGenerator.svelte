@@ -267,8 +267,7 @@
     {/each}
     {#if !fixedAxes && axes.length < MAX_AXES}
       <div>
-        <Button type="button" variant="outline" size="sm" onclick={addAxis}
-          >{m.catalog_gen_axis_add()}</Button
+        <Button type="button" variant="outline" onclick={addAxis}>{m.catalog_gen_axis_add()}</Button
         >
       </div>
     {/if}

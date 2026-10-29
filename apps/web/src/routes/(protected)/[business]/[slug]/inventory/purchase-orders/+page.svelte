@@ -9,12 +9,23 @@
     type PurchaseOrder,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Badge, Button, EmptyState, Field, Icon, Input, Select, Skeleton, cn } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    cn,
+    EmptyState,
+    Field,
+    Icon,
+    Input,
+    PageHeader,
+    Select,
+    Skeleton,
+  } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import {
     PO_STATUS_TONE,
     PO_TABS,
@@ -129,13 +140,9 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.purchaseOrders}
-  <InventoryHeader
-    page={p}
-    {access}
-    current="purchase-orders"
-    title={m.inv_tab_purchase_orders()}
-    lead={m.inv_po_lead_short()}
-  />
+  <PageHeader title={m.inv_tab_purchase_orders()} description={m.inv_po_lead_short()}>
+    {#snippet tabs()}<InventoryTabs page={p} {access} current="purchase-orders" />{/snippet}
+  </PageHeader>
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
@@ -151,7 +158,8 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="purchase-orders" lead={m.inv_po_lead()}>
+    <PageHeader title={m.inv_tab_purchase_orders()} description={m.inv_po_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="purchase-orders" />{/snippet}
       {#snippet actions()}
         {#if access.managePurchasing}
           <Button href={`${p.tenant}/inventory/purchase-orders/new`} class="max-sm:hidden"
@@ -159,7 +167,7 @@
           >
         {/if}
       {/snippet}
-    </InventoryHeader>
+    </PageHeader>
 
     <div class="flex flex-wrap items-end gap-3">
       <Field.Root class="w-full sm:w-64">

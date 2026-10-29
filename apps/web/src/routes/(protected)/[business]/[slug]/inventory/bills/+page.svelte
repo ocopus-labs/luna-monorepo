@@ -15,15 +15,16 @@
   import {
     Badge,
     Button,
+    cn,
     Dialog,
     EmptyState,
     Field,
     Icon,
     Input,
+    PageHeader,
     Select,
     Skeleton,
     Table,
-    cn,
     toast,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
@@ -31,7 +32,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { BILL_STATUS_TONE, BILL_TABS, billStatusLabel } from '$lib/inventory/bills';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
@@ -170,13 +171,9 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.purchaseBills}
-  <InventoryHeader
-    page={p}
-    {access}
-    current="bills"
-    title={m.inv_tab_bills()}
-    lead={m.inv_bill_lead()}
-  />
+  <PageHeader title={m.inv_tab_bills()} description={m.inv_bill_lead()}>
+    {#snippet tabs()}<InventoryTabs page={p} {access} current="bills" />{/snippet}
+  </PageHeader>
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="purchasing" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
@@ -192,7 +189,8 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="bills" lead={m.inv_bill_lead()}>
+    <PageHeader title={m.inv_tab_bills()} description={m.inv_bill_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="bills" />{/snippet}
       {#snippet actions()}
         {#if access.purchaseRegister}
           <Button variant="outline" onclick={openRegister}
@@ -205,7 +203,7 @@
           >
         {/if}
       {/snippet}
-    </InventoryHeader>
+    </PageHeader>
 
     <div class="flex flex-wrap items-end gap-3">
       <Field.Root class="w-full sm:w-64">

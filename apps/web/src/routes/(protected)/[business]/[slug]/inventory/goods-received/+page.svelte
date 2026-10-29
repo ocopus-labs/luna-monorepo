@@ -13,20 +13,21 @@
   import {
     Badge,
     Button,
+    cn,
     EmptyState,
     Field,
     Icon,
     Input,
+    PageHeader,
     Select,
     Skeleton,
     Table,
-    cn,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
@@ -147,13 +148,9 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.goodsReceipts}
-  <InventoryHeader
-    page={p}
-    {access}
-    current="goods-received"
-    title={m.inv_tab_goods_received()}
-    lead={m.inv_grn_lead()}
-  />
+  <PageHeader title={m.inv_tab_goods_received()} description={m.inv_grn_lead()}>
+    {#snippet tabs()}<InventoryTabs page={p} {access} current="goods-received" />{/snippet}
+  </PageHeader>
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="purchasing" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
@@ -169,7 +166,8 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="goods-received" lead={m.inv_grn_lead()}>
+    <PageHeader title={m.inv_tab_goods_received()} description={m.inv_grn_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="goods-received" />{/snippet}
       {#snippet actions()}
         {#if access.directReceipt}
           <Button href={newHref} class="max-sm:hidden"
@@ -177,7 +175,7 @@
           >
         {/if}
       {/snippet}
-    </InventoryHeader>
+    </PageHeader>
 
     <div class="flex flex-wrap items-end gap-3">
       <Field.Root class="w-full sm:w-64">

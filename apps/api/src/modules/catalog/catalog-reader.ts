@@ -717,6 +717,11 @@ export interface ItemsPageQuery {
   q?: string;
   categoryId?: string;
   isAvailable?: boolean;
+  /**
+   * UI-4b: `out` = items whose stock links (single-line variant or item
+   * recipes) all have nothing on hand: the Products list's "Sold out".
+   */
+  stock?: 'out';
   limit: number;
   offset: number;
 }
@@ -727,18 +732,55 @@ export interface ItemsPageQuery {
  * item's `sortOrder` then creation (the old JSON array order) then id,
  * counted, in one statement. An empty page when there is no head.
  */
-export async function readItemsPage(
-  db: RawDb,
+/**
+ * UI-4b "Sold out": items the till sees as out of stock in every current size
+ * and colour (or, for a plain item, the item itself), from the maintained
+ * `catalog_stock_state` rows (`state = 'out'` when nothing can be sold; for a
+ * shop's one-line stock links that is "nothing on hand", the row figure's
+ * rule). A deleted variant's leftover row doesn't count either way.
+ *
+ * Two index probes on `catalog_stock_state (business_id, menu_item_id, …)`
+ * per catalog item; the earlier recipe ⋈ stock join took 1.5–2 s at 20k
+ * variants, this ~12 ms.
+ */
+function soldOutCte(businessId: string): Prisma.Sql {
+  const current = Prisma.sql`((ss.option_id <> '' AND EXISTS (
+        SELECT 1 FROM catalog_variants v
+         WHERE v.catalog_id = t.catalog_id AND v.item_id = t.id AND v.id = ss.option_id))
+      OR (ss.option_id = '' AND NOT EXISTS (
+        SELECT 1 FROM catalog_variants w
+         WHERE w.catalog_id = t.catalog_id AND w.item_id = t.id)))`;
+  const state = (test: Prisma.Sql) => Prisma.sql`(
+      SELECT 1 FROM catalog_stock_state ss
+       WHERE ss.business_id = ${businessId} AND ss.menu_item_id = t.id
+         AND ${test} AND ${current})`;
+  return Prisma.sql`catalog_sold_out AS MATERIALIZED (
+      SELECT t.catalog_id, t.id
+        FROM catalog_items t
+        JOIN catalog_scope s ON s.id = t.catalog_id
+       WHERE t.archived_at IS NULL
+         AND EXISTS ${state(Prisma.sql`ss.state = 'out'`)}
+         AND NOT EXISTS ${state(Prisma.sql`ss.state <> 'out'`)})`;
+}
+
+/** The WHERE terms of one items page (search, category, till, stock). */
+function itemsPageConditions(
   businessId: string,
   query: ItemsPageQuery & { pattern?: string },
-): Promise<{ items: MenuItem[]; total: number }> {
+): Prisma.Sql[] {
   const conds: Prisma.Sql[] = [
     Prisma.sql`t.archived_at IS NULL`,
     Prisma.sql`o.hidden IS NOT TRUE`,
   ];
   if (query.pattern !== undefined) {
     conds.push(
-      Prisma.sql`(t.name ILIKE ${query.pattern} OR t.description ILIKE ${query.pattern} OR t.barcode ILIKE ${query.pattern})`,
+      // UI-4b: also the style code, the SKU and a variant's barcode or SKU
+      // (a shop searches by the tag it holds).
+      Prisma.sql`(t.name ILIKE ${query.pattern} OR t.description ILIKE ${query.pattern} OR t.barcode ILIKE ${query.pattern}
+        OR t.sku ILIKE ${query.pattern} OR t.style_code ILIKE ${query.pattern}
+        OR EXISTS (SELECT 1 FROM catalog_variants v
+                    WHERE v.catalog_id = t.catalog_id AND v.item_id = t.id
+                      AND (v.barcode ILIKE ${query.pattern} OR v.sku ILIKE ${query.pattern})))`,
     );
   }
   if (query.categoryId !== undefined) {
@@ -751,8 +793,23 @@ export async function readItemsPage(
   } else if (query.isAvailable === false) {
     conds.push(Prisma.sql`COALESCE(o.is_available, t.is_available) = false`);
   }
+  if (query.stock === 'out') {
+    conds.push(
+      Prisma.sql`(t.catalog_id, t.id) IN (SELECT catalog_id, id FROM catalog_sold_out)`,
+    );
+  }
+  return conds;
+}
+
+export async function readItemsPage(
+  db: RawDb,
+  businessId: string,
+  query: ItemsPageQuery & { pattern?: string },
+): Promise<{ items: MenuItem[]; total: number }> {
+  const conds = itemsPageConditions(businessId, query);
   const ctes = [
     headCte(businessId),
+    ...(query.stock === 'out' ? [soldOutCte(businessId)] : []),
     Prisma.sql`catalog_match AS (
       SELECT t.catalog_id, t.id, COALESCE(o.sort_order, t.sort_order) AS sort, t.created_at
         FROM catalog_items t

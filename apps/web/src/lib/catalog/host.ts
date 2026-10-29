@@ -49,6 +49,12 @@ export interface CatalogHost {
   readonly itemsBase: string;
   /** The item list (Cancel, after a delete). */
   readonly listHref: string;
+  /**
+   * Where one item is edited (UI-4b): the outlet's product page is read-first
+   * (`…/items/<id>`) with its editor at `…/items/<id>/edit`; the brand
+   * catalog edits at `…/items/<id>`.
+   */
+  editHref(itemId: string): string;
   /** The key a "Reload theirs" refetches for one item. */
   itemKey(itemId: string): readonly unknown[];
   createItem(body: CreateMenuItemRequest): Promise<CatalogItem>;
@@ -78,6 +84,7 @@ export function businessCatalogHost(
     currency: catalog.currency,
     itemsBase: `${catalog.base}/items`,
     listHref: `${catalog.base}/items`,
+    editHref: (itemId) => `${catalog.base}/items/${encodeURIComponent(itemId)}/edit`,
     itemKey: (itemId) => catalogKeys.item(id, itemId),
     createItem: (body) => createCatalogItem(client, id, body),
     updateItem: (itemId, patch) => updateCatalogItem(client, id, itemId, patch),
@@ -107,6 +114,8 @@ export function brandCatalogHost(
     currency: brand.currency,
     itemsBase: `/franchise/${encodeURIComponent(brand.slug)}/catalog/items`,
     listHref: `/franchise/${encodeURIComponent(brand.slug)}/catalog`,
+    editHref: (itemId) =>
+      `/franchise/${encodeURIComponent(brand.slug)}/catalog/items/${encodeURIComponent(itemId)}`,
     itemKey: () => key,
     createItem: (body) => createBrandItem(client, fid, body),
     updateItem: (itemId, patch) => updateBrandItem(client, fid, itemId, patch),

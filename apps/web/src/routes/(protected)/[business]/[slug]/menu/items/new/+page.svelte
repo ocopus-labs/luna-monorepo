@@ -11,14 +11,11 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { menuItemDraftSchema, type MenuItemDraft } from '@ocopus/validation';
-  import { Button } from '@ocopus/ui';
+  import { FormSkeleton, PageEmpty, PageHeader } from '@ocopus/ui';
   import { page } from '$app/state';
   import { catalogPage } from '$lib/catalog/access';
-  import EditorHeader from '$lib/catalog/EditorHeader.svelte';
-  import EditorSkeleton from '$lib/catalog/EditorSkeleton.svelte';
   import { DraftForm } from '$lib/catalog/form.svelte';
   import ItemEditor from '$lib/catalog/ItemEditor.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
@@ -82,47 +79,54 @@
   ></svelte:head
 >
 
-<EditorHeader {title} backHref="{catalog.base}/items" backLabel={m.catalog_tab_items()} />
+<div class="flex flex-col gap-8">
+  <PageHeader
+    {title}
+    description={m.catalog_ed_new_lead({ vertical })}
+    back={{ href: `${catalog.base}/items`, label: m.catalog_tab_items() }}
+  />
 
-{#if !catalog.access.editItems}
-  <StateNotice
-    icon="forbidden"
-    title={m.catalog_new_forbidden_title()}
-    body={m.catalog_new_forbidden_body({ vertical })}
-    href="{catalog.base}/items"
-    action={m.catalog_back_to_items()}
-  />
-{:else if categories.isError || source.isError}
-  <StateNotice
-    icon="error"
-    title={source.isError ? m.catalog_copy_failed() : m.catalog_categories_failed()}
-    body={m.catalog_editor_needs_before()}
-  >
-    {#snippet actions()}
-      <Button
-        variant="outline"
-        onclick={() => (source.isError ? source.refetch() : categories.refetch())}
-        >{m.common_retry()}</Button
-      >
-    {/snippet}
-  </StateNotice>
-{:else if categories.isSuccess && categories.data.length === 0}
-  <StateNotice
-    icon="layers"
-    title={m.catalog_add_category_first()}
-    body={m.catalog_add_category_first_body({ vertical: vertical })}
-    href="{catalog.base}/categories?new=1"
-    action={m.catalog_add_a_category()}
-  />
-{:else if form && categories.isSuccess}
-  <ItemEditor
-    {catalog}
-    {form}
-    item={null}
-    categories={categories.data}
-    modifierGroups={catalog.access.linkModifierGroups ? (groups.data ?? []) : null}
-    defaultTaxRate={tax.data?.enabled ? tax.data.defaultTaxRate : null}
-  />
-{:else}
-  <EditorSkeleton />
-{/if}
+  {#if !catalog.access.editItems}
+    <PageEmpty
+      kind="restricted"
+      title={m.catalog_new_forbidden_title()}
+      description={m.catalog_new_forbidden_body({ vertical })}
+      action={{ label: m.catalog_back_to_items(), href: `${catalog.base}/items` }}
+    />
+  {:else if categories.isError || source.isError}
+    <PageEmpty
+      kind="first-run"
+      icon="error"
+      title={source.isError ? m.catalog_copy_failed() : m.catalog_categories_failed()}
+      description={m.catalog_editor_needs_before()}
+      action={{
+        label: m.common_retry(),
+        icon: 'refresh',
+        onclick: () => void (source.isError ? source.refetch() : categories.refetch()),
+      }}
+    />
+  {:else if categories.isSuccess && categories.data.length === 0}
+    <PageEmpty
+      kind="first-run"
+      icon="layers"
+      title={m.catalog_add_category_first()}
+      description={m.catalog_add_category_first_body({ vertical: vertical })}
+      action={{
+        label: m.catalog_add_a_category(),
+        href: `${catalog.base}/categories?new=1`,
+        icon: 'plus',
+      }}
+    />
+  {:else if form && categories.isSuccess}
+    <ItemEditor
+      {catalog}
+      {form}
+      item={null}
+      categories={categories.data}
+      modifierGroups={catalog.access.linkModifierGroups ? (groups.data ?? []) : null}
+      defaultTaxRate={tax.data?.enabled ? tax.data.defaultTaxRate : null}
+    />
+  {:else}
+    <FormSkeleton rows={6} />
+  {/if}
+</div>

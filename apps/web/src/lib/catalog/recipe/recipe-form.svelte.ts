@@ -18,12 +18,21 @@ export class RecipeForm {
   draft = $state<RecipeDraft>({ lines: [], stopWhenOut: true, sizes: {}, addOns: {} });
   errors = $state<Record<string, string>>({});
   #original: string;
+  readonly #initial: RecipeDraft;
   /** Bumped on every edit so `dirty` re-reads the draft. */
   version = $state(0);
 
   constructor(recipe: ItemRecipe | null, sizeIds: readonly string[], addOnIds: readonly string[]) {
-    this.draft = recipeDraftFrom(recipe, { sizeIds, addOnIds });
+    this.#initial = recipeDraftFrom(recipe, { sizeIds, addOnIds });
+    this.draft = structuredClone(this.#initial);
     this.#original = recipeFingerprint(this.draft);
+  }
+
+  /** Back to the recipe as it opened (the editor's Discard). */
+  reset(): void {
+    this.draft = structuredClone(this.#initial);
+    this.errors = {};
+    this.version += 1;
   }
 
   get dirty(): boolean {

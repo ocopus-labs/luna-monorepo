@@ -305,7 +305,8 @@ test('retail: generate a colour × size matrix, bulk-price a row, save the grid'
   const itemId = ids['Oxford shirt'];
   await page.setViewportSize({ width: 1280, height: 800 });
   await signInAs(page, host.email);
-  await openPage(page, host, `/menu/items/${itemId}`);
+  // UI-4b: the product page is read-first; sizes and colours are edited at /edit.
+  await openPage(page, host, `/menu/items/${itemId}/edit`);
 
   const gen = page.locator('[data-variant-generator]');
   await expect(gen).toBeVisible();

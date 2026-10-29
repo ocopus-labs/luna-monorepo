@@ -4,6 +4,7 @@ import { MenuService } from './menu.service';
 import { MenuVariantController } from './menu-variant.controller';
 import { MenuVariantService } from './menu-variant.service';
 import { MenuVariantGenerateService } from './menu-variant-generate.service';
+import { MenuStockReadService } from './menu-stock-reads.service';
 import { PrismaModule } from 'src/modules/prisma';
 import { BusinessModule } from 'src/modules/business';
 import { InventoryModule } from 'src/modules/inventory';
@@ -18,6 +19,7 @@ import { CatalogModule } from 'src/modules/catalog';
     MenuService,
     MenuVariantService,
     MenuVariantGenerateService,
+    MenuStockReadService,
     AuditLogService,
   ],
   exports: [MenuService, MenuVariantService, MenuVariantGenerateService],

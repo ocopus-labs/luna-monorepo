@@ -10,15 +10,16 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
     Button,
+    cn,
     EmptyState,
     Field,
     Icon,
     Input,
+    PageHeader,
     Select,
     Skeleton,
     StatStrip,
     Table,
-    cn,
     type Stat,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
@@ -34,7 +35,7 @@
     isZero,
     type PayableFilterId,
   } from '$lib/inventory/payables';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
@@ -140,13 +141,9 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.payables}
-  <InventoryHeader
-    page={p}
-    {access}
-    current="payables"
-    title={m.inv_tab_payables()}
-    lead={m.inv_pay_lead()}
-  />
+  <PageHeader title={m.inv_tab_payables()} description={m.inv_pay_lead()}>
+    {#snippet tabs()}<InventoryTabs page={p} {access} current="payables" />{/snippet}
+  </PageHeader>
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="purchasing" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
@@ -162,7 +159,8 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="payables" lead={m.inv_pay_lead()}>
+    <PageHeader title={m.inv_tab_payables()} description={m.inv_pay_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="payables" />{/snippet}
       {#snippet actions()}
         {#if access.vendorPayments}
           <Button variant="outline" href={paymentsHref} class="max-sm:hidden"
@@ -175,7 +173,7 @@
           >
         {/if}
       {/snippet}
-    </InventoryHeader>
+    </PageHeader>
 
     {#if totals}
       <section class="flex flex-col gap-4" aria-labelledby="pay-totals">

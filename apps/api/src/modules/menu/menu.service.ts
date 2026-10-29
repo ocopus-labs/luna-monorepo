@@ -567,8 +567,10 @@ export class MenuService {
   /**
    * One page of items, searched, filtered, sorted and counted in Postgres
    * (GAPS-17, CAT-4): one statement over the indexed catalog rows, never
-   * loading other pages into memory. `q` matches name, description or
-   * barcode (case-insensitive, literal); order is the item `sortOrder`, then
+   * loading other pages into memory. `q` matches name, description,
+   * barcode, SKU or style code, or a variant's barcode or SKU
+   * (case-insensitive, literal); `stock: 'out'` keeps items whose stock links
+   * all have nothing on hand (UI-4b). Order is the item `sortOrder`, then
    * creation.
    */
   async getItems(
@@ -580,6 +582,7 @@ export class MenuService {
       page?: number;
       q?: string;
       isAvailable?: boolean;
+      stock?: 'out';
     },
   ): Promise<{
     items: MenuItem[];
@@ -590,14 +593,8 @@ export class MenuService {
     hasMore: boolean;
   }> {
     const { limit, offset, page } = itemsPage(options);
-    const q = options?.q?.trim();
-
     const out = await this.reader.itemsPage(businessId, {
-      ...(q && { pattern: `%${escapeLike(q)}%` }),
-      ...(categoryId && { categoryId }),
-      ...(options?.isAvailable !== undefined && {
-        isAvailable: options.isAvailable,
-      }),
+      ...itemsPageFilters(categoryId, options),
       limit,
       offset,
     });
@@ -2156,4 +2153,26 @@ export class MenuService {
 /** The body keys an edit changed (audit), without the concurrency token. */
 function editedFields(dto: object): string[] {
   return Object.keys(dto).filter((k) => k !== 'expectedVersion');
+}
+
+/** An items page's filters: the search as an escaped ILIKE pattern, the rest as sent. */
+function itemsPageFilters(
+  categoryId: string | undefined,
+  options: { q?: string; isAvailable?: boolean; stock?: 'out' } = {},
+): {
+  pattern?: string;
+  categoryId?: string;
+  isAvailable?: boolean;
+  stock?: 'out';
+} {
+  const q = (options.q ?? '').trim();
+  const filters = {
+    pattern: q ? `%${escapeLike(q)}%` : undefined,
+    categoryId: categoryId || undefined,
+    isAvailable: options.isAvailable,
+    stock: options.stock,
+  };
+  return Object.fromEntries(
+    Object.entries(filters).filter(([, v]) => v !== undefined),
+  );
 }

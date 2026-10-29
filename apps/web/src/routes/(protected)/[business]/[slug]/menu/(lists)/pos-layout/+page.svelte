@@ -15,14 +15,17 @@
     Badge,
     Button,
     ErrorState,
+    FormFooter,
     Icon,
-    IconButton,
+    ListSkeleton,
+    PageEmpty,
+    PageHeader,
     ReorderList,
-    Skeleton,
+    SettingsGroup,
     toast,
   } from '@ocopus/ui';
-  import { catalogPage } from '$lib/catalog/access';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import { catalogPage, readOnlyReason } from '$lib/catalog/access';
+  import CatalogTabs from '$lib/catalog/CatalogTabs.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
@@ -33,12 +36,19 @@
    * till shows, in what order. Tabs whose category or group was deleted are
    * flagged and dropped on save. With no saved layout the POS shows every
    * visible category in category order, and this page says so.
+   *
+   * UI-4b: a Settings-form page on the shared parts: two `SettingsGroup`s
+   * (on the POS, in order / not on the POS), the sticky `FormFooter` for
+   * Save, `ListSkeleton` while loading, `PageEmpty` with nothing to show.
+   * Only quick groups carry a chip (a category is the normal case), and
+   * Remove / Add are labelled buttons.
    */
   let { data }: PageProps = $props();
   const vertical = $derived(businessVertical());
   const catalog = $derived(catalogPage(data)!);
   const access = $derived(catalog.access);
   const businessId = $derived(catalog.businessId);
+  const readOnly = $derived(readOnlyReason(access, vertical));
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
@@ -109,6 +119,7 @@
   let saving = $state(false);
 
   async function save() {
+    if (entries.length === 0) return; // The footer says why (at least one tab).
     saving = true;
     try {
       const tabs = entries
@@ -141,10 +152,10 @@
   ></svelte:head
 >
 
-<div class="flex min-w-0 flex-col gap-5">
-  <p class="max-w-2xl text-sm text-muted-foreground">
-    {m.catalog_pos_lead()}
-  </p>
+<div class="flex min-w-0 flex-col gap-8">
+  <PageHeader title={m.catalog_tab_pos_layout()} description={readOnly ?? m.catalog_pos_lead()}>
+    {#snippet tabs()}<CatalogTabs {catalog} />{/snippet}
+  </PageHeader>
 
   {#if failed}
     <ErrorState
@@ -161,137 +172,117 @@
   {:else if !ready}
     <div aria-busy="true">
       <span class="sr-only">{m.catalog_pos_loading()}</span>
-      <div class="flex flex-col divide-y border-y">
-        {#each Array.from({ length: 5 }, (_, i) => i) as i (i)}
-          <div class="flex h-14 items-center gap-3">
-            <Skeleton class="size-9 rounded-lg" />
-            <Skeleton class="h-3.5 w-40" />
-            <Skeleton class="ml-auto h-6 w-16 rounded-full" />
-          </div>
-        {/each}
-      </div>
+      <ListSkeleton rows={5} plain />
     </div>
   {:else if entries.length === 0 && hidden.length === 0}
-    <StateNotice
+    <PageEmpty
+      kind="first-run"
       icon="pos"
       title={m.catalog_pos_none_title()}
-      body={m.catalog_pos_none_body()}
-      href="{catalog.base}/categories?new=1"
-      action={access.editCategories ? m.catalog_add_a_category() : undefined}
+      description={m.catalog_pos_none_body()}
+      action={access.editCategories
+        ? {
+            label: m.catalog_add_a_category(),
+            href: `${catalog.base}/categories?new=1`,
+            icon: 'plus',
+          }
+        : null}
     />
   {:else}
-    {#if isDefault}
-      <p class="flex items-start gap-2 text-sm text-muted-foreground">
-        <Icon name="info" class="mt-0.5 shrink-0" />
-        <span>{m.catalog_pos_default()}</span>
-      </p>
-    {/if}
-    <section aria-labelledby="pos-tabs-title" class="flex flex-col gap-2">
-      <h2 id="pos-tabs-title" class="text-sm font-medium">{m.catalog_pos_on()}</h2>
+    <SettingsGroup
+      id="pos-tabs"
+      title={m.catalog_pos_on()}
+      description={isDefault ? m.catalog_pos_default() : m.catalog_layout_on_desc()}
+    >
       {#if entries.length === 0}
-        <p class="border-y py-4 text-sm text-muted-foreground">
-          {m.catalog_pos_no_tabs()}
-        </p>
+        <p class="py-4 text-sm text-muted-foreground">{m.catalog_pos_no_tabs()}</p>
       {:else}
-        <div class="border-y">
-          <ReorderList
-            items={entries}
-            key={(e) => ref(e)}
-            label={(e) => names.get(ref(e)) ?? m.catalog_pos_deleted_tab()}
-            onReorder={(next) => (entries = next)}
-            listLabel={m.catalog_pos_list_label()}
-            disabled={!access.editPosLayout || saving}
-            class="divide-y"
-          >
-            {#snippet row({ item: entry, index, handle })}
-              {@const name = names.get(ref(entry))}
-              <div class="flex min-h-14 items-center gap-3 py-1.5">
-                {#if access.editPosLayout}{@render handle()}{/if}
-                <span class="w-6 text-right text-sm text-muted-foreground tabular-nums"
-                  >{index + 1}</span
+        <ReorderList
+          items={entries}
+          key={(e) => ref(e)}
+          label={(e) => names.get(ref(e)) ?? m.catalog_pos_deleted_tab()}
+          onReorder={(next) => (entries = next)}
+          listLabel={m.catalog_pos_list_label()}
+          disabled={!access.editPosLayout || saving}
+          class="divide-y"
+        >
+          {#snippet row({ item: entry, index, handle })}
+            {@const name = names.get(ref(entry))}
+            <div class="flex min-h-14 items-center gap-3 py-1.5" data-pos-tab={name ?? ''}>
+              {#if access.editPosLayout}{@render handle()}{/if}
+              <span class="w-6 text-right text-sm text-muted-foreground tabular-nums"
+                >{index + 1}</span
+              >
+              <span
+                class="min-w-0 flex-1 truncate font-medium {name
+                  ? ''
+                  : 'text-muted-foreground line-through'}">{name ?? m.catalog_deleted()}</span
+              >
+              {#if !name}
+                <Badge tone="warning">{m.catalog_pos_removed_on_save()}</Badge>
+              {:else if entry.type === 'group'}
+                <Badge tone="outline">{m.catalog_pos_quick_group()}</Badge>
+              {/if}
+              {#if access.editPosLayout}
+                <Button
+                  variant="ghost"
+                  class="text-muted-foreground"
+                  aria-label={name
+                    ? m.catalog_pos_take_off({ name })
+                    : m.catalog_pos_take_off_this()}
+                  onclick={() => (entries = entries.filter((e) => ref(e) !== ref(entry)))}
+                  ><Icon name="close" size={16} />{m.catalog_layout_remove()}</Button
                 >
-                <span
-                  class="min-w-0 flex-1 truncate font-medium {name
-                    ? ''
-                    : 'text-muted-foreground line-through'}">{name ?? m.catalog_deleted()}</span
-                >
-                {#if !name}
-                  <Badge tone="warning">{m.catalog_pos_removed_on_save()}</Badge>
-                {:else}
-                  <Badge tone="outline"
-                    >{entry.type === 'group'
-                      ? m.catalog_pos_quick_group()
-                      : m.catalog_col_category()}</Badge
-                  >
-                {/if}
-                {#if access.editPosLayout}
-                  <IconButton
-                    icon="minus"
-                    label={name ? m.catalog_pos_take_off({ name }) : m.catalog_pos_take_off_this()}
-                    onclick={() => (entries = entries.filter((e) => ref(e) !== ref(entry)))}
-                  />
-                {/if}
-              </div>
-            {/snippet}
-          </ReorderList>
-        </div>
+              {/if}
+            </div>
+          {/snippet}
+        </ReorderList>
       {/if}
-    </section>
+    </SettingsGroup>
 
     {#if hidden.length > 0}
-      <section aria-labelledby="pos-hidden-title" class="flex flex-col gap-2 pt-4">
-        <h2 id="pos-hidden-title" class="text-sm font-medium">{m.catalog_pos_not_on()}</h2>
-        <ul class="divide-y border-y">
-          {#each hidden as option (ref(option))}
-            <li class="flex min-h-14 items-center gap-3 py-1.5">
-              <span class="min-w-0 flex-1 truncate text-muted-foreground">{option.name}</span>
-              <Badge tone="outline"
-                >{option.type === 'group'
-                  ? m.catalog_pos_quick_group()
-                  : m.catalog_col_category()}</Badge
+      <SettingsGroup
+        id="pos-hidden"
+        title={m.catalog_pos_not_on()}
+        description={m.catalog_layout_off_desc()}
+      >
+        {#each hidden as option (ref(option))}
+          <div class="flex min-h-14 items-center gap-3 py-1.5">
+            <span class="min-w-0 flex-1 truncate text-muted-foreground">{option.name}</span>
+            {#if option.type === 'group'}
+              <Badge tone="outline">{m.catalog_pos_quick_group()}</Badge>
+            {/if}
+            {#if access.editPosLayout}
+              <Button
+                variant="ghost"
+                aria-label={m.catalog_pos_add_to({ name: option.name })}
+                onclick={() =>
+                  (entries = [
+                    ...entries,
+                    {
+                      id: `${option.type}-${option.referenceId}`,
+                      type: option.type,
+                      referenceId: option.referenceId,
+                    },
+                  ])}><Icon name="plus" size={16} />{m.catalog_layout_add()}</Button
               >
-              {#if access.editPosLayout}
-                <IconButton
-                  icon="plus"
-                  label={m.catalog_pos_add_to({ name: option.name })}
-                  onclick={() =>
-                    (entries = [
-                      ...entries,
-                      {
-                        id: `${option.type}-${option.referenceId}`,
-                        type: option.type,
-                        referenceId: option.referenceId,
-                      },
-                    ])}
-                />
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      </section>
+            {/if}
+          </div>
+        {/each}
+      </SettingsGroup>
     {/if}
 
     {#if access.editPosLayout && (changed || isDefault)}
-      <div
-        class="sticky bottom-24 z-20 mt-6 flex flex-wrap items-center gap-3 rounded-xl border bg-card p-2 pl-4 shadow-lg md:bottom-4"
-        role="region"
-        aria-label={m.catalog_pos_unsaved()}
+      <FormFooter
+        changes={changed || isDefault ? 1 : 0}
+        {saving}
+        error={entries.length === 0 ? m.catalog_layout_need_one() : null}
+        onSave={save}
+        onDiscard={() => (entries = savedEntries)}
+        class="max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
       >
-        <p class="mr-auto text-sm font-medium">
-          {changed ? m.catalog_pos_changed() : m.catalog_pos_save_to_keep()}
-        </p>
-        {#if changed}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={saving}
-            onclick={() => (entries = savedEntries)}>{m.common_undo()}</Button
-          >
-        {/if}
-        <Button size="sm" loading={saving} disabled={entries.length === 0} onclick={save}
-          >{saving ? m.common_saving() : m.catalog_pos_save_tabs()}</Button
-        >
-      </div>
+        {#snippet summary()}{#if !changed}{m.catalog_pos_save_to_keep()}{/if}{/snippet}
+      </FormFooter>
     {/if}
   {/if}
 </div>

@@ -2,13 +2,12 @@
   import {
     ApiError,
     fetchInventorySettings,
-    formatMoney,
     inventoryKeys,
     saveInventorySettings,
-    toPresentedError,
     type InventorySettingsView,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
+  import { beforeNavigate, goto } from '$app/navigation';
   import {
     TOLERANCE_DEFAULTS,
     TOLERANCE_GROUPS,
@@ -19,29 +18,37 @@
   import { toleranceGroupLabel } from '$lib/inventory/labels';
   import {
     Alert,
-    Field,
+    ConfirmDialog,
+    ErrorState,
+    FormFooter,
     FormSkeleton,
+    Icon,
     Input,
     MoneyInput,
+    PageEmpty,
     PageHeader,
     Select,
+    SettingRow,
+    SettingsGroup,
     Switch,
+    moneyText,
+    toast,
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
+  import { businessVertical } from '$lib/i18n/vertical';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
-  import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import { MANAGERS_PLUS } from '$lib/settings/access';
-  import ReadOnlyRow from '$lib/settings/ReadOnlyRow.svelte';
-  import SaveBar from '$lib/settings/SaveBar.svelte';
-  import SectionError from '$lib/settings/SectionError.svelte';
-  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
 
   /**
-   * Settings › Inventory (inventory-brief §2.4, §6.9, §9.2, D5, D11, D13,
-   * D24): each automation has its own switch. Sales deduction off is "stock
+   * Settings › Inventory (UI-4b, the approved Settings-form reference): a
+   * "What happens" box that repeats the saved rules as sentences, then the
+   * groups as label/description rows with hairlines (`SettingsGroup`,
+   * `SettingRow`) and one sticky `FormFooter`. Restaurant-only rules (food
+   * cost, Table QR, weighed receiving, prep yield, tolerance bands) are
+   * hidden for other verticals, not relabelled. Readers see the same rows
+   * with the controls off. Inventory-brief §2.4, §6.9, §9.2, D5, D11, D13,
+   * D24: each automation has its own switch. Sales deduction off is "stock
    * book" mode; availability is per channel; the low-portion threshold and
    * food-cost target feed the catalog and POS. Counts: approval outside
    * tolerance, blind counts for staff, the variance target and the owner
@@ -218,6 +225,58 @@
     }),
   );
   const errors = $derived(form.visibleErrors);
+  const vertical = $derived(businessVertical());
+  const kitchen = $derived(vertical === 'restaurant');
+
+  // ── Unsaved changes, in words (FormFooter) ────────────────────────────
+  const changes = $derived.by(() => {
+    const d = form.draft;
+    const b = form.baseline;
+    if (!d || !b) return 0;
+    let n = 0;
+    for (const k of Object.keys(d) as (keyof Draft)[]) {
+      if (k === 'tolerances') {
+        for (const g of TOLERANCE_GROUPS) {
+          if (
+            d.tolerances[g].pct !== b.tolerances[g].pct ||
+            d.tolerances[g].absBase !== b.tolerances[g].absBase
+          )
+            n += 1;
+        }
+      } else if (d[k] !== b[k]) n += 1;
+    }
+    return n;
+  });
+  const conflict = $derived(forms.conflicts.length > 0);
+  async function save() {
+    if (await forms.saveAll()) toast.success(m.settings_saved_toast());
+  }
+
+  // Leaving with unsaved rules asks first; staying is the safe choice (D12).
+  let leaving = $state(false);
+  let target = $state<string | null>(null);
+  let bypass = false;
+  beforeNavigate((navigation) => {
+    if (bypass || !forms.anyDirty || forms.saving) return;
+    if (navigation.type === 'leave') {
+      navigation.cancel();
+      return;
+    }
+    if (navigation.to?.url) {
+      navigation.cancel();
+      target = navigation.to.url.pathname + navigation.to.url.search;
+      leaving = true;
+    }
+  });
+  async function discardAndLeave() {
+    forms.discardAll();
+    leaving = false;
+    if (target) {
+      bypass = true;
+      await goto(target);
+      bypass = false;
+    }
+  }
 
   const POS_OPTIONS = $derived([
     { value: 'warn', label: m.inv_settings_pos_warn() },
@@ -228,33 +287,46 @@
     { value: 'warn', label: m.inv_settings_keep_selling() },
     { value: 'off', label: m.inv_settings_ignore() },
   ]);
-  const label = (opts: { value: string; label: string }[], v: string) =>
-    opts.find((o) => o.value === v)?.label ?? v;
   // RX-11: the value transfer invoices to another GSTIN are raised at.
   const valuationOptions = $derived([
     { value: 'wac', label: m.inv_settings_transfer_valuation_wac() },
     { value: 'cost_plus_10', label: m.inv_settings_transfer_valuation_cost_plus_10() },
   ]);
-  const channels = $derived([
-    {
-      key: 'pos' as const,
-      title: m.inv_settings_pos_title(),
-      help: m.inv_settings_pos_help(),
-      options: POS_OPTIONS,
-    },
-    {
-      key: 'qr' as const,
-      title: m.inv_settings_qr_title(),
-      help: m.inv_settings_qr_help(),
-      options: CUSTOMER_OPTIONS,
-    },
-    {
-      key: 'online' as const,
-      title: m.inv_settings_online_title(),
-      help: m.inv_settings_online_help(),
-      options: CUSTOMER_OPTIONS,
-    },
-  ]);
+  const money = (v: string) => moneyText(v, ws.currency, { compactFrom: Infinity })?.short ?? v;
+
+  // ── "What happens": the saved rules as plain sentences ────────────────
+  const summary = $derived.by(() => {
+    const s = form.baseline;
+    if (!s) return [];
+    const lines: string[] = [];
+    lines.push(
+      s.deductFromSales
+        ? m.settings_inv_sum_deduct_on({ vertical, low: s.lowPortionThreshold })
+        : m.settings_inv_sum_deduct_off(),
+    );
+    lines.push(
+      `${s.pos === 'warn' ? m.settings_inv_sum_till_warn() : m.settings_inv_sum_till_off()} ${
+        s.online === 'block'
+          ? m.settings_inv_sum_online_block()
+          : s.online === 'warn'
+            ? m.settings_inv_sum_online_warn()
+            : m.settings_inv_sum_online_off()
+      }`,
+    );
+    lines.push(
+      `${
+        s.requireApprovalOutsideTolerance
+          ? m.settings_inv_sum_counts({ pct: s.varianceTargetPct })
+          : m.settings_inv_sum_counts_free()
+      }${Number(s.ownerNotifyValue) > 0 ? ` ${m.settings_inv_sum_alert({ amount: money(s.ownerNotifyValue) })}` : ''}`,
+    );
+    if (Number(s.poApprovalThreshold) > 0)
+      lines.push(m.settings_inv_sum_po({ amount: money(s.poApprovalThreshold) }));
+    return lines;
+  });
+  const disabled = $derived(!form.editable);
+  const ownerOnly = (help: string) =>
+    ownerControls ? help : `${help} ${m.settings_inv_owner_only()}`;
 </script>
 
 <svelte:head
@@ -263,502 +335,471 @@
   ></svelte:head
 >
 
-<PageHeader class="pb-8 sm:pb-10" title={m.inv_title()} description={m.inv_settings_lead()} />
+<div class="flex flex-col gap-10">
+  <PageHeader title={m.inv_title()} description={m.settings_inv_lead()} />
 
-{#if settings.error instanceof ApiError && settings.error.code === 'FEATURE_DISABLED'}
-  <StateNotice
-    icon="lock"
-    title={m.inv_off_title()}
-    body={m.inv_settings_off_body()}
-    href={ws.access.sections.features.read ? `${ws.base}/features` : null}
-    action={m.settings_layout_open_features()}
-  />
-{:else if settings.isError}
-  <SectionError
-    what={m.inv_settings_what()}
-    message={toPresentedError(settings.error).message}
-    onRetry={() => settings.refetch()}
-    retrying={settings.isFetching}
-  />
-{:else}
-  {#if ws.access.graceReadOnly}
-    <Alert tone="warning" title={m.inv_settings_grace_title()} class="mb-6">
-      {m.inv_settings_grace_body()}
-    </Alert>
-  {/if}
-
-  <SettingsBlock
-    id="sales"
-    title={m.inv_settings_sales()}
-    description={m.inv_settings_sales_desc()}
-  >
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={2} />
-    {:else if !form.editable}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow
-          label={m.inv_settings_deduct()}
-          value={form.draft.deductFromSales ? m.settings_on() : m.settings_off()}
-        />
-        <ReadOnlyRow
-          label={m.inv_settings_low_at()}
-          value={m.inv_settings_portions_or_fewer({ count: form.draft.lowPortionThreshold })}
-        />
-      </div>
-      {#if !ws.access.graceReadOnly}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
-    {:else}
-      {@const d = form.draft}
-      <ConflictAlert {form} />
-      <Field.Root
-        orientation="horizontal"
-        class="flex-nowrap items-start justify-between gap-6 border-b pb-4"
-      >
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label class="text-sm font-medium text-foreground"
-            >{m.inv_settings_deduct()}</Field.Label
-          >
-          <Field.Description>
-            {d.deductFromSales ? m.inv_settings_deduct_on() : m.inv_settings_deduct_off()}
-          </Field.Description>
-        </div>
-        <Switch
-          bind:checked={() => d.deductFromSales, (v) => (form.draft = { ...d, deductFromSales: v })}
-          class="mt-0.5"
-        />
-      </Field.Root>
-      <div class="grid gap-5 sm:grid-cols-2">
-        <Field.Root invalid={!!errors.lowPortionThreshold}>
-          <Field.Label>{m.inv_settings_show_low_at()}</Field.Label>
-          <Input
-            bind:value={form.draft.lowPortionThreshold}
-            inputmode="numeric"
-            class="tabular-nums"
-          />
-          <Field.Description>{m.inv_settings_show_low_help()}</Field.Description>
-          <Field.Error message={errors.lowPortionThreshold} />
-        </Field.Root>
-        <Field.Root invalid={!!errors.foodCostTargetPct}>
-          <Field.Label>{m.inv_settings_food_cost()}</Field.Label>
-          <Input
-            bind:value={form.draft.foodCostTargetPct}
-            inputmode="numeric"
-            class="tabular-nums"
-          />
-          <Field.Description>{m.inv_settings_food_cost_help()}</Field.Description>
-          <Field.Error message={errors.foodCostTargetPct} />
-        </Field.Root>
-      </div>
+  {#if settings.error instanceof ApiError && settings.error.code === 'FEATURE_DISABLED'}
+    <PageEmpty
+      kind="locked"
+      title={m.inv_off_title()}
+      description={m.inv_settings_off_body()}
+      action={ws.access.sections.features.read
+        ? { label: m.settings_layout_open_features(), href: `${ws.base}/features` }
+        : null}
+    />
+  {:else if settings.isError}
+    <ErrorState
+      message={m.settings_inv_error()}
+      onRetry={() => settings.refetch()}
+      retrying={settings.isFetching}
+    />
+  {:else if !form.loaded || !form.draft}
+    <FormSkeleton rows={8} toggles />
+  {:else}
+    {@const d = form.draft}
+    {#if ws.access.graceReadOnly}
+      <Alert tone="warning" title={m.inv_settings_grace_title()}>
+        {m.inv_settings_grace_body()}
+      </Alert>
+    {:else if disabled}
+      <p class="flex items-center gap-2 text-sm text-muted-foreground">
+        <Icon name="eye" size={16} />{m.settings_inv_read_only()}
+      </p>
     {/if}
-  </SettingsBlock>
+    <ConflictAlert {form} />
 
-  <SettingsBlock
-    id="availability"
-    title={m.inv_settings_runs_out()}
-    description={m.inv_settings_runs_out_desc()}
-  >
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={3} />
-    {:else}
-      {@const d = form.draft}
-      <div class="flex flex-col divide-y">
-        {#each channels as c (c.key)}
-          {#if form.editable}
-            <Field.Root class="grid gap-3 py-4 first:pt-0 sm:grid-cols-[1fr_15rem] sm:items-center">
-              <div class="flex min-w-0 flex-col gap-0.5">
-                <Field.Label class="text-sm font-medium text-foreground">{c.title}</Field.Label>
-                <Field.Description>{c.help}</Field.Description>
-              </div>
-              <Select
-                value={d[c.key]}
-                options={c.options}
-                onValueChange={(v) => (form.draft = { ...d, [c.key]: v })}
-              />
-            </Field.Root>
-          {:else}
-            <ReadOnlyRow label={c.title} value={label(c.options, d[c.key])} />
-          {/if}
+    <section
+      aria-labelledby="inv-summary"
+      class="rounded-2xl border bg-card px-5 py-4"
+      data-testid="inventory-summary"
+    >
+      <h2 id="inv-summary" class="text-sm font-semibold text-foreground">
+        {m.settings_inv_summary_title({ business: ws.name })}
+      </h2>
+      <ul class="mt-3 flex flex-col gap-2 text-[0.8125rem] leading-5 text-foreground">
+        {#each summary as line, i (i)}
+          <li class="flex items-start gap-2">
+            <Icon name="check-circle" size={16} class="mt-0.5 shrink-0 text-success" />
+            <span class="text-pretty">{line}</span>
+          </li>
         {/each}
-      </div>
-    {/if}
-  </SettingsBlock>
+      </ul>
+    </section>
 
-  <SettingsBlock
-    id="counts"
-    title={m.inv_settings_counts()}
-    description={m.inv_settings_counts_desc()}
-  >
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={4} />
-    {:else if !form.editable}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow
-          label={m.inv_settings_approval()}
-          value={form.draft.requireApprovalOutsideTolerance ? m.settings_on() : m.settings_off()}
-        />
-        <ReadOnlyRow
-          label={m.inv_settings_blind()}
-          value={form.draft.blindCountsForStaff ? m.settings_on() : m.settings_off()}
-        />
-        <ReadOnlyRow
-          label={m.inv_settings_variance_target()}
-          value={m.inv_settings_pct_of_sales({ pct: form.draft.varianceTargetPct })}
-        />
-        <ReadOnlyRow
-          label={m.inv_settings_tell_owner()}
-          value={formatMoney(form.draft.ownerNotifyValue, ws.currency)}
-        />
-        <ReadOnlyRow
-          label={m.inv_settings_count_approval()}
-          value={Number(form.draft.countApprovalThreshold) > 0
-            ? formatMoney(form.draft.countApprovalThreshold, ws.currency)
-            : m.settings_off()}
-        />
-      </div>
-    {:else}
-      {@const d = form.draft}
-      <div class="flex flex-col divide-y">
-        <Field.Root
-          orientation="horizontal"
-          class="flex-nowrap items-start justify-between gap-6 pb-4"
+    <div class="flex flex-col gap-8">
+      <SettingsGroup
+        id="sales"
+        title={m.settings_inv_g_sell()}
+        description={m.settings_inv_g_sell_desc({ vertical })}
+      >
+        <SettingRow
+          label={m.settings_inv_deduct({ vertical })}
+          description={d.deductFromSales
+            ? m.settings_inv_deduct_on({ vertical })
+            : m.settings_inv_deduct_off({ vertical })}
         >
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label class="text-sm font-medium text-foreground"
-              >{m.inv_settings_approval()}</Field.Label
-            >
-            <Field.Description>
-              {d.requireApprovalOutsideTolerance
-                ? m.inv_settings_approval_on()
-                : m.inv_settings_approval_off()}
-            </Field.Description>
-          </div>
-          <Switch
-            bind:checked={
-              () => d.requireApprovalOutsideTolerance,
-              (v) => (form.draft = { ...d, requireApprovalOutsideTolerance: v })
-            }
-            class="mt-0.5"
-          />
-        </Field.Root>
-        <Field.Root
-          orientation="horizontal"
-          class="flex-nowrap items-start justify-between gap-6 py-4"
-        >
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label class="text-sm font-medium text-foreground"
-              >{m.inv_settings_blind()}</Field.Label
-            >
-            <Field.Description>{m.inv_settings_blind_help()}</Field.Description>
-          </div>
-          <Switch
-            bind:checked={
-              () => d.blindCountsForStaff, (v) => (form.draft = { ...d, blindCountsForStaff: v })
-            }
-            class="mt-0.5"
-          />
-        </Field.Root>
-        <div class="grid gap-5 pt-4 sm:grid-cols-2">
-          <Field.Root invalid={!!errors.varianceTargetPct}>
-            <Field.Label>{m.inv_settings_variance_target_field()}</Field.Label>
-            <Input
-              bind:value={form.draft.varianceTargetPct}
-              inputmode="decimal"
-              class="tabular-nums"
+          {#snippet control()}
+            <Switch
+              {disabled}
+              bind:checked={
+                () => d.deductFromSales, (v) => (form.draft = { ...d, deductFromSales: v })
+              }
             />
-            <Field.Description>{m.inv_settings_variance_target_help()}</Field.Description>
-            <Field.Error message={errors.varianceTargetPct} />
-          </Field.Root>
-          <Field.Root invalid={!!errors.ownerNotifyValue}>
-            <Field.Label>{m.inv_settings_tell_owner()}</Field.Label>
-            <MoneyInput bind:value={form.draft.ownerNotifyValue} currency={ws.currency} />
-            <Field.Description>{m.inv_settings_tell_owner_help()}</Field.Description>
-            <Field.Error message={errors.ownerNotifyValue} />
-          </Field.Root>
-          <Field.Root invalid={!!errors.countApprovalThreshold}>
-            <Field.Label>{m.inv_settings_count_approval()}</Field.Label>
-            <MoneyInput
-              bind:value={form.draft.countApprovalThreshold}
-              currency={ws.currency}
-              decimals={0}
-              disabled={!ownerControls}
-            />
-            <Field.Description
-              >{m.inv_settings_count_approval_help()}{ownerControls
-                ? ''
-                : ` ${m.inv_settings_owner_only()}`}</Field.Description
-            >
-            <Field.Error message={errors.countApprovalThreshold} />
-          </Field.Root>
-        </div>
-      </div>
-    {/if}
-  </SettingsBlock>
+          {/snippet}
+        </SettingRow>
+        <!-- A dependent rule shows only while its switch is on (a dimmed row fails contrast). -->
+        {#if d.deductFromSales}
+          <SettingRow
+            indent
+            label={m.settings_inv_low()}
+            description={m.settings_inv_low_desc({ vertical })}
+            error={errors.lowPortionThreshold}
+          >
+            {#snippet control()}
+              <span class="flex items-center gap-2">
+                <Input
+                  bind:value={form.draft!.lowPortionThreshold}
+                  inputmode="numeric"
+                  class="w-20 text-right tabular-nums"
+                  {disabled}
+                />
+                <span class="text-sm text-muted-foreground"
+                  >{m.settings_inv_unit({ vertical })}</span
+                >
+              </span>
+            {/snippet}
+          </SettingRow>
+        {/if}
+        {#if kitchen}
+          <SettingRow
+            label={m.inv_settings_food_cost()}
+            description={m.inv_settings_food_cost_help()}
+            error={errors.foodCostTargetPct}
+          >
+            {#snippet control()}
+              <Input
+                bind:value={form.draft!.foodCostTargetPct}
+                inputmode="numeric"
+                class="w-20 text-right tabular-nums"
+                {disabled}
+              />
+            {/snippet}
+          </SettingRow>
+        {/if}
+      </SettingsGroup>
 
-  <SettingsBlock
-    id="receiving"
-    title={m.inv_settings_receiving()}
-    description={m.inv_settings_receiving_desc()}
-  >
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={4} />
-    {:else if !form.editable}
-      <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-        <ReadOnlyRow
-          label={m.inv_settings_receiving_tol()}
-          value={form.draft.receivingToleranceEnforced
-            ? m.inv_settings_receiving_value({
-                pct: form.draft.receivingTolerancePct,
-                over: form.draft.receivingOverMaxPct,
-              })
-            : m.settings_off()}
-        />
-        <ReadOnlyRow
-          label={m.inv_settings_prep_yield()}
-          value={m.inv_settings_prep_yield_value({ pct: form.draft.prepYieldTolerancePct })}
-        />
-        <ReadOnlyRow
-          label={m.inv_settings_po_approval()}
-          value={Number(form.draft.poApprovalThreshold) > 0
-            ? formatMoney(form.draft.poApprovalThreshold, ws.currency)
-            : m.settings_off()}
-        />
-      </div>
-    {:else}
-      {@const d = form.draft}
-      <div class="flex flex-col divide-y">
-        <Field.Root
-          orientation="horizontal"
-          class="flex-nowrap items-start justify-between gap-6 pb-4"
+      <SettingsGroup
+        id="availability"
+        title={m.settings_inv_g_out({ vertical })}
+        description={m.settings_inv_g_out_desc({ vertical })}
+      >
+        <SettingRow
+          label={m.settings_inv_till()}
+          description={m.settings_inv_till_desc({ vertical })}
         >
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <Field.Label class="text-sm font-medium text-foreground"
-              >{m.inv_settings_receiving_tol()}</Field.Label
-            >
-            <Field.Description>
-              {d.receivingToleranceEnforced
-                ? m.inv_settings_receiving_on()
-                : m.inv_settings_receiving_off()}
-            </Field.Description>
-          </div>
-          <Switch
-            bind:checked={
-              () => d.receivingToleranceEnforced,
-              (v) => (form.draft = { ...d, receivingToleranceEnforced: v })
-            }
-            class="mt-0.5"
-          />
-        </Field.Root>
-        <div class="grid gap-5 py-4 sm:grid-cols-2">
-          <Field.Root invalid={!!errors.receivingTolerancePct}>
-            <Field.Label>{m.inv_settings_closes_within()}</Field.Label>
-            <Input
-              bind:value={form.draft.receivingTolerancePct}
-              inputmode="decimal"
-              class="tabular-nums"
-              disabled={!d.receivingToleranceEnforced}
-            />
-            <Field.Description>{m.inv_settings_closes_within_help()}</Field.Description>
-            <Field.Error message={errors.receivingTolerancePct} />
-          </Field.Root>
-          <Field.Root invalid={!!errors.receivingOverMaxPct}>
-            <Field.Label>{m.inv_settings_over_max()}</Field.Label>
-            <Input
-              bind:value={form.draft.receivingOverMaxPct}
-              inputmode="decimal"
-              class="tabular-nums"
-              disabled={!d.receivingToleranceEnforced}
-            />
-            <Field.Description>{m.inv_settings_over_max_help()}</Field.Description>
-            <Field.Error message={errors.receivingOverMaxPct} />
-          </Field.Root>
-        </div>
-        <div class="grid gap-5 pt-4 sm:grid-cols-2">
-          <Field.Root invalid={!!errors.prepYieldTolerancePct}>
-            <Field.Label>{m.inv_settings_prep_field()}</Field.Label>
-            <Input
-              bind:value={form.draft.prepYieldTolerancePct}
-              inputmode="decimal"
-              class="tabular-nums"
-            />
-            <Field.Description>{m.inv_settings_prep_help()}</Field.Description>
-            <Field.Error message={errors.prepYieldTolerancePct} />
-          </Field.Root>
-          <Field.Root invalid={!!errors.poApprovalThreshold}>
-            <Field.Label>{m.inv_settings_po_approval()}</Field.Label>
-            <MoneyInput
-              bind:value={form.draft.poApprovalThreshold}
-              currency={ws.currency}
-              decimals={0}
-              disabled={!ownerControls}
-            />
-            <Field.Description
-              >{m.inv_settings_po_approval_help()}{ownerControls
-                ? ''
-                : ` ${m.inv_settings_owner_only()}`}</Field.Description
-            >
-            <Field.Error message={errors.poApprovalThreshold} />
-          </Field.Root>
-          <Field.Root invalid={!!errors.receiptCostTolerancePct}>
-            <Field.Label>{m.inv_settings_receipt_cost()}</Field.Label>
-            <Input
-              bind:value={form.draft.receiptCostTolerancePct}
-              inputmode="decimal"
-              class="tabular-nums"
-              disabled={!ownerControls}
-            />
-            <Field.Description
-              >{m.inv_settings_receipt_cost_help()}{ownerControls
-                ? ''
-                : ` ${m.inv_settings_owner_only()}`}</Field.Description
-            >
-            <Field.Error message={errors.receiptCostTolerancePct} />
-          </Field.Root>
-          <Field.Root invalid={!!errors.billPriceTolerancePct}>
-            <Field.Label>{m.inv_settings_bill_price()}</Field.Label>
-            <Input
-              bind:value={form.draft.billPriceTolerancePct}
-              inputmode="decimal"
-              class="tabular-nums"
-              disabled={!ownerControls}
-            />
-            <Field.Description
-              >{m.inv_settings_bill_price_help()}{ownerControls
-                ? ''
-                : ` ${m.inv_settings_owner_only()}`}</Field.Description
-            >
-            <Field.Error message={errors.billPriceTolerancePct} />
-          </Field.Root>
-          <Field.Root invalid={!!errors.billQtyTolerancePct}>
-            <Field.Label>{m.inv_settings_bill_qty()}</Field.Label>
-            <Input
-              bind:value={form.draft.billQtyTolerancePct}
-              inputmode="decimal"
-              class="tabular-nums"
-              disabled={!ownerControls}
-            />
-            <Field.Description
-              >{m.inv_settings_bill_qty_help()}{ownerControls
-                ? ''
-                : ` ${m.inv_settings_owner_only()}`}</Field.Description
-            >
-            <Field.Error message={errors.billQtyTolerancePct} />
-          </Field.Root>
-          <Field.Root>
-            <Field.Label>{m.inv_settings_transfer_valuation()}</Field.Label>
+          {#snippet control()}
             <Select
-              value={form.draft.transferInvoiceValuation}
+              value={d.pos}
+              options={POS_OPTIONS}
+              {disabled}
+              onValueChange={(v) => (form.draft = { ...d, pos: v })}
+              class="w-64"
+            />
+          {/snippet}
+        </SettingRow>
+        {#if kitchen}
+          <SettingRow label={m.inv_settings_qr_title()} description={m.inv_settings_qr_help()}>
+            {#snippet control()}
+              <Select
+                value={d.qr}
+                options={CUSTOMER_OPTIONS}
+                {disabled}
+                onValueChange={(v) => (form.draft = { ...d, qr: v })}
+                class="w-64"
+              />
+            {/snippet}
+          </SettingRow>
+        {/if}
+        <SettingRow
+          label={m.settings_inv_online()}
+          description={m.settings_inv_online_desc({ vertical })}
+        >
+          {#snippet control()}
+            <Select
+              value={d.online}
+              options={CUSTOMER_OPTIONS}
+              {disabled}
+              onValueChange={(v) => (form.draft = { ...d, online: v })}
+              class="w-64"
+            />
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="counts"
+        title={m.settings_inv_g_counts()}
+        description={m.settings_inv_g_counts_desc({ vertical })}
+      >
+        <SettingRow label={m.settings_inv_approval()} description={m.settings_inv_approval_desc()}>
+          {#snippet control()}
+            <Switch
+              {disabled}
+              bind:checked={
+                () => d.requireApprovalOutsideTolerance,
+                (v) => (form.draft = { ...d, requireApprovalOutsideTolerance: v })
+              }
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow label={m.settings_inv_blind()} description={m.settings_inv_blind_desc()}>
+          {#snippet control()}
+            <Switch
+              {disabled}
+              bind:checked={
+                () => d.blindCountsForStaff, (v) => (form.draft = { ...d, blindCountsForStaff: v })
+              }
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.settings_inv_target()}
+          description={m.settings_inv_target_desc()}
+          error={errors.varianceTargetPct}
+        >
+          {#snippet control()}
+            <span class="flex items-center gap-2">
+              <Input
+                bind:value={form.draft!.varianceTargetPct}
+                inputmode="decimal"
+                class="w-20 text-right tabular-nums"
+                {disabled}
+              />
+              <span class="text-sm whitespace-nowrap text-muted-foreground"
+                >{m.settings_inv_unit_pct_sales()}</span
+              >
+            </span>
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.settings_inv_alert()}
+          description={m.settings_inv_alert_desc()}
+          error={errors.ownerNotifyValue}
+        >
+          {#snippet control()}
+            <MoneyInput
+              bind:value={form.draft!.ownerNotifyValue}
+              currency={ws.currency}
+              class="w-36"
+              {disabled}
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.inv_settings_count_approval()}
+          description={ownerOnly(m.inv_settings_count_approval_help())}
+          error={errors.countApprovalThreshold}
+        >
+          {#snippet control()}
+            <MoneyInput
+              bind:value={form.draft!.countApprovalThreshold}
+              currency={ws.currency}
+              decimals={0}
+              class="w-36"
+              disabled={disabled || !ownerControls}
+            />
+          {/snippet}
+        </SettingRow>
+      </SettingsGroup>
+
+      <SettingsGroup
+        id="receiving"
+        title={m.settings_inv_g_deliveries()}
+        description={m.settings_inv_g_deliveries_desc()}
+      >
+        <SettingRow
+          label={m.settings_inv_receiving({ vertical })}
+          description={d.receivingToleranceEnforced
+            ? m.settings_inv_receiving_on({ vertical })
+            : m.settings_inv_receiving_off({ vertical })}
+        >
+          {#snippet control()}
+            <Switch
+              {disabled}
+              bind:checked={
+                () => d.receivingToleranceEnforced,
+                (v) => (form.draft = { ...d, receivingToleranceEnforced: v })
+              }
+            />
+          {/snippet}
+        </SettingRow>
+        {#if kitchen && d.receivingToleranceEnforced}
+          <SettingRow
+            indent
+            label={m.inv_settings_closes_within()}
+            description={m.inv_settings_closes_within_help()}
+            error={errors.receivingTolerancePct}
+          >
+            {#snippet control()}
+              <Input
+                bind:value={form.draft!.receivingTolerancePct}
+                inputmode="decimal"
+                class="w-20 text-right tabular-nums"
+                {disabled}
+              />
+            {/snippet}
+          </SettingRow>
+        {/if}
+        {#if d.receivingToleranceEnforced}
+          <SettingRow
+            indent
+            label={m.settings_inv_over_max({ vertical })}
+            description={m.settings_inv_over_max_desc()}
+            error={errors.receivingOverMaxPct}
+          >
+            {#snippet control()}
+              <span class="flex items-center gap-2">
+                <Input
+                  bind:value={form.draft!.receivingOverMaxPct}
+                  inputmode="decimal"
+                  class="w-20 text-right tabular-nums"
+                  {disabled}
+                />
+                <span class="text-sm text-muted-foreground">%</span>
+              </span>
+            {/snippet}
+          </SettingRow>
+        {/if}
+        {#if kitchen}
+          <SettingRow
+            label={m.inv_settings_prep_field()}
+            description={m.inv_settings_prep_help()}
+            error={errors.prepYieldTolerancePct}
+          >
+            {#snippet control()}
+              <Input
+                bind:value={form.draft!.prepYieldTolerancePct}
+                inputmode="decimal"
+                class="w-20 text-right tabular-nums"
+                {disabled}
+              />
+            {/snippet}
+          </SettingRow>
+        {/if}
+        <SettingRow
+          label={m.settings_inv_po()}
+          description={ownerOnly(m.settings_inv_po_desc())}
+          error={errors.poApprovalThreshold}
+        >
+          {#snippet control()}
+            <MoneyInput
+              bind:value={form.draft!.poApprovalThreshold}
+              currency={ws.currency}
+              decimals={0}
+              class="w-36"
+              disabled={disabled || !ownerControls}
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.inv_settings_receipt_cost()}
+          description={ownerOnly(m.inv_settings_receipt_cost_help())}
+          error={errors.receiptCostTolerancePct}
+        >
+          {#snippet control()}
+            <Input
+              bind:value={form.draft!.receiptCostTolerancePct}
+              inputmode="decimal"
+              class="w-20 text-right tabular-nums"
+              disabled={disabled || !ownerControls}
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.inv_settings_bill_price()}
+          description={ownerOnly(m.inv_settings_bill_price_help())}
+          error={errors.billPriceTolerancePct}
+        >
+          {#snippet control()}
+            <Input
+              bind:value={form.draft!.billPriceTolerancePct}
+              inputmode="decimal"
+              class="w-20 text-right tabular-nums"
+              disabled={disabled || !ownerControls}
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.inv_settings_bill_qty()}
+          description={ownerOnly(m.inv_settings_bill_qty_help())}
+          error={errors.billQtyTolerancePct}
+        >
+          {#snippet control()}
+            <Input
+              bind:value={form.draft!.billQtyTolerancePct}
+              inputmode="decimal"
+              class="w-20 text-right tabular-nums"
+              disabled={disabled || !ownerControls}
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.inv_settings_transfer_valuation()}
+          description={ownerOnly(m.inv_settings_transfer_valuation_help())}
+        >
+          {#snippet control()}
+            <Select
+              value={d.transferInvoiceValuation}
               options={valuationOptions}
-              disabled={!ownerControls}
+              disabled={disabled || !ownerControls}
               onValueChange={(v) =>
                 (form.draft = {
                   ...form.draft!,
                   transferInvoiceValuation: v === 'cost_plus_10' ? 'cost_plus_10' : 'wac',
                 })}
+              class="w-56"
             />
-            <Field.Description
-              >{m.inv_settings_transfer_valuation_help()}{ownerControls
-                ? ''
-                : ` ${m.inv_settings_owner_only()}`}</Field.Description
+          {/snippet}
+        </SettingRow>
+        {#snippet footnote()}{#if !kitchen}{m.settings_inv_pieces_note()}{/if}{/snippet}
+      </SettingsGroup>
+
+      {#if kitchen}
+        <SettingsGroup
+          id="tolerance"
+          title={m.inv_settings_bands()}
+          description={m.inv_settings_bands_desc()}
+        >
+          {#each TOLERANCE_GROUPS as g (g)}
+            {@const t = d.tolerances[g]}
+            {@const unit = g === 'count_items' ? 'pc' : 'g / ml'}
+            <SettingRow
+              label={toleranceGroupLabel(g)}
+              description={isDefault(g, t) ? m.inv_settings_default() : undefined}
+              error={errors[`tol.${g}.pct`] ?? errors[`tol.${g}.abs`] ?? null}
             >
-          </Field.Root>
-        </div>
-      </div>
-    {/if}
-  </SettingsBlock>
+              {#snippet control()}
+                <span class="flex items-center gap-2">
+                  <Input
+                    aria-label={m.inv_settings_group_pct({ group: toleranceGroupLabel(g) })}
+                    value={t.pct}
+                    oninput={(e) =>
+                      (form.draft = {
+                        ...d,
+                        tolerances: { ...d.tolerances, [g]: { ...t, pct: e.currentTarget.value } },
+                      })}
+                    inputmode="decimal"
+                    class="w-20 text-right tabular-nums"
+                    {disabled}
+                  />
+                  <span class="text-sm text-muted-foreground" aria-hidden="true">%</span>
+                  <span class="text-sm text-muted-foreground">{m.inv_settings_or_at_least()}</span>
+                  <Input
+                    aria-label={m.inv_settings_group_abs({ group: toleranceGroupLabel(g), unit })}
+                    value={t.absBase}
+                    oninput={(e) =>
+                      (form.draft = {
+                        ...d,
+                        tolerances: {
+                          ...d.tolerances,
+                          [g]: { ...t, absBase: e.currentTarget.value },
+                        },
+                      })}
+                    inputmode="decimal"
+                    class="w-24 text-right tabular-nums"
+                    {disabled}
+                  />
+                  <span class="text-sm whitespace-nowrap text-muted-foreground" aria-hidden="true"
+                    >{unit}</span
+                  >
+                </span>
+              {/snippet}
+            </SettingRow>
+          {/each}
+        </SettingsGroup>
+      {/if}
+    </div>
 
-  <SettingsBlock
-    id="tolerance"
-    title={m.inv_settings_bands()}
-    description={m.inv_settings_bands_desc()}
-  >
-    {#if !form.loaded || !form.draft}
-      <FormSkeleton rows={6} />
-    {:else}
-      {@const d = form.draft}
-      <div class="overflow-x-auto">
-        <table class="w-full border-collapse text-sm">
-          <caption class="sr-only">{m.inv_settings_bands_caption()}</caption>
-          <thead>
-            <tr class="border-b text-left text-xs text-muted-foreground">
-              <th scope="col" class="py-2 pr-3 font-medium">{m.inv_settings_group()}</th>
-              <th scope="col" class="py-2 pr-3 font-medium">{m.inv_item_pct_of_usage()}</th>
-              <th scope="col" class="py-2 font-medium">{m.inv_settings_or_at_least()}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y">
-            {#each TOLERANCE_GROUPS as g (g)}
-              {@const t = d.tolerances[g]}
-              {@const unit = g === 'count_items' ? 'pc' : 'g / ml'}
-              <tr>
-                <th scope="row" class="py-2 pr-3 text-left font-normal">
-                  <span class="block text-foreground">{toleranceGroupLabel(g)}</span>
-                  {#if isDefault(g, t)}<span class="text-xs text-muted-foreground"
-                      >{m.inv_settings_default()}</span
-                    >{/if}
-                </th>
-                <td class="py-2 pr-3">
-                  {#if form.editable}
-                    <Field.Root invalid={!!errors[`tol.${g}.pct`]}>
-                      <Field.Label class="sr-only"
-                        >{m.inv_settings_group_pct({ group: toleranceGroupLabel(g) })}</Field.Label
-                      >
-                      <div class="flex items-center gap-2">
-                        <Input
-                          value={t.pct}
-                          oninput={(e) =>
-                            (form.draft = {
-                              ...d,
-                              tolerances: {
-                                ...d.tolerances,
-                                [g]: { ...t, pct: e.currentTarget.value },
-                              },
-                            })}
-                          inputmode="decimal"
-                          class="w-20 tabular-nums"
-                        />
-                        <span class="text-muted-foreground" aria-hidden="true">%</span>
-                      </div>
-                      <Field.Error message={errors[`tol.${g}.pct`]} />
-                    </Field.Root>
-                  {:else}<span class="tabular-nums">{t.pct}%</span>{/if}
-                </td>
-                <td class="py-2">
-                  {#if form.editable}
-                    <Field.Root invalid={!!errors[`tol.${g}.abs`]}>
-                      <Field.Label class="sr-only"
-                        >{m.inv_settings_group_abs({
-                          group: toleranceGroupLabel(g),
-                          unit,
-                        })}</Field.Label
-                      >
-                      <div class="flex items-center gap-2">
-                        <Input
-                          value={t.absBase}
-                          oninput={(e) =>
-                            (form.draft = {
-                              ...d,
-                              tolerances: {
-                                ...d.tolerances,
-                                [g]: { ...t, absBase: e.currentTarget.value },
-                              },
-                            })}
-                          inputmode="decimal"
-                          class="w-24 tabular-nums"
-                        />
-                        <span class="whitespace-nowrap text-muted-foreground" aria-hidden="true"
-                          >{unit}</span
-                        >
-                      </div>
-                      <Field.Error message={errors[`tol.${g}.abs`]} />
-                    </Field.Root>
-                  {:else}<span class="tabular-nums">{t.absBase} {unit}</span>{/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+    {#if form.editable}
+      <FormFooter
+        changes={conflict ? 0 : changes}
+        saving={forms.saving}
+        error={form.failure ??
+          (Object.keys(errors).length && form.tried ? m.settings_save_unsaved() : null)}
+        onSave={() => void save()}
+        onDiscard={() => forms.discardAll()}
+      />
     {/if}
-  </SettingsBlock>
+  {/if}
+</div>
 
-  <SaveBar {forms} />
-{/if}
+<ConfirmDialog
+  bind:open={leaving}
+  title={m.settings_leave_title()}
+  description={m.settings_leave_body()}
+  cancelLabel={m.settings_leave_stay()}
+  confirmLabel={m.settings_leave_discard()}
+  tone="destructive"
+  onConfirm={discardAndLeave}
+  onCancel={() => (target = null)}
+/>

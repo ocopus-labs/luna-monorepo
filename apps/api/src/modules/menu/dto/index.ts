@@ -15,6 +15,8 @@ export {
   MenuItemIngredientDto,
   CATALOG_PRICE_RULES,
   CATALOG_MAX_PRICE,
+  StockSummaryQueryDto,
+  ItemSalesQueryDto,
 } from './menu-item.dto';
 export {
   CreateCategoryDto,

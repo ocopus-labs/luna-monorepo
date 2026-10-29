@@ -1,24 +1,31 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { PageTabs } from '@ocopus/ui';
   import type { CatalogPage } from './access';
   import { m } from '@ocopus/i18n/messages';
+  import { noun } from '@ocopus/i18n/nouns';
   import { businessVertical } from '$lib/i18n/vertical';
 
   /**
-   * The catalog's own sections (Square's item library / categories /
-   * modifiers split): link tabs under the page title, one hairline under
-   * the row, the current one marked with `aria-current="page"` and an ink
-   * underline. They scroll sideways on a phone rather than wrapping.
+   * The catalog's own sections (items / categories / options / POS layout)
+   * as the shared `PageTabs`, rendered in each list page's `PageHeader`
+   * `tabs` slot (UI-4b), so every tab has its own title and actions.
    */
-  let { catalog }: { catalog: CatalogPage } = $props();
+  let { catalog, counts = {} }: { catalog: CatalogPage; counts?: { categories?: number | null } } =
+    $props();
   const vertical = $derived(businessVertical());
 
   const current = $derived(page.url.pathname.replace(/\/+$/, ''));
   const modifiersHref = $derived(`${catalog.base}/modifiers`);
   const tabs = $derived(
     [
-      { href: `${catalog.base}/items`, label: m.catalog_tab_items(), show: true },
-      { href: `${catalog.base}/categories`, label: m.catalog_tab_categories(), show: true },
+      { href: `${catalog.base}/items`, label: noun('catalogItems', vertical), show: true },
+      {
+        href: `${catalog.base}/categories`,
+        label: m.catalog_tab_categories(),
+        count: counts.categories ?? null,
+        show: true,
+      },
       {
         // QA CAT-4: a shop sells sizes and colours (variants), not modifier
         // groups; the tab stays while its page is open (a deep link).
@@ -32,28 +39,10 @@
         label: m.catalog_tab_pos_layout(),
         show: catalog.access.posLayout,
       },
-    ].filter((t) => t.show),
+    ]
+      .filter((t) => t.show)
+      .map(({ show: _show, ...t }) => ({ ...t, current: current === t.href })),
   );
 </script>
 
-<nav
-  aria-label={m.catalog_sections_label({ vertical })}
-  class="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
->
-  <ul class="flex min-w-max gap-6 border-b">
-    {#each tabs as tab (tab.href)}
-      {@const active = current === tab.href}
-      <li>
-        <a
-          href={tab.href}
-          aria-current={active ? 'page' : undefined}
-          class="relative -mb-px flex h-11 items-center border-b-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring {active
-            ? 'border-foreground text-foreground'
-            : 'border-transparent text-muted-foreground hover:text-foreground'}"
-        >
-          {tab.label}
-        </a>
-      </li>
-    {/each}
-  </ul>
-</nav>
+<div class="border-b"><PageTabs label={m.catalog_sections_label({ vertical })} {tabs} /></div>

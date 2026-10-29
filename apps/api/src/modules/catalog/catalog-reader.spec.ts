@@ -99,6 +99,48 @@ describe('CatalogReader (CAT-4)', () => {
     }
   });
 
+  it('UI-4b stock=out narrows to linked items with nothing on hand, in this business only', async () => {
+    const d = db(fresh({ total: 0, order: [] }));
+    await readItemsPage(d as never, BIZ, {
+      limit: 10,
+      offset: 0,
+      stock: 'out',
+    });
+    const [sql] = d.statements;
+    const t = sql.sql.replace(/\s+/g, ' ');
+    // One CTE over the maintained stock state of this business, inside the
+    // catalog scope: some current size out, none current not out.
+    expect(t).toContain(
+      'catalog_sold_out AS MATERIALIZED ( SELECT t.catalog_id, t.id FROM catalog_items t JOIN catalog_scope s ON s.id = t.catalog_id',
+    );
+    expect(t).toContain(
+      "EXISTS ( SELECT 1 FROM catalog_stock_state ss WHERE ss.business_id = ? AND ss.menu_item_id = t.id AND ss.state = 'out'",
+    );
+    expect(t).toContain(
+      "AND NOT EXISTS ( SELECT 1 FROM catalog_stock_state ss WHERE ss.business_id = ? AND ss.menu_item_id = t.id AND ss.state <> 'out'",
+    );
+    // A deleted variant's leftover row doesn't count; a plain item counts its own.
+    expect(t).toContain(
+      "ss.option_id <> '' AND EXISTS ( SELECT 1 FROM catalog_variants v",
+    );
+    expect(t).toContain(
+      "ss.option_id = '' AND NOT EXISTS ( SELECT 1 FROM catalog_variants w",
+    );
+    expect(t).toContain(
+      '(t.catalog_id, t.id) IN (SELECT catalog_id, id FROM catalog_sold_out)',
+    );
+    // The CTE comes before the page's match (it is read there).
+    expect(t.indexOf('catalog_sold_out AS')).toBeLessThan(
+      t.indexOf('catalog_match AS'),
+    );
+    expect(isCatalogScoped(sql, BIZ)).toBe(true);
+    expect(sql.values).not.toContain('biz-2');
+    // Without the filter nothing joins recipes.
+    const plain = db(fresh({ total: 0, order: [] }));
+    await readItemsPage(plain as never, BIZ, { limit: 10, offset: 0 });
+    expect(plain.statements[0].sql).not.toContain('catalog_sold_out');
+  });
+
   it('narrowed reads load the own twins of selected brand rows (LOC-1: local wins whatever the basket)', async () => {
     const d = db(fresh({ total: 0, order: [] }));
     await readPricingMenu(d as never, BIZ, ['i-1']);

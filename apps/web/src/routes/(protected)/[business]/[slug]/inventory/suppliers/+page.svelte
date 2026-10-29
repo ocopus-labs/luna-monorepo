@@ -25,15 +25,16 @@
     Alert,
     Badge,
     Button,
+    cn,
     ConfirmDialog,
     EmptyState,
     Field,
     Icon,
     Input,
+    PageHeader,
     PageTabs,
     Sheet,
     Skeleton,
-    cn,
     toast,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
@@ -42,7 +43,7 @@
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { categoryLabel } from '$lib/inventory/format';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import { PO_STATUS_TONE, poStatusLabel } from '$lib/inventory/purchasing';
   import SupplierFormDialog from '$lib/inventory/SupplierFormDialog.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -271,13 +272,9 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.suppliers}
-  <InventoryHeader
-    page={p}
-    {access}
-    current="suppliers"
-    title={m.inv_tab_suppliers()}
-    lead={m.inv_suppliers_lead_short()}
-  />
+  <PageHeader title={m.inv_tab_suppliers()} description={m.inv_suppliers_lead_short()}>
+    {#snippet tabs()}<InventoryTabs page={p} {access} current="suppliers" />{/snippet}
+  </PageHeader>
   {#if access.reason === 'plan'}
     <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
   {:else}
@@ -295,7 +292,8 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader page={p} {access} current="suppliers" lead={m.inv_supplier_form_lead()}>
+    <PageHeader title={m.inv_tab_suppliers()} description={m.inv_supplier_form_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="suppliers" />{/snippet}
       {#snippet actions()}
         {#if access.exportSuppliers}
           <Button variant="outline" loading={exporting} onclick={exportCsv}
@@ -312,7 +310,7 @@
           >
         {/if}
       {/snippet}
-    </InventoryHeader>
+    </PageHeader>
 
     <div class="flex flex-wrap items-end justify-between gap-3">
       <PageTabs label={m.inv_supplier_status()} {tabs} />

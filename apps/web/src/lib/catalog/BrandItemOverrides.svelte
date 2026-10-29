@@ -14,13 +14,29 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Badge, Button, Field, IconButton, MoneyInput, Switch, Table, toast } from '@ocopus/ui';
-  import SettingsSection from '$lib/account/SettingsSection.svelte';
+  import {
+    Badge,
+    Button,
+    FactList,
+    Field,
+    FormFooter,
+    Icon,
+    IconButton,
+    MoneyInput,
+    SettingRow,
+    SettingsGroup,
+    Switch,
+    Table,
+    toast,
+  } from '@ocopus/ui';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
 
   /**
+   * UI-4b: the edit page of a brand item (renamed from `BrandItemPanel`),
+   * on the shared `FactList`, `SettingsGroup`/`SettingRow` and `FormFooter`.
+   *
    * RX-40 (franchise-plan F8): a brand item at an outlet. Everything that
    * identifies it (name, photo, tax, SKU, barcode) is the brand's and shown
    * read-only; the outlet sets its own price (within the brand's band, or
@@ -198,54 +214,68 @@
     }
   }
 
+  /** How many rows differ from what's stored (the footer says it in words). */
+  const changes = $derived(
+    (patchOf(item, head) ? 1 : 0) +
+      item.variants.filter((v) => sizes[v.id] && patchOf(v, sizes[v.id]!)).length,
+  );
+
+  function discard() {
+    failure = null;
+    head = rowOf(item);
+    sizes = Object.fromEntries(item.variants.map((v) => [v.id, rowOf(v)]));
+  }
+
+  const facts = $derived([
+    { id: 'price', label: m.catalog_brand_price(), value: money(item.brandPrice) },
+    { id: 'mrp', label: m.catalog_variants_mrp(), value: money(item.mrp) },
+    { id: 'sku', label: m.catalog_item_sku(), value: item.sku ?? '—' },
+    { id: 'barcode', label: m.catalog_barcode(), value: item.barcode ?? '—' },
+  ]);
+
   const hasOverride = (t: { price: string | null; isAvailable: boolean | null; hidden: boolean }) =>
     t.price !== null || t.isAvailable !== null || t.hidden;
 </script>
 
-<div class="flex flex-col" data-brand-item>
-  <SettingsSection
+<div class="flex flex-col gap-8" data-brand-item>
+  <SettingsGroup
     id="brand-item"
     title={m.catalog_brand_section()}
     description={m.catalog_brand_from({ brand: brandName })}
   >
-    {#snippet aside()}<Badge tone="info" data-brand-chip>{m.catalog_brand_item()}</Badge>{/snippet}
-    <dl class="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-      <div class="flex flex-col gap-0.5">
-        <dt class="text-muted-foreground">{m.catalog_brand_price()}</dt>
-        <dd class="font-medium text-foreground tabular-nums">{money(item.brandPrice)}</dd>
-      </div>
-      <div class="flex flex-col gap-0.5">
-        <dt class="text-muted-foreground">{m.catalog_variants_mrp()}</dt>
-        <dd class="font-medium text-foreground tabular-nums">{money(item.mrp)}</dd>
-      </div>
-      <div class="flex flex-col gap-0.5">
-        <dt class="text-muted-foreground">{m.catalog_item_sku()}</dt>
-        <dd class="font-mono text-foreground">{item.sku ?? '—'}</dd>
-      </div>
-      <div class="flex flex-col gap-0.5">
-        <dt class="text-muted-foreground">{m.catalog_barcode()}</dt>
-        <dd class="font-mono text-foreground tabular-nums">{item.barcode ?? '—'}</dd>
-      </div>
-    </dl>
-    <p class="text-sm text-muted-foreground">{m.catalog_brand_locked_fields()}</p>
-  </SettingsSection>
+    <div class="flex flex-col gap-4">
+      <p><Badge tone="info" data-brand-chip>{m.catalog_brand_item()}</Badge></p>
+      <FactList label={m.catalog_brand_section()} {facts} />
+      <p class="text-sm text-muted-foreground">{m.catalog_brand_locked_fields()}</p>
+    </div>
+  </SettingsGroup>
 
   <form
     novalidate
-    class="flex flex-col"
+    class="flex flex-col gap-8"
     onsubmit={(event) => {
       event.preventDefault();
       void save();
     }}
   >
     <fieldset disabled={!canEdit || busy} class="contents">
-      <SettingsSection
+      <SettingsGroup
         id="brand-here"
         title={m.catalog_brand_here()}
         description={m.catalog_brand_here_desc()}
       >
-        <div class="mb-1 empty:hidden"><FormAlert message={failure} /></div>
-        <Field.Root invalid={outside(item, head)} class="max-w-xs">
+        {#snippet footnote()}
+          {#if canEdit && hasOverride(item)}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onclick={() => reset('item', item.id, item.name)}>{m.catalog_brand_reset()}</Button
+            >
+          {/if}
+        {/snippet}
+        {#if failure}<div class="pb-4"><FormAlert message={failure} /></div>{/if}
+        <Field.Root invalid={outside(item, head)} class="max-w-xs py-4 first:pt-0">
           <Field.Label>{m.catalog_brand_your_price()}</Field.Label>
           <MoneyInput
             bind:value={head.price}
@@ -256,20 +286,23 @@
           {#if outside(item, head)}<Field.Error>{bandHint(item)}</Field.Error
             >{:else}<Field.Description>{bandHint(item)}</Field.Description>{/if}
         </Field.Root>
-        <Field.Root orientation="horizontal">
-          <Switch bind:checked={head.available} />
-          <Field.Label>{m.catalog_brand_available_here()}</Field.Label>
-        </Field.Root>
-        <Field.Root orientation="horizontal">
-          <Switch bind:checked={head.hidden} disabled={!canEdit || hideLocked} />
-          <Field.Label>{m.catalog_brand_hide_here()}</Field.Label>
-          {#if hideLocked}<Field.Description>{m.catalog_brand_hide_locked()}</Field.Description
-            >{/if}
-        </Field.Root>
-      </SettingsSection>
+        <SettingRow label={m.catalog_brand_available_here()}>
+          {#snippet control()}<Switch bind:checked={head.available} />{/snippet}
+        </SettingRow>
+        <SettingRow
+          label={m.catalog_brand_hide_here()}
+          description={hideLocked ? m.catalog_brand_hide_locked() : undefined}
+          disabled={!canEdit || hideLocked}
+        >
+          {#snippet control()}<Switch
+              bind:checked={head.hidden}
+              disabled={!canEdit || hideLocked}
+            />{/snippet}
+        </SettingRow>
+      </SettingsGroup>
 
       {#if item.variants.length > 0}
-        <SettingsSection
+        <SettingsGroup
           id="brand-sizes"
           title={m.catalog_variants_title()}
           description={m.catalog_brand_sizes_desc()}
@@ -282,7 +315,9 @@
             >
               <Table.Header>
                 <Table.Row>
-                  <Table.Head>{m.catalog_brand_size()}</Table.Head>
+                  <Table.Head class="sticky left-0 z-10 bg-background"
+                    >{m.catalog_brand_size()}</Table.Head
+                  >
                   <Table.Head>{m.catalog_variants_sku()}</Table.Head>
                   <Table.Head class="text-right">{m.catalog_brand_price()}</Table.Head>
                   <Table.Head class="text-right">{m.catalog_variants_mrp()}</Table.Head>
@@ -296,7 +331,9 @@
                   {@const r = sizes[v.id]!}
                   {@const label = labelOf(v)}
                   <Table.Row data-brand-size={label}>
-                    <Table.Head scope="row" class="font-medium">{label}</Table.Head>
+                    <Table.Head scope="row" class="sticky left-0 z-10 bg-background font-medium"
+                      >{label}</Table.Head
+                    >
                     <Table.Cell class="font-mono text-xs">{v.sku ?? '—'}</Table.Cell>
                     <Table.Cell class="text-right tabular-nums">{money(v.brandPrice)}</Table.Cell>
                     <Table.Cell class="text-right tabular-nums">{money(v.mrp)}</Table.Cell>
@@ -314,10 +351,19 @@
                       </Field.Root>
                     </Table.Cell>
                     <Table.Cell>
-                      <Switch
-                        bind:checked={sizes[v.id]!.available}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        class="-ml-2 min-h-10 px-2 {r.available
+                          ? 'text-foreground'
+                          : 'text-muted-foreground'}"
+                        aria-pressed={r.available}
                         aria-label={m.catalog_grid_available_of({ variant: label })}
-                      />
+                        onclick={() => (sizes[v.id]!.available = !sizes[v.id]!.available)}
+                        ><Icon name={r.available ? 'eye' : 'eye-off'} size={16} />{r.available
+                          ? m.catalog_ed_variant_on_sale()
+                          : m.catalog_ed_variant_hidden()}</Button
+                      >
                     </Table.Cell>
                     <Table.Cell>
                       {#if canEdit && hasOverride(v)}
@@ -334,29 +380,19 @@
               </Table.Body>
             </Table.Root>
           </div>
-        </SettingsSection>
+        </SettingsGroup>
       {/if}
     </fieldset>
 
     {#if canEdit}
-      <div
-        class="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 flex flex-wrap items-center justify-end gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8 md:bottom-0 lg:-mx-12 lg:px-12"
-      >
-        {#if anyOutside}<p class="mr-auto text-sm text-destructive">
-            {m.catalog_brand_outside()}
-          </p>{/if}
-        {#if hasOverride(item)}
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={busy}
-            onclick={() => reset('item', item.id, item.name)}>{m.catalog_brand_reset()}</Button
-          >
-        {/if}
-        <Button type="submit" loading={busy} data-testid="brand-save"
-          >{m.catalog_save_changes()}</Button
-        >
-      </div>
+      <FormFooter
+        {changes}
+        saving={busy}
+        error={anyOutside ? m.catalog_brand_outside() : null}
+        onSave={() => void save()}
+        onDiscard={discard}
+        class="max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
+      />
     {/if}
   </form>
 </div>

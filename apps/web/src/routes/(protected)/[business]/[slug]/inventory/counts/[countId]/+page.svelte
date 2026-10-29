@@ -22,13 +22,17 @@
     Badge,
     Button,
     ConfirmDialog,
-    FigureStrip,
+    DropdownMenu,
+    FactList,
     Icon,
-    Skeleton,
+    IconButton,
+    PageEmpty,
+    PageHeader,
+    TableSkeleton,
     cn,
     toast,
     type BadgeTone,
-    type Figure,
+    type Fact,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -36,7 +40,6 @@
   import CountEntry from '$lib/inventory/CountEntry.svelte';
   import CountReview, { type ReasonDraft } from '$lib/inventory/CountReview.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -46,7 +49,8 @@
    * quantity and ₹, the band; lines inside it absorbed, lines outside need a
    * reason) and **Post** (one confirm; the server refuses a missing reason
    * or a manager approving only their own out-of-band lines, D13). Every
-   * figure is the server's.
+   * figure is the server's. UI-4b Detail: `PageHeader` with the state badge
+   * and Cancel in the overflow menu, the review figures as a `FactList`.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -190,38 +194,53 @@
   };
   const money = (v: string | null | undefined) =>
     v == null ? null : signedMoneyLabel(v, p?.currency ?? 'INR');
-  const lead = $derived<Figure>({
-    id: 'variance',
-    label:
-      c?.status === 'posted' ? m.inv_count_variance_posted() : m.inv_count_variance_if_posted(),
-    value: access?.seeCost
-      ? money(c?.totals?.varianceValue ?? c?.varianceValue)
-      : String(buckets.outside.length),
-    hint: access?.seeCost ? m.inv_count_variance_hint_cost() : m.inv_count_variance_hint(),
-    tone: 'default',
+  const facts = $derived.by<Fact[]>(() => {
+    const t = c?.totals;
+    const out: Fact[] = [];
+    out.push(
+      access?.seeCost
+        ? {
+            id: 'variance',
+            label:
+              c?.status === 'posted'
+                ? m.inv_count_variance_posted()
+                : m.inv_count_variance_if_posted(),
+            value: money(t?.varianceValue ?? c?.varianceValue) ?? '—',
+            sub: m.inv_count_variance_hint_cost(),
+          }
+        : {
+            id: 'variance',
+            label: m.inv_review_outside(),
+            value: String(buckets.outside.length),
+            sub: m.inv_count_variance_hint(),
+          },
+    );
+    if (t) {
+      if (access?.seeCost)
+        out.push({
+          id: 'outside',
+          label: m.inv_review_outside(),
+          value: String(t.outsideCount),
+          sub: money(t.outsideValue),
+          tone: t.outsideCount > 0 ? 'destructive' : 'default',
+        });
+      out.push(
+        {
+          id: 'within',
+          label: m.inv_count_absorbed(),
+          value: String(t.withinCount),
+          sub: access?.seeCost ? money(t.withinValue) : m.inv_count_absorbed_title(),
+        },
+        {
+          id: 'uncounted',
+          label: m.inv_count_not_counted(),
+          value: String(t.uncountedCount),
+          sub: m.inv_count_left_out_hint(),
+        },
+      );
+    }
+    return out;
   });
-  const figures = $derived<Figure[]>([
-    {
-      id: 'outside',
-      label: m.inv_review_outside(),
-      value: c?.totals ? String(c.totals.outsideCount) : null,
-      hint: access?.seeCost ? money(c?.totals?.outsideValue) : null,
-      tone: (c?.totals?.outsideCount ?? 0) > 0 ? 'destructive' : 'default',
-    },
-    {
-      id: 'within',
-      label: m.inv_count_absorbed(),
-      title: m.inv_count_absorbed_title(),
-      value: c?.totals ? String(c.totals.withinCount) : null,
-      hint: access?.seeCost ? money(c?.totals?.withinValue) : null,
-    },
-    {
-      id: 'uncounted',
-      label: m.inv_count_not_counted(),
-      value: c?.totals ? String(c.totals.uncountedCount) : null,
-      hint: m.inv_count_left_out_hint(),
-    },
-  ]);
   const steps = $derived([
     { id: 'enter' as const, label: m.inv_step_enter(), done: !!c && c.countedCount > 0 },
     { id: 'review' as const, label: m.inv_step_review(), done: c?.status === 'posted' },
@@ -241,69 +260,76 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.counts}
-  <StateNotice
-    icon="forbidden"
-    title={m.inv_counts_forbidden_title()}
-    body={m.inv_counts_forbidden_body({ business: p.businessName })}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.inv_tab_counts()}
+      back={{ href: `${p.tenant}/inventory`, label: m.inv_tab_stock() }}
+    />
+    <PageEmpty
+      kind="restricted"
+      title={m.inv_counts_forbidden_title()}
+      description={m.inv_counts_forbidden_body({ business: p.businessName })}
+    />
+  </div>
 {:else}
+  {@const back = { href: `${p.tenant}/inventory/counts`, label: m.inv_tab_counts() }}
   <div class="flex flex-col gap-8 pb-28 sm:pb-8">
-    <div class="flex flex-col gap-4">
-      <Button
-        variant="ghost"
-        href={`${p.tenant}/inventory/counts`}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="chevron-left" size={16} />{m.inv_tab_counts()}</Button
-      >
-      <SectionView
-        state={section}
-        noun={m.inv_noun_the_count()}
-        featureLabel={m.inv_title()}
-        onRetry={() => count.refetch()}
-        retrying={count.isFetching}
-      >
-        {#snippet loading()}
-          <div class="flex flex-col gap-3">
-            <Skeleton class="h-9 w-56" /><Skeleton class="h-4 w-80" />
-            <div class="mt-6 divide-y border-y">
-              {#each [0, 1, 2, 3, 4] as i (i)}
-                <div class="flex items-center gap-4 py-5">
-                  <Skeleton class="h-4 w-40" /><Skeleton class="ml-auto h-12 w-28" /><Skeleton
-                    class="h-12 w-28"
-                  />
-                </div>
-              {/each}
-            </div>
-          </div>
-        {/snippet}
-        {#snippet empty()}{/snippet}
-        {#snippet data(d)}
-          <div class="flex flex-col gap-8">
-            <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-              <div class="flex min-w-0 flex-col gap-1.5">
-                <div class="flex flex-wrap items-center gap-3">
-                  <h1
-                    class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
-                  >
-                    {m.inv_count_number({ number: d.number })}
-                  </h1>
-                  <Badge tone={STATUS_TONE[d.status]}>{countStatusLabel(d.status)}</Badge>
-                </div>
-                <p class="text-[0.875rem] leading-6 text-muted-foreground">
-                  {(d.blind ? m.inv_count_meta_blind : m.inv_count_meta)({
-                    type: countTypeLabel(d.type),
-                    count: d.lineCount,
-                    who: d.startedBy,
-                    when: clock(d.startedAt),
-                  })}
-                </p>
-              </div>
+    <SectionView
+      state={section}
+      noun={m.inv_noun_the_count()}
+      featureLabel={m.inv_title()}
+      onRetry={() => count.refetch()}
+      retrying={count.isFetching}
+    >
+      {#snippet loading()}
+        <div class="flex flex-col gap-8">
+          <PageHeader title={m.inv_move_count_variance()} {back} />
+          <FactList label={m.inv_move_count_variance()} facts={[]} loading />
+          <TableSkeleton
+            columns={[{ label: m.common_name() }, { numeric: true }, { numeric: true }]}
+            rows={6}
+          />
+        </div>
+      {/snippet}
+      {#snippet empty()}{/snippet}
+      {#snippet data(d)}
+        <div class="flex flex-col gap-8">
+          <PageHeader title={m.inv_count_number({ number: d.number })} {back}>
+            {#snippet status()}
+              <Badge tone={STATUS_TONE[d.status]}>{countStatusLabel(d.status)}</Badge>
+            {/snippet}
+            {#snippet meta()}
+              <span
+                >{(d.blind ? m.inv_count_meta_blind : m.inv_count_meta)({
+                  type: countTypeLabel(d.type),
+                  count: d.lineCount,
+                  who: d.startedBy,
+                  when: clock(d.startedAt),
+                })}</span
+              >
+            {/snippet}
+            {#snippet actions()}
               {#if open && access.startCount}
-                <Button variant="destructive-ghost" onclick={() => (confirmCancel = true)}
-                  >{m.inv_cancel_count()}</Button
-                >
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger>
+                    {#snippet child({ props })}
+                      <IconButton
+                        {...props}
+                        icon="more"
+                        variant="outline"
+                        label={m.inv_ui_count_more({ number: d.number })}
+                      />
+                    {/snippet}
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Content align="end">
+                    <DropdownMenu.Item variant="destructive" onSelect={() => (confirmCancel = true)}
+                      ><Icon name="close" size={16} />{m.inv_cancel_count()}</DropdownMenu.Item
+                    >
+                  </DropdownMenu.Content>
+                </DropdownMenu.Root>
               {/if}
-            </header>
+            {/snippet}
+          </PageHeader>
 
             {#if canReview || d.status === 'posted'}
               <ol class="flex items-center gap-2 text-sm" aria-label={m.inv_steps()}>
@@ -365,12 +391,7 @@
             {/if}
 
             {#if step === 'review' && d.canSeeExpected}
-              <FigureStrip
-                label={m.inv_count_review_label({ number: d.number })}
-                loading={false}
-                {lead}
-                {figures}
-              />
+              <FactList label={m.inv_count_review_label({ number: d.number })} {facts} />
               <CountReview
                 count={d}
                 currency={p.currency}
@@ -480,7 +501,6 @@
             onConfirm={doCancel}
           />
         {/snippet}
-      </SectionView>
-    </div>
+    </SectionView>
   </div>
 {/if}
