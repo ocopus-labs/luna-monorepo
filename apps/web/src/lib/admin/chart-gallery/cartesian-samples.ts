@@ -160,13 +160,14 @@ export const DISH_GROUPS: ScatterGroup[] = [
   { key: 'bread', label: 'Breads', tone: 5 },
 ];
 
-const step = (
+type StepRow = readonly [
   id: string,
   label: string,
   value: number,
   running: number,
-  pending = false,
-): WaterfallStep => ({
+  pending?: boolean,
+];
+const step = ([id, label, value, running, pending]: StepRow): WaterfallStep => ({
   id,
   label,
   value,
@@ -176,11 +177,11 @@ const step = (
 });
 export const GROSS_TO_NET: WaterfallStep[] = [
   { id: 'gross', label: 'Gross', value: 18_42_000, total: true, display: rs(18_42_000) },
-  step('disc', 'Discounts', -1_12_400, 17_29_600),
-  step('comp', 'Comps', -38_200, 16_91_400),
-  step('refund', 'Refunds', -21_900, 16_69_500),
-  step('svc', 'Service charge', 84_300, 17_53_800),
-  step('tips', 'Tips', 26_100, 17_79_900, true),
+  step(['disc', 'Discounts', -1_12_400, 17_29_600]),
+  step(['comp', 'Comps', -38_200, 16_91_400]),
+  step(['refund', 'Refunds', -21_900, 16_69_500]),
+  step(['svc', 'Service charge', 84_300, 17_53_800]),
+  step(['tips', 'Tips', 26_100, 17_79_900, true]),
   { id: 'net', label: 'Net', value: 17_79_900, total: true, display: rs(17_79_900) },
 ];
 
