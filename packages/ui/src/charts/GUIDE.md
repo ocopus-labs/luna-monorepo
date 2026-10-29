@@ -1,11 +1,18 @@
 # Which chart
 
-A short guide to picking a chart from `@ocopus/ui/charts`. VIZ-1 set out the
-engine and the rules; VIZ-2 adds the cartesian catalog, VIZ-3 the part-of-whole,
-radial and KPI charts, VIZ-4 the flows, relations and hierarchies, VIZ-5 the
-time, multivariate and stats charts, VIZ-6 the maps (below), and VIZ-7
-finishes the guide with a Storybook docs page.
-Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.md` §1.
+The guide to `@ocopus/ui/charts`: which chart answers which question, the
+rules every chart keeps, every component in one shape, and how to add one.
+The charts were built in the VIZ series (VIZ-1 engine and dashboard kit,
+VIZ-2 cartesian, VIZ-3 part of a whole and radial, VIZ-4 flows, VIZ-5 time
+and stats, VIZ-6 maps, VIZ-7 this guide, the gallery and the numbers).
+
+- **See them all**: the gallery at `/admin/dev/charts` (super admin only:
+  every component on sample data, light beside dark, one family at a time
+  with `?family=`), and Storybook (_Charts/*_, _Analytics/Chart kit_; every
+  story is in the visual baselines).
+- **Numbers**: `docs/benchmarks/2026-10-30-charts-v2.md` (bundle per part
+  and component, first render, precache, tap → chart).
+- Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.md` §1.
 
 ## Start from the question
 
@@ -49,6 +56,8 @@ Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.m
 | Many items across 3–7 measures            | `ParallelChart`; pair by pair `ScatterMatrix`              | a radar per item                                        |
 | Open, high, low, close per period         | `Candlestick` (a raw material's price by week)             | a line that hides the swings                            |
 | Small counts people count                 | `PictorialBar` (staff on the floor vs needed)              | symbols for money                                       |
+| How much it changed (↑ 12% vs last Sat)   | `DeltaText` (a word and an arrow, never colour alone)      | a red or green number with no comparison                |
+| The parts of a total on one line          | `StackedBar` (markup; pending hatched)                     | a donut in a table row                                  |
 | A trend inside a `Kpi` tile               | `SparkArea`, `SparkBar` (today hatched), `WinLoss`         | a full chart in a 240 px tile                           |
 
 ## Rules every chart keeps
@@ -72,39 +81,203 @@ Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.m
   show one KPI against a target, never a change over time.
 - **Motion**: a 400 ms grow-in, off under `prefers-reduced-motion`.
 
-## The cartesian catalog (VIZ-2)
+## Readability rules
+
+Every chart is **readable by construction**: it measures before it draws, at
+the box's real width, and never relies on ECharts hiding what collides.
+
+1. **Every name is shown.** A category, slice, node, cell or place is named
+   on the chart, in a legend beside it, or in markup next to it. `hideOverlap`
+   is off. Long names wrap by words onto two lines and are cut with "…" only
+   past that; the full name is always in the tooltip and the table.
+2. **What doesn't fit is folded, and said.** Too many slices, a tile too small
+   for its name, a sankey node too thin for a line, a network label that still
+   touches: they go into one quiet grey "Other" whose tooltip lists what it
+   holds and whose legend or label says how many. A map place too small to
+   label gets a numbered dot and a line in the callout key.
+3. **The box grows rather than squeezing.** Trees grow with their leaves,
+   Gantt lanes with their rows, matrix column bands with turned names; a wide
+   grid scrolls sideways in its own box with the scale kept in view.
+4. **Ordered axes thin to a regular stride** (every 2nd, 3rd … day or hour) so
+   they can still be counted; named categories never thin.
+5. **One value axis.** Two measures of a different scale are two charts.
+6. **Limits**: at most 4 lines, 6 slices, 6 radial rings, 3 radar profiles,
+   8 chord places, ~12 sankey nodes a column, ~15 Gantt lanes. Past them:
+   rank (`BarList`), fold, or small multiples.
+7. **Colour follows the item**, never its rank, so a filter doesn't repaint
+   the rest. Ordered steps are one tone fading. Ramps are one tone at stepped
+   alpha, or diverging around a real midpoint.
+8. **Hatching means "not yet"** (pending, forecast, in transit, today so far,
+   a ghost of last period), and dashed lines are its line form. Every hatched
+   or dashed mark has its own legend entry, drawn so it can be told from the
+   solid one at legend size (the 20 px line swatch, VIZ-7).
+9. **Never colour alone**: increases and decreases, rises and falls, bands and
+   states are said in words in the legend, the table and the read-out.
+10. **Invalid input is named, not dropped**: one line under the chart says
+    what wasn't drawn and why ("Not drawn (no figure, or below zero): Refunds").
+11. **Text equivalent and keyboard**: a visually hidden table, an
+    `aria-hidden` canvas, one tab stop with an arrow-key read-out (↑/↓ a row in
+    grids), nothing that needs hover; a tap shows the tooltip.
+
+## The contract every component keeps
+
+- **Preformatted strings** (`display`, `short`) for the tooltip, the read-out
+  and the table; the server figures only to draw. A chart never sums money
+  across currencies.
+- **`scale`** for any figure the chart works out itself (axis ticks, totals,
+  shares): `{ kind: 'money', currency }` in the outlet's own currency (never an
+  assumed ₹; whole units below one lakh, compact from ₹1L: ₹1.5L, ₹2.4Cr; AED
+  150K), `{ kind: 'count' }` (whole ticks), `{ kind: 'percent' }` or
+  `{ kind: 'number', format }`.
+- **States**: `loading` (a skeleton the chart's height, `aria-busy`), `error`
+  (`{ message, onRetry }`: `ErrorState` with Retry), empty data (one quiet
+  sentence, `emptyText`).
+- **`label`** (the name) and **`description`** (one sentence).
+- **Time is the outlet's**: day keys and a `timeZone`, through `Intl` with an
+  explicit zone, never the browser's.
+- **Tablet**: a tap shows the tooltip; `zoom` pans with a drag but never traps
+  the page scroll (wheel zoom needs Ctrl).
+
+## Components
+
+One section per component, by family; each family keeps its own rules.
+
+### Dashboard kit (VIZ-1)
+
+Stories: _Analytics/Chart kit_. The charts the dashboards shipped with; `TrendChart`
+and `ComparisonBars` draw with the `cartesian` part, the rest are markup (no
+engine chunk, so a grid of tiles costs nothing extra).
+
+#### `TrendChart`
+
+How one figure moved over time (net sales by day), with the last period as a ghost line.
+
+- **Not for:** a few figures at once (`LineChart`), a share (`DonutChart`)
+- **Key props:** `data` (`value`, `ghost`, `display`), `valueLabel`, `ghostLabel`, `pendingTail`, `formatTick`
+- **Engine parts:** `cartesian` · **own code:** 35.5 KB gz as a whole entry (no shared frame; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Analytics/Chart kit_ · gallery `/admin/dev/charts?family=kit`
+
+#### `ComparisonBars`
+
+This period against the last, bucket by bucket (the store dashboard's hour chart).
+
+- **Not for:** more than two periods (`BarChart`), a trend over many days (`TrendChart`)
+- **Key props:** `data` (`value`, `ghost`, `pending`, `display`), `valueLabel`, `ghostLabel`, `scale`
+- **Engine parts:** `cartesian` · **own code:** 35.6 KB gz as a whole entry (no shared frame; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Analytics/Chart kit_ · gallery `/admin/dev/charts?family=kit`
+
+#### `BarList`
+
+A ranking: top items, staff, outlets, with the figure beside each bar.
+
+- **Not for:** parts of one total that must add up (`StackedBar`, `DonutChart`)
+- **Key props:** `items` (`value`, `display`, `tone`, `hint`, `aside`, `image`), `total`, `diverging`
+- **Engine parts:** none (markup) · **own code:** 29.5 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Analytics/Chart kit_ · gallery `/admin/dev/charts?family=kit`
+
+#### `StackedBar`
+
+The parts of one total on one line (payment mix in a card), pending hatched.
+
+- **Not for:** more than ~6 parts, parts over time (`AreaChart`)
+- **Key props:** `segments` (`value`, `display`, `tone`, `pending`), `total`, `height`, `labelMin`
+- **Engine parts:** none (markup) · **own code:** 26.4 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Analytics/Chart kit_ · gallery `/admin/dev/charts?family=kit`
+
+#### `Heatmap`
+
+When in the week or day: weekday × hour, orders or covers.
+
+- **Not for:** a figure per row × column with states (`MatrixHeatmap`), which days of the year (`CalendarHeatmap`)
+- **Key props:** `rows`, `columns`, `cells` (`value`, `display`), `tone`, `emptyLabel`, `formatLegend`
+- **Engine parts:** none (markup) · **own code:** 29.8 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Analytics/Chart kit_ · gallery `/admin/dev/charts?family=kit`
+
+#### `Sparkline`
+
+The shape of a trend inside a `Kpi` tile or a figure strip.
+
+- **Not for:** a chart with axes, gaps in the data (`SparkArea`)
+- **Key props:** `values`, `tone`
+- **Engine parts:** none (SVG) · **own code:** 25.4 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Analytics/Chart kit_ · gallery `/admin/dev/charts?family=kit`
+
+#### `DeltaText`
+
+How much a figure changed against a comparison, in words with an arrow ("↑ 12% vs last Sat by 14:05").
+
+- **Not for:** a figure with no comparison; colour without the word
+- **Key props:** `direction` (`up`/`down`/`flat`/`new`), `amount`, `tone`, `context`
+- **Engine parts:** none (markup) · **own code:** 60.3 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime, and the `Icon` glyphs every page already has)
+- **See it:** story _Analytics/Chart kit_ · gallery `/admin/dev/charts?family=kit`
+
+### Cartesian (VIZ-2)
 
 Stories: _Charts/Cartesian_ (every component, light and dark, in the visual
-baselines). Every one of them:
+baselines). The contract above was first written for these.
 
-- takes **preformatted strings** (`display`) for the tooltip, the read-out and
-  the table, and the server figures only to draw;
-- takes a **`scale`** for its value axis: `{ kind: 'money', currency }` in the
-  outlet's own currency (never an assumed ₹; whole units below one lakh,
-  compact from ₹1L: ₹1.5L, ₹2.4Cr; AED 150K), `{ kind: 'count' }` (whole
-  ticks, `minInterval: 1`), `{ kind: 'percent' }` or
-  `{ kind: 'number', format }`;
-- has the page parts' **states**: `loading` (a skeleton the chart's height,
-  `aria-busy`), `error` (`{ message, onRetry }`: `ErrorState` with Retry),
-  and empty data (one quiet sentence, `emptyText`);
-- is **accessible**: `label` (the name) and `description` (one sentence), the
-  canvas `aria-hidden`, a visually hidden table, and a keyboard read-out (one
-  tab stop; ←/→/Home/End read each category; nothing needs hover);
-- works on a **tablet**: a tap shows the tooltip; `zoom` pans with a drag but
-  never traps the page scroll (wheel zoom needs Ctrl);
-- marks **"not yet"** by hatching: `pending` series and `forecast` rows (lines
-  go dashed over a hatched fill, stacked areas get a hatched "Forecast" band,
-  bars are hatched).
+#### `LineChart`
 
-| Component        | Use it for                                                       | Key props                                                                              | Parts                                                     |
-| ---------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `LineChart`      | a few figures over time (sales per outlet, covers per hour)      | `series`, `curve` (`smooth` / `linear` / `step`), `fill`, `marks`, `zoom`              | `cartesian` (+ `markers` with `marks`, `zoom` with zoom)  |
-| `AreaChart`      | the parts of a total over time; the mix as 100 %                 | `stack` (`stacked` / `percent` / `none`), `curve`, `marks`, `zoom`                     | `cartesian` (+ `markers` for marks or a stacked forecast) |
-| `BarChart`       | figures per category (extended; no breaking change)              | `stacked`, `percent`, `horizontal`, `diverging`, `marks`, `zoom`, `scale`              | `cartesian` (+ `markers`, `zoom`)                         |
-| `ComboChart`     | bars read against a line in the **same unit** (7-day average)    | `bars`, `lines`, `stacked`, `marks`, `zoom`                                            | `cartesian` (+ `markers`, `zoom`)                         |
-| `ScatterChart`   | two figures per item; `size` makes it a bubble chart (area-true) | `points`, `groups`, `xLabel`/`yLabel`/`sizeLabel`, `xScale`/`yScale`, `marks` per axis | `scatter` only (+ `markers`, `zoom`)                      |
-| `WaterfallChart` | how one figure becomes another (gross → net, the cash drawer)    | `steps` (signed `value`, `total`, `pending`, `runningDisplay`), `tones`, `orientation` | `cartesian` + `breaks` (+ `markers`)                      |
-| `RangeChart`     | low to high per period, with a median line                       | `variant` (`band` / `bars`), `lowLabel`/`highLabel`/`midLabel`, `tone`                 | `cartesian` (+ `markers`)                                 |
+A few figures over time (sales per outlet, covers per hour).
+
+- **Not for:** more than 4 lines (rank them: `BarList`), parts of a total (`AreaChart stacked`)
+- **Key props:** `series`, `curve` (`smooth` / `linear` / `step`), `fill`, `marks`, `zoom`
+- **Engine parts:** `cartesian` (+ `markers` with `marks`, `zoom` with zoom) · **own code:** 5.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Cartesian_ · gallery `/admin/dev/charts?family=cartesian`
+
+#### `AreaChart`
+
+The parts of a total over time; the mix as 100 %.
+
+- **Not for:** overlapping fills for unrelated figures (`LineChart`), 5–8 series over many periods (`StreamChart`)
+- **Key props:** `stack` (`stacked` / `percent` / `none`), `curve`, `marks`, `zoom`
+- **Engine parts:** `cartesian` (+ `markers` for marks or a stacked forecast) · **own code:** 5.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Cartesian_ · gallery `/admin/dev/charts?family=cartesian`
+
+#### `BarChart`
+
+Figures per category (extended; no breaking change).
+
+- **Not for:** a trend over many periods (`TrendChart`, `LineChart`), a ranking of many items (`BarList`)
+- **Key props:** `stacked`, `percent`, `horizontal`, `diverging`, `marks`, `zoom`, `scale`
+- **Engine parts:** `cartesian` (+ `markers`, `zoom`) · **own code:** 4.6 KB gz on top of the shared frame
+- **See it:** story _Charts/Cartesian_ · gallery `/admin/dev/charts?family=cartesian`
+
+#### `ComboChart`
+
+Bars read against a line in the **same unit** (7-day average).
+
+- **Not for:** two measures in different units: two charts side by side
+- **Key props:** `bars`, `lines`, `stacked`, `marks`, `zoom`
+- **Engine parts:** `cartesian` (+ `markers`, `zoom`) · **own code:** 4.4 KB gz on top of the shared frame
+- **See it:** story _Charts/Cartesian_ · gallery `/admin/dev/charts?family=cartesian`
+
+#### `ScatterChart`
+
+Two figures per item; `size` makes it a bubble chart (area-true).
+
+- **Not for:** a figure over time (`LineChart`), more than two measures (`ScatterMatrix`, `ParallelChart`)
+- **Key props:** `points`, `groups`, `xLabel`/`yLabel`/`sizeLabel`, `xScale`/`yScale`, `marks` per axis
+- **Engine parts:** `scatter` only (+ `markers`, `zoom`) · **own code:** 3.8 KB gz on top of the shared frame
+- **See it:** story _Charts/Cartesian_ · gallery `/admin/dev/charts?family=cartesian`
+
+#### `WaterfallChart`
+
+How one figure becomes another (gross → net, the cash drawer).
+
+- **Not for:** parts of a total with no order (`StackedBar`, `DonutChart`)
+- **Key props:** `steps` (signed `value`, `total`, `pending`, `runningDisplay`), `tones`, `orientation`
+- **Engine parts:** `cartesian` + `breaks` (+ `markers`) · **own code:** 4.6 KB gz on top of the shared frame
+- **See it:** story _Charts/Cartesian_ · gallery `/admin/dev/charts?family=cartesian`
+
+#### `RangeChart`
+
+Low to high per period, with a median line.
+
+- **Not for:** the full distribution of a sample (`BoxPlot`), an average alone
+- **Key props:** `variant` (`band` / `bars`), `lowLabel`/`highLabel`/`midLabel`, `tone`
+- **Engine parts:** `cartesian` (+ `markers`) · **own code:** 4.2 KB gz on top of the shared frame
+- **See it:** story _Charts/Cartesian_ · gallery `/admin/dev/charts?family=cartesian`
 
 Rules specific to the catalog:
 
@@ -167,7 +340,7 @@ Rules specific to the catalog:
 />
 ```
 
-## Part of a whole, radial and KPI (VIZ-3)
+### Part of a whole (VIZ-3)
 
 Stories: _Charts/Part of whole_ and _Charts/Radial and KPI_ (every component,
 light and dark, with one slice, 20 slices, a zero total, figures below zero or
@@ -201,21 +374,126 @@ arrow-key read-out, a tap for the tooltip) and add the part-of-whole rules:
   empty state.
 - **Shares add up to 100 %** (largest remainder); a sliver reads "<1%".
 
-| Component       | Use it for                                                       | Not for                                                        | Key props                                                        | Parts                   |
-| --------------- | ---------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------- |
-| `DonutChart`    | parts of one total with the total in the centre (payment mix)    | close values, changes over time, more than 6 parts that matter | `data`, `max`, `minShare`, `scale`, `centerLabel`, `centerValue` | `radial`                |
-| `PieChart`      | the same, when there is no total worth showing                   | anything a donut does better (most things)                     | as `DonutChart`                                                  | `radial`                |
-| `WaffleChart`   | a share people can count (bills paid vs pending, 1 square = 1 %) | many parts; exact comparison                                   | as `DonutChart`, `pending` parts hatched, `unitText`             | `custom`                |
-| `MiniDonut`     | a figure's parts in a `Kpi` tile (56 px ring + compact legend)   | a page-level chart                                             | `data`, `max` (4), `scale`                                       | none (SVG markup)       |
-| `TreemapChart`  | many parts of one total (stock value by category → item)         | a few parts (donut), a ranking (`BarList`), negative figures   | `items` (+ `children`), `scale`, `tone`, `rootLabel`             | `custom`                |
-| `SunburstChart` | which group and what inside it, at a glance                      | exact comparison (grouped treemap or a table)                  | `items` with `children`, `scale`                                 | `hierarchy`             |
-| `FunnelChart`   | ordered steps that narrow, with the conversion between them      | unordered categories, steps that grow                          | `steps`, `tone`, `valueLabel`                                    | `radial`                |
-| `RoseChart`     | a figure around a cycle (orders by hour, covers by weekday)      | exact comparison (`BarChart`), weekday × hour (`Heatmap`)      | `data`, `highlight` + `highlightLabel`, `tone`                   | `cartesian` + `radial`  |
-| `GaugeChart`    | one KPI against its target, with bands in words                  | a trend (`TrendChart`), comparing outlets (`BulletChart`)      | `value`, `max`, `target`, `display`, `targetDisplay`, `bands`    | `radial`                |
-| `ProgressRing`  | how far along one figure is; `size="kpi"` for a `Kpi` tile       | a figure with no target                                        | `value`, `max`, `display`, `maxDisplay`, `size`, `caption`       | none (SVG markup)       |
-| `BulletChart`   | many figures against their targets on one axis (outlets)         | figures in different units (two charts)                        | `rows` (`value`, `target`, `bands`), `scale`, `bandLabels`       | `cartesian` + `scatter` |
-| `RadialBar`     | at most 6 items against their own targets, as rings              | more than 6 items (`BulletChart`)                              | `items` (`value`, `target`), `tone`                              | `cartesian` + `radial`  |
-| `RadarChart`    | 1 to 3 profiles across 3 to 8 measures (an outlet's scorecard)   | one measure over time; more than 3 profiles                    | `axes` (`max`, `invert`), `series`                               | `radial`                |
+#### `DonutChart`
+
+Parts of one total with the total in the centre (payment mix).
+
+- **Not for:** close values, changes over time, more than 6 parts that matter
+- **Key props:** `data`, `max`, `minShare`, `scale`, `centerLabel`, `centerValue`
+- **Engine parts:** `radial` · **own code:** 5.9 KB gz on top of the shared frame
+- **See it:** story _Charts/Part of whole_ · gallery `/admin/dev/charts?family=parts`
+
+#### `PieChart`
+
+The same, when there is no total worth showing.
+
+- **Not for:** anything a donut does better (most things)
+- **Key props:** as `DonutChart`
+- **Engine parts:** `radial` · **own code:** 5.9 KB gz on top of the shared frame
+- **See it:** story _Charts/Part of whole_ · gallery `/admin/dev/charts?family=parts`
+
+#### `WaffleChart`
+
+A share people can count (bills paid vs pending, 1 square = 1 %).
+
+- **Not for:** many parts; exact comparison
+- **Key props:** as `DonutChart`, `pending` parts hatched, `unitText`
+- **Engine parts:** `custom` · **own code:** 5.9 KB gz on top of the shared frame
+- **See it:** story _Charts/Part of whole_ · gallery `/admin/dev/charts?family=parts`
+
+#### `MiniDonut`
+
+A figure's parts in a `Kpi` tile (56 px ring + compact legend).
+
+- **Not for:** a page-level chart
+- **Key props:** `data`, `max` (4), `scale`
+- **Engine parts:** none (SVG markup) · **own code:** 29.3 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Charts/Part of whole_ · gallery `/admin/dev/charts?family=parts`
+
+#### `TreemapChart`
+
+Many parts of one total (stock value by category → item).
+
+- **Not for:** a few parts (donut), a ranking (`BarList`), negative figures
+- **Key props:** `items` (+ `children`), `scale`, `tone`, `rootLabel`
+- **Engine parts:** `custom` · **own code:** 6.1 KB gz on top of the shared frame
+- **See it:** story _Charts/Part of whole_ · gallery `/admin/dev/charts?family=parts`
+
+#### `SunburstChart`
+
+Which group and what inside it, at a glance.
+
+- **Not for:** exact comparison (grouped treemap or a table)
+- **Key props:** `items` with `children`, `scale`
+- **Engine parts:** `hierarchy` · **own code:** 5.9 KB gz on top of the shared frame
+- **See it:** story _Charts/Part of whole_ · gallery `/admin/dev/charts?family=parts`
+
+#### `FunnelChart`
+
+Ordered steps that narrow, with the conversion between them.
+
+- **Not for:** unordered categories, steps that grow
+- **Key props:** `steps`, `tone`, `valueLabel`
+- **Engine parts:** `radial` · **own code:** 2.9 KB gz on top of the shared frame
+- **See it:** story _Charts/Part of whole_ · gallery `/admin/dev/charts?family=parts`
+
+### Radial and KPI (VIZ-3)
+
+Stories: _Charts/Radial and KPI_. Same contract and rules as part of a whole.
+
+#### `GaugeChart`
+
+One KPI against its target, with bands in words.
+
+- **Not for:** a trend (`TrendChart`), comparing outlets (`BulletChart`)
+- **Key props:** `value`, `max`, `target`, `display`, `targetDisplay`, `bands`
+- **Engine parts:** `radial` · **own code:** 2.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Radial and KPI_ · gallery `/admin/dev/charts?family=radial`
+
+#### `ProgressRing`
+
+How far along one figure is; `size="kpi"` for a `Kpi` tile.
+
+- **Not for:** a figure with no target
+- **Key props:** `value`, `max`, `display`, `maxDisplay`, `size`, `caption`
+- **Engine parts:** none (SVG markup) · **own code:** 28.9 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Charts/Radial and KPI_ · gallery `/admin/dev/charts?family=radial`
+
+#### `BulletChart`
+
+Many figures against their targets on one axis (outlets).
+
+- **Not for:** figures in different units (two charts)
+- **Key props:** `rows` (`value`, `target`, `bands`), `scale`, `bandLabels`
+- **Engine parts:** `cartesian` + `scatter` · **own code:** 4.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Radial and KPI_ · gallery `/admin/dev/charts?family=radial`
+
+#### `RadialBar`
+
+At most 6 items against their own targets, as rings.
+
+- **Not for:** more than 6 items (`BulletChart`)
+- **Key props:** `items` (`value`, `target`), `tone`
+- **Engine parts:** `cartesian` + `radial` · **own code:** 2.8 KB gz on top of the shared frame
+- **See it:** story _Charts/Radial and KPI_ · gallery `/admin/dev/charts?family=radial`
+
+#### `RadarChart`
+
+1 to 3 profiles across 3 to 8 measures (an outlet's scorecard).
+
+- **Not for:** one measure over time; more than 3 profiles
+- **Key props:** `axes` (`max`, `invert`), `series`
+- **Engine parts:** `radial` · **own code:** 2.4 KB gz on top of the shared frame
+- **See it:** story _Charts/Radial and KPI_ · gallery `/admin/dev/charts?family=radial`
+
+#### `RoseChart`
+
+A figure around a cycle (orders by hour, covers by weekday).
+
+- **Not for:** exact comparison (`BarChart`), weekday × hour (`Heatmap`)
+- **Key props:** `data`, `highlight` + `highlightLabel`, `tone`
+- **Engine parts:** `cartesian` + `radial` · **own code:** 2.4 KB gz on top of the shared frame
+- **See it:** story _Charts/Radial and KPI_ · gallery `/admin/dev/charts?family=radial`
 
 Rules specific to these:
 
@@ -235,27 +513,6 @@ Rules specific to these:
   way back is a real button above the chart, outside the `aria-hidden` box.
 - **Funnel conversion** is from the step before; the table adds the share of
   the first step. After a step of zero no conversion is said.
-
-Bundle (gzip, a production Vite build per component, script in the PR): each
-component's own code on top of the frame every chart shares (`ChartFrame` +
-`EChart`), and the part chunks it loads (shared by every chart of that family,
-fetched once).
-
-| Component                               | Own code        | Parts it loads                             |
-| --------------------------------------- | --------------- | ------------------------------------------ |
-| `DonutChart`, `PieChart`, `WaffleChart` | 5.9 KB          | `radial` 23.3 KB (waffle: `custom` 9.9 KB) |
-| `TreemapChart`                          | 5.9 KB          | `custom` 9.9 KB                            |
-| `SunburstChart`                         | 5.8 KB          | `hierarchy` 24.5 KB                        |
-| `FunnelChart`                           | 2.9 KB          | `radial` 23.3 KB                           |
-| `RoseChart`                             | 2.4 KB          | `radial` 23.3 KB + `cartesian` 0.2 KB      |
-| `RadialBar`                             | 2.7 KB          | `radial` 23.3 KB + `cartesian` 0.2 KB      |
-| `RadarChart`                            | 2.4 KB          | `radial` 23.3 KB                           |
-| `GaugeChart`                            | 1.9 KB          | `radial` 23.3 KB                           |
-| `BulletChart`                           | 3.9 KB          | `cartesian` 0.2 KB + `scatter` 3.6 KB      |
-| `MiniDonut` · `ProgressRing`            | 2.8 KB · 1.1 KB | none (SVG markup)                          |
-
-The core (`engine/runtime.ts`, 179.6 KB in the same build) is unchanged by
-VIZ-3. For comparison `BarChart` is 4.6 KB of own code.
 
 ```svelte
 <script lang="ts">
@@ -281,7 +538,7 @@ VIZ-3. For comparison `BarChart` is 4.6 KB of own code.
 />
 ```
 
-## Flows, relations and hierarchies (VIZ-4)
+### Flows, relations and hierarchies (VIZ-4)
 
 Stories: _Charts/Flow and hierarchy_ (every component, light and dark, with a
 loop in the input, one node, 200 links, 40 children, long names, AED, and the
@@ -324,13 +581,50 @@ tap for the tooltip) and add the flow rules:
 - **Hatching** is a pending flow (stock in transit, UPI to verify), with
   its own legend entry (`pendingLabel`) and said in the table.
 
-| Component      | Use it for                                                                               | Not for                                                                              | Key props                                                              | Parts       |
-| -------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ----------- |
-| `SankeyChart`  | where it went: sales channel → payment mode, HQ store → hubs → outlets                   | parts of one total (`DonutChart`), one flow over time (`AreaChart`), flows that loop | `nodes`, `links` (`pending`), `linkColour`, `maxPerColumn`, `scale`    | `flow`      |
-| `TreeChart`    | what sits under what: menu → section → category → item, a chain's cities and outlets     | how big each part is (`TreemapChart`, `SunburstChart`)                               | `root`, `layout` (`horizontal` / `radial`), `maxChildren`, `highlight` | `hierarchy` |
-| `StreamChart`  | how a mix of **5 to 8 series** shifts over **8+ periods** (category sales over a season) | exact figures (`AreaChart stacked`, `LineChart`), 2 to 4 series (`LineChart`)        | `data`, `series`, `max`, `minShare`, `scale`                           | `flow`      |
-| `NetworkGraph` | what goes with what: dishes ordered in the same bill, items bought together              | flows with a direction (`SankeyChart`), a ranking of pairs (`BarList`)               | `nodes` (`value`, `group`), `links`, `groups`, `layout`, `max`         | `flow`      |
-| `ChordChart`   | **rarely**: two-way exchange between a few places (stock moved between outlets)          | anything a from × to `Heatmap` or a table says better (most things)                  | `nodes`, `links`, `max` (8), `scale`                                   | `flow`      |
+#### `SankeyChart`
+
+Where it went: sales channel → payment mode, HQ store → hubs → outlets.
+
+- **Not for:** parts of one total (`DonutChart`), one flow over time (`AreaChart`), flows that loop
+- **Key props:** `nodes`, `links` (`pending`), `linkColour`, `maxPerColumn`, `scale`
+- **Engine parts:** `sankey` · **own code:** 7.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Flow and hierarchy_ · gallery `/admin/dev/charts?family=flow`
+
+#### `TreeChart`
+
+What sits under what: menu → section → category → item, a chain's cities and outlets.
+
+- **Not for:** how big each part is (`TreemapChart`, `SunburstChart`)
+- **Key props:** `root`, `layout` (`horizontal` / `radial`), `maxChildren`, `highlight`
+- **Engine parts:** `hierarchy` · **own code:** 4.1 KB gz on top of the shared frame
+- **See it:** story _Charts/Flow and hierarchy_ · gallery `/admin/dev/charts?family=flow`
+
+#### `StreamChart`
+
+How a mix of **5 to 8 series** shifts over **8+ periods** (category sales over a season).
+
+- **Not for:** exact figures (`AreaChart stacked`, `LineChart`), 2 to 4 series (`LineChart`)
+- **Key props:** `data`, `series`, `max`, `minShare`, `scale`
+- **Engine parts:** `stream` · **own code:** 4.3 KB gz on top of the shared frame
+- **See it:** story _Charts/Flow and hierarchy_ · gallery `/admin/dev/charts?family=flow`
+
+#### `NetworkGraph`
+
+What goes with what: dishes ordered in the same bill, items bought together.
+
+- **Not for:** flows with a direction (`SankeyChart`), a ranking of pairs (`BarList`)
+- **Key props:** `nodes` (`value`, `group`), `links`, `groups`, `layout`, `max`
+- **Engine parts:** `graph` · **own code:** 6.9 KB gz on top of the shared frame
+- **See it:** story _Charts/Flow and hierarchy_ · gallery `/admin/dev/charts?family=flow`
+
+#### `ChordChart`
+
+**rarely**: two-way exchange between a few places (stock moved between outlets).
+
+- **Not for:** anything a from × to `Heatmap` or a table says better (most things)
+- **Key props:** `nodes`, `links`, `max` (8), `scale`
+- **Engine parts:** `chord` · **own code:** 5.7 KB gz on top of the shared frame
+- **See it:** story _Charts/Flow and hierarchy_ · gallery `/admin/dev/charts?family=flow`
 
 Rules specific to these:
 
@@ -349,20 +643,6 @@ Rules specific to these:
   neighbours. Use it only when a real question needs it.
 - **Chord**: 8 places at most (one tone each); the legend says what each sent
   and received, a ribbon's tooltip both directions. Prefer a `Heatmap`.
-
-Bundle (gzip, the VIZ-3 method: a production Vite build per component, own
-code on top of the `ChartFrame` + `EChart` frame every chart shares, and the
-part chunks it loads with their static imports, fetched once per family):
-
-| Component      | Own code | Parts it loads      |
-| -------------- | -------- | ------------------- |
-| `SankeyChart`  | 6.9 KB   | `flow` 30.5 KB      |
-| `NetworkGraph` | 6.9 KB   | `flow` 30.5 KB      |
-| `ChordChart`   | 5.7 KB   | `flow` 30.5 KB      |
-| `StreamChart`  | 4.3 KB   | `flow` 30.5 KB      |
-| `TreeChart`    | 4.0 KB   | `hierarchy` 24.5 KB |
-
-The core (`engine/runtime.ts`, 179.6 KB) is unchanged by VIZ-4.
 
 ```svelte
 <script lang="ts">
@@ -398,7 +678,7 @@ The core (`engine/runtime.ts`, 179.6 KB) is unchanged by VIZ-4.
 />
 ```
 
-## Time, multivariate and stats (VIZ-5)
+### Time grids (VIZ-5)
 
 Stories: _Charts/Time and stats_ (every component, light and dark, with empty
 cells, a one-cell grid, a 20 × 30 grid, long names, AED and US$, IST beside
@@ -446,20 +726,117 @@ tooltip) and add:
 - **Grids read in two directions**: `ChartFrame` takes a `stride`; ↑/↓ move a
   row (a week in a calendar) and ←/→ a cell.
 
-| Component         | Use it for                                                                                          | Not for                                                                                       | Key props                                                                                                                    | Parts                |
-| ----------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| `MatrixHeatmap`   | a figure per row × column: **size × colour sell-through**, outlet × month against plan, SKU × store | weekday × hour (the markup `Heatmap`), a ranking (`BarList`), exact comparison of a few cells | `rows`, `columns`, `cells` (`value`, `display`, `short`, `state`: `out`/`off`), `max`, `midpoint`, `selected`, `onCellClick` | `custom`             |
-| `CalendarHeatmap` | **which days** were strong or quiet: sales by day across a year (`weeks`) or this month (`month`)   | the trend (`TrendChart`), weekday × hour (`Heatmap`)                                          | `days` (`date`, `value`, `display`, `short`, `closed`), `timeZone`, `from`/`to`, `layout`, `weekStart`                       | `custom`             |
-| `GanttChart`      | who or what is busy when: **shifts**, salon chairs and **appointments**, tailors' **alterations**   | durations compared (`BarChart horizontal`), more than ~15 lanes (split by team)               | `lanes`, `tasks` (`start`/`end` instants, `kind`, `pending`, `detail`), `kinds`, `timeZone`, `range`, `now`                  | `custom`             |
-| `TimelineChart`   | **who leads, and when that changed**: top dishes month by month, best styles week by week           | one figure over time (`TrendChart`), a mix over time (`StreamChart`)                          | `frames` (`items`), `max`, `highlight`, `start`                                                                              | `time` + `cartesian` |
-| `ParallelChart`   | the **shape** of many items across 3–7 measures (outlets by sales, bill, covers, food cost, rating) | two measures (`ScatterChart`), one measure (rank them)                                        | `axes` (`scale`, `invert`), `items`, `groups`, `highlight`                                                                   | `multi`              |
-| `ScatterMatrix`   | **which two measures move together**, before picking one pair for a `ScatterChart`                  | more than 5 measures; one pair (`ScatterChart`)                                               | as `ParallelChart`                                                                                                           | `scatter`            |
-| `BoxPlot`         | **spread**, not just the average: **bill size** per outlet or weekday, ticket time per station      | low to high per period (`RangeChart`), a handful of samples (list them)                       | `groups` (`samples` or the server's `stats`), `scale`, `orientation`, `countLabel`                                           | `stats` + `scatter`  |
-| `Candlestick`     | open, high, low and close per period: a **raw material's price** by week, the drawer through a day  | one figure per period (`TrendChart`), anything without a real open and close                  | `data`, `riseTone`/`fallTone` (which way is bad), `riseLabel`/`fallLabel`                                                    | `stats`              |
-| `PictorialBar`    | small **counts people count**: staff on the floor against staff needed, covers by table size        | money, figures past ~40 symbols a row (`BarChart`)                                            | `data` (`value`, `target`), `unit`, `unitText`, `symbol`                                                                     | `stats`              |
-| `SparkArea`       | the shape of a trend in a `Kpi` tile (covers, average bill)                                         | a chart with axes                                                                             | `values` (`null` = a gap), `label`                                                                                           | none (SVG)           |
-| `SparkBar`        | micro bars in a `Kpi` tile, today so far **hatched** (`pending`)                                    | as `Sparkline`                                                                                | `values`, `pending`, `highlight`, `label`                                                                                    | none (markup)        |
-| `WinLoss`         | above or below a mark, period by period, in a `Kpi` tile (days above target)                        | the size of the miss (`BarChart diverging`)                                                   | `values`, `mark`, `label` (read with the count)                                                                              | none (markup)        |
+#### `MatrixHeatmap`
+
+A figure per row × column: **size × colour sell-through**, outlet × month against plan, SKU × store.
+
+- **Not for:** weekday × hour (the markup `Heatmap`), a ranking (`BarList`), exact comparison of a few cells
+- **Key props:** `rows`, `columns`, `cells` (`value`, `display`, `short`, `state`: `out`/`off`), `max`, `midpoint`, `selected`, `onCellClick`
+- **Engine parts:** `custom` · **own code:** 6.7 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=time`
+
+#### `CalendarHeatmap`
+
+**which days** were strong or quiet: sales by day across a year (`weeks`) or this month (`month`).
+
+- **Not for:** the trend (`TrendChart`), weekday × hour (`Heatmap`)
+- **Key props:** `days` (`date`, `value`, `display`, `short`, `closed`), `timeZone`, `from`/`to`, `layout`, `weekStart`
+- **Engine parts:** `custom` · **own code:** 7.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=time`
+
+#### `GanttChart`
+
+Who or what is busy when: **shifts**, salon chairs and **appointments**, tailors' **alterations**.
+
+- **Not for:** durations compared (`BarChart horizontal`), more than ~15 lanes (split by team)
+- **Key props:** `lanes`, `tasks` (`start`/`end` instants, `kind`, `pending`, `detail`), `kinds`, `timeZone`, `range`, `now`
+- **Engine parts:** `custom` · **own code:** 6.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=time`
+
+#### `TimelineChart`
+
+**who leads, and when that changed**: top dishes month by month, best styles week by week.
+
+- **Not for:** one figure over time (`TrendChart`), a mix over time (`StreamChart`)
+- **Key props:** `frames` (`items`), `max`, `highlight`, `start`
+- **Engine parts:** `time` + `cartesian` · **own code:** 2.9 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=time`
+
+### Multivariate, stats and sparks (VIZ-5)
+
+Stories: _Charts/Time and stats_. Same contract as the time grids.
+
+#### `ParallelChart`
+
+The **shape** of many items across 3–7 measures (outlets by sales, bill, covers, food cost, rating).
+
+- **Not for:** two measures (`ScatterChart`), one measure (rank them)
+- **Key props:** `axes` (`scale`, `invert`), `items`, `groups`, `highlight`
+- **Engine parts:** `multi` · **own code:** 3.7 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=stats`
+
+#### `ScatterMatrix`
+
+**which two measures move together**, before picking one pair for a `ScatterChart`.
+
+- **Not for:** more than 5 measures; one pair (`ScatterChart`)
+- **Key props:** as `ParallelChart`
+- **Engine parts:** `scatter` · **own code:** 4.1 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=stats`
+
+#### `BoxPlot`
+
+**spread**, not just the average: **bill size** per outlet or weekday, ticket time per station.
+
+- **Not for:** low to high per period (`RangeChart`), a handful of samples (list them)
+- **Key props:** `groups` (`samples` or the server's `stats`), `scale`, `orientation`, `countLabel`
+- **Engine parts:** `stats` + `scatter` · **own code:** 5.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=stats`
+
+#### `Candlestick`
+
+Open, high, low and close per period: a **raw material's price** by week, the drawer through a day.
+
+- **Not for:** one figure per period (`TrendChart`), anything without a real open and close
+- **Key props:** `data`, `riseTone`/`fallTone` (which way is bad), `riseLabel`/`fallLabel`
+- **Engine parts:** `stats` · **own code:** 4.0 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=stats`
+
+#### `PictorialBar`
+
+Small **counts people count**: staff on the floor against staff needed, covers by table size.
+
+- **Not for:** money, figures past ~40 symbols a row (`BarChart`)
+- **Key props:** `data` (`value`, `target`), `unit`, `unitText`, `symbol`
+- **Engine parts:** `stats` · **own code:** 3.3 KB gz on top of the shared frame
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=stats`
+
+#### `SparkArea`
+
+The shape of a trend in a `Kpi` tile (covers, average bill).
+
+- **Not for:** a chart with axes
+- **Key props:** `values` (`null` = a gap), `label`
+- **Engine parts:** none (SVG) · **own code:** 25.0 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=stats`
+
+#### `SparkBar`
+
+Micro bars in a `Kpi` tile, today so far **hatched** (`pending`).
+
+- **Not for:** as `Sparkline`
+- **Key props:** `values`, `pending`, `highlight`, `label`
+- **Engine parts:** none (markup) · **own code:** 26.2 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=stats`
+
+#### `WinLoss`
+
+Above or below a mark, period by period, in a `Kpi` tile (days above target).
+
+- **Not for:** the size of the miss (`BarChart diverging`)
+- **Key props:** `values`, `mark`, `label` (read with the count)
+- **Engine parts:** none (markup) · **own code:** 26.6 KB gz as a whole entry (markup; incl. the ~25 KB Svelte runtime)
+- **See it:** story _Charts/Time and stats_ · gallery `/admin/dev/charts?family=stats`
 
 Rules specific to these:
 
@@ -481,27 +858,6 @@ Rules specific to these:
 - **Parallel and scatter matrix axes** each run over their own figures; a
   lower-is-better measure is flipped (`invert`) so up is better on every axis,
   and says so in its name.
-
-Bundle (gzip, the VIZ-3 method: a production Vite build per component, own
-code on top of the `ChartFrame` + `EChart` frame every chart shares, and the
-part chunks it loads with their static imports, fetched once per family):
-
-| Component                            | Own code              | Parts it loads                        |
-| ------------------------------------ | --------------------- | ------------------------------------- |
-| `MatrixHeatmap`                      | 6.7 KB                | `custom` 9.9 KB                       |
-| `CalendarHeatmap`                    | 7.0 KB                | `custom` 9.9 KB                       |
-| `GanttChart`                         | 6.0 KB                | `custom` 9.9 KB                       |
-| `TimelineChart`                      | 3.0 KB                | `time` 15.4 KB + `cartesian` 0.2 KB   |
-| `ParallelChart`                      | 3.7 KB                | `multi` 10.0 KB                       |
-| `ScatterMatrix`                      | 4.1 KB                | `scatter` 3.6 KB                      |
-| `BoxPlot`                            | 5.0 KB                | `stats` 9.0 KB + `scatter` 3.6 KB     |
-| `Candlestick`                        | 4.1 KB                | `stats` 9.0 KB                        |
-| `PictorialBar`                       | 3.3 KB                | `stats` 9.0 KB                        |
-| `SparkArea` · `SparkBar` · `WinLoss` | 25.0 · 26.2 · 26.6 KB | none (markup; `Sparkline` is 25.4 KB) |
-
-The spark figures are a whole entry with the Svelte runtime (no frame),
-next to `Sparkline` measured the same way. The core (`engine/runtime.ts`,
-179.6 KB) is unchanged by VIZ-5.
 
 ```svelte
 <script lang="ts">
@@ -537,7 +893,7 @@ next to `Sparkline` measured the same way. The core (`engine/runtime.ts`,
 />
 ```
 
-## Maps (VIZ-6)
+### Maps (VIZ-6)
 
 Stories: _Charts/Geo_ (every component, light and dark, with unknown places
 and old spellings, every state at zero, one state, the small UTs at 360 px,
@@ -596,28 +952,32 @@ the arrow-key read-out, a tap for the tooltip) and add the map rules:
   gz). A failed fetch is the frame's error with Retry. Rebuild them only
   with `scripts/build-geo.mjs`.
 
-| Component       | Use it for                                                                                                                       | Not for                                                      | Key props                                                                                                        | Parts |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ----- |
-| `ChoroplethMap` | a figure per **state** (`india-states`), per **district** of one state (`india-districts` + `within`), per **country** (`world`) | exact comparison of a few places (the ranked list does that) | `map`, `within`, `data` (`place`, `value`, `display`, `short`), `scale`, `midpoint`, `selected`, `onRegionClick` | `geo` |
-| `PointMap`      | outlets or customers **by city**, sized by a figure, coloured by `groups`                                                        | individual addresses (PII), more than ~200 places            | `points` (`lat`, `lon`, `value`, `display`, `group`), `groups`, `scale`, `onPointClick`                          | `geo` |
-| `FlowMap`       | **stock transfers** DC → stores, HQ → outlets                                                                                    | flows without geography (`SankeyChart`)                      | `places` (`kind`), `flows` (`from`, `to`, `value`, `pending`), `kinds` (`hub`), `pendingLabel`                   | `geo` |
+#### `ChoroplethMap`
 
-Bundle (gzip, the VIZ-3 method: a production Vite build per component, own
-code on top of the `ChartFrame` + `EChart` frame every chart shares, and the
-part chunks it loads with their static imports, fetched once per family).
-All three load only the `geo` part; the map assets are separate files and
-not counted here.
+A figure per **state** (`india-states`), per **district** of one state (`india-districts` + `within`), per **country** (`world`).
 
-| Component       | Own code | Parts it loads |
-| --------------- | -------- | -------------- |
-| `ChoroplethMap` | 12.4 KB  | `geo` 29.4 KB  |
-| `PointMap`      | 9.4 KB   | `geo` 29.4 KB  |
-| `FlowMap`       | 9.6 KB   | `geo` 29.4 KB  |
+- **Not for:** exact comparison of a few places (the ranked list does that)
+- **Key props:** `map`, `within`, `data` (`place`, `value`, `display`, `short`), `scale`, `midpoint`, `selected`, `onRegionClick`
+- **Engine parts:** `geo` · **own code:** 12.5 KB gz on top of the shared frame
+- **See it:** story _Charts/Geo_ · gallery `/admin/dev/charts?family=geo`
 
-Own code includes the shared map code (`geo-shape`, the place tables, the
-ranked list), fetched once for every map on a page. The core
-(`engine/runtime.ts`, 179.6 KB) is unchanged by VIZ-6 apart from re-exporting
-`registerMap`.
+#### `PointMap`
+
+Outlets or customers **by city**, sized by a figure, coloured by `groups`.
+
+- **Not for:** individual addresses (PII), more than ~200 places
+- **Key props:** `points` (`lat`, `lon`, `value`, `display`, `group`), `groups`, `scale`, `onPointClick`
+- **Engine parts:** `geo` · **own code:** 9.5 KB gz on top of the shared frame
+- **See it:** story _Charts/Geo_ · gallery `/admin/dev/charts?family=geo`
+
+#### `FlowMap`
+
+**stock transfers** DC → stores, HQ → outlets.
+
+- **Not for:** flows without geography (`SankeyChart`)
+- **Key props:** `places` (`kind`), `flows` (`from`, `to`, `value`, `pending`), `kinds` (`hub`), `pendingLabel`
+- **Engine parts:** `geo` · **own code:** 9.6 KB gz on top of the shared frame
+- **See it:** story _Charts/Geo_ · gallery `/admin/dev/charts?family=geo`
 
 ```svelte
 <script lang="ts">
@@ -646,23 +1006,35 @@ ranked list), fetched once for every map on a page. The core
 ## Pay only for what you draw (engine parts)
 
 `EChart` loads the core (canvas, grid, tooltip, axis pointer, aria) plus the
-`parts` you name. Every part is its own lazy chunk:
+`parts` you name. Every part is its own lazy chunk, fetched once per page and
+shared by every chart that names it. The core is 179.6 KB gz; each part
+(with the helper chunks it pulls) on top:
 
-| Part                          | Draws                                                       |
-| ----------------------------- | ----------------------------------------------------------- |
-| `cartesian`                   | bar, line                                                   |
-| `scatter`                     | scatter, effectScatter                                      |
-| `stats`                       | boxplot, candlestick, pictorialBar                          |
-| `heatmap` · `visualMap`       | engine heatmap + visual map · the visual map alone          |
-| `custom`                      | the custom series (waffle, treemap, the VIZ-5 grids)        |
-| `markers` · `legend` · `zoom` | markLine/Point/Area · the ECharts legend · dataZoom + brush |
-| `breaks`                      | axis breaks (a cut value axis, the waterfall)               |
-| `radial`                      | pie, donut, gauge, funnel, radar, polar (rose, radial bars) |
-| `hierarchy`                   | sunburst, tree (and ECharts' own treemap)                   |
-| `flow`                        | sankey, graph, chord, themeRiver                            |
-| `time`                        | calendar, matrix, timeline                                  |
-| `multi`                       | parallel                                                    |
-| `geo`                         | geo, map, lines, scatter (the maps; GeoJSON fetched)        |
+| Part        | Draws                                                       | KB gz |
+| ----------- | ----------------------------------------------------------- | ----- |
+| `cartesian` | bar, line                                                   | 0.2   |
+| `scatter`   | scatter, effectScatter                                      | 4.2   |
+| `stats`     | boxplot, candlestick, pictorialBar                          | 9.0   |
+| `heatmap`   | engine heatmap + visual map                                 | 15.7  |
+| `visualMap` | the visual map alone                                        | 13.1  |
+| `custom`    | the custom series (waffle, treemap, the VIZ-5 grids)        | 9.9   |
+| `markers`   | markLine/Point/Area                                         | 8.9   |
+| `legend`    | the ECharts legend                                          | 6.5   |
+| `zoom`      | dataZoom + brush                                            | 25.8  |
+| `breaks`    | axis breaks (a cut value axis, the waterfall)               | 4.5   |
+| `radial`    | pie, donut, gauge, funnel, radar, polar (rose, radial bars) | 23.4  |
+| `hierarchy` | sunburst, tree (and ECharts' own treemap)                   | 24.5  |
+| `sankey`    | sankey                                                      | 14.0  |
+| `graph`     | graph, force and circular (network)                         | 18.1  |
+| `chord`     | chord                                                       | 6.8   |
+| `stream`    | themeRiver + single axis (stream)                           | 5.8   |
+| `time`      | calendar, matrix, timeline                                  | 15.4  |
+| `multi`     | parallel                                                    | 10.0  |
+| `geo`       | geo, map, lines, scatter (the maps; GeoJSON fetched)        | 29.4  |
+
+VIZ-7 split the VIZ-4 `flow` part (all four flow types) into `sankey`,
+`graph`, `chord` and `stream`: a page with only a sankey no longer downloads the
+other three.
 
 A bespoke chart (the escape hatch):
 
@@ -679,15 +1051,46 @@ A bespoke chart (the escape hatch):
 <!-- plus the text equivalent -->
 ```
 
-Option builders for the catalog components are pure functions in `options/`,
-with assertions in `test/chart-options.test.ts` (VIZ-1),
-`test/chart-options-cartesian.test.ts` (VIZ-2) and
-`test/chart-options-parts.test.ts` (VIZ-3), `test/chart-options-flow.test.ts`
-(VIZ-4), `test/chart-options-time.test.ts` (VIZ-5) and
-`test/chart-options-geo.test.ts` (VIZ-6, with `test/geo-boundary.test.ts`);
-the components' states, tables and read-outs are tested in
-`test/charts-cartesian.test.ts`, `test/charts-parts.test.ts`,
-`test/charts-flow.test.ts`, `test/charts-time.test.ts` and
-`test/charts-geo.test.ts`. A catalog
-component computes its parts with `partsFor(base, { markers, zoom })`, so the
-opt-in parts load only when its props use them.
+## How to add a chart
+
+1. **Check the chooser first.** Most new questions are an existing component
+   with new data, or a prop on one. A new component needs a question none of
+   these answers.
+2. **Write the option builder as a pure function** in `options/<name>.ts`:
+   data + theme + box size in, an ECharts option out. Measure what it places
+   (`engine/text-measure.ts`, `options/labels.ts`, `options/scene.ts` for
+   px-laid grids) and fold or grow per the readability rules. Test it in
+   `test/chart-options-<family>.test.ts` (labels shown, folds, notes, tones,
+   no hex).
+3. **Use the parts you need, no more.** Name them in the component
+   (`const parts = [chartParts.sankey]`, or `partsFor(base, { markers, zoom })`
+   when props opt in). A new ECharts series or component is a new file under
+   `engine/parts/` with a `register` (`registerOnce`) and a `chartParts`
+   loader; never add to the core (`engine/runtime.ts`).
+4. **Wrap it in `ChartFrame`** (states, legend, note, hidden table, read-out)
+   with the canvas in `EChart` inside an `aria-hidden` box. Small KPI marks
+   are plain SVG or markup with no engine at all.
+5. **Tokens only**: `chartToneVar`, `toneFill`, `t.hatch`, `gapBorder`,
+   `toneText`; `pnpm --filter @ocopus/ui lint` fails on hex.
+6. **Strings** go in `@ocopus/i18n` (`ui_chart_*`), English first, then hi/mr.
+7. **Stories** in the family's `*.stories.svelte`: light and dark, the edge
+   cases (one item, many items, zero, below zero, missing, long names, AED, the
+   states). They join the visual baselines
+   (`pnpm --filter @ocopus/ui test:visual`).
+8. **Component tests** in `test/charts-<family>.test.ts`: states, table,
+   read-out, axe.
+9. **Add it here** (chooser row + a section in this shape), to the gallery
+   (`apps/web/src/lib/admin/chart-gallery/`: `families.ts` and the family's
+   file), and measure it with the bundle script in the benchmark note.
+
+## Tests
+
+Option builders are pure functions in `options/`, with assertions in
+`test/chart-options.test.ts` (VIZ-1, the parts), `test/chart-options-cartesian.test.ts`
+(VIZ-2), `test/chart-options-parts.test.ts` (VIZ-3), `test/chart-options-flow.test.ts`
+(VIZ-4), `test/chart-options-time.test.ts` (VIZ-5) and `test/chart-options-geo.test.ts`
+(VIZ-6, with `test/geo-boundary.test.ts`); the components' states, tables and
+read-outs in `test/charts-cartesian.test.ts`, `test/charts-parts.test.ts`,
+`test/charts-flow.test.ts`, `test/charts-time.test.ts` and `test/charts-geo.test.ts`.
+A catalog component computes its parts with `partsFor(base, { markers, zoom })`,
+so the opt-in parts load only when its props use them.

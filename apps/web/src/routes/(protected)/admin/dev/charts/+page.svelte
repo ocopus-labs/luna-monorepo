@@ -21,6 +21,9 @@
    */
   const env = publicEnv();
   const view = $derived(galleryView(page.url.searchParams.get('view')));
+  /** `?family=<id>` shows one family on its own (a link to share, and the perf runs). */
+  const only = $derived(GALLERY_FAMILIES.find((f) => f.id === page.url.searchParams.get('family')));
+  const shown = $derived(only ? [only] : GALLERY_FAMILIES);
 
   $effect(() => {
     const root = document.documentElement;
@@ -51,13 +54,20 @@
 
   <nav aria-label="Families" class="-mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
     {#each GALLERY_FAMILIES as f (f.id)}
-      <a class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" href={`#${f.id}`}>
+      <a
+        class="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        href={only ? `?family=${f.id}` : `#${f.id}`}
+        aria-current={only?.id === f.id ? 'page' : undefined}
+      >
         {f.title}
       </a>
     {/each}
+    {#if only}
+      <a class="text-primary underline-offset-4 hover:underline" href="?">Every family</a>
+    {/if}
   </nav>
 
-  {#each GALLERY_FAMILIES as family (family.id)}
+  {#each shown as family (family.id)}
     <FamilySection {family} {view} />
   {/each}
 </div>
