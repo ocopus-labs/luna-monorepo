@@ -104,10 +104,33 @@ function paymentChanged(): ConflictException {
 }
 
 /**
+ * CH-FX3: a gateway refund still pending on the payment (outcome unknown)
+ * holds it: deleting it would strand that refund (its finish would never
+ * find the payment again).
+ */
+async function assertNoPendingRefund(
+  tx: Tx,
+  req: VoidPaymentRequest,
+): Promise<void> {
+  const pending = await tx.refund.count({
+    where: {
+      paymentId: req.paymentId,
+      businessId: req.businessId,
+      status: 'pending',
+    },
+  });
+  if (pending === 0) return;
+  throw new ConflictException({
+    code: 'REFUND_IN_PROGRESS',
+    message:
+      'A gateway refund on this payment is still pending. Check again once it completes or fails.',
+  });
+}
+
+/**
  * CH-FX3: the payment re-read under the order's lock (every payment and
  * refund writer takes it first) and checked again: the read before the
- * lock may be stale. A gateway refund still pending on it (outcome
- * unknown) holds it too: deleting it would strand that refund.
+ * lock may be stale.
  */
 async function lockedDeletable(
   tx: Tx,
@@ -118,20 +141,7 @@ async function lockedDeletable(
   });
   if (!fresh) throw new NotFoundException('Payment not found');
   assertDeletable(fresh);
-  const pending = await tx.refund.count({
-    where: {
-      paymentId: req.paymentId,
-      businessId: req.businessId,
-      status: 'pending',
-    },
-  });
-  if (pending > 0) {
-    throw new ConflictException({
-      code: 'REFUND_IN_PROGRESS',
-      message:
-        'A gateway refund on this payment is still pending. Check again once it completes or fails.',
-    });
-  }
+  await assertNoPendingRefund(tx, req);
   return fresh;
 }
 
