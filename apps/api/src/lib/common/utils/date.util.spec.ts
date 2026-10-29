@@ -109,9 +109,10 @@ describe('date.util', () => {
       expect(y.end.getTime()).toBe(t.start.getTime());
     });
 
-    it('keeps rolling-window semantics for week', () => {
+    it('keeps rolling-window semantics for week: 7 days incl. today (CH-FX3)', () => {
       const { start, end } = rangeForPeriod('week', IST, now);
-      expect(start.toISOString()).toBe('2026-07-11T18:30:00.000Z');
+      // 13–19 July IST (it was 12–19 July: 8 days).
+      expect(start.toISOString()).toBe('2026-07-12T18:30:00.000Z');
       expect(end.toISOString()).toBe('2026-07-19T18:30:00.000Z');
     });
 

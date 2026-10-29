@@ -374,7 +374,26 @@ export async function refundReturnTx(
     cashForNonCash: plan.find((p) => p.cashForNonCash)?.payment.method ?? null,
     stockStates,
     creditAmount: totals.creditAmount,
+    ...walletFields(plan, totals, walletBalanceAfter),
+  };
+}
+
+/**
+ * The return's wallet figures. CH-FX3: `walletAmount` (all of it that went
+ * to a wallet, restored wallet payments included) and, beside the
+ * customer's balance after, `walletCreditedAmount` (what was credited to
+ * that wallet as the return's line), so the two are never read as one.
+ */
+function walletFields(
+  plan: ReturnStep[],
+  totals: ReturnTotals,
+  walletBalanceAfter: number | undefined,
+) {
+  return {
     walletAmount: planWalletAmount(plan),
-    ...(walletBalanceAfter !== undefined && { walletBalanceAfter }),
+    ...(walletBalanceAfter !== undefined && {
+      walletCreditedAmount: totals.walletAmount,
+      walletBalanceAfter,
+    }),
   };
 }

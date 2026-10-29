@@ -720,7 +720,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   /**
    * Payment list for the finance page (BE-FIN-04, -05, -25;
    * `queries/payment-list.ts`); `scope: 'own_shift'` forces the caller's own
-   * payments in their shift window and masks customers.
+   * payments in their shift window and masks customers. Missing (or an
+   * explicit `null` from an untyped caller) options read as "no filters";
+   * `limit: 0` reads as 1 (CH-FX3, `clampServicePage`).
    */
   async getPayments(
     businessId: string,

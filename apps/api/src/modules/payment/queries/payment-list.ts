@@ -5,6 +5,7 @@ import {
   financeDayRange,
   parseOptionalFinanceRange,
 } from 'src/lib/common';
+import { clampServicePage } from 'src/lib/common/utils/pagination.util';
 import { paymentTip } from 'src/lib/payments';
 import type { PaymentListResponseDto } from '../dto/payment-finance.dto';
 import { toMinorUnits } from '../payment-summary';
@@ -221,12 +222,14 @@ export async function getPayments(
   const { spec, window } = await listScope(deps, businessId, options, timeZone);
   const base = paymentFilterWhere(spec);
   const where = withStatus(base, options.status);
+  // CH-FX3: `limit: 0` reads as 1 (the route's rule), not as 50.
+  const page = clampServicePage(options.limit, options.offset);
   const [rows, total, byStatus] = await Promise.all([
     deps.prisma.payment.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: options.limit || 50,
-      skip: options.offset || 0,
+      take: page.limit,
+      skip: page.offset,
       select: {
         id: true,
         orderId: true,

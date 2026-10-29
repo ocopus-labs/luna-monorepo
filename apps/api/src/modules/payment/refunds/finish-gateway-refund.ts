@@ -280,15 +280,66 @@ async function sendForJob(
   }
 }
 
-/** The charge a refund row goes back against (it must carry a gateway id). */
+/**
+ * CH-FX3: the refund's payment is gone (voided) or never had a gateway
+ * charge, so the gateway is not called and the row can never finish: it
+ * fails (`resumeLeaseUntil` cleared, so the reconciler stops picking it
+ * up) and a persisted alert asks staff to check the gateway — on a resume
+ * the money may already have gone back.
+ */
+async function stopUnfinishable(
+  deps: RefundDeps,
+  job: GatewayRefundJob,
+): Promise<never> {
+  const { refund } = job;
+  await deps.prisma.refund.updateMany({
+    where: pendingRow(job),
+    data: {
+      status: 'failed',
+      failureReason: 'payment voided or not refundable through the gateway',
+      resumeLeaseUntil: null,
+    },
+  });
+  deps.logger.error(
+    `GATEWAY REFUND STOPPED: payment ${refund.paymentId} of refund ${rowLabel(job)} is voided or has no ${labelOf(job)} charge; check ${labelOf(job)}`,
+  );
+  await deps.prisma.auditLog
+    .create({
+      data: {
+        businessId: job.businessId,
+        userId: null,
+        action: 'payment.refund_unverifiable',
+        resource: 'refund',
+        resourceId: refund.id,
+        details: {
+          gateway: job.gateway,
+          paymentId: refund.paymentId,
+          amount: Number(refund.amount),
+          idempotencyKey: refund.idempotencyKey,
+          reason: 'payment_voided',
+          resumed: job.resume,
+        },
+      },
+    })
+    .catch(() => undefined);
+  throw new NotFoundException('Payment not found');
+}
+
+/**
+ * The charge a refund row goes back against (it must carry a gateway id).
+ * CH-FX3: read like the lock reads it (soft-deleted rows excluded), so a
+ * voided payment never reaches the gateway.
+ */
 async function chargeOf(deps: RefundDeps, job: GatewayRefundJob) {
   const payment = await deps.prisma.payment.findFirst({
-    where: { id: job.refund.paymentId, businessId: job.businessId },
+    where: {
+      id: job.refund.paymentId,
+      businessId: job.businessId,
+      deletedAt: null,
+    },
     select: { gatewayPaymentId: true, orderId: true, currency: true },
   });
-  if (!payment?.gatewayPaymentId) {
-    throw new NotFoundException('Payment not found');
-  }
+  if (!payment?.gatewayPaymentId) return stopUnfinishable(deps, job);
   return payment;
 }
 

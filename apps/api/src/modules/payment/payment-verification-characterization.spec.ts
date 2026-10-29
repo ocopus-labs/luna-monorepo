@@ -191,7 +191,9 @@ describe('confirmUpiPayment (CH-13)', () => {
 });
 
 describe('disputeUpiPayment (CH-13)', () => {
-  it('money already refunded from it: 409 before any lock', async () => {
+  // CH-FX3: the refunded check moved under the order lock (it ran before
+  // it, and a refund committing while we waited went unseen).
+  it('money already refunded from it: 409, checked under the order lock (CH-FX3)', async () => {
     const db = opsDb({
       payments: [upi({ refunds: [{ amount: 1, status: 'completed' }] })],
     });
@@ -199,7 +201,25 @@ describe('disputeUpiPayment (CH-13)', () => {
     await expect(
       service.disputeUpiPayment('r-1', 'p-u1', 'u-9'),
     ).rejects.toBeInstanceOf(ConflictException);
-    expect(db.lockLog).toEqual([]);
+    expect(db.lockLog).toEqual(['orders']);
+    expect(db.payments[0].verification).toBe('unverified');
+  });
+
+  it('a refund that commits while it waits for the lock: 409, nothing disputed (CH-FX3)', async () => {
+    const db = opsDb({ payments: [upi()] });
+    db.onLock('orders', () => {
+      db.payments[0].refunds = [{ amount: 5, status: 'completed' }];
+    });
+    const { service } = opsService(db);
+    const err = await service
+      .disputeUpiPayment('r-1', 'p-u1', 'u-9')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'UPI_VERIFICATION_NOT_PENDING',
+    });
+    expect(db.payments[0].verification).toBe('unverified');
+    expect(db.auditLogs).toHaveLength(0);
   });
 
   it('the note (trimmed) stays in the audit log; the order is flagged once', async () => {
@@ -386,6 +406,51 @@ describe('self-reported payments (CH-13)', () => {
       invoiceNumber: 'INV2627/000001',
     });
     expect(earn).toHaveBeenCalledTimes(1);
+  });
+
+  // CH-FX3 bug 8: like a split or single payment that settles the bill, a
+  // settling confirm clears the order's unarmed gateway attempts; an armed
+  // one (the gateway may have taken money) stays to guard the order.
+  const attempt = (id: string, state: string, orderId = 'o-1') => ({
+    id,
+    businessId: 'r-1',
+    orderId,
+    state,
+    reference: `ref-${id}`,
+  });
+
+  it('a settling confirm clears the unarmed gateway attempts, keeps an armed one (CH-FX3)', async () => {
+    const db = opsDb({
+      orders: [opsOrder({ balanceDue: 40, auditTrail: null })],
+      payments: [report()],
+    });
+    db.gatewayAttempts.push(
+      attempt('ga-c', 'created'),
+      attempt('ga-a', 'armed'),
+      attempt('ga-x', 'created', 'o-other'),
+    );
+    const { service } = opsService(db);
+    const at = (db.payments[0].updatedAt as Date).toISOString();
+    const r = await service.confirmSelfReportedPayment(
+      'r-1',
+      'p-sr',
+      's-1',
+      at,
+    );
+    expect(r.orderPaymentStatus).toBe('paid');
+    expect(db.gatewayAttempts.map((a) => String(a.id)).sort()).toEqual([
+      'ga-a',
+      'ga-x',
+    ]);
+  });
+
+  it('a part-paying confirm leaves the gateway attempts alone (CH-FX3)', async () => {
+    const db = opsDb({ payments: [report()] });
+    db.gatewayAttempts.push(attempt('ga-c', 'created'));
+    const { service } = opsService(db);
+    const at = (db.payments[0].updatedAt as Date).toISOString();
+    await service.confirmSelfReportedPayment('r-1', 'p-sr', 's-1', at);
+    expect(db.gatewayAttempts).toHaveLength(1);
   });
 
   it('reject: cancelled with the reason, the key closed; stale is a 409', async () => {

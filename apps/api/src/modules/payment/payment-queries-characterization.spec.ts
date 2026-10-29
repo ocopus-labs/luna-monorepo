@@ -104,6 +104,28 @@ describe('getPayments (CH-13)', () => {
     expect(r.counts).toMatchObject({ all: 1, pending: 1 });
   });
 
+  // CH-FX3 bug 6: `limit || 50` read 0 as "the default".
+  it.each([
+    [0, 1],
+    [undefined, 50],
+    [null, 50],
+  ])('limit %p lists %p rows (CH-FX3)', async (limit, take) => {
+    const db = opsDb({ payments: rows() });
+    const findMany = jest.spyOn(db.client.payment, 'findMany');
+    const { service } = opsService(db);
+    await service.getPayments('r-1', { limit });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take, skip: 0 }),
+    );
+  });
+
+  it('explicit null options read as no filters (CH-13 facade, documented in CH-FX3)', async () => {
+    const db = opsDb({ payments: rows() });
+    const { service } = opsService(db);
+    const r = await service.getPayments('r-1', null!);
+    expect(r.total).toBe(2);
+  });
+
   it('own shift without a clock-in: the business day; no member: 400', async () => {
     const db = opsDb({ payments: rows() });
     const { service } = opsService(db);
@@ -347,7 +369,9 @@ describe('summaryRange (CH-13)', () => {
     expect(r.end.getTime()).toBeGreaterThan(r.start.getTime());
     expect(r.to).toBe('2026-10-20');
     // The rolling window, not today alone (as rangeForPeriod draws it).
-    expect(r.from).toBe('2026-10-13');
+    // CH-FX3: "week" is the last 7 days including today (14–20 Oct); it
+    // used to start on the 13th (8 calendar days).
+    expect(r.from).toBe('2026-10-14');
   });
 
   it('getPaymentSummary skips disputed UPI and other currencies', async () => {
@@ -586,5 +610,73 @@ describe('softDelete (CH-13)', () => {
       details: { status: 'refunded', amount: 40 },
     });
     expect(events).toHaveLength(1);
+  });
+
+  // CH-FX3 bug 10 (and bug 2's gap): the status read before the lock may be
+  // stale, so it is checked again under the order lock, a pending gateway
+  // refund holds the payment, and the delete is scoped to the business and
+  // the status checked.
+  it('a payment that took money back while it waited for the lock: refused, not deleted (CH-FX3)', async () => {
+    const { service, db } = del({ status: 'refunded' });
+    db.onLock('orders', () => {
+      db.payments[0].status = 'completed';
+    });
+    await expect(service.softDelete('r-1', 'p-1', 's-1')).rejects.toThrow(
+      'This payment still holds money.',
+    );
+    expect(db.payments[0].deletedAt).toBeNull();
+    expect(db.auditLogs).toHaveLength(0);
+  });
+
+  it('deleted by someone else while it waited: 404 (CH-FX3)', async () => {
+    const { service, db } = del({ status: 'refunded' });
+    db.onLock('orders', () => {
+      db.payments[0].deletedAt = new Date();
+    });
+    await expect(
+      service.softDelete('r-1', 'p-1', 's-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(db.auditLogs).toHaveLength(0);
+  });
+
+  it('a gateway refund still pending on it: 409 REFUND_IN_PROGRESS (CH-FX3)', async () => {
+    const db = opsDb({
+      orders: [opsOrder({ balanceDue: 0 })],
+      payments: [opsPayment({ status: 'refunded' })],
+      refunds: [
+        {
+          id: 'rf-1',
+          paymentId: 'p-1',
+          businessId: 'r-1',
+          amount: 40,
+          status: 'pending',
+        },
+      ],
+    });
+    const { service } = opsService(db);
+    const err = await service
+      .softDelete('r-1', 'p-1', 's-1')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({
+      code: 'REFUND_IN_PROGRESS',
+    });
+    expect(db.payments[0].deletedAt).toBeNull();
+  });
+
+  it('the delete is scoped to the business and the status checked under the lock (CH-FX3)', async () => {
+    const { service, db } = del({ status: 'refunded' });
+    const updateMany = jest.spyOn(db.client.payment, 'updateMany');
+    await service.softDelete('r-1', 'p-1', 's-1');
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'p-1',
+        businessId: 'r-1',
+        status: 'refunded',
+        deletedAt: null,
+      },
+      data: { deletedAt: expect.any(Date) },
+    });
+    expect(db.payments[0].deletedAt).toBeInstanceOf(Date);
   });
 });

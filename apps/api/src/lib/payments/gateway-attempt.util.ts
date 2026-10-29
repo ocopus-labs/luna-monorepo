@@ -76,3 +76,19 @@ export function clearGatewayAttempts(
     },
   });
 }
+
+/**
+ * CH-FX3: clear only the order's unarmed attempts (`created`: no charge ever
+ * ran). For a settle that doesn't refuse an armed attempt first (a confirmed
+ * self-report): an armed one may still have taken money, so it stays to
+ * guard the order until the gateway settles or fails it.
+ */
+export function clearUnarmedGatewayAttempts(
+  tx: AttemptClient,
+  businessId: string,
+  orderId: string,
+): Promise<{ count: number }> {
+  return tx.pendingGatewayAttempt.deleteMany({
+    where: { businessId, orderId, state: 'created' },
+  });
+}

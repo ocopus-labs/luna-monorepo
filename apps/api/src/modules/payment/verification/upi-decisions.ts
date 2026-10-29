@@ -167,15 +167,32 @@ async function writeDisputedAudit(
   });
 }
 
-async function disputeUpiTx(tx: Tx, d: UpiDecision): Promise<UpiDecisionState> {
+/** The decided payment (live, of this business), or 404. */
+async function decidedPayment(tx: Tx, d: UpiDecision) {
   const payment = await tx.payment.findFirst({
     where: { id: d.paymentId, businessId: d.businessId, deletedAt: null },
     select: { id: true, orderId: true, amount: true, refunds: true },
   });
   if (!payment) throw new NotFoundException('Payment not found');
-  // Money already refunded from it was real: confirm it instead.
+  return payment;
+}
+
+/**
+ * The payment re-read under the order's lock (every refund takes it first),
+ * so a refund that committed while we waited is seen. Money already
+ * refunded from it was real: confirm it instead (409).
+ */
+async function disputablePayment(tx: Tx, d: UpiDecision) {
+  const payment = await decidedPayment(tx, d);
   if (refundedOn(payment as never) > 0.005) throw upiNotPending();
-  const order = await lockAndReadOrder(tx, payment.orderId, d.businessId);
+  return payment;
+}
+
+async function disputeUpiTx(tx: Tx, d: UpiDecision): Promise<UpiDecisionState> {
+  const { orderId } = await decidedPayment(tx, d);
+  const order = await lockAndReadOrder(tx, orderId, d.businessId);
+  // CH-FX3: the refunded check runs under the lock, not before it.
+  const payment = await disputablePayment(tx, d);
   await moveVerification(tx, d, 'disputed');
   const flags = disputedFlags(order);
   const auditTrail = disputedAuditTrail(order, d, payment);
