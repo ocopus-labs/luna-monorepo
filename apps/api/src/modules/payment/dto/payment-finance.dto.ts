@@ -50,6 +50,7 @@ export class PaymentListQueryDto {
   @IsIn(PAYMENT_LIST_SCOPES)
   scope?: PaymentListScope;
 
+  /** Page size, 1–100 (default 20; 0 or less reads as 1). */
   @IsOptional()
   @IsString()
   limit?: string;
@@ -125,6 +126,7 @@ export class PaymentExportQueryDto {
 
 /** `limit` / `offset` paging, both optional (strings on the wire, clamped). */
 export class FinancePageQueryDto {
+  /** Page size, 1–100 (default 20; 0 or less reads as 1). */
   @IsOptional()
   @IsString()
   limit?: string;

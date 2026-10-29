@@ -1975,6 +1975,12 @@ export const ERROR_CODES = {
     description:
       "The business hasn't connected its own credentials for the gateway. There is no platform-key fallback (BE-RZP-20): hide the online method; owners connect it in Settings > Payment gateways.",
   },
+  PAYMENT_CHANGED: {
+    httpStatus: 409,
+    area: "payments",
+    description:
+      "The payment changed under the request (a refund, payment or delete committed first; CH-FX3 delete re-check under the order lock). Refresh and retry.",
+  },
 
   // ── Refunds ──────────────────────────────────────────────────────────
   REFUND_IN_PROGRESS: {

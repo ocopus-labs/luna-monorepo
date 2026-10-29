@@ -1,7 +1,7 @@
 import { ConflictException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { GIFT_VOUCHER_TENDER, STORE_CREDIT_TENDER } from '@ocopus/domain';
-import { isUniqueViolation } from 'src/lib/common';
+import { isIdempotencyConflict } from '../tenders';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import {
   RETURN_CREDIT_TENDER,
@@ -145,9 +145,11 @@ interface LocatedPayment {
   refundId: string;
 }
 
-/** The refund as recorded on its payment, before its side effects. */
+/** The refund as recorded: its entry carries the refund's own instant. */
 interface RecordedRefund extends LocatedPayment {
   applied: AppliedRefund;
+  /** ISO instant of the refund (row, payment entry, credit note, drawer). */
+  refundedAt: string;
 }
 
 /**
@@ -159,7 +161,7 @@ async function cashOutOfDrawer(
   deps: RefundDeps,
   tx: Tx,
   req: LocalRefundRequest,
-  located: LocatedPayment,
+  located: RecordedRefund,
 ): Promise<boolean | undefined> {
   if (req.dto.refundMethod !== 'cash') return undefined;
   const { payment } = located;
@@ -174,7 +176,8 @@ async function cashOutOfDrawer(
       paymentId: payment.id,
       description: `Cash refund for order ${payment.orderNumber}`,
       performedBy: req.staffId,
-      performedAt: new Date().toISOString(),
+      // CH-FX3: the refund's own instant, as returns do.
+      performedAt: located.refundedAt,
     },
     tx,
   );
@@ -249,20 +252,23 @@ async function localRefundTx(
     payment,
     refundId: entry.id,
     applied,
+    refundedAt: entry.refundedAt,
   });
 }
 
 /**
  * A concurrent send of the same key committed first (it held the order and
  * payment locks); this one's refund, balance change and drawer entry rolled
- * back. Return the winner's; anything else is rethrown.
+ * back. Return the winner's; anything else is rethrown. CH-FX3: only a
+ * clash on a request-key constraint counts (`isIdempotencyConflict`, as the
+ * gateway path): a clash on any other unique column is a real failure.
  */
 async function answerFromWinner(
   deps: RefundDeps,
   req: LocalRefundRequest,
   error: unknown,
 ) {
-  if (!isUniqueViolation(error)) throw error;
+  if (!isIdempotencyConflict(error)) throw error;
   const raced = await findRefundByClientKey(
     deps.prisma,
     req.businessId,

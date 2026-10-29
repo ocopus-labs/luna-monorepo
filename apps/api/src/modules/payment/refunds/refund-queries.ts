@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import type { RefundStatus } from '@ocopus/domain';
+import { clampServicePage } from 'src/lib/common/utils/pagination.util';
 import { SETTLED_PAYMENT_STATUSES } from 'src/lib/payments';
 import type { PaymentRefundListResponseDto } from '../dto/payment-finance.dto';
 import { toMinorUnits } from '../payment-summary';
@@ -139,12 +140,14 @@ export async function getRefunds(
     throw new NotFoundException('Payment not found');
   }
 
+  // CH-FX3: `limit: 0` reads as 1 (the route's rule), not as 50.
+  const page = clampServicePage(query.limit, query.offset);
   const [rows, total] = await Promise.all([
     prisma.refund.findMany({
       where: { paymentId, businessId },
       orderBy: { refundedAt: 'desc' },
-      take: query.limit || 50,
-      skip: query.offset || 0,
+      take: page.limit,
+      skip: page.offset,
       select: {
         id: true,
         paymentId: true,

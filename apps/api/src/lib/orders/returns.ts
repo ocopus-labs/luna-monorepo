@@ -356,9 +356,17 @@ export interface ReturnRefundOutcome {
   creditAmount: number;
   /**
    * RX-48: Σ the refunds that went to a store credit wallet (`store_credit`:
-   * a return settled to the wallet, and wallet payments given back to it).
+   * a return settled to the wallet, and wallet payments given back to the
+   * wallet they were spent from). The return's settlement reads this.
    */
   walletAmount?: number;
+  /**
+   * CH-FX3: the part of `walletAmount` credited to the bill's customer's
+   * wallet as the return's own statement line (money payments settled to
+   * the wallet; wallet payments restored to their own wallet are not in
+   * it). Sent with `walletBalanceAfter`, which is that wallet's balance.
+   */
+  walletCreditedAmount?: number;
   /** RX-48: the bill's customer's wallet balance after the return credited it. */
   walletBalanceAfter?: number;
 }

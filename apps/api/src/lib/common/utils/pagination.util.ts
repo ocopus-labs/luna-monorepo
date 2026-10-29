@@ -24,3 +24,19 @@ export function clampPagination(
     offset: Math.max(0, isNaN(parsedOffset) ? 0 : parsedOffset),
   };
 }
+
+/** What a service read lists when its caller sends no `limit`. */
+export const SERVICE_DEFAULT_PAGE_LIMIT = 50;
+
+/**
+ * CH-FX3: a service read's page, by the same rules as the HTTP query
+ * (`clampPagination`): `limit` 1–100 (0 or less reads as 1, never as "the
+ * default"), `offset` ≥ 0. With no `limit` it lists
+ * `SERVICE_DEFAULT_PAGE_LIMIT` rows (the routes clamp first, default 20).
+ */
+export function clampServicePage(
+  limit?: number,
+  offset?: number,
+): { limit: number; offset: number } {
+  return clampPagination(limit ?? SERVICE_DEFAULT_PAGE_LIMIT, offset);
+}

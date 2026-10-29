@@ -56,31 +56,44 @@ function orderHasCoupon(order: {
   return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
 }
 
+/** One promotions step of a lenient settle, under its own savepoint. */
+interface LenientStep {
+  /** The savepoint's name (one per step, so they never collide). */
+  savepoint: 'refund_loyalty' | 'refund_coupon';
+  run: () => Promise<unknown>;
+  /** The follow-up flag (audit action) written when the step is deferred. */
+  pendingAction: string;
+  /** What the log line names as deferred. */
+  label: string;
+}
+
 /**
  * A lenient settle: the gateway already returned the money, so a loyalty
- * failure must not roll back recording it. Savepoint; the refund cron
- * settles it later.
+ * or coupon failure must not roll back recording it. Savepoint; on a
+ * failure only the step rolls back, is logged and flagged for follow-up
+ * (an audit row), and the refund is still recorded.
  */
-async function settleLoyaltyLeniently(
-  ports: RefundPromotionsPorts & { loyalty: PaymentLoyalty },
+async function runLeniently(
+  ports: RefundPromotionsPorts,
   tx: Tx,
   input: RefundPromotionsInput,
+  step: LenientStep,
 ): Promise<void> {
   const { businessId, order } = input;
-  await tx.$executeRawUnsafe('SAVEPOINT refund_loyalty');
+  await tx.$executeRawUnsafe(`SAVEPOINT ${step.savepoint}`);
   try {
-    await ports.loyalty.settleRefundsTx(tx, businessId, order.id);
-    await tx.$executeRawUnsafe('RELEASE SAVEPOINT refund_loyalty');
+    await step.run();
+    await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${step.savepoint}`);
   } catch (err) {
-    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT refund_loyalty');
+    await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${step.savepoint}`);
     ports.logger.error(
-      `Loyalty refund settlement deferred for order ${order.id}: ${(err as Error).name}`,
+      `${step.label} deferred for order ${order.id}: ${(err as Error).name}`,
     );
     await tx.auditLog.create({
       data: {
         businessId,
         userId: null,
-        action: 'loyalty.refund_settle_pending',
+        action: step.pendingAction,
         resource: 'order',
         resourceId: order.id,
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma's Json input needs it
@@ -88,6 +101,45 @@ async function settleLoyaltyLeniently(
       },
     });
   }
+}
+
+/** Loyalty on a lenient settle: the refund cron settles a deferred one. */
+function loyaltyStep(
+  loyalty: PaymentLoyalty,
+  tx: Tx,
+  input: RefundPromotionsInput,
+): LenientStep {
+  return {
+    savepoint: 'refund_loyalty',
+    run: () => loyalty.settleRefundsTx(tx, input.businessId, input.order.id),
+    pendingAction: 'loyalty.refund_settle_pending',
+    label: 'Loyalty refund settlement',
+  };
+}
+
+/** A bill refunded in full gives its coupon use back. */
+function releaseCoupons(tx: Tx, input: RefundPromotionsInput) {
+  return releaseCouponsForOrderTx(
+    tx,
+    input.businessId,
+    input.order.id,
+    'order_refunded',
+  );
+}
+
+/**
+ * CH-FX3: the coupon release of a lenient settle. A failure here used to
+ * roll the whole recording back, so a gateway refund that already went
+ * through stayed unrecorded (the reconciler retried it forever); it is now
+ * flagged `coupon.refund_release_pending` for follow-up instead.
+ */
+function couponStep(tx: Tx, input: RefundPromotionsInput): LenientStep {
+  return {
+    savepoint: 'refund_coupon',
+    run: () => releaseCoupons(tx, input),
+    pendingAction: 'coupon.refund_release_pending',
+    label: 'Coupon release on refund',
+  };
 }
 
 /**
@@ -106,16 +158,15 @@ export async function settleRefundPromotionsTx(
 ): Promise<void> {
   const { loyalty } = ports;
   if (loyalty && input.lenient) {
-    await settleLoyaltyLeniently({ ...ports, loyalty }, tx, input);
+    await runLeniently(ports, tx, input, loyaltyStep(loyalty, tx, input));
   } else if (loyalty) {
     await loyalty.settleRefundsTx(tx, input.businessId, input.order.id);
   }
-  if (input.orderPaymentStatus === 'refunded' && orderHasCoupon(input.order)) {
-    await releaseCouponsForOrderTx(
-      tx,
-      input.businessId,
-      input.order.id,
-      'order_refunded',
-    );
+  if (input.orderPaymentStatus !== 'refunded') return;
+  if (!orderHasCoupon(input.order)) return;
+  if (input.lenient) {
+    await runLeniently(ports, tx, input, couponStep(tx, input));
+  } else {
+    await releaseCoupons(tx, input);
   }
 }

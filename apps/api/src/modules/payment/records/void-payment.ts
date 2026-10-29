@@ -95,19 +95,77 @@ async function assertNoAccountReceipts(
   }
 }
 
+/** 409: the payment changed under us (a refund, payment or delete won). */
+function paymentChanged(): ConflictException {
+  return new ConflictException({
+    code: 'PAYMENT_CHANGED',
+    message: 'This payment just changed. Refresh and check it again.',
+  });
+}
+
+/**
+ * CH-FX3: the payment re-read under the order's lock (every payment and
+ * refund writer takes it first) and checked again: the read before the
+ * lock may be stale. A gateway refund still pending on it (outcome
+ * unknown) holds it too: deleting it would strand that refund.
+ */
+async function lockedDeletable(
+  tx: Tx,
+  req: VoidPaymentRequest,
+): Promise<Payment> {
+  const fresh = await tx.payment.findFirst({
+    where: { id: req.paymentId, businessId: req.businessId, deletedAt: null },
+  });
+  if (!fresh) throw new NotFoundException('Payment not found');
+  assertDeletable(fresh);
+  const pending = await tx.refund.count({
+    where: {
+      paymentId: req.paymentId,
+      businessId: req.businessId,
+      status: 'pending',
+    },
+  });
+  if (pending > 0) {
+    throw new ConflictException({
+      code: 'REFUND_IN_PROGRESS',
+      message:
+        'A gateway refund on this payment is still pending. Check again once it completes or fails.',
+    });
+  }
+  return fresh;
+}
+
+/** Soft-delete, scoped to the business and the status checked under lock. */
+async function markDeleted(tx: Tx, payment: Payment): Promise<Payment> {
+  const scope = {
+    id: payment.id,
+    businessId: payment.businessId,
+    status: payment.status,
+    deletedAt: null,
+  };
+  const marked = await tx.payment.updateMany({
+    where: scope,
+    data: { deletedAt: new Date() },
+  });
+  if (marked.count !== 1) throw paymentChanged();
+  const deleted = await tx.payment.findFirst({
+    where: { id: payment.id, businessId: payment.businessId },
+  });
+  if (!deleted) throw paymentChanged();
+  return deleted;
+}
+
 /** The delete under the order's lock, the order re-derived, the audit row. */
 async function voidPaymentTx(
   tx: Tx,
   req: VoidPaymentRequest,
-  payment: Payment,
+  seen: Payment,
 ): Promise<Payment> {
   const { businessId, paymentId, staffId, context } = req;
-  const order = await lockAndReadOrder(tx, payment.orderId, businessId);
+  const order = await lockAndReadOrder(tx, seen.orderId, businessId);
+  const payment = await lockedDeletable(tx, req);
   await assertNoAccountReceipts(tx, req, payment, order);
-  const deleted = await tx.payment.update({
-    where: { id: paymentId },
-    data: { deletedAt: new Date() },
-  });
+  const deleted = await markDeleted(tx, payment);
   const state = await recomputeOrderPaymentState(tx, order);
   await tx.auditLog.create({
     data: {

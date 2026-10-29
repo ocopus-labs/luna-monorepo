@@ -143,7 +143,12 @@ describe('CH-12 returns: RX-48 store credit', () => {
       'lockWallet:[{"businessId":"r-1","customerId":"owner-of-c-1","currency":"INR","open":true}]',
       'creditReturn:[{"businessId":"r-1","customerId":"c-1","returnId":"ret-1","orderId":"o-1","amount":30,"currency":"INR","staffId":"mgr-1"}]',
     ]);
-    expect(out).toMatchObject({ walletAmount: 30, walletBalanceAfter: 77 });
+    // CH-FX3: what was credited as the return's line, beside the balance.
+    expect(out).toMatchObject({
+      walletAmount: 30,
+      walletCreditedAmount: 30,
+      walletBalanceAfter: 77,
+    });
     expect(out.refunds[0]).toMatchObject({ method: 'store_credit' });
   });
 
@@ -162,7 +167,41 @@ describe('CH-12 returns: RX-48 store credit', () => {
       /^restoreWallet:\[\{"businessId":"r-1","paymentId":"p-1"/,
     );
     expect(out).not.toHaveProperty('walletBalanceAfter');
+    // CH-FX3: restored to its own wallet, so nothing was credited as the
+    // return's line: `walletAmount` counts it, `walletCreditedAmount` not.
+    expect(out).not.toHaveProperty('walletCreditedAmount');
     expect(out.walletAmount).toBe(30);
+  });
+
+  // CH-FX3 bug 7: a return's result carried two different wallet figures
+  // under one name; the credited part now has its own field.
+  it('a wallet payment and a money payment both to the wallet: total vs credited (CH-FX3)', async () => {
+    const db = refundDb({
+      payments: [
+        razorpayPayment({ id: 'p-g', amount: 50 }),
+        refundPayment({
+          id: 'p-w',
+          paymentNumber: 'PAY-2',
+          method: 'store_credit',
+          amount: 20,
+        }),
+      ],
+    });
+    withLedgers(db, { wallet: [{ customerId: 'c-1', currency: 'INR' }] });
+    const out = await runReturn(db, {
+      amount: 60,
+      taxable: 60,
+      refundMethod: 'store_credit',
+    });
+    expect(out.refunds.map((r) => [r.paymentId, r.amount])).toEqual([
+      ['p-g', 50],
+      ['p-w', 10],
+    ]);
+    expect(out).toMatchObject({
+      walletAmount: 60,
+      walletCreditedAmount: 50,
+      walletBalanceAfter: 77,
+    });
   });
 
   it('puts a voucher payment back onto its voucher, locked first', async () => {

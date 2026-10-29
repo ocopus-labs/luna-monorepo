@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { Payment } from '@prisma/client';
 import {
+  clearUnarmedGatewayAttempts,
   closedSelfReportIdempotencyKey,
   roundMoney,
   selfReportIdempotencyKey,
@@ -210,6 +211,21 @@ async function writeSelfReportAudit(
   });
 }
 
+/**
+ * A confirmed report that settles the bill: like a split or single payment
+ * that settles it, the order's unarmed gateway attempts (a charge that
+ * never ran) are cleared (CH-FX3; an armed one stays, see
+ * `clearUnarmedGatewayAttempts`), and QA P2-8: the settling payment earns.
+ */
+async function closeSettledByReport(
+  deps: VerificationDeps,
+  tx: Tx,
+  s: ConfirmedSettlement,
+): Promise<void> {
+  await clearUnarmedGatewayAttempts(tx, s.businessId, s.order.id);
+  await deps.tx.earnOnSettlement(tx, s.businessId, s.order);
+}
+
 async function confirmSelfReportTx(
   deps: VerificationDeps,
   tx: Tx,
@@ -221,10 +237,7 @@ async function confirmSelfReportTx(
   const invoiceNumber = await settlementInvoiceNumber(deps.tx, tx, s);
   const auditTrail = confirmedAuditTrail(d, s, invoiceNumber);
   await writeOrderSettlement(tx, s, auditTrail, invoiceNumber);
-  // QA P2-8: the confirmed payment that settles the bill earns.
-  if (s.newPaymentStatus === 'paid') {
-    await deps.tx.earnOnSettlement(tx, d.businessId, s.order);
-  }
+  if (s.newPaymentStatus === 'paid') await closeSettledByReport(deps, tx, s);
   await writeSelfReportAudit(tx, d, {
     action: 'payment.self_report_confirm',
     report: s.current,

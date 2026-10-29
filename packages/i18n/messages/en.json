@@ -5279,6 +5279,7 @@
   "err_paid_order_edit_requires_manager": "A manager must edit a paid order",
   "err_pairing_code_invalid": "That pairing code is wrong, expired or already used. Ask a manager for a new code.",
   "err_pairing_code_limit": "There are already 5 pairing codes waiting. Use one or wait 10 minutes.",
+  "err_payment_changed": "This payment just changed. Refresh and check it again.",
   "err_payment_gateway_not_ready": "Online payment isn't ready. An owner can set it up in Settings › Payment gateways.",
   "err_payment_method_not_accepted": "This payment method isn't accepted here.",
   "err_payment_not_applied": "This online payment couldn't be added to the order. Check the order before taking it again.",

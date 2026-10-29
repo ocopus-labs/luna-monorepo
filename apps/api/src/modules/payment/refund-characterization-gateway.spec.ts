@@ -227,6 +227,31 @@ describe('CH-12 gateway refunds: a retried key', () => {
       service.processRefund('r-1', 'p-1', 'mgr-1', body),
     ).rejects.toThrow('Payment not found');
   });
+
+  // CH-FX3 bug 3: a completed refund's replay read voided payments too.
+  it('is not found when the payment was voided since (CH-FX3)', async () => {
+    const { db, service } = gatewaySetup([
+      keyed('k-voided', { status: 'completed' }),
+    ]);
+    // Voided right after the request's own read of the payment.
+    const real = db.client.payment.findFirst;
+    const findFirst = jest
+      .spyOn(db.client.payment, 'findFirst')
+      .mockImplementationOnce(async (args: unknown) => {
+        const row: unknown = await (real as (a: unknown) => Promise<unknown>)(
+          args,
+        );
+        db.payments[0].deletedAt = new Date('2026-10-02T00:00:00Z');
+        return row;
+      });
+    const body = refundBody(40, 'upi', { idempotencyKey: 'k-voided' });
+    await expect(
+      service.processRefund('r-1', 'p-1', 'mgr-1', body),
+    ).rejects.toThrow('Payment not found');
+    expect(findFirst).toHaveBeenLastCalledWith({
+      where: { id: 'p-1', businessId: 'r-1', deletedAt: null },
+    });
+  });
 });
 
 describe('CH-12 refund reconciler', () => {
@@ -265,6 +290,47 @@ describe('CH-12 refund reconciler', () => {
     expect(Logger.prototype.warn).toHaveBeenCalledWith(
       'Refund reconciler: refund:p-1:1 not finished: Payment not found',
     );
+    // CH-FX3: it can never finish, so it is failed and flagged, and the
+    // next run does not pick it up again.
+    expect(db.refunds[0]).toMatchObject({
+      status: 'failed',
+      resumeLeaseUntil: null,
+    });
+    await expect(service.reconcilePendingRefunds()).resolves.toEqual({
+      completed: 0,
+      failed: 0,
+      skipped: 0,
+    });
+  });
+
+  // CH-FX3 bug 2: the finish read the payment without excluding
+  // soft-deleted rows while its lock excluded them, so a refund on a voided
+  // payment called the gateway, failed "not found" under the lock and was
+  // retried every 10 minutes for ever.
+  it('a voided payment never reaches the gateway; the row stops and is flagged (CH-FX3)', async () => {
+    const { db, razorpay, service } = gatewaySetup([priorRefund()]);
+    db.payments[0].deletedAt = new Date('2026-10-02T00:00:00Z');
+    const res = await service.reconcilePendingRefunds();
+    expect(res).toEqual({ completed: 0, failed: 1, skipped: 0 });
+    expect(razorpay.findRefundByKeyForBusiness).not.toHaveBeenCalled();
+    expect(razorpay.createRefundForBusiness).not.toHaveBeenCalled();
+    expect(db.refunds[0]).toMatchObject({
+      status: 'failed',
+      resumeLeaseUntil: null,
+    });
+    expect(db.auditLogs).toContainEqual(
+      expect.objectContaining({
+        businessId: 'r-1',
+        action: 'payment.refund_unverifiable',
+        resourceId: 'ref-prior',
+        details: expect.objectContaining({
+          reason: 'payment_voided',
+          resumed: true,
+        }),
+      }),
+    );
+    // Not picked up again.
+    expect((await service.reconcilePendingRefunds()).failed).toBe(0);
   });
 
   it('records the refund and skips stock with no inventory module', async () => {

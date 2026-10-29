@@ -374,6 +374,7 @@ export const ERROR_MESSAGES = {
   REPLENISH_LINE_INVALID: m.err_replenish_line_invalid,
   ONLINE_ORDERING_INVALID: m.err_online_ordering_invalid,
   PAYMENT_NOT_APPLIED: m.err_payment_not_applied,
+  PAYMENT_CHANGED: m.err_payment_changed,
   PAYMENTS_UNAVAILABLE: m.err_payments_unavailable,
   GATEWAY_METHOD_NOT_MANUAL: m.err_gateway_method_not_manual,
   GATEWAY_ATTEMPT_PENDING: m.err_gateway_attempt_pending,

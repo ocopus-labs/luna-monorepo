@@ -713,6 +713,7 @@ export class ReturnsService {
         walletAmount: outcome.refunds.walletAmount,
       }),
       ...(outcome.refunds.walletBalanceAfter !== undefined && {
+        walletCreditedAmount: outcome.refunds.walletCreditedAmount,
         walletBalanceAfter: outcome.refunds.walletBalanceAfter,
       }),
     };
