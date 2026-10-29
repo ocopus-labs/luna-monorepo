@@ -126,7 +126,9 @@ export const MODE_WEEKS: SeriesDatum[] = [
 export const NET_DAYS: SeriesDatum[] = salesDays(21, [{ key: 'net', base: 52000 }]).map(
   (d, i, all) => {
     const window = all.slice(Math.max(0, i - 6), i + 1);
-    const avg = Math.round(window.reduce((s, w) => s + (w.values.net ?? 0), 0) / window.length);
+    let sum = 0;
+    for (const w of window) sum += w.values.net ?? 0;
+    const avg = Math.round(sum / window.length);
     return { ...d, values: { ...d.values, avg }, display: { ...d.display, avg: rs(avg) } };
   },
 );

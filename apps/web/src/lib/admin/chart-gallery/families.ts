@@ -185,7 +185,4 @@ export function useLine(name: string): string {
   return USE.get(name) ?? '';
 }
 
-export const GALLERY_COMPONENT_COUNT = GALLERY_FAMILIES.reduce(
-  (n, f) => n + f.components.length,
-  0,
-);
+export const GALLERY_COMPONENT_COUNT = GALLERY_FAMILIES.flatMap((f) => f.components).length;
