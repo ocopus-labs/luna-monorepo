@@ -490,14 +490,14 @@ part chunks it loads with their static imports, fetched once per family):
 | Component                            | Own code              | Parts it loads                        |
 | ------------------------------------ | --------------------- | ------------------------------------- |
 | `MatrixHeatmap`                      | 6.7 KB                | `custom` 9.9 KB                       |
-| `CalendarHeatmap`                    | 6.8 KB                | `custom` 9.9 KB                       |
-| `GanttChart`                         | 5.9 KB                | `custom` 9.9 KB                       |
-| `TimelineChart`                      | 2.9 KB                | `time` 15.4 KB + `cartesian` 0.2 KB   |
-| `ParallelChart`                      | 3.6 KB                | `multi` 10.0 KB                       |
-| `ScatterMatrix`                      | 4.0 KB                | `scatter` 3.6 KB                      |
-| `BoxPlot`                            | 4.9 KB                | `stats` 9.0 KB + `scatter` 3.6 KB     |
+| `CalendarHeatmap`                    | 7.0 KB                | `custom` 9.9 KB                       |
+| `GanttChart`                         | 6.0 KB                | `custom` 9.9 KB                       |
+| `TimelineChart`                      | 3.0 KB                | `time` 15.4 KB + `cartesian` 0.2 KB   |
+| `ParallelChart`                      | 3.7 KB                | `multi` 10.0 KB                       |
+| `ScatterMatrix`                      | 4.1 KB                | `scatter` 3.6 KB                      |
+| `BoxPlot`                            | 5.0 KB                | `stats` 9.0 KB + `scatter` 3.6 KB     |
 | `Candlestick`                        | 4.1 KB                | `stats` 9.0 KB                        |
-| `PictorialBar`                       | 3.2 KB                | `stats` 9.0 KB                        |
+| `PictorialBar`                       | 3.3 KB                | `stats` 9.0 KB                        |
 | `SparkArea` · `SparkBar` · `WinLoss` | 25.0 · 26.2 · 26.6 KB | none (markup; `Sparkline` is 25.4 KB) |
 
 The spark figures are a whole entry with the Svelte runtime (no frame),
