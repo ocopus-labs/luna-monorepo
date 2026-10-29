@@ -193,7 +193,6 @@
               href={exportHref}
               download
               variant="outline"
-              aria-label={m.finance_gst_export_aria()}
               ><Icon name="download" size={16} /><span class="max-sm:sr-only"
                 >{m.finance_export_csv()}</span
               ></Button

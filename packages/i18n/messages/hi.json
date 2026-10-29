@@ -6100,7 +6100,6 @@
   "finance_gst_empty": "{month} में कोई इनवॉइस नहीं",
   "finance_gst_empty_desc": "इस महीने पूरे भुगतान वाले ऑर्डर यहाँ इनवॉइस हैं; इस महीने के रिफंड क्रेडिट नोट हैं।",
   "finance_gst_error": "GST रिटर्न लोड नहीं हो सका",
-  "finance_gst_export_aria": "GST रिटर्न CSV में एक्सपोर्ट करें",
   "finance_gst_forbidden": "आपकी भूमिका में GST नहीं दिखता",
   "finance_gst_forbidden_body": "GST रिटर्न मैनेजर, मालिक और अकाउंटेंट के लिए है। चाहिए तो मालिक से पूछें।",
   "finance_gst_how": "यह कैसे गिना जाता है",

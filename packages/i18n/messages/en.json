@@ -6100,7 +6100,6 @@
   "finance_gst_empty": "No invoices in {month}",
   "finance_gst_empty_desc": "Orders paid in full this month are invoices here; refunds made this month are credit notes.",
   "finance_gst_error": "Couldn’t load the GST return",
-  "finance_gst_export_aria": "Export the GST return as CSV",
   "finance_gst_forbidden": "Your role can’t see GST",
   "finance_gst_forbidden_body": "The GST return is for managers, owners and accountants. Ask an owner if you need it.",
   "finance_gst_how": "How this is calculated",

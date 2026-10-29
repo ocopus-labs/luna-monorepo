@@ -127,9 +127,13 @@ test('accountant: the GST month equals the server return, with no tax-settings r
   const p = discounted.pricing;
   expect(p.discountAmount).toBe(120);
   expect(p.serviceCharge).toBeGreaterThan(0);
-  const strip = page.locator('[data-figure-strip]');
-  await expect(strip.getByText('Net GST payable')).toBeVisible();
-  await expect(strip.getByText(inr(s.netTaxLiability), { exact: true })).toBeVisible();
+  // UI-4c: the figures are the shared KpiGrid at the top of the page.
+  const strip = page.getByRole('main');
+  await expect(strip.getByText('Net GST payable').first()).toBeVisible();
+  // The summary's lead and the ledger's Net row both carry it; the row is visible text.
+  await expect(
+    page.getByRole('row', { name: 'Net' }).getByText(inr(s.netTaxLiability), { exact: true }),
+  ).toBeVisible();
 
   const ledger = page.getByRole('table', { name: 'Invoices, credit notes and net tax' });
   await expect(ledger.getByRole('cell', { name: inr(s.totalTaxableValue) })).toBeVisible();
@@ -188,12 +192,10 @@ test('accountant downloads every export; a one-day accounting file downloads twi
   await acc.locator('input[name="acc-to"]').dispatchEvent('change');
   await acc.getByRole('button', { name: 'Generate' }).click();
   await expect(acc.getByText(/is ready: \d+ records?/)).toBeVisible();
-  const row = acc
-    .getByRole('list', { name: 'Recent accounting files' })
-    .getByRole('listitem')
-    .first();
+  // UI-4c: the history is the shared DataTable (row 0 is the header).
+  const row = page.getByRole('table', { name: 'Recent accounting files' }).getByRole('row').nth(1);
   await expect(row.getByText('Ready')).toBeVisible();
-  const file = await row.getByRole('link', { name: 'Download', exact: true }).getAttribute('href');
+  const file = await row.getByRole('link', { name: /^Download/ }).getAttribute('href');
   const first = await page.request.get(file!);
   const second = await page.request.get(file!);
   expect(first.status()).toBe(200);
@@ -203,9 +205,9 @@ test('accountant downloads every export; a one-day accounting file downloads twi
   await settle(page);
   await expect(
     page
-      .getByRole('list', { name: 'Recent accounting files' })
-      .getByRole('listitem')
-      .first()
+      .getByRole('table', { name: 'Recent accounting files' })
+      .getByRole('row')
+      .nth(1)
       .getByText('Downloaded 2 times'),
   ).toBeVisible();
   await expectNoA11yViolations(page);
@@ -224,7 +226,8 @@ test('more credited than invoiced reads "Adjustment carried forward"', async ({ 
   await login(page, quiet.email);
   await page.goto(`${quiet.business.base}/gst`);
   await settle(page);
-  const strip = page.locator('[data-figure-strip]');
+  // UI-4c: the figures are the shared KpiGrid at the top of the page.
+  const strip = page.getByRole('main');
   await expect(strip.getByText('Adjustment carried forward')).toBeVisible();
   await expect(strip.getByText(/reduces next month’s liability/)).toBeVisible();
 });
