@@ -15,7 +15,7 @@
  *
  * Pure data; widths come from `ChartTheme.textWidth`.
  */
-import type { ChartTheme } from '../engine/theme';
+import { categoryAxis, type ChartTheme } from '../engine/theme';
 
 export type CategoryKind = 'named' | 'ordered';
 
@@ -120,4 +120,25 @@ export function fitCategoryAxis<A extends { data: string[]; axisLabel: object }>
   fit: LabelFit,
 ): A {
   return { ...axis, axisLabel: { ...axis.axisLabel, ...categoryLabels(t, axis.data, fit) } };
+}
+
+/**
+ * The vertical axis of a horizontal ranking (VIZ-5 timeline, pictorial
+ * rows): every name on the left, top to bottom, wrapped by words into
+ * `room` px (never hidden), with no pointer.
+ */
+export function rowNameAxis(t: ChartTheme, labels: readonly string[], room: number) {
+  const cat = categoryAxis(t, labels);
+  return {
+    ...cat,
+    inverse: true,
+    axisLabel: {
+      ...cat.axisLabel,
+      ...rowLabels(),
+      width: room - 12,
+      overflow: 'break',
+      lineHeight: 14,
+    },
+    axisPointer: { type: 'none' },
+  };
 }

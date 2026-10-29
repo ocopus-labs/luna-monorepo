@@ -16,12 +16,12 @@ import { expect, test, type Page } from '@playwright/test';
  * the lazily loaded parts. VIZ-2 adds *Charts/Cartesian*: every cartesian
  * catalog component, its variants and its loading / empty / error states.
  * VIZ-3 adds *Charts/Part of whole* and *Charts/Radial and KPI*, VIZ-4
- * *Charts/Flow and hierarchy*.
+ * *Charts/Flow and hierarchy*, VIZ-5 *Charts/Time and stats*.
  */
 
 const STATIC = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'storybook-static-fast');
 const GROUPS =
-  /^(?:reference-|page-kpigrid-and-kpi--|page-datatable-v2--|analytics-chart-kit--|finance-components--bar-chart|charts-echart-engine--|charts-cartesian--|charts-part-of-whole--|charts-radial-and-kpi--|charts-flow-and-hierarchy--)/;
+  /^(?:reference-|page-kpigrid-and-kpi--|page-datatable-v2--|analytics-chart-kit--|finance-components--bar-chart|charts-echart-engine--|charts-cartesian--|charts-part-of-whole--|charts-radial-and-kpi--|charts-flow-and-hierarchy--|charts-time-and-stats--)/;
 
 interface IndexEntry {
   id: string;
@@ -74,6 +74,7 @@ test('the fast build has the stories the baselines cover', () => {
     'charts-part-of-whole',
     'charts-radial-and-kpi',
     'charts-flow-and-hierarchy',
+    'charts-time-and-stats',
   ]) {
     expect(
       list.some((s) => s.id.startsWith(prefix)),

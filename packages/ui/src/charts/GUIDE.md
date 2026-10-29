@@ -2,48 +2,55 @@
 
 A short guide to picking a chart from `@ocopus/ui/charts`. VIZ-1 set out the
 engine and the rules; VIZ-2 adds the cartesian catalog, VIZ-3 the part-of-whole,
-radial and KPI charts, VIZ-4 the flows, relations and hierarchies (below).
-Each later PR (VIZ-5, VIZ-6) fills in its own
+radial and KPI charts, VIZ-4 the flows, relations and hierarchies, VIZ-5 the
+time, multivariate and stats charts (below). VIZ-6 fills in its own
 rows and links a Storybook story, and VIZ-7 finishes the guide with a
 Storybook docs page.
 Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.md` §1.
 
 ## Start from the question
 
-| The question                             | Use                                                         | Not                                                     |
-| ---------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------- |
-| How did one figure move over time?       | `TrendChart` (line + soft area; ghost = last period)        | a gauge, a pie                                          |
-| How did a few figures move (outlets)?    | `LineChart` (one line per series, at most 4)                | 12 lines: rank them instead                             |
-| What a total is made of, over time       | `AreaChart` (`stacked`; `percent` for the mix)              | overlapping fills for parts of a total                  |
-| A figure against its average or target   | `ComboChart` (bars + line on one axis), or `marks`          | a second y-axis for a different measure                 |
-| From one figure to another, step by step | `WaterfallChart` (gross → net, opening → closing cash)      | a stacked bar                                           |
-| How wide the spread is per period        | `RangeChart` (`band`, or `bars` per category)               | an average alone                                        |
-| Is there a relation between two figures  | `ScatterChart` (bubbles with `size`)                        | two line charts side by side                            |
-| Above or below zero (variance, ±)        | `BarChart diverging`                                        | red and green bars without a zero line                  |
-| This period vs the last, per bucket      | `ComparisonBars` (ghost bar hatched beside today)           | two colours                                             |
-| A few series per category (months)       | `BarChart` (`stacked` for parts of a total)                 | a line for unordered categories                         |
-| Ranking: which items, which staff        | `BarList` (markup)                                          | a pie with 12 slices                                    |
-| Parts of one total, at most 6 parts      | `DonutChart` (total in the centre), `StackedBar` (markup)   | a pie with more than 6 slices: the rest go into "Other" |
-| A share people can count (38 of 100)     | `WaffleChart` (a pending part hatched)                      | a pie of two slices                                     |
-| Parts of a total in a Kpi tile           | `MiniDonut` (markup, 56 px), `MiniBar`                      | a full chart in a 240 px tile                           |
-| Many parts (8 to 40) of one total        | `TreemapChart` (groups with `children`, tap to drill in)    | a donut of slivers                                      |
-| Which group, and what inside it          | `SunburstChart` (two rings), or a grouped `TreemapChart`    | two pies                                                |
-| Steps that narrow (views → paid)         | `FunnelChart` (conversion from the step before)             | a bar chart without the conversion                      |
-| A figure around a cycle (hour of day)    | `RoseChart` (area-true petals, the peak in lime)            | a line chart that wraps midnight                        |
-| One figure against a target              | `GaugeChart` (bands in words), `ProgressRing` (Kpi tiles)   | a gauge for a trend or a comparison                     |
-| Many figures, each against its target    | `BulletChart` (one axis), `RadialBar` (at most 6)           | a row of gauges                                         |
-| A profile across 3 to 8 measures         | `RadarChart` (1 to 3 profiles, each axis to its own top)    | 5 profiles on one radar: small multiples                |
-| When in the week or day                  | `Heatmap` (markup, weekday × hour)                          | a 3-D anything                                          |
-| Where it went (channel → payment mode)   | `SankeyChart` (12 nodes a column at most)                   | a pie per state                                         |
-| What sits under what (menu, outlets)     | `TreeChart` (grows with the tree)                           | a treemap when size isn't the question                  |
-| How a mix of 5–8 series shifts over time | `StreamChart` (many periods; legend names each band)        | 8 overlapping lines, a stream of 2 series               |
-| What goes with what (ordered together)   | `NetworkGraph` (only when a ranked list of pairs won't do)  | a hairball of 100 nodes                                 |
-| Two-way exchange between a few places    | `ChordChart`, rarely; usually a from × to `Heatmap`         | a chord of 15 places                                    |
-| A figure per place                       | Choropleth or point map (VIZ-6, Survey of India boundaries) | a bar chart per state when location matters             |
-| Distribution and spread                  | `RangeChart`, `ScatterChart`, box plot (VIZ-5)              | averages alone                                          |
+| The question                              | Use                                                         | Not                                                     |
+| ----------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------- |
+| How did one figure move over time?        | `TrendChart` (line + soft area; ghost = last period)        | a gauge, a pie                                          |
+| How did a few figures move (outlets)?     | `LineChart` (one line per series, at most 4)                | 12 lines: rank them instead                             |
+| What a total is made of, over time        | `AreaChart` (`stacked`; `percent` for the mix)              | overlapping fills for parts of a total                  |
+| A figure against its average or target    | `ComboChart` (bars + line on one axis), or `marks`          | a second y-axis for a different measure                 |
+| From one figure to another, step by step  | `WaterfallChart` (gross → net, opening → closing cash)      | a stacked bar                                           |
+| How wide the spread is per period         | `RangeChart` (`band`, or `bars` per category)               | an average alone                                        |
+| Is there a relation between two figures   | `ScatterChart` (bubbles with `size`)                        | two line charts side by side                            |
+| Above or below zero (variance, ±)         | `BarChart diverging`                                        | red and green bars without a zero line                  |
+| This period vs the last, per bucket       | `ComparisonBars` (ghost bar hatched beside today)           | two colours                                             |
+| A few series per category (months)        | `BarChart` (`stacked` for parts of a total)                 | a line for unordered categories                         |
+| Ranking: which items, which staff         | `BarList` (markup)                                          | a pie with 12 slices                                    |
+| Parts of one total, at most 6 parts       | `DonutChart` (total in the centre), `StackedBar` (markup)   | a pie with more than 6 slices: the rest go into "Other" |
+| A share people can count (38 of 100)      | `WaffleChart` (a pending part hatched)                      | a pie of two slices                                     |
+| Parts of a total in a Kpi tile            | `MiniDonut` (markup, 56 px), `MiniBar`                      | a full chart in a 240 px tile                           |
+| Many parts (8 to 40) of one total         | `TreemapChart` (groups with `children`, tap to drill in)    | a donut of slivers                                      |
+| Which group, and what inside it           | `SunburstChart` (two rings), or a grouped `TreemapChart`    | two pies                                                |
+| Steps that narrow (views → paid)          | `FunnelChart` (conversion from the step before)             | a bar chart without the conversion                      |
+| A figure around a cycle (hour of day)     | `RoseChart` (area-true petals, the peak in lime)            | a line chart that wraps midnight                        |
+| One figure against a target               | `GaugeChart` (bands in words), `ProgressRing` (Kpi tiles)   | a gauge for a trend or a comparison                     |
+| Many figures, each against its target     | `BulletChart` (one axis), `RadialBar` (at most 6)           | a row of gauges                                         |
+| A profile across 3 to 8 measures          | `RadarChart` (1 to 3 profiles, each axis to its own top)    | 5 profiles on one radar: small multiples                |
+| When in the week or day                   | `Heatmap` (markup, weekday × hour)                          | a 3-D anything                                          |
+| Where it went (channel → payment mode)    | `SankeyChart` (12 nodes a column at most)                   | a pie per state                                         |
+| What sits under what (menu, outlets)      | `TreeChart` (grows with the tree)                           | a treemap when size isn't the question                  |
+| How a mix of 5–8 series shifts over time  | `StreamChart` (many periods; legend names each band)        | 8 overlapping lines, a stream of 2 series               |
+| What goes with what (ordered together)    | `NetworkGraph` (only when a ranked list of pairs won't do)  | a hairball of 100 nodes                                 |
+| Two-way exchange between a few places     | `ChordChart`, rarely; usually a from × to `Heatmap`         | a chord of 15 places                                    |
+| A figure per place                        | Choropleth or point map (VIZ-6, Survey of India boundaries) | a bar chart per state when location matters             |
+| Distribution and spread                   | `BoxPlot` (bill size per outlet), `RangeChart`              | averages alone                                          |
+| A figure per row × column (size × colour) | `MatrixHeatmap` (sell-through; diverging for variance)      | a table of 200 numbers, a rainbow                       |
+| Which days were strong or quiet           | `CalendarHeatmap` (the outlet's own days)                   | a line of 365 points                                    |
+| Who or what is busy when                  | `GanttChart` (shifts, chairs, alterations)                  | a table of start and end times                          |
+| Who leads, and when that changed          | `TimelineChart` (top items, period by period)               | 12 lines tangled together                               |
+| Many items across 3–7 measures            | `ParallelChart`; pair by pair `ScatterMatrix`               | a radar per item                                        |
+| Open, high, low, close per period         | `Candlestick` (a raw material's price by week)              | a line that hides the swings                            |
+| Small counts people count                 | `PictorialBar` (staff on the floor vs needed)               | symbols for money                                       |
+| A trend inside a `Kpi` tile               | `SparkArea`, `SparkBar` (today hatched), `WinLoss`          | a full chart in a 240 px tile                           |
 
-_VIZ-5 and VIZ-6 fill in the remaining rows: calendar, Gantt, parallel,
-scatter matrix, candlestick, pictorial bar, the spark variants._
+_VIZ-6 fills in the maps._
 
 ## Rules every chart keeps
 
@@ -392,6 +399,145 @@ The core (`engine/runtime.ts`, 179.6 KB) is unchanged by VIZ-4.
 />
 ```
 
+## Time, multivariate and stats (VIZ-5)
+
+Stories: _Charts/Time and stats_ (every component, light and dark, with empty
+cells, a one-cell grid, a 20 × 30 grid, long names, AED and US$, IST beside
+New York and a London DST week, and the states; all in the visual
+baselines). They keep the VIZ-2 to VIZ-4 contract (preformatted strings,
+`scale` for the figures a chart works out itself, the states, `label` +
+`description`, the hidden table, the arrow-key read-out, a tap for the
+tooltip) and add:
+
+- **Measured before drawn.** The grids (`MatrixHeatmap`, `CalendarHeatmap`,
+  `GanttChart`) lay out every cell, bar and name in px first
+  (`options/scene.ts`, drawn with the `custom` series), so nothing is placed
+  where ECharts would hide it, and **the box grows to fit**:
+  - **matrix**: column names go on one line, else wrapped onto two lines
+    when every word fits, else **turned 45°** with the band grown to hold
+    them. Cells keep 28 px (a tap); a wider grid scrolls sideways in its own
+    box while the colour scale stays put above it (sticky);
+  - **calendar**: every weekday row is named (every other one, from Monday,
+    only under 14 px cells: ordered rows may stride), every month is named,
+    pushed right rather than dropped;
+  - **Gantt**: a bar's name goes inside it, else just after it (before it at
+    the right edge); a name that would touch the next bar moves to a new row
+    and **the lane grows**, so overlaps (a double booking) show plainly.
+- **Time is the outlet's** (`currency-and-time`). Calendars take day keys
+  (`YYYY-MM-DD`, the server's `dateOnlyKeyInTz`) and the outlet's
+  `timeZone`; "today" is the outlet's today and later days are hatched
+  ("Not yet"). Gantt ticks fall on the outlet's whole hours (IST's :30
+  included) or midnights (a DST day is still one tick) and every time is in
+  its clock. All of it goes through `Intl` with an explicit zone
+  (`options/time.ts`): **never the browser's**. A story draws one moment in
+  Mumbai and New York side by side.
+- **Heatmap colour**: one tone at stepped alpha (**sequential**), or
+  `destructive` ↔ the tone around a real `midpoint` (**diverging**: variance
+  against plan, never just "low vs high"). The scale over the chart shows the
+  steps with the figures at each end (and the midpoint), and every state in
+  words: **sold out** soft red (`destructive-soft`, as on the Product detail
+  reference), **not sold in this size** hatched, **no data** the quiet grey,
+  **closed** a dashed outline. A cell's exact figure is in its tooltip, the
+  read-out and the table; it is written in the cell only when it fits.
+- **Invalid input is named in the note**: a figure that isn't finite (or is
+  below zero where it can't be), a day key that isn't a day, a bar without a
+  start and end or in a lane that isn't listed, a candle whose low is above
+  its high, a box group without a sample, an item missing a measure. A
+  ranking over time says it shows the top `max` and the table has the rest.
+- **Grids read in two directions**: `ChartFrame` takes a `stride`; ↑/↓ move a
+  row (a week in a calendar) and ←/→ a cell.
+
+| Component         | Use it for                                                                                          | Not for                                                                                       | Key props                                                                                                                    | Parts                |
+| ----------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `MatrixHeatmap`   | a figure per row × column: **size × colour sell-through**, outlet × month against plan, SKU × store | weekday × hour (the markup `Heatmap`), a ranking (`BarList`), exact comparison of a few cells | `rows`, `columns`, `cells` (`value`, `display`, `short`, `state`: `out`/`off`), `max`, `midpoint`, `selected`, `onCellClick` | `custom`             |
+| `CalendarHeatmap` | **which days** were strong or quiet: sales by day across a year (`weeks`) or this month (`month`)   | the trend (`TrendChart`), weekday × hour (`Heatmap`)                                          | `days` (`date`, `value`, `display`, `short`, `closed`), `timeZone`, `from`/`to`, `layout`, `weekStart`                       | `custom`             |
+| `GanttChart`      | who or what is busy when: **shifts**, salon chairs and **appointments**, tailors' **alterations**   | durations compared (`BarChart horizontal`), more than ~15 lanes (split by team)               | `lanes`, `tasks` (`start`/`end` instants, `kind`, `pending`, `detail`), `kinds`, `timeZone`, `range`, `now`                  | `custom`             |
+| `TimelineChart`   | **who leads, and when that changed**: top dishes month by month, best styles week by week           | one figure over time (`TrendChart`), a mix over time (`StreamChart`)                          | `frames` (`items`), `max`, `highlight`, `start`                                                                              | `time` + `cartesian` |
+| `ParallelChart`   | the **shape** of many items across 3–7 measures (outlets by sales, bill, covers, food cost, rating) | two measures (`ScatterChart`), one measure (rank them)                                        | `axes` (`scale`, `invert`), `items`, `groups`, `highlight`                                                                   | `multi`              |
+| `ScatterMatrix`   | **which two measures move together**, before picking one pair for a `ScatterChart`                  | more than 5 measures; one pair (`ScatterChart`)                                               | as `ParallelChart`                                                                                                           | `scatter`            |
+| `BoxPlot`         | **spread**, not just the average: **bill size** per outlet or weekday, ticket time per station      | low to high per period (`RangeChart`), a handful of samples (list them)                       | `groups` (`samples` or the server's `stats`), `scale`, `orientation`, `countLabel`                                           | `stats` + `scatter`  |
+| `Candlestick`     | open, high, low and close per period: a **raw material's price** by week, the drawer through a day  | one figure per period (`TrendChart`), anything without a real open and close                  | `data`, `riseTone`/`fallTone` (which way is bad), `riseLabel`/`fallLabel`                                                    | `stats`              |
+| `PictorialBar`    | small **counts people count**: staff on the floor against staff needed, covers by table size        | money, figures past ~40 symbols a row (`BarChart`)                                            | `data` (`value`, `target`), `unit`, `unitText`, `symbol`                                                                     | `stats`              |
+| `SparkArea`       | the shape of a trend in a `Kpi` tile (covers, average bill)                                         | a chart with axes                                                                             | `values` (`null` = a gap), `label`                                                                                           | none (SVG)           |
+| `SparkBar`        | micro bars in a `Kpi` tile, today so far **hatched** (`pending`)                                    | as `Sparkline`                                                                                | `values`, `pending`, `highlight`, `label`                                                                                    | none (markup)        |
+| `WinLoss`         | above or below a mark, period by period, in a `Kpi` tile (days above target)                        | the size of the miss (`BarChart diverging`)                                                   | `values`, `mark`, `label` (read with the count)                                                                              | none (markup)        |
+
+Rules specific to these:
+
+- **Box plots run over the whiskers**, not the outliers (a ₹40,000 party bill
+  would squash every box): outliers inside the axis are dots, those past an
+  end are counted on one marker at that edge ("+3") and listed in the
+  tooltip and table. The five figures are computed (interpolated quartiles,
+  Tukey's 1.5 × the middle half) unless the server sends them.
+- **Candlesticks never rest on colour**: a period that rose is filled, one
+  that fell an outline, both named in the legend in the caller's words.
+- **Hatching keeps its one meaning**: a day not here yet, a booking or shift
+  not confirmed (`pending`), staff still needed, today so far, a size not
+  sold. Each has its legend entry.
+- **Lime marks only what matters**: `highlight` items (the tracked dish, this
+  outlet), named in the legend. Heatmaps default to chart tone 3 so a
+  sell-through grid isn't a wall of lime.
+- **Playback** (`TimelineChart`) is never offered under reduced motion; the
+  Previous / Next buttons are real buttons outside the chart.
+- **Parallel and scatter matrix axes** each run over their own figures; a
+  lower-is-better measure is flipped (`invert`) so up is better on every axis,
+  and says so in its name.
+
+Bundle (gzip, the VIZ-3 method: a production Vite build per component, own
+code on top of the `ChartFrame` + `EChart` frame every chart shares, and the
+part chunks it loads with their static imports, fetched once per family):
+
+| Component                            | Own code              | Parts it loads                        |
+| ------------------------------------ | --------------------- | ------------------------------------- |
+| `MatrixHeatmap`                      | 6.7 KB                | `custom` 9.9 KB                       |
+| `CalendarHeatmap`                    | 7.0 KB                | `custom` 9.9 KB                       |
+| `GanttChart`                         | 6.0 KB                | `custom` 9.9 KB                       |
+| `TimelineChart`                      | 3.0 KB                | `time` 15.4 KB + `cartesian` 0.2 KB   |
+| `ParallelChart`                      | 3.7 KB                | `multi` 10.0 KB                       |
+| `ScatterMatrix`                      | 4.1 KB                | `scatter` 3.6 KB                      |
+| `BoxPlot`                            | 5.0 KB                | `stats` 9.0 KB + `scatter` 3.6 KB     |
+| `Candlestick`                        | 4.1 KB                | `stats` 9.0 KB                        |
+| `PictorialBar`                       | 3.3 KB                | `stats` 9.0 KB                        |
+| `SparkArea` · `SparkBar` · `WinLoss` | 25.0 · 26.2 · 26.6 KB | none (markup; `Sparkline` is 25.4 KB) |
+
+The spark figures are a whole entry with the Svelte runtime (no frame),
+next to `Sparkline` measured the same way. The core (`engine/runtime.ts`,
+179.6 KB) is unchanged by VIZ-5.
+
+```svelte
+<script lang="ts">
+  import { MatrixHeatmap, type MatrixCell } from '@ocopus/ui/charts';
+  let { sizes, colours, variants } = $props(); // the product's axes + per-variant sold/received
+  const cells: MatrixCell[][] = $derived(
+    sizes.map((s) =>
+      colours.map((c) => {
+        const v = variants.find((x) => x.size === s.id && x.colour === c.id);
+        if (!v?.isAvailable) return { value: null, display: '', state: 'off' };
+        const pct = Math.round((v.sold / v.received) * 100);
+        return {
+          value: pct,
+          display: `${pct}% sold · ${v.sold} of ${v.received}`,
+          short: `${pct}%`,
+          ...(v.onHand === 0 ? { state: 'out' } : {}),
+        };
+      }),
+    ),
+  );
+</script>
+
+<MatrixHeatmap
+  label="Sell-through by size and colour"
+  rows={sizes}
+  columns={colours}
+  {cells}
+  valueLabel="Sell-through"
+  scale={{ kind: 'percent' }}
+  max={100}
+  offLabel="Not sold in this size"
+  rowLabel="Size"
+/>
+```
+
 ## Pay only for what you draw (engine parts)
 
 `EChart` loads the core (canvas, grid, tooltip, axis pointer, aria) plus the
@@ -403,7 +549,7 @@ The core (`engine/runtime.ts`, 179.6 KB) is unchanged by VIZ-4.
 | `scatter`                     | scatter, effectScatter                                      |
 | `stats`                       | boxplot, candlestick, pictorialBar                          |
 | `heatmap` · `visualMap`       | engine heatmap + visual map · the visual map alone          |
-| `custom`                      | the custom series (waffle, treemap, Gantt)                  |
+| `custom`                      | the custom series (waffle, treemap, the VIZ-5 grids)        |
 | `markers` · `legend` · `zoom` | markLine/Point/Area · the ECharts legend · dataZoom + brush |
 | `breaks`                      | axis breaks (a cut value axis, the waterfall)               |
 | `radial`                      | pie, donut, gauge, funnel, radar, polar (rose, radial bars) |
@@ -431,9 +577,10 @@ A bespoke chart (the escape hatch):
 Option builders for the catalog components are pure functions in `options/`,
 with assertions in `test/chart-options.test.ts` (VIZ-1),
 `test/chart-options-cartesian.test.ts` (VIZ-2) and
-`test/chart-options-parts.test.ts` (VIZ-3) and `test/chart-options-flow.test.ts`
-(VIZ-4); the components' states, tables and read-outs are tested in
-`test/charts-cartesian.test.ts`, `test/charts-parts.test.ts` and
-`test/charts-flow.test.ts`. A catalog
+`test/chart-options-parts.test.ts` (VIZ-3), `test/chart-options-flow.test.ts`
+(VIZ-4) and `test/chart-options-time.test.ts` (VIZ-5); the components' states,
+tables and read-outs are tested in `test/charts-cartesian.test.ts`,
+`test/charts-parts.test.ts`, `test/charts-flow.test.ts` and
+`test/charts-time.test.ts`. A catalog
 component computes its parts with `partsFor(base, { markers, zoom })`, so the
 opt-in parts load only when its props use them.

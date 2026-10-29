@@ -47,9 +47,22 @@
      * reachable from the page (a button, the table).
      */
     onItemClick?: (data: unknown) => void;
+    /**
+     * Other chart events by name (`timelinechanged`), bound once when the
+     * chart mounts. Visual only, like `onItemClick`: the page keeps a real
+     * control for whatever the event does.
+     */
+    events?: Readonly<Record<string, (params: unknown) => void>>;
   }
 
-  let { parts, option, class: className, placeholder = true, onItemClick }: Props = $props();
+  let {
+    parts,
+    option,
+    class: className,
+    placeholder = true,
+    onItemClick,
+    events,
+  }: Props = $props();
 
   let host: HTMLDivElement;
   // Never a $state: an ECharts instance must not become a deep proxy.
@@ -112,6 +125,7 @@
           if (!drawn) drawn = true;
         });
         chart.on('click', (p) => onItemClick?.((p as { data?: unknown }).data));
+        for (const [name, handler] of Object.entries(events ?? {})) chart.on(name, handler);
         resize.observe(host);
         retheme.observe(document.documentElement, {
           attributes: true,
