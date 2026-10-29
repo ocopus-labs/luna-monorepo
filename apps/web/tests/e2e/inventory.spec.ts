@@ -78,7 +78,8 @@ async function openList(page: Page, query = '') {
 }
 
 async function openItem(page: Page, name: string) {
-  await rowOf(page, name).getByRole('button', { name }).first().click();
+  // UI-4b: the row's name is its link (DataTable rowHref) to `?item=`.
+  await rowOf(page, name).getByRole('link', { name }).first().click();
   const sheet = page.getByRole('dialog', { name: name });
   await expect(sheet).toBeVisible();
   return sheet;
@@ -90,26 +91,27 @@ test('owner: the list shows Low, Out and Count needed in words, with the strip a
   await login(page, f.host.email);
   await openList(page);
   await expect(page.getByRole('heading', { name: 'Inventory', level: 1 })).toBeVisible();
-  await expect(page.getByText('Stock value')).toBeVisible();
+  await expect(page.getByText('Stock value', { exact: true })).toBeVisible();
   await expect(rowOf(page, 'Paneer')).toContainText('−620 g');
   await expect(rowOf(page, 'Paneer')).toContainText('Count needed');
   await expect(rowOf(page, 'Mozzarella')).toContainText('Low');
   await expect(rowOf(page, 'Milk')).toContainText('Out');
   await expect(rowOf(page, 'Salt')).toContainText('Not tracked');
-  await expect(page.getByRole('columnheader', { name: 'Avg cost' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Value' })).toBeVisible();
   await expectNoA11yViolations(page);
 
-  await page.getByRole('link', { name: /Count needed/ }).click();
+  // UI-4b: the status filter is a segmented control (radios) on the table.
+  await page.getByRole('radio', { name: /^Count needed/ }).click();
   await expect(page).toHaveURL(/status=count_needed/);
   await expect(table(page).getByRole('row')).toHaveCount(2);
   await expect(rowOf(page, 'Paneer')).toBeVisible();
 
-  await page.getByRole('link', { name: /^Low/ }).click();
+  await page.getByRole('radio', { name: /^Low/ }).click();
   await expect(rowOf(page, 'Mozzarella')).toBeVisible();
   await expect(rowOf(page, 'Flour')).toHaveCount(0);
 
-  await page.getByRole('link', { name: /^All/ }).click();
-  await page.getByRole('searchbox', { name: 'Search stock' }).fill('flour');
+  await page.getByRole('radio', { name: /^All/ }).click();
+  await page.getByRole('searchbox', { name: /^Search name/ }).fill('flour');
   await expect(page).toHaveURL(/q=flour/);
   await expect(table(page).getByRole('row')).toHaveCount(2);
 
@@ -178,8 +180,8 @@ test('staff: no costs and no Adjust; waste needs a reason and is refused below z
 }) => {
   await login(page, staff.email);
   await openList(page);
-  await expect(page.getByRole('columnheader', { name: 'Avg cost' })).toHaveCount(0);
-  await expect(page.getByText('Stock value')).toHaveCount(0);
+  await expect(page.getByRole('columnheader', { name: 'Value' })).toHaveCount(0);
+  await expect(page.getByText('Stock value', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0);
   const sheet = await openItem(page, 'Mozzarella');
   await expect(sheet.getByRole('button', { name: 'Adjust' })).toHaveCount(0);
@@ -213,7 +215,7 @@ test('staff: no costs and no Adjust; waste needs a reason and is refused below z
 test('accountant: reads with costs, moves nothing', async ({ page }) => {
   await login(page, acct.email);
   await openList(page);
-  await expect(page.getByRole('columnheader', { name: 'Avg cost' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Value' })).toBeVisible();
   const sheet = await openItem(page, 'Paneer');
   await expect(sheet.getByText('Average cost')).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Add stock' })).toHaveCount(0);

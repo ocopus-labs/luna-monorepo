@@ -369,7 +369,9 @@ test('UI: a prep batch 6 % short asks for a note, then is made', async ({ page }
   await settle(page);
   const d = page.getByRole('dialog', { name: 'Produce Makhani gravy' });
   await expect(async () => {
-    await page.getByRole('button', { name: 'Produce' }).first().click();
+    // UI-4b: Produce is in the row's menu.
+    await page.getByRole('button', { name: 'Actions for Makhani gravy' }).click();
+    await page.getByRole('menuitem', { name: 'Produce' }).click();
     await expect(d).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
   await d.getByText('Takes from stock').waitFor();

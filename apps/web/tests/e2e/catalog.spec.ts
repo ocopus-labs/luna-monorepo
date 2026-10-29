@@ -59,14 +59,21 @@ test('every catalog route: axe clean, h1 aligned, no overflow, quiet console', a
   const problems = watchConsole(page);
   await asOwner(page);
   const base = host.business.base;
-  const tabs = ['items', 'categories', 'modifiers', 'pos-layout'];
+  // UI-4b: every tab has its own PageHeader title.
+  const titles: Record<string, string> = {
+    items: 'Menu',
+    categories: 'Categories',
+    modifiers: 'Modifier groups',
+    'pos-layout': 'POS layout',
+  };
+  const tabs = Object.keys(titles);
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     const lefts: number[] = [];
     for (const tab of tabs) {
       await open(page, `${base}/menu/${tab}`);
       const h1 = page.locator('h1');
-      await expect(h1).toHaveText('Menu');
+      await expect(h1).toHaveText(titles[tab]!);
       lefts.push((await h1.boundingBox())!.x);
       await expectNoOverflow(page);
       if (width === 1280) await expectNoA11yViolations(page);
@@ -92,8 +99,9 @@ test('items: server search finds a page-2 item, filters live in the URL', async 
   const problems = watchConsole(page);
   await asOwner(page);
   await open(page, `${host.business.base}/menu/items`);
-  await expect(page.getByText(/1–50 of 66/)).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search items' }).fill('Cold coffee 55');
+  // UI-4b: 25 a page; the search is named by what it matches.
+  await expect(page.getByText(/1–25 of 66/)).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Name or barcode' }).fill('Cold coffee 55');
   await expect(page).toHaveURL(/q=Cold\+coffee\+55|q=Cold%20coffee%2055/);
   await expect(page.getByRole('row', { name: 'Cold coffee 55' })).toBeVisible();
   await expect(page.getByText(/^1–1 of 1$/)).toBeVisible();
@@ -106,14 +114,12 @@ test('items: server search finds a page-2 item, filters live in the URL', async 
   expect(problems).toEqual([]);
 });
 
-test('items: the availability filter asks the server for sold-out items only', async ({
-  page,
-}) => {
+test('items: the Hidden view asks the server for items off the till only', async ({ page }) => {
   await asOwner(page);
   await open(page, `${host.business.base}/menu/items`);
-  await page.getByLabel('Available', { exact: true }).click();
-  await page.getByRole('option', { name: 'Sold out' }).click();
-  await expect(page).toHaveURL(/status=/);
+  // UI-4b: "Hidden" (off the till by hand) is its own view; "Sold out" is stock.
+  await page.getByRole('radio', { name: /^Hidden/ }).click();
+  await expect(page).toHaveURL(/view=hidden/);
   await expect(page.getByRole('row', { name: 'Chicken 65' })).toBeVisible();
   await expect(page.getByRole('row', { name: 'Paneer tikka' })).toHaveCount(0);
   await expect(page.getByText(/^1–1 of 1$/)).toBeVisible();
@@ -135,13 +141,13 @@ test('create an item with the keyboard only; it round-trips every field', async 
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await page.getByLabel(/^Price/).focus();
+  await page.getByLabel(/^Price(?! of)/).focus();
   await page.keyboard.type('149.50');
   await page.getByRole('radio', { name: /^Veg/ }).focus();
   await page.keyboard.press('Space');
   await page.getByLabel(/^HSN\/SAC code/).focus();
   await page.keyboard.type('996331');
-  await page.getByLabel(/^Barcode/).focus();
+  await page.getByRole('textbox', { name: /^Barcode/ }).focus();
   await page.keyboard.type(`QA${Date.now()}`);
   // UI-4b: the shared FormFooter's Save; a new item opens in its editor.
   await page.getByRole('button', { name: 'Save', exact: true }).focus();
@@ -151,7 +157,7 @@ test('create an item with the keyboard only; it round-trips every field', async 
   await expect(page.locator('h1')).toHaveText('Rava dosa');
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ name: 'Rava dosa', price: 149.5, isVegetarian: true });
-  await expect(page.getByLabel(/^Price/)).toHaveValue('149.50');
+  await expect(page.getByLabel(/^Price(?! of)/)).toHaveValue('149.50');
   await expect(page.getByLabel(/^HSN\/SAC code/)).toHaveValue('996331');
   await expect(page.getByText("Some fields weren't stored")).toHaveCount(0);
   expect(problems).toEqual([]);
@@ -169,18 +175,23 @@ test('edit: a blank price sends nothing; clearing a field sends null', async ({ 
     if (r.method() === 'PATCH' && r.url().includes(naan.id)) patches.push(r.postDataJSON());
   });
 
-  await page.getByLabel(/^Price/).fill('');
+  await page.getByLabel(/^Price(?! of)/).fill('');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Enter a price.')).toBeVisible();
-  await expect(page.getByLabel(/^Price/)).toBeFocused();
+  await expect(page.getByLabel(/^Price(?! of)/)).toBeFocused();
   expect(patches).toHaveLength(0);
 
-  await page.getByLabel(/^Price/).fill('65');
-  await page.getByLabel(/^Barcode/).fill('');
+  await page.getByLabel(/^Price(?! of)/).fill('65');
+  await page.getByRole('textbox', { name: /^Barcode/ }).fill('');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   // UI-4b: a clean save goes back to the read-first product page.
   await page.waitForURL(/\/menu\/items\/[^/]+$/);
-  expect(patches).toEqual([{ price: 65, barcode: null }]);
+  // Only the changed fields (plus the editor's concurrency token).
+  expect(patches).toHaveLength(1);
+  expect(patches[0]).toMatchObject({ price: 65, barcode: null });
+  expect(Object.keys(patches[0]!).sort()).toEqual(
+    expect.arrayContaining(['barcode', 'price']),
+  );
   const saved = await host.call<{ item: Record<string, unknown> }>(
     'GET',
     `/api/v1/business/${host.business.id}/menu/items/${naan.id}`,
@@ -291,7 +302,8 @@ test('bulk: mark two sold out in one request; 10 % on ₹99 is ₹108.90', async
   await expect(dialog.getByRole('cell', { name: '₹108.90' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Update 1 price' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('row', { name: 'Masala chai' })).toContainText('₹108.90');
+  // UI-4b: tables show whole rupees (₹108.90 → ₹109).
+  await expect(page.getByRole('row', { name: 'Masala chai' })).toContainText('₹109');
 });
 
 test('staff: read-only catalog, no write controls', async ({ browser }) => {
@@ -302,7 +314,7 @@ test('staff: read-only catalog, no write controls', async ({ browser }) => {
   await signIn(page, staff.email);
   await passConsent(page);
   await open(page, `${host.business.base}/menu/items`);
-  await expect(page.locator('[data-read-only]')).toBeVisible();
+  await expect(page.getByText(/A manager or owner can change it/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Add item' })).toHaveCount(0);
   await expect(page.getByRole('checkbox')).toHaveCount(0);
   await open(page, `${host.business.base}/menu/categories`);

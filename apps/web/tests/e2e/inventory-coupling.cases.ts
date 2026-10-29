@@ -96,7 +96,8 @@ async function signInOwner(page: Page) {
 }
 
 async function openItem(page: Page, id: string) {
-  await page.goto(`${f.host.business.base}/menu/items/${id}`);
+  // UI-4b: the product page is read-first; the recipe is edited at /edit.
+  await page.goto(`${f.host.business.base}/menu/items/${id}/edit`);
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { name: 'Recipe' })).toBeVisible();
 }
@@ -124,7 +125,7 @@ const place = (page: Page) =>
     .first()
     .click();
 
-const save = (page: Page) => page.getByRole('button', { name: 'Save changes' }).click();
+const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true }).click();
 
 test('recipe: 120 g of a kg-stocked paneer costs ₹45.60, from the server', async ({ page }) => {
   const { item } = await f.host.call<{ item: { id: string } }>('POST', `${biz()}/menu/items`, {
@@ -138,7 +139,7 @@ test('recipe: 120 g of a kg-stocked paneer costs ₹45.60, from the server', asy
   await addIngredient(page, 'Recipe of Paneer pakoda', 'Pan', /^Paneer/);
   const row = page.getByRole('list', { name: 'Recipe of Paneer pakoda' }).getByRole('listitem');
   await row.getByLabel('Quantity of Paneer').fill('120');
-  await expect(page.getByText('Unsaved changes')).toBeVisible();
+  await expect(page.getByText(/unsaved change/)).toBeVisible();
   await save(page);
   await expect(page.getByText(/Food cost ₹45\.60/)).toBeVisible();
   await expect(page.getByText(/Margin ₹153\.40/)).toBeVisible();
@@ -182,9 +183,13 @@ test('recipe: Large scales ×1.5 and Extra cheese adds 20 g; changes save', asyn
     `${biz()}/menu/items/${f.menu.pizza}/recipe`,
   );
   expect(r.options.find((o) => o.optionId === f.menu.pizzaLarge)?.scaleFactor).toBe('2.000');
-  // Put it back for the rest of the suite.
+  // Put it back for the rest of the suite (UI-4b: a clean save returns to
+  // the product page, so open the editor again).
+  await page.waitForURL(/\/menu\/items\/[^/]+$/);
+  await openItem(page, f.menu.pizza);
   await sizes.getByLabel('Scale Large by').fill('1.5');
   await save(page);
+  await page.waitForURL(/\/menu\/items\/[^/]+$/);
 });
 
 test('catalog list: Food cost column and the No recipe filter', async ({ page }) => {
@@ -193,7 +198,9 @@ test('catalog list: Food cost column and the No recipe filter', async ({ page })
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('columnheader', { name: 'Food cost' })).toBeVisible();
   const tikka = page.getByRole('row').filter({ hasText: 'Paneer Tikka' });
-  await expect(tikka).toContainText('₹45.64');
+  // UI-4b: tables show whole rupees; the % is the sub-line.
+  await expect(tikka).toContainText('₹46');
+  await expect(tikka).toContainText('15.3 %');
   await page.getByRole('button', { name: 'Recipe' }).click();
   await page.getByRole('option', { name: 'No recipe' }).click();
   await expect(page).toHaveURL(/recipe=none/);
@@ -308,7 +315,7 @@ test('feature off: no Recipe section, no Food cost column, no recipe filter', as
   await setFeature(f.host, 'inventory', false);
   try {
     await signInOwner(page);
-    await page.goto(`${f.host.business.base}/menu/items/${f.menu.tikka}`);
+    await page.goto(`${f.host.business.base}/menu/items/${f.menu.tikka}/edit`);
     await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { name: 'Basics' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Recipe' })).toHaveCount(0);

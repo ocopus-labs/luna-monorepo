@@ -397,7 +397,6 @@
           description={d.deductFromSales
             ? m.settings_inv_deduct_on({ vertical })
             : m.settings_inv_deduct_off({ vertical })}
-          {disabled}
         >
           {#snippet control()}
             <Switch
@@ -408,30 +407,33 @@
             />
           {/snippet}
         </SettingRow>
-        <SettingRow
-          indent
-          label={m.settings_inv_low()}
-          description={m.settings_inv_low_desc({ vertical })}
-          disabled={disabled || !d.deductFromSales}
-          error={errors.lowPortionThreshold}
-        >
-          {#snippet control()}
-            <span class="flex items-center gap-2">
-              <Input
-                bind:value={form.draft!.lowPortionThreshold}
-                inputmode="numeric"
-                class="w-20 text-right tabular-nums"
-                disabled={disabled || !d.deductFromSales}
-              />
-              <span class="text-sm text-muted-foreground">{m.settings_inv_unit({ vertical })}</span>
-            </span>
-          {/snippet}
-        </SettingRow>
+        <!-- A dependent rule shows only while its switch is on (a dimmed row fails contrast). -->
+        {#if d.deductFromSales}
+          <SettingRow
+            indent
+            label={m.settings_inv_low()}
+            description={m.settings_inv_low_desc({ vertical })}
+            error={errors.lowPortionThreshold}
+          >
+            {#snippet control()}
+              <span class="flex items-center gap-2">
+                <Input
+                  bind:value={form.draft!.lowPortionThreshold}
+                  inputmode="numeric"
+                  class="w-20 text-right tabular-nums"
+                  {disabled}
+                />
+                <span class="text-sm text-muted-foreground"
+                  >{m.settings_inv_unit({ vertical })}</span
+                >
+              </span>
+            {/snippet}
+          </SettingRow>
+        {/if}
         {#if kitchen}
           <SettingRow
             label={m.inv_settings_food_cost()}
             description={m.inv_settings_food_cost_help()}
-            {disabled}
             error={errors.foodCostTargetPct}
           >
             {#snippet control()}
@@ -454,7 +456,6 @@
         <SettingRow
           label={m.settings_inv_till()}
           description={m.settings_inv_till_desc({ vertical })}
-          {disabled}
         >
           {#snippet control()}
             <Select
@@ -467,11 +468,7 @@
           {/snippet}
         </SettingRow>
         {#if kitchen}
-          <SettingRow
-            label={m.inv_settings_qr_title()}
-            description={m.inv_settings_qr_help()}
-            {disabled}
-          >
+          <SettingRow label={m.inv_settings_qr_title()} description={m.inv_settings_qr_help()}>
             {#snippet control()}
               <Select
                 value={d.qr}
@@ -486,7 +483,6 @@
         <SettingRow
           label={m.settings_inv_online()}
           description={m.settings_inv_online_desc({ vertical })}
-          {disabled}
         >
           {#snippet control()}
             <Select
@@ -505,11 +501,7 @@
         title={m.settings_inv_g_counts()}
         description={m.settings_inv_g_counts_desc({ vertical })}
       >
-        <SettingRow
-          label={m.settings_inv_approval()}
-          description={m.settings_inv_approval_desc()}
-          {disabled}
-        >
+        <SettingRow label={m.settings_inv_approval()} description={m.settings_inv_approval_desc()}>
           {#snippet control()}
             <Switch
               {disabled}
@@ -520,11 +512,7 @@
             />
           {/snippet}
         </SettingRow>
-        <SettingRow
-          label={m.settings_inv_blind()}
-          description={m.settings_inv_blind_desc()}
-          {disabled}
-        >
+        <SettingRow label={m.settings_inv_blind()} description={m.settings_inv_blind_desc()}>
           {#snippet control()}
             <Switch
               {disabled}
@@ -537,7 +525,6 @@
         <SettingRow
           label={m.settings_inv_target()}
           description={m.settings_inv_target_desc()}
-          {disabled}
           error={errors.varianceTargetPct}
         >
           {#snippet control()}
@@ -557,7 +544,6 @@
         <SettingRow
           label={m.settings_inv_alert()}
           description={m.settings_inv_alert_desc()}
-          {disabled}
           error={errors.ownerNotifyValue}
         >
           {#snippet control()}
@@ -572,7 +558,6 @@
         <SettingRow
           label={m.inv_settings_count_approval()}
           description={ownerOnly(m.inv_settings_count_approval_help())}
-          disabled={disabled || !ownerControls}
           error={errors.countApprovalThreshold}
         >
           {#snippet control()}
@@ -597,7 +582,6 @@
           description={d.receivingToleranceEnforced
             ? m.settings_inv_receiving_on({ vertical })
             : m.settings_inv_receiving_off({ vertical })}
-          {disabled}
         >
           {#snippet control()}
             <Switch
@@ -609,12 +593,11 @@
             />
           {/snippet}
         </SettingRow>
-        {#if kitchen}
+        {#if kitchen && d.receivingToleranceEnforced}
           <SettingRow
             indent
             label={m.inv_settings_closes_within()}
             description={m.inv_settings_closes_within_help()}
-            disabled={disabled || !d.receivingToleranceEnforced}
             error={errors.receivingTolerancePct}
           >
             {#snippet control()}
@@ -622,35 +605,35 @@
                 bind:value={form.draft!.receivingTolerancePct}
                 inputmode="decimal"
                 class="w-20 text-right tabular-nums"
-                disabled={disabled || !d.receivingToleranceEnforced}
+                {disabled}
               />
             {/snippet}
           </SettingRow>
         {/if}
-        <SettingRow
-          indent
-          label={m.settings_inv_over_max({ vertical })}
-          description={m.settings_inv_over_max_desc()}
-          disabled={disabled || !d.receivingToleranceEnforced}
-          error={errors.receivingOverMaxPct}
-        >
-          {#snippet control()}
-            <span class="flex items-center gap-2">
-              <Input
-                bind:value={form.draft!.receivingOverMaxPct}
-                inputmode="decimal"
-                class="w-20 text-right tabular-nums"
-                disabled={disabled || !d.receivingToleranceEnforced}
-              />
-              <span class="text-sm text-muted-foreground">%</span>
-            </span>
-          {/snippet}
-        </SettingRow>
+        {#if d.receivingToleranceEnforced}
+          <SettingRow
+            indent
+            label={m.settings_inv_over_max({ vertical })}
+            description={m.settings_inv_over_max_desc()}
+            error={errors.receivingOverMaxPct}
+          >
+            {#snippet control()}
+              <span class="flex items-center gap-2">
+                <Input
+                  bind:value={form.draft!.receivingOverMaxPct}
+                  inputmode="decimal"
+                  class="w-20 text-right tabular-nums"
+                  {disabled}
+                />
+                <span class="text-sm text-muted-foreground">%</span>
+              </span>
+            {/snippet}
+          </SettingRow>
+        {/if}
         {#if kitchen}
           <SettingRow
             label={m.inv_settings_prep_field()}
             description={m.inv_settings_prep_help()}
-            {disabled}
             error={errors.prepYieldTolerancePct}
           >
             {#snippet control()}
@@ -666,7 +649,6 @@
         <SettingRow
           label={m.settings_inv_po()}
           description={ownerOnly(m.settings_inv_po_desc())}
-          disabled={disabled || !ownerControls}
           error={errors.poApprovalThreshold}
         >
           {#snippet control()}
@@ -682,7 +664,6 @@
         <SettingRow
           label={m.inv_settings_receipt_cost()}
           description={ownerOnly(m.inv_settings_receipt_cost_help())}
-          disabled={disabled || !ownerControls}
           error={errors.receiptCostTolerancePct}
         >
           {#snippet control()}
@@ -697,7 +678,6 @@
         <SettingRow
           label={m.inv_settings_bill_price()}
           description={ownerOnly(m.inv_settings_bill_price_help())}
-          disabled={disabled || !ownerControls}
           error={errors.billPriceTolerancePct}
         >
           {#snippet control()}
@@ -712,7 +692,6 @@
         <SettingRow
           label={m.inv_settings_bill_qty()}
           description={ownerOnly(m.inv_settings_bill_qty_help())}
-          disabled={disabled || !ownerControls}
           error={errors.billQtyTolerancePct}
         >
           {#snippet control()}
@@ -727,7 +706,6 @@
         <SettingRow
           label={m.inv_settings_transfer_valuation()}
           description={ownerOnly(m.inv_settings_transfer_valuation_help())}
-          disabled={disabled || !ownerControls}
         >
           {#snippet control()}
             <Select
@@ -758,7 +736,6 @@
             <SettingRow
               label={toleranceGroupLabel(g)}
               description={isDefault(g, t) ? m.inv_settings_default() : undefined}
-              {disabled}
               error={errors[`tol.${g}.pct`] ?? errors[`tol.${g}.abs`] ?? null}
             >
               {#snippet control()}

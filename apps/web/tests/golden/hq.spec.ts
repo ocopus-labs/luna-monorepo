@@ -463,7 +463,7 @@ test('hq: brand catalog edit → publish → the outlet sees it and overrides wi
   await page.getByLabel(/^Category/).focus();
   await page.keyboard.press('Enter');
   await page.getByRole('option', { name: 'Brand kurtas' }).click();
-  await page.getByLabel(/^Price/).fill('1000');
+  await page.getByLabel(/^Price(?! of)/).fill('1000');
   await page.getByLabel('Style code').first().fill('BK-1');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page).toHaveURL(/\/catalog\/items\/(?!new$)[^/]+$/, { timeout: 15_000 });
