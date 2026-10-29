@@ -191,9 +191,7 @@
 
   // ── The set-off: tax on sales − credit used = cash ────────────────────
   const payable = $derived(s ? s.table61.rows.reduce((n, r) => n + r.payable, 0) : 0);
-  const fromCredit = $derived(
-    s ? s.table61.rows.reduce((n, r) => n + sumTax(r.paidByItc), 0) : 0,
-  );
+  const fromCredit = $derived(s ? s.table61.rows.reduce((n, r) => n + sumTax(r.paidByItc), 0) : 0);
   const cash = $derived(s ? s.table61.rows.reduce((n, r) => n + r.paidInCash, 0) : 0);
   const creditLeft = $derived(s ? sumTax(s.table61.creditLeft) : 0);
   const itcNet = $derived(s ? sumTax(s.table4.net) : 0);
@@ -212,9 +210,26 @@
   const setOff = $derived<WaterfallStep[]>(
     s
       ? [
-          { id: 'payable', label: m.finance_ui_gst_wf_payable(), value: payable, total: true, display: signedShort(payable) },
-          { id: 'credit', label: m.finance_ui_gst_wf_credit(), value: -fromCredit, display: signedShort(-fromCredit) },
-          { id: 'cash', label: m.finance_ui_gst_wf_cash(), value: cash, total: true, display: signedShort(cash) },
+          {
+            id: 'payable',
+            label: m.finance_ui_gst_wf_payable(),
+            value: payable,
+            total: true,
+            display: signedShort(payable),
+          },
+          {
+            id: 'credit',
+            label: m.finance_ui_gst_wf_credit(),
+            value: -fromCredit,
+            display: signedShort(-fromCredit),
+          },
+          {
+            id: 'cash',
+            label: m.finance_ui_gst_wf_cash(),
+            value: cash,
+            total: true,
+            display: signedShort(cash),
+          },
         ]
       : [],
   );
@@ -223,12 +238,30 @@
   type Row = HeadRow & { key: string };
   const zero = (r: HeadRow) => (r.taxable ?? 0) === 0 && sumTax(r.tax) === 0;
   const headColumns = (withTaxable: boolean): ColumnDef<Row>[] => [
-    textColumn<Row>({ id: 'label', header: m.finance_ui_gst_col_line(), value: (r) => r.label, primary: true, def: { size: 300 } }),
+    textColumn<Row>({
+      id: 'label',
+      header: m.finance_ui_gst_col_line(),
+      value: (r) => r.label,
+      primary: true,
+      def: { size: 300 },
+    }),
     ...(withTaxable
-      ? [moneyColumn<Row>({ id: 'taxable', header: m.finance_gstr3b_taxable(), amount: (r) => r.taxable ?? 0, currency: () => CUR })]
+      ? [
+          moneyColumn<Row>({
+            id: 'taxable',
+            header: m.finance_gstr3b_taxable(),
+            amount: (r) => r.taxable ?? 0,
+            currency: () => CUR,
+          }),
+        ]
       : []),
     ...HEADS.map((h) =>
-      moneyColumn<Row>({ id: h, header: headLabel[h], amount: (r) => r.tax[h], currency: () => CUR }),
+      moneyColumn<Row>({
+        id: h,
+        header: headLabel[h],
+        amount: (r) => r.tax[h],
+        currency: () => CUR,
+      }),
     ),
   ];
   const keyed = (rows: HeadRow[]) => rows.map((r, i) => ({ ...r, key: String(i) }));
@@ -252,8 +285,18 @@
       return (s?.table61.rows ?? []).filter((r) => r.payable !== 0 || r.paidInCash !== 0);
     },
     columns: [
-      textColumn<SetOffRow>({ id: 'head', header: m.finance_gstr3b_t61_head(), value: (r) => headLabel[r.head], primary: true }),
-      moneyColumn<SetOffRow>({ id: 'payable', header: m.finance_gstr3b_t61_payable(), amount: (r) => r.payable, currency: () => CUR }),
+      textColumn<SetOffRow>({
+        id: 'head',
+        header: m.finance_gstr3b_t61_head(),
+        value: (r) => headLabel[r.head],
+        primary: true,
+      }),
+      moneyColumn<SetOffRow>({
+        id: 'payable',
+        header: m.finance_gstr3b_t61_payable(),
+        amount: (r) => r.payable,
+        currency: () => CUR,
+      }),
       ...HEADS.map((h) =>
         moneyColumn<SetOffRow>({
           id: `itc-${h}`,
@@ -262,17 +305,19 @@
           currency: () => CUR,
         }),
       ),
-      moneyColumn<SetOffRow>({ id: 'cash', header: m.finance_gstr3b_t61_cash(), amount: (r) => r.paidInCash, currency: () => CUR }),
+      moneyColumn<SetOffRow>({
+        id: 'cash',
+        header: m.finance_gstr3b_t61_cash(),
+        amount: (r) => r.paidInCash,
+        currency: () => CUR,
+      }),
     ],
     getRowId: (r) => r.head,
     state: {
       // No dead columns: a head's "from credit" column shows only when credit paid some of it.
       get columnVisibility() {
         return Object.fromEntries(
-          HEADS.map((h) => [
-            `itc-${h}`,
-            (s?.table61.rows ?? []).some((r) => r.paidByItc[h] !== 0),
-          ]),
+          HEADS.map((h) => [`itc-${h}`, (s?.table61.rows ?? []).some((r) => r.paidByItc[h] !== 0)]),
         );
       },
     },
@@ -283,15 +328,29 @@
       return s?.table32.unregistered ?? [];
     },
     columns: [
-      textColumn<InterRow>({ id: 'pos', header: m.finance_ui_gst_col_pos(), value: (r) => m.finance_gstr3b_t32_pos({ pos: r.pos }), primary: true }),
-      moneyColumn<InterRow>({ id: 'taxable', header: m.finance_gstr3b_taxable(), amount: (r) => r.taxableValue, currency: () => CUR }),
-      moneyColumn<InterRow>({ id: 'igst', header: headLabel.igst, amount: (r) => r.igst, currency: () => CUR }),
+      textColumn<InterRow>({
+        id: 'pos',
+        header: m.finance_ui_gst_col_pos(),
+        value: (r) => m.finance_gstr3b_t32_pos({ pos: r.pos }),
+        primary: true,
+      }),
+      moneyColumn<InterRow>({
+        id: 'taxable',
+        header: m.finance_gstr3b_taxable(),
+        amount: (r) => r.taxableValue,
+        currency: () => CUR,
+      }),
+      moneyColumn<InterRow>({
+        id: 'igst',
+        header: headLabel.igst,
+        amount: (r) => r.igst,
+        currency: () => CUR,
+      }),
     ],
     getRowId: (r) => r.pos,
   });
   const foldedOut = $derived(outwardRows.filter(zero).map((r) => r.label));
   const foldedItc = $derived(itcRows.filter((r) => zero(r) && !r.strong).map((r) => r.label));
-
 
   const base = $derived(publicEnv().PUBLIC_API_BASE);
   let downloading = $state<'json' | 'csv' | null>(null);
@@ -455,10 +514,7 @@
             </KpiGrid>
 
             {#if payable > 0 && fromCredit > 0}
-              <Section
-                title={m.finance_ui_gst_wf_title()}
-                description={m.finance_ui_gst_wf_lead()}
-              >
+              <Section title={m.finance_ui_gst_wf_title()} description={m.finance_ui_gst_wf_lead()}>
                 <WaterfallChart
                   label={m.finance_ui_gst_wf_title()}
                   description={m.finance_ui_gst_wf_lead()}
@@ -537,11 +593,13 @@
                 <ul class="divide-y border-y text-sm">
                   <li class="flex min-h-14 items-center justify-between gap-6 py-3">
                     <span class="text-foreground">{m.finance_gstr3b_t5_inter()}</span>
-                    <span class="text-foreground tabular-nums">{amt(s.table5.exemptNil.inter)}</span>
+                    <span class="text-foreground tabular-nums">{amt(s.table5.exemptNil.inter)}</span
+                    >
                   </li>
                   <li class="flex min-h-14 items-center justify-between gap-6 py-3">
                     <span class="text-foreground">{m.finance_gstr3b_t5_intra()}</span>
-                    <span class="text-foreground tabular-nums">{amt(s.table5.exemptNil.intra)}</span>
+                    <span class="text-foreground tabular-nums">{amt(s.table5.exemptNil.intra)}</span
+                    >
                   </li>
                 </ul>
               {/if}

@@ -120,38 +120,36 @@
 </script>
 
 {#snippet plNotes(d: HqPnl)}
-          {#if noFigures(d).length || d.consoleOnly.length || d.notCovered.length}
-  <div class="flex flex-col gap-1" data-testid="hq-pl-notes">
-    {#if noFigures(d).length}
-      <p>
-        {m.hq_pl_no_figures({
-          count: noFigures(d).length,
-          names: namesText(noFigures(d).map((o) => o.name)),
-        })}
-      </p>
-    {/if}
-    {#if d.consoleOnly.length}
-      <p data-testid="hq-console-only">
-        {m.hq_pl_console_note({
-          count: d.consoleOnly.length,
-          names: namesText(d.consoleOnly.map((o) => o.name)),
-        })}
-      </p>
-    {/if}
-    {#if d.notCovered.length}
-      <p data-testid="hq-not-covered">
-        {notIncludedText(d.notCovered)}
-        {#if owner}
-          <a
-            href={PLANS_HREF}
-            class="font-medium text-primary underline-offset-4 hover:underline"
-            >{m.hq_compare_plans()}</a
-          >
-        {/if}
-      </p>
-    {/if}
-  </div>
-{/if}
+  {#if noFigures(d).length || d.consoleOnly.length || d.notCovered.length}
+    <div class="flex flex-col gap-1" data-testid="hq-pl-notes">
+      {#if noFigures(d).length}
+        <p>
+          {m.hq_pl_no_figures({
+            count: noFigures(d).length,
+            names: namesText(noFigures(d).map((o) => o.name)),
+          })}
+        </p>
+      {/if}
+      {#if d.consoleOnly.length}
+        <p data-testid="hq-console-only">
+          {m.hq_pl_console_note({
+            count: d.consoleOnly.length,
+            names: namesText(d.consoleOnly.map((o) => o.name)),
+          })}
+        </p>
+      {/if}
+      {#if d.notCovered.length}
+        <p data-testid="hq-not-covered">
+          {notIncludedText(d.notCovered)}
+          {#if owner}
+            <a href={PLANS_HREF} class="font-medium text-primary underline-offset-4 hover:underline"
+              >{m.hq_compare_plans()}</a
+            >
+          {/if}
+        </p>
+      {/if}
+    </div>
+  {/if}
 {/snippet}
 
 <svelte:head

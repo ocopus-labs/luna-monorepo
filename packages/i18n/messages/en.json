@@ -8474,7 +8474,23 @@
   "finance_ui_exp_rejected_apart": "Rejected {amount} isn't counted",
   "finance_ui_exp_review": "Review",
   "finance_ui_exp_to_pay": "Approved, not paid",
+  "finance_ui_exp_unpaid_sub": "{amount} approved, not paid",
   "finance_ui_exp_vs": "vs {period}",
+  "finance_ui_exp_waiting_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} waiting for approval (1)",
+        "countPlural=other": "{amount} waiting for approval ({count})"
+      }
+    }
+  ],
   "finance_ui_export_acc_file": "It takes a minute or two. It appears in Recent files below.",
   "finance_ui_export_accounting_body": "A file your accounting software imports. The same Tally file is also in Books › Export to Tally.",
   "finance_ui_export_col_file": "File",
@@ -14489,6 +14505,8 @@
   "orders_alt_ui_does": "Take garments in for tailoring after a sale, give the customer a slip, and track them until they're handed back.",
   "orders_alt_ui_error": "The tickets are safe. Try again in a moment.",
   "orders_alt_ui_error_title": "Couldn't load the alteration board",
+  "orders_alt_ui_gantt_lead": "Each garment from the day it came in to the end of its due day, by tailor. Tap one to open it.",
+  "orders_alt_ui_gantt_ready": "Ready, waiting for the customer",
   "orders_alt_ui_loading": "Loading the alteration board",
   "orders_alt_ui_meta": [
     {

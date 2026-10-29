@@ -69,6 +69,11 @@ import { addressLinesOf } from 'src/modules/purchase-order';
 import { customerStatementPdfDoc } from './customer-statement-pdf';
 import { customerReceiptPdfDoc } from './customer-receipt-pdf';
 import {
+  receiptListWhere,
+  receiptMethodMix,
+  receiptMixWhere,
+} from './receipt-list-query';
+import {
   alreadyVoided,
   assertCanVoidReceipt,
   assertVoidDrawerOpen,
@@ -716,33 +721,11 @@ export class ReceivablesService {
     if (options.from || options.to) {
       checkRange(options.from ?? null, options.to ?? options.from ?? '');
     }
-    const where: Prisma.CustomerReceiptWhereInput = {
+    const where = receiptListWhere(
       businessId,
-      ...(options.customerId && { customerId: options.customerId }),
-      ...(options.method && { method: options.method }),
-      ...((options.from || options.to) && {
-        receivedOn: {
-          ...(options.from && {
-            gte: new Date(`${options.from}T00:00:00.000Z`),
-          }),
-          ...(options.to && { lte: new Date(`${options.to}T00:00:00.000Z`) }),
-        },
-      }),
-      // "Advance left" wins over a status: a voided receipt has no advance.
-      ...(!options.advance &&
-        options.status === 'active' && { voidedAt: null }),
-      ...(!options.advance &&
-        options.status === 'voided' && { voidedAt: { not: null } }),
-      ...(options.advance && {
-        voidedAt: null,
-        allocatedAmount: {
-          lt: this.prisma.customerReceipt.fields.amount,
-        },
-      }),
-    };
-    // UI-4c: the method mix of every matching receipt that stands (a voided
-    // one took no money); a "voided only" filter has no mix.
-    const voidedOnly = !options.advance && options.status === 'voided';
+      options,
+      this.prisma.customerReceipt.fields.amount,
+    );
     const [rows, total, mix] = await this.prisma.$transaction([
       this.prisma.customerReceipt.findMany({
         where,
@@ -754,9 +737,7 @@ export class ReceivablesService {
       this.prisma.customerReceipt.count({ where }),
       this.prisma.customerReceipt.groupBy({
         by: ['method', 'currency'],
-        where: voidedOnly
-          ? { businessId, id: { in: [] } }
-          : { ...where, voidedAt: null },
+        where: receiptMixWhere(businessId, options, where),
         _sum: { amount: true },
         _count: { _all: true },
         orderBy: { method: 'asc' },
@@ -1506,28 +1487,6 @@ export class ReceivablesService {
       voidReason: r.voidReason,
     };
   }
-}
-
-/** UI-4c: the receipts' method mix, per currency, biggest amount first. */
-export function receiptMethodMix(
-  groups: ReadonlyArray<{
-    method: string;
-    currency: string;
-    _sum?: { amount?: Prisma.Decimal | null } | null;
-    _count?: { _all?: number } | true | null;
-  }>,
-): CustomerReceiptMethodTotalDto[] {
-  return groups
-    .map((g) => ({
-      method: g.method as CustomerReceiptMethodTotalDto['method'],
-      currency: g.currency,
-      count:
-        typeof g._count === 'object' && g._count ? (g._count._all ?? 0) : 0,
-      amount: dec(g._sum?.amount ?? 0),
-    }))
-    .filter((g) => g.count > 0)
-    .sort((a, b) => b.amount.cmp(a.amount) || a.method.localeCompare(b.method))
-    .map((g) => ({ ...g, amount: money(g.amount) }));
 }
 
 function ageingDto(b: ReceivableBuckets): ReceivableAgeingDto {

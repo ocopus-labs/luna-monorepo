@@ -6,7 +6,6 @@
     formatTime,
     monthEnd,
     monthName,
-    shiftMonth,
     signedMoney,
     taxKeys,
     taxReturnExportPath,
@@ -104,9 +103,27 @@
   const heads = $derived(
     s && !carried
       ? [
-          { id: 'cgst', label: 'CGST', value: s.net.cgst, display: short(s.net.cgst), tone: 1 as const },
-          { id: 'sgst', label: 'SGST', value: s.net.sgst, display: short(s.net.sgst), tone: 2 as const },
-          { id: 'igst', label: 'IGST', value: s.net.igst, display: short(s.net.igst), tone: 3 as const },
+          {
+            id: 'cgst',
+            label: 'CGST',
+            value: s.net.cgst,
+            display: short(s.net.cgst),
+            tone: 1 as const,
+          },
+          {
+            id: 'sgst',
+            label: 'SGST',
+            value: s.net.sgst,
+            display: short(s.net.sgst),
+            tone: 2 as const,
+          },
+          {
+            id: 'igst',
+            label: 'IGST',
+            value: s.net.igst,
+            display: short(s.net.igst),
+            tone: 3 as const,
+          },
         ].filter((x) => x.value > 0)
       : [],
   );
@@ -118,11 +135,29 @@
     const q = `?month=${encodeURIComponent(month)}`;
     const items: ActionItem[] = [];
     if (access.gstr1)
-      items.push({ id: 'gstr1', icon: 'tax', title: m.finance_ui_gst_return_for({ form: 'GSTR-1', month: monthWords }), detail: m.finance_ui_gst_gstr1_detail(), href: `${p.tenant}/gst/gstr1${q}` });
+      items.push({
+        id: 'gstr1',
+        icon: 'tax',
+        title: m.finance_ui_gst_return_for({ form: 'GSTR-1', month: monthWords }),
+        detail: m.finance_ui_gst_gstr1_detail(),
+        href: `${p.tenant}/gst/gstr1${q}`,
+      });
     if (access.gstr3b)
-      items.push({ id: 'gstr3b', icon: 'tax', title: m.finance_ui_gst_return_for({ form: 'GSTR-3B', month: monthWords }), detail: m.finance_ui_gst_gstr3b_detail(), href: `${p.tenant}/gst/gstr3b${q}` });
+      items.push({
+        id: 'gstr3b',
+        icon: 'tax',
+        title: m.finance_ui_gst_return_for({ form: 'GSTR-3B', month: monthWords }),
+        detail: m.finance_ui_gst_gstr3b_detail(),
+        href: `${p.tenant}/gst/gstr3b${q}`,
+      });
     if (access.gstr2b)
-      items.push({ id: 'gstr2b', icon: 'tax', title: m.finance_ui_gst_return_for({ form: 'GSTR-2B', month: monthWords }), detail: m.finance_ui_gst_gstr2b_detail(), href: `${p.tenant}/gst/gstr2b${q}` });
+      items.push({
+        id: 'gstr2b',
+        icon: 'tax',
+        title: m.finance_ui_gst_return_for({ form: 'GSTR-2B', month: monthWords }),
+        detail: m.finance_ui_gst_gstr2b_detail(),
+        href: `${p.tenant}/gst/gstr2b${q}`,
+      });
     return items;
   });
 </script>
@@ -154,7 +189,11 @@
             >
           {/if}
           {#if access.exportCsv && exportHref && !empty}
-            <Button href={exportHref} download variant="outline" aria-label={m.finance_gst_export_aria()}
+            <Button
+              href={exportHref}
+              download
+              variant="outline"
+              aria-label={m.finance_gst_export_aria()}
               ><Icon name="download" size={16} /><span class="max-sm:sr-only"
                 >{m.finance_export_csv()}</span
               ></Button
@@ -243,7 +282,10 @@
                   currency={cur}
                   sub={carried ? m.finance_gst_carried_hint() : m.finance_ui_gst_net_sub()}
                 >
-                  {#if heads.length > 1}<MiniBar label={m.finance_ui_gst_by_head()} segments={heads} />{/if}
+                  {#if heads.length > 1}<MiniBar
+                      label={m.finance_ui_gst_by_head()}
+                      segments={heads}
+                    />{/if}
                 </Kpi>
               {/snippet}
               <Kpi

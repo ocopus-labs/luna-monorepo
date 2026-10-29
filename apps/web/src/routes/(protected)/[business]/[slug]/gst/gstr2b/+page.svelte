@@ -238,7 +238,12 @@
     const out: FlowLink[] = [];
     for (const t of s.totals) {
       if (t.gstr2b.tax > 0)
-        out.push({ source: 'gstr2b', target: t.status, value: t.gstr2b.tax, display: short(t.gstr2b.tax) });
+        out.push({
+          source: 'gstr2b',
+          target: t.status,
+          value: t.gstr2b.tax,
+          display: short(t.gstr2b.tax),
+        });
       if (t.books.tax > 0)
         out.push({
           source: 'books',
@@ -310,7 +315,7 @@
       actions: (r) => {
         const href = docHref(r);
         return r.document && href
-          ? [{ label: m.finance_gstr2b_open_doc({ ref: r.document.reference }), href }]
+          ? [{ label: docLabel(r.document), href }]
           : [];
       },
     }),
@@ -363,7 +368,11 @@
   <span class="flex flex-col gap-0.5">
     <span class="text-sm font-medium text-foreground tabular-nums">{r.docNumber}</span>
     <span class="text-xs text-muted-foreground tabular-nums"
-      >{docTypeLabel(r.docType)} · {formatDayKey(r.docDate)}{r.section ? ` · ${r.section.toUpperCase()}` : ''}{r.originalDocNumber ? ` · ${m.finance_gstr2b_amends({ number: r.originalDocNumber })}` : ''}</span
+      >{docTypeLabel(r.docType)} · {formatDayKey(r.docDate)}{r.section
+        ? ` · ${r.section.toUpperCase()}`
+        : ''}{r.originalDocNumber
+        ? ` · ${m.finance_gstr2b_amends({ number: r.originalDocNumber })}`
+        : ''}</span
     >
   </span>
 {/snippet}
@@ -393,7 +402,9 @@
       {#snippet meta()}
         {#if s}{m.finance_einvoice_gstin({ gstin: s.gstin })} · {m.finance_gstr1_outlets({
             count: s.outlets.length,
-          })}{s.imported ? ` · ${m.finance_gstr2b_imported_at({ date: formatDate(s.imported.importedAt, { timeZone: p.timezone }), outlet: s.imported.outletName })}` : ''}{/if}
+          })}{s.imported
+            ? ` · ${m.finance_gstr2b_imported_at({ date: formatDate(s.imported.importedAt, { timeZone: p.timezone }), outlet: s.imported.outletName })}`
+            : ''}{/if}
       {/snippet}
       {#snippet actions()}
         {#if access?.gstr2b && access.registered && s?.imported}
@@ -424,10 +435,7 @@
 
       {#if imported}
         <p
-          class={[
-            'text-sm',
-            imported.skippedCount > 0 ? 'text-warning-ink' : 'text-success',
-          ]}
+          class={['text-sm', imported.skippedCount > 0 ? 'text-warning-ink' : 'text-success']}
           role="status"
         >
           {imported.unchanged
@@ -564,7 +572,10 @@
           </KpiGrid>
 
           {#if flowLinks.length}
-            <Section title={m.finance_ui_gst_r2b_flow_title()} description={m.finance_ui_gst_r2b_flow_lead()}>
+            <Section
+              title={m.finance_ui_gst_r2b_flow_title()}
+              description={m.finance_ui_gst_r2b_flow_lead()}
+            >
               <SankeyChart
                 label={m.finance_ui_gst_r2b_flow_title()}
                 description={m.finance_ui_gst_r2b_flow_lead()}

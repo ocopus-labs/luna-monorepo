@@ -42,7 +42,9 @@ export function booksMoneyColumn<T>(options: {
     },
     cell: ({ row }) => {
       if (blank?.(row.original)) return '';
-      const value = text ? text(row.original) : booksMoney(amount(row.original), currency(row.original));
+      const value = text
+        ? text(row.original)
+        : booksMoney(amount(row.original), currency(row.original));
       return renderComponent(Cell, {
         value,
         numeric: true,

@@ -268,8 +268,14 @@
             class="max-w-3xl"
           />
           {#snippet footnote()}
-            {m.finance_ui_recv_mix_note({ count: mixCount })}{#if otherCurrencies.length}
-              {' '}{m.finance_ui_recv_mix_other_currency({ currencies: otherCurrencies.join(', ') })}{/if}
+            {[
+              m.finance_ui_recv_mix_note({ count: mixCount }),
+              otherCurrencies.length
+                ? m.finance_ui_recv_mix_other_currency({ currencies: otherCurrencies.join(', ') })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' ')}
           {/snippet}
         </Section>
       {/if}

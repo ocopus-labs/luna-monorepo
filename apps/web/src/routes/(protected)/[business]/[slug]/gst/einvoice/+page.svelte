@@ -173,11 +173,42 @@
     if (!view) return [];
     const c = view.counts;
     return [
-      { id: 'ready', label: m.finance_einvoice_count_ready(), value: c.ready, display: countText(c.ready), tone: 1 as const },
-      { id: 'blocked', label: m.finance_einvoice_count_blocked(), value: c.blocked, display: countText(c.blocked), tone: 'warning' as const },
-      { id: 'exported', label: m.finance_einvoice_count_exported(), value: c.exported, display: countText(c.exported), tone: 2 as const, hatched: true },
-      { id: 'generated', label: m.finance_einvoice_count_generated(), value: c.generated, display: countText(c.generated), tone: 3 as const },
-      { id: 'failed', label: m.finance_einvoice_count_failed(), value: c.failed, display: countText(c.failed), tone: 'destructive' as const },
+      {
+        id: 'ready',
+        label: m.finance_einvoice_count_ready(),
+        value: c.ready,
+        display: countText(c.ready),
+        tone: 1 as const,
+      },
+      {
+        id: 'blocked',
+        label: m.finance_einvoice_count_blocked(),
+        value: c.blocked,
+        display: countText(c.blocked),
+        tone: 'warning' as const,
+      },
+      {
+        id: 'exported',
+        label: m.finance_einvoice_count_exported(),
+        value: c.exported,
+        display: countText(c.exported),
+        tone: 2 as const,
+        hatched: true,
+      },
+      {
+        id: 'generated',
+        label: m.finance_einvoice_count_generated(),
+        value: c.generated,
+        display: countText(c.generated),
+        tone: 3 as const,
+      },
+      {
+        id: 'failed',
+        label: m.finance_einvoice_count_failed(),
+        value: c.failed,
+        display: countText(c.failed),
+        tone: 'destructive' as const,
+      },
     ].filter((x) => x.value > 0);
   });
 
@@ -221,7 +252,10 @@
     actionsColumn<Doc>({
       label: (d) => d.docNumber,
       actions: (d) => [
-        { label: m.finance_ui_gst_open_order(), href: `${p!.tenant}/orders/${encodeURIComponent(d.orderId)}` },
+        {
+          label: m.finance_ui_gst_open_order(),
+          href: `${p!.tenant}/orders/${encodeURIComponent(d.orderId)}`,
+        },
         ...(access?.einvoice.cancel && d.status === 'generated' && d.documentId
           ? [
               {
@@ -279,9 +313,14 @@
 
 {#if p && access}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <PageHeader title={m.finance_einvoice_page_title()} description={m.finance_einvoice_page_lead()}>
+    <PageHeader
+      title={m.finance_einvoice_page_title()}
+      description={m.finance_einvoice_page_lead()}
+    >
       {#snippet meta()}
-        {#if view}{m.finance_einvoice_gstin({ gstin: view.gstin })}{many ? ` · ${m.finance_einvoice_outlets({ count: view.outlets.length })}` : ''}{/if}
+        {#if view}{m.finance_einvoice_gstin({ gstin: view.gstin })}{many
+            ? ` · ${m.finance_einvoice_outlets({ count: view.outlets.length })}`
+            : ''}{/if}
       {/snippet}
       {#snippet actions()}
         {#if access?.einvoice.read && access.registered}
@@ -317,7 +356,12 @@
     </PageHeader>
 
     {#if !access.einvoice.read}
-      <GstGate reason="forbidden" {gstHref} />
+      <GstGate
+        reason="forbidden"
+        {gstHref}
+        forbiddenTitle={m.finance_einvoice_forbidden()}
+        forbiddenBody={m.finance_einvoice_forbidden_body()}
+      />
     {:else if !access.registered}
       <GstGate reason="unregistered" {settingsHref} />
     {:else}
@@ -365,7 +409,9 @@
           {#if importErrors.length}
             <ul class="divide-y border-y text-sm">
               {#each importErrors as row (row.row)}
-                <li class="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                <li
+                  class="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+                >
                   <span class="font-medium text-foreground tabular-nums"
                     >{m.finance_einvoice_import_row({ row: row.row })}{row.docNumber
                       ? ` · ${row.docNumber}`
@@ -485,7 +531,10 @@
               })}
             >
               <Button variant="outline" class="w-fit" onclick={downloadCancelList}
-                ><Icon name="download" size={16} />{m.finance_einvoice_cancel_list_download()}</Button
+                ><Icon
+                  name="download"
+                  size={16}
+                />{m.finance_einvoice_cancel_list_download()}</Button
               >
             </Section>
           {/if}

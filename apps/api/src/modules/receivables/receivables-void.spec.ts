@@ -7,7 +7,8 @@ import { Prisma } from '@prisma/client';
 import { USER_ROLES } from '@ocopus/domain';
 import { loadReceiptTotals, loadReceivableInvoices } from 'src/lib/receivables';
 import { receiptReleaseOf } from './receipt-void';
-import { ReceivablesService, receiptMethodMix } from './receivables.service';
+import { ReceivablesService } from './receivables.service';
+import { receiptMethodMix } from './receipt-list-query';
 import { customerReceiptPdfDoc } from './customer-receipt-pdf';
 
 /**

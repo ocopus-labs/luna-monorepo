@@ -8474,7 +8474,23 @@
   "finance_ui_exp_rejected_apart": "अस्वीकृत {amount} नहीं गिना गया",
   "finance_ui_exp_review": "देखें",
   "finance_ui_exp_to_pay": "स्वीकृत, भुगतान बाकी",
+  "finance_ui_exp_unpaid_sub": "{amount} स्वीकृत, भुगतान बाकी",
   "finance_ui_exp_vs": "{period} की तुलना में",
+  "finance_ui_exp_waiting_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} मंज़ूरी के इंतज़ार में (1)",
+        "countPlural=other": "{amount} मंज़ूरी के इंतज़ार में ({count})"
+      }
+    }
+  ],
   "finance_ui_export_acc_file": "इसमें एक-दो मिनट लगते हैं। यह नीचे हाल की फ़ाइलों में दिखेगी।",
   "finance_ui_export_accounting_body": "एक फ़ाइल जिसे आपका अकाउंटिंग सॉफ़्टवेयर इम्पोर्ट करता है। यही Tally फ़ाइल बही › Tally में निर्यात में भी है।",
   "finance_ui_export_col_file": "फ़ाइल",
@@ -14489,6 +14505,8 @@
   "orders_alt_ui_does": "बिक्री के बाद कपड़े सिलाई के लिए लें, ग्राहक को पर्ची दें, और लौटाने तक उन पर नज़र रखें।",
   "orders_alt_ui_error": "टिकट सुरक्षित हैं। थोड़ी देर में फिर कोशिश करें।",
   "orders_alt_ui_error_title": "बदलाव बोर्ड लोड नहीं हो सका",
+  "orders_alt_ui_gantt_lead": "हर कपड़ा आने के दिन से देय दिन के अंत तक, दर्ज़ी के अनुसार। खोलने के लिए टैप करें।",
+  "orders_alt_ui_gantt_ready": "तैयार, ग्राहक का इंतज़ार",
   "orders_alt_ui_loading": "बदलाव बोर्ड लोड हो रहा है",
   "orders_alt_ui_meta": [
     {

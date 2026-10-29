@@ -114,8 +114,21 @@
     if (!s) return [];
     const t = s.totals;
     return [
-      { id: 'liabilities', label: bsSectionLabel('liabilities'), value: Math.max(0, t.liabilities), display: short(t.liabilities), tone: 3 as const, hatched: true },
-      { id: 'equity', label: bsSectionLabel('equity'), value: Math.max(0, t.equity), display: short(t.equity), tone: 1 as const },
+      {
+        id: 'liabilities',
+        label: bsSectionLabel('liabilities'),
+        value: Math.max(0, t.liabilities),
+        display: short(t.liabilities),
+        tone: 3 as const,
+        hatched: true,
+      },
+      {
+        id: 'equity',
+        label: bsSectionLabel('equity'),
+        value: Math.max(0, t.equity),
+        display: short(t.equity),
+        tone: 1 as const,
+      },
     ].filter((x) => x.value > 0);
   });
 
@@ -134,7 +147,14 @@
       const single = g.lines.length === 1 ? g.lines[0]! : null;
       const sameName = single && lineName(single) === groupLabel(g.group);
       if (!sameName)
-        out.push({ key: `g-${g.group}`, kind: 'group', label: groupLabel(g.group), href: null, amount: g.lines.length > 1 ? g.total : null, comparison: g.lines.length > 1 ? g.comparison : null });
+        out.push({
+          key: `g-${g.group}`,
+          kind: 'group',
+          label: groupLabel(g.group),
+          href: null,
+          amount: g.lines.length > 1 ? g.total : null,
+          comparison: g.lines.length > 1 ? g.comparison : null,
+        });
       for (const l of g.lines)
         out.push({
           key: l.account?.id ?? `${g.group}-${l.kind}`,
@@ -145,7 +165,14 @@
           comparison: l.comparison,
         });
     }
-    out.push({ key: 'total', kind: 'total', label: m.finance_books_bs_total({ section: bsSectionLabel(sec.section) }), href: null, amount: sec.total, comparison: sec.comparison });
+    out.push({
+      key: 'total',
+      kind: 'total',
+      label: m.finance_books_bs_total({ section: bsSectionLabel(sec.section) }),
+      href: null,
+      amount: sec.total,
+      comparison: sec.comparison,
+    });
     return out;
   }
   const signed = (v: number | null) =>
@@ -351,8 +378,7 @@
                   assets: money(t.assets),
                   le: money(t.liabilitiesAndEquity),
                   date: formatDateKey(s.asOf),
-                })}{#if s.pending > 0}
-                  {' '}{m.finance_books_bs_pending({ count: s.pending })}{/if}
+                })}{s.pending > 0 ? ` ${m.finance_books_bs_pending({ count: s.pending })}` : ''}
               </p>
             </div>
 
@@ -384,7 +410,10 @@
                         ]}
                         data-check={ck.key}
                         data-matches={ck.matches ? 'yes' : 'no'}
-                        ><Icon name={ck.matches ? 'check-circle' : 'warning'} size={16} />{ck.matches
+                        ><Icon
+                          name={ck.matches ? 'check-circle' : 'warning'}
+                          size={16}
+                        />{ck.matches
                           ? m.finance_books_bs_check_ok({ amount: money(ck.books) })
                           : m.finance_books_bs_check_off({
                               books: money(ck.books),

@@ -118,9 +118,28 @@
     if (t.revenue + t.otherIncome <= 0) return [];
     const net = Math.max(0, t.netProfit);
     return [
-      { id: 'cost', label: m.finance_books_pl_cost_of_sales(), value: t.costOfSales, display: short(t.costOfSales), tone: 3 as const, hatched: true },
-      { id: 'expenses', label: m.finance_books_pl_expenses(), value: t.expenses, display: short(t.expenses), tone: 'warning' as const },
-      { id: 'net', label: m.finance_books_pl_net_profit(), value: net, display: short(net), tone: 1 as const },
+      {
+        id: 'cost',
+        label: m.finance_books_pl_cost_of_sales(),
+        value: t.costOfSales,
+        display: short(t.costOfSales),
+        tone: 3 as const,
+        hatched: true,
+      },
+      {
+        id: 'expenses',
+        label: m.finance_books_pl_expenses(),
+        value: t.expenses,
+        display: short(t.expenses),
+        tone: 'warning' as const,
+      },
+      {
+        id: 'net',
+        label: m.finance_books_pl_net_profit(),
+        value: net,
+        display: short(net),
+        tone: 1 as const,
+      },
     ].filter((s) => s.value > 0);
   });
 
@@ -133,17 +152,49 @@
     const sales = t.revenue - returns;
     const money = (v: number) => (v < 0 ? `−${short(-v)}` : short(v));
     const steps: WaterfallStep[] = [
-      { id: 'sales', label: m.finance_ui_books_wf_sales(), value: sales, total: true, display: money(sales) },
+      {
+        id: 'sales',
+        label: m.finance_ui_books_wf_sales(),
+        value: sales,
+        total: true,
+        display: money(sales),
+      },
     ];
     if (returns !== 0)
-      steps.push({ id: 'returns', label: m.finance_ui_books_wf_returns(), value: returns, display: money(returns) });
+      steps.push({
+        id: 'returns',
+        label: m.finance_ui_books_wf_returns(),
+        value: returns,
+        display: money(returns),
+      });
     if (t.costOfSales !== 0)
-      steps.push({ id: 'cogs', label: m.finance_books_pl_cost_of_sales(), value: -t.costOfSales, display: money(-t.costOfSales) });
-    steps.push({ id: 'gross', label: m.finance_books_pl_gross_profit(), value: t.grossProfit, total: true, display: money(t.grossProfit) });
+      steps.push({
+        id: 'cogs',
+        label: m.finance_books_pl_cost_of_sales(),
+        value: -t.costOfSales,
+        display: money(-t.costOfSales),
+      });
+    steps.push({
+      id: 'gross',
+      label: m.finance_books_pl_gross_profit(),
+      value: t.grossProfit,
+      total: true,
+      display: money(t.grossProfit),
+    });
     if (t.otherIncome !== 0)
-      steps.push({ id: 'other', label: m.finance_books_pl_other_income(), value: t.otherIncome, display: money(t.otherIncome) });
+      steps.push({
+        id: 'other',
+        label: m.finance_books_pl_other_income(),
+        value: t.otherIncome,
+        display: money(t.otherIncome),
+      });
     if (t.expenses !== 0)
-      steps.push({ id: 'expenses', label: m.finance_books_pl_expenses(), value: -t.expenses, display: money(-t.expenses) });
+      steps.push({
+        id: 'expenses',
+        label: m.finance_books_pl_expenses(),
+        value: -t.expenses,
+        display: money(-t.expenses),
+      });
     steps.push({
       id: 'net',
       label: t.netProfit < 0 ? m.finance_books_pl_net_loss() : m.finance_books_pl_net_profit(),
@@ -181,7 +232,15 @@
     for (const s of PNL_SECTION_ORDER) {
       const of: ProfitAndLossRow[] = lines.filter((l) => l.section === s);
       if (of.length) {
-        out.push({ key: `s-${s}`, kind: 'section', label: pnlSectionLabel(s), href: null, amount: null, comparison: null, cost: false });
+        out.push({
+          key: `s-${s}`,
+          kind: 'section',
+          label: pnlSectionLabel(s),
+          href: null,
+          amount: null,
+          comparison: null,
+          cost: false,
+        });
         for (const l of of)
           out.push({
             key: l.account.id,
@@ -238,7 +297,7 @@
     },
     booksMoneyColumn<Row>({
       id: 'amount',
-      header: r ? periodText(r) : m.finance_books_col_balance(),
+      header: m.finance_books_col_balance(),
       amount: (x) => x.amount,
       currency: () => cur,
       blank: (x) => x.kind === 'section',
@@ -249,7 +308,7 @@
     }),
     booksMoneyColumn<Row>({
       id: 'comparison',
-      header: cmp ? periodText(cmp) : '',
+      header: m.finance_books_pl_compare_label(),
       amount: (x) => x.comparison,
       currency: () => cur,
       blank: (x) => x.kind === 'section',
@@ -291,10 +350,8 @@
   {:else}
     <span class="flex flex-col" data-total={x.key}>
       <span
-        class={[
-          'text-sm text-foreground',
-          x.kind === 'result' ? 'font-semibold' : 'font-medium',
-        ]}>{x.label}</span
+        class={['text-sm text-foreground', x.kind === 'result' ? 'font-semibold' : 'font-medium']}
+        >{x.label}</span
       >
       {#if x.sub}<span class="text-xs text-muted-foreground">{x.sub}</span>{/if}
     </span>
@@ -311,7 +368,10 @@
 
 {#if p && books.access}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <PageHeader title={m.finance_books_tab_profit_and_loss()} description={m.finance_books_pl_lead()}>
+    <PageHeader
+      title={m.finance_books_tab_profit_and_loss()}
+      description={m.finance_books_pl_lead()}
+    >
       {#snippet actions()}
         {#if books.access?.read}
           <BooksActions

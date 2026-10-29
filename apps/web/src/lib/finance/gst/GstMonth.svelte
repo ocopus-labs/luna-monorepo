@@ -28,7 +28,8 @@
     onclick={() => onchange(shiftMonth(month, -1))}
   />
   <span class="flex min-w-36 flex-col items-center text-center" aria-live="polite">
-    <span class="text-[0.9375rem] font-medium text-foreground tabular-nums">{monthName(month)}</span>
+    <span class="text-[0.9375rem] font-medium text-foreground tabular-nums">{monthName(month)}</span
+    >
     <span class="text-xs text-muted-foreground"
       >{financialYearLabel(`${month}-01`, fyStartMonth)}</span
     >

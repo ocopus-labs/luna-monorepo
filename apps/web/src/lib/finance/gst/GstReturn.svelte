@@ -114,7 +114,8 @@
       header,
       enableSorting: false,
       meta: { label: header, numeric: true },
-      cell: ({ row }) => renderSnippet(figure, { v: pick(row.original), strong: strong(row.original) }),
+      cell: ({ row }) =>
+        renderSnippet(figure, { v: pick(row.original), strong: strong(row.original) }),
     };
   }
   const ledger = createDataTable<LedgerRow>({
@@ -168,9 +169,24 @@
     v: GstSummary['supplies']['b2b'];
   };
   const supplies = $derived<SupplyRow[]>([
-    { id: 'b2b', label: m.finance_gst_registered(), hint: m.finance_gst_registered_hint(), v: s.supplies.b2b },
-    { id: 'b2cl', label: m.finance_gst_b2cl(), hint: m.finance_gst_b2cl_hint(), v: s.supplies.b2cLarge },
-    { id: 'b2cs', label: m.finance_gst_b2cs(), hint: m.finance_gst_b2cs_hint(), v: s.supplies.b2cSmall },
+    {
+      id: 'b2b',
+      label: m.finance_gst_registered(),
+      hint: m.finance_gst_registered_hint(),
+      v: s.supplies.b2b,
+    },
+    {
+      id: 'b2cl',
+      label: m.finance_gst_b2cl(),
+      hint: m.finance_gst_b2cl_hint(),
+      v: s.supplies.b2cLarge,
+    },
+    {
+      id: 'b2cs',
+      label: m.finance_gst_b2cs(),
+      hint: m.finance_gst_b2cs_hint(),
+      v: s.supplies.b2cSmall,
+    },
   ]);
   const split = createDataTable<SupplyRow>({
     get data() {
@@ -227,12 +243,8 @@
         value: (r) => rate(r.rate),
         def: { meta: { label: m.finance_gst_rate(), numeric: true } },
       }),
-      text<HsnRow>('taxable', m.finance_gst_taxable_value(), (r) =>
-        amt(r.taxableValue),
-      ),
-      text<HsnRow>('tax', m.finance_expense_tax(), (r) =>
-        amt(r.totalTax),
-      ),
+      text<HsnRow>('taxable', m.finance_gst_taxable_value(), (r) => amt(r.taxableValue)),
+      text<HsnRow>('tax', m.finance_expense_tax(), (r) => amt(r.totalTax)),
     ],
     getRowId: (r) => `${r.hsnCode}-${r.rate}`,
   });
@@ -249,19 +261,16 @@
         header: m.finance_gst_credit_note(),
         value: (n) => n.creditNoteNumber ?? '—',
         sub: (n) =>
-          m.finance_gst_against_refunded({ invoice: n.invoiceNumber, date: shortDate(n.refundDate) }),
+          m.finance_gst_against_refunded({
+            invoice: n.invoiceNumber,
+            date: shortDate(n.refundDate),
+          }),
         primary: true,
         def: { size: 300 },
       }),
-      text<NoteRow>('value', m.finance_gst_value(), (r) =>
-        neg(r.value),
-      ),
-      text<NoteRow>('taxable', m.finance_gst_taxable_value(), (r) =>
-        neg(r.taxableValue),
-      ),
-      text<NoteRow>('tax', m.finance_expense_tax(), (r) =>
-        neg(r.totalTax),
-      ),
+      text<NoteRow>('value', m.finance_gst_value(), (r) => neg(r.value)),
+      text<NoteRow>('taxable', m.finance_gst_taxable_value(), (r) => neg(r.taxableValue)),
+      text<NoteRow>('tax', m.finance_expense_tax(), (r) => neg(r.totalTax)),
     ],
     getRowId: (n) => n.refundId,
   });
@@ -280,7 +289,7 @@
 {/snippet}
 
 <div class="flex flex-col gap-10">
-  <Section title={m.finance_gst_return()} level={level} id="{idPrefix}-ledger">
+  <Section title={m.finance_gst_return()} {level} id="{idPrefix}-ledger">
     <DataTable
       model={ledger}
       label={m.finance_gst_ledger_caption()}
@@ -290,7 +299,7 @@
   </Section>
 
   {#if s.rateSummary.length > 0}
-    <Section title={m.finance_gst_rate_slabs()} level={level} id="{idPrefix}-rates">
+    <Section title={m.finance_gst_rate_slabs()} {level} id="{idPrefix}-rates">
       <DonutChart
         label={m.finance_gst_rate_chart()}
         data={slabs}
@@ -301,7 +310,7 @@
     </Section>
   {/if}
 
-  <Section title={m.finance_gst_by_recipient()} level={level} id="{idPrefix}-supplies">
+  <Section title={m.finance_gst_by_recipient()} {level} id="{idPrefix}-supplies">
     <DataTable
       model={split}
       label={m.finance_gst_by_recipient_aria()}
@@ -313,11 +322,16 @@
   {#if s.hsnSummary.length > 0}
     <Section
       title={m.finance_gst_hsn_title()}
-      level={level}
+      {level}
       id="{idPrefix}-hsn"
       count={s.hsnSummary.length}
     >
-      <DataTable model={hsn} label={m.finance_gst_hsn_caption()} stickyFirstColumn exportFilename={null} />
+      <DataTable
+        model={hsn}
+        label={m.finance_gst_hsn_caption()}
+        stickyFirstColumn
+        exportFilename={null}
+      />
       {#snippet footnote()}
         {#if s.hsnSummary.length > LIMIT}
           <Button variant="ghost" class="-ml-3" onclick={() => (allHsn = !allHsn)}>
@@ -330,14 +344,19 @@
 
   <Section
     title={m.finance_gst_credit_notes()}
-    level={level}
+    {level}
     id="{idPrefix}-cn"
     count={s.creditNotes.count || undefined}
   >
     {#if s.creditNotes.count === 0}
       <p class="text-sm text-muted-foreground">{m.finance_gst_no_credit_notes()}</p>
     {:else}
-      <DataTable model={notes} label={m.finance_gst_cn_caption()} stickyFirstColumn exportFilename={null} />
+      <DataTable
+        model={notes}
+        label={m.finance_gst_cn_caption()}
+        stickyFirstColumn
+        exportFilename={null}
+      />
     {/if}
     {#snippet footnote()}
       {#if s.creditNotes.notes.length > LIMIT}

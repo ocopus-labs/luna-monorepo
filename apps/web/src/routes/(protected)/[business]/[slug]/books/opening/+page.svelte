@@ -288,9 +288,21 @@
   const entryFacts = $derived<Fact[]>(
     o
       ? [
-          { id: 'suspense', label: m.finance_books_opening_suspense(), value: money(o.stockSuspense) },
-          { id: 'adjustment', label: m.finance_books_opening_adjustment(), value: money(o.openingAdjustment) },
-          { id: 'balancing', label: m.finance_books_opening_balancing_amount(), value: money(o.balancingAmount) },
+          {
+            id: 'suspense',
+            label: m.finance_books_opening_suspense(),
+            value: money(o.stockSuspense),
+          },
+          {
+            id: 'adjustment',
+            label: m.finance_books_opening_adjustment(),
+            value: money(o.openingAdjustment),
+          },
+          {
+            id: 'balancing',
+            label: m.finance_books_opening_balancing_amount(),
+            value: money(o.balancingAmount),
+          },
           {
             id: 'totals',
             label: m.finance_books_opening_totals(),
@@ -356,7 +368,9 @@
                 <p class="text-muted-foreground">
                   {editable
                     ? m.finance_books_opening_posted_body({
-                        date: o.postedAt ? formatDateTime(o.postedAt, { timeZone: p?.timezone }) : '',
+                        date: o.postedAt
+                          ? formatDateTime(o.postedAt, { timeZone: p?.timezone })
+                          : '',
                         who: o.postedByName ?? m.finance_books_lock_by_unknown(),
                       })
                     : m.finance_books_opening_locked_body({
@@ -437,7 +451,9 @@
                 <SettingRow
                   label={m.finance_books_opening_stock()}
                   description={o.stockOnHand == null
-                    ? m.finance_ui_books_opening_stock_hint_none({ suspense: money(o.stockSuspense) })
+                    ? m.finance_ui_books_opening_stock_hint_none({
+                        suspense: money(o.stockSuspense),
+                      })
                     : m.finance_books_opening_stock_hint({
                         onHand: money(o.stockOnHand),
                         suspense: money(o.stockSuspense),
@@ -613,12 +629,7 @@
               </SettingsGroup>
 
               {#if canEdit && !posted && access?.openingSave}
-                <FormFooter
-                  changes={changes}
-                  saving={saving}
-                  onSave={() => void save()}
-                  onDiscard={discard}
-                />
+                <FormFooter {changes} {saving} onSave={() => void save()} onDiscard={discard} />
               {/if}
             </form>
           </div>

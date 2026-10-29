@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    addDays,
+    zonedDayStart,
     alterationKeys,
     fetchAlterations,
     moveAlteration,
@@ -11,7 +13,6 @@
   import { ALTERATION_BOARD_COLUMNS, type AlterationBoardColumn } from '@ocopus/domain/browser';
   import {
     Button,
-    DataTable,
     ErrorState,
     PageEmpty,
     PageHeader,
@@ -22,12 +23,9 @@
     Skeleton,
     StatusBadge,
     cn,
-    countColumn,
-    createDataTable,
-    textColumn,
     toast,
-    type ColumnDef,
   } from '@ocopus/ui';
+  import { GanttChart, type GanttLane, type GanttTask } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
@@ -163,83 +161,45 @@
     }
   }
 
-  // ── Each tailor's open work (the VIZ-5 Gantt slot) ─────────────────────
-  type Load = {
-    id: string;
-    name: string;
-    received: number;
-    inProgress: number;
-    ready: number;
-    overdue: number;
-    next: string | null;
-  };
-  const loads = $derived.by<Load[]>(() => {
-    const map = new Map<string, Load>();
-    for (const t of d?.tickets ?? []) {
-      if (t.status === 'collected') continue;
-      const id = t.tailor?.userId ?? (t.tailor ? `x:${t.tailor.name}` : 'none');
-      const name = t.tailor?.name || m.orders_alt_tailor_none();
-      const row = map.get(id) ?? {
-        id,
-        name,
-        received: 0,
-        inProgress: 0,
-        ready: 0,
-        overdue: 0,
-        next: null,
-      };
-      if (t.status === 'received') row.received++;
-      else if (t.status === 'in_progress') row.inProgress++;
-      else if (t.status === 'ready') row.ready++;
-      if (t.dueBucket === 'overdue') row.overdue++;
-      if (t.status !== 'ready' && (!row.next || t.dueDate < row.next)) row.next = t.dueDate;
-      map.set(id, row);
+  // ── Each tailor's work (VIZ-5 Gantt) ────────────────────────────────
+  // One lane per tailor; a bar per garment still in the shop, from when it
+  // was taken in to the end of its due day (the outlet's clock). Overdue
+  // bars are red, ready ones hatched (waiting for the customer).
+  const tailorKey = (t: AlterationTicket) =>
+    t.tailor?.userId ?? (t.tailor ? `x:${t.tailor.name}` : 'none');
+  const open = $derived((d?.tickets ?? []).filter((t) => t.status !== 'collected'));
+  const lanes = $derived.by<GanttLane[]>(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, rebuilt each run
+    const seen = new Map<string, GanttLane>();
+    for (const t of open) {
+      const id = tailorKey(t);
+      if (!seen.has(id))
+        seen.set(id, { id, label: t.tailor?.name || m.orders_alt_tailor_none() });
     }
-    return [...map.values()].sort((a, b) => b.overdue - a.overdue || a.name.localeCompare(b.name));
+    return [...seen.values()].sort((a, b) =>
+      a.id === 'none' ? 1 : b.id === 'none' ? -1 : a.label.localeCompare(b.label),
+    );
   });
-  const loadColumns: ColumnDef<Load>[] = [
-    textColumn<Load>({
-      id: 'name',
-      header: m.orders_alt_field_tailor(),
-      value: (l) => l.name,
-      sub: (l) =>
-        l.next ? dueChip({ dueBucket: 'later', dueDate: l.next }).label : null,
-      primary: true,
-      def: { enableSorting: false, size: 260 },
-    }),
-    countColumn<Load>({
-      id: 'received',
-      header: alterationStatusLabel('received'),
-      count: (l) => l.received,
-      def: { enableSorting: false },
-    }),
-    countColumn<Load>({
-      id: 'inProgress',
-      header: alterationStatusLabel('in_progress'),
-      count: (l) => l.inProgress,
-      def: { enableSorting: false },
-    }),
-    countColumn<Load>({
-      id: 'ready',
-      header: alterationStatusLabel('ready'),
-      count: (l) => l.ready,
-      def: { enableSorting: false },
-    }),
-    countColumn<Load>({
-      id: 'overdue',
-      header: m.orders_alt_due_overdue(),
-      count: (l) => l.overdue,
-      tone: (l) => (l.overdue > 0 ? 'destructive' : 'default'),
-      def: { enableSorting: false },
-    }),
-  ];
-  const loadModel = createDataTable<Load>({
-    get data() {
-      return loads;
-    },
-    columns: loadColumns,
-    getRowId: (l) => l.id,
-  });
+  const tasks = $derived<GanttTask[]>(
+    p
+      ? open.map((t) => ({
+          id: t.id,
+          lane: tailorKey(t),
+          label: `${t.number} · ${t.itemName}`,
+          start: Date.parse(t.createdAt),
+          end: Date.parse(zonedDayStart(addDays(t.dueDate, 1), p.timezone)),
+          kind: t.dueBucket === 'overdue' ? 'overdue' : t.status,
+          pending: t.status === 'ready',
+          detail: dueChip(t).label,
+        }))
+      : [],
+  );
+  const kinds = $derived([
+    { key: 'received', label: alterationStatusLabel('received'), tone: 3 as const },
+    { key: 'in_progress', label: alterationStatusLabel('in_progress'), tone: 1 as const },
+    { key: 'ready', label: alterationStatusLabel('ready'), tone: 2 as const },
+    { key: 'overdue', label: m.orders_alt_due_overdue(), tone: 'destructive' as const },
+  ]);
 </script>
 
 <svelte:head><title>{m.orders_alt_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
@@ -421,18 +381,26 @@
           {/each}
         </div>
 
-        {#if loads.length > 0}
+        {#if open.length > 0 && p}
           <Section
             id="viz-alterations-gantt"
             title={m.orders_alt_ui_workload()}
-            description={m.orders_alt_ui_workload_lead()}
+            description={m.orders_alt_ui_gantt_lead()}
           >
-            <DataTable
-              model={loadModel}
+            <GanttChart
               label={m.orders_alt_ui_workload()}
-              status="data"
-              stickyFirstColumn
-              exportFilename={null}
+              description={m.orders_alt_ui_gantt_lead()}
+              {lanes}
+              {tasks}
+              {kinds}
+              timeZone={p.timezone}
+              now={Date.now()}
+              pendingLabel={m.orders_alt_ui_gantt_ready()}
+              laneLabel={m.orders_alt_field_tailor()}
+              onTaskClick={(id) => {
+                ticketId = id;
+                sheetOpen = true;
+              }}
             />
           </Section>
         {/if}

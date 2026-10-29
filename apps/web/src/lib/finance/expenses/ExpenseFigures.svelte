@@ -46,6 +46,7 @@
   }: Props = $props();
 
   const short = (v: number) => moneyText(v, currency)?.short ?? '';
+  const both = $derived(!!s && s.pendingAmount > 0 && s.approvedAmount > 0);
   const parts = $derived<MiniSegment[]>(
     s
       ? [
@@ -76,6 +77,8 @@
   );
 </script>
 
+<!-- Two figures that both need someone get their own tiles; with only one,
+     it rides on the lead's line so no tile stands alone. -->
 <KpiGrid {label} {loading} {error}>
   {#snippet lead()}
     <Kpi
@@ -87,18 +90,32 @@
         ? deltaText(s.totalAmount, previous.totalAmount, { vs, higherIsBetter: false })
         : null}
       sub={s
-        ? s.rejectedAmount > 0
-          ? m.finance_ui_exp_rejected_apart({
-              amount: cellMoneyText(s.rejectedAmount, currency)?.short ?? '',
-            })
-          : m.finance_ui_exp_counted()
+        ? [
+            !both && s.pendingAmount > 0
+              ? m.finance_ui_exp_waiting_sub({ amount: short(s.pendingAmount), count: s.counts.pending })
+              : null,
+            !both && s.approvedAmount > 0
+              ? m.finance_ui_exp_unpaid_sub({ amount: short(s.approvedAmount) })
+              : null,
+            s.rejectedAmount > 0
+              ? m.finance_ui_exp_rejected_apart({
+                  amount: cellMoneyText(s.rejectedAmount, currency)?.short ?? '',
+                })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || m.finance_ui_exp_counted()
+        : null}
+      subTone={s && !both && s.pendingAmount > 0 ? 'warning' : 'default'}
+      action={s && !both && s.pendingAmount > 0 && approvalsHref
+        ? { href: approvalsHref, label: m.finance_ui_exp_review() }
         : null}
       {loading}
     >
       {#if s && s.totalAmount > 0}<MiniBar label={m.finance_ui_exp_by_status()} segments={parts} />{/if}
     </Kpi>
   {/snippet}
-  {#if s && s.pendingAmount > 0}
+  {#if both && s}
     <Kpi
       label={m.finance_expense_status_pending()}
       amount={s.pendingAmount}
@@ -107,22 +124,18 @@
       sub={m.finance_fig_waiting_approval({ count: s.counts.pending })}
       action={approvalsHref ? { href: approvalsHref, label: m.finance_ui_exp_review() } : null}
     />
-  {:else}
-    <Kpi
-      label={m.finance_expense_status_pending()}
-      value="0"
-      quietLine={m.finance_fig_none_waiting()}
-      {loading}
-    />
-  {/if}
-  {#if s && s.approvedAmount > 0}
     <Kpi
       label={m.finance_ui_exp_to_pay()}
       amount={s.approvedAmount}
       {currency}
       sub={m.finance_fig_not_paid_yet({ count: s.counts.approved })}
     />
-  {:else}
-    <Kpi label={m.finance_ui_exp_to_pay()} value="0" quietLine={m.finance_fig_none_unpaid()} {loading} />
+  {:else if s && s.pendingAmount === 0}
+    <Kpi
+      label={m.finance_expense_status_pending()}
+      value="0"
+      quietLine={m.finance_fig_none_waiting()}
+      {loading}
+    />
   {/if}
 </KpiGrid>

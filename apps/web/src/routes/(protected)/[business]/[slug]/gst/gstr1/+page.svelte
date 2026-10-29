@@ -210,7 +210,11 @@
         sub: (d) => d.docTyp,
         primary: true,
       }),
-      countColumn<Doc>({ id: 'total', header: m.finance_ui_gst_col_issued(), count: (d) => d.total }),
+      countColumn<Doc>({
+        id: 'total',
+        header: m.finance_ui_gst_col_issued(),
+        count: (d) => d.total,
+      }),
       countColumn<Doc>({
         id: 'cancelled',
         header: m.finance_ui_gst_col_cancelled(),
@@ -343,7 +347,9 @@
           <div class={['flex flex-col gap-10', summary.isFetching && 'opacity-70']}>
             {#if checks.length}
               <Section
-                title={blocked ? m.finance_gstr1_blocking_title() : m.finance_ui_gst_before_filing()}
+                title={blocked
+                  ? m.finance_gstr1_blocking_title()
+                  : m.finance_ui_gst_before_filing()}
               >
                 <ActionList label={m.finance_ui_gst_before_filing()} items={checks} />
               </Section>

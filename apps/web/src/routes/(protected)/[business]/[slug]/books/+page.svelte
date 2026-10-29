@@ -189,9 +189,10 @@
         'block text-sm whitespace-normal text-foreground',
         r.line.credit > 0 ? 'pl-8' : 'pl-3',
       ]}
-      >{accountLabel({ code: r.line.accountCode, name: r.line.accountName })}{#if r.line.partyType === 'customer'}<span
-          class="text-xs text-muted-foreground"
-        >
+      >{accountLabel({
+        code: r.line.accountCode,
+        name: r.line.accountName,
+      })}{#if r.line.partyType === 'customer'}<span class="text-xs text-muted-foreground">
           · {r.line.partyId
             ? m.finance_books_party_customer()
             : m.finance_books_party_walk_in()}</span
@@ -223,11 +224,7 @@
         {/if}
       {/snippet}
       {#snippet tabs()}
-        {#if books.access?.read}<BooksTabs
-            page={p}
-            access={books.access}
-            current="day-book"
-          />{/if}
+        {#if books.access?.read}<BooksTabs page={p} access={books.access} current="day-book" />{/if}
       {/snippet}
     </PageHeader>
 

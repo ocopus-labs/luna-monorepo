@@ -14,16 +14,25 @@
     gstHref?: string | null;
     /** Settings › Tax, when the caller may open it (unregistered). */
     settingsHref?: string | null;
+    /** The page's own restricted words (e-invoices, e-way bills). */
+    forbiddenTitle?: string;
+    forbiddenBody?: string;
   }
-  let { reason, gstHref = null, settingsHref = null }: Props = $props();
+  let {
+    reason,
+    gstHref = null,
+    settingsHref = null,
+    forbiddenTitle,
+    forbiddenBody,
+  }: Props = $props();
 </script>
 
 {#if reason === 'forbidden'}
   <PageEmpty
     kind="restricted"
     level={2}
-    title={m.finance_gst_forbidden()}
-    description={m.finance_gst_forbidden_body()}
+    title={forbiddenTitle ?? m.finance_gst_forbidden()}
+    description={forbiddenBody ?? m.finance_gst_forbidden_body()}
     action={gstHref ? { label: m.finance_einvoice_back_to_gst(), href: gstHref } : null}
   />
 {:else}

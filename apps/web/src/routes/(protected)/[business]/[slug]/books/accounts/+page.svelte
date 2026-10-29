@@ -125,7 +125,10 @@
 
 {#if p && books.access}
   <div class="flex flex-col gap-6 pb-24 sm:pb-8">
-    <PageHeader title={m.finance_books_tab_accounts()} description={m.finance_books_accounts_lead()}>
+    <PageHeader
+      title={m.finance_books_tab_accounts()}
+      description={m.finance_books_accounts_lead()}
+    >
       {#snippet actions()}
         {#if books.access?.read}
           <BooksActions
@@ -136,11 +139,7 @@
         {/if}
       {/snippet}
       {#snippet tabs()}
-        {#if books.access?.read}<BooksTabs
-            page={p}
-            access={books.access}
-            current="accounts"
-          />{/if}
+        {#if books.access?.read}<BooksTabs page={p} access={books.access} current="accounts" />{/if}
       {/snippet}
     </PageHeader>
 
@@ -167,7 +166,10 @@
         {:else}
           <div class="flex flex-col gap-10">
             {#each types as type (type)}
-              <Section title={accountTypeLabel(type)} count={(accounts.data ?? []).filter((a) => a.type === type).length}>
+              <Section
+                title={accountTypeLabel(type)}
+                count={(accounts.data ?? []).filter((a) => a.type === type).length}
+              >
                 <div data-accounts={type}>
                   <DataTable
                     model={models[type]}
@@ -175,7 +177,8 @@
                     stickyFirstColumn
                     exportFilename={null}
                     rowHref={statementHref}
-                    rowLabel={(a) => m.finance_ui_books_open_statement({ account: accountLabel(a) })}
+                    rowLabel={(a) =>
+                      m.finance_ui_books_open_statement({ account: accountLabel(a) })}
                   />
                 </div>
               </Section>

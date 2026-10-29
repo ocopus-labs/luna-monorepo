@@ -223,10 +223,35 @@
     if (!view) return [];
     const c = view.counts;
     return [
-      { id: 'ready', label: m.finance_einvoice_count_ready(), value: c.ready, display: countText(c.ready), tone: 1 as const },
-      { id: 'blocked', label: m.finance_eway_count_blocked(), value: c.blocked, display: countText(c.blocked), tone: 'warning' as const },
-      { id: 'exported', label: m.finance_einvoice_count_exported(), value: c.exported, display: countText(c.exported), tone: 2 as const, hatched: true },
-      { id: 'generated', label: m.finance_eway_count_generated(), value: c.generated, display: countText(c.generated), tone: 3 as const },
+      {
+        id: 'ready',
+        label: m.finance_einvoice_count_ready(),
+        value: c.ready,
+        display: countText(c.ready),
+        tone: 1 as const,
+      },
+      {
+        id: 'blocked',
+        label: m.finance_eway_count_blocked(),
+        value: c.blocked,
+        display: countText(c.blocked),
+        tone: 'warning' as const,
+      },
+      {
+        id: 'exported',
+        label: m.finance_einvoice_count_exported(),
+        value: c.exported,
+        display: countText(c.exported),
+        tone: 2 as const,
+        hatched: true,
+      },
+      {
+        id: 'generated',
+        label: m.finance_eway_count_generated(),
+        value: c.generated,
+        display: countText(c.generated),
+        tone: 3 as const,
+      },
     ].filter((x) => x.value > 0);
   });
 
@@ -251,7 +276,10 @@
         tone: 'muted',
       };
     if (d.channel === 'irp')
-      return { text: d.byIrn ? m.finance_eway_by_irn() : m.finance_eway_with_einvoice(), tone: 'muted' };
+      return {
+        text: d.byIrn ? m.finance_eway_by_irn() : m.finance_eway_with_einvoice(),
+        tone: 'muted',
+      };
     if (d.transport)
       return {
         text: `${ewayModeLabel(d.transport.mode)}${d.transport.vehicleNo ? ` · ${d.transport.vehicleNo}` : ''}${
@@ -271,7 +299,10 @@
   function rowActions(d: Doc): RowAction[] {
     const out: RowAction[] = [];
     if (d.orderId)
-      out.push({ label: m.finance_ui_gst_open_order(), href: `${p!.tenant}/orders/${encodeURIComponent(d.orderId)}` });
+      out.push({
+        label: m.finance_ui_gst_open_order(),
+        href: `${p!.tenant}/orders/${encodeURIComponent(d.orderId)}`,
+      });
     if (access?.ewayBill.transport && editable(d))
       out.push({
         label: d.ewbNo ? m.finance_eway_change_vehicle() : m.finance_eway_transport_action(),
@@ -360,7 +391,9 @@
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <PageHeader title={m.finance_eway_page_title()} description={m.finance_eway_page_lead()}>
       {#snippet meta()}
-        {#if view}{m.finance_einvoice_gstin({ gstin: view.gstin })}{many ? ` · ${m.finance_einvoice_outlets({ count: view.outlets.length })}` : ''}{/if}
+        {#if view}{m.finance_einvoice_gstin({ gstin: view.gstin })}{many
+            ? ` · ${m.finance_einvoice_outlets({ count: view.outlets.length })}`
+            : ''}{/if}
       {/snippet}
       {#snippet actions()}
         {#if access?.ewayBill.read && access.registered}
@@ -395,7 +428,12 @@
     </PageHeader>
 
     {#if !access.ewayBill.read}
-      <GstGate reason="forbidden" {gstHref} />
+      <GstGate
+        reason="forbidden"
+        {gstHref}
+        forbiddenTitle={m.finance_eway_forbidden()}
+        forbiddenBody={m.finance_eway_forbidden_body()}
+      />
     {:else if !access.registered}
       <GstGate reason="unregistered" {settingsHref} />
     {:else}
@@ -461,7 +499,9 @@
           {#if importErrors.length}
             <ul class="divide-y border-y text-sm">
               {#each importErrors as row (row.row)}
-                <li class="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                <li
+                  class="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+                >
                   <span class="font-medium text-foreground tabular-nums"
                     >{m.finance_einvoice_import_row({ row: row.row })}{row.docNumber
                       ? ` · ${row.docNumber}`
@@ -599,12 +639,17 @@
             >
               {#snippet actions()}
                 <Button variant="outline" onclick={downloadCancelList}
-                  ><Icon name="download" size={16} />{m.finance_einvoice_cancel_list_download()}</Button
+                  ><Icon
+                    name="download"
+                    size={16}
+                  />{m.finance_einvoice_cancel_list_download()}</Button
                 >
               {/snippet}
               <ul class="divide-y border-y text-sm">
                 {#each cancelList.data.documents as cl (cl.id)}
-                  <li class="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                  <li
+                    class="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+                  >
                     <span class="tabular-nums">{cl.ewbNo} · {cl.docNumber}</span>
                     <Button variant="outline" onclick={() => confirmCancelled(cl.id)}
                       >{m.finance_eway_cancel_confirm()}</Button

@@ -207,7 +207,9 @@
 
 {#snippet reopenCell(r: PeriodClose)}
   {#if r.status === 'closed' && access?.reopenPeriod}
-    <Button variant="outline" onclick={() => (reopenFor = r)}
+    <Button
+      variant="outline"
+      onclick={() => (reopenFor = r)}
       aria-label={m.finance_ui_books_reopen_month_named({ month: monthLabel(r.month) })}
       >{m.finance_books_reopen()}</Button
     >

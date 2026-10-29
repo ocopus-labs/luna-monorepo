@@ -256,7 +256,9 @@
     {/if}
     <span class="text-xs text-muted-foreground tabular-nums"
       >{formatDateKey(l.entryDate)} · {docTypeLabel(l.sourceType)}{#if l.partyType === 'customer'}
-        · {l.partyId ? m.finance_books_party_customer() : m.finance_books_party_walk_in()}{/if}</span
+        · {l.partyId
+          ? m.finance_books_party_customer()
+          : m.finance_books_party_walk_in()}{/if}</span
     >
   </div>
 {/snippet}

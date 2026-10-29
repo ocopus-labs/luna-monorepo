@@ -119,11 +119,6 @@
   const peopleState = $derived(
     toSectionState<SalespersonSalesData>(people, { isEmpty: (d) => d.currencies.length === 0 }),
   );
-  const variantsState = $derived(
-    toSectionState<SalesVariantsData>(variants, {
-      isEmpty: (d) => !d.currencies.some((c) => c.currency === currency && c.rows.length > 0),
-    }),
-  );
 
   const nameOf = (r: SalespersonRow) => (r.staffId === null ? m.dash_sp_no_person() : r.name);
   const personOptions = $derived([

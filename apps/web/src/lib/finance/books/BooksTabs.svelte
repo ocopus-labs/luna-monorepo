@@ -58,7 +58,12 @@
         on: access.opening,
       },
       { id: 'close', href: `${base}/close`, label: m.finance_ui_books_tab_close(), on: true },
-      { id: 'tally', href: `${base}/tally`, label: m.finance_ui_books_tab_tally(), on: access.tallyHistory },
+      {
+        id: 'tally',
+        href: `${base}/tally`,
+        label: m.finance_ui_books_tab_tally(),
+        on: access.tallyHistory,
+      },
     ]
       .filter((t) => t.on)
       .map((t) => ({ href: t.href, label: t.label, current: t.id === current })),

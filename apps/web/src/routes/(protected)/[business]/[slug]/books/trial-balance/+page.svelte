@@ -81,7 +81,14 @@
     for (const type of ACCOUNT_TYPES) {
       const of: TbRow[] = split.rows.filter((r) => r.account.type === type);
       if (!of.length) continue;
-      out.push({ key: `type-${type}`, kind: 'type', label: accountTypeLabel(type), href: null, debit: null, credit: null });
+      out.push({
+        key: `type-${type}`,
+        kind: 'type',
+        label: accountTypeLabel(type),
+        href: null,
+        debit: null,
+        credit: null,
+      });
       for (const r of of)
         out.push({
           key: r.account.id,
@@ -92,7 +99,14 @@
           credit: r.closingCredit,
         });
     }
-    out.push({ key: 'total', kind: 'total', label: m.finance_books_total(), href: null, debit: t.totalDebit, credit: t.totalCredit });
+    out.push({
+      key: 'total',
+      kind: 'total',
+      label: m.finance_books_total(),
+      href: null,
+      debit: t.totalDebit,
+      credit: t.totalCredit,
+    });
     return out;
   });
   const columns: ColumnDef<Row>[] = [
@@ -221,9 +235,7 @@
           {#if t.rows.length === 0}
             <PageEmpty kind="filtered" level={2} title={m.finance_books_trial_balance_none()} />
           {:else}
-            <Section
-              title={m.finance_books_trial_balance_caption({ date: formatDateKey(t.asOf) })}
-            >
+            <Section title={m.finance_books_trial_balance_caption({ date: formatDateKey(t.asOf) })}>
               {#snippet actions()}
                 <span
                   class={[

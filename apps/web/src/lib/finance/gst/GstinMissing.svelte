@@ -20,6 +20,8 @@
   level={2}
   icon="tax"
   title={m.finance_gst_no_gstin()}
-  description={settingsHref ? m.finance_gst_no_gstin_body_settings() : m.finance_gst_no_gstin_body()}
+  description={settingsHref
+    ? m.finance_gst_no_gstin_body_settings()
+    : m.finance_gst_no_gstin_body()}
   action={settingsHref ? { label: m.finance_gst_add_gstin(), href: settingsHref } : null}
 />
