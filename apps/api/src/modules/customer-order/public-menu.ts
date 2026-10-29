@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import {
   DISH_LIKED_MIN_RATING,
   averageStars,
@@ -257,7 +258,7 @@ export function qrMenuCategories(
  */
 export async function loadGuestMenu(
   prisma: PublicMenuDeps['prisma'],
-  businessId: string,
+  businessId: BusinessId,
   opts: { itemId?: string } = {},
 ): Promise<MenuResponse> {
   if (opts.itemId === undefined) return guestMenu(prisma, businessId);

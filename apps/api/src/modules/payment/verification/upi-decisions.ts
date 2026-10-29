@@ -1,3 +1,4 @@
+import type { OrderId } from '@ocopus/domain';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Order } from '@prisma/client';
 import {
@@ -12,14 +13,14 @@ import type { Tx, UpiDecision, VerificationDeps } from './verification.types';
 
 /** The order's money state a decision leaves behind. */
 interface UpiDecisionState {
-  orderId: string;
+  orderId: OrderId;
   balanceDue: number;
   paymentStatus: string;
 }
 
 /** The decided payment, as read under the lock. */
 interface DecidedPayment {
-  orderId: string;
+  orderId: OrderId;
   amount: unknown;
 }
 

@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, PaymentId } from '@ocopus/domain';
 import { NotFoundException } from '@nestjs/common';
 import {
   computeSplitShare,
@@ -18,13 +19,13 @@ import type { ContactVisibility, PaymentQueryDeps } from './queries.types';
 
 /** One payment of one business. */
 export interface PaymentLookup {
-  businessId: string;
-  paymentId: string;
+  businessId: BusinessId;
+  paymentId: PaymentId;
 }
 
 /** `POST …/payments/split/preview`: the order and the split asked about. */
 export interface SplitPreviewRequest {
-  orderId: string;
+  orderId: OrderId;
   split?: SplitPreviewAsk;
 }
 
@@ -43,14 +44,14 @@ export interface SplitPreviewLine {
 
 /** A rider's collection key (already namespaced by the delivery). */
 export interface DeliveryCollectionKey {
-  businessId: string;
+  businessId: BusinessId;
   idempotencyKey: string;
 }
 
 /** An order's payments, as a member may see them. */
 export interface OrderPaymentsQuery extends ContactVisibility {
-  businessId: string;
-  orderId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
 }
 
 /** Where the split stands, and the next share or why it is refused. */
@@ -91,7 +92,7 @@ export function withContact<T extends { customerInfo: unknown }>(
  */
 export async function previewSplit(
   deps: PaymentQueryDeps,
-  businessId: string,
+  businessId: BusinessId,
   dto: SplitPreviewRequest,
 ): Promise<SplitPreview> {
   const order = await deps.prisma.order.findFirst({

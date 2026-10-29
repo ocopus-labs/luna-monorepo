@@ -1,4 +1,5 @@
 // CH-10: a table's open bills (OrderService.getOrdersByTable, unchanged).
+import type { BusinessId } from '@ocopus/domain';
 import { TABLE_HOLDING_ORDER_STATUSES } from '@ocopus/domain';
 import { presentOrdersContact } from 'src/lib/crypto';
 import type { PrismaService } from 'src/modules/prisma';
@@ -13,7 +14,7 @@ const CLOSED_UNPAID_WINDOW_MS = 24 * 60 * 60_000;
  */
 export async function tableOrders(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   tableId: string,
 ) {
   const orders = await prisma.order.findMany({

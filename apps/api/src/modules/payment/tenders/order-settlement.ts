@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import type { Order } from '@prisma/client';
 import { markOrderSalesDays } from 'src/lib/reporting/rollup';
 import { invoicedAtStamp, supplyTimeStamp } from 'src/lib/payments';
@@ -5,7 +6,7 @@ import type { PaymentTxDeps, Tx } from './payment-tx.types';
 
 /** The order a split or a confirmed self-report leaves behind. */
 export interface OrderSettlement {
-  businessId: string;
+  businessId: BusinessId;
   order: Order;
   newBalance: number;
   newPaymentStatus: 'paid' | 'partial';

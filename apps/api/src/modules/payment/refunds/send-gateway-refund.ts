@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- the Razorpay SDK types refunds as any */
+import type { BusinessId } from '@ocopus/domain';
 import type { Refund } from '@prisma/client';
 import { toGatewayMinorUnits, withGatewayTimeout } from 'src/lib/payments';
 import type { GatewayName, RefundDeps } from './refund.types';
 
 /** One gateway refund call for a refund row. */
 export interface GatewayRefundSend {
-  businessId: string;
+  businessId: BusinessId;
   gateway: GatewayName;
   /** The charge being refunded: its gateway id and its own currency. */
   charge: { gatewayPaymentId: string | null; currency: string };

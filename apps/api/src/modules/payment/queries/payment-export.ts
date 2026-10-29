@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import { PayloadTooLargeException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
@@ -114,7 +115,7 @@ function toExportRow(
 /** Every page's rows, each page's refunds read with it. */
 async function collectExportRows(
   deps: PaymentQueryDeps,
-  businessId: string,
+  businessId: BusinessId,
   where: Prisma.PaymentWhereInput,
   currency: string,
 ): Promise<PaymentExportRow[]> {
@@ -143,7 +144,7 @@ async function collectExportRows(
  */
 export async function exportPayments(
   deps: PaymentQueryDeps,
-  businessId: string,
+  businessId: BusinessId,
   options: PaymentExportQuery,
 ) {
   const { timeZone, currency } = await businessFinanceContext(

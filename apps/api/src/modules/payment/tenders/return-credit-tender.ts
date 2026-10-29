@@ -1,3 +1,4 @@
+import type { BusinessId, PaymentId, UserId } from '@ocopus/domain';
 import { BadRequestException } from '@nestjs/common';
 import {
   RETURN_CREDIT_TENDER,
@@ -53,10 +54,10 @@ export function assertCreditTender(t: TenderShape, offline?: unknown): void {
 
 /** A return-credit tender, once its payment row is written. */
 export interface ReturnCreditTender {
-  businessId: string;
-  staffId: string;
+  businessId: BusinessId;
+  staffId: UserId;
   dto: CreatePaymentDto;
-  paymentId: string;
+  paymentId: PaymentId;
   currency: string;
   offline?: OfflineContext;
 }

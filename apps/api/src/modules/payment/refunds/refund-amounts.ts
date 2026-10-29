@@ -1,3 +1,4 @@
+import type { PaymentId } from '@ocopus/domain';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { requestFingerprint } from 'src/lib/common';
@@ -122,7 +123,7 @@ function restockKey(restock: ProcessRefundDto['restock']): string {
  * plus the body, with the amount normalised so 50 and 50.0 agree.
  */
 export function refundFingerprint(
-  paymentId: string,
+  paymentId: PaymentId,
   dto: ProcessRefundDto,
 ): string {
   return requestFingerprint({

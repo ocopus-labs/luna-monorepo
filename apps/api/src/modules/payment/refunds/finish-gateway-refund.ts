@@ -1,3 +1,4 @@
+import type { OrderId } from '@ocopus/domain';
 import {
   NotFoundException,
   ServiceUnavailableException,
@@ -186,7 +187,7 @@ function confirmedEntry(
 interface ConfirmedRefund {
   job: GatewayRefundJob;
   gatewayRefund: GatewayRefundResult;
-  orderId: string;
+  orderId: OrderId;
 }
 
 /**

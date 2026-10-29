@@ -1,6 +1,7 @@
 // CH-10: an instant sale settled in its create transaction (OrderService.
 // settleInstantSaleTx, unchanged), as steps: the offline write-off, the
 // tenders, then the close of an order now paid in full.
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { closesOnSettle } from '@ocopus/domain';
 import type { Order } from '@prisma/client';
@@ -25,9 +26,9 @@ export interface InstantSettleDeps {
   lifecycle: Pick<OrderLifecycleHooks, 'onSettle'>;
   applyOfflinePriceAdjustmentTx(
     tx: Tx,
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     wanted: number,
     offline: OfflineContext,
   ): Promise<number>;
@@ -108,7 +109,7 @@ function recordTenders(
 
 function completedFields(
   current: SettledRow,
-  staffId: string | null,
+  staffId: UserId | null,
 ): CompletedFields {
   const now = new Date();
   const at = now.toISOString();

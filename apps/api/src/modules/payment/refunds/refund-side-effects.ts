@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { Logger } from '@nestjs/common';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
@@ -8,8 +9,8 @@ import type { RefundDeps, RefundPromotionsInput, Tx } from './refund.types';
 
 /** One refund's (or return's) return to stock (BE-INV-19). */
 export interface RefundRestockInput {
-  businessId: string;
-  orderId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
   orderNumber?: string | null;
   refundId: string;
   requests: readonly RestockRequest[];

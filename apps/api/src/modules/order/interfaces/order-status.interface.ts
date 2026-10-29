@@ -2,7 +2,13 @@
 // and recallOrder (order/status/). Declarations only.
 import type { Prisma } from '@prisma/client';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
-import type { SettleCloseFacts, TableStatus } from '@ocopus/domain';
+import type {
+  BusinessId,
+  OrderId,
+  SettleCloseFacts,
+  TableStatus,
+  UserId,
+} from '@ocopus/domain';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import type { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
@@ -72,9 +78,9 @@ export interface UpdateOrderStatusOptions {
 
 /** The arguments of `updateOrderStatus`, as one object. */
 export interface UpdateOrderStatusInput {
-  businessId: string;
-  orderId: string;
-  staffId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
+  staffId: UserId;
   dto: UpdateOrderStatusDto;
   actor?: OrderActor;
   opts?: UpdateOrderStatusOptions;
@@ -153,9 +159,9 @@ export type CancelMarks = OrderTimestamps & {
 
 /** QA P1-7: `OrderService.requireOrderActionApproval`'s request. */
 export interface OrderActionApprovalRequest {
-  businessId: string;
-  orderId: string;
-  staffId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
+  staffId: UserId;
   actor?: OrderActor;
   action: 'void' | 'cancel';
   sentToKitchen: boolean;
@@ -175,8 +181,8 @@ export interface CompletionEarn {
 /** What the status pipeline needs from `OrderService`, bound per call. */
 export interface OrderStatusDeps {
   withLockedOrder<T>(
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
     fn: (tx: Tx, order: LockedOrder) => Promise<T>,
     offline?: OfflineContext,
   ): Promise<T>;
@@ -186,9 +192,9 @@ export interface OrderStatusDeps {
   ): Promise<string | null>;
   releaseOrderPromotionsTx(
     tx: Tx,
-    businessId: string,
-    orderId: string,
-    staffId: string | null,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId | null,
     reason: 'order_cancelled',
   ): Promise<void>;
   reconcileStock(
@@ -197,13 +203,13 @@ export interface OrderStatusDeps {
   ): Promise<CatalogStockStateChange[]>;
   settleCloseFacts(
     db: Tx,
-    businessId: string,
+    businessId: BusinessId,
     order: LockedOrder,
   ): Promise<SettleCloseFacts>;
   deliveryUnderWay(
     db: Tx,
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
   ): Promise<boolean>;
   lineSentToKitchen(order: { auditTrail: unknown }, item: OrderItem): boolean;
   kitchenStarted(item: OrderItem): boolean;
@@ -212,7 +218,7 @@ export interface OrderStatusDeps {
   loyalty: {
     earnOnCompletionTx(
       tx: Tx,
-      businessId: string,
+      businessId: BusinessId,
       order: CompletionEarn,
     ): Promise<void>;
   };
@@ -227,9 +233,9 @@ export interface RecallOrderOptions {
 
 /** The arguments of `recallOrder`, as one object (`now` resolved). */
 export interface RecallOrderInput {
-  businessId: string;
-  orderId: string;
-  staffId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
+  staffId: UserId;
   opts: RecallOrderOptions;
   actor?: OrderActor;
   now: Date;

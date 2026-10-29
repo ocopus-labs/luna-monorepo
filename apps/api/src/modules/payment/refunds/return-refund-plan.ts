@@ -1,3 +1,4 @@
+import type { PaymentId } from '@ocopus/domain';
 import {
   BadRequestException,
   ConflictException,
@@ -41,7 +42,7 @@ export interface ReturnStep {
   cashForNonCash: boolean;
 }
 
-type Allocation = Array<{ paymentId: string; amount: number }>;
+type Allocation = Array<{ paymentId: PaymentId; amount: number }>;
 
 /** The bill's payments split by how they may give money back. */
 interface TenderGroups {

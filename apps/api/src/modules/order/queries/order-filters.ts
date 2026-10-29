@@ -2,6 +2,7 @@
 // Prisma `where` fragment and its SQL condition over `orders o`, so the list
 // (`orderFiltersWhere`) and the summary (`orderFiltersSql`) can't drift.
 // Rule order is the old key and condition order (same SQL as before).
+import type { BusinessId } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import type { OrderListFilters } from '../interfaces/order-service.interface';
 
@@ -113,7 +114,7 @@ const ORDER_FILTER_RULES: readonly OrderFilterRule[] = [
  * excluding soft-deleted orders.
  */
 export function orderFiltersWhere(
-  businessId: string,
+  businessId: BusinessId,
   f?: Filters,
 ): Prisma.OrderWhereInput {
   const where: Prisma.OrderWhereInput = { businessId, deletedAt: null };
@@ -123,7 +124,10 @@ export function orderFiltersWhere(
 }
 
 /** The same filters as {@link orderFiltersWhere}, as SQL over `orders o`. */
-export function orderFiltersSql(businessId: string, f?: Filters): Prisma.Sql {
+export function orderFiltersSql(
+  businessId: BusinessId,
+  f?: Filters,
+): Prisma.Sql {
   const conds: Prisma.Sql[] = [
     Prisma.sql`o.business_id = ${businessId}`,
     Prisma.sql`o.deleted_at IS NULL`,

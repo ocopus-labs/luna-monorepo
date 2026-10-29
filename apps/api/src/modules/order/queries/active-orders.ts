@@ -1,6 +1,7 @@
 // CH-10: open orders for the till, the approval prompt and the kitchen
 // (OrderService.getActiveOrders, unchanged): the read, then one of three
 // views (a station's lines, the kitchen's lines, everything).
+import type { BusinessId } from '@ocopus/domain';
 import { isKitchenLine } from '@ocopus/domain';
 import type { KitchenStation } from '@prisma/client';
 import { presentOrdersContact } from 'src/lib/crypto';
@@ -80,7 +81,7 @@ function kitchenOrder<T extends { items: unknown }>(order: T): T[] {
 
 async function stationView<T extends { items: unknown }>(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   stationId: string,
   orders: T[],
 ) {
@@ -100,7 +101,7 @@ async function stationView<T extends { items: unknown }>(
  */
 export async function activeOrders(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   stationId?: string,
   opts?: ActiveOrdersOptions,
 ) {

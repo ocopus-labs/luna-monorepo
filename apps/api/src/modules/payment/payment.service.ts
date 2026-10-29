@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, PaymentId, UserId } from '@ocopus/domain';
 import {
   Inject,
   Injectable,
@@ -106,7 +107,7 @@ export type { ListWindow, PaymentExportRow } from './queries';
 
 /** QA-5: what a rider recorded at the door (`recordDeliveryCollection`). */
 export interface DeliveryCollectionInput {
-  orderId: string;
+  orderId: OrderId;
   deliveryId: string;
   driverId: string | null;
   method: 'cash' | 'upi';
@@ -206,7 +207,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    */
   private async earnOnSettlementTx(
     tx: Prisma.TransactionClient,
-    businessId: string,
+    businessId: BusinessId,
     order: SettlingOrder,
   ): Promise<void> {
     if (!this.loyalty || !order.customerId) return;
@@ -223,7 +224,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** BE-ORD-03: tell open order screens, after the write committed. */
   private notifyOrderChanged(
-    businessId: string,
+    businessId: BusinessId,
     ref: MoneyChangeRef,
     cause: OrderMoneyChangeCause,
   ): void {
@@ -245,7 +246,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    */
   private async assignInvoiceNumber(
     tx: Prisma.TransactionClient,
-    businessId: string,
+    businessId: BusinessId,
     order: SettlingOrder,
   ): Promise<string | undefined> {
     if (order.invoiceNumber) return undefined;
@@ -281,7 +282,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * (`queries/payment-reads.ts`). Reads only.
    */
   async previewSplit(
-    businessId: string,
+    businessId: BusinessId,
     dto: SplitPreviewRequest,
   ): Promise<SplitPreview> {
     return queries.previewSplit(this.queryDeps(), businessId, dto);
@@ -295,8 +296,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * written in the payment transaction.
    */
   async createPayment(
-    businessId: string,
-    staffId: string,
+    businessId: BusinessId,
+    staffId: UserId,
     dto: CreatePaymentDto,
     context?: PaymentRequestContext,
     offline?: OfflineContext,
@@ -353,7 +354,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * in the most recent session, else no drawer (see `riderCollection`).
    */
   async recordDeliveryCollection(
-    businessId: string,
+    businessId: BusinessId,
     input: DeliveryCollectionInput,
     origin?: DeliveryCollectionOrigin,
   ) {
@@ -386,7 +387,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** QA-5: the payment a rider's collection key already recorded, if any. */
   async findDeliveryCollection(
-    businessId: string,
+    businessId: BusinessId,
     deliveryId: string,
     key: string,
   ) {
@@ -403,7 +404,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * the unverified ones (`verification/upi-to-verify.ts`). MANAGER+.
    */
   async listUpiToVerify(
-    businessId: string,
+    businessId: BusinessId,
     status?: UpiVerificationFilter,
   ): Promise<UpiVerificationListResponseDto> {
     return verification.listUpiToVerify(
@@ -418,9 +419,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * 409 `UPI_VERIFICATION_NOT_PENDING` when another manager decided first.
    */
   async confirmUpiPayment(
-    businessId: string,
-    paymentId: string,
-    userId: string,
+    businessId: BusinessId,
+    paymentId: PaymentId,
+    userId: UserId,
   ): Promise<UpiVerificationResultDto> {
     const decision: UpiDecision = { businessId, paymentId, userId };
     return verification.confirmUpiPayment(this.verificationDeps(), decision);
@@ -431,9 +432,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * counting toward the order (`verification/upi-decisions.ts`).
    */
   async disputeUpiPayment(
-    businessId: string,
-    paymentId: string,
-    userId: string,
+    businessId: BusinessId,
+    paymentId: PaymentId,
+    userId: UserId,
     note?: string,
   ): Promise<UpiVerificationResultDto> {
     const decision: UpiDecision = { businessId, paymentId, userId, note };
@@ -449,7 +450,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** ORD-3: the instant sale's checks before its transaction opens. */
   async prepareInstantSale(
-    businessId: string,
+    businessId: BusinessId,
     settle: InstantSaleSettle,
     context?: PaymentRequestContext,
     offline?: OfflineContext,
@@ -477,8 +478,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * Never throws.
    */
   async afterInstantSale(
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
     drawerRecorded: boolean | undefined,
   ): Promise<DrawerWarning | undefined> {
     this.notifyOrderChanged(businessId, { orderId }, 'payment');
@@ -491,7 +492,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * after the commit and never throws, so it can't fail a recorded payment.
    */
   private async drawerWarningFor(
-    businessId: string,
+    businessId: BusinessId,
     drawerRecorded: boolean | undefined,
     kind: 'payment' | 'refund',
   ): Promise<DrawerWarning | undefined> {
@@ -523,8 +524,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** `POST …/payments/split` (`tenders/split-payment.ts`). */
   async createSplitPayment(
-    businessId: string,
-    staffId: string,
+    businessId: BusinessId,
+    staffId: UserId,
     dto: CreateSplitPaymentDto,
     context?: PaymentRequestContext,
   ) {
@@ -558,9 +559,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * refunding twice — which also covers a crash between steps 2 and 3.
    */
   async processRefund(
-    businessId: string,
-    paymentId: string,
-    staffId: string,
+    businessId: BusinessId,
+    paymentId: PaymentId,
+    staffId: UserId,
     body: ProcessRefundDto,
     context?: RefundRequestContext,
   ) {
@@ -613,8 +614,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** After a return committed: order screens, stock, the drawer warning. */
   async afterReturn(
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
     outcome: ReturnRefundOutcome,
   ): Promise<DrawerWarning | undefined> {
     this.notifyOrderChanged(businessId, { orderId }, 'refund');
@@ -652,9 +653,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * version staff looked at (`verification/self-report.ts`).
    */
   async confirmSelfReportedPayment(
-    businessId: string,
-    paymentId: string,
-    staffId: string,
+    businessId: BusinessId,
+    paymentId: PaymentId,
+    staffId: UserId,
     expectedUpdatedAt: string,
     context?: SelfReportActorContext,
   ) {
@@ -668,9 +669,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * `verification/self-report.ts`). The order is not touched.
    */
   async rejectSelfReportedPayment(
-    businessId: string,
-    paymentId: string,
-    staffId: string,
+    businessId: BusinessId,
+    paymentId: PaymentId,
+    staffId: UserId,
     expectedUpdatedAt: string,
     reason?: string,
     context?: SelfReportActorContext,
@@ -682,7 +683,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** Refund figures per payment (`refunds/refund-queries.ts`, BE-FIN-25). */
   private refundFigures(
-    businessId: string,
+    businessId: BusinessId,
     payments: ReadonlyArray<FiguredPayment>,
   ): Promise<Map<string, refunds.RefundFigures>> {
     return refunds.refundFigures(this.prisma, businessId, payments);
@@ -690,8 +691,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** An order's payments and the money they hold (`queries/`). */
   async getPaymentsByOrder(
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
     options?: ContactVisibility,
   ) {
     const revealContact = options?.revealContact;
@@ -701,8 +702,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** One payment with its order and who took it (`queries/`). */
   async getPaymentById(
-    businessId: string,
-    paymentId: string,
+    businessId: BusinessId,
+    paymentId: PaymentId,
     options?: ContactVisibility,
   ) {
     const lookup: PaymentLookup = { businessId, paymentId };
@@ -725,7 +726,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * `limit: 0` reads as 1 (CH-FX3, `clampServicePage`).
    */
   async getPayments(
-    businessId: string,
+    businessId: BusinessId,
     options?: PaymentListQuery,
   ): Promise<PaymentListResponseDto> {
     return queries.getPayments(this.queryDeps(), businessId, options ?? {});
@@ -740,7 +741,7 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * Every payment matching an export's filters, read in pages (BE-FIN-16;
    * `queries/payment-export.ts`); 413 `EXPORT_TOO_LARGE` above the cap.
    */
-  async exportPayments(businessId: string, options: PaymentExportQuery) {
+  async exportPayments(businessId: BusinessId, options: PaymentExportQuery) {
     return queries.exportPayments(this.queryDeps(), businessId, options);
   }
 
@@ -758,14 +759,14 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
 
   /** Cash-basis payment summary (BE-FIN-10, D2; `queries/`). */
   async getPaymentSummary(
-    businessId: string,
+    businessId: BusinessId,
     query?: PaymentSummaryQuery,
   ): Promise<{ summary: PaymentSummary }> {
     return queries.getPaymentSummary(this.queryDeps(), businessId, query ?? {});
   }
 
   /** A payment's receipt, with the business's name and contact. */
-  async generateReceipt(businessId: string, paymentId: string) {
+  async generateReceipt(businessId: BusinessId, paymentId: PaymentId) {
     return queries.generateReceipt(this.queryDeps(), { businessId, paymentId });
   }
 
@@ -774,9 +775,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
    * account keep it; `records/void-payment.ts`).
    */
   async softDelete(
-    businessId: string,
-    paymentId: string,
-    staffId: string,
+    businessId: BusinessId,
+    paymentId: PaymentId,
+    staffId: UserId,
     context?: VoidPaymentContext,
   ) {
     return softDeletePayment(
@@ -790,8 +791,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
   }
 
   async getRefunds(
-    businessId: string,
-    paymentId: string,
+    businessId: BusinessId,
+    paymentId: PaymentId,
     options?: RefundListPage,
   ): Promise<PaymentRefundListResponseDto> {
     return refunds.getRefunds(this.prisma, {

@@ -3,6 +3,7 @@
 // the offline replay → validate → the source unpaid → the merged bill →
 // write the target and move its stock rows → cancel the source → audit;
 // then the floor events, the status events and the socket.
+import type { BusinessId } from '@ocopus/domain';
 import { OrderStatusChangedEvent } from 'src/lib/events';
 import { AfterCommitEffects } from 'src/lib/orders/order-lifecycle';
 import type {
@@ -54,7 +55,7 @@ async function mergeInTx(
  * target's own move back to the kitchen, when it moved.
  */
 function emitMergeStatusEvents(
-  businessId: string,
+  businessId: BusinessId,
   result: MergeTxResult,
   events: OrderTableOpsDeps['events'],
 ): void {

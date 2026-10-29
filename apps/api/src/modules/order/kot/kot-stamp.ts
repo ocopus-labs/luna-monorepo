@@ -1,6 +1,7 @@
 // CH-10: the locked half of a KOT print (OrderService.recordKotPrint,
 // unchanged): refuse an order with nothing for the kitchen, stamp the lines
 // the ticket carried, append the audit entry, one write.
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { isKitchenLine, orderUsesKitchen } from '@ocopus/domain';
@@ -21,9 +22,9 @@ export interface KotStampResult {
 
 /** The locked write's request. */
 export interface KotStampRequest {
-  businessId: string;
-  orderId: string;
-  staffId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
+  staffId: UserId;
   /** The caller asked for a reprint (`reprintKot`). */
   reprint: boolean;
   moment: KotPrintMoment;

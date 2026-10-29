@@ -1,3 +1,4 @@
+import type { BusinessId, UserId } from '@ocopus/domain';
 import { BadRequestException } from '@nestjs/common';
 import {
   businessTimeZoneFor,
@@ -155,7 +156,7 @@ function franchiseLink(franchiseContext: FranchiseCreateContext | undefined) {
 
 export interface NewBusinessInput {
   dto: CreateBusinessDto;
-  ownerId: string;
+  ownerId: UserId;
   slug: string;
   businessKind: string;
   logoUrl: string | undefined;
@@ -268,7 +269,7 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
  */
 export async function cancelOwnerDeletion(
   tx: Prisma.TransactionClient,
-  ownerId: string,
+  ownerId: UserId,
 ): Promise<void> {
   await tx.user.updateMany({
     where: { id: ownerId, deletionRequestedAt: { not: null } },
@@ -279,8 +280,8 @@ export async function cancelOwnerDeletion(
 /** The owner's active membership with the owner role's permissions. */
 export async function createOwnerMembership(
   tx: Prisma.TransactionClient,
-  businessId: string,
-  ownerId: string,
+  businessId: BusinessId,
+  ownerId: UserId,
 ): Promise<void> {
   await tx.businessUser.create({
     data: {
@@ -298,7 +299,7 @@ export async function auditBusinessCreated(
   tx: Prisma.TransactionClient,
   input: {
     business: Business;
-    ownerId: string;
+    ownerId: UserId;
     businessKind: string;
     planKind: string;
     franchiseContext: FranchiseCreateContext | undefined;
@@ -328,7 +329,7 @@ export async function auditBusinessCreated(
 /** Seed the default expense categories. */
 export async function seedExpenseCategories(
   tx: Prisma.TransactionClient,
-  businessId: string,
+  businessId: BusinessId,
 ): Promise<void> {
   await tx.expenseCategory.createMany({
     data: DEFAULT_EXPENSE_CATEGORIES.map((cat) => ({

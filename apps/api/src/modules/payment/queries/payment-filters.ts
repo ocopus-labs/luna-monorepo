@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 
 /** A created-at window: `[gte, lt)`, open-ended when `lt` is missing. */
@@ -13,7 +14,7 @@ export interface CreatedWindow {
  * status over this base).
  */
 export interface PaymentFilterSpec {
-  businessId: string;
+  businessId: BusinessId;
   processedBy?: string;
   createdAt?: CreatedWindow;
   method?: string;

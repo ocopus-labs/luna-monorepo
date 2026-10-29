@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import {
   BadRequestException,
   ConflictException,
@@ -36,7 +37,7 @@ const SELF_REPORT_ALIASES: Readonly<Record<string, string>> = {
 /** The order fields a self-report reads. */
 export interface SelfReportOrder {
   id: string;
-  businessId: string;
+  businessId: BusinessId;
   orderNumber: string;
   orderSource: string | null;
   paymentStatus: string;

@@ -3,6 +3,7 @@
  * `order.service.ts`, unchanged). `order.service.ts` re-exports the ones it
  * always exported, so importers don't change.
  */
+import type { BusinessId, UserId } from '@ocopus/domain';
 import type { OrderQuotaHint } from 'src/lib/billing';
 import type { CommissionRate } from 'src/lib/commission';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
@@ -128,7 +129,7 @@ export interface OrderListFilters {
 export interface OrderActor {
   role?: string | null;
   /** The signed-in user; manager approvals are bound to them. */
-  userId?: string | null;
+  userId?: UserId | null;
   /** Display name, for a table session an accept starts (BE-OO-25). */
   name?: string | null;
 }
@@ -139,8 +140,8 @@ export interface OrderActor {
  * switch the string-heavy public signatures to; nothing takes it yet.
  */
 export interface ScopedOrderActor extends OrderActor {
-  businessId: string;
-  userId: string | null;
+  businessId: BusinessId;
+  userId: UserId | null;
   role?: string | null;
   /** The registered device an offline command came from. */
   deviceId?: string;

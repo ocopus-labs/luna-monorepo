@@ -4,9 +4,12 @@
 // re-price write. Declarations only.
 import type { Logger } from '@nestjs/common';
 import type {
+  BusinessId,
+  OrderId,
   OrderTaxRegime,
   PromotionHint,
   PromotionRule,
+  UserId,
 } from '@ocopus/domain';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
 import type { OrderDeliveryCharge } from 'src/lib/orders/order-lifecycle';
@@ -67,7 +70,7 @@ export interface DiscountTerms {
 
 /** A {@link ScopedOrderActor} with the staff user who changes the bill. */
 export interface PricingActor extends ScopedOrderActor {
-  userId: string;
+  userId: UserId;
 }
 
 /** What a re-priced write answers (`writeRepricedOrder`). */
@@ -80,22 +83,22 @@ export interface RepricedWriteResult {
 export interface RepricedWriteRequest {
   tx: Tx;
   order: RepricedOrderRef;
-  staffId: string;
+  staffId: UserId;
   write: RepricedOrderWrite;
 }
 
 /** `settleRepricedPromotionsTx`'s arguments, as one object. */
 export interface RepricedPromotionsSettle {
   tx: Tx;
-  order: { id: string; businessId: string };
-  staffId: string;
+  order: { id: string; businessId: BusinessId };
+  staffId: UserId;
   data: Pick<RepricedOrderData, 'pricing' | 'auditTrail' | 'discountsApplied'>;
 }
 
 /** The arguments of `applyDiscount`, as one object. */
 export interface ApplyDiscountInput {
   actor: PricingActor;
-  orderId: string;
+  orderId: OrderId;
   dto: ApplyDiscountDto;
   /** The caller's role, for the STAFF cap and a settled-bill edit. */
   caller?: OrderActor;
@@ -106,20 +109,20 @@ export interface ApplyDiscountInput {
 /** The arguments of `setOrderCoupon`, as one object. */
 export interface SetOrderCouponInput {
   actor: PricingActor;
-  orderId: string;
+  orderId: OrderId;
   dto: SetOrderCouponDto;
 }
 
 /** The arguments of `setLoyaltyRedemption`, as one object. */
 export interface SetLoyaltyRedemptionInput {
   actor: PricingActor;
-  orderId: string;
+  orderId: OrderId;
   dto: SetLoyaltyRedemptionDto;
 }
 
 /** The arguments of `quoteOrder`, as one object. */
 export interface QuoteOrderInput {
-  businessId: string;
+  businessId: BusinessId;
   dto: QuoteOrderDto;
   actor?: OrderActor;
 }
@@ -128,7 +131,7 @@ export interface QuoteOrderInput {
 export interface OfflineAdjustmentInput {
   tx: Tx;
   actor: PricingActor;
-  orderId: string;
+  orderId: OrderId;
   /** Tax-inclusive: what the payment would leave due. */
   wanted: number;
   offline: OfflineContext;
@@ -136,7 +139,7 @@ export interface OfflineAdjustmentInput {
 
 /** `applyOfflineDiscountPolicy`'s arguments, as one object. */
 export interface OfflineDiscountRequest {
-  businessId: string;
+  businessId: BusinessId;
   offline: OfflineContext;
   discount: DiscountTerms;
   subtotal: number;
@@ -263,14 +266,14 @@ export interface OrderPricingDeps {
   writeRepricedOrder(
     tx: Tx,
     order: RepricedOrderRef,
-    staffId: string,
+    staffId: UserId,
     write: RepricedOrderWrite,
   ): Promise<RepricedWriteResult>;
   releaseOrderPromotionsTx(
     tx: Tx,
-    businessId: string,
-    orderId: string,
-    staffId: string | null,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId | null,
     reason: 'order_cancelled',
   ): Promise<void>;
   syncSalesCommissionsTx(
@@ -280,7 +283,7 @@ export interface OrderPricingDeps {
   ): Promise<void>;
   checkManagerApproval(check: ManagerApprovalCheck): Promise<ApprovalGrant>;
   applyOfflineDiscountPolicy(
-    businessId: string,
+    businessId: BusinessId,
     offline: OfflineContext,
     discount: DiscountTerms,
     subtotal: number,
@@ -289,14 +292,14 @@ export interface OrderPricingDeps {
   resolveTax: CreateOrderDeps['resolveTax'];
   runningSchemes: CreateOrderDeps['runningSchemes'];
   deliveryChargeFor(
-    businessId: string,
+    businessId: BusinessId,
     dto: QuoteOrderDto,
     subtotal: number,
     outletAddress: unknown,
     actorRole: string | null | undefined,
   ): Promise<OrderDeliveryCharge>;
   resolveTillPromotions(
-    businessId: string,
+    businessId: BusinessId,
     dto: QuoteOrderDto,
     subtotal: number,
   ): Promise<CreatePromos>;

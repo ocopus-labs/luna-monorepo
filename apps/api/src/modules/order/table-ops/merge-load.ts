@@ -1,5 +1,6 @@
 // CH-7: a merge's two orders, locked and read fresh, and the offline replay
 // of a merge already in effect.
+import type { BusinessId } from '@ocopus/domain';
 import { NotFoundException } from '@nestjs/common';
 import { lockOrderForPayment } from 'src/lib/payments';
 import type {
@@ -56,7 +57,7 @@ function mergedAway(
 /** The next order a merged order went into, or null at a live order. */
 async function nextMergeHop(
   tx: Tx,
-  businessId: string,
+  businessId: BusinessId,
   into: string,
 ): Promise<string | null> {
   const next: MergeLink | null = await tx.order.findFirst({

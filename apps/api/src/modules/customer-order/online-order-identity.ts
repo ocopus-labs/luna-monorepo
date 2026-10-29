@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 import { normalizePhone } from 'src/lib/common/utils/phone.util';
 
@@ -68,7 +69,7 @@ export function couponIdentity(
  *   doesn't unlock cash on delivery.
  */
 export function customerOrdersWhere(
-  businessId: string,
+  businessId: BusinessId,
   customerId: string,
   opts: { settledOnly?: boolean } = {},
 ): Prisma.OrderWhereInput {

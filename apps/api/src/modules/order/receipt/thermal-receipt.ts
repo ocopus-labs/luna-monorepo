@@ -1,6 +1,7 @@
 // CH-10: the ESC/POS receipt (OrderService.getThermalReceiptData, unchanged):
 // one read, the receipt summary (`buildOrderReceipt`, the same builder as the
 // per-order receipt), the e-invoice and e-way bill, then the sections.
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import type { PrintService, ReceiptData } from 'src/lib/common';
 import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
 import type { PrismaService } from 'src/modules/prisma';
@@ -25,8 +26,8 @@ export interface ThermalReceiptDeps {
 
 /** Which order's receipt. */
 export interface ThermalReceiptRequest {
-  businessId: string;
-  orderId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
 }
 
 /** The order's thermal receipt, encoded for the printer. */

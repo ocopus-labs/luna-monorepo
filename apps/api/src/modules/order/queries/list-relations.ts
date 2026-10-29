@@ -1,5 +1,6 @@
 // CH-10: the `table` and `staff` of listed orders (OrderService.withListRelations,
 // unchanged): read only when some row has one, the tables tenant-scoped.
+import type { BusinessId, UserId } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import type { PrismaService } from 'src/modules/prisma';
 import { ORDER_TABLE_SELECT } from 'src/lib/tables/table-projection';
@@ -7,7 +8,7 @@ import { ORDER_TABLE_SELECT } from 'src/lib/tables/table-projection';
 /** The order columns the relations are looked up by. */
 export interface ListRelationKeys {
   tableId: string | null;
-  staffId: string | null;
+  staffId: UserId | null;
 }
 
 type ListTable = Prisma.TableGetPayload<{ select: typeof ORDER_TABLE_SELECT }>;
@@ -28,7 +29,7 @@ function distinctIds<T extends ListRelationKeys>(
 
 function readTables(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   tableIds: string[],
 ): Promise<ListTable[]> {
   if (!tableIds.length) return Promise.resolve([] as ListTable[]);
@@ -57,7 +58,7 @@ function readStaff(
  */
 export async function withListRelations<T extends ListRelationKeys>(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   rows: T[],
 ): Promise<Array<WithListRelations<T>>> {
   const [tables, staff] = await Promise.all([

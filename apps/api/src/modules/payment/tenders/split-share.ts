@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import {
   ConflictException,
   HttpException,
@@ -59,8 +60,8 @@ export function splitOrderInput(order: SplitOrderRow): SplitOrderInput {
  */
 export async function splitPriorPayments(
   db: Pick<Prisma.TransactionClient, 'payment'>,
-  businessId: string,
-  orderId: string,
+  businessId: BusinessId,
+  orderId: OrderId,
 ): Promise<SplitPriorPayment[]> {
   const rows = await db.payment.findMany({
     where: {
@@ -138,8 +139,8 @@ export function splitRefused(code: SplitRefusal): HttpException {
 
 /** A split share asked for on a payment, on the locked order. */
 export interface SplitShareRequest {
-  businessId: string;
-  orderId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
   amount: number;
   split?: SplitRequestBody;
   offline?: unknown;

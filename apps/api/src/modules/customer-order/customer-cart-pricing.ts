@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import type { Logger } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -75,7 +76,7 @@ export interface CartLineInput {
  */
 export async function loadCustomerMenu(
   prisma: RawDb,
-  businessId: string,
+  businessId: BusinessId,
   itemIds: readonly string[],
 ): Promise<CustomerMenuJson> {
   const menu = await readPricingMenu(
@@ -310,7 +311,7 @@ export interface CartStockGate {
  */
 export async function assertCartStock(
   gate: CartStockGate | undefined,
-  businessId: string,
+  businessId: BusinessId,
   channel: 'qr' | 'online',
   orderItems: readonly OrderItem[],
   menuItemMap: ReadonlyMap<string, CartMenuItem>,

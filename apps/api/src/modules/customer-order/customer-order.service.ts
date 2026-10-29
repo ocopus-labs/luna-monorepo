@@ -93,6 +93,7 @@ import {
   isPayAtDoorMethod,
   settingsVersionOf,
 } from '@ocopus/domain';
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { StockAvailabilityService } from 'src/modules/inventory';
 import {
   guestRiderPosition,
@@ -174,13 +175,13 @@ import {
 
 /** A business's order, as the guest routes act on it. */
 interface GuestOrderRef {
-  businessId: string;
-  orderId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
 }
 
 /** Where a retried QR place looks for the order it already placed (BE-01). */
 interface QrReplayKey {
-  businessId: string;
+  businessId: BusinessId;
   idempotencyKey: string | undefined;
   fingerprint: string | null;
 }
@@ -310,12 +311,12 @@ export class CustomerOrderService {
    * The business's cached access state (tier, grants, toggles, grace) for
    * the guest plan gates (pricing v3 §3.2, §3.5).
    */
-  protected featureAccess(businessId: string): Promise<GuestFeatureState> {
+  protected featureAccess(businessId: BusinessId): Promise<GuestFeatureState> {
     return loadGuestFeatureState(this.cache, this.prisma, businessId);
   }
 
   async getOrderingSettings(
-    businessId: string,
+    businessId: BusinessId,
   ): Promise<OrderingSettings & { version: number }> {
     const restaurant = await this.prisma.business.findUnique({
       where: { id: businessId },
@@ -338,9 +339,9 @@ export class CustomerOrderService {
   }
 
   async updateOrderingSettings(
-    businessId: string,
+    businessId: BusinessId,
     input: UpdateOrderingSettingsDto,
-    userId: string,
+    userId: UserId,
   ): Promise<OrderingSettings & { version: number }> {
     // The whitelist pipe already strips the removed prepay keys (BE-QR-02);
     // dropping them here too covers a caller that skips the pipe.
@@ -503,7 +504,7 @@ export class CustomerOrderService {
    * before the diner builds a cart.
    */
   private async publicTableState(
-    businessId: string,
+    businessId: BusinessId,
     ordering: OrderingSettings,
     qr: { tableNumber: string; tableToken?: string; device?: QrDevice },
   ): Promise<PublicTableState> {
@@ -768,7 +769,7 @@ export class CustomerOrderService {
    * gate, the optional table PIN and the device/phone/table caps.
    */
   private async guardQrTable(
-    businessId: string,
+    businessId: BusinessId,
     ordering: OrderingSettings,
     dto: CustomerPlaceOrderDto,
     device: QrDevice,
@@ -813,7 +814,7 @@ export class CustomerOrderService {
   private async assertSeatedAndPin(
     ordering: OrderingSettings,
     p: {
-      businessId: string;
+      businessId: BusinessId;
       table: QrTableGuard['table'];
       qrStore: QrTableGuard['qrStore'];
       deviceHash: string;
@@ -842,7 +843,7 @@ export class CustomerOrderService {
    * D5).
    */
   private async resolveQrCart(
-    businessId: string,
+    businessId: BusinessId,
     items: CustomerQuoteDto['items'],
   ): Promise<ReturnType<typeof resolveCartItems>> {
     const menuJson = await loadCustomerMenu(
@@ -1059,7 +1060,7 @@ export class CustomerOrderService {
    * (for "Order again") and nothing about the order or the guest.
    */
   private async assertTrackingLive(
-    order: TrackingRetentionOrder & { businessId: string },
+    order: TrackingRetentionOrder & { businessId: BusinessId },
     now: Date,
   ): Promise<void> {
     if (!orderTrackingExpired(order, now)) return;
@@ -1082,7 +1083,7 @@ export class CustomerOrderService {
   }
 
   /** The open (pending) self-report on an order, if any. */
-  private openSelfReport(order: { id: string; businessId: string }) {
+  private openSelfReport(order: { id: string; businessId: BusinessId }) {
     return this.prisma.payment.findFirst({
       where: {
         businessId: order.businessId,
@@ -1130,7 +1131,7 @@ export class CustomerOrderService {
    * null when the guest's order isn't this session's (the party left).
    */
   private async tableBillOf(
-    businessId: string,
+    businessId: BusinessId,
     tableId: string,
     own: { id: string; createdAt: Date },
   ): Promise<{ balanceDue: number; orders: number } | null> {
@@ -1517,7 +1518,7 @@ export class CustomerOrderService {
    */
   private async refundStarted(order: {
     id: string;
-    businessId: string;
+    businessId: BusinessId;
     status: string;
     paymentStatus: string;
   }): Promise<{
@@ -1754,7 +1755,7 @@ export class CustomerOrderService {
    * refetch it (the order row itself is unchanged by a self-report). A
    * socket failure never fails the report.
    */
-  private emitSelfReported(order: { businessId: string }): void {
+  private emitSelfReported(order: { businessId: BusinessId }): void {
     try {
       this.orderGateway.emitOrderUpdated(order.businessId, order);
     } catch (err) {
@@ -1806,7 +1807,7 @@ export class CustomerOrderService {
     trackingToken,
     note,
   }: {
-    businessId: string;
+    businessId: BusinessId;
     trackingToken: string;
     note: string | undefined;
   }): Promise<{ amount: number; note: string }> {

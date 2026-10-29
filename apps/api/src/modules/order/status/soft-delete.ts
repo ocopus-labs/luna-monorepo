@@ -1,5 +1,6 @@
 // CH-10: delete an order from the lists (OrderService.softDelete,
 // unchanged): never an active one, never one with money or an invoice.
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { RECEIVED_PAYMENT_STATUSES, loadOrderPayments } from 'src/lib/payments';
 import { markOrderSalesDays } from 'src/lib/reporting';
@@ -24,9 +25,9 @@ export interface SoftDeleteContext {
 
 /** Which order, who deletes it, and the request facts. */
 export interface SoftDeleteRequest {
-  businessId: string;
-  orderId: string;
-  staffId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
+  staffId: UserId;
   orderNumber: string;
   context?: SoftDeleteContext;
 }

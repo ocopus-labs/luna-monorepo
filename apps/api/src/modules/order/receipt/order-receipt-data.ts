@@ -1,5 +1,6 @@
 // CH-10: the per-order receipt (OrderService.getOrderReceipt, unchanged):
 // the whole bill and every payment on it, from stored server figures.
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { NotFoundException } from '@nestjs/common';
 import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
 import {
@@ -13,8 +14,8 @@ import { salespeopleNames } from '../queries/salespeople';
 
 function findReceiptOrder(
   prisma: PrismaService,
-  businessId: string,
-  orderId: string,
+  businessId: BusinessId,
+  orderId: OrderId,
 ) {
   return prisma.order.findFirst({
     where: { id: orderId, businessId, deletedAt: null },
@@ -44,7 +45,7 @@ function findReceiptOrder(
  */
 async function translatedLines(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   items: unknown,
 ): Promise<OrderItem[]> {
   const lines = (items ?? []) as unknown as OrderItem[];
@@ -62,8 +63,8 @@ async function translatedLines(
  */
 export async function orderReceiptData(
   prisma: PrismaService,
-  businessId: string,
-  orderId: string,
+  businessId: BusinessId,
+  orderId: OrderId,
 ) {
   const order = await findReceiptOrder(prisma, businessId, orderId);
   if (!order) throw new NotFoundException('Order not found');

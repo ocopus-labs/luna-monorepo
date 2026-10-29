@@ -1,6 +1,7 @@
 // CH-10: a KOT print or reprint (OrderService.printKot / reprintKot /
 // recordKotPrint, unchanged): the locked stamp and audit, then the server's
 // KOT payload (the order's own kitchen lines, never the client cart).
+import type { BusinessId } from '@ocopus/domain';
 import { isKitchenLine } from '@ocopus/domain';
 import {
   loadMenuNameTranslations,
@@ -52,7 +53,7 @@ function kotExtras(
 /** Each kitchen line with the menu's Hindi / Marathi name (i18n PR 4). */
 async function translatedKitchenLines(
   deps: OrderKotDeps,
-  businessId: string,
+  businessId: BusinessId,
   order: LockedOrder,
 ): Promise<OrderItem[]> {
   const kitchenLines = (order.items as unknown as OrderItem[]).filter(

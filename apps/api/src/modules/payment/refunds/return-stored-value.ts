@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import {
   GIFT_VOUCHER_TENDER,
   STORE_CREDIT_TENDER,
@@ -14,8 +15,8 @@ export interface StoredValueStep {
 
 /** One return's stored-value locks, keyed by its business and order. */
 export interface ReturnLockInput {
-  businessId: string;
-  orderId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
   plan: ReadonlyArray<StoredValueStep>;
 }
 
@@ -55,7 +56,7 @@ async function newWalletOwners(
  */
 async function spentFrom(
   tx: Tx,
-  businessId: string,
+  businessId: BusinessId,
   paymentIds: string[],
   customers: WalletOwners,
 ): Promise<Set<string>> {
