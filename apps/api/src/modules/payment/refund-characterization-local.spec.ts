@@ -327,7 +327,7 @@ describe('CH-FX3 local refunds', () => {
     const [, txn] = drawer.recordTransaction.mock.calls[0];
     expect(txn.id).toBe(db.refunds[0].id);
     expect(txn.performedAt).toBe(
-      new Date(String(db.refunds[0].refundedAt)).toISOString(),
+      (db.refunds[0].refundedAt as Date).toISOString(),
     );
   });
 });
