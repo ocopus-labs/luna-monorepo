@@ -13,7 +13,7 @@ import { m } from '@ocopus/i18n/messages';
 import { tooltipHtml, type ChartSize, type ChartTheme } from '../engine/theme';
 import { toneFill, type ChartAccent } from '../engine/theme-kit';
 import { touchTooltip } from './cartesian';
-import { ratioText } from './gauge';
+import { hasTarget, ratioText, targetRows } from './gauge';
 import { wrapLabel } from './labels';
 import { scaleAxis, type ValueScale } from './scale';
 
@@ -41,8 +41,7 @@ const MAX_BANDS = 3;
 
 export function bulletRows(rows: readonly BulletRow[]): BulletModelRow[] {
   return rows.map((r) => {
-    const ok = Number.isFinite(r.value) && Number.isFinite(r.target) && r.target > 0;
-    const ratio = ok ? r.value / r.target : null;
+    const ratio = hasTarget(r.value, r.target) ? r.value / r.target : null;
     return { ...r, ratio, ratioText: ratioText(ratio), reached: ratio !== null && ratio >= 1 };
   });
 }
@@ -73,39 +72,29 @@ function nameRoom(size?: ChartSize): number {
 }
 
 function bulletTooltip(t: ChartTheme, rows: readonly BulletModelRow[], c: string, lime: string) {
+  const formatter = (items: unknown) => {
+    const r = rows[(items as { dataIndex: number }[])[0]?.dataIndex ?? -1];
+    return r ? tooltipHtml(r.label, targetRows(t, r, r.reached ? lime : c)) : '';
+  };
   return {
     ...touchTooltip(t),
     trigger: 'axis' as const,
     axisPointer: { type: 'shadow' as const, shadowStyle: { color: t.alpha(t.muted, 0.08) } },
-    formatter: (items: unknown) => {
-      const i = (items as { dataIndex: number }[])[0]?.dataIndex ?? -1;
-      const r = rows[i];
-      if (!r) return '';
-      const sw = r.reached ? lime : c;
-      return tooltipHtml(r.label, [
-        { label: m.ui_chart_actual(), value: r.display, swatch: sw },
-        { label: m.ui_chart_target(), value: r.targetDisplay, swatch: t.foreground },
-        { label: m.ui_chart_share(), value: r.ratioText, swatch: sw },
-      ]);
-    },
+    formatter,
   };
 }
 
-export function bulletOption(t: ChartTheme, input: BulletOptionInput, size?: ChartSize) {
-  const rows = input.rows;
-  const c = t.color(toneFill(input.tone ?? 3));
-  const lime = t.color(toneFill('primary'));
-  const room = nameRoom(size);
+/** The axis's end: the largest figure, target or band edge (never 0). */
+function axisTop(rows: readonly BulletModelRow[]): number {
+  const all = rows.flatMap((r) => [r.value, r.target, ...(r.bands ?? [])]);
+  return Math.max(1, ...all.filter((v) => Number.isFinite(v)));
+}
+
+/** The grey band steps behind every row, one stacked bar series per step. */
+function bandSeries(t: ChartTheme, rows: readonly BulletModelRow[]) {
   const segs = rows.map((r) => bandSegments(r.bands));
   const steps = Math.max(0, ...segs.map((s) => s.length));
-  const top = Math.max(
-    1,
-    ...rows.flatMap((r) =>
-      [r.value, r.target, ...(r.bands ?? [])].filter((v) => Number.isFinite(v)),
-    ),
-  );
-  const markH = Math.round(BULLET_ROW * 0.5);
-  const bands = Array.from({ length: steps }, (_, k) => ({
+  return Array.from({ length: steps }, (_, k) => ({
     type: 'bar',
     stack: 'bands',
     silent: true,
@@ -114,6 +103,80 @@ export function bulletOption(t: ChartTheme, input: BulletOptionInput, size?: Cha
     data: segs.map((s) => s[k] ?? 0),
     z: 1,
   }));
+}
+
+const richLine = (t: ChartTheme, color: string) => ({
+  color,
+  fontSize: 12,
+  fontFamily: t.font,
+  align: 'right' as const,
+  lineHeight: 15,
+});
+
+/**
+ * Two category axes over the same rows: the bands on the first (which names
+ * each row with its share of the target), the thin figure bar on the second,
+ * so each is centred in its row.
+ */
+function rowAxes(t: ChartTheme, rows: readonly BulletModelRow[], room: number) {
+  const ids = rows.map((r) => r.id);
+  const label = (id: string) => {
+    const r = rows.find((x) => x.id === id);
+    if (!r) return '';
+    const name = wrapLabel(t, { text: r.label, room, lines: 2 }).join('\n');
+    return `{n|${name}}\n{p|${m.ui_chart_of_target({ pct: r.ratioText })}}`;
+  };
+  return [
+    {
+      type: 'category' as const,
+      inverse: true,
+      data: ids,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        interval: 0,
+        hideOverlap: false,
+        margin: 12,
+        lineHeight: 15,
+        formatter: label,
+        rich: { n: richLine(t, t.foreground), p: richLine(t, t.muted) },
+      },
+    },
+    { type: 'category' as const, inverse: true, data: ids, show: false },
+  ];
+}
+
+/** The figure bars (lime once the target is reached) and the target ticks. */
+function figureSeries(t: ChartTheme, rows: readonly BulletModelRow[], c: string, lime: string) {
+  const validTarget = (r: BulletModelRow) => hasTarget(r.target, r.target);
+  return [
+    {
+      type: 'bar',
+      yAxisIndex: 1,
+      barWidth: '26%',
+      z: 3,
+      itemStyle: { borderRadius: [0, 3, 3, 0] },
+      data: rows.map((r) => ({
+        value: Number.isFinite(r.value) ? Math.max(0, r.value) : 0,
+        itemStyle: { color: r.reached ? lime : c },
+      })),
+    },
+    {
+      type: 'scatter',
+      symbol: 'rect',
+      symbolSize: [3, Math.round(BULLET_ROW * 0.5)],
+      z: 4,
+      silent: true,
+      itemStyle: { color: t.foreground },
+      data: rows.flatMap((r, i) => (validTarget(r) ? [[r.target, i]] : [])),
+    },
+  ];
+}
+
+export function bulletOption(t: ChartTheme, input: BulletOptionInput, size?: ChartSize) {
+  const rows = input.rows;
+  const c = t.color(toneFill(input.tone ?? 3));
+  const lime = t.color(toneFill('primary'));
   return {
     ...(t.motion
       ? { animationDuration: 400, animationEasing: 'cubicOut' as const }
@@ -127,77 +190,9 @@ export function bulletOption(t: ChartTheme, input: BulletOptionInput, size?: Cha
       outerBoundsMode: 'same',
       outerBoundsContain: 'axisLabel',
     },
-    xAxis: { ...scaleAxis(t, input.scale), max: top },
-    // Two category axes over the same rows: the bands on the first, the
-    // thin figure bar on the second, so each is centred in its row.
-    yAxis: [
-      {
-        type: 'category' as const,
-        inverse: true,
-        data: rows.map((r) => r.id),
-        axisLine: { show: false },
-        axisTick: { show: false },
-        axisLabel: {
-          interval: 0,
-          hideOverlap: false,
-          margin: 12,
-          lineHeight: 15,
-          formatter: (id: string) => {
-            const r = rows.find((x) => x.id === id);
-            if (!r) return '';
-            const name = wrapLabel(t, { text: r.label, room, lines: 2 }).join('\n');
-            return `{n|${name}}\n{p|${m.ui_chart_of_target({ pct: r.ratioText })}}`;
-          },
-          rich: {
-            n: {
-              color: t.foreground,
-              fontSize: 12,
-              fontFamily: t.font,
-              align: 'right' as const,
-              lineHeight: 15,
-            },
-            p: {
-              color: t.muted,
-              fontSize: 12,
-              fontFamily: t.font,
-              align: 'right' as const,
-              lineHeight: 15,
-            },
-          },
-        },
-      },
-      {
-        type: 'category' as const,
-        inverse: true,
-        data: rows.map((r) => r.id),
-        show: false,
-      },
-    ],
+    xAxis: { ...scaleAxis(t, input.scale), max: axisTop(rows) },
+    yAxis: rowAxes(t, rows, nameRoom(size)),
     tooltip: bulletTooltip(t, rows, c, lime),
-    series: [
-      ...bands,
-      {
-        type: 'bar',
-        yAxisIndex: 1,
-        barWidth: '26%',
-        z: 3,
-        itemStyle: { borderRadius: [0, 3, 3, 0] },
-        data: rows.map((r) => ({
-          value: Number.isFinite(r.value) ? Math.max(0, r.value) : 0,
-          itemStyle: { color: r.reached ? lime : c },
-        })),
-      },
-      {
-        type: 'scatter',
-        symbol: 'rect',
-        symbolSize: [3, markH],
-        z: 4,
-        silent: true,
-        itemStyle: { color: t.foreground },
-        data: rows
-          .map((r, i) => (Number.isFinite(r.target) && r.target > 0 ? [r.target, i] : null))
-          .filter(Boolean),
-      },
-    ],
+    series: [...bandSeries(t, rows), ...figureSeries(t, rows, c, lime)],
   };
 }

@@ -47,28 +47,29 @@ export function percentText(share: number | null): string {
   return `${pct.format(v >= 10 ? Math.round(v) : v)}%`;
 }
 
+/** One step's conversion from the step before (`prev`, null for the first) and from the first. */
+function funnelRow(s: FunnelStep, prev: number | null, first: number): FunnelRow {
+  // After a step of zero there is nothing to keep: no conversion is said.
+  const fromPrevious = prev && prev > 0 ? s.value / prev : null;
+  const ofFirst = first > 0 ? s.value / first : 0;
+  return {
+    ...s,
+    fromPrevious,
+    ofFirst,
+    fromPreviousText: fromPrevious === null ? null : percentText(fromPrevious),
+    ofFirstText: percentText(first > 0 ? ofFirst : null),
+  };
+}
+
 /** The valid steps (a finite figure ≥ 0), in order, with their conversion. */
 export function funnelRows(steps: readonly FunnelStep[]): {
   rows: FunnelRow[];
   leftOut: FunnelStep[];
 } {
-  const leftOut = steps.filter((s) => !validPart(s.value));
   const valid = steps.filter((s) => validPart(s.value));
   const first = valid[0]?.value ?? 0;
-  const rows = valid.map((s, i): FunnelRow => {
-    const prev = i > 0 ? (valid[i - 1]?.value ?? 0) : null;
-    const fromPrevious = prev === null ? null : prev > 0 ? s.value / prev : null;
-    const ofFirst = first > 0 ? s.value / first : 0;
-    return {
-      ...s,
-      fromPrevious,
-      ofFirst,
-      // After a step of zero there is nothing to keep: no conversion is said.
-      fromPreviousText: fromPrevious === null ? null : percentText(fromPrevious),
-      ofFirstText: percentText(first > 0 ? ofFirst : null),
-    };
-  });
-  return { rows, leftOut };
+  const rows = valid.map((s, i) => funnelRow(s, i > 0 ? (valid[i - 1]?.value ?? 0) : null, first));
+  return { rows, leftOut: steps.filter((s) => !validPart(s.value)) };
 }
 
 /** The ordinal ramp: the first step full, each later one a little fainter (never below 45 %). */

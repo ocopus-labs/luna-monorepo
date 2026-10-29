@@ -19,12 +19,11 @@
  * Pure data (`test/chart-options-parts.test.ts`).
  */
 import { m } from '@ocopus/i18n/messages';
-import { tooltipHtml, type ChartSize, type ChartTheme } from '../engine/theme';
+import type { ChartSize, ChartTheme } from '../engine/theme';
 import { chartToneVar } from '../tones';
-import { touchTooltip } from './cartesian';
 import { wrapLabel } from './labels';
 import { isOther, OTHER_ID, type PartDatum } from './parts';
-import { tileAlpha, type TreemapModel, type TreemapNode } from './treemap';
+import { nodeTooltip, tileAlpha, type TreemapModel, type TreemapNode } from './treemap';
 
 export interface Rect {
   x: number;
@@ -51,46 +50,53 @@ const worst = (row: readonly number[], side: number): number => {
   return Math.max((side * side * max) / (s * s), (s * s) / (side * side * min));
 };
 
+const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+const hasArea = (r: Rect) => r.w > 0 && r.h > 0;
+
+/** The longest run of areas from `i` that keeps the row's worst aspect ratio falling. */
+function takeRow(areas: readonly number[], i: number, side: number): number[] {
+  const row = [areas[i] ?? 0];
+  for (let j = i + 1; j < areas.length; j++) {
+    const next = [...row, areas[j] ?? 0];
+    if (worst(next, side) > worst(row, side)) break;
+    row.push(areas[j] ?? 0);
+  }
+  return row;
+}
+
+/** Places a row along the short side of `box`; returns its rectangles and the room left. */
+function placeRow(row: readonly number[], box: Rect): { rects: Rect[]; rest: Rect } {
+  const across = box.w >= box.h;
+  const length = across ? box.h : box.w;
+  const thick = length > 0 ? sum(row) / length : 0;
+  let at = across ? box.y : box.x;
+  const rects = row.map((a) => {
+    const span = thick > 0 ? a / thick : 0;
+    const r = across
+      ? { x: box.x, y: at, w: thick, h: span }
+      : { x: at, y: box.y, w: span, h: thick };
+    at += span;
+    return r;
+  });
+  const rest = across
+    ? { ...box, x: box.x + thick, w: box.w - thick }
+    : { ...box, y: box.y + thick, h: box.h - thick };
+  return { rects, rest };
+}
+
 /** Squarified rectangles for `values` (any order kept) filling `box`. */
 export function squarify(values: readonly number[], box: Rect): Rect[] {
-  const total = values.reduce((a, b) => a + b, 0);
-  if (total <= 0 || box.w <= 0 || box.h <= 0) return values.map(() => ({ ...box, w: 0, h: 0 }));
-  const scale = (box.w * box.h) / total;
-  const areas = values.map((v) => v * scale);
+  const total = sum(values);
+  if (total <= 0 || !hasArea(box)) return values.map(() => ({ ...box, w: 0, h: 0 }));
+  const areas = values.map((v) => (v * box.w * box.h) / total);
   const out: Rect[] = [];
-  let { x, y, w, h } = box;
-  let i = 0;
-  while (i < areas.length) {
-    const side = Math.min(w, h);
-    const row: number[] = [areas[i] ?? 0];
-    let j = i + 1;
-    while (j < areas.length && worst([...row, areas[j] ?? 0], side) <= worst(row, side)) {
-      row.push(areas[j] ?? 0);
-      j++;
-    }
-    const sum = row.reduce((a, b) => a + b, 0);
-    if (w >= h) {
-      const stripW = h > 0 ? sum / h : 0;
-      let yy = y;
-      for (const a of row) {
-        const hh = stripW > 0 ? a / stripW : 0;
-        out.push({ x, y: yy, w: stripW, h: hh });
-        yy += hh;
-      }
-      x += stripW;
-      w -= stripW;
-    } else {
-      const stripH = w > 0 ? sum / w : 0;
-      let xx = x;
-      for (const a of row) {
-        const ww = stripH > 0 ? a / stripH : 0;
-        out.push({ x: xx, y, w: ww, h: stripH });
-        xx += ww;
-      }
-      y += stripH;
-      h -= stripH;
-    }
-    i = j;
+  let room = box;
+  for (let i = 0; i < areas.length;) {
+    const row = takeRow(areas, i, Math.min(room.w, room.h));
+    const placed = placeRow(row, room);
+    out.push(...placed.rects);
+    room = placed.rest;
+    i += row.length;
   }
   return out;
 }
@@ -143,6 +149,24 @@ export interface LaidTile {
   rect: Rect;
 }
 
+const laid = (level: readonly TreemapNode[], rects: readonly Rect[]): LaidTile[] =>
+  level.map((node, i) => ({ node, rect: rects[i] ?? { x: 0, y: 0, w: 0, h: 0 } }));
+
+/**
+ * The tiles of one pass that must join "Other": every named tile too small
+ * for its label; when only "Other" itself is too small, the smallest named
+ * tile (so "Other" grows). Empty when everything fits, or nothing can move.
+ */
+function tilesToFold(level: readonly TreemapNode[], rects: readonly Rect[], o: FoldOptions) {
+  const tooSmall = (i: number) => !fits(rects[i] ?? { x: 0, y: 0, w: 0, h: 0 }, o.minW, o.minH);
+  const small = new Set(level.filter((n, i) => !isOther(n) && tooSmall(i)).map((n) => n.id));
+  if (small.size) return small;
+  const otherAt = level.findIndex(isOther);
+  const last = level.filter((n) => !isOther(n)).at(-1);
+  if (otherAt >= 0 && tooSmall(otherAt) && last) small.add(last.id);
+  return small;
+}
+
 /**
  * Lays out one level in `box`, folding into "Other" every tile smaller than
  * `minW × minH` (after the gap) until all fit. "Other" itself too small:
@@ -155,19 +179,9 @@ export function layoutLevel(nodes: readonly TreemapNode[], box: Rect, o: FoldOpt
       level.map((n) => n.value),
       box,
     ).map((r) => inset(r));
-    const small = new Set(
-      level.filter((n, i) => !isOther(n) && !fits(rects[i]!, o.minW, o.minH)).map((n) => n.id),
-    );
-    const otherAt = level.findIndex(isOther);
-    const otherSmall = otherAt >= 0 && !fits(rects[otherAt]!, o.minW, o.minH);
-    if (!small.size && !otherSmall) return level.map((node, i) => ({ node, rect: rects[i]! }));
-    if (!small.size) {
-      const named = level.filter((n) => !isOther(n));
-      const last = named[named.length - 1];
-      if (!last) return level.map((node, i) => ({ node, rect: rects[i]! }));
-      small.add(last.id);
-    }
-    level = mergeOther(level, small, o);
+    const fold = tilesToFold(level, rects, o);
+    if (!fold.size) return laid(level, rects);
+    level = mergeOther(level, fold, o);
   }
   return [];
 }
@@ -176,6 +190,40 @@ export interface TreemapLayout {
   tiles: LaidTile[];
   /** Group frames with their header (grouped maps, not drilled in). */
   groups: LaidTile[];
+}
+
+/** The room inside a group frame, under its header. */
+const groupInner = (r: Rect): Rect => ({
+  x: r.x + GAP,
+  y: r.y + HEADER_H,
+  w: r.w - GAP * 2,
+  h: r.h - HEADER_H - GAP,
+});
+
+/** A group's own tiles, or the group as one tile when every item folded into "Other". */
+function groupTiles(g: LaidTile, leaf: FoldOptions): { tiles: LaidTile[]; framed: boolean } {
+  if (!g.node.children?.length) return { tiles: [g], framed: false };
+  const kids = layoutLevel(g.node.children, groupInner(g.rect), leaf);
+  const allFolded = kids.length === 1 && isOther(kids[0]!.node);
+  if (allFolded)
+    return { tiles: [{ node: { ...g.node, children: undefined }, rect: g.rect }], framed: false };
+  return { tiles: kids, framed: true };
+}
+
+/** A grouped map: the groups (with room for a header and one tile), then their items inside. */
+function groupedLayout(model: TreemapModel, box: Rect, leaf: FoldOptions): TreemapLayout {
+  const groups = layoutLevel(model.nodes, box, {
+    ...leaf,
+    minW: TILE_MIN_W + GAP * 2,
+    minH: HEADER_H + TILE_MIN_H + GAP * 2,
+  });
+  const out: TreemapLayout = { tiles: [], groups: [] };
+  for (const g of groups) {
+    const { tiles, framed } = groupTiles(g, leaf);
+    out.tiles.push(...tiles);
+    if (framed) out.groups.push(g);
+  }
+  return out;
 }
 
 /**
@@ -189,34 +237,10 @@ export function treemapLayout(
 ): TreemapLayout {
   const box: Rect = { x: 0, y: 0, w: size.width, h: size.height };
   const leaf = { minW: TILE_MIN_W, minH: TILE_MIN_H, format: o.format, total: model.total };
-  const focused = o.focus ? model.nodes.find((n) => n.id === o.focus) : undefined;
-  if (focused?.children?.length)
-    return { tiles: layoutLevel(focused.children, box, leaf), groups: [] };
+  const focused = model.nodes.find((n) => n.id === o.focus)?.children;
+  if (focused?.length) return { tiles: layoutLevel(focused, box, leaf), groups: [] };
   if (!model.grouped) return { tiles: layoutLevel(model.nodes, box, leaf), groups: [] };
-  const groups = layoutLevel(model.nodes, box, {
-    minW: TILE_MIN_W + GAP * 2,
-    minH: HEADER_H + TILE_MIN_H + GAP * 2,
-    format: o.format,
-    total: model.total,
-  });
-  const frames: LaidTile[] = [];
-  const tiles = groups.flatMap((g) => {
-    if (!g.node.children?.length) return [{ node: g.node, rect: g.rect }];
-    const inner: Rect = {
-      x: g.rect.x + GAP,
-      y: g.rect.y + HEADER_H,
-      w: g.rect.w - GAP * 2,
-      h: g.rect.h - HEADER_H - GAP,
-    };
-    const kids = layoutLevel(g.node.children, inner, leaf);
-    // Every item folded into one "Other": the group is one tile, named as itself.
-    if (kids.length === 1 && kids[0] && isOther(kids[0].node)) {
-      return [{ node: { ...g.node, children: undefined }, rect: g.rect }];
-    }
-    frames.push(g);
-    return kids;
-  });
-  return { tiles, groups: frames };
+  return groupedLayout(model, box, leaf);
 }
 
 /** The tile's text: the name wrapped into the lines its height allows, then the figure. */
@@ -228,31 +252,6 @@ export function tileText(t: ChartTheme, n: TreemapNode, r: Rect): string {
     : n.label;
   const figure = wrapLabel(t, { text: n.display, room, lines: 1 })[0] ?? '';
   return [...wrapLabel(t, { text: name, room, lines: Math.min(3, lines) }), figure].join('\n');
-}
-
-const pct = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 });
-const shareOf = (v: number) => `${pct.format(v * 100 >= 10 ? Math.round(v * 100) : v * 100)}%`;
-
-function tileTooltip(t: ChartTheme, all: Map<string, TreemapNode>, valueLabel: string) {
-  return (p: unknown) => {
-    const n = all.get((p as { data?: { id?: string } }).data?.id ?? '');
-    if (!n) return '';
-    const sw = isOther(n) ? t.alpha(t.muted, 0.4) : t.color(chartToneVar(n.tone));
-    const parent = n.parent ? all.get(n.parent) : undefined;
-    const named = (n.members ?? []).slice(0, 4).map((d) => ({
-      label: d.label,
-      value: d.display,
-      swatch: t.alpha(t.muted, 0.25),
-    }));
-    const more = (n.members?.length ?? 0) - named.length;
-    if (more > 0)
-      named.push({ label: m.ui_chart_more({ count: more }), value: '', swatch: 'transparent' });
-    return tooltipHtml(parent ? `${parent.label} › ${n.label}` : n.label, [
-      { label: valueLabel, value: n.display, swatch: sw },
-      { label: m.ui_chart_share(), value: shareOf(n.share), swatch: sw },
-      ...named,
-    ]);
-  };
 }
 
 const key = (n: TreemapNode) => (n.parent ? `${n.parent}/${n.id}` : n.id);
@@ -329,11 +328,7 @@ export function treemapOption(t: ChartTheme, input: TreemapOptionInput, size: Ch
       ? { animationDuration: 300, animationEasing: 'cubicOut' as const }
       : { animation: false }),
     textStyle: { fontFamily: t.font },
-    tooltip: {
-      ...touchTooltip(t),
-      trigger: 'item' as const,
-      formatter: tileTooltip(t, all, input.valueLabel ?? m.ui_chart_value()),
-    },
+    tooltip: nodeTooltip(t, all, input.valueLabel ?? m.ui_chart_value()),
     series: [
       {
         type: 'custom',

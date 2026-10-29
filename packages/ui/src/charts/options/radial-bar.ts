@@ -14,7 +14,7 @@ import { m } from '@ocopus/i18n/messages';
 import { tooltipHtml, type ChartSize, type ChartTheme } from '../engine/theme';
 import { toneFill, type ChartAccent } from '../engine/theme-kit';
 import { touchTooltip } from './cartesian';
-import { ratioText } from './gauge';
+import { hasTarget, ratioText, targetRows } from './gauge';
 import { wrapLabel } from './labels';
 
 export interface RadialBarItem {
@@ -41,8 +41,7 @@ export const MAX_RINGS = 6;
 
 export function radialRows(items: readonly RadialBarItem[]): RadialBarRow[] {
   return items.slice(0, MAX_RINGS).map((d) => {
-    const ok = Number.isFinite(d.value) && Number.isFinite(d.target) && d.target > 0;
-    const ratio = ok ? Math.max(0, d.value) / d.target : null;
+    const ratio = hasTarget(d.value, d.target) ? Math.max(0, d.value) / d.target : null;
     return { ...d, ratio, ratioText: ratioText(ratio), reached: ratio !== null && ratio >= 1 };
   });
 }
@@ -58,70 +57,60 @@ export interface RadialBarOptionInput {
   tone?: ChartAccent;
 }
 
+/** The rings' names and shares, in the open quarter at their start (never hidden). */
+function ringAxis(t: ChartTheme, rows: readonly RadialBarRow[], room: number) {
+  const label = (id: string) => {
+    const r = rows.find((x) => x.id === id);
+    if (!r) return '';
+    const fit = room - t.textWidth(` ${r.ratioText}`);
+    return `${wrapLabel(t, { text: r.label, room: fit, lines: 1 })[0]} {p|${r.ratioText}}`;
+  };
+  return {
+    type: 'category' as const,
+    // The outermost ring is the first item.
+    data: rows.map((r) => r.id).reverse(),
+    axisLine: { show: false },
+    axisTick: { show: false },
+    z: 10,
+    axisLabel: {
+      interval: 0,
+      hideOverlap: false,
+      margin: 8,
+      align: 'right' as const,
+      color: t.foreground,
+      fontSize: 12,
+      fontFamily: t.font,
+      formatter: label,
+      rich: { p: { color: t.muted, fontSize: 12, fontFamily: t.font } },
+    },
+  };
+}
+
 export function radialBarOption(t: ChartTheme, input: RadialBarOptionInput, size?: ChartSize) {
   const c = t.color(toneFill(input.tone ?? 3));
   const lime = t.color(toneFill('primary'));
   const rows = input.rows;
-  const room = nameRoom(size);
-  // 100 % = SWEEP degrees, so the axis max (one full turn) is 360/SWEEP of 100.
-  const turn = (100 * 360) / SWEEP;
+  const tone = (r: RadialBarRow) => (r.reached ? lime : c);
+  const formatter = (p: unknown) => {
+    const r = rows.find((x) => x.id === (p as { data?: { id?: string } }).data?.id);
+    return r ? tooltipHtml(r.label, targetRows(t, r, tone(r))) : '';
+  };
   return {
     ...(t.motion
       ? { animationDuration: 500, animationEasing: 'cubicOut' as const }
       : { animation: false }),
     textStyle: { fontFamily: t.font },
     polar: { radius: ['26%', '96%'], center: ['50%', '50%'] },
+    // 100 % = SWEEP degrees, so one full turn is 360/SWEEP of 100.
     angleAxis: {
       type: 'value' as const,
       min: 0,
-      max: turn,
+      max: (100 * 360) / SWEEP,
       startAngle: 90,
-      clockwise: true,
       show: false,
     },
-    radiusAxis: {
-      type: 'category' as const,
-      // The outermost ring is the first item.
-      data: rows.map((r) => r.id).reverse(),
-      axisLine: { show: false },
-      axisTick: { show: false },
-      z: 10,
-      axisLabel: {
-        interval: 0,
-        hideOverlap: false,
-        margin: 8,
-        align: 'right' as const,
-        color: t.foreground,
-        fontSize: 12,
-        fontFamily: t.font,
-        formatter: (id: string) => {
-          const r = rows.find((x) => x.id === id);
-          if (!r) return '';
-          const name = wrapLabel(t, {
-            text: r.label,
-            room: room - t.textWidth(` ${r.ratioText}`),
-            lines: 1,
-          })[0];
-          return `${name} {p|${r.ratioText}}`;
-        },
-        rich: { p: { color: t.muted, fontSize: 12, fontFamily: t.font } },
-      },
-    },
-    tooltip: {
-      ...touchTooltip(t),
-      trigger: 'item' as const,
-      formatter: (p: unknown) => {
-        const id = (p as { data?: { id?: string } }).data?.id;
-        const r = rows.find((x) => x.id === id);
-        if (!r) return '';
-        const sw = r.reached ? lime : c;
-        return tooltipHtml(r.label, [
-          { label: m.ui_chart_actual(), value: r.display, swatch: sw },
-          { label: m.ui_chart_target(), value: r.targetDisplay, swatch: t.muted },
-          { label: m.ui_chart_share(), value: r.ratioText, swatch: sw },
-        ]);
-      },
-    },
+    radiusAxis: ringAxis(t, rows, nameRoom(size)),
+    tooltip: { ...touchTooltip(t), trigger: 'item' as const, formatter },
     series: [
       {
         type: 'bar',
@@ -134,7 +123,7 @@ export function radialBarOption(t: ChartTheme, input: RadialBarOptionInput, size
           id: r.id,
           // Capped at 100 %: the open quarter stays clear for the names; the label says 107 %.
           value: Math.min(100, (r.ratio ?? 0) * 100),
-          itemStyle: { color: r.reached ? lime : c },
+          itemStyle: { color: tone(r) },
         })),
       },
     ],

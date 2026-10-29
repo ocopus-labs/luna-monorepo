@@ -7,7 +7,9 @@
  * slice angle (`sunburst.ts`). Pure data (`test/chart-options-parts.test.ts`).
  */
 import { m } from '@ocopus/i18n/messages';
-import type { ChartTone } from '../tones';
+import { tooltipHtml, type ChartTheme, type TooltipRow } from '../engine/theme';
+import { chartToneVar, type ChartTone } from '../tones';
+import { touchTooltip } from './cartesian';
 import {
   groupParts,
   isOther,
@@ -74,6 +76,39 @@ export function tileAlpha(rank: number, count: number): number {
   return +(0.55 - (0.33 * rank) / (count - 1)).toFixed(3);
 }
 
+interface GroupContext {
+  input: TreemapModelInput;
+  total: number;
+  format: (v: number) => string;
+  otherLabel: string;
+}
+
+/** A group with its items, folded into "Other" past the share a tile needs. */
+function groupNode(s: PartSlice, src: TreemapItem | undefined, ctx: GroupContext): TreemapNode {
+  if (!src?.children?.length) return { ...s };
+  const kids = src.children
+    .filter(leafValid)
+    .map((c) => asPart({ ...c, tone: s.tone }, c.value ?? 0, ctx.format));
+  const share = ctx.total > 0 ? s.value / ctx.total : 0;
+  // Inside a group, a tile needs the same absolute room: scale the share up.
+  const inner = groupParts(kids, {
+    max: ctx.input.maxChildren ?? 8,
+    minShare: share > 0 ? Math.min(0.5, ctx.input.minShare / share) : 1,
+    scale: ctx.input.scale,
+    otherLabel: ctx.otherLabel,
+  });
+  return {
+    ...s,
+    children: inner.slices.map((c) => ({
+      ...c,
+      tone: s.tone,
+      parent: s.id,
+      // Share of the whole, for the tooltip.
+      share: ctx.total > 0 ? c.value / ctx.total : 0,
+    })),
+  };
+}
+
 /** Groups, their items folded into "Other" past the share a label needs. */
 export function treemapModel(input: TreemapModelInput): TreemapModel {
   const grouped = input.items.some((d) => d.children?.length);
@@ -99,31 +134,10 @@ export function treemapModel(input: TreemapModelInput): TreemapModel {
     otherLabel,
   });
   const byId = new Map(input.items.map((d) => [d.id, d]));
+  const ctx = { input, total: top.total, format: fmt, otherLabel };
   const nodes: TreemapNode[] = top.slices.map((s) => {
-    const src = byId.get(s.id);
     if (!grouped) return { ...s, tone: isOther(s) ? s.tone : (input.tone ?? 1) };
-    if (!src?.children?.length) return { ...s };
-    const kids = src.children
-      .filter(leafValid)
-      .map((c) => asPart({ ...c, tone: s.tone }, c.value ?? 0, fmt));
-    const share = top.total > 0 ? s.value / top.total : 0;
-    // Inside a group, a tile needs the same absolute room: scale the share up.
-    const inner = groupParts(kids, {
-      max: input.maxChildren ?? 8,
-      minShare: share > 0 ? Math.min(0.5, input.minShare / share) : 1,
-      scale: input.scale,
-      otherLabel,
-    });
-    return {
-      ...s,
-      children: inner.slices.map((c) => ({
-        ...c,
-        tone: s.tone,
-        parent: s.id,
-        // Share of the whole, for the tooltip.
-        share: top.total > 0 ? c.value / top.total : 0,
-      })),
-    };
+    return groupNode(s, byId.get(s.id), ctx);
   });
   return { nodes, grouped, total: top.total, totalDisplay: top.totalDisplay, leftOut };
 }
@@ -194,4 +208,52 @@ export function treemapLeftOut(items: readonly TreemapItem[]): TreemapItem[] {
   return items.flatMap((d) =>
     d.children?.length ? d.children.filter((c) => !leafValid(c)) : leafValid(d) ? [] : [d],
   );
+}
+
+const pct = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 });
+
+/** "12%" from 10 % up, "4.6%" below. */
+export function shareOf(v: number): string {
+  const p = v * 100;
+  return `${pct.format(p >= 10 ? Math.round(p) : p)}%`;
+}
+
+/** The swatch of a node: its group's tone, or a quiet grey for "Other". */
+export function nodeColour(t: ChartTheme, n: TreemapNode, all: Map<string, TreemapNode>): string {
+  const owner = (n.parent && all.get(n.parent)) || n;
+  const of = isOther(n) ? n : owner;
+  return isOther(of) ? t.alpha(t.muted, 0.4) : t.color(chartToneVar(of.tone));
+}
+
+/** "Other"'s biggest items and how many more, for its tooltip. */
+function memberRows(t: ChartTheme, n: TreemapNode): TooltipRow[] {
+  const members = n.members ?? [];
+  const rows: TooltipRow[] = members.slice(0, 4).map((d) => ({
+    label: d.label,
+    value: d.display,
+    swatch: t.alpha(t.muted, 0.25),
+  }));
+  const more = members.length - rows.length;
+  if (more > 0)
+    rows.push({ label: m.ui_chart_more({ count: more }), value: '', swatch: 'transparent' });
+  return rows;
+}
+
+/**
+ * The item tooltip of a treemap tile or a sunburst slice: "Group › Item",
+ * its figure and share of the whole; "Other" names what it holds.
+ */
+export function nodeTooltip(t: ChartTheme, all: Map<string, TreemapNode>, valueLabel: string) {
+  const formatter = (p: unknown) => {
+    const n = all.get((p as { data?: { id?: string } }).data?.id ?? '');
+    if (!n) return '';
+    const sw = nodeColour(t, n, all);
+    const parent = n.parent ? all.get(n.parent) : undefined;
+    return tooltipHtml(parent ? `${parent.label} › ${n.label}` : n.label, [
+      { label: valueLabel, value: n.display, swatch: sw },
+      { label: m.ui_chart_share(), value: shareOf(n.share), swatch: sw },
+      ...memberRows(t, n),
+    ]);
+  };
+  return { ...touchTooltip(t), trigger: 'item' as const, formatter };
 }

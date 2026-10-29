@@ -187,7 +187,8 @@ describe('PieChart / DonutChart option', () => {
   });
 
   it('draws without animating under reduced motion', () => {
-    expect(pieOption(fakeTheme({ motion: false }), { slices: g.slices }).animation).toBe(false);
+    const o = pieOption(fakeTheme({ motion: false }), { slices: g.slices }) as AnyOption;
+    expect(o.animation).toBe(false);
   });
 });
 

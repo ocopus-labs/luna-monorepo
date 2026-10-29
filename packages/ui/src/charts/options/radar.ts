@@ -50,8 +50,8 @@ export function radarPoint(
   top: number,
   invert = false,
 ): number | null {
-  if (v === null || v === undefined || !Number.isFinite(v)) return null;
-  const f = Math.min(1, Math.max(0, v / top));
+  if (!Number.isFinite(v ?? Number.NaN)) return null;
+  const f = Math.min(1, Math.max(0, (v as number) / top));
   return invert ? 1 - f : f;
 }
 

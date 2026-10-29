@@ -69,7 +69,7 @@ describe('part-of-whole charts (VIZ-3)', () => {
       display: `${100 - i}`,
     }));
     render(DonutChart, { props: { label: 'Categories', data } });
-    expect(document.querySelector('[data-part-legend]')).toHaveTextContent('Other · 5 items');
+    expect(document.querySelector('[data-part-legend]')).toHaveTextContent(/Other\s*· 5 items/);
     const table = screen.getByRole('table', { name: 'Categories' });
     expect(within(table).getByRole('rowheader', { name: 'Cat 9, in Other' })).toBeInTheDocument();
   });

@@ -10,7 +10,8 @@
  * stay crisp and are never drawn on a shape. Pure data
  * (`test/chart-options-parts.test.ts`); draws with the `radial` part.
  */
-import type { ChartTheme } from '../engine/theme';
+import { m } from '@ocopus/i18n/messages';
+import type { ChartTheme, TooltipRow } from '../engine/theme';
 import { toneFill, type ChartAccent } from '../engine/theme-kit';
 
 /** A threshold band: from the previous band's `to` (or 0) up to `to`. */
@@ -32,7 +33,25 @@ export function progressOf(value: number, max: number): { drawn: number; ratio: 
   return { drawn: Math.min(1, Math.max(0, ratio)), ratio };
 }
 
+/** A finite figure against a finite target above zero. */
+export function hasTarget(value: number, target: number): boolean {
+  return [value, target].every(Number.isFinite) && target > 0;
+}
+
 const pct = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+
+/** Tooltip rows of a figure against its target: actual, target, share. */
+export function targetRows(
+  t: ChartTheme,
+  r: { display: string; targetDisplay: string; ratioText: string },
+  swatch: string,
+): TooltipRow[] {
+  return [
+    { label: m.ui_chart_actual(), value: r.display, swatch },
+    { label: m.ui_chart_target(), value: r.targetDisplay, swatch: t.foreground },
+    { label: m.ui_chart_share(), value: r.ratioText, swatch },
+  ];
+}
 
 /** "72%"; "112%" past the target; "—" without a target. */
 export function ratioText(ratio: number | null): string {
@@ -76,12 +95,44 @@ const hidden = {
   detail: { show: false },
 };
 
+/** The thin outer ring of the bands, muted past the last band. */
+function bandRing(t: ChartTheme, bands: readonly GaugeBand[], max: number, base: object) {
+  const stops = bandStops(t, bands, max);
+  if ((bands.at(-1)?.to ?? 0) < max) stops.push([1, t.alpha(t.muted, 0.14)]);
+  return {
+    ...base,
+    radius: '98%',
+    silent: true,
+    axisLine: { lineStyle: { width: 4, color: stops } },
+    data: [],
+  };
+}
+
+/** The target tick: a pointer moved out to the track (a short bar across it). */
+function targetTick(t: ChartTheme, target: number, max: number, base: object) {
+  return {
+    ...base,
+    radius: '86%',
+    silent: true,
+    axisLine: { show: false },
+    pointer: {
+      show: true,
+      icon: 'rect',
+      length: '24%',
+      width: 3,
+      offsetCenter: [0, '-90%'],
+      itemStyle: { color: t.foreground },
+    },
+    data: [{ value: Math.min(max, target) }],
+  };
+}
+
+const clamp = (v: number, max: number) => Math.min(max, Math.max(0, Number.isFinite(v) ? v : 0));
+
 export function gaugeOption(t: ChartTheme, input: GaugeOptionInput) {
   const max = input.max > 0 ? input.max : 1;
   const bands = sortedBands(input.bands);
-  const value = Math.min(max, Math.max(0, Number.isFinite(input.value) ? input.value : 0));
-  const band = bandOf(bands, input.value);
-  const fill = t.color(toneFill(band?.tone ?? input.tone ?? 'primary'));
+  const fill = t.color(toneFill(bandOf(bands, input.value)?.tone ?? input.tone ?? 'primary'));
   const base = {
     type: 'gauge',
     center: ['50%', '56%'],
@@ -91,46 +142,19 @@ export function gaugeOption(t: ChartTheme, input: GaugeOptionInput) {
     max,
     ...hidden,
   };
-  const series: Record<string, unknown>[] = [
-    {
-      ...base,
-      radius: '86%',
-      progress: { show: true, width: 14, roundCap: true, itemStyle: { color: fill } },
-      axisLine: { roundCap: true, lineStyle: { width: 14, color: [[1, t.alpha(t.muted, 0.14)]] } },
-      data: [{ value }],
-    },
+  const track = {
+    ...base,
+    radius: '86%',
+    progress: { show: true, width: 14, roundCap: true, itemStyle: { color: fill } },
+    axisLine: { roundCap: true, lineStyle: { width: 14, color: [[1, t.alpha(t.muted, 0.14)]] } },
+    data: [{ value: clamp(input.value, max) }],
+  };
+  const target = input.target ?? 0;
+  const series = [
+    track,
+    ...(bands.length ? [bandRing(t, bands, max, base)] : []),
+    ...(hasTarget(target, target) ? [targetTick(t, target, max, base)] : []),
   ];
-  if (bands.length) {
-    const last = bands[bands.length - 1];
-    const stops = bandStops(t, bands, max);
-    if ((last?.to ?? 0) < max) stops.push([1, t.alpha(t.muted, 0.14)]);
-    series.push({
-      ...base,
-      radius: '98%',
-      silent: true,
-      axisLine: { lineStyle: { width: 4, color: stops } },
-      data: [],
-    });
-  }
-  const target = input.target;
-  if (target !== undefined && Number.isFinite(target) && target > 0) {
-    series.push({
-      ...base,
-      radius: '86%',
-      silent: true,
-      axisLine: { show: false },
-      // The tick is a pointer moved out to the track (a short bar across it).
-      pointer: {
-        show: true,
-        icon: 'rect',
-        length: '24%',
-        width: 3,
-        offsetCenter: [0, '-90%'],
-        itemStyle: { color: t.foreground },
-      },
-      data: [{ value: Math.min(max, target) }],
-    });
-  }
   return {
     ...(t.motion
       ? { animationDuration: 600, animationEasing: 'cubicOut' as const }

@@ -13,12 +13,11 @@
  * with `hierarchy`.
  */
 import { m } from '@ocopus/i18n/messages';
-import { tooltipHtml, type ChartSize, type ChartTheme } from '../engine/theme';
+import type { ChartSize, ChartTheme } from '../engine/theme';
 import { chartToneVar } from '../tones';
-import { touchTooltip } from './cartesian';
 import { wrapLabel } from './labels';
 import { isOther } from './parts';
-import { tileAlpha, type TreemapModel, type TreemapNode } from './treemap';
+import { nodeTooltip, tileAlpha, type TreemapModel, type TreemapNode } from './treemap';
 
 /** Ring bounds as fractions of the radius. */
 export const SUN_INNER = [0.18, 0.4] as const;
@@ -42,9 +41,6 @@ export function outerRoom(size: ChartSize | undefined): number {
   const r = radiusOf(size) || 110;
   return Math.max(24, Math.floor(r * (SUN_OUTER[1] - SUN_OUTER[0]) - 10));
 }
-
-const pct = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 });
-const shareOf = (v: number) => `${pct.format(v * 100 >= 10 ? Math.round(v * 100) : v * 100)}%`;
 
 function toneOf(t: ChartTheme, n: TreemapNode): string {
   return isOther(n) ? t.muted : t.color(chartToneVar(n.tone));
@@ -107,29 +103,7 @@ export function sunburstOption(t: ChartTheme, input: SunburstOptionInput, size?:
       ? { animationDuration: 400, animationEasing: 'cubicOut' as const }
       : { animation: false }),
     textStyle: { fontFamily: t.font },
-    tooltip: {
-      ...touchTooltip(t),
-      trigger: 'item' as const,
-      formatter: (p: unknown) => {
-        const n = all.get((p as { data?: { id?: string } }).data?.id ?? '');
-        if (!n) return '';
-        const sw = n.parent ? toneOf(t, all.get(n.parent) ?? n) : toneOf(t, n);
-        const parent = n.parent ? all.get(n.parent) : undefined;
-        const rows = [
-          { label: valueLabel, value: n.display, swatch: sw },
-          { label: m.ui_chart_share(), value: shareOf(n.share), swatch: sw },
-          ...(n.members ?? []).slice(0, 4).map((d) => ({
-            label: d.label,
-            value: d.display,
-            swatch: t.alpha(t.muted, 0.25),
-          })),
-        ];
-        const more = (n.members?.length ?? 0) - 4;
-        if (more > 0)
-          rows.push({ label: m.ui_chart_more({ count: more }), value: '', swatch: 'transparent' });
-        return tooltipHtml(parent ? `${parent.label} › ${n.label}` : n.label, rows);
-      },
-    },
+    tooltip: nodeTooltip(t, all, valueLabel),
     series: [
       {
         type: 'sunburst',
