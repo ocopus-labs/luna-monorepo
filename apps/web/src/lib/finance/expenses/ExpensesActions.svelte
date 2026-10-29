@@ -103,9 +103,7 @@
         >
       {/if}
       {#if access.categories}
-        <DropdownMenu.Item
-          disabled={access.graceReadOnly}
-          onSelect={() => (categoriesOpen = true)}
+        <DropdownMenu.Item disabled={access.graceReadOnly} onSelect={() => (categoriesOpen = true)}
           ><Icon name="tag" size={16} />{m.finance_categories()}</DropdownMenu.Item
         >
       {/if}

@@ -252,8 +252,16 @@
   function overflow(d: PurchaseOrder): RowAction[] {
     const items: RowAction[] = [];
     if (shareable(d) && access?.poPdf) {
-      items.push({ label: m.inv_po_download_pdf(), icon: 'download', onSelect: () => downloadPdf(d) });
-      items.push({ label: m.inv_po_share_whatsapp(), icon: 'share', onSelect: () => shareWhatsApp(d) });
+      items.push({
+        label: m.inv_po_download_pdf(),
+        icon: 'download',
+        onSelect: () => downloadPdf(d),
+      });
+      items.push({
+        label: m.inv_po_share_whatsapp(),
+        icon: 'share',
+        onSelect: () => shareWhatsApp(d),
+      });
     }
     if (shareable(d) && access?.poEmail)
       items.push({
@@ -290,7 +298,11 @@
           : null,
       tag: (l) => {
         const st = lineState(l);
-        return l.closedShort || (l.closed && st.tone === 'info') ? st.label : !l.itemActive ? m.inv_archived() : null;
+        return l.closedShort || (l.closed && st.tone === 'info')
+          ? st.label
+          : !l.itemActive
+            ? m.inv_archived()
+            : null;
       },
       def: { size: 280, enableSorting: false },
     }),
@@ -408,10 +420,21 @@
         <div class="flex flex-col gap-8">
           <PageHeader
             title={m.inv_purchase_order()}
-            back={{ href: `${p.tenant}/inventory/purchase-orders`, label: m.inv_purchase_orders_back() }}
+            back={{
+              href: `${p.tenant}/inventory/purchase-orders`,
+              label: m.inv_purchase_orders_back(),
+            }}
           />
           <FactList label={m.inv_u4_po_facts()} facts={[]} loading />
-          <TableSkeleton columns={[{ label: m.inv_item() }, { numeric: true }, { numeric: true }, { numeric: true }]} rows={4} />
+          <TableSkeleton
+            columns={[
+              { label: m.inv_item() },
+              { numeric: true },
+              { numeric: true },
+              { numeric: true },
+            ]}
+            rows={4}
+          />
         </div>
       {/snippet}
       {#snippet empty()}{/snippet}
@@ -419,11 +442,17 @@
         <div class="flex flex-col gap-8">
           <PageHeader
             title={d.orderNumber}
-            back={{ href: `${p.tenant}/inventory/purchase-orders`, label: m.inv_purchase_orders_back() }}
+            back={{
+              href: `${p.tenant}/inventory/purchase-orders`,
+              label: m.inv_purchase_orders_back(),
+            }}
           >
             {#snippet status()}
               {@const tone = PO_STATUS_TONE[d.status] ?? 'neutral'}
-              <StatusBadge tone={tone === 'outline' ? 'neutral' : tone} label={poStatusLabel(d.status)} />
+              <StatusBadge
+                tone={tone === 'outline' ? 'neutral' : tone}
+                label={poStatusLabel(d.status)}
+              />
             {/snippet}
             {#snippet meta()}{poMeta(d)}{/snippet}
             {#snippet actions()}
@@ -580,7 +609,9 @@
                                 : ''}</span
                             >
                             {#if rl.verdict !== 'within'}
-                              <Badge tone={VERDICT_TONE[rl.verdict]}>{verdictLabel(rl.verdict)}</Badge>
+                              <Badge tone={VERDICT_TONE[rl.verdict]}
+                                >{verdictLabel(rl.verdict)}</Badge
+                              >
                             {/if}
                           </span>
                         </li>

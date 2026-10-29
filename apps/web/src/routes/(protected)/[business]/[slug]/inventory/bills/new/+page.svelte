@@ -335,7 +335,9 @@
 {:else if !access.enterBill}
   <InventoryGate
     page={p}
-    reason={access.reason === 'plan' || access.reason === 'feature_disabled' ? access.reason : 'role'}
+    reason={access.reason === 'plan' || access.reason === 'feature_disabled'
+      ? access.reason
+      : 'role'}
     feature="purchasing"
     owner={access.canEnableFeature}
     forbiddenTitle={m.inv_u4_editor_forbidden_title()}

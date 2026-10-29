@@ -147,7 +147,11 @@
 {/snippet}
 
 <svelte:head
-  ><title>{m.finance_tab_approvals()} · {m.finance_expenses_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head
+  ><title
+    >{m.finance_tab_approvals()} · {m.finance_expenses_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
+  ></svelte:head
 >
 
 {#if !p || !access}

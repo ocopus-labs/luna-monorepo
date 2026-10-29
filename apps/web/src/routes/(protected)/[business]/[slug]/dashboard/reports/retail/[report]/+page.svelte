@@ -334,7 +334,9 @@
         kind="locked"
         title={m.dash_ui_rr_locked_title()}
         description={m.dash_rr_locked_body()}
-        action={access.owner ? { label: m.billing_see_plans(), href: `${base}/settings/billing` } : null}
+        action={access.owner
+          ? { label: m.billing_see_plans(), href: `${base}/settings/billing` }
+          : null}
       />
     {:else}
       <div class="flex flex-wrap items-end gap-3" data-filters>

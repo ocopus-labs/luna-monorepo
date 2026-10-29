@@ -109,7 +109,10 @@
   <!-- the tenant layout renders the outcome -->
 {:else if !access.vendorPayments}
   <div class="flex flex-col gap-8">
-    <PageHeader title={m.inv_pay_payments()} back={{ href: backHref, label: m.inv_pay_payments() }} />
+    <PageHeader
+      title={m.inv_pay_payments()}
+      back={{ href: backHref, label: m.inv_pay_payments() }}
+    />
     <InventoryGate
       page={p}
       reason={access.reason}
@@ -130,7 +133,10 @@
     >
       {#snippet loading()}
         <div class="flex flex-col gap-8">
-          <PageHeader title={m.inv_pay_col_payment()} back={{ href: backHref, label: m.inv_pay_payments() }} />
+          <PageHeader
+            title={m.inv_pay_col_payment()}
+            back={{ href: backHref, label: m.inv_pay_payments() }}
+          />
           <FactList label={m.inv_u4_paym_facts()} facts={[]} loading />
         </div>
       {/snippet}
@@ -138,7 +144,10 @@
       {#snippet data(v)}
         {@const voided = v.status === 'voided'}
         <div class="flex flex-col gap-8">
-          <PageHeader title={v.paymentNumber} back={{ href: backHref, label: m.inv_pay_payments() }}>
+          <PageHeader
+            title={v.paymentNumber}
+            back={{ href: backHref, label: m.inv_pay_payments() }}
+          >
             {#snippet status()}
               {#if voided}<StatusBadge tone="destructive" label={m.inv_pay_voided()} />{/if}
             {/snippet}
@@ -153,7 +162,14 @@
               {#if !voided && access.recordPayment}
                 <RowActions
                   label={v.paymentNumber}
-                  actions={[{ label: m.inv_pay_void(), icon: 'close', variant: 'destructive', onSelect: openVoid }]}
+                  actions={[
+                    {
+                      label: m.inv_pay_void(),
+                      icon: 'close',
+                      variant: 'destructive',
+                      onSelect: openVoid,
+                    },
+                  ]}
                 />
               {/if}
               <Button variant="outline" href={`${p.tenant}/inventory/payables/${v.supplier.id}`}
@@ -189,7 +205,9 @@
                 value: paymentMethodLabel(v.method),
                 sub: paymentSourceLabel(v.paidFrom),
               },
-              ...(v.reference ? [{ id: 'ref', label: m.inv_pay_reference(), value: v.reference }] : []),
+              ...(v.reference
+                ? [{ id: 'ref', label: m.inv_pay_reference(), value: v.reference }]
+                : []),
               ...(!isZero(v.unallocatedAmount) && !voided
                 ? [
                     {
@@ -203,7 +221,10 @@
           />
           {#if v.note}<p class="-mt-4 text-sm text-muted-foreground">{v.note}</p>{/if}
 
-          <Section title={voided ? m.inv_pay_settled_voided() : m.inv_pay_settled()} count={v.allocations.length || undefined}>
+          <Section
+            title={voided ? m.inv_pay_settled_voided() : m.inv_pay_settled()}
+            count={v.allocations.length || undefined}
+          >
             {#if v.allocations.length === 0}
               <p class="text-sm text-muted-foreground">{m.inv_pay_settled_none()}</p>
             {:else}
@@ -223,7 +244,9 @@
                       {:else}
                         <span class="font-medium text-foreground">{m.inv_pay_opening()}</span>
                       {/if}
-                      <span class="text-xs text-muted-foreground tabular-nums">{when(a.createdAt)}</span>
+                      <span class="text-xs text-muted-foreground tabular-nums"
+                        >{when(a.createdAt)}</span
+                      >
                     </span>
                     <span
                       class={[

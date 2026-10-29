@@ -1,11 +1,5 @@
 import type { ExpenseRow } from '@ocopus/client-core';
-import {
-  StatusBadge,
-  moneyColumn,
-  renderComponent,
-  textColumn,
-  type ColumnDef,
-} from '@ocopus/ui';
+import { StatusBadge, moneyColumn, renderComponent, textColumn, type ColumnDef } from '@ocopus/ui';
 import { m } from '@ocopus/i18n/messages';
 import { expenseMethodLabel, expenseStatus, keyShort, repeatLabel, waitingLabel } from './format';
 

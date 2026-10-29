@@ -119,15 +119,18 @@
   const billHref = $derived(p ? `${p.tenant}/inventory/bills/new` : '');
   const payHref = $derived(p ? `${p.tenant}/inventory/payables/pay` : '');
   const paymentsHref = $derived(p ? `${p.tenant}/inventory/payables/payments` : '');
-  const supplierHref = (r: SupplierPayable) =>
-    `${p!.tenant}/inventory/payables/${r.supplier.id}`;
+  const supplierHref = (r: SupplierPayable) => `${p!.tenant}/inventory/payables/${r.supplier.id}`;
 
   function setFilter(next: string) {
     const url = new URL(page.url);
     if (next && next !== 'all') url.searchParams.set('filter', next);
     else url.searchParams.delete('filter');
     url.searchParams.delete('page');
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      keepFocus: true,
+      noScroll: true,
+    });
   }
   function clearFilters() {
     const url = new URL(page.url);
@@ -160,7 +163,11 @@
   function worstBucket(r: SupplierPayable): string | null {
     const past = AGEING_BUCKETS.filter((b) => b !== 'not_due' && !isZero(r.ageing[b]));
     const worst = past[past.length - 1];
-    return worst ? ageingBucketLabel(worst) : isZero(r.ageing.not_due) ? null : m.inv_pay_bucket_not_due();
+    return worst
+      ? ageingBucketLabel(worst)
+      : isZero(r.ageing.not_due)
+        ? null
+        : m.inv_pay_bucket_not_due();
   }
 
   const columns: ColumnDef<SupplierPayable>[] = [
@@ -177,7 +184,8 @@
       header: m.inv_u4_pay_col_owed(),
       amount: (r) => (isNegative(r.balance) ? null : r.balance),
       currency: () => cur,
-      sub: (r) => (isNegative(r.balance) ? m.inv_pay_credit_of({ amount: short(absMoney(r.balance)) }) : null),
+      sub: (r) =>
+        isNegative(r.balance) ? m.inv_pay_credit_of({ amount: short(absMoney(r.balance)) }) : null,
       def: { enableSorting: false },
     }),
     moneyColumn<SupplierPayable>({
@@ -261,7 +269,11 @@
   );
   const filterOptions = $derived(PAYABLE_FILTERS.map((f) => ({ value: f.id, label: f.label() })));
   const noMatchTitle = $derived(
-    q ? m.inv_u4_pay_no_match_q({ q }) : m.inv_u4_pay_no_match_filter({ filter: filterOptions.find((f) => f.value === filter)?.label ?? '' }),
+    q
+      ? m.inv_u4_pay_no_match_q({ q })
+      : m.inv_u4_pay_no_match_filter({
+          filter: filterOptions.find((f) => f.value === filter)?.label ?? '',
+        }),
   );
 </script>
 
@@ -269,11 +281,18 @@
   {@const segs = rowSegments(r).filter((s) => s.value > 0)}
   {@const worst = worstBucket(r)}
   {#if segs.length}
-    <span class="flex min-w-36 flex-col gap-1.5" aria-label={m.inv_u4_pay_age_aria({ supplier: r.supplier.name })}>
+    <span
+      class="flex min-w-36 flex-col gap-1.5"
+      aria-label={m.inv_u4_pay_age_aria({ supplier: r.supplier.name })}
+    >
       <span aria-hidden="true" class="flex h-1.5 w-full gap-[2px] overflow-hidden rounded-full">
         {#each segs as s (s.id)}
           <span
-            class={cn('block h-full min-w-1', chartToneClass(s.tone), s.hatched ? 'hatch bg-current/25' : 'bg-current')}
+            class={cn(
+              'block h-full min-w-1',
+              chartToneClass(s.tone),
+              s.hatched ? 'bg-current/25 hatch' : 'bg-current',
+            )}
             style:flex-grow={s.value}
             style:flex-basis="0"
           ></span>
@@ -328,7 +347,9 @@
         icon="receipts"
         title={m.inv_pay_empty_title()}
         description={m.inv_u4_pay_first_run()}
-        action={access.enterBill ? { label: m.inv_u4_enter_bill(), href: billHref, icon: 'plus' } : null}
+        action={access.enterBill
+          ? { label: m.inv_u4_enter_bill(), href: billHref, icon: 'plus' }
+          : null}
       />
     {:else}
       {#if !filtered}
@@ -336,7 +357,11 @@
           label={m.inv_pay_totals_heading()}
           loading={payables.isPending}
           error={payables.isError && !d
-            ? { message: m.inv_u4_pay_error(), onRetry: () => payables.refetch(), retrying: payables.isFetching }
+            ? {
+                message: m.inv_u4_pay_error(),
+                onRetry: () => payables.refetch(),
+                retrying: payables.isFetching,
+              }
             : null}
         >
           {#snippet lead()}
@@ -347,7 +372,10 @@
                 amount={totals.balance}
                 currency={cur}
                 sub={late
-                  ? m.inv_u4_pay_past_due_sub({ amount: short(totals.overdue), count: totals.suppliersOverdue })
+                  ? m.inv_u4_pay_past_due_sub({
+                      amount: short(totals.overdue),
+                      count: totals.suppliersOverdue,
+                    })
                   : m.inv_u4_pay_nothing_past_due()}
                 subTone={late ? 'warning' : 'default'}
                 action={late
@@ -393,7 +421,9 @@
               amount={totals.credit}
               currency={cur}
               sub={m.inv_u4_pay_credit_sub()}
-              action={access.recordPayment ? { href: `?filter=credit`, label: m.inv_u4_pay_see_credits() } : null}
+              action={access.recordPayment
+                ? { href: `?filter=credit`, label: m.inv_u4_pay_see_credits() }
+                : null}
             />
           {/if}
           {#if !owes && toBill}

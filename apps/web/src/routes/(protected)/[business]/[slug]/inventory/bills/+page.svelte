@@ -106,17 +106,20 @@
   const cur = $derived(p?.currency ?? 'INR');
 
   const toBill = $derived(owed.data?.toBill ?? null);
-  const toBillShort = $derived(toBill ? (moneyText(toBill.value, toBill.currency)?.short ?? '') : '');
+  const toBillShort = $derived(
+    toBill ? (moneyText(toBill.value, toBill.currency)?.short ?? '') : '',
+  );
   const waiting = $derived(
     toBill && access?.enterBill
       ? [
           {
             id: 'to-bill',
             icon: 'receipts' as const,
-            tone:
-              daysAgo(owed.data?.asOf, toBill.oldest) > 30 ? ('attention' as const) : undefined,
+            tone: daysAgo(owed.data?.asOf, toBill.oldest) > 30 ? ('attention' as const) : undefined,
             title: m.inv_u4_bill_waiting({ count: toBill.receipts, amount: toBillShort }),
-            detail: m.inv_u4_bill_waiting_detail({ date: toBill.oldest ? formatDateKey(toBill.oldest) : '' }),
+            detail: m.inv_u4_bill_waiting_detail({
+              date: toBill.oldest ? formatDateKey(toBill.oldest) : '',
+            }),
             href: newHref,
           },
         ]
@@ -132,7 +135,10 @@
     })),
   ]);
   const owes = (b: PurchaseBill) =>
-    b.status === 'posted' && !!b.outstanding && !isZero(b.outstanding) && !isNegative(b.outstanding);
+    b.status === 'posted' &&
+    !!b.outstanding &&
+    !isZero(b.outstanding) &&
+    !isNegative(b.outstanding);
   const late = (b: PurchaseBill) => owes(b) && b.dueDate < today;
 
   const columns: ColumnDef<PurchaseBill>[] = [
@@ -342,7 +348,9 @@
           description={toBill
             ? m.inv_u4_bill_first_run_waiting({ count: toBill.receipts, amount: toBillShort })
             : m.inv_bill_empty_desc()}
-          action={access.enterBill ? { label: m.inv_bill_new(), href: newHref, icon: 'plus' } : null}
+          action={access.enterBill
+            ? { label: m.inv_bill_new(), href: newHref, icon: 'plus' }
+            : null}
         />
       {/snippet}
       {#snippet noResults()}

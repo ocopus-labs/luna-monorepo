@@ -92,7 +92,10 @@
       sub={s
         ? [
             !both && s.pendingAmount > 0
-              ? m.finance_ui_exp_waiting_sub({ amount: short(s.pendingAmount), count: s.counts.pending })
+              ? m.finance_ui_exp_waiting_sub({
+                  amount: short(s.pendingAmount),
+                  count: s.counts.pending,
+                })
               : null,
             !both && s.approvedAmount > 0
               ? m.finance_ui_exp_unpaid_sub({ amount: short(s.approvedAmount) })
@@ -112,7 +115,10 @@
         : null}
       {loading}
     >
-      {#if s && s.totalAmount > 0}<MiniBar label={m.finance_ui_exp_by_status()} segments={parts} />{/if}
+      {#if s && s.totalAmount > 0}<MiniBar
+          label={m.finance_ui_exp_by_status()}
+          segments={parts}
+        />{/if}
     </Kpi>
   {/snippet}
   {#if both && s}

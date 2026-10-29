@@ -165,9 +165,7 @@
       amount: (r) => r.netValue,
       currency: () => currency,
       sub: (r) =>
-        r.lineDiscounts > 0
-          ? m.dash_ui_sp_after_discounts({ amount: fm(r.lineDiscounts) })
-          : null,
+        r.lineDiscounts > 0 ? m.dash_ui_sp_after_discounts({ amount: fm(r.lineDiscounts) }) : null,
     }),
     moneyColumn<SalespersonRow>({
       id: 'commission',
@@ -207,7 +205,11 @@
       primary: true,
       def: { size: 320 },
     }),
-    countColumn<VariantRow>({ id: 'units', header: m.dash_sp_col_units(), count: (v) => v.quantity }),
+    countColumn<VariantRow>({
+      id: 'units',
+      header: m.dash_sp_col_units(),
+      count: (v) => v.quantity,
+    }),
     moneyColumn<VariantRow>({
       id: 'net',
       header: m.dash_sp_col_net(),
@@ -324,7 +326,11 @@
             loading={people.isPending}
           >
             {#if ranked.length > 1}
-              <BarList label={m.dash_ui_sp_ranking()} items={ranked} total={bucket?.totalNetValue} />
+              <BarList
+                label={m.dash_ui_sp_ranking()}
+                items={ranked}
+                total={bucket?.totalNetValue}
+              />
             {/if}
           </Kpi>
         {/snippet}

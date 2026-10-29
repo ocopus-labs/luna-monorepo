@@ -181,9 +181,9 @@ test('a manager’s expense waits for an owner; the manager can’t approve thei
     .filter({ hasText: 'Staff lunch, double shift' })
     .getByRole('button', { name: 'Approve' })
     .click();
-  await expect(
-    page.getByRole('row').filter({ hasText: 'Staff lunch, double shift' }),
-  ).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: 'Staff lunch, double shift' })).toHaveCount(
+    0,
+  );
 });
 
 test('reject needs a reason, and the reason is in the timeline', async ({ page }) => {
@@ -231,7 +231,9 @@ test('accountant reads and exports, and adds nothing', async ({ page }) => {
   // A click before hydration does nothing; try until the menu opens.
   await expect(async () => {
     await page.getByRole('button', { name: 'More expense actions' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Export CSV' })).toBeVisible({ timeout: 2_000 });
+    await expect(page.getByRole('menuitem', { name: 'Export CSV' })).toBeVisible({
+      timeout: 2_000,
+    });
   }).toPass({ timeout: 20_000 });
   await page.getByRole('menuitem', { name: 'Export CSV' }).click();
   const href = (await exported).url();

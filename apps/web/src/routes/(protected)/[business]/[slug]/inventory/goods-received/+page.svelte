@@ -123,7 +123,9 @@
       header: m.inv_supplier(),
       value: (r) => r.supplier?.name ?? m.inv_no_supplier(),
       sub: (r) =>
-        r.kind === 'direct' ? m.inv_u4_grn_no_po() : m.inv_u4_grn_against({ po: r.orderNumber ?? '' }),
+        r.kind === 'direct'
+          ? m.inv_u4_grn_no_po()
+          : m.inv_u4_grn_against({ po: r.orderNumber ?? '' }),
       def: { enableSorting: false },
     }),
     textColumn<GoodsReceipt>({
@@ -193,7 +195,9 @@
     <Cell
       value={r.billing === 'none' ? m.inv_u4_grn_not_billed() : m.inv_u4_grn_part_billed()}
       sub={r.unbilledValue
-        ? m.inv_u4_grn_to_bill({ amount: moneyText(r.unbilledValue, cur, { compactFrom: Infinity })?.short ?? '' })
+        ? m.inv_u4_grn_to_bill({
+            amount: moneyText(r.unbilledValue, cur, { compactFrom: Infinity })?.short ?? '',
+          })
         : null}
       tone="warning"
     />

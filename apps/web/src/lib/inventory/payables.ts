@@ -117,4 +117,3 @@ export function moneyGt(a: string, b: string): boolean {
   const diff = sumPaise([a, negateMoney(b)]);
   return !isNegative(diff) && !isZero(diff);
 }
-

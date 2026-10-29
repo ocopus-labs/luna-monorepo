@@ -12,7 +12,11 @@ export function setListParam(key: string, value: string | null, fallback = ''): 
   if (value && value !== fallback) url.searchParams.set(key, value);
   else url.searchParams.delete(key);
   url.searchParams.delete('page');
-  void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+  void goto(`${url.pathname}${url.search}`, {
+    replaceState: true,
+    keepFocus: true,
+    noScroll: true,
+  });
 }
 
 export function clearListParams(keys: readonly string[]): void {

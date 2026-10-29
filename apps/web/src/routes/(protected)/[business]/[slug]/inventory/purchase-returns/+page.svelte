@@ -227,7 +227,9 @@
           icon="inventory"
           title={m.inv_ret_empty_title()}
           description={m.inv_ret_empty_desc()}
-          action={access.enterReturn ? { label: m.inv_ret_new(), href: newHref, icon: 'plus' } : null}
+          action={access.enterReturn
+            ? { label: m.inv_ret_new(), href: newHref, icon: 'plus' }
+            : null}
         />
       {/snippet}
       {#snippet noResults()}

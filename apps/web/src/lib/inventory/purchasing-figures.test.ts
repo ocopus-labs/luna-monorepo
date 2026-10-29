@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ageingBuckets, daysAgo, phoneText, statementMonths, toBillSegments } from './purchasing-figures';
+import {
+  ageingBuckets,
+  daysAgo,
+  phoneText,
+  statementMonths,
+  toBillSegments,
+} from './purchasing-figures';
 
 describe('purchasing figures (UI-4c)', () => {
   it('daysAgo counts whole business days, never below zero', () => {
@@ -51,7 +57,13 @@ describe('purchasing figures (UI-4c)', () => {
   it('ageingBuckets keeps the order, hatches not-yet-due and carries compact amounts', () => {
     const b = ageingBuckets({
       currency: 'INR',
-      ageing: { not_due: '856623.60', d0_30: '0.00', d31_60: '953582.20', d61_90: '0', d90_plus: '0' },
+      ageing: {
+        not_due: '856623.60',
+        d0_30: '0.00',
+        d31_60: '953582.20',
+        d61_90: '0',
+        d90_plus: '0',
+      },
     });
     expect(b.map((x) => x.id)).toEqual(['not_due', 'd0_30', 'd31_60', 'd61_90', 'd90_plus']);
     expect(b[0]).toMatchObject({ hatched: true, value: 856623.6, display: '₹8.6L' });

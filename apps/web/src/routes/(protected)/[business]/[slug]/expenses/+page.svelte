@@ -140,7 +140,10 @@
   );
   const filtered = $derived(!!status || !!categoryId);
   const nothingThisDay = $derived(
-    !!list.data && list.data.total === 0 && !filtered && (!totals || summary.data?.totalAmount === 0),
+    !!list.data &&
+      list.data.total === 0 &&
+      !filtered &&
+      (!totals || summary.data?.totalAmount === 0),
   );
 
   let categoriesOpen = $state(false);
@@ -225,7 +228,11 @@
           ? m.finance_ui_exp_no_categories_body()
           : m.finance_expense_no_categories_staff()}
         action={access.categories
-          ? { label: m.finance_ui_exp_add_category(), icon: 'plus', onclick: () => (categoriesOpen = true) }
+          ? {
+              label: m.finance_ui_exp_add_category(),
+              icon: 'plus',
+              onclick: () => (categoriesOpen = true),
+            }
           : null}
       />
     {:else if nothingThisDay}
@@ -235,7 +242,9 @@
         title={own
           ? m.finance_expenses_none_own({ day: dayLabel })
           : m.finance_expenses_none({ day: dayLabel })}
-        description={access.create ? m.finance_expenses_none_desc_add() : m.finance_expenses_none_desc()}
+        description={access.create
+          ? m.finance_expenses_none_desc_add()
+          : m.finance_expenses_none_desc()}
         action={day === today && access.create && !access.graceReadOnly
           ? { label: m.finance_form_add_title(), icon: 'plus', onclick: () => (formOpen = true) }
           : null}

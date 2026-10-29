@@ -499,7 +499,9 @@
       back={{ href: backHref, label: m.finance_recv_title() }}
     >
       {#snippet meta()}
-        {#if r && detail.data}{m.finance_ui_recv_as_of({ date: formatDateKey(detail.data.asOf) })}{/if}
+        {#if r && detail.data}{m.finance_ui_recv_as_of({
+            date: formatDateKey(detail.data.asOf),
+          })}{/if}
       {/snippet}
       {#snippet actions()}
         <Button
@@ -532,7 +534,10 @@
     {:else}
       <FactList label={m.finance_ui_recv_facts()} {facts} loading={detail.isPending} skeleton={4} />
 
-      <Section title={m.finance_recv_open_heading()} count={detail.data?.openInvoices.length ?? null}>
+      <Section
+        title={m.finance_recv_open_heading()}
+        count={detail.data?.openInvoices.length ?? null}
+      >
         <DataTable
           model={billModel}
           label={m.finance_recv_open_heading()}
@@ -586,7 +591,12 @@
       >
         {#snippet actions()}
           <div class="flex flex-wrap items-center gap-2">
-            <Input type="date" bind:value={from} aria-label={m.finance_recv_from()} class="h-11 w-40" />
+            <Input
+              type="date"
+              bind:value={from}
+              aria-label={m.finance_recv_from()}
+              class="h-11 w-40"
+            />
             <Input type="date" bind:value={to} aria-label={m.finance_recv_to()} class="h-11 w-40" />
             {#if statementRows > 0 && r}
               <Button
@@ -648,12 +658,21 @@
           </Field.Root>
           <Field.Root>
             <Field.Label>{m.finance_recv_days_label()}</Field.Label>
-            <Input type="number" inputmode="numeric" min={0} max={365} bind:value={days} class="h-12" />
+            <Input
+              type="number"
+              inputmode="numeric"
+              min={0}
+              max={365}
+              bind:value={days}
+              class="h-12"
+            />
             <Field.Description>{m.finance_recv_days_hint()}</Field.Description>
           </Field.Root>
           {#if termsError}<Alert tone="destructive" role="alert">{termsError}</Alert>{/if}
           <Dialog.Footer>
-            <Button variant="outline" onclick={() => (termsOpen = false)}>{m.common_cancel()}</Button>
+            <Button variant="outline" onclick={() => (termsOpen = false)}
+              >{m.common_cancel()}</Button
+            >
             <Button type="submit" loading={termsBusy}>{m.finance_recv_save()}</Button>
           </Dialog.Footer>
         </form>

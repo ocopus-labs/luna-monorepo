@@ -182,7 +182,11 @@
         icon="tag"
         title={m.finance_ui_exp_no_categories_title()}
         description={m.finance_ui_exp_no_categories_body()}
-        action={{ label: m.finance_ui_exp_add_category(), icon: 'plus', onclick: () => (categoriesOpen = true) }}
+        action={{
+          label: m.finance_ui_exp_add_category(),
+          icon: 'plus',
+          onclick: () => (categoriesOpen = true),
+        }}
       />
     {:else if nothing}
       <PageEmpty
@@ -204,7 +208,11 @@
         currency={cur}
         loading={summary.isPending}
         error={summary.isError && !summary.data
-          ? { message: m.finance_range_error(), onRetry: () => summary.refetch(), retrying: summary.isFetching }
+          ? {
+              message: m.finance_range_error(),
+              onRetry: () => summary.refetch(),
+              retrying: summary.isFetching,
+            }
           : null}
         approvalsHref={access.queue ? `${p.tenant}/expenses/approvals` : null}
       />

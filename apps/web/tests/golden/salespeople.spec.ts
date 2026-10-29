@@ -106,13 +106,16 @@ test('salespeople: the owner’s sale with its line discount, the total, and sal
   const api = await host.call<{
     currencies: {
       currency: string;
-      rows: { staffId: string | null; grossValue: number; lineDiscounts: number; netValue: number; quantity: number }[];
+      rows: {
+        staffId: string | null;
+        grossValue: number;
+        lineDiscounts: number;
+        netValue: number;
+        quantity: number;
+      }[];
       totalNetValue: number;
     }[];
-  }>(
-    'GET',
-    `/api/v1/business/${host.business.id}/analytics/salespeople?from=${today}&to=${today}`,
-  );
+  }>('GET', `/api/v1/business/${host.business.id}/analytics/salespeople?from=${today}&to=${today}`);
   const inrBucket = api.currencies.find((c) => c.currency === 'INR');
   const mine = inrBucket?.rows.find((x) => x.staffId === userId);
   expect(mine).toMatchObject({ quantity: 3, grossValue: 2500, lineDiscounts: 200, netValue: 2300 });

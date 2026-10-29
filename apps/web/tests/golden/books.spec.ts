@@ -260,7 +260,10 @@ test('books: the sale is in the day book, the trial balance balances, P&L shows 
   await expectNoA11yViolations(page);
   await shots(page, 'balance-sheet');
   await page.getByRole('link', { name: 'Opening', exact: true }).click();
-  await expect(page.locator('[data-opening-status]')).toHaveAttribute('data-opening-status', 'none');
+  await expect(page.locator('[data-opening-status]')).toHaveAttribute(
+    'data-opening-status',
+    'none',
+  );
   await expectNoA11yViolations(page);
   await shots(page, 'opening');
   await page.getByRole('link', { name: 'Month close', exact: true }).click();

@@ -147,7 +147,9 @@
                     date: toBill.oldest ? formatDateKey(toBill.oldest) : '',
                   }),
                   tone:
-                    daysAgo(d?.asOf, toBill.oldest) > 30 ? ('warning' as const) : ('default' as const),
+                    daysAgo(d?.asOf, toBill.oldest) > 30
+                      ? ('warning' as const)
+                      : ('default' as const),
                 },
               ]
             : []),
@@ -209,7 +211,9 @@
       sub: (it) =>
         isZero(it.paid) && isZero(it.returned)
           ? null
-          : m.inv_u4_sup_settled_sub({ amount: short(String(Number(it.paid) + Number(it.returned))) }),
+          : m.inv_u4_sup_settled_sub({
+              amount: short(String(Number(it.paid) + Number(it.returned))),
+            }),
       def: { enableSorting: false },
     }),
     moneyColumn<OpenItem>({
@@ -221,7 +225,8 @@
         isNegative(it.outstanding)
           ? m.inv_pay_credit_of({ amount: short(absMoney(it.outstanding)) })
           : null,
-      tone: (it) => (it.bucket !== 'not_due' && !isNegative(it.outstanding) ? 'warning' : 'default'),
+      tone: (it) =>
+        it.bucket !== 'not_due' && !isNegative(it.outstanding) ? 'warning' : 'default',
       def: { enableSorting: false },
     }),
   ];
@@ -499,7 +504,10 @@
   <!-- the tenant layout renders the outcome -->
 {:else if !access.payables}
   <div class="flex flex-col gap-8">
-    <PageHeader title={m.inv_tab_payables()} back={{ href: backHref, label: m.inv_tab_payables() }} />
+    <PageHeader
+      title={m.inv_tab_payables()}
+      back={{ href: backHref, label: m.inv_tab_payables() }}
+    />
     <InventoryGate
       page={p}
       reason={access.reason}
@@ -550,7 +558,10 @@
       <FactList label={m.inv_pay_totals_heading()} {facts} loading={detail.isPending} />
 
       {#if pay && owes}
-        <Section title={m.inv_u4_sup_by_age()} description={m.inv_u4_pay_meta({ date: formatDateKey(d?.asOf ?? '') })}>
+        <Section
+          title={m.inv_u4_sup_by_age()}
+          description={m.inv_u4_pay_meta({ date: formatDateKey(d?.asOf ?? '') })}
+        >
           <BucketBar
             label={m.inv_u4_pay_ageing_label()}
             buckets={ageingBuckets({ ageing: pay.ageing, currency })}

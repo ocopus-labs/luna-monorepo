@@ -173,8 +173,7 @@
     const seen = new Map<string, GanttLane>();
     for (const t of open) {
       const id = tailorKey(t);
-      if (!seen.has(id))
-        seen.set(id, { id, label: t.tailor?.name || m.orders_alt_tailor_none() });
+      if (!seen.has(id)) seen.set(id, { id, label: t.tailor?.name || m.orders_alt_tailor_none() });
     }
     return [...seen.values()].sort((a, b) =>
       a.id === 'none' ? 1 : b.id === 'none' ? -1 : a.label.localeCompare(b.label),
@@ -331,11 +330,7 @@
           {#each [0, 1, 2] as i (i)}<Skeleton class="h-16 w-full" />{/each}
         </div>
       {:else if d.tickets.length === 0}
-        <PageEmpty
-          kind="filtered"
-          title={m.orders_alt_ui_no_match()}
-          onClear={clearFilters}
-        />
+        <PageEmpty kind="filtered" title={m.orders_alt_ui_no_match()} onClear={clearFilters} />
       {:else}
         <!-- Phone: one column at a time. -->
         <div class={cn('md:hidden', list.isFetching && 'opacity-70')}>

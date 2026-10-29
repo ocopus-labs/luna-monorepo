@@ -322,7 +322,10 @@
             fyStartMonth={fy}
             onchange={(from, to) => (gstPick = { from, to })}
           />
-          <SettingRow label={m.finance_ui_export_file()} description={m.finance_ui_export_gst_file()}>
+          <SettingRow
+            label={m.finance_ui_export_file()}
+            description={m.finance_ui_export_gst_file()}
+          >
             {#snippet control()}
               <span class="flex flex-wrap gap-2">
                 <Button variant="outline" onclick={() => (previewOpen = true)}
@@ -445,7 +448,10 @@
             fyStartMonth={fy}
             onchange={(from, to) => (accPick = { from, to })}
           />
-          <SettingRow label={m.finance_ui_export_file()} description={m.finance_ui_export_acc_file()}>
+          <SettingRow
+            label={m.finance_ui_export_file()}
+            description={m.finance_ui_export_acc_file()}
+          >
             {#snippet control()}
               <Button loading={generating} onclick={() => generate()}>
                 <Icon name="exports" size={16} />{generating
@@ -498,7 +504,8 @@
         >
           {#snippet empty()}
             <p class="border-y py-6 text-sm text-muted-foreground">
-              {m.finance_export_no_files()} {m.finance_export_no_files_body()}
+              {m.finance_export_no_files()}
+              {m.finance_export_no_files_body()}
             </p>
           {/snippet}
         </DataTable>

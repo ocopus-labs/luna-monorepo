@@ -107,7 +107,11 @@
     url.searchParams.delete('page');
     if (v === '1') url.searchParams.set('advance', '1');
     if (v === 'voided') url.searchParams.set('status', 'voided');
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      keepFocus: true,
+      noScroll: true,
+    });
   }
   const paymentHref = (r: VendorPayment) => `${p!.tenant}/inventory/payables/payments/${r.id}`;
   const backHref = $derived(p ? `${p.tenant}/inventory/payables` : '');

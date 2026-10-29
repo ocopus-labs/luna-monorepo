@@ -81,14 +81,20 @@
   const cur = $derived(totals?.currency ?? p?.currency ?? 'INR');
   const short = (v: string) => moneyText(v, cur)?.short ?? '';
   const cell = (v: string, c: string) => cellMoneyText(v, c)?.short ?? '';
-  const filterOptions = $derived(RECEIVABLE_FILTERS.map((f) => ({ value: f.id, label: f.label() })));
+  const filterOptions = $derived(
+    RECEIVABLE_FILTERS.map((f) => ({ value: f.id, label: f.label() })),
+  );
 
   function setFilter(v: string) {
     const url = new URL(page.url);
     if (v && v !== 'all') url.searchParams.set('filter', v);
     else url.searchParams.delete('filter');
     url.searchParams.delete('page');
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      keepFocus: true,
+      noScroll: true,
+    });
   }
   function clearFilters() {
     const url = new URL(page.url);
@@ -227,7 +233,11 @@
         icon="receipts"
         title={m.finance_recv_empty_title()}
         description={m.finance_ui_recv_empty_desc()}
-        action={{ label: m.finance_ui_recv_open_customers(), href: `${p.tenant}/customers`, icon: 'customers' }}
+        action={{
+          label: m.finance_ui_recv_open_customers(),
+          href: `${p.tenant}/customers`,
+          icon: 'customers',
+        }}
       />
     {:else}
       {#if totals || list.isPending}
@@ -235,7 +245,11 @@
           label={m.finance_ui_recv_summary()}
           loading={list.isPending}
           error={list.isError && !list.data
-            ? { message: m.finance_ui_recv_error(), onRetry: () => list.refetch(), retrying: list.isFetching }
+            ? {
+                message: m.finance_ui_recv_error(),
+                onRetry: () => list.refetch(),
+                retrying: list.isFetching,
+              }
             : null}
         >
           {#snippet lead()}
@@ -254,7 +268,10 @@
                 : null}
               subTone={totals && !isZero(totals.overdue) ? 'warning' : 'default'}
               action={totals && !isZero(totals.overdue) && filter !== 'overdue'
-                ? { href: `${p.tenant}/receivables?filter=overdue`, label: m.finance_ui_recv_show_late() }
+                ? {
+                    href: `${p.tenant}/receivables?filter=overdue`,
+                    label: m.finance_ui_recv_show_late(),
+                  }
                 : null}
               loading={list.isPending}
             >
@@ -275,7 +292,10 @@
               sub={m.finance_ui_recv_credits_sub()}
               action={filter === 'credit'
                 ? null
-                : { href: `${p.tenant}/receivables?filter=credit`, label: m.finance_ui_recv_show_credits() }}
+                : {
+                    href: `${p.tenant}/receivables?filter=credit`,
+                    label: m.finance_ui_recv_show_credits(),
+                  }}
             />
           {:else}
             <Kpi

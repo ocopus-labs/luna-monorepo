@@ -135,10 +135,7 @@ function countPart(
 export { ageingBuckets };
 
 /** Unbilled receipts by age: money for a currency, or counts. */
-export function receiptSegments(
-  c: HqPurchasingCurrency | null,
-  counts: PuCounts,
-): MiniSegment[] {
+export function receiptSegments(c: HqPurchasingCurrency | null, counts: PuCounts): MiniSegment[] {
   const labels = [m.hq_pu_age_week(), m.hq_pu_age_weeks(), m.hq_pu_age_older()] as const;
   if (c) {
     const r = c.receiptsByAge;
@@ -220,10 +217,24 @@ export function actionHref(
 /** The outlet's own screens the caller may open, as row-menu items. */
 export function outletActions(o: HqPurchasingOutlet): RowAction[] {
   const items: { label: string; href: string | null; icon: IconName }[] = [
-    { label: m.hq_pu_open_pos(), href: outletHref(o.link, '/inventory/purchase-orders'), icon: 'receipts' },
-    { label: m.hq_pu_open_payables(), href: outletHref(o.link, '/inventory/payables'), icon: 'payments' },
+    {
+      label: m.hq_pu_open_pos(),
+      href: outletHref(o.link, '/inventory/purchase-orders'),
+      icon: 'receipts',
+    },
+    {
+      label: m.hq_pu_open_payables(),
+      href: outletHref(o.link, '/inventory/payables'),
+      icon: 'payments',
+    },
     ...(o.receiptsToBill > 0
-      ? [{ label: m.hq_pu_open_bills(), href: outletHref(o.link, '/inventory/bills'), icon: 'books' as const }]
+      ? [
+          {
+            label: m.hq_pu_open_bills(),
+            href: outletHref(o.link, '/inventory/bills'),
+            icon: 'books' as const,
+          },
+        ]
       : []),
   ];
   return items.flatMap((i) => (i.href ? [{ label: i.label, href: i.href, icon: i.icon }] : []));

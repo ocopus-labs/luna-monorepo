@@ -45,7 +45,9 @@
     {#if !access.managePurchasing}
       <InventoryGate
         page={p}
-        reason={access.reason === 'plan' || access.reason === 'feature_disabled' ? access.reason : 'role'}
+        reason={access.reason === 'plan' || access.reason === 'feature_disabled'
+          ? access.reason
+          : 'role'}
         owner={access.canEnableFeature}
         forbiddenTitle={m.inv_new_po_forbidden()}
         forbiddenBody={m.inv_new_po_forbidden_body()}

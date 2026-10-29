@@ -83,7 +83,10 @@
             : g.billing === 'part'
               ? m.inv_u4_grn_part_billed()
               : m.inv_u4_grn_not_billed(),
-        sub: g.unbilledValue && g.billing !== 'billed' ? m.inv_u4_grn_to_bill({ amount: short(g.unbilledValue) }) : null,
+        sub:
+          g.unbilledValue && g.billing !== 'billed'
+            ? m.inv_u4_grn_to_bill({ amount: short(g.unbilledValue) })
+            : null,
         tone: g.billing === 'billed' ? 'default' : 'warning',
       },
     ];
@@ -139,7 +142,8 @@
     textColumn<Line>({
       id: 'damaged',
       header: m.inv_grn_col_damaged(),
-      value: (l) => (Number(l.damagedQty) > 0 ? `${trimQty(l.damagedQty)} ${unitLabel(l.unit)}` : null),
+      value: (l) =>
+        Number(l.damagedQty) > 0 ? `${trimQty(l.damagedQty)} ${unitLabel(l.unit)}` : null,
       def: { enableSorting: false, meta: { numeric: true } },
     }),
     ...(access?.seeCost
@@ -196,7 +200,10 @@
   <!-- the tenant layout renders the outcome -->
 {:else if !access.goodsReceipts}
   <div class="flex flex-col gap-8">
-    <PageHeader title={m.inv_tab_goods_received()} back={{ href: backHref, label: m.inv_tab_goods_received() }} />
+    <PageHeader
+      title={m.inv_tab_goods_received()}
+      back={{ href: backHref, label: m.inv_tab_goods_received() }}
+    />
     <InventoryGate
       page={p}
       reason={access.reason}
@@ -207,7 +214,10 @@
   </div>
 {:else if section.status === 'error'}
   <div class="flex flex-col gap-8">
-    <PageHeader title={m.inv_tab_goods_received()} back={{ href: backHref, label: m.inv_tab_goods_received() }} />
+    <PageHeader
+      title={m.inv_tab_goods_received()}
+      back={{ href: backHref, label: m.inv_tab_goods_received() }}
+    />
     <PageEmpty
       kind="restricted"
       title={m.inv_u4_grn_load_error()}
@@ -248,7 +258,9 @@
             }))}
           />
           {#if access.enterBill && r.supplier && r.billing !== 'billed'}
-            <Button href={billHref(r)}><Icon name="receipts" size={16} />{m.inv_bill_this_grn()}</Button>
+            <Button href={billHref(r)}
+              ><Icon name="receipts" size={16} />{m.inv_bill_this_grn()}</Button
+            >
           {/if}
         {/if}
       {/snippet}
@@ -274,7 +286,10 @@
 
     <Section title={m.inv_grn_lines()} count={r?.lines.length}>
       {#if !r}
-        <TableSkeleton columns={[{ label: m.inv_grn_col_item() }, { numeric: true }, { numeric: true }]} rows={4} />
+        <TableSkeleton
+          columns={[{ label: m.inv_grn_col_item() }, { numeric: true }, { numeric: true }]}
+          rows={4}
+        />
       {:else}
         <DataTable {model} label={m.inv_grn_lines()} stickyFirstColumn />
       {/if}

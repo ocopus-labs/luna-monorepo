@@ -107,13 +107,22 @@
   const tabOptions = $derived([
     ...COUNTED.map((id) => ({
       value: id,
-      label: id === 'pending_approval' ? m.inv_u4_po_tab_approve() : PO_TABS.find((t) => t.id === id)!.label(),
+      label:
+        id === 'pending_approval'
+          ? m.inv_u4_po_tab_approve()
+          : PO_TABS.find((t) => t.id === id)!.label(),
       count: counts[id].data?.total ?? undefined,
     })),
     // A status opened from elsewhere (?status=sent) keeps its own option.
     ...((COUNTED as readonly string[]).includes(tab)
       ? []
-      : [{ value: tab, label: PO_TABS.find((t) => t.id === tab)!.label(), count: orders.data?.total }]),
+      : [
+          {
+            value: tab,
+            label: PO_TABS.find((t) => t.id === tab)!.label(),
+            count: orders.data?.total,
+          },
+        ]),
   ]);
   const supplierOptions = $derived([
     { value: '', label: m.inv_every_supplier() },
@@ -241,7 +250,9 @@
   {#if po.expectedDate && po.status !== 'received' && po.status !== 'cancelled'}
     <Cell
       value={formatDateKey(po.expectedDate)}
-      sub={late(po) ? m.inv_u4_po_days_late({ days: String(daysAgo(today, po.expectedDate)) }) : null}
+      sub={late(po)
+        ? m.inv_u4_po_days_late({ days: String(daysAgo(today, po.expectedDate)) })
+        : null}
       tone={late(po) ? 'warning' : 'default'}
     />
   {/if}
@@ -324,7 +335,9 @@
           kind="filtered"
           title={noMatchTitle}
           onClear={() =>
-            filtered ? clearListParams(['status', 'supplier']) : setListParam('status', 'all', 'open')}
+            filtered
+              ? clearListParams(['status', 'supplier'])
+              : setListParam('status', 'all', 'open')}
         />
       {/snippet}
     </DataTable>

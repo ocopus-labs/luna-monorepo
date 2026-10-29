@@ -87,7 +87,12 @@
   // end, so a fresh form starts on "From stock" (unless the URL chose a mode).
   let modeChosen = $state(page.url.searchParams.has('mode'));
   $effect(() => {
-    if (!modeChosen && mode === 'bill' && postedBills.isSuccess && postedBills.data.bills.length === 0) {
+    if (
+      !modeChosen &&
+      mode === 'bill' &&
+      postedBills.isSuccess &&
+      postedBills.data.bills.length === 0
+    ) {
       mode = 'stock';
       modeChosen = true;
     }
@@ -329,7 +334,9 @@
 {:else if !access.enterReturn}
   <InventoryGate
     page={p}
-    reason={access.reason === 'plan' || access.reason === 'feature_disabled' ? access.reason : 'role'}
+    reason={access.reason === 'plan' || access.reason === 'feature_disabled'
+      ? access.reason
+      : 'role'}
     feature="purchasing"
     owner={access.canEnableFeature}
     forbiddenTitle={m.inv_u4_editor_forbidden_title()}

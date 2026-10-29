@@ -200,7 +200,8 @@
       id: 'voucher',
       header: m.finance_sv_col_voucher(),
       value: (v) => v.number,
-      sub: (v) => m.finance_ui_sv_sold_on({ date: formatDateTime(v.issuedAt, { timeZone: p?.timezone }) }),
+      sub: (v) =>
+        m.finance_ui_sv_sold_on({ date: formatDateTime(v.issuedAt, { timeZone: p?.timezone }) }),
       tag: (v) => (v.status === 'active' ? null : voucherStatusLabel(v.status)),
       primary: true,
       def: { enableSorting: false, size: 280 },
@@ -257,7 +258,10 @@
       id: 'customer',
       header: m.finance_ui_sv_col_customer(),
       value: (w) => w.customerName ?? m.finance_sv_customer_unnamed(),
-      sub: (w) => m.finance_ui_sv_updated({ date: formatDateKey(dateKey(w.updatedAt, { timeZone: p?.timezone })) }),
+      sub: (w) =>
+        m.finance_ui_sv_updated({
+          date: formatDateKey(dateKey(w.updatedAt, { timeZone: p?.timezone })),
+        }),
       primary: true,
       def: { enableSorting: false, size: 300 },
     }),
@@ -321,14 +325,20 @@
       <PageEmpty
         kind="first-run"
         icon="gift"
-        title={tab === 'vouchers' ? m.finance_sv_vouchers_empty_title() : m.finance_sv_wallets_empty_title()}
+        title={tab === 'vouchers'
+          ? m.finance_sv_vouchers_empty_title()
+          : m.finance_sv_wallets_empty_title()}
         description={tab === 'vouchers'
           ? m.finance_sv_vouchers_empty_desc()
           : m.finance_sv_wallets_empty_desc()}
         action={tab === 'vouchers' && access.issue && !offlineState.active
           ? { label: m.finance_sv_issue_button(), icon: 'gift', onclick: () => (issueOpen = true) }
           : tab === 'wallets'
-            ? { label: m.finance_ui_sv_open_customers(), href: `${p.tenant}/customers`, icon: 'customers' }
+            ? {
+                label: m.finance_ui_sv_open_customers(),
+                href: `${p.tenant}/customers`,
+                icon: 'customers',
+              }
             : null}
       />
     {:else}
@@ -350,9 +360,7 @@
               label={m.finance_sv_total_liability()}
               amount={s?.totalLiability ?? null}
               currency={cur}
-              sub={s
-                ? m.finance_ui_sv_vouchers_open({ count: s.vouchersOutstanding })
-                : null}
+              sub={s ? m.finance_ui_sv_vouchers_open({ count: s.vouchersOutstanding }) : null}
               loading={summary.isPending}
             >
               {#if split.length > 1}

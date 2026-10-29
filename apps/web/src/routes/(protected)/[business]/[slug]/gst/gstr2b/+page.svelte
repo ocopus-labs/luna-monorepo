@@ -314,9 +314,7 @@
       label: (r) => r.docNumber,
       actions: (r) => {
         const href = docHref(r);
-        return r.document && href
-          ? [{ label: docLabel(r.document), href }]
-          : [];
+        return r.document && href ? [{ label: docLabel(r.document), href }] : [];
       },
     }),
   ];

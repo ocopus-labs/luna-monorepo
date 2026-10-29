@@ -78,7 +78,8 @@
   }
 
   const r = $derived(ret.data);
-  const short = (v: string | null | undefined) => (v ? (moneyText(v, p!.currency)?.short ?? '') : '');
+  const short = (v: string | null | undefined) =>
+    v ? (moneyText(v, p!.currency)?.short ?? '') : '';
   const backHref = $derived(p ? `${p.tenant}/inventory/purchase-returns` : '');
   function facts(x: PurchaseReturn): Fact[] {
     const itc = sumMoney(x.itcReversalCgst, x.itcReversalSgst, x.itcReversalIgst);
@@ -167,7 +168,9 @@
 
 <svelte:head
   ><title
-    >{r?.debitNoteNumber ?? m.inv_tab_returns()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+    >{r?.debitNoteNumber ?? m.inv_tab_returns()} · {m.inv_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
   ></svelte:head
 >
 
@@ -230,8 +233,10 @@
           date: r.againstInvoiceDate ? formatDateKey(r.againstInvoiceDate) : '—',
         })}
         {#if access.purchaseBills}
-          <Button variant="link" class="h-auto min-h-11 px-1" href={`${p.tenant}/inventory/bills/${r.bill.id}`}
-            >{r.bill.billNumber}</Button
+          <Button
+            variant="link"
+            class="h-auto min-h-11 px-1"
+            href={`${p.tenant}/inventory/bills/${r.bill.id}`}>{r.bill.billNumber}</Button
           >
         {:else}
           · {r.bill.billNumber}
@@ -245,7 +250,10 @@
 
     <Section title={m.inv_ret_lines()} count={r?.lines.length}>
       {#if !r}
-        <TableSkeleton columns={[{ label: m.inv_grn_col_item() }, { numeric: true }, { numeric: true }]} rows={3} />
+        <TableSkeleton
+          columns={[{ label: m.inv_grn_col_item() }, { numeric: true }, { numeric: true }]}
+          rows={3}
+        />
       {:else}
         <DataTable {model} label={m.inv_ret_lines()} stickyFirstColumn />
       {/if}

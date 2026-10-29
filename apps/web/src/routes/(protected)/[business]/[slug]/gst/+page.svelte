@@ -189,10 +189,7 @@
             >
           {/if}
           {#if access.exportCsv && exportHref && !empty}
-            <Button
-              href={exportHref}
-              download
-              variant="outline"
+            <Button href={exportHref} download variant="outline"
               ><Icon name="download" size={16} /><span class="max-sm:sr-only"
                 >{m.finance_export_csv()}</span
               ></Button

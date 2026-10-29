@@ -139,11 +139,16 @@
       url.searchParams.set(key, value);
     else url.searchParams.delete(key);
     url.searchParams.delete('page');
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      keepFocus: true,
+      noScroll: true,
+    });
   }
   function clearFilters() {
     const url = new URL(page.url);
-    for (const k of ['from', 'to', 'method', 'status', 'customer', 'page']) url.searchParams.delete(k);
+    for (const k of ['from', 'to', 'method', 'status', 'customer', 'page'])
+      url.searchParams.delete(k);
     void goto(`${url.pathname}${url.search}`, { keepFocus: true, noScroll: true });
   }
   const detail = (r: CustomerReceipt) => `${p!.tenant}/receivables/receipts/${r.id}`;
@@ -323,7 +328,10 @@
                   name: customerName ?? m.finance_recv_customer_one(),
                 })}
                 data-customer-filter
-                >{customerName ?? m.finance_recv_customer_one()}<Icon name="close" size={16} /></Button
+                >{customerName ?? m.finance_recv_customer_one()}<Icon
+                  name="close"
+                  size={16}
+                /></Button
               >
             {/if}
           </div>
