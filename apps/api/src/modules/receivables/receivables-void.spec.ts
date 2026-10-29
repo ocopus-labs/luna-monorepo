@@ -927,8 +927,9 @@ describe('UI-4c receipts method mix', () => {
         },
       ]),
     ).toEqual([
-      { method: 'upi', currency: 'INR', count: 3, amount: '900.00' },
+      // Grouped by currency (never ranked across them), biggest first within each.
       { method: 'upi', currency: 'AED', count: 1, amount: '10.00' },
+      { method: 'upi', currency: 'INR', count: 3, amount: '900.00' },
     ]);
   });
 });

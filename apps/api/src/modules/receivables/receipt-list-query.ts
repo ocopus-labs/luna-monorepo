@@ -81,7 +81,7 @@ export function receiptMixWhere(
     : { ...where, voidedAt: null };
 }
 
-/** UI-4c: the receipts' method mix, per currency, biggest amount first. */
+/** UI-4c: the receipts’ method mix, grouped by currency, biggest amount first within each. */
 export function receiptMethodMix(
   groups: ReadonlyArray<{
     method: string;
@@ -99,6 +99,11 @@ export function receiptMethodMix(
       amount: dec(g._sum?.amount ?? 0),
     }))
     .filter((g) => g.count > 0)
-    .sort((a, b) => b.amount.cmp(a.amount) || a.method.localeCompare(b.method))
+    .sort(
+      (a, b) =>
+        a.currency.localeCompare(b.currency) ||
+        b.amount.cmp(a.amount) ||
+        a.method.localeCompare(b.method),
+    )
     .map((g) => ({ ...g, amount: g.amount.toFixed(2) }));
 }
