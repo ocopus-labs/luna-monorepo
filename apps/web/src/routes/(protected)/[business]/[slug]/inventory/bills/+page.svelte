@@ -116,7 +116,7 @@
             tone:
               daysAgo(owed.data?.asOf, toBill.oldest) > 30 ? ('attention' as const) : undefined,
             title: m.inv_u4_bill_waiting({ count: toBill.receipts, amount: toBillShort }),
-            detail: m.inv_u4_bill_waiting_detail({ date: formatDateKey(toBill.oldest ?? '') }),
+            detail: m.inv_u4_bill_waiting_detail({ date: toBill.oldest ? formatDateKey(toBill.oldest) : '' }),
             href: newHref,
           },
         ]

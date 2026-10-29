@@ -144,7 +144,7 @@
                   exact: exact(toBill.value),
                   sub: m.inv_u4_pay_to_bill_sub({
                     count: toBill.receipts,
-                    date: formatDateKey(toBill.oldest ?? ''),
+                    date: toBill.oldest ? formatDateKey(toBill.oldest) : '',
                   }),
                   tone:
                     daysAgo(d?.asOf, toBill.oldest) > 30 ? ('warning' as const) : ('default' as const),

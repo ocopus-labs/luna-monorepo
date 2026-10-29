@@ -33,7 +33,7 @@
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { financePage } from '$lib/finance/access';
-  import { isZero } from '$lib/inventory/payables';
+  import { isZero, sumPaise } from '$lib/inventory/payables';
   import { receiptMethodLabel, receiptMethodOptions } from '$lib/receivables/format';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -112,7 +112,8 @@
   const otherCurrencies = $derived(
     [...new Set((list.data?.byMethod ?? []).map((g) => g.currency))].filter((c) => c !== cur),
   );
-  const mixTotal = $derived(mix.reduce((a, g) => a + Number(g.amount), 0));
+  // Paise-exact, one currency (the business's): display only.
+  const mixTotal = $derived(sumPaise(mix.map((g) => g.amount)));
   const mixCount = $derived(mix.reduce((a, g) => a + g.count, 0));
   const donut = $derived(
     mix.map((g) => ({
@@ -262,7 +263,7 @@
             data={donut}
             scale={{ kind: 'money', currency: cur }}
             centerLabel={m.finance_ui_recv_collected()}
-            centerValue={moneyText(String(mixTotal), cur)?.short ?? ''}
+            centerValue={moneyText(mixTotal, cur)?.short ?? ''}
             itemLabel={m.finance_recv_method()}
             valueLabel={m.finance_recv_amount()}
             class="max-w-3xl"

@@ -50,7 +50,7 @@
   import { trimQty } from '$lib/inventory/purchasing';
   import SectionView from '$lib/section/SectionView.svelte';
   import InventoryGate from '$lib/inventory/InventoryGate.svelte';
-  import { isNegative, isZero } from '$lib/inventory/payables';
+  import { absMoney, isNegative, isZero, sumPaise } from '$lib/inventory/payables';
   import { daysAgo } from '$lib/inventory/purchasing-figures';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -86,7 +86,7 @@
   const owes = (b: PurchaseBill) =>
     b.status === 'posted' && !!b.outstanding && !isZero(b.outstanding) && !isNegative(b.outstanding);
   function billFacts(b: PurchaseBill): Fact[] {
-    const itc = (Number(b.itcCgst) + Number(b.itcSgst) + Number(b.itcIgst)).toFixed(2);
+    const itc = sumPaise([b.itcCgst, b.itcSgst, b.itcIgst]);
     const gst =
       b.supplyType === 'inter'
         ? m.inv_u4_bill_igst_sub({ amount: short(b.igstAmount) })
@@ -114,7 +114,11 @@
       out.push({
         id: 'owed',
         label: m.inv_pay_col_outstanding(),
-        value: owes(b) ? short(b.outstanding) : m.inv_u4_bill_paid(),
+        value: owes(b)
+          ? short(b.outstanding)
+          : b.outstanding && isNegative(b.outstanding)
+            ? m.inv_pay_credit_of({ amount: short(absMoney(b.outstanding)) })
+            : m.inv_u4_bill_paid(),
         sub:
           isZero(b.paidAmount) && isZero(b.returnedAmount)
             ? null
