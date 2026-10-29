@@ -27,8 +27,7 @@ export const GAUGE_END = -30;
 
 /** The ratio drawn (0–1, clamped) and the true one (may pass 1, or be null). */
 export function progressOf(value: number, max: number): { drawn: number; ratio: number | null } {
-  if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0)
-    return { drawn: 0, ratio: null };
+  if (!hasTarget(value, max)) return { drawn: 0, ratio: null };
   const ratio = value / max;
   return { drawn: Math.min(1, Math.max(0, ratio)), ratio };
 }

@@ -109,36 +109,47 @@ function groupNode(s: PartSlice, src: TreemapItem | undefined, ctx: GroupContext
   };
 }
 
+/** Top-level parts (a group's figure is the sum of its valid items) and what was left out. */
+function topParts(items: readonly TreemapItem[], fmt: (v: number) => string) {
+  const tops: PartDatum[] = [];
+  for (const d of items) {
+    const kids = d.children?.length ? d.children.filter(leafValid) : null;
+    if (kids)
+      tops.push(
+        asPart(
+          d,
+          kids.reduce((a, c) => a + (c.value ?? 0), 0),
+          fmt,
+        ),
+      );
+    else if (leafValid(d)) tops.push(asPart(d, d.value ?? 0, fmt));
+  }
+  return tops;
+}
+
+/** How many top-level parts, and under which share they fold, for a flat or grouped map. */
+function topLimits(input: TreemapModelInput, grouped: boolean) {
+  if (!grouped) return { max: input.maxTiles ?? 12, minShare: input.minShare };
+  return { max: input.maxGroups ?? 6, minShare: input.groupMinShare ?? input.minShare };
+}
+
 /** Groups, their items folded into "Other" past the share a label needs. */
 export function treemapModel(input: TreemapModelInput): TreemapModel {
   const grouped = input.items.some((d) => d.children?.length);
   const otherLabel = m.ui_chart_other();
-  const leftOut: TreemapItem[] = [];
-  const sums = new Map<string, number>();
-  const tops: PartDatum[] = [];
   const fmt = scaleText(input.scale);
-  for (const d of input.items) {
-    if (d.children?.length) {
-      const kids = d.children.filter(leafValid);
-      leftOut.push(...d.children.filter((c) => !leafValid(c)));
-      const sum = kids.reduce((a, c) => a + (c.value ?? 0), 0);
-      sums.set(d.id, sum);
-      tops.push(asPart(d, sum, fmt));
-    } else if (leafValid(d)) tops.push(asPart(d, d.value ?? 0, fmt));
-    else leftOut.push(d);
-  }
-  const top = groupParts(tops, {
-    max: grouped ? (input.maxGroups ?? 6) : (input.maxTiles ?? 12),
-    minShare: grouped ? (input.groupMinShare ?? input.minShare) : input.minShare,
+  const top = groupParts(topParts(input.items, fmt), {
+    ...topLimits(input, grouped),
     scale: input.scale,
     otherLabel,
   });
   const byId = new Map(input.items.map((d) => [d.id, d]));
   const ctx = { input, total: top.total, format: fmt, otherLabel };
-  const nodes: TreemapNode[] = top.slices.map((s) => {
-    if (!grouped) return { ...s, tone: isOther(s) ? s.tone : (input.tone ?? 1) };
-    return groupNode(s, byId.get(s.id), ctx);
-  });
+  const flatTone = (s: PartSlice) => (isOther(s) ? s.tone : (input.tone ?? 1));
+  const nodes: TreemapNode[] = top.slices.map((s) =>
+    grouped ? groupNode(s, byId.get(s.id), ctx) : { ...s, tone: flatTone(s) },
+  );
+  const leftOut = treemapLeftOut(input.items);
   return { nodes, grouped, total: top.total, totalDisplay: top.totalDisplay, leftOut };
 }
 

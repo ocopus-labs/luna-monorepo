@@ -161,9 +161,10 @@ function tilesToFold(level: readonly TreemapNode[], rects: readonly Rect[], o: F
   const tooSmall = (i: number) => !fits(rects[i] ?? { x: 0, y: 0, w: 0, h: 0 }, o.minW, o.minH);
   const small = new Set(level.filter((n, i) => !isOther(n) && tooSmall(i)).map((n) => n.id));
   if (small.size) return small;
-  const otherAt = level.findIndex(isOther);
+  // Only "Other" is too small: the smallest named tile joins it, so it grows.
+  const otherSmall = level.some((n, i) => isOther(n) && tooSmall(i));
   const last = level.filter((n) => !isOther(n)).at(-1);
-  if (otherAt >= 0 && tooSmall(otherAt) && last) small.add(last.id);
+  if (otherSmall && last) small.add(last.id);
   return small;
 }
 
