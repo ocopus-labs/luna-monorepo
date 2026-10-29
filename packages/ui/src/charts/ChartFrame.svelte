@@ -5,7 +5,7 @@
     label: string;
     /** A CSS colour (`var(--chart-2)`). */
     colour: string;
-    mark?: 'swatch' | 'hatched' | 'line' | 'dashed' | 'dot';
+    mark?: 'swatch' | 'hatched' | 'line' | 'dashed' | 'dot' | 'outline';
   }
 
   /** A failed load, as `Section` takes it. */
@@ -55,6 +55,11 @@
     /** Points the keyboard read-out steps through (0 = no read-out). */
     count?: number;
     readout?: (index: number) => string;
+    /**
+     * A grid's row length (VIZ-5 heatmaps): ↑/↓ step a whole row, so the
+     * read-out moves through the cells as the eye does. 0 = a list.
+     */
+    stride?: number;
     legend?: readonly ChartLegendItem[];
     /**
      * One visible line under the chart (and read in order): what the chart
@@ -63,6 +68,12 @@
     note?: string | null;
     /** Controls above the chart, outside the `aria-hidden` box (a drill-down's way back). */
     toolbar?: Snippet;
+    /**
+     * A colour scale over the chart (VIZ-5 heatmaps: the ramp with its
+     * figures and the state swatches), sticky to the top of the page while
+     * a tall grid scrolls past, outside the grid's own sideways scroll.
+     */
+    colourScale?: Snippet;
     chart: Snippet;
     table: Snippet;
     class?: string;
@@ -78,9 +89,11 @@
     emptyText,
     count = 0,
     readout,
+    stride = 0,
     legend = [],
     note = null,
     toolbar,
+    colourScale,
     chart,
     table,
     class: className,
@@ -97,6 +110,11 @@
   function step(key: string, i: number | null, last: number): number | null {
     if (key === 'Home') return 0;
     if (key === 'End') return last;
+    if (stride > 0 && (key === 'ArrowDown' || key === 'ArrowUp')) {
+      if (i === null) return 0;
+      const next = i + (key === 'ArrowDown' ? stride : -stride);
+      return next < 0 || next > last ? i : next;
+    }
     if (key === 'ArrowRight') return i === null ? last : Math.min(last, i + 1);
     if (key === 'ArrowLeft') return i === null ? last : Math.max(0, i - 1);
     return null;
@@ -140,6 +158,11 @@
     </p>
   {:else}
     {#if toolbar}{@render toolbar()}{/if}
+    {#if colourScale}
+      <div class="sticky top-0 z-10 bg-background py-1" data-chart-scale>
+        {@render colourScale()}
+      </div>
+    {/if}
     {#if keyboard}
       <!-- Keyboard read-out: a focusable group handling arrow keys (the chart itself is aria-hidden). -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -164,7 +187,9 @@
         aria-live="polite"
         data-chart-readout
       >
-        {focused ? text || m.ui_chart_keyboard_hint() : ''}
+        {focused
+          ? text || (stride > 0 ? m.ui_chart_keyboard_grid_hint() : m.ui_chart_keyboard_hint())
+          : ''}
       </p>
     {:else}
       <div aria-hidden="true">{@render chart()}</div>
@@ -186,7 +211,11 @@
                 class={cn(
                   'inline-block size-2.5',
                   item.mark === 'dot' ? 'rounded-full' : 'rounded-[3px]',
-                  item.mark === 'hatched' ? 'border border-current hatch' : 'bg-current',
+                  item.mark === 'hatched'
+                    ? 'border border-current hatch'
+                    : item.mark === 'outline'
+                      ? 'border-[1.5px] border-current'
+                      : 'bg-current',
                 )}
                 style:color={item.colour}
               ></span>
