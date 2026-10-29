@@ -17015,25 +17015,60 @@
   "ui_cc_tolerance_outside_long": "Outside tolerance",
   "ui_cc_tolerance_within": "Within",
   "ui_cc_tolerance_within_long": "Within tolerance",
+  "ui_chart_actual": "Actual",
+  "ui_chart_all": "All",
+  "ui_chart_below_target": "Below target",
   "ui_chart_change": "Change",
+  "ui_chart_conversion": "From the step before",
   "ui_chart_decrease": "Decrease",
   "ui_chart_empty": "Nothing to show for this period yet.",
   "ui_chart_forecast": "{label}, forecast",
   "ui_chart_forecast_legend": "Forecast",
   "ui_chart_group": "Group",
+  "ui_chart_in_other": "{label}, in Other",
   "ui_chart_increase": "Increase",
   "ui_chart_item": "Item",
+  "ui_chart_item_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} item",
+        "countPlural=other": "{count} items"
+      }
+    }
+  ],
   "ui_chart_keyboard_hint": "Use ← and → to read each value",
   "ui_chart_keyboard_label": "{label}. Use the arrow keys to read each value.",
+  "ui_chart_left_out": "Not drawn (no figure, or below zero): {names}",
+  "ui_chart_more": "+{count} more",
   "ui_chart_no_data": "No data",
+  "ui_chart_of_previous": "{pct} of the step before",
+  "ui_chart_of_target": "{pct} of target",
+  "ui_chart_other": "Other",
+  "ui_chart_overall": "Of the first step",
   "ui_chart_pending": "Pending",
   "ui_chart_period": "Period",
+  "ui_chart_progress": "{label}: {value} of {max}, {pct}",
+  "ui_chart_radar_scale": "Each axis runs from 0 to its own top figure.",
+  "ui_chart_reached_target": "Reached target",
   "ui_chart_running_total": "Running total",
   "ui_chart_series_pending": "{label}, pending",
+  "ui_chart_share": "Share",
   "ui_chart_so_far": "{value}, so far",
+  "ui_chart_status": "Status",
   "ui_chart_step": "Step",
+  "ui_chart_target": "Target",
+  "ui_chart_target_value": "Target {value}",
   "ui_chart_total": "Total",
   "ui_chart_unavailable": "Chart unavailable",
+  "ui_chart_value": "Value",
+  "ui_chart_waffle_unit": "Each square is 1% of {total}",
   "ui_chip_items": [
     {
       "declarations": [

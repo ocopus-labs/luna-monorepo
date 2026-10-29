@@ -15,11 +15,12 @@ import { expect, test, type Page } from '@playwright/test';
  * of an existing chart fails here, plus the *Charts/EChart engine* demos of
  * the lazily loaded parts. VIZ-2 adds *Charts/Cartesian*: every cartesian
  * catalog component, its variants and its loading / empty / error states.
+ * VIZ-3 adds *Charts/Part of whole* and *Charts/Radial and KPI*.
  */
 
 const STATIC = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'storybook-static-fast');
 const GROUPS =
-  /^(?:reference-|page-kpigrid-and-kpi--|page-datatable-v2--|analytics-chart-kit--|finance-components--bar-chart|charts-echart-engine--|charts-cartesian--)/;
+  /^(?:reference-|page-kpigrid-and-kpi--|page-datatable-v2--|analytics-chart-kit--|finance-components--bar-chart|charts-echart-engine--|charts-cartesian--|charts-part-of-whole--|charts-radial-and-kpi--)/;
 
 interface IndexEntry {
   id: string;
@@ -69,6 +70,8 @@ test('the fast build has the stories the baselines cover', () => {
     'finance-components--bar-chart',
     'charts-echart-engine',
     'charts-cartesian',
+    'charts-part-of-whole',
+    'charts-radial-and-kpi',
   ]) {
     expect(
       list.some((s) => s.id.startsWith(prefix)),
