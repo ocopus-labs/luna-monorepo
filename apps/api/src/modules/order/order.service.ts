@@ -1,82 +1,25 @@
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
-import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
+import { type FinanceRange } from 'src/lib/common/utils/finance-range.util';
 import {
-  lineTranslations,
-  loadMenuNameTranslations,
-  withLineTranslations,
-} from 'src/lib/menu/menu-name-translations';
-import {
-  generatePaymentNumber,
-  generateReceiptNumber,
-} from 'src/lib/common/utils/number-generator.util';
-import { type AggregatorOrder } from './order-aggregator';
-import {
-  businessFinanceContext,
-  parseFinanceRange,
-  type FinanceRange,
-} from 'src/lib/common/utils/finance-range.util';
-import {
-  FINANCE_EXPORT_MAX_ROWS,
-  aggregatorOrderLabel,
-  canAddItems,
   closesOnSettle,
-  deliveryHoldsOrder,
-  invoiceIssued,
-  type SettleCloseFacts,
-  TABLE_HOLDING_ORDER_STATUSES,
-  type TableStatus,
-  type OrderTaxRegime,
   deriveOrderStatus as deriveStatusFromLines,
-  isKitchenLine,
-  orderFlowOf,
-  orderUsesKitchen,
-  resolveReadyToServe,
   STAFF_MAX_DISCOUNT_PERCENT,
-  OFFLINE_ITEM_STATUS_RANK,
   OFFLINE_SYNC_LIMITS,
-  offlineDiscountFigures,
-  actsAsManager,
-  billDiscountForApproval,
-  firstNameOf,
-  salespeopleOf,
-  hasLineDiscounts,
-  lineDiscountProblem,
   settingsVersionOf,
-  OFFLINE_FLAGS,
-  carryPriceInclusion,
-  inclusiveTaxSummary,
-  linePriceInclusion,
   orderActionApproval,
-  type OrderApprovalAction,
-  settlesAtCreate,
 } from '@ocopus/domain';
 import {
   INSTANT_SALE_PAYMENTS,
   type InstantSalePayments,
-  type InstantSaleSettle,
-  type InstantSaleTenders,
 } from 'src/lib/orders/instant-sale';
 // From its file, not a barrel: the pure line valuation the returns use too.
-import { orderLineValues } from 'src/lib/orders/returns';
 import {
   orderQuotaHintOf,
   resolveEntitlement,
   type OrderQuotaHint,
 } from 'src/lib/billing';
-import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
-import {
-  itemSales,
-  menuCategoryNames,
-  placedOrdersByHour,
-  resolveAnalyticsRange,
-  markOrderSalesDays,
-  salesByDay,
-  salesFigures,
-  salesRegister,
-  salesRegisterCount,
-  type SalesRegisterRow,
-} from 'src/lib/reporting';
+import { type SalesRegisterRow } from 'src/lib/reporting';
 import {
   recordExportAudit,
   type FinanceExportAudit,
@@ -85,14 +28,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-  BadRequestException,
   ConflictException,
-  ForbiddenException,
   Optional,
   Inject,
   ServiceUnavailableException,
   UnprocessableEntityException,
-  PayloadTooLargeException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma';
 import { Prisma } from '@prisma/client';
@@ -111,20 +51,9 @@ import {
   SetLoyaltyRedemptionDto,
   SetOrderCouponDto,
 } from './dto';
-import type {
-  OrderItem,
-  OrderPricing,
-  OrderTimestamps,
-  OrderAuditEntry,
-} from './interfaces';
+import type { OrderItem, OrderPricing, OrderTimestamps } from './interfaces';
 import { OrderGateway } from './order.gateway';
-import {
-  AfterCommitEffects,
-  type OrderDeliveryCharge,
-  type OrderSettleContext,
-  type OrderSplitContext,
-  type OrderTransferContext,
-} from 'src/lib/orders/order-lifecycle';
+import { type OrderDeliveryCharge } from 'src/lib/orders/order-lifecycle';
 import { OrderLifecycleHooks } from './order-lifecycle-hooks';
 import {
   consumeOrderActionApproval,
@@ -133,31 +62,17 @@ import {
   type ApprovalGrant,
 } from 'src/modules/manager-approval';
 import { priceSubmittedLines, type PricedLine } from './order-line-pricing';
-import { buildOrderReceipt } from './order-receipt';
 import { UsageTrackingService } from 'src/modules/subscription';
 import {
   LoyaltyService,
   type OrderLoyaltyRedemption,
 } from 'src/modules/loyalty';
 import { CouponService, releaseCouponsForOrderTx } from 'src/modules/coupon';
-import { redemptionValue, type OrderCouponTerms } from 'src/lib/loyalty';
+import { redemptionValue } from 'src/lib/loyalty';
+import { TaxService } from 'src/modules/tax';
 import {
-  TaxService,
-  resolvePlaceOfSupply,
-  resolveTaxSettings,
-} from 'src/modules/tax';
-import { einvoicePrintFor, ewayBillPrintFor } from 'src/lib/einvoice';
-import {
-  businessPricingSettings,
-  itemsWithPromotions,
-  linePromotionAmount,
-  lineTaxInfo,
-  ON_ACCOUNT_TENDER,
-  pricingPromotionRules,
-  printedPaymentMethod,
   type PromotionRule,
   type ScheduledPromotionRule,
-  type PricingDiscount,
   type TaxContext,
 } from '@ocopus/domain';
 import {
@@ -174,11 +89,6 @@ import {
   utcOffsetMinutes,
 } from 'src/lib/promotions';
 import { asHttpOrderItemErrors } from './order-modifier-validation';
-import {
-  presentOrderContact,
-  presentOrdersContact,
-  sealContact,
-} from 'src/lib/crypto';
 // From its file, not the barrel: specs stub 'src/lib/common', which the
 // inventory controllers (re-exported by the barrel's module) decorate with.
 import {
@@ -187,65 +97,19 @@ import {
   type InventoryFlags,
 } from 'src/modules/inventory';
 import { optionIdsOf } from 'src/lib/inventory';
-import {
-  emitCatalogStockState,
-  type CatalogStockStateChange,
-} from 'src/lib/events/inventory.events';
+import { type CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { MenuService, type MenuResponse } from 'src/modules/menu';
-import {
-  assertSameRequest,
-  generateOrderNumber,
-  idempotencyKeyReused,
-  isUniqueViolation,
-  PrintService,
-  requestFingerprint,
-} from 'src/lib/common';
-import type { ReceiptData } from 'src/lib/common';
-import {
-  receiptDocumentTitle,
-  receiptDueDate,
-  receiptInvoiceDates,
-} from '@ocopus/print';
-import {
-  calculateCommissions,
-  type CommissionEarning,
-  type CommissionRate,
-} from 'src/lib/commission';
+import { assertSameRequest, PrintService } from 'src/lib/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import {
-  OrderStatusChangedEvent,
   ORDER_MONEY_CHANGED_EVENT,
   TABLE_UPDATED_EVENT,
   type OrderMoneyChangedEvent,
   type TableUpdatedEvent,
 } from 'src/lib/events';
-import {
-  MONEY_EPSILON,
-  RECEIVED_PAYMENT_STATUSES,
-  assertNoArmedGatewayAttempt,
-  clearGatewayAttempts,
-  deriveOrderPaymentState,
-  loadOrderPayments,
-  lockOrderForPayment,
-  INVOICED_PAYMENT_STATUSES,
-  MAX_REVENUE_WINDOW_DAYS,
-  moneyText,
-  roundMoney,
-} from 'src/lib/payments';
-import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
-import {
-  ORDER_TABLE_INCLUDE,
-  ORDER_TABLE_SELECT,
-} from 'src/lib/tables/table-projection';
+import { lockOrderForPayment, roundMoney } from 'src/lib/payments';
+import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
 
-import {
-  ITEM_STATUS_TRANSITIONS,
-  ITEM_STATUSES,
-  NON_USER_ACTORS,
-  ORDER_LIST_OMIT,
-  SELLING_ROLES,
-  SETTLED_ORDER_PAYMENT_STATUSES,
-} from './config/order.config';
 import type {
   CreateOrderContext,
   CreateOrderOptions,
@@ -253,10 +117,7 @@ import type {
   OfflineKotPrint,
   OrderActor,
   OrderListFilters,
-  SalespeopleOnOrder,
-  SalespersonMember,
 } from './interfaces/order-service.interface';
-import { plainCustomerGstin } from './order-customer-gstin';
 import type {
   OrderStatusDeps,
   RecallOrderOptions,
@@ -267,7 +128,17 @@ import { OrderStatusTransition } from './status/order-status-transition';
 import type {
   CreateOrderDeps,
   CreateOrderResult,
+  CreatePromos,
+  CreateTaxResolution,
+  InstantSaleSettleTx,
 } from './interfaces/order-create.interface';
+import type {
+  LockedOrderStep,
+  SchemesOutlet,
+  TillPromotionsRequest,
+} from './interfaces/order-facade.interface';
+import type { ItemVoidApproval } from './interfaces/order-items.interface';
+import type { OrderCountsOptions } from './queries/order-aggregates';
 import { OrderCreation } from './create/order-create';
 import { OrderRecall } from './status/order-recall';
 import * as tableOps from './table-ops';
@@ -278,6 +149,49 @@ import type {
   RepricedWriteResult,
 } from './interfaces/order-pricing.interface';
 import * as orderItems from './items';
+import { dedupeById, lineItemIds, syncMenuGaps } from './order-sync-menu';
+import {
+  assertCanEditSettledOrder,
+  assertInvoiceNotIssued,
+  assertLineDiscounts,
+  managerApprovalRequired,
+  offlineIdConflict,
+  roundItemsWithoutSaleFields,
+} from './order-guards';
+import {
+  kitchenStarted,
+  lineSentToKitchen,
+  readyToServeOf,
+  underChargedStamp,
+} from './order-lines';
+import {
+  appOrderRates,
+  pricingSettings,
+  recordAppPaymentTx,
+} from './create/app-payment';
+import * as queries from './queries';
+import * as kotOps from './kot';
+import * as receiptOps from './receipt';
+import {
+  namesSalesperson,
+  resolveCommissions,
+  resolveSalesCommissions,
+  resolveSalespeople,
+  syncSalesCommissionsTx,
+} from './commissions';
+import { trustedCaptureAt } from './create/capture-time';
+import { assertInstantSaleAllowed } from './create/instant-sale-guard';
+import { settleInstantSale } from './create/instant-settle';
+import {
+  resolveTaxContext,
+  type ResolveTaxArgs,
+} from './create/tax-resolution';
+import { assertLineDiscountShareKept } from './items/line-discount-share';
+import {
+  deliveryUnderWay,
+  settleCloseFacts,
+} from './status/settle-close-facts';
+import { softDeleteOrder, type SoftDeleteContext } from './status/soft-delete';
 import type {
   KotPrintRequest,
   ManagerApprovalCheck,
@@ -307,6 +221,7 @@ export type { DeliveryFeeOverrideRecord } from 'src/lib/orders/order-lifecycle';
 /** Largest discount (percent of subtotal) STAFF may give without a manager (`@ocopus/domain`). */
 export { STAFF_MAX_DISCOUNT_PERCENT };
 export { plainCustomerGstin } from './order-customer-gstin';
+export { lineItemIds, syncMenuGaps } from './order-sync-menu';
 
 @Injectable()
 export class OrderService {
@@ -366,7 +281,7 @@ export class OrderService {
   private async priceLines(
     businessId: string,
     items: CreateOrderDto['items'],
-    allowUnavailable = false,
+    allowUnavailable?: boolean,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
     const menu = await this.menuService.getPricingMenu(
       businessId,
@@ -375,7 +290,9 @@ export class OrderService {
     // See `CreateOrderOptions.allowUnavailableItems`: an appointment
     // checkout invoices work already performed, so availability — which
     // governs whether something may be *ordered* — does not apply to it.
-    const lines = priceSubmittedLines(menu, items, { allowUnavailable });
+    const lines = priceSubmittedLines(menu, items, {
+      allowUnavailable: allowUnavailable ?? false,
+    });
     return { menu, lines };
   }
 
@@ -511,32 +428,19 @@ export class OrderService {
   }
 
   /**
+   * The offline capture time when the server can trust it, else null:
+   * captured online, a suspect clock, or a time outside the grant or in the
+   * future. A device clock must never pick an older, lower rate. CH-10: in
+   * `create/capture-time.ts`.
+   */
+  static readonly trustedCaptureAt = trustedCaptureAt;
+
+  /**
    * The tax inputs in force when an offline command was captured, when the
    * settings changed after it (offline-write-brief §4.1: a rate is a legal
    * fact of the supply date). Null = the current settings (also when no
    * history row covers the capture: there is no backfill before OFF-02a).
    */
-  /**
-   * The offline capture time when the server can trust it, else null:
-   * captured online, a suspect clock, or a time outside the grant or in the
-   * future. A device clock must never pick an older, lower rate.
-   */
-  static trustedCaptureAt(offline: OfflineContext | undefined): Date | null {
-    if (!offline || offline.online || offline.flags.has('clock_suspect')) {
-      return null;
-    }
-    const tolerance = OFFLINE_SYNC_LIMITS.clockToleranceMs;
-    if (
-      !offline.grant ||
-      offline.capturedAt.getTime() <
-        offline.grant.issuedAt.getTime() - tolerance ||
-      offline.capturedAt.getTime() > Date.now() + tolerance
-    ) {
-      return null;
-    }
-    return offline.capturedAt;
-  }
-
   private async taxAtCapture(
     businessId: string,
     offline: OfflineContext | undefined,
@@ -624,13 +528,7 @@ export class OrderService {
     return result.stockStates;
   }
 
-  static kitchenStarted(item: OrderItem): boolean {
-    return (
-      item.status === 'preparing' ||
-      item.status === 'served' ||
-      !!item.prepStartedAt
-    );
-  }
+  static readonly kitchenStarted = kitchenStarted;
 
   /**
    * OFF-03a (offline-write-brief §3.2 `order.status`, §4.6): a replayed
@@ -648,23 +546,7 @@ export class OrderService {
    * every kitchen line counts, the safe reading). Ready-to-serve lines never
    * go to the kitchen.
    */
-  static lineSentToKitchen(
-    order: { auditTrail: unknown },
-    item: OrderItem,
-  ): boolean {
-    if (!isKitchenLine(item)) return false;
-    if ((item as { kotPrintedAt?: unknown }).kotPrintedAt) return true;
-    if (OrderService.kitchenStarted(item)) return true;
-    const trail = (order.auditTrail ?? []) as OrderAuditEntry[];
-    return trail.some(
-      (e) =>
-        (e.action === 'order.kot_printed' ||
-          e.action === 'order.kot_reprinted') &&
-        !Array.isArray(
-          (e.details as { lineIds?: unknown } | undefined)?.lineIds,
-        ),
-    );
-  }
+  static readonly lineSentToKitchen = lineSentToKitchen;
 
   /**
    * {@link reconcileStock} after a re-priced write, returning the written
@@ -674,7 +556,7 @@ export class OrderService {
     tx: Prisma.TransactionClient,
     written: T,
     scope: StockScope,
-    removed: readonly OrderItem[] = [],
+    removed?: readonly OrderItem[],
   ): Promise<T & { stockStates: CatalogStockStateChange[] }> {
     const { businessId, orderId, staffId } = scope;
     const r = await this.orderConsumption.reconcile(
@@ -682,7 +564,7 @@ export class OrderService {
       businessId,
       orderId,
       { userId: staffId, name: null },
-      removed as unknown as ConsumableLine[],
+      (removed ?? []) as unknown as ConsumableLine[],
     );
     const order = r.snapshotted
       ? await tx.order.findFirst({
@@ -698,37 +580,11 @@ export class OrderService {
   }
 
   /**
-   * RX-20: the first names of everyone who sold on the order (`salespeopleOf`:
-   * the order's salesperson, then each line's own), read through this
-   * business's memberships (a former member still prints). No read when the
-   * order names nobody.
-   */
-  private async salespeopleNames(
-    businessId: string,
-    order: { salesStaffId?: string | null; items?: unknown },
-  ): Promise<string[]> {
-    const ids = salespeopleOf({
-      salesStaffId: order.salesStaffId,
-      items: Array.isArray(order.items)
-        ? (order.items as { soldBy?: unknown; status?: unknown }[])
-        : [],
-    });
-    if (ids.length === 0) return [];
-    const rows = await this.prisma.businessUser.findMany({
-      where: { businessId, userId: { in: ids } },
-      select: { userId: true, user: { select: { name: true } } },
-    });
-    const byId = new Map(
-      rows.map((r) => [r.userId, firstNameOf(r.user?.name)]),
-    );
-    return ids.map((id) => byId.get(id)).filter((n): n is string => !!n);
-  }
-
-  /**
    * RX-20: the team as the till's salesperson picker and the orders filter
    * see it: user ids, first names (`firstNameOf`) and whether each is on the
    * team today (the till offers only those), never an email, role or rate.
    * Former members stay listed so past sales keep their seller's name.
+   * CH-10: in `queries/salespeople.ts`.
    */
   async getSalespeople(businessId: string): Promise<{
     salespeople: {
@@ -739,38 +595,7 @@ export class OrderService {
       active: boolean;
     }[];
   }> {
-    const [rows, business] = await Promise.all([
-      this.prisma.businessUser.findMany({
-        where: { businessId },
-        select: {
-          userId: true,
-          status: true,
-          role: true,
-          user: { select: { name: true } },
-        },
-        orderBy: { joinedAt: 'asc' },
-        take: 1000,
-      }),
-      this.prisma.business.findUnique({
-        where: { id: businessId },
-        select: { franchiseId: true },
-      }),
-    ]);
-    // QA POS-8: at a chain outlet the owner of record is the brand's owner
-    // (HQ), not someone at the counter; a single shop's owner does sell.
-    const ownerSells = !business?.franchiseId;
-    return {
-      salespeople: rows.map((r) => ({
-        userId: r.userId,
-        firstName: firstNameOf(r.user?.name),
-        // QA POS-8: the full name tells two Rahuls apart at the till.
-        name: r.user?.name?.trim() || firstNameOf(r.user?.name),
-        sells:
-          SELLING_ROLES.has(r.role) &&
-          (ownerSells || r.role !== USER_ROLES.RESTAURANT_OWNER),
-        active: r.status === 'active',
-      })),
-    };
+    return queries.teamSalespeople(this.prisma, businessId);
   }
 
   /**
@@ -779,28 +604,7 @@ export class OrderService {
    * `LINE_DISCOUNT_INVALID`. Checked against the server's own line price.
    * A sale synced from offline is never refused for it (the domain clamps).
    */
-  static assertLineDiscounts(
-    priced: ReadonlyArray<Pick<PricedLine, 'totalPrice'>>,
-    items: ReadonlyArray<{ discount?: { type: string; value: number } | null }>,
-  ): void {
-    items.forEach((item, lineIndex) => {
-      const reason = lineDiscountProblem(
-        priced[lineIndex]?.totalPrice ?? 0,
-        item.discount,
-      );
-      if (!reason) return;
-      throw new BadRequestException({
-        code: 'LINE_DISCOUNT_INVALID',
-        message:
-          reason === 'above_line'
-            ? 'A line discount can’t be more than the line.'
-            : reason === 'above_100'
-              ? 'A percentage line discount can’t exceed 100%.'
-              : 'A line discount must be zero or more.',
-        details: { lineIndex, reason },
-      });
-    });
-  }
+  static readonly assertLineDiscounts = assertLineDiscounts;
 
   /**
    * RX-20: a round added to an open order carries no line discount or
@@ -808,393 +612,15 @@ export class OrderService {
    * `LINE_DISCOUNT_CREATE_ONLY` online; a round synced from offline has them
    * dropped instead (the device's reducer drops them too).
    */
-  static roundItemsWithoutSaleFields<T extends object>(
-    items: readonly T[],
-    lenient: boolean,
-  ): T[] {
-    const at = items.findIndex((i) => {
-      const line = i as { discount?: unknown; soldBy?: unknown };
-      return (
-        (line.discount !== undefined && line.discount !== null) || !!line.soldBy
-      );
-    });
-    if (at < 0) return [...items];
-    if (!lenient) {
-      throw new BadRequestException({
-        code: 'LINE_DISCOUNT_CREATE_ONLY',
-        message:
-          'Line discounts and salespeople are given when the sale is rung up, not on a later round.',
-        details: { lineIndex: at },
-      });
-    }
-    return items.map((i) => {
-      const {
-        discount: _d,
-        soldBy: _s,
-        ...rest
-      } = i as {
-        discount?: unknown;
-        soldBy?: unknown;
-      };
-      return rest as T;
-    });
-  }
+  static readonly roundItemsWithoutSaleFields = roundItemsWithoutSaleFields;
 
   /**
-   * RX-20: the sale's salesperson and each line's seller (team members' user
-   * ids), checked against this business's active team in one tenant-scoped
-   * read, which also loads each one's commission rate. Null (no read) when
-   * nobody is named, which is every order a restaurant places. Online an id
-   * that isn't an active member here is a 400 `SALESPERSON_INVALID`; a sale
-   * synced from offline keeps going without that salesperson (no
-   * commission), recorded on the audit trail.
+   * RX-20: a STAFF edit that takes lines off a bill with line discounts may
+   * not push what comes off the bill past the STAFF cap, unless it already
+   * was (403 `DISCOUNT_REQUIRES_MANAGER`). CH-10: in
+   * `items/line-discount-share.ts`.
    */
-  private async resolveSalespeople(
-    businessId: string,
-    dto: {
-      salesStaffId?: string | null;
-      items: ReadonlyArray<{ soldBy?: string | null }>;
-    },
-    lenient: boolean,
-    db: Pick<Prisma.TransactionClient, 'businessUser'> = this.prisma,
-  ): Promise<SalespeopleOnOrder | null> {
-    const named = [dto.salesStaffId, ...dto.items.map((i) => i.soldBy)].filter(
-      (id): id is string => typeof id === 'string' && id !== '',
-    );
-    if (named.length === 0) return null;
-    const ids = [...new Set(named)];
-    const rows = await db.businessUser.findMany({
-      where: { businessId, userId: { in: ids }, status: 'active' },
-      select: {
-        id: true,
-        userId: true,
-        commissionType: true,
-        commissionValue: true,
-      },
-    });
-    const members = new Map<string, SalespersonMember>(
-      rows.map((r) => [
-        r.userId,
-        {
-          memberId: r.id,
-          rate:
-            r.commissionType && r.commissionValue != null
-              ? {
-                  type: r.commissionType as CommissionRate['type'],
-                  value: Number(r.commissionValue),
-                }
-              : null,
-        },
-      ]),
-    );
-    const dropped = ids.filter((id) => !members.has(id));
-    if (dropped.length && !lenient) {
-      throw new BadRequestException({
-        code: 'SALESPERSON_INVALID',
-        message: 'That salesperson isn’t an active member of this team.',
-        details: { userId: dropped[0] },
-      });
-    }
-    const keep = (id: string | null | undefined) =>
-      id && members.has(id) ? id : null;
-    return {
-      salesStaffId: keep(dto.salesStaffId),
-      soldBy: dto.items.map((i) => keep(i.soldBy)),
-      members,
-      dropped,
-    };
-  }
-
-  /**
-   * RX-20 retail rules (retail-erp-plan §8 Q10): what each salesperson earns
-   * on a sale. A line's seller is its `soldBy`, else the order's
-   * salesperson. The rate is the catalog item's own, else the category's
-   * (`commission_category_rates`, this outlet), else the member's; a
-   * percentage is of the line's **net taxable value** (after its line
-   * discount and its share of the order discount, before tax: the value the
-   * return path refunds, `orderLineValues`), a flat rate per unit. The
-   * category read happens only when someone sold something.
-   */
-  private async resolveSalesCommissions(
-    businessId: string,
-    orderItems: OrderItem[],
-    pricing: OrderPricing,
-    catalogItems: {
-      id: string;
-      commissionType?: string;
-      commissionValue?: number;
-    }[],
-    sales: SalespeopleOnOrder | null,
-    db: Pick<Prisma.TransactionClient, 'commissionCategoryRate'> = this.prisma,
-  ): Promise<CommissionEarning[]> {
-    if (!sales) return [];
-    const sellerOf = (i: number) => sales.soldBy[i] ?? sales.salesStaffId;
-    if (!orderItems.some((_, i) => sellerOf(i))) return [];
-    const categoryIds = [
-      ...new Set(
-        orderItems
-          .map((i) => i.categoryId)
-          .filter((c): c is string => typeof c === 'string' && c !== ''),
-      ),
-    ];
-    const categoryRows = categoryIds.length
-      ? await db.commissionCategoryRate.findMany({
-          where: { businessId, categoryId: { in: categoryIds } },
-          select: { categoryId: true, rateType: true, rateValue: true },
-        })
-      : [];
-    const categoryRate = new Map<string, CommissionRate>(
-      categoryRows.map((r) => [
-        r.categoryId,
-        {
-          type: r.rateType as CommissionRate['type'],
-          value: Number(r.rateValue),
-        },
-      ]),
-    );
-    const staffRates: Record<string, CommissionRate | null> = {};
-    for (const m of sales.members.values()) staffRates[m.memberId] = m.rate;
-    const values = orderLineValues(orderItems, pricing);
-    const catalogById = new Map(catalogItems.map((item) => [item.id, item]));
-    return calculateCommissions({
-      staffRates,
-      lines: orderItems.map((item, index) => {
-        const seller = sellerOf(index);
-        const catalog = catalogById.get(item.menuItemId);
-        return {
-          menuItemId: item.menuItemId ?? null,
-          orderLineId: item.id,
-          name: item.name,
-          amount: values.get(item.id)?.taxable ?? 0,
-          quantity: item.quantity,
-          staffId: seller
-            ? (sales.members.get(seller)?.memberId ?? null)
-            : null,
-          serviceRate:
-            catalog?.commissionType && catalog.commissionValue != null
-              ? {
-                  type: catalog.commissionType as CommissionRate['type'],
-                  value: catalog.commissionValue,
-                }
-              : null,
-          categoryRate: item.categoryId
-            ? (categoryRate.get(item.categoryId) ?? null)
-            : null,
-        };
-      }),
-    });
-  }
-
-  /**
-   * RX-20: a STAFF edit that takes lines off a bill with line discounts
-   * (a void, a removal) may not push what comes off the bill past the STAFF
-   * cap, unless it was already past it (a manager approved it): the share
-   * is `billDiscountForApproval` over the lines before and after. Without
-   * line discounts nothing is checked (as before). 403
-   * `DISCOUNT_REQUIRES_MANAGER`; MANAGER+ and system calls pass.
-   */
-  static assertLineDiscountShareKept(
-    before: readonly OrderItem[],
-    after: readonly OrderItem[],
-    pricing: OrderPricing | null | undefined,
-    actor: OrderActor | undefined,
-  ): void {
-    if (!actor || actsAsManager(actor.role)) return;
-    // RX-21: each side judged with its own scheme shares (a void can break a
-    // set or drop a tier), as the re-price will stamp them.
-    const rules = pricingPromotionRules(pricing);
-    const live = (l: readonly OrderItem[]) =>
-      itemsWithPromotions(
-        l.filter((i) => i.status !== 'cancelled'),
-        rules,
-      );
-    const b = live(before);
-    const a = live(after);
-    if (!hasLineDiscounts(a)) return;
-    const own =
-      pricing?.discountType && pricing.discountValue
-        ? { type: pricing.discountType, value: pricing.discountValue }
-        : null;
-    const share = (lines: readonly OrderItem[]) => {
-      const bill = billDiscountForApproval(lines, own);
-      return bill
-        ? offlineDiscountFigures(bill.discount, bill.subtotal).percent
-        : 0;
-    };
-    const next = share(a);
-    if (next > STAFF_MAX_DISCOUNT_PERCENT + 0.001 && next > share(b) + 0.001) {
-      throw new ForbiddenException({
-        code: 'DISCOUNT_REQUIRES_MANAGER',
-        message: `Taking this off would leave more than ${STAFF_MAX_DISCOUNT_PERCENT}% of the bill discounted. Ask a manager.`,
-      });
-    }
-  }
-
-  /** RX-20: whether an order names a salesperson (the sale's, or any line's). */
-  private static namesSalesperson(order: {
-    salesStaffId?: string | null;
-    items?: unknown;
-  }): boolean {
-    return (
-      !!order.salesStaffId ||
-      (Array.isArray(order.items) &&
-        (order.items as { soldBy?: unknown }[]).some(
-          (i) => typeof i.soldBy === 'string' && i.soldBy !== '',
-        ))
-    );
-  }
-
-  /**
-   * RX-20: keep a sale's commission in step with the order after a re-price
-   * (a line cancelled, a quantity changed, a discount applied, a round
-   * added, a merge or a split), in the same transaction. The salesperson
-   * rows (`order_line_id` set, not a return's reversal) are replaced by what
-   * the current lines earn now; a cancelled order (`cancelled`) earns
-   * nothing. Only an order that names a salesperson pays for the reads, and
-   * an order a return has already reversed is left alone (returns happen
-   * only once the order is completed, when nothing re-prices it).
-   */
-  private async syncSalesCommissionsTx(
-    tx: Prisma.TransactionClient,
-    order: {
-      id: string;
-      businessId: string;
-      salesStaffId?: string | null;
-      items?: unknown;
-      currency?: string;
-      createdAt?: Date;
-    },
-    next: { items?: OrderItem[]; pricing: OrderPricing; status?: string },
-  ): Promise<void> {
-    const items = (next.items ?? order.items ?? []) as OrderItem[];
-    if (
-      !OrderService.namesSalesperson(order) &&
-      !OrderService.namesSalesperson({ items })
-    ) {
-      return;
-    }
-    const scope = {
-      businessId: order.businessId,
-      orderId: order.id,
-      orderLineId: { not: null },
-    };
-    const reversed = await tx.staffCommission.count({
-      where: { ...scope, salesReturnId: { not: null } },
-    });
-    if (reversed > 0) return;
-    await tx.staffCommission.deleteMany({
-      where: { ...scope, salesReturnId: null },
-    });
-    if (next.status === 'cancelled') return;
-    const live = items.filter((i) => i.status !== 'cancelled');
-    const sales = await this.resolveSalespeople(
-      order.businessId,
-      { salesStaffId: order.salesStaffId ?? null, items: live },
-      true,
-      tx,
-    );
-    const earnings = await this.resolveSalesCommissions(
-      order.businessId,
-      live,
-      next.pricing,
-      [],
-      sales,
-      tx,
-    );
-    if (earnings.length === 0) return;
-    await tx.staffCommission.createMany({
-      data: earnings.map((earning) => ({
-        businessId: order.businessId,
-        businessUserId: earning.businessUserId,
-        orderId: order.id,
-        menuItemId: earning.menuItemId,
-        ...(earning.orderLineId && { orderLineId: earning.orderLineId }),
-        itemName: earning.itemName,
-        basisAmount: earning.basisAmount,
-        rateType: earning.rateType,
-        rateValue: earning.rateValue,
-        amount: earning.amount,
-        currency: order.currency ?? 'INR',
-        source: earning.source,
-        earnedAt: order.createdAt ?? new Date(),
-      })),
-    });
-  }
-
-  /**
-   * Load the rates each line's commission depends on, and hand them to the
-   * pure calculator.
-   *
-   * Returns nothing at all when no line names a staff member, which is every
-   * order a restaurant will ever place — so the extra query is paid for only by
-   * the businesses that use the feature.
-   */
-  private async resolveCommissions(
-    businessId: string,
-    orderItems: OrderItem[],
-    catalogItems: {
-      id: string;
-      commissionType?: string;
-      commissionValue?: number;
-    }[],
-    performedBy: (string | null)[] | undefined,
-  ): Promise<CommissionEarning[]> {
-    if (!performedBy?.some(Boolean)) return [];
-
-    // Tenant-scoped, and it doubles as the check that these ids belong here:
-    // an id from outside the business simply has no rate and earns nothing.
-    const members = await this.prisma.businessUser.findMany({
-      where: {
-        businessId,
-        id: { in: performedBy.filter((id): id is string => Boolean(id)) },
-        // A removed member (kept for history, BE-TEAM-11) earns nothing new.
-        status: { not: 'removed' },
-      },
-      select: { id: true, commissionType: true, commissionValue: true },
-    });
-
-    const staffRates: Record<string, CommissionRate | null> = {};
-    for (const member of members) {
-      staffRates[member.id] =
-        member.commissionType && member.commissionValue != null
-          ? {
-              type: member.commissionType as CommissionRate['type'],
-              value: Number(member.commissionValue),
-            }
-          : null;
-    }
-
-    // The query above is the tenant check, and this is where it bites. An id
-    // from another business must be dropped rather than merely left rateless:
-    // a per-service rate would otherwise still fire and attribute the earning
-    // to it, and `staff_commissions.business_user_id` references
-    // `business_users(id)` with no tenant component -- so Postgres would take
-    // the row. Same hole `appointments.staff_id` has, closed the same way.
-    const inTenant = new Set(members.map((member) => member.id));
-    const catalogById = new Map(catalogItems.map((item) => [item.id, item]));
-
-    return calculateCommissions({
-      staffRates,
-      lines: orderItems.map((item, index) => {
-        const catalog = catalogById.get(item.menuItemId);
-        const staffId = performedBy[index] ?? null;
-        return {
-          menuItemId: item.menuItemId ?? null,
-          name: item.name,
-          amount: item.totalPrice,
-          quantity: item.quantity,
-          staffId: staffId && inTenant.has(staffId) ? staffId : null,
-          serviceRate:
-            catalog?.commissionType && catalog.commissionValue != null
-              ? {
-                  type: catalog.commissionType as CommissionRate['type'],
-                  value: catalog.commissionValue,
-                }
-              : null,
-        };
-      }),
-    });
-  }
+  static readonly assertLineDiscountShareKept = assertLineDiscountShareKept;
 
   /**
    * Re-price `items` (non-cancelled) with the discount, service charge and tax
@@ -1217,133 +643,15 @@ export class OrderService {
 
   /**
    * The tax context for a business right now, and how to rate a line under
-   * it: the item's own rate under a tax regime (customTaxRate, else the
-   * regime default), or the business's flat `settings.taxRate`.
-   *
-   * `menuItems` is the menu the lines were priced from. The tax codes and
-   * own rates are read from it; the old raw read treated the menu blob as an
-   * array of categories, threw, and silently dropped every regime business
-   * to the flat rate.
+   * it (CH-10: the steps live in `create/tax-resolution.ts`). Specs spy on it.
    */
-  private async resolveTax(
-    businessId: string,
-    customerId: string | null | undefined,
-    flatRate: number,
-    menuItems: ReadonlyArray<{
-      id: string;
-      taxCode?: string;
-      customTaxRate?: number;
-    }>,
-    /** AG-02: the order's server-derived treatment; `ecom_9_5` = no output GST. */
-    orderTaxRegime: OrderTaxRegime = 'regular',
-    /**
-     * OFF-03a (offline-write-brief §4.1): the tax inputs in force when an
-     * offline line was captured, when they changed since. Null = current.
-     */
-    atCapture: TaxInputsRow | null = null,
-    /**
-     * The restaurant row when the caller already read it (perf PR 2): its
-     * tax settings and type come from it instead of two more reads.
-     */
-    outlet?: {
-      settings?: unknown;
-      currency?: string | null;
-      address?: unknown;
-      type?: string | null;
-    } | null,
-  ): Promise<{
-    context: TaxContext;
-    /** The regime's default rate (0 under a flat rate). */
-    regimeDefaultRate: number;
-    rateFor: (menuItemId: string) => {
-      taxRate: number;
-      taxCode?: string;
-      taxInclusive?: boolean;
+  private resolveTax(...args: ResolveTaxArgs): Promise<CreateTaxResolution> {
+    const deps = {
+      prisma: this.prisma,
+      taxService: this.taxService,
+      logger: this.logger,
     };
-    /** TAX-2: the business's per-item tax-inclusive exceptions. */
-    priceInclusion: Record<string, boolean> | null;
-  }> {
-    let context: TaxContext = { mode: 'flat' };
-    let regimeDefaultRate = 0;
-    let priceInclusion: Record<string, boolean> | null = null;
-    let menuTax = new Map<
-      string,
-      { id?: string; taxCode?: string; customTaxRate?: number }
-    >();
-    try {
-      const taxSettings = atCapture
-        ? resolveTaxSettings({
-            settings: {
-              tax: atCapture.tax,
-              currency: atCapture.settingsCurrency,
-            },
-            currency:
-              typeof atCapture.currency === 'string'
-                ? atCapture.currency
-                : null,
-            address: { country: atCapture.country },
-          })
-        : outlet
-          ? resolveTaxSettings(outlet)
-          : await this.taxService.getSettings(businessId);
-      if (taxSettings.enabled) {
-        menuTax = new Map(menuItems.map((mi) => [mi.id, mi]));
-
-        // Resolve place of supply. For service businesses this is always the
-        // business's own state; for goods businesses (retail/wholesale) an
-        // out-of-state registered buyer makes the supply inter-state (IGST).
-        const [restaurant, customer] = await Promise.all([
-          atCapture && typeof atCapture.type === 'string'
-            ? { type: atCapture.type }
-            : outlet && typeof outlet.type === 'string'
-              ? { type: outlet.type }
-              : this.prisma.business.findUnique({
-                  where: { id: businessId },
-                  select: { type: true },
-                }),
-          customerId
-            ? this.prisma.customer.findFirst({
-                where: { id: customerId, businessId },
-                select: { taxId: true },
-              })
-            : null,
-        ]);
-        context = {
-          mode: 'regime',
-          regime: taxSettings.regime,
-          regionCode: taxSettings.regionCode,
-          placeOfSupply: resolvePlaceOfSupply({
-            businessRegionCode: taxSettings.regionCode,
-            businessType: restaurant?.type,
-            customerGstin: plainCustomerGstin(customer?.taxId),
-          }),
-        };
-        regimeDefaultRate = taxSettings.defaultTaxRate;
-        // TAX-2: tax-inclusive prices, stamped on the order's context.
-        if (taxSettings.pricesIncludeTax === true) {
-          context.pricesIncludeTax = true;
-        }
-        priceInclusion = taxSettings.itemPriceInclusion ?? null;
-      }
-    } catch (err) {
-      this.logger.warn(`Tax calculation skipped: ${err}`);
-    }
-    // s.9(5): the operator pays the GST, whatever the business's own regime
-    // or flat rate is; every line is rated 0 and every re-price keeps it.
-    if (orderTaxRegime === 'ecom_9_5') {
-      context = { ...context, orderTaxRegime: 'ecom_9_5' };
-    }
-    return {
-      context,
-      regimeDefaultRate,
-      rateFor: (menuItemId: string) =>
-        lineTaxInfo(context, menuTax.get(menuItemId), {
-          regimeDefaultRate,
-          flatRate,
-          priceInclusion,
-        }),
-      priceInclusion,
-    };
+    return resolveTaxContext(deps, args);
   }
 
   /**
@@ -1418,23 +726,13 @@ export class OrderService {
    * the POS displays; `settings.serviceCharge` is a percent of the subtotal
    * (a number, or `{ type: 'percentage', value }`). Both clamp to 0..100.
    */
-  private static pricingSettings(settings: unknown): {
-    taxRate: number;
-    serviceChargeRate?: number;
-  } {
-    return businessPricingSettings(settings);
-  }
+  private static readonly pricingSettings = pricingSettings;
 
   /**
    * AG-02: an app order takes no service charge (the app sold it, not the
    * floor) and no flat tax; its tax is decided by the 9(5) context.
    */
-  private static appOrderRates(
-    rates: { taxRate: number; serviceChargeRate?: number },
-    app: AggregatorOrder | null,
-  ): { taxRate: number; serviceChargeRate?: number } {
-    return app ? { taxRate: 0 } : rates;
-  }
+  private static readonly appOrderRates = appOrderRates;
 
   /**
    * Check a manager approval token for a discount without using it (quote,
@@ -1470,18 +768,7 @@ export class OrderService {
    */
   private async requireOrderActionApproval(
     tx: Prisma.TransactionClient,
-    p: {
-      businessId: string;
-      orderId: string;
-      staffId: string;
-      actor?: OrderActor;
-      action: 'void' | 'cancel';
-      sentToKitchen: boolean;
-      paid?: boolean;
-      token?: string;
-      /** The line a void acts on: a void token is bound to it. */
-      itemId?: string;
-    },
+    p: ItemVoidApproval,
   ): Promise<string | null> {
     if (!p.actor) return null;
     const needed = orderActionApproval({
@@ -1503,39 +790,14 @@ export class OrderService {
     return grant.approverUserId;
   }
 
-  static managerApprovalRequired(
-    action: OrderApprovalAction,
-  ): ForbiddenException {
-    return new ForbiddenException({
-      code: 'MANAGER_APPROVAL_REQUIRED',
-      message:
-        action === 'void_after_kot'
-          ? 'This line went to the kitchen. Voiding it needs a manager’s approval.'
-          : 'This order went to the kitchen or has a payment. Cancelling it needs a manager’s approval.',
-      details: { action },
-    });
-  }
+  static readonly managerApprovalRequired = managerApprovalRequired;
 
   /**
    * OFF-06 (§4.1 fallback): a line the server charges more for than the
    * device captured offline keeps the captured unit price, which bounds a
    * later write-off. Only for a command captured offline.
    */
-  static underChargedStamp(
-    offline: OfflineContext | undefined,
-    lineIndex: number,
-    line: { basePrice: number; modifierUnitPrice?: number },
-  ): { offlineCapturedUnitPrice?: number } {
-    if (!offline || offline.online) return {};
-    // Only a price the server's own price book holds for the cited revision
-    // (priceLinesForSync.underCharged): never the device's figure alone.
-    const known = offline.underCharged?.get(lineIndex);
-    if (known === undefined) return {};
-    const charged = roundMoney(line.basePrice + (line.modifierUnitPrice ?? 0));
-    return known < charged - 0.005
-      ? { offlineCapturedUnitPrice: roundMoney(known) }
-      : {};
-  }
+  static readonly underChargedStamp = underChargedStamp;
 
   /**
    * OFF-06, the §4.1 fallback (`offline_price_adjustment`): a bill the
@@ -1568,12 +830,7 @@ export class OrderService {
   }
 
   /** OFF-03a: a client-minted id already taken (deliberately generic). */
-  static offlineIdConflict(): ConflictException {
-    return new ConflictException({
-      code: 'OFFLINE_ID_CONFLICT',
-      message: 'This id is already in use. Create the action again.',
-    });
-  }
+  static readonly offlineIdConflict = offlineIdConflict;
 
   /**
    * An offline discount (offline-write-brief §9, §6.7 as built). Ranges are
@@ -1606,11 +863,12 @@ export class OrderService {
    * app: ready-to-serve lines are `ready` from the start and never hold the
    * order, so an order of only those is `ready` at once and a mixed one moves
    * to `preparing` only when the kitchen starts one of its own lines.
+   * ORD-1: a `direct`-flow `orderType` (counter, service) never derives a
+   * kitchen state.
    */
   private deriveOrderStatus(
     items: OrderItem[],
     currentOrderStatus: string,
-    /** ORD-1: a `direct`-flow type (counter, service) never derives a kitchen state. */
     orderType?: string | null,
   ): string | null {
     return deriveStatusFromLines(items, currentOrderStatus, orderType);
@@ -1619,24 +877,11 @@ export class OrderService {
   /**
    * The menu's "ready to serve" resolution for a line (item override, else
    * its category, else needs prep), stamped on the line once so a later menu
-   * edit never changes an open order.
+   * edit never changes an open order. ORD-1: `orderType` with no kitchen
+   * (`counter`, `service`) makes every line ready to serve: never on a KOT,
+   * the KDS or a station. Absent = by the menu setting, as before.
    */
-  static readyToServeOf(
-    menu: Pick<MenuResponse, 'categories'>,
-    menuItem: { categoryId?: string; requiresKitchen?: boolean | null },
-    /**
-     * ORD-1: the order's type. A type with no kitchen (`counter`, `service`)
-     * makes every line ready to serve: never on a KOT, the KDS or a station.
-     * Absent = by the menu setting, as before.
-     */
-    orderType?: string | null,
-  ): boolean {
-    if (orderType !== undefined && !orderUsesKitchen(orderType)) return true;
-    const category = menuItem.categoryId
-      ? menu.categories.find((c) => c.id === menuItem.categoryId)
-      : undefined;
-    return resolveReadyToServe(menuItem, category);
-  }
+  static readonly readyToServeOf = readyToServeOf;
 
   /**
    * The order status after lines join it (add-items, a merge), or null for
@@ -1663,11 +908,7 @@ export class OrderService {
    */
   private async runningSchemes(
     businessId: string,
-    outlet: {
-      enabledFeatures?: string[] | null;
-      timezone?: string | null;
-      currency?: string | null;
-    } | null,
+    outlet: SchemesOutlet | null,
     at: Date,
   ): Promise<PromotionRule[]> {
     if (!outlet?.enabledFeatures?.includes('promotions')) return [];
@@ -1687,17 +928,9 @@ export class OrderService {
    */
   private async resolveTillPromotions(
     businessId: string,
-    dto: {
-      couponCode?: string;
-      discount?: { type: 'percentage' | 'fixed'; value: number };
-      customerId?: string;
-      orderType?: string;
-    },
+    dto: TillPromotionsRequest,
     subtotal: number,
-  ): Promise<{
-    discount?: PricingDiscount;
-    coupon?: { terms: OrderCouponTerms; discountAmount: number };
-  }> {
+  ): Promise<CreatePromos> {
     if (dto.couponCode && dto.discount) {
       throw new ConflictException({
         code: 'COUPON_DISCOUNT_LOCKED',
@@ -1915,7 +1148,7 @@ export class OrderService {
       priceLines: this.priceLines.bind(this),
       priceLinesSync: this.priceLinesSync.bind(this),
       checkTillStock: this.checkTillStock.bind(this),
-      resolveSalespeople: this.resolveSalespeople.bind(this),
+      resolveSalespeople: resolveSalespeople.bind(null, this.prisma),
       taxAtCapture: this.taxAtCapture.bind(this),
       resolveTax: this.resolveTax.bind(this),
       runningSchemes: this.runningSchemes.bind(this),
@@ -1924,21 +1157,21 @@ export class OrderService {
       deliveryChargeFor: this.deliveryChargeFor.bind(this),
       resolveTillPromotions: this.resolveTillPromotions.bind(this),
       previewRedemption: this.previewRedemption.bind(this),
-      resolveCommissions: this.resolveCommissions.bind(this),
-      resolveSalesCommissions: this.resolveSalesCommissions.bind(this),
+      resolveCommissions: resolveCommissions.bind(null, this.prisma),
+      resolveSalesCommissions: resolveSalesCommissions.bind(null, this.prisma),
       deriveOrderStatus: this.deriveOrderStatus.bind(this),
       orderQuotaHint: this.orderQuotaHint.bind(this),
       reconcileStock: this.reconcileStock.bind(this),
       settleInstantSaleTx: this.settleInstantSaleTx.bind(this),
       recordAppPaymentTx: OrderService.recordAppPaymentTx,
-      assertInstantSaleAllowed: OrderService.assertInstantSaleAllowed,
+      assertInstantSaleAllowed,
       offlineIdConflict: OrderService.offlineIdConflict,
       assertLineDiscounts: OrderService.assertLineDiscounts,
       readyToServeOf: OrderService.readyToServeOf,
       underChargedStamp: OrderService.underChargedStamp,
       pricingSettings: OrderService.pricingSettings,
       appOrderRates: OrderService.appOrderRates,
-      trustedCaptureAt: OrderService.trustedCaptureAt,
+      trustedCaptureAt,
       assertDiscountAllowed: pricingOps.assertDiscountAllowed,
     };
   }
@@ -1968,30 +1201,8 @@ export class OrderService {
     return { payments, ...(change > 0 && { change }) };
   }
 
-  /**
-   * ORD-3: an instant sale (`settle`) is a till order of a `direct`-flow type
-   * (counter): a kitchen order is paid through its own payment, an app order
-   * is paid to the app, and an appointment's checkout bills its own way.
-   */
-  static assertInstantSaleAllowed(
-    dto: CreateOrderDto,
-    options?: CreateOrderOptions,
-  ): void {
-    const refusal = (message: string) =>
-      new BadRequestException({ code: 'INSTANT_SALE_NOT_AVAILABLE', message });
-    if (!settlesAtCreate(dto.orderType)) {
-      throw refusal(
-        'Only counter sales are paid as they are rung up. Send the order, then take the payment.',
-      );
-    }
-    if (
-      (dto.orderSource && dto.orderSource !== 'pos') ||
-      options?.orderSource ||
-      options?.appointmentId
-    ) {
-      throw refusal('Only a till sale is paid as it is rung up.');
-    }
-  }
+  /** ORD-3: only a till's counter sale settles as it is rung up (CH-10: `create/instant-sale-guard.ts`). */
+  static readonly assertInstantSaleAllowed = assertInstantSaleAllowed;
 
   /**
    * The order an earlier request created with this idempotency key, or null.
@@ -2036,158 +1247,20 @@ export class OrderService {
   }
 
   /**
-   * ORD-3: settle a new order in its create transaction. Offline (money
-   * already taken), a bill re-priced up since capture is first written off
-   * up to the re-price (OFF-06 4.1), never charged to the guest. Then each
-   * tender goes through the payment body (`PaymentService.recordInstantSaleTx`),
-   * and an order now paid in full closes (`closesOnSettle`, direct flow): its
-   * ready lines served, `completedAt` and `actualCompletionTime`, the audit
-   * row and the packs' `onSettle`. An offline sale left short (a re-price
-   * that could not be written off) stays open and part paid for review.
+   * ORD-3: settle a new order in its create transaction (offline write-off,
+   * tenders, and the close of an order now paid in full). CH-10: the steps
+   * live in `create/instant-settle.ts`.
    */
-  private async settleInstantSaleTx<T extends { id: string; table: unknown }>(
+  private settleInstantSaleTx<T extends InstantSaleSettleTx['order']>(
     tx: Prisma.TransactionClient,
-    p: {
-      businessId: string;
-      staffId: string | null;
-      order: T;
-      settle: InstantSaleSettle;
-      total: number;
-      context?: CreateOrderContext;
-      offline?: OfflineContext;
-      afterCommit: AfterCommitEffects['add'];
-    },
+    p: InstantSaleSettleTx & { order: T },
   ) {
-    const { businessId, staffId, settle, offline } = p;
-    const orderId = p.order.id;
-    const tendered = roundMoney(
-      settle.payments.reduce((sum, t) => sum + t.amount, 0),
-    );
-    if (
-      offline &&
-      !offline.online &&
-      offline.flags.has('repriced') &&
-      p.total - tendered > 0.005
-    ) {
-      await this.applyOfflinePriceAdjustmentTx(
-        tx,
-        businessId,
-        orderId,
-        staffId ?? '',
-        roundMoney(p.total - tendered),
-        offline,
-      );
-    }
-    const tenders: InstantSaleTenders =
-      settle.payments.length > 0
-        ? await this.payments().recordInstantSaleTx(tx, {
-            businessId,
-            staffId: staffId ?? '',
-            orderId,
-            settle,
-            context: {
-              ipAddress: p.context?.ipAddress,
-              userAgent: p.context?.userAgent,
-              actorRole: p.context?.actorRole,
-            },
-            offline,
-          })
-        : { outcomes: [], change: 0 };
-
-    const current = await tx.order.findFirst({
-      where: { id: orderId, businessId },
+    return settleInstantSale(tx, p, {
+      payments: this.payments.bind(this),
+      lifecycle: this.lifecycle,
+      applyOfflinePriceAdjustmentTx:
+        this.applyOfflinePriceAdjustmentTx.bind(this),
     });
-    if (!current) throw new NotFoundException('Order not found');
-    const table = p.order.table;
-    if (
-      !closesOnSettle({
-        status: current.status,
-        balanceDue: Number(current.balanceDue),
-        orderType: current.orderType,
-      })
-    ) {
-      return {
-        order: { ...p.order, ...current, table } as T,
-        tenders,
-        completed: false,
-      };
-    }
-    const now = new Date();
-    const at = now.toISOString();
-    const items = (current.items as unknown as OrderItem[]).map((item) =>
-      item.status === 'ready' ? { ...item, status: 'served' as const } : item,
-    );
-    const timestamps = {
-      ...((current.timestamps ?? {}) as unknown as OrderTimestamps),
-      completedAt: at,
-    };
-    const auditTrail: OrderAuditEntry[] = [
-      ...((current.auditTrail ?? []) as unknown as OrderAuditEntry[]),
-      {
-        action: 'order.status_completed',
-        performedBy: staffId || 'system',
-        performedAt: at,
-        details: { previousStatus: current.status, trigger: 'instant_sale' },
-      },
-    ];
-    const written = await tx.order.updateMany({
-      where: { id: orderId, businessId, status: current.status },
-      data: {
-        status: 'completed',
-        items: items as unknown as object[],
-        timestamps: timestamps as unknown as object,
-        auditTrail: auditTrail as unknown as object[],
-        actualCompletionTime: now,
-      },
-    });
-    if (written.count !== 1) {
-      throw new ConflictException(
-        'This order was changed by someone else. Refresh and try again.',
-      );
-    }
-    await tx.auditLog.create({
-      data: {
-        businessId,
-        userId: staffId || null,
-        action: 'order.completed',
-        resource: 'order',
-        resourceId: orderId,
-        details: {
-          orderNumber: current.orderNumber,
-          trigger: 'instant_sale',
-        } as object,
-        ipAddress: p.context?.ipAddress,
-        userAgent: p.context?.userAgent,
-      },
-    });
-    // The packs' close (a table the order somehow held frees); a counter
-    // sale with no table: nothing.
-    await this.lifecycle.onSettle(tx, {
-      businessId,
-      order: {
-        id: orderId,
-        orderSource: current.orderSource,
-        tableId: current.tableId,
-      },
-      status: 'completed',
-      trigger: 'status',
-      recalledBefore: false,
-      afterCommit: p.afterCommit,
-    });
-    return {
-      order: {
-        ...p.order,
-        ...current,
-        status: 'completed',
-        items: items as unknown as typeof current.items,
-        timestamps: timestamps as unknown as typeof current.timestamps,
-        auditTrail: auditTrail as unknown as typeof current.auditTrail,
-        actualCompletionTime: now,
-        table,
-      } as T,
-      tenders,
-      completed: true,
-    };
   }
 
   /**
@@ -2197,516 +1270,56 @@ export class OrderService {
    * drawer entry (it is not cash), no invoice number (s.9(5)), and the
    * idempotency key is the order's, so the row can only ever be written once.
    */
-  static async recordAppPaymentTx(
-    tx: Prisma.TransactionClient,
-    p: {
-      businessId: string;
-      order: { id: string; orderNumber: string; currency: string };
-      app: AggregatorOrder;
-      amount: number;
-      pricing: OrderPricing;
-      staffId: string | null;
-    },
-  ) {
-    const now = new Date();
-    return tx.payment.create({
-      data: {
-        paymentNumber: generatePaymentNumber(),
-        businessId: p.businessId,
-        orderId: p.order.id,
-        orderNumber: p.order.orderNumber,
-        currency: p.order.currency,
-        amount: p.amount,
-        method: 'aggregator',
-        status: 'completed',
-        customerInfo: {},
-        taxDetails: {
-          subtotal: p.pricing.subtotal,
-          taxRate: 0,
-          taxAmount: 0,
-          total: p.pricing.total,
-          taxRegime: p.app.taxRegime,
-        },
-        idempotencyKey: `aggregator:${p.order.id}`,
-        processedBy: p.staffId,
-        processedAt: now,
-        receipt: {
-          receiptNumber: generateReceiptNumber(),
-          generatedAt: now.toISOString(),
-          paymentMethod: 'aggregator',
-          amountPaid: p.amount,
-          transactionReference: `${p.app.channel}:${p.app.externalOrderId}`,
-        },
-      },
-    });
-  }
+  static readonly recordAppPaymentTx = recordAppPaymentTx;
 
-  /**
-   * Prisma `where` for the `GET …/orders` filters. Always tenant-scoped and
-   * excluding soft-deleted orders. Completion bounds (BE-ORD-02) read
-   * `actualCompletionTime`: `completedFrom` inclusive, `completedTo` exclusive.
-   */
-  private static orderFiltersWhere(
-    businessId: string,
-    f?: OrderListFilters,
-  ): Prisma.OrderWhereInput {
-    const where: Prisma.OrderWhereInput = {
-      businessId,
-      deletedAt: null,
-    };
-    if (f?.status) where.status = f.status;
-    if (f?.paymentStatus) where.paymentStatus = f.paymentStatus;
-    if (f?.orderType) where.orderType = f.orderType;
-    if (f?.fromDate || f?.toDate) {
-      where.createdAt = {
-        ...(f.fromDate && { gte: f.fromDate }),
-        ...(f.toDate && { lte: f.toDate }),
-      };
-    }
-    if (f?.completedFrom || f?.completedTo) {
-      where.actualCompletionTime = {
-        ...(f.completedFrom && { gte: f.completedFrom }),
-        ...(f.completedTo && { lt: f.completedTo }),
-      };
-    }
-    // RX-20: the order's salesperson, or a line they sold.
-    if (f?.salesStaffId) {
-      where.OR = [
-        { salesStaffId: f.salesStaffId },
-        { items: { array_contains: [{ soldBy: f.salesStaffId }] } },
-      ];
-    }
-    return where;
-  }
-
-  /** The same filters as {@link orderFiltersWhere}, as SQL over `orders o`. */
-  private static orderFiltersSql(
-    businessId: string,
-    f?: OrderListFilters,
-  ): Prisma.Sql {
-    const conds: Prisma.Sql[] = [
-      Prisma.sql`o.business_id = ${businessId}`,
-      Prisma.sql`o.deleted_at IS NULL`,
-    ];
-    if (f?.status) conds.push(Prisma.sql`o.status = ${f.status}`);
-    if (f?.paymentStatus) {
-      conds.push(Prisma.sql`o.payment_status = ${f.paymentStatus}`);
-    }
-    if (f?.orderType) conds.push(Prisma.sql`o.order_type = ${f.orderType}`);
-    if (f?.fromDate) conds.push(Prisma.sql`o.created_at >= ${f.fromDate}`);
-    if (f?.toDate) conds.push(Prisma.sql`o.created_at <= ${f.toDate}`);
-    if (f?.completedFrom) {
-      conds.push(Prisma.sql`o.actual_completion_time >= ${f.completedFrom}`);
-    }
-    if (f?.completedTo) {
-      conds.push(Prisma.sql`o.actual_completion_time < ${f.completedTo}`);
-    }
-    if (f?.salesStaffId) {
-      conds.push(
-        Prisma.sql`(o.sales_staff_id = ${f.salesStaffId} OR o.items @> ${JSON.stringify([{ soldBy: f.salesStaffId }])}::jsonb)`,
-      );
-    }
-    return Prisma.join(conds, ' AND ');
-  }
-
+  /** `GET …/orders` (CH-10: `queries/order-list.ts`, filters in `order-filters.ts`). */
   async getOrders(
     businessId: string,
     options?: OrderListFilters & { limit?: number; offset?: number },
   ) {
-    const where = OrderService.orderFiltersWhere(businessId, options);
-    // A completion-time window lists newest-completed first.
-    const byCompletion = !!(options?.completedFrom || options?.completedTo);
-
-    const take = options?.limit || 50;
-    const skip = options?.offset || 0;
-    const rows = await this.prisma.order.findMany({
-      where,
-      orderBy: byCompletion
-        ? [{ actualCompletionTime: 'desc' }, { createdAt: 'desc' }]
-        : { createdAt: 'desc' },
-      take,
-      skip,
-      omit: ORDER_LIST_OMIT,
-    });
-    // A first page that isn't full is the whole result: no count needed.
-    const total =
-      skip === 0 && rows.length < take
-        ? rows.length
-        : await this.prisma.order.count({ where });
-    const orders = await this.withListRelations(businessId, rows);
-    return { orders: presentOrdersContact(orders), total };
+    return queries.listOrders(this.prisma, businessId, options);
   }
 
-  /**
-   * The `table` (display fields) and `staff` of listed orders, as the old
-   * `include` returned them, but read only when some row has one (perf PR 2:
-   * Prisma issued both relation queries even for an all-takeaway page) and
-   * the tables tenant-scoped.
-   */
-  private async withListRelations<
-    T extends { tableId: string | null; staffId: string | null },
-  >(
-    businessId: string,
-    rows: T[],
-  ): Promise<
-    Array<
-      T & {
-        table: Prisma.TableGetPayload<{
-          select: typeof ORDER_TABLE_SELECT;
-        }> | null;
-        staff: { id: string; name: string; email: string } | null;
-      }
-    >
-  > {
-    const ids = (key: 'tableId' | 'staffId') => [
-      ...new Set(rows.map((r) => r[key]).filter((v): v is string => !!v)),
-    ];
-    const tableIds = ids('tableId');
-    const staffIds = ids('staffId');
-    const [tables, staff] = await Promise.all([
-      tableIds.length
-        ? this.prisma.table.findMany({
-            where: { id: { in: tableIds }, businessId },
-            select: ORDER_TABLE_SELECT,
-          })
-        : Promise.resolve(
-            [] as Prisma.TableGetPayload<{
-              select: typeof ORDER_TABLE_SELECT;
-            }>[],
-          ),
-      staffIds.length
-        ? this.prisma.user.findMany({
-            where: { id: { in: staffIds } },
-            select: { id: true, name: true, email: true },
-          })
-        : Promise.resolve([] as { id: string; name: string; email: string }[]),
-    ]);
-    const tableById = new Map(tables.map((t) => [t.id, t]));
-    const staffById = new Map(staff.map((u) => [u.id, u]));
-    return rows.map((r) => ({
-      ...r,
-      table: (r.tableId && tableById.get(r.tableId)) || null,
-      staff: (r.staffId && staffById.get(r.staffId)) || null,
-    }));
-  }
-
-  /**
-   * Perf PR 2: the Orders badges in one statement, instead of a full
-   * `GET …/orders?status=pending_approval&limit=1` (four queries) per badge.
-   * `open` is what the kitchen works on (active → serving). `offlineReview`
-   * (MANAGER+ only; null for anyone else) counts orders under
-   * Orders › Offline review with something still open, by the review list's
-   * rule: a known offline flag never acknowledged, or raised again after the
-   * acknowledgement (a later `sync.command_applied` carrying it), over the
-   * same last 30 days. Counts only, no money.
-   */
+  /** The Orders badges in one statement (CH-10: `queries/order-aggregates.ts`). */
   async getOrderCounts(
     businessId: string,
-    opts: { offlineReview: boolean },
+    opts: OrderCountsOptions,
   ): Promise<{
     pendingApproval: number;
     open: number;
     offlineReview: number | null;
   }> {
-    const offline = opts.offlineReview
-      ? Prisma.sql`,
-        (
-          SELECT COUNT(*)::int FROM orders r
-          WHERE r.business_id = ${businessId}
-            AND r.deleted_at IS NULL
-            AND r.created_at >= now() - interval '30 days'
-            AND cardinality(r.offline_flags) > 0
-            AND EXISTS (
-              SELECT 1 FROM unnest(r.offline_flags) AS f(flag)
-              WHERE f.flag = ANY(${[...OFFLINE_FLAGS]}::text[])
-                AND (
-                  NOT (f.flag = ANY(r.offline_reviewed_flags))
-                  OR (
-                    r.offline_reviewed_at IS NOT NULL
-                    AND EXISTS (
-                      SELECT 1 FROM audit_logs a
-                      WHERE a.business_id = ${businessId}
-                        AND a.resource = 'order'
-                        AND a.resource_id = r.id
-                        AND a.action = 'sync.command_applied'
-                        AND a.created_at > r.offline_reviewed_at
-                        AND (a.details -> 'flags') ? f.flag
-                    )
-                  )
-                )
-            )
-        ) AS offline_review`
-      : Prisma.empty;
-    const [row] = await this.prisma.$queryRaw<
-      Array<{
-        pending_approval: number;
-        open: number;
-        offline_review?: number;
-      }>
-    >(Prisma.sql`
-      SELECT
-        COUNT(*) FILTER (WHERE o.status = 'pending_approval')::int AS pending_approval,
-        COUNT(*) FILTER (WHERE o.status IN ('active', 'preparing', 'ready', 'serving'))::int AS open
-        ${offline}
-      FROM orders o
-      WHERE o.business_id = ${businessId}
-        AND o.deleted_at IS NULL
-        AND o.status IN ('pending_approval', 'active', 'preparing', 'ready', 'serving')`);
-    return {
-      pendingApproval: Number(row?.pending_approval ?? 0),
-      open: Number(row?.open ?? 0),
-      offlineReview: opts.offlineReview
-        ? Number(row?.offline_review ?? 0)
-        : null,
-    };
+    return queries.orderCounts(this.prisma, businessId, opts);
   }
 
   /**
    * BE-ORD-01: count, gross, refunds and net over every order matching the
-   * `GET …/orders` filters, in one SQL aggregate (never a page sum).
-   *
-   * Money counts only for invoiced orders (`completed`, payment status
-   * `paid` / `partially_refunded` / `refunded`). Refunds are the credit-note
-   * value (`coalesce(credit_note_amount, amount)`) of COMPLETED refunds on
-   * the order's live payments, capped per order at its total. This is an
-   * order-list filter aggregate (orders dated by creation, refunds netted on
-   * their own order), deliberately not period net sales (analytics-brief
-   * BE-ANA-01 (c)): that is `salesFigures` in `src/lib/reporting`.
+   * `GET …/orders` filters, in one SQL aggregate (CH-10:
+   * `queries/order-aggregates.ts`).
    */
   async getOrdersSummary(businessId: string, filters?: OrderListFilters) {
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        count: bigint | number;
-        revenue_orders: bigint | number;
-        gross: Prisma.Decimal | number | string | null;
-        refunds: Prisma.Decimal | number | string | null;
-      }>
-    >(Prisma.sql`
-      SELECT
-        COUNT(*) AS count,
-        COUNT(*) FILTER (WHERE t.invoiced) AS revenue_orders,
-        COALESCE(SUM(t.total) FILTER (WHERE t.invoiced), 0) AS gross,
-        COALESCE(SUM(LEAST(t.total, t.credited)) FILTER (WHERE t.invoiced), 0) AS refunds
-      FROM (
-        SELECT
-          GREATEST(0, COALESCE((o.pricing->>'total')::numeric, 0)) AS total,
-          (o.status = 'completed'
-            AND o.payment_status IN (${Prisma.join([...INVOICED_PAYMENT_STATUSES])})) AS invoiced,
-          COALESCE(r.credited, 0) AS credited
-        FROM orders o
-        LEFT JOIN LATERAL (
-          SELECT SUM(COALESCE(rf.credit_note_amount, rf.amount)) AS credited
-          FROM refunds rf
-          JOIN payments p ON p.id = rf.payment_id
-          WHERE p.order_id = o.id
-            AND p.business_id = o.business_id
-            AND p.deleted_at IS NULL
-            AND rf.business_id = o.business_id
-            AND rf.status = 'completed'
-        ) r ON TRUE
-        WHERE ${OrderService.orderFiltersSql(businessId, filters)}
-      ) t
-    `);
-    const row = rows[0];
-    const gross = roundMoney(Number(row?.gross ?? 0));
-    const refunds = roundMoney(Number(row?.refunds ?? 0));
-    return {
-      summary: {
-        count: Number(row?.count ?? 0),
-        revenueOrders: Number(row?.revenue_orders ?? 0),
-        gross,
-        refunds,
-        net: roundMoney(gross - refunds),
-      },
-    };
+    return queries.ordersSummary(this.prisma, businessId, filters);
   }
 
-  /**
-   * BE-ORD-04: give every `auditTrail` entry a display name for its actor, so
-   * no client renders a raw user id. Users are looked up by the ids found in
-   * this (already tenant-scoped) order only.
-   */
-  private async withAuditActorNames<
-    T extends { auditTrail: Prisma.JsonValue[] },
-  >(order: T): Promise<T> {
-    const entries = (order.auditTrail ?? []) as unknown as Array<
-      Record<string, unknown>
-    >;
-    // The approver of a discount or void (online PIN, remote approval or an
-    // offline device PIN) is named too (OFF-07), never shown as a raw id.
-    const approverOf = (e: Record<string, unknown> | undefined) => {
-      const d = e?.details as Record<string, unknown> | undefined;
-      const v = d?.approvedBy ?? d?.discountApprovedBy;
-      return typeof v === 'string' ? v : undefined;
-    };
-    const ids = [
-      ...new Set(
-        entries
-          .flatMap((e) => [e?.performedBy, approverOf(e)])
-          .filter(
-            (v): v is string =>
-              typeof v === 'string' && !(v.toLowerCase() in NON_USER_ACTORS),
-          ),
-      ),
-    ];
-    const users = ids.length
-      ? await this.prisma.user.findMany({
-          where: { id: { in: ids } },
-          select: { id: true, name: true },
-        })
-      : [];
-    const names = new Map(users.map((u) => [u.id, u.name]));
-    const auditTrail = entries.map((e) => {
-      const by = typeof e?.performedBy === 'string' ? e.performedBy : '';
-      const fixed = NON_USER_ACTORS[by.toLowerCase()];
-      const approver = approverOf(e);
-      return {
-        ...e,
-        ...(approver && {
-          details: {
-            ...(e.details as Record<string, unknown>),
-            approvedByName: names.get(approver) || null,
-          },
-        }),
-        performedByName: fixed ?? (names.get(by) || null),
-      };
-    });
-    return { ...order, auditTrail: auditTrail as unknown as T['auditTrail'] };
-  }
-
+  /** One order, its audit actors named (CH-10: `queries/order-detail.ts`). */
   async getOrderById(businessId: string, orderId: string) {
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-      include: {
-        table: { select: ORDER_TABLE_SELECT },
-        staff: {
-          select: { id: true, name: true, email: true },
-        },
-        payments: true,
-      },
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    return {
-      order: presentOrderContact(await this.withAuditActorNames(order)),
-    };
+    return queries.orderDetail(this.prisma, businessId, { id: orderId });
   }
 
   async getOrderByNumber(businessId: string, orderNumber: string) {
-    const order = await this.prisma.order.findFirst({
-      where: { orderNumber, businessId, deletedAt: null },
-      include: {
-        table: { select: ORDER_TABLE_SELECT },
-        staff: {
-          select: { id: true, name: true, email: true },
-        },
-        payments: true,
-      },
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    return {
-      order: presentOrderContact(await this.withAuditActorNames(order)),
-    };
+    return queries.orderDetail(this.prisma, businessId, { orderNumber });
   }
 
   /**
-   * Open orders, newest first. `pending_approval` orders are included for the
-   * POS and the approval prompt, and left out for kitchen screens (BE-ORD-05):
-   * when `excludePendingApproval` is set or a `stationId` is given.
+   * Open orders, newest first; kitchen screens leave out `pending_approval`
+   * (BE-ORD-05). CH-10: `queries/active-orders.ts`.
    */
   async getActiveOrders(
     businessId: string,
     stationId?: string,
     opts?: { excludePendingApproval?: boolean },
   ) {
-    const kitchenView = !!stationId || opts?.excludePendingApproval === true;
-    const found = await this.prisma.order.findMany({
-      where: {
-        businessId,
-        status: {
-          in: kitchenView
-            ? ['active', 'preparing', 'ready', 'serving']
-            : ['active', 'preparing', 'ready', 'serving', 'pending_approval'],
-        },
-        deletedAt: null,
-      },
-      orderBy: { createdAt: 'desc' },
-      omit: ORDER_LIST_OMIT,
-    });
-    const rows = await this.withListRelations(businessId, found);
-    // Contact masked before any branch (compliance PR-2).
-    const orders = presentOrdersContact(rows);
-
-    if (stationId) {
-      const station = await this.prisma.kitchenStation.findFirst({
-        where: { id: stationId, businessId, isActive: true },
-      });
-
-      if (!station) {
-        return { orders: [] };
-      }
-
-      const filteredOrders = orders
-        .map((order) => {
-          const items = order.items as unknown as OrderItem[];
-          // Ready to serve wins over routing: those lines reach no station.
-          const stationItems = items.filter(
-            (item) =>
-              isKitchenLine(item) &&
-              item.categoryId &&
-              station.categoryIds.includes(item.categoryId) &&
-              item.status !== 'ready',
-          );
-          if (stationItems.length === 0) return null;
-
-          const otherPendingItems = items.filter(
-            (item) =>
-              isKitchenLine(item) &&
-              item.status !== 'served' &&
-              (!item.categoryId ||
-                !station.categoryIds.includes(item.categoryId)),
-          ).length;
-
-          return {
-            ...order,
-            items: stationItems as unknown as typeof order.items,
-            _stationMeta: {
-              stationName: station.name,
-              stationColor: station.displayColor,
-              stationItemCount: stationItems.length,
-              otherPendingItems,
-            },
-          };
-        })
-        .filter(Boolean);
-
-      return { orders: filteredOrders };
-    }
-
-    // The kitchen screen without a station: kitchen lines only, and an order
-    // with none (only ready-to-serve lines) isn't the kitchen's at all.
-    if (kitchenView) {
-      return {
-        orders: orders.flatMap((order) => {
-          const items = order.items as unknown as OrderItem[];
-          if (!items.some((item) => item.readyToServe)) return [order];
-          const kitchenItems = items.filter((item) => !item.readyToServe);
-          if (!kitchenItems.some(isKitchenLine)) return [];
-          return [
-            { ...order, items: kitchenItems as unknown as typeof order.items },
-          ];
-        }),
-      };
-    }
-
-    return { orders };
+    return queries.activeOrders(this.prisma, businessId, stationId, opts);
   }
 
   // ---------------------------------------------------------------------
@@ -2718,18 +1331,14 @@ export class OrderService {
    * (`SELECT … FOR UPDATE`, the same lock every payment writer takes). All
    * JSON read-modify-write of items/pricing happens inside, so a concurrent
    * payment, KDS status change or second edit can't interleave with it.
+   * OFF-03a: `offline` is an offline command; its `sync_commands` row is
+   * written in this same transaction, after the edit, so it commits or
+   * rolls back with it.
    */
   private async withLockedOrder<T>(
     businessId: string,
     orderId: string,
-    fn: (
-      tx: Prisma.TransactionClient,
-      order: Prisma.OrderGetPayload<object>,
-    ) => Promise<T>,
-    /**
-     * OFF-03a: an offline command; its `sync_commands` row is written in this
-     * same transaction, after the edit, so it commits or rolls back with it.
-     */
+    fn: LockedOrderStep<T>,
     offline?: OfflineContext,
   ): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
@@ -2747,12 +1356,6 @@ export class OrderService {
   }
 
   /**
-   * Edits to an order that is already fully settled (paid, or paid and part-
-   * refunded) need a manager: they change what a closed bill says. The edit is
-   * then re-derived through recomputeOrderPaymentState — adding items re-opens
-   * it as `partial`, removing items flags the excess for refund — and audited.
-   */
-  /**
    * GST (QA-1 follow-up): an order whose tax invoice is issued (numbered
    * when it was paid in full) never changes: no new lines (a recalled order
    * included), no quantity change, void, removal, discount, coupon, points
@@ -2760,47 +1363,15 @@ export class OrderService {
    * guest. More food goes on a new order (its own invoice); money back goes
    * through a refund, which issues a credit note. 409 `ORDER_INVOICE_ISSUED`.
    */
-  static assertInvoiceNotIssued(order: {
-    invoiceNumber?: string | null;
-    invoicedAt?: Date | null;
-    pricing?: unknown;
-    paymentStatus?: string | null;
-  }): void {
-    if (
-      !invoiceIssued({
-        invoiceNumber: order.invoiceNumber,
-        invoicedAt: order.invoicedAt,
-        total: (order.pricing as { total?: unknown } | null)?.total as number,
-        paymentStatus: order.paymentStatus,
-      })
-    ) {
-      return;
-    }
-    throw new ConflictException({
-      code: 'ORDER_INVOICE_ISSUED',
-      message:
-        'This order’s tax invoice is already issued, so it can’t change. Start a new order for more items; give money back with a refund.',
-      details: { invoiceNumber: order.invoiceNumber ?? null },
-    });
-  }
+  static readonly assertInvoiceNotIssued = assertInvoiceNotIssued;
 
-  private static assertCanEditSettledOrder(
-    order: { paymentStatus: string },
-    actor?: OrderActor,
-  ): boolean {
-    const settled = SETTLED_ORDER_PAYMENT_STATUSES.includes(
-      order.paymentStatus,
-    );
-    if (!settled) return false;
-    if (getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)) {
-      throw new ForbiddenException({
-        code: 'PAID_ORDER_EDIT_REQUIRES_MANAGER',
-        message:
-          'This order is already paid. A manager must make changes to it.',
-      });
-    }
-    return true;
-  }
+  /**
+   * Edits to an order that is already fully settled (paid, or paid and part-
+   * refunded) need a manager: they change what a closed bill says. The edit is
+   * then re-derived through recomputeOrderPaymentState — adding items re-opens
+   * it as `partial`, removing items flags the excess for refund — and audited.
+   */
+  private static readonly assertCanEditSettledOrder = assertCanEditSettledOrder;
 
   /**
    * Everything a cancelled order gives back, in the cancelling transaction
@@ -2826,7 +1397,7 @@ export class OrderService {
     });
     // RX-20: a cancelled sale pays its salespeople nothing (their rows go;
     // an open order was never returned, so there are no reversals).
-    if (row && OrderService.namesSalesperson(row)) {
+    if (row && namesSalesperson(row)) {
       await tx.staffCommission.deleteMany({
         where: {
           businessId,
@@ -2913,8 +1484,8 @@ export class OrderService {
       requireOrderActionApproval: this.requireOrderActionApproval.bind(this),
       releaseOrderPromotionsTx: this.releaseOrderPromotionsTx.bind(this),
       reconcileStock: this.reconcileStock.bind(this),
-      settleCloseFacts: OrderService.settleCloseFacts,
-      deliveryUnderWay: OrderService.deliveryUnderWay,
+      settleCloseFacts,
+      deliveryUnderWay,
       lineSentToKitchen: OrderService.lineSentToKitchen,
       kitchenStarted: OrderService.kitchenStarted,
       offlineStatusIsNoop: OrderService.offlineStatusIsNoop,
@@ -2924,82 +1495,14 @@ export class OrderService {
     };
   }
 
-  /** QA-5: the order's delivery holds it open (`deliveryHoldsOrder`). */
-  static async deliveryUnderWay(
-    db: Pick<Prisma.TransactionClient, 'delivery'>,
-    businessId: string,
-    orderId: string,
-  ): Promise<boolean> {
-    const delivery = await db.delivery.findFirst({
-      where: { orderId, businessId },
-      select: { status: true, resolution: true },
-    });
-    return deliveryHoldsOrder(delivery?.status, delivery?.resolution);
-  }
+  /** QA-5: the order's delivery holds it open (CH-10: `status/settle-close-facts.ts`). */
+  static readonly deliveryUnderWay = deliveryUnderWay;
 
   /**
-   * What `closesOnSettle` needs beyond status and balance (QA-1 follow-up):
-   * the order's type and table, when the kitchen was done and when it became
-   * fully paid (the time of supply when earlier, else the invoice date), and
-   * whether its party has left the table (the session ended, or a new party
-   * started one). Only a dine-in order at a table reads the table.
+   * What `closesOnSettle` needs beyond status and balance (QA-1 follow-up).
+   * CH-10: in `status/settle-close-facts.ts`.
    */
-  static async settleCloseFacts(
-    db: Pick<Prisma.TransactionClient, 'table' | 'delivery'>,
-    businessId: string,
-    order: {
-      id: string;
-      orderType: string | null;
-      tableId: string | null;
-      timestamps: unknown;
-      invoicedAt: Date | null;
-      suppliedAt: Date | null;
-      createdAt: Date;
-    },
-  ): Promise<SettleCloseFacts> {
-    const facts: SettleCloseFacts = {
-      orderType: order.orderType,
-      tableId: order.tableId,
-      kitchenDoneAt:
-        ((order.timestamps ?? {}) as OrderTimestamps).servingAt ?? null,
-      settledAt: order.suppliedAt ?? order.invoicedAt ?? null,
-    };
-    // QA-5: a delivery the rider has (or a failure staff haven't decided)
-    // keeps a settled order open; delivered closes it.
-    if (order.orderType === 'delivery') {
-      return {
-        ...facts,
-        deliveryUnderWay: await OrderService.deliveryUnderWay(
-          db,
-          businessId,
-          order.id,
-        ),
-      };
-    }
-    if (order.orderType !== 'dine_in' || !order.tableId) return facts;
-    const table = await db.table.findFirst({
-      where: { id: order.tableId, businessId },
-      select: { currentSession: true },
-    });
-    const session = (table?.currentSession ?? null) as {
-      startedAt?: unknown;
-      orderId?: unknown;
-    } | null;
-    if (!session) return { ...facts, partyLeft: true };
-    const started =
-      typeof session.startedAt === 'string'
-        ? new Date(session.startedAt).getTime()
-        : NaN;
-    // A session we can't date: assume the party is still there.
-    if (!Number.isFinite(started)) return facts;
-    const created =
-      order.createdAt instanceof Date ? order.createdAt.getTime() : NaN;
-    const ours =
-      session.orderId === order.id ||
-      !Number.isFinite(created) ||
-      created >= started;
-    return ours ? facts : { ...facts, partyLeft: true };
-  }
+  static readonly settleCloseFacts = settleCloseFacts;
 
   /**
    * Staff ended a table's session (the party left): its settled kitchen-done
@@ -3083,11 +1586,7 @@ export class OrderService {
         !closesOnSettle({
           status: order.status,
           balanceDue: Number(order.balanceDue),
-          ...(await OrderService.settleCloseFacts(
-            this.prisma,
-            event.businessId,
-            order,
-          )),
+          ...(await settleCloseFacts(this.prisma, event.businessId, order)),
         })
       ) {
         return;
@@ -3263,7 +1762,7 @@ export class OrderService {
       roundItemsWithoutSaleFields: OrderService.roundItemsWithoutSaleFields,
       assertInvoiceNotIssued: OrderService.assertInvoiceNotIssued,
       assertCanEditSettledOrder: OrderService.assertCanEditSettledOrder,
-      assertLineDiscountShareKept: OrderService.assertLineDiscountShareKept,
+      assertLineDiscountShareKept,
       statusAfterAddingItems: OrderService.statusAfterAddingItems,
       lineSentToKitchen: OrderService.lineSentToKitchen,
       kitchenStarted: OrderService.kitchenStarted,
@@ -3392,7 +1891,7 @@ export class OrderService {
       repriceFrom: this.repriceFrom.bind(this),
       writeRepricedOrder: this.writeRepricedOrder.bind(this),
       releaseOrderPromotionsTx: this.releaseOrderPromotionsTx.bind(this),
-      syncSalesCommissionsTx: this.syncSalesCommissionsTx.bind(this),
+      syncSalesCommissionsTx,
       checkManagerApproval: this.checkManagerApproval.bind(this),
       applyOfflineDiscountPolicy: this.applyOfflineDiscountPolicy.bind(this),
       priceLines: this.priceLines.bind(this),
@@ -3409,115 +1908,17 @@ export class OrderService {
     };
   }
 
-  /**
-   * The table's open bills (QA P3-6): every order still holding it (not
-   * closed, whatever the kitchen says: preparing, ready, served, a QR order
-   * waiting for staff), plus one closed in the last day with money still due
-   * (a manager closed it unpaid), newest first.
-   */
+  /** The table's open bills (QA P3-6). CH-10: `queries/table-orders.ts`. */
   async getOrdersByTable(businessId: string, tableId: string) {
-    const orders = await this.prisma.order.findMany({
-      where: {
-        businessId,
-        tableId,
-        deletedAt: null,
-        OR: [
-          { status: { in: [...TABLE_HOLDING_ORDER_STATUSES] } },
-          {
-            status: 'completed',
-            balanceDue: { gt: 0 },
-            createdAt: { gte: new Date(Date.now() - 24 * 60 * 60_000) },
-          },
-        ],
-      },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        staff: {
-          select: { id: true, name: true, email: true },
-        },
-      },
-    });
-
-    return { orders: presentOrdersContact(orders) };
+    return queries.tableOrders(this.prisma, businessId, tableId);
   }
 
-  /** Reporting windows are bounded so a query can't scan unbounded history. */
-  static assertWindow(days: number): void {
-    if (!Number.isFinite(days) || days < 1 || days > MAX_REVENUE_WINDOW_DAYS) {
-      throw new BadRequestException(
-        `days must be between 1 and ${MAX_REVENUE_WINDOW_DAYS}`,
-      );
-    }
-  }
+  /** Reporting windows are bounded (CH-10: `queries/stats-window.ts`). */
+  static readonly assertWindow = queries.assertWindow;
 
   /**
-   * The business's reporting context and a window of whole business days
-   * (BE-ANA-03): `date` is a `YYYY-MM-DD` day in the business timezone; a
-   * `period` is that many days ending today (`yesterday` the day before).
-   */
-  private async statsRange(
-    businessId: string,
-    date?: string,
-    period?: string,
-    now: Date = new Date(),
-  ) {
-    const { timeZone, currency } = await businessFinanceContext(
-      this.prisma,
-      businessId,
-    );
-    if (date !== undefined && date !== '') {
-      const key = date.trim().slice(0, 10);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
-        throw new BadRequestException('Invalid date');
-      }
-      return {
-        timeZone,
-        currency,
-        range: parseFinanceRange(key, key, timeZone),
-      };
-    }
-    return {
-      timeZone,
-      currency,
-      range: resolveAnalyticsRange(
-        { period: period || 'today' },
-        timeZone,
-        now,
-      ),
-    };
-  }
-
-  /** Whole business days ending today: `days` of them (top items, trends). */
-  private async daysWindow(businessId: string, days: number) {
-    OrderService.assertWindow(days);
-    const { timeZone, currency } = await businessFinanceContext(
-      this.prisma,
-      businessId,
-    );
-    const today = formatDateOnlyInTz(new Date(), timeZone);
-    const from = new Date(
-      Date.parse(`${today}T00:00:00Z`) - (days - 1) * 86_400_000,
-    )
-      .toISOString()
-      .slice(0, 10);
-    return {
-      timeZone,
-      currency,
-      range: parseFinanceRange(from, today, timeZone),
-    };
-  }
-
-  /**
-   * Order counts by creation (M10/M11) and sales on the one definition
-   * (analytics-brief §3, BE-ANA-01/-06): `totalRevenue` is **net sales**
-   * (bills settled in the window minus refunds made in it, business
-   * currency) and `averageOrderValue` is gross ÷ bills, so the tile equals
-   * the home and the GST page. Business-timezone days (BE-ANA-03).
-   */
-  /**
-   * The sales register for `orders/export` (BE-ANA-16): counted first, 413
-   * `EXPORT_TOO_LARGE` above `FINANCE_EXPORT_MAX_ROWS` (never a silent cap),
-   * then every invoice and credit note of the range in time order.
+   * The sales register for `orders/export` (BE-ANA-16), 413
+   * `EXPORT_TOO_LARGE` above the cap. CH-10: `queries/order-stats.ts`.
    */
   async exportSales(
     businessId: string,
@@ -3528,24 +1929,7 @@ export class OrderService {
     timeZone: string;
     range: FinanceRange;
   }> {
-    const { timeZone } = await businessFinanceContext(this.prisma, businessId);
-    const keyOf = (v: string | undefined) => v?.slice(0, 10);
-    const range = parseFinanceRange(keyOf(from), keyOf(to), timeZone);
-    const count = await salesRegisterCount(this.prisma, businessId, range);
-    if (count > FINANCE_EXPORT_MAX_ROWS) {
-      throw new PayloadTooLargeException({
-        code: 'EXPORT_TOO_LARGE',
-        message: `This export has ${count} rows, more than the ${FINANCE_EXPORT_MAX_ROWS} one file can hold. Narrow the range.`,
-        details: { limit: FINANCE_EXPORT_MAX_ROWS, rows: count },
-      });
-    }
-    const rows = await salesRegister(
-      this.prisma,
-      businessId,
-      range,
-      FINANCE_EXPORT_MAX_ROWS,
-    );
-    return { rows, timeZone, range };
+    return queries.exportSalesRegister(this.prisma, businessId, { from, to });
   }
 
   /** One audit row per sales export: who, which range, how many rows. */
@@ -3553,216 +1937,42 @@ export class OrderService {
     return recordExportAudit(this.prisma, e);
   }
 
+  /** Order counts and net sales for a day or period (CH-10: `queries/order-stats.ts`). */
   async getOrderStats(businessId: string, date?: string, period?: string) {
-    const { currency, range } = await this.statsRange(businessId, date, period);
-    const [counts, sales] = await Promise.all([
-      this.prisma.$queryRaw<
-        [
-          {
-            total: bigint;
-            completed: bigint;
-            cancelled: bigint;
-            active: bigint;
-          },
-        ]
-      >`
-        SELECT
-          COUNT(*) as total,
-          COUNT(*) FILTER (WHERE status = 'completed') as completed,
-          COUNT(*) FILTER (WHERE status = 'cancelled') as cancelled,
-          COUNT(*) FILTER (WHERE status = 'active') as active
-        FROM orders
-        WHERE business_id = ${businessId}
-          AND deleted_at IS NULL
-          AND created_at >= ${range.start} AND created_at < ${range.end}
-      `,
-      salesFigures(this.prisma, {
-        scope: businessId,
-        currency,
-        window: range,
-      }),
-    ]);
-
-    const row = counts[0];
-    return {
-      stats: {
-        totalOrders: Number(row?.total ?? 0),
-        activeOrders: Number(row?.active ?? 0),
-        completedOrders: Number(row?.completed ?? 0),
-        cancelledOrders: Number(row?.cancelled ?? 0),
-        totalRevenue: sales.netSales,
-        averageOrderValue: sales.averageBill ?? 0,
-      },
-    };
+    return queries.orderStats(this.prisma, businessId, { date, period });
   }
 
-  /**
-   * Top items over the last `days` business days: item sales on the
-   * window's invoices, cancelled lines excluded (BE-ANA-05), grouped by
-   * menu item with its latest name (M16).
-   */
-  async getTopSellingItems(
-    businessId: string,
-    limit: number = 5,
-    days: number = 7,
-  ) {
-    const { currency, range } = await this.daysWindow(businessId, days);
-    const [r, names] = await Promise.all([
-      itemSales(this.prisma, {
-        businessId,
-        currency,
-        window: range,
-        limit: Math.max(1, Math.min(limit, 100)),
-      }),
-      menuCategoryNames(this.prisma, businessId),
-    ]);
-    return {
-      items: r.items.map((i) => ({
-        id: i.menuItemId ?? i.key,
-        name: i.name,
-        // The category's current name, as before (the line stamps its id).
-        category: i.categoryId
-          ? (names.get(i.categoryId) ?? 'Removed category')
-          : 'Menu Item',
-        quantitySold: i.quantity,
-        revenue: i.value,
-      })),
-    };
-  }
-
-  /**
-   * Orders by hour over the last `days` business days, on the business
-   * clock (BE-ANA-03): orders placed (cancelled and deleted excluded) and
-   * their gross value. All 24 hours, in hour order (BE-ANA-22: the old top
-   * six left holes in the POS "busy hours" chart); `busiest` ranks them.
-   */
-  async getPeakHours(businessId: string, days: number = 7) {
-    const { timeZone, currency, range } = await this.daysWindow(
-      businessId,
-      days,
-    );
-    const buckets = await placedOrdersByHour(this.prisma, {
-      businessId,
-      currency,
-      timeZone,
-      window: range,
+  /** Top items over the last `days` business days (default 5 items, 7 days). */
+  async getTopSellingItems(businessId: string, limit?: number, days?: number) {
+    return queries.topSellingItems(this.prisma, businessId, {
+      limit: limit === undefined ? 5 : limit,
+      days: days === undefined ? 7 : days,
     });
-
-    const formatHour = (hour: number): string => {
-      const suffix = hour >= 12 ? 'PM' : 'AM';
-      const displayHour = hour % 12 || 12;
-      return `${displayHour}:00 ${suffix}`;
-    };
-
-    return {
-      hours: buckets.map((b) => ({
-        hour: formatHour(b.hour),
-        hourValue: b.hour,
-        orderCount: b.orders,
-        revenue: b.value,
-      })),
-      /** Hours with orders, busiest first (ties: earlier hour first). */
-      busiest: buckets
-        .filter((b) => b.orders > 0)
-        .sort((a, b) => b.orders - a.orders || a.hour - b.hour)
-        .map((b) => b.hour),
-    };
   }
 
-  /**
-   * Net sales per business day over the last `days` days (M1 per day, every
-   * day present); `orders` is that day's bills.
-   */
-  async getRevenueTrends(businessId: string, days: number = 30) {
-    const { timeZone, currency, range } = await this.daysWindow(
-      businessId,
-      days,
-    );
-    const rows = await salesByDay(this.prisma, {
-      scope: businessId,
-      currency,
-      window: range,
-      timeZone,
-      from: range.from,
-      to: range.to,
-    });
-    return {
-      trends: rows.map((d) => ({
-        date: d.date,
-        revenue: d.netSales,
-        orders: d.bills,
-      })),
-    };
+  /** Orders by hour over the last `days` business days (default 7). */
+  async getPeakHours(businessId: string, days?: number) {
+    const window = days === undefined ? 7 : days;
+    return queries.peakHours(this.prisma, businessId, window);
   }
 
+  /** Net sales per business day over the last `days` days (default 30). */
+  async getRevenueTrends(businessId: string, days?: number) {
+    const window = days === undefined ? 30 : days;
+    return queries.revenueTrends(this.prisma, businessId, window);
+  }
+
+  /** Soft-delete an order with no money or invoice (CH-10: `status/soft-delete.ts`). */
   async softDelete(
     businessId: string,
     orderId: string,
     staffId: string,
-    context?: { ipAddress?: string; userAgent?: string },
+    context?: SoftDeleteContext,
   ) {
-    const existing = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-    });
-
-    if (!existing) {
-      throw new NotFoundException('Order not found');
-    }
-
-    if (existing.status === 'active') {
-      throw new BadRequestException(
-        'Cannot delete an active order. Cancel it first.',
-      );
-    }
-
-    const order = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, locked) => {
-        const payments = await loadOrderPayments(tx, locked);
-        const hasMoney = payments.some((p) =>
-          (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status),
-        );
-        // AG-02: a 9(5) app order is a supply reported in Table 14(b) even
-        // without a tax invoice of ours: it stays in the records too.
-        if (
-          hasMoney ||
-          locked.invoiceNumber ||
-          locked.taxRegime === 'ecom_9_5'
-        ) {
-          throw new BadRequestException({
-            code: 'ORDER_HAS_PAYMENTS',
-            message:
-              'This order has payments or an invoice, so it must stay in your sales and tax records. It cannot be deleted.',
-          });
-        }
-
-        await tx.order.updateMany({
-          where: { id: orderId, businessId },
-          data: { deletedAt: new Date() },
-        });
-        await markOrderSalesDays(tx, businessId, [orderId]);
-
-        await tx.auditLog.create({
-          data: {
-            businessId,
-            userId: staffId,
-            action: 'order.delete',
-            resource: 'order',
-            resourceId: orderId,
-            details: { orderNumber: existing.orderNumber } as object,
-            ipAddress: context?.ipAddress,
-            userAgent: context?.userAgent,
-          },
-        });
-
-        return tx.order.findFirst({
-          where: { id: orderId, businessId },
-        });
-      },
+    return softDeleteOrder(
+      { businessId, orderId, staffId, context },
+      { prisma: this.prisma, withLockedOrder: this.withLockedOrder.bind(this) },
     );
-
-    return { message: 'Order deleted successfully', order };
   }
 
   /**
@@ -3778,14 +1988,8 @@ export class OrderService {
     offline?: OfflineContext,
     kot?: OfflineKotPrint,
   ) {
-    return this.recordKotPrint({
-      businessId,
-      orderId,
-      staffId,
-      reprint: false,
-      offline,
-      kot,
-    });
+    const req = { businessId, orderId, staffId, offline, kot };
+    return this.recordKotPrint({ ...req, reprint: false });
   }
 
   /** A KOT reprint, audited as `order.kot_reprinted`. */
@@ -3796,199 +2000,26 @@ export class OrderService {
     offline?: OfflineContext,
     kot?: OfflineKotPrint,
   ) {
-    return this.recordKotPrint({
-      businessId,
-      orderId,
-      staffId,
-      reprint: true,
-      offline,
-      kot,
-    });
+    const req = { businessId, orderId, staffId, offline, kot };
+    return this.recordKotPrint({ ...req, reprint: true });
   }
 
-  /**
-   * Audit a KOT print under the order row lock (the audit trail is JSON
-   * read-modify-write) and return the server's KOT payload: the order's own
-   * non-cancelled lines, never the client cart. The kitchen lines the ticket
-   * carried are stamped `kotPrintedAt` (OFF-03a), so a later void knows it
-   * went to the kitchen. Offline (a KOT the till printed locally, §3.2
-   * `order.kot`): the print time and the lines are the device's, and only
-   * those lines are stamped.
-   */
-  private async recordKotPrint(req: KotPrintRequest) {
-    const { businessId, orderId, staffId, offline, kot } = req;
-    const reprintRequested = req.reprint;
-    const now = new Date().toISOString();
-    const printedAt =
-      offline && kot?.printedAt
-        ? kot.printedAt
-        : (offline?.capturedAt.toISOString() ?? now);
-    const { order, isReprint } = await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
-        const items = existing.items as unknown as OrderItem[];
-        // Only ready-to-serve lines (a water bottle), or a type with no
-        // kitchen (ORD-1: counter, service): there is no ticket to print, so
-        // nothing is logged either.
-        if (
-          !orderUsesKitchen(existing.orderType) ||
-          !items.some(isKitchenLine)
-        ) {
-          throw new BadRequestException(
-            'Nothing on this order goes to the kitchen.',
-          );
-        }
-        const auditTrail = (existing.auditTrail ??
-          []) as unknown as OrderAuditEntry[];
-        const printedBefore = auditTrail.some(
-          (e) =>
-            e.action === 'order.kot_printed' ||
-            e.action === 'order.kot_reprinted',
-        );
-        const reprint = reprintRequested || printedBefore;
-        const wanted = offline && kot?.lineIds ? new Set(kot.lineIds) : null;
-        const printedLines = items.filter(
-          (i) =>
-            isKitchenLine(i) &&
-            i.status !== 'cancelled' &&
-            (!wanted || wanted.has(i.id)),
-        );
-        let stamped = false;
-        for (const line of printedLines) {
-          const l = line as OrderItem & { kotPrintedAt?: string };
-          if (!l.kotPrintedAt) {
-            l.kotPrintedAt = printedAt;
-            stamped = true;
-          }
-        }
-        auditTrail.push({
-          action: reprint ? 'order.kot_reprinted' : 'order.kot_printed',
-          performedBy: staffId,
-          performedAt: offline ? printedAt : now,
-          details: {
-            lineIds: printedLines.map((i) => i.id),
-            ...(offline && {
-              source: offline.online ? 'online' : 'offline',
-              printedAt,
-            }),
-          },
-        });
-        await tx.order.updateMany({
-          where: { id: orderId, businessId },
-          data: {
-            ...(stamped && { items: items as unknown as object[] }),
-            auditTrail: auditTrail as unknown as Prisma.InputJsonValue[],
-          },
-        });
-        return { order: existing, isReprint: reprint };
-      },
-      offline,
-    );
-
-    // BE-OO-26: with table PINs on, the KOT carries the session PIN so the
-    // server can hand it to the diners at the table (staff route only; the
-    // table pack's `kotExtras`, ORD-2). A KOT replayed from a device was
-    // printed already: no PIN to hand out.
-    const kotExtras = offline
-      ? {}
-      : await this.lifecycle.kotExtras({ businessId, order });
-    const kitchenLines = (order.items as unknown as OrderItem[]).filter(
-      isKitchenLine,
-    );
-    const kitchenNames = await loadMenuNameTranslations(
-      this.prisma,
-      businessId,
-      kitchenLines.filter((l) => !l.translations).map((l) => l.menuItemId),
-    );
-
-    return {
-      message: isReprint ? 'KOT reprint logged' : 'KOT print logged',
-      kot: {
-        orderNumber: order.orderNumber,
-        dailyNumber: order.dailyNumber ?? null,
-        tableNumber: order.tableNumber,
-        ...kotExtras,
-        staffName: order.staffName,
-        orderType: order.orderType,
-        // AG-03: "SWIGGY #4521" on the ticket header (null on other orders).
-        orderSource: order.orderSource,
-        channel: order.channel ?? null,
-        externalOrderId: order.externalOrderId ?? null,
-        // Kitchen lines only: ready-to-serve lines are handed over at the
-        // till and never reach the kitchen, on the first print or a reprint.
-        // Each carries the menu's Hindi / Marathi name (i18n PR 4) so a
-        // printer in that language prints it.
-        items: withLineTranslations(kitchenLines, kitchenNames),
-        createdAt: order.createdAt,
-        printedAt: now,
-        ...(isReprint && { reprintedAt: now }),
-        isReprint,
-      },
-    };
+  /** CH-10: the locked stamp and the KOT payload live in `order/kot/`. */
+  private recordKotPrint(req: KotPrintRequest) {
+    return kotOps.recordKotPrint(req, {
+      prisma: this.prisma,
+      lifecycle: this.lifecycle,
+      withLockedOrder: this.withLockedOrder.bind(this),
+    });
   }
 
   /**
    * The per-order receipt (BE-POS-07): the whole bill and every payment on
-   * it, from stored server figures. No customer data.
+   * it, from stored server figures. No customer data. CH-10:
+   * `receipt/order-receipt-data.ts`.
    */
   async getOrderReceipt(businessId: string, orderId: string) {
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-      include: {
-        table: { select: { displayName: true, tableNumber: true } },
-        staff: { select: { name: true } },
-        business: {
-          select: {
-            name: true,
-            type: true,
-            logo: true,
-            address: true,
-            contact: true,
-            businessInfo: true,
-            // QA-F1 (RCP-1): the GST registration lives in `settings.tax`.
-            settings: true,
-          },
-        },
-      },
-    });
-    if (!order) throw new NotFoundException('Order not found');
-    const payments = await this.prisma.payment.findMany({
-      where: { orderId, businessId, deletedAt: null },
-      orderBy: { createdAt: 'asc' },
-    });
-    // The bill's local-language line (i18n PR 3 decision D1) reads each
-    // line's Hindi / Marathi name (i18n PR 4): guest lines keep theirs,
-    // staff lines take the menu's. Names only; amounts are untouched.
-    const lines = (order.items ?? []) as unknown as OrderItem[];
-    const names = await loadMenuNameTranslations(
-      this.prisma,
-      businessId,
-      lines.filter((l) => !l.translations).map((l) => l.menuItemId),
-    );
-    // RX-24: the IRP's IRN and signed QR, once issued (tenant-scoped).
-    const einvoice = await einvoicePrintFor(this.prisma, businessId, order);
-    // RX-25: the e-way bill number the portal issued (tenant-scoped).
-    const ewayBill = await ewayBillPrintFor(this.prisma, businessId, order);
-    const salespeople = await this.salespeopleNames(businessId, order);
-    return {
-      receipt: {
-        ...buildOrderReceipt(
-          {
-            ...order,
-            items: withLineTranslations(
-              lines,
-              names,
-            ) as unknown as typeof order.items,
-          },
-          payments,
-          order.business,
-          salespeople,
-        ),
-        einvoice,
-        ewayBill,
-      },
-    };
+    return receiptOps.orderReceiptData(this.prisma, businessId, orderId);
   }
 
   /**
@@ -4130,256 +2161,14 @@ export class OrderService {
     );
   }
 
+  /** The ESC/POS receipt. CH-10: the sections live in `order/receipt/`. */
   async getThermalReceiptData(
     businessId: string,
     orderId: string,
   ): Promise<Buffer> {
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, businessId, deletedAt: null },
-      include: {
-        table: { select: ORDER_TABLE_SELECT },
-        staff: { select: { id: true, name: true } },
-        payments: {
-          where: { deletedAt: null, businessId },
-          orderBy: { createdAt: 'asc' },
-        },
-        business: {
-          select: {
-            name: true,
-            type: true,
-            address: true,
-            contact: true,
-            businessInfo: true,
-            timezone: true,
-            // QA-F1 (RCP-1): the GST registration lives in `settings.tax`.
-            settings: true,
-          },
-        },
-      },
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    const items = order.items as unknown as OrderItem[];
-    const pricing = order.pricing as unknown as OrderPricing;
-    const address = order.business.address as {
-      street?: string;
-      city?: string;
-      state?: string;
-      zip?: string;
-    } | null;
-    const contact = order.business.contact as { phone?: string } | null;
-
-    // Every payment on the order (a split prints "cash + card" and the sum),
-    // from the same builder as the per-order receipt (BE-POS-07).
-    const salespeople = await this.salespeopleNames(businessId, order);
-    const summary = buildOrderReceipt(
-      order,
-      order.payments,
-      order.business,
-      salespeople,
+    return receiptOps.thermalReceipt(
+      { businessId, orderId },
+      { prisma: this.prisma, printService: this.printService },
     );
-    const methods = [...new Set(summary.payments.map((p) => p.method))];
-    const paymentMethod = methods.length ? methods.join(' + ') : 'cash';
-    const amountPaid = summary.payments.length
-      ? summary.totals.netPaid
-      : pricing.total;
-    const change = summary.payments.reduce((s, p) => s + (p.change ?? 0), 0);
-    // RX-24: the IRP's signed QR and IRN on a B2B tax invoice.
-    const einvoice = await einvoicePrintFor(this.prisma, businessId, order);
-    // RX-25: the e-way bill number, date and validity.
-    const ewayBill = await ewayBillPrintFor(this.prisma, businessId, order);
-
-    const receiptData: ReceiptData = {
-      businessName: order.business.name,
-      businessAddress: address
-        ? [address.street, address.city, address.state, address.zip]
-            .filter(Boolean)
-            .join(', ')
-        : undefined,
-      businessPhone: contact?.phone,
-      // QA-F1 (RCP-1): Settings › Tax's registration, the title, and below
-      // each line's HSN and rate and the GST by rate (CGST Rule 46).
-      gstin: summary.business.gstin,
-      ...(() => {
-        const documentTitle = receiptDocumentTitle(summary.order.documentKind);
-        return documentTitle ? { documentTitle } : {};
-      })(),
-      ...(summary.pricing.gstSummary.length && {
-        gstSummary: summary.pricing.gstSummary.map((g) => ({
-          rate: g.rate,
-          taxableValue: g.taxableValue,
-          components: g.components,
-        })),
-      }),
-      // QA-F1 (RCP-2/3): each tender by its printed word; an on-account bill
-      // says so, with its due date, instead of "Paid".
-      ...(summary.payments.length && {
-        tenders: summary.payments.map((p) => ({
-          label: printedPaymentMethod(p.method),
-          amount: p.amount,
-          ...(p.method === ON_ACCOUNT_TENDER && { onAccount: true }),
-        })),
-      }),
-      ...(summary.order.dueDate && {
-        dueDate: receiptDueDate(summary.order.dueDate),
-      }),
-      receiptNumber: order.invoiceNumber || order.orderNumber,
-      // OFF-05a: invoice date, and the date of supply of a sale a device took
-      // offline when the invoice was dated on another day (at sync).
-      ...(() => {
-        const invoiceDates = receiptInvoiceDates(
-          {
-            invoiceNumber: order.invoiceNumber,
-            invoicedAt: order.invoicedAt,
-            suppliedAt: order.suppliedAt,
-          },
-          order.business.timezone || 'Asia/Kolkata',
-        );
-        return invoiceDates ? { invoiceDates } : {};
-      })(),
-      callNumber: order.dailyNumber ?? undefined,
-      ...(summary.order.channel && {
-        appOrder: aggregatorOrderLabel(
-          summary.order.channel,
-          summary.order.externalOrderId,
-        ).toUpperCase(),
-      }),
-      ...(summary.pricing.taxNote && { taxNote: summary.pricing.taxNote }),
-      tableName: order.tableNumber || order.table?.displayName,
-      captainName: order.staffName || order.staff?.name,
-      ...(salespeople.length && { salesperson: salespeople.join(', ') }),
-      items: items
-        .filter((item) => item.status !== 'cancelled')
-        .map((item, i) => ({
-          name: item.name,
-          quantity: item.quantity,
-          price: item.basePrice,
-          // QA-F1 (RCP-1): HSN/SAC and rate (tax invoices only; the summary's
-          // lines are these lines, in this order).
-          ...(summary.lines[i]?.hsn && { hsn: summary.lines[i].hsn }),
-          ...(summary.lines[i]?.taxRate !== undefined && {
-            taxRate: summary.lines[i].taxRate,
-          }),
-          // RX-20: printed under the line; the subtotal is net of it.
-          ...(item.lineDiscount?.amount && {
-            lineTotal: item.totalPrice,
-            lineDiscount: item.lineDiscount.amount,
-          }),
-          // RX-21: the scheme on the line, printed under it (the subtotal is
-          // net of it), so the lines reconcile to the bill (CGST Rule 46).
-          ...(item.promotions?.length && {
-            lineTotal: item.totalPrice,
-            promotion: {
-              name:
-                item.promotions.find((p) => p.id === item.promotionId)?.name ??
-                item.promotions[0].name,
-              amount: linePromotionAmount(item),
-            },
-          }),
-          modifiers: item.modifiers
-            ? [
-                item.modifiers.size?.name,
-                item.modifiers.spiceLevel?.name,
-                ...(item.modifiers.addOns?.map((a) => a.name) || []),
-              ]
-                .filter(Boolean)
-                .join(', ') || undefined
-            : undefined,
-        })),
-      subtotal: pricing.subtotal,
-      taxBreakdown: pricing.taxBreakdown?.componentTotals
-        ? Object.entries(pricing.taxBreakdown.componentTotals).map(
-            ([name, amount]: [string, number]) => ({ name, amount }),
-          )
-        : undefined,
-      discount:
-        pricing.discountAmount > 0
-          ? { label: 'Discount', amount: pricing.discountAmount }
-          : undefined,
-      // TAX-2: GST inside the prices prints under the total.
-      ...(() => {
-        const incl = inclusiveTaxSummary(pricing);
-        return incl
-          ? {
-              taxInclusive: {
-                taxableValue: incl.taxableValue,
-                taxAdded: incl.taxAdded,
-              },
-            }
-          : {};
-      })(),
-      total: pricing.total,
-      paymentMethod,
-      amountPaid,
-      ...(change > 0 && { change: roundMoney(change) }),
-      ...(einvoice && { einvoice }),
-      ...(ewayBill && { ewayBill }),
-      timestamp: order.createdAt,
-      // RX-19: a retail invoice prints its number as a barcode (return lookup).
-      ...(summary.order.invoiceBarcode && {
-        invoiceBarcode: summary.order.invoiceBarcode,
-      }),
-    };
-
-    const encoded = this.printService.generateReceipt(receiptData);
-    return Buffer.from(encoded);
   }
-}
-
-/** The menu item ids order lines name (for the CAT-4 pricing menu). */
-export function lineItemIds(
-  items: ReadonlyArray<{ menuItemId?: unknown }> | null | undefined,
-): string[] {
-  return [
-    ...new Set(
-      (items ?? []).flatMap((i) =>
-        typeof i?.menuItemId === 'string' ? [i.menuItemId] : [],
-      ),
-    ),
-  ];
-}
-
-/**
- * What a sync menu (today's pricing menu with R's copies merged in) lacks
- * against the full menu (CAT-4), looking only at R's copies (today's items
- * came with their components and categories): combo components they name
- * that it doesn't hold, and whether one names a category today's pricing
- * menu doesn't hold (then today's categories are read, so a category that
- * still exists keeps today's kitchen setting).
- */
-type SyncMenuItem = {
-  id: string;
-  categoryId?: string;
-  comboComponents?: ReadonlyArray<{ menuItemId: string }> | null;
-};
-
-export function syncMenuGaps(
-  items: ReadonlyArray<SyncMenuItem>,
-  current: {
-    items: ReadonlyArray<object>;
-    categories: ReadonlyArray<{ id: string }>;
-  },
-): { itemIds: string[]; categories: boolean } {
-  const todays = new Set<object>(current.items);
-  const fromBook = items.filter((i) => !todays.has(i));
-  const have = new Set(items.map((i) => i.id));
-  const missing = new Set<string>();
-  for (const i of fromBook) {
-    for (const c of i.comboComponents ?? []) {
-      if (!have.has(c.menuItemId)) missing.add(c.menuItemId);
-    }
-  }
-  const cats = new Set(current.categories.map((c) => c.id));
-  return {
-    itemIds: [...missing],
-    categories: fromBook.some((i) => !!i.categoryId && !cats.has(i.categoryId)),
-  };
-}
-
-function dedupeById<T extends { id: string }>(list: readonly T[]): T[] {
-  const seen = new Set<string>();
-  return list.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
 }

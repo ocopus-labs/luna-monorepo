@@ -148,20 +148,18 @@ function earningsOf(
   deps: CreateOrderDeps,
 ) {
   const performedBy = b.req.options?.performedBy;
+  const lines = {
+    businessId: b.req.businessId,
+    orderItems: b.start.items,
+    catalogItems: b.lines.menu.items,
+  };
   return performedBy?.some(Boolean)
-    ? deps.resolveCommissions(
-        b.req.businessId,
-        b.start.items,
-        b.lines.menu.items,
-        performedBy,
-      )
-    : deps.resolveSalesCommissions(
-        b.req.businessId,
-        b.start.items,
+    ? deps.resolveCommissions({ ...lines, performedBy })
+    : deps.resolveSalesCommissions({
+        ...lines,
         pricing,
-        b.lines.menu.items,
-        b.lines.sales,
-      );
+        sales: b.lines.sales,
+      });
 }
 
 /**
