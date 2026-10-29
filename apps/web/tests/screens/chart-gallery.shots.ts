@@ -24,6 +24,16 @@ const OUT = fileURLToPath(
 );
 const FAMILIES = ['kit', 'cartesian', 'parts', 'radial', 'flow', 'time', 'stats', 'geo'] as const;
 const RUNS = Number(process.env.GALLERY_RUNS ?? 5);
+const ONE_PER_FAMILY = [
+  ['kit', 'TrendChart'],
+  ['cartesian', 'LineChart'],
+  ['parts', 'DonutChart'],
+  ['radial', 'GaugeChart'],
+  ['flow', 'SankeyChart'],
+  ['time', 'MatrixHeatmap'],
+  ['stats', 'ParallelChart'],
+  ['geo', 'ChoroplethMap'],
+] as const;
 
 /** Every chart on the page has drawn (or the page has none left loading). */
 async function allDrawn(page: Page) {
@@ -83,7 +93,7 @@ async function tapToChart(page: Page, href: string): Promise<number> {
   );
 }
 
-const stats = (xs: number[]) => {
+const summary = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   const mid = s.length / 2;
   const median = s.length % 2 ? s[Math.floor(mid)] : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
@@ -114,8 +124,8 @@ test('chart gallery: super admin only, every family drawn, dark screenshots, tap
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await signInAdmin(page, admin);
 
-    // Every family, dark, full page.
-    for (const family of FAMILIES) {
+    // Every family, dark, full page (GALLERY_SHOTS=0 skips them).
+    for (const family of process.env.GALLERY_SHOTS === '0' ? [] : FAMILIES) {
       await page.goto(`/admin/dev/charts?family=${family}&view=dark`);
       await scrollThrough(page);
       await allDrawn(page);
@@ -130,7 +140,8 @@ test('chart gallery: super admin only, every family drawn, dark screenshots, tap
     const names = await page
       .locator('[data-gallery-item]')
       .evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute('data-gallery-item')))]);
-    expect(names.length).toBeGreaterThanOrEqual(50);
+    // Every component in `families.ts` (GALLERY_COMPONENT_COUNT).
+    expect(names.length).toBe(47);
     await page.goto('/admin/dev/charts?family=cartesian');
     await scrollThrough(page);
     await allDrawn(page);
@@ -141,14 +152,22 @@ test('chart gallery: super admin only, every family drawn, dark screenshots, tap
     if (out) {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      const result: Record<string, ReturnType<typeof stats>> = {};
+      const result: Record<string, ReturnType<typeof summary>> = {};
+      // One chart per family (its first component), the plan's §5 set;
+      // `GALLERY_EXTRA=family:Chart,…` adds more (diagnosis).
+      const extra = (process.env.GALLERY_EXTRA ?? '')
+        .split(',')
+        .filter(Boolean)
+        .map((x) => x.split(':') as [string, string]);
+      const chart = ([f, c]: readonly [string, string]): [string, string, string] => [
+        `${f} · ${c}`,
+        '/admin',
+        `/admin/dev/charts?family=${f}&chart=${c}&view=light`,
+      ];
       const targets: [string, string, string][] = [
         ['store dashboard', `${admin.business.base}/orders`, `${admin.business.base}/dashboard`],
-        ...FAMILIES.map((f): [string, string, string] => [
-          f,
-          '/admin',
-          `/admin/dev/charts?family=${f}&view=light`,
-        ]),
+        ...ONE_PER_FAMILY.map(chart),
+        ...extra.map(chart),
       ];
       for (const [name, from, to] of targets) {
         const times: number[] = [];
@@ -157,7 +176,7 @@ test('chart gallery: super admin only, every family drawn, dark screenshots, tap
           await page.waitForLoadState('networkidle');
           times.push(await tapToChart(page, to));
         }
-        result[name] = stats(times);
+        result[name] = summary(times);
       }
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       writeFileSync(out, JSON.stringify(result, null, 2));
