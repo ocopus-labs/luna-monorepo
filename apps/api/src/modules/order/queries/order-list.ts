@@ -1,5 +1,6 @@
 // CH-10: `GET …/orders` (OrderService.getOrders, unchanged): one page of
 // orders under the shared filter spec, contact masked, relations attached.
+import type { BusinessId } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 import { presentOrdersContact } from 'src/lib/crypto';
 import type { PrismaService } from 'src/modules/prisma';
@@ -29,7 +30,7 @@ function listOrderBy(
 /** One page of the business's orders and the filtered total. */
 export async function listOrders(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   options?: OrderListQuery,
 ) {
   const where = orderFiltersWhere(businessId, options);

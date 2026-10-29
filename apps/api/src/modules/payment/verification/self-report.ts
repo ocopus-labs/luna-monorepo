@@ -1,3 +1,4 @@
+import type { BusinessId, PaymentId } from '@ocopus/domain';
 import {
   BadRequestException,
   ConflictException,
@@ -67,8 +68,8 @@ function selfReportChanged(): ConflictException {
  */
 async function findSelfReport(
   deps: VerificationDeps,
-  businessId: string,
-  paymentId: string,
+  businessId: BusinessId,
+  paymentId: PaymentId,
 ): Promise<Payment> {
   const payment = await deps.prisma.payment.findFirst({
     where: { id: paymentId, businessId, deletedAt: null },

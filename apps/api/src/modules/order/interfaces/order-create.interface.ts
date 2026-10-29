@@ -7,10 +7,13 @@ import type {
 } from './order-commission.interface';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
+  BusinessId,
+  OrderId,
   OrderTaxRegime,
-  PromotionRule,
   PricingDiscount,
+  PromotionRule,
   TaxContext,
+  UserId,
 } from '@ocopus/domain';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
@@ -82,8 +85,8 @@ export type ReplayedOrder = Prisma.OrderGetPayload<{
 
 /** The arguments of `OrderService.createOrder`. */
 export interface CreateOrderInput {
-  businessId: string;
-  staffId: string | null;
+  businessId: BusinessId;
+  staffId: UserId | null;
   staffName: string | null;
   dto: CreateOrderDto;
   context?: CreateOrderContext;
@@ -241,8 +244,8 @@ export interface CreateDeliveryZone {
 
 /** The order-creation transaction's inputs (was `createOrderTx`'s inline type). */
 export interface CreateOrderTxParams {
-  businessId: string;
-  staffId: string | null;
+  businessId: BusinessId;
+  staffId: UserId | null;
   staffName: string | null;
   dto: CreateOrderDto;
   context?: CreateOrderContext;
@@ -309,8 +312,8 @@ export interface CreateOrderTxParams {
 
 /** `settleInstantSaleTx`'s request. */
 export interface InstantSaleSettleTx {
-  businessId: string;
-  staffId: string | null;
+  businessId: BusinessId;
+  staffId: UserId | null;
   order: CreatedOrder;
   settle: InstantSaleSettle;
   total: number;
@@ -321,12 +324,12 @@ export interface InstantSaleSettleTx {
 
 /** `OrderService.recordAppPaymentTx`'s request. */
 export interface AppPaymentTx {
-  businessId: string;
+  businessId: BusinessId;
   order: { id: string; orderNumber: string; currency: string };
   app: AggregatorOrder;
   amount: number;
   pricing: OrderPricing;
-  staffId: string | null;
+  staffId: UserId | null;
 }
 
 /** `resolveTax`'s answer. */
@@ -356,39 +359,42 @@ export interface CreateOrderDeps {
   payments(): InstantSalePayments;
   coupons(): Pick<CouponService, 'recordRedemption'>;
   findOrderByIdempotencyKey(
-    businessId: string,
+    businessId: BusinessId,
     idempotencyKey: string,
     fingerprint: string,
   ): Promise<ReplayedOrder | null>;
-  replayedSale(businessId: string, orderId: string): Promise<CreateSaleBlock>;
+  replayedSale(
+    businessId: BusinessId,
+    orderId: OrderId,
+  ): Promise<CreateSaleBlock>;
   priceLines(
-    businessId: string,
+    businessId: BusinessId,
     items: CreateOrderDto['items'],
     allowUnavailable?: boolean,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }>;
   priceLinesSync(
-    businessId: string,
+    businessId: BusinessId,
     items: CreateOrderDto['items'],
     offline: OfflineContext,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }>;
   checkTillStock(
-    businessId: string,
+    businessId: BusinessId,
     priced: readonly PricedLine[],
     submitted: ReadonlyArray<{ stockOverride?: boolean }>,
     menuItems: CatalogItems,
     knownFlags?: InventoryFlags,
   ): Promise<Set<number>>;
   resolveSalespeople(
-    businessId: string,
+    businessId: BusinessId,
     dto: CreateOrderDto,
     lenient: boolean,
   ): Promise<SalespeopleOnOrder | null>;
   taxAtCapture(
-    businessId: string,
+    businessId: BusinessId,
     offline: OfflineContext | undefined,
   ): Promise<TaxInputsRow | null>;
   resolveTax(
-    businessId: string,
+    businessId: BusinessId,
     customerId: string | null | undefined,
     flatRate: number,
     menuItems: CatalogItems,
@@ -397,31 +403,31 @@ export interface CreateOrderDeps {
     outlet?: CreateOutlet,
   ): Promise<CreateTaxResolution>;
   runningSchemes(
-    businessId: string,
+    businessId: BusinessId,
     outlet: CreateOutlet,
     at: Date,
   ): Promise<PromotionRule[]>;
   applyOfflineDiscountPolicy(
-    businessId: string,
+    businessId: BusinessId,
     offline: OfflineContext,
     discount: Discount,
     subtotal: number,
   ): Promise<string | null>;
   checkManagerApproval(check: ManagerApprovalCheck): Promise<ApprovalGrant>;
   deliveryChargeFor(
-    businessId: string,
+    businessId: BusinessId,
     dto: CreateOrderDto,
     subtotal: number,
     outletAddress: unknown,
     actorRole: string | null | undefined,
   ): Promise<OrderDeliveryCharge>;
   resolveTillPromotions(
-    businessId: string,
+    businessId: BusinessId,
     dto: CreateOrderDto,
     subtotal: number,
   ): Promise<CreatePromos>;
   previewRedemption(
-    businessId: string,
+    businessId: BusinessId,
     customerId: string | undefined,
     points: number,
     discountedSubtotal: number,
@@ -437,7 +443,7 @@ export interface CreateOrderDeps {
     currentOrderStatus: string,
     orderType?: string | null,
   ): string | null;
-  orderQuotaHint(businessId: string): Promise<OrderQuotaHint | null>;
+  orderQuotaHint(businessId: BusinessId): Promise<OrderQuotaHint | null>;
   reconcileStock(
     tx: Tx,
     req: StockReconcileRequest,

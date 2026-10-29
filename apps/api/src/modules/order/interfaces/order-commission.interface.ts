@@ -1,5 +1,6 @@
 // CH-10: the requests of OrderService's commission steps (order/commissions/),
 // which took these fields positionally. Declarations only.
+import type { BusinessId } from '@ocopus/domain';
 import type { OrderItem, OrderPricing } from './order.interface';
 import type { SalespeopleOnOrder } from './order-service.interface';
 
@@ -12,7 +13,7 @@ export interface CommissionCatalogItem {
 
 /** The lines a commission is worked out on. */
 interface CommissionLines {
-  businessId: string;
+  businessId: BusinessId;
   orderItems: OrderItem[];
   catalogItems: CommissionCatalogItem[];
 }

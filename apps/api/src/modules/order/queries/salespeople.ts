@@ -1,6 +1,7 @@
 // CH-10: RX-20's salespeople reads (OrderService.getSalespeople and
 // salespeopleNames, unchanged): first names through this business's
 // memberships, never an email, role or rate.
+import type { BusinessId, UserId } from '@ocopus/domain';
 import { firstNameOf, salespeopleOf } from '@ocopus/domain';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { PrismaService } from 'src/modules/prisma';
@@ -14,7 +15,7 @@ export interface SoldByOrder {
 
 /** A team member row as the picker reads it. */
 interface TeamRow {
-  userId: string;
+  userId: UserId;
   status: string;
   role: string;
   user: { name: string | null } | null;
@@ -28,7 +29,7 @@ interface TeamRow {
  */
 export async function salespeopleNames(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   order: SoldByOrder,
 ): Promise<string[]> {
   const ids = salespeopleOf({
@@ -74,7 +75,7 @@ function salesperson(row: TeamRow, ownerSells: boolean) {
  */
 export async function teamSalespeople(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
 ) {
   const [rows, business] = await Promise.all([
     prisma.businessUser.findMany({

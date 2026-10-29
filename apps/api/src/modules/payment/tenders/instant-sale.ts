@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { BadRequestException } from '@nestjs/common';
 import {
   GIFT_VOUCHER_TENDER,
@@ -39,7 +40,7 @@ import { offlineIdConflict } from './create-payment';
 
 /** ORD-3: an instant sale's checks before its transaction opens. */
 export interface InstantSaleCheck {
-  businessId: string;
+  businessId: BusinessId;
   settle: InstantSaleSettle;
   context?: PaymentRequestContext;
   offline?: OfflineContext;
@@ -53,9 +54,9 @@ export interface InstantSaleCheckDeps {
 
 /** ORD-3: an instant sale's tenders, inside the order's create transaction. */
 export interface InstantSaleRecord {
-  businessId: string;
-  staffId: string;
-  orderId: string;
+  businessId: BusinessId;
+  staffId: UserId;
+  orderId: OrderId;
   settle: InstantSaleSettle;
   context?: PaymentRequestContext;
   offline?: OfflineContext;

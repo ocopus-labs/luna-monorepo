@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, PaymentId, UserId } from '@ocopus/domain';
 import {
   BadRequestException,
   ConflictException,
@@ -81,7 +82,7 @@ export function cashChangeFor(dto: CashHandedOver, tip: number): number {
 
 /** A cash request: the business, a late-cash ask and who asks. */
 export interface CashRequest {
-  businessId: string;
+  businessId: BusinessId;
   lateCash: boolean | undefined;
   context?: PaymentRequestContext;
 }
@@ -184,11 +185,11 @@ function closedDrawerRefusal(req: CashRequest): Error {
 
 /** One cash payment as the drawer records it. */
 export interface CashTender {
-  businessId: string;
-  staffId: string;
-  orderId: string;
+  businessId: BusinessId;
+  staffId: UserId;
+  orderId: OrderId;
   orderNumber: string;
-  paymentId: string;
+  paymentId: PaymentId;
   amount: number;
   tip: number;
   lateCash: boolean | undefined;

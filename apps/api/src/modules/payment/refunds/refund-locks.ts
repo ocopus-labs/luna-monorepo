@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, PaymentId } from '@ocopus/domain';
 import { NotFoundException } from '@nestjs/common';
 import { ON_ACCOUNT_TENDER } from '@ocopus/domain';
 import { lockOrderForPayment, roundMoney } from 'src/lib/payments';
@@ -19,9 +20,9 @@ export function refundLeaseFromNow(): Date {
 
 /** The payment a refund targets, on its order (both ids from the caller). */
 export interface RefundTarget {
-  businessId: string;
-  paymentId: string;
-  orderId: string;
+  businessId: BusinessId;
+  paymentId: PaymentId;
+  orderId: OrderId;
 }
 
 function paymentNotFound(): NotFoundException {
@@ -73,7 +74,7 @@ export type LockedRefundPayment = Awaited<
 /** Σ of the payment's gateway refunds whose outcome is still unknown. */
 export async function pendingRefundTotal(
   tx: Tx,
-  ref: { businessId: string; paymentId: string },
+  ref: { businessId: BusinessId; paymentId: PaymentId },
 ): Promise<number> {
   const pending = await tx.refund.findMany({
     where: {
@@ -93,7 +94,7 @@ export async function pendingRefundTotal(
  */
 export async function claimRefundLease(
   prisma: RefundDb,
-  businessId: string,
+  businessId: BusinessId,
   refundId: string,
 ): Promise<boolean> {
   const now = new Date();
@@ -114,7 +115,7 @@ export async function claimRefundLease(
 /** The refund a client idempotency key already wrote, if any. */
 export function findRefundByClientKey(
   prisma: RefundDb,
-  businessId: string,
+  businessId: BusinessId,
   clientKey: string,
 ) {
   return prisma.refund.findUnique({

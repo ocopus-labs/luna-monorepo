@@ -1,5 +1,6 @@
 // CH-10: what `closesOnSettle` needs beyond status and balance
 // (OrderService.settleCloseFacts / deliveryUnderWay, unchanged).
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { deliveryHoldsOrder, type SettleCloseFacts } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 import type { OrderTimestamps } from '../interfaces';
@@ -26,8 +27,8 @@ interface TableSession {
 /** QA-5: the order's delivery holds it open (`deliveryHoldsOrder`). */
 export async function deliveryUnderWay(
   db: Pick<Prisma.TransactionClient, 'delivery'>,
-  businessId: string,
-  orderId: string,
+  businessId: BusinessId,
+  orderId: OrderId,
 ): Promise<boolean> {
   const delivery = await db.delivery.findFirst({
     where: { orderId, businessId },
@@ -60,7 +61,7 @@ function sessionIsOurs(
 /** A dine-in order's party left: the session ended, or a new party started one. */
 async function partyLeft(
   db: SettleCloseDb,
-  businessId: string,
+  businessId: BusinessId,
   order: SettleCloseOrder & { tableId: string },
 ): Promise<boolean> {
   const table = await db.table.findFirst({
@@ -87,7 +88,7 @@ function seatedAtTable(
  */
 export async function settleCloseFacts(
   db: SettleCloseDb,
-  businessId: string,
+  businessId: BusinessId,
   order: SettleCloseOrder,
 ): Promise<SettleCloseFacts> {
   const facts: SettleCloseFacts = {

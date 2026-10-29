@@ -1,5 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import type { PaymentRowStatus } from '@ocopus/domain';
+import type {
+  BusinessId,
+  OrderId,
+  PaymentRowStatus,
+  UserId,
+} from '@ocopus/domain';
 import {
   businessFinanceContext,
   financeDayRange,
@@ -28,7 +33,7 @@ type StatusCounts = PaymentListResponseDto['counts'];
 /** The list's columns, as read from the payments table. */
 interface ListedPayment {
   id: string;
-  orderId: string;
+  orderId: OrderId;
   orderNumber: string;
   paymentNumber: string;
   amount: unknown;
@@ -69,8 +74,8 @@ export function maskName(name: unknown): string | null {
  */
 async function ownShiftWindow(
   deps: PaymentQueryDeps,
-  businessId: string,
-  userId: string,
+  businessId: BusinessId,
+  userId: UserId,
   timeZone: string,
 ): Promise<ListWindow> {
   const shift = await deps.prisma.staffShift.findFirst({
@@ -89,7 +94,7 @@ async function ownShiftWindow(
  */
 async function listScope(
   deps: PaymentQueryDeps,
-  businessId: string,
+  businessId: BusinessId,
   options: PaymentListQuery,
   timeZone: string,
 ): Promise<ListScope> {
@@ -212,7 +217,7 @@ function toListRow(
  */
 export async function getPayments(
   deps: PaymentQueryDeps,
-  businessId: string,
+  businessId: BusinessId,
   options: PaymentListQuery,
 ): Promise<PaymentListResponseDto> {
   const { timeZone, currency } = await businessFinanceContext(

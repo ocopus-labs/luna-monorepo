@@ -66,6 +66,52 @@ export {
 } from './NetworkGraph.svelte';
 export { default as TreeChart, type TreeDatum, type TreeLayout } from './TreeChart.svelte';
 export { default as StreamChart } from './StreamChart.svelte';
+// VIZ-5: time, multivariate and stats charts, and the Kpi-slot sparks (GUIDE.md says which to use).
+export {
+  default as MatrixHeatmap,
+  type MatrixAxisItem,
+  type MatrixCell,
+  type MatrixState,
+} from './MatrixHeatmap.svelte';
+export {
+  default as CalendarHeatmap,
+  type CalendarDay,
+  type CalendarLayout,
+} from './CalendarHeatmap.svelte';
+export {
+  default as GanttChart,
+  type GanttKind,
+  type GanttLane,
+  type GanttTask,
+} from './GanttChart.svelte';
+export {
+  default as TimelineChart,
+  type TimelineFrame,
+  type TimelineItem,
+} from './TimelineChart.svelte';
+export {
+  default as ParallelChart,
+  type ParallelAxis,
+  type ParallelGroup,
+  type ParallelItem,
+} from './ParallelChart.svelte';
+export { default as ScatterMatrix } from './ScatterMatrix.svelte';
+export {
+  default as BoxPlot,
+  type BoxGroup,
+  type BoxOrientation,
+  type BoxStats,
+} from './BoxPlot.svelte';
+export { default as Candlestick, type CandleDatum } from './Candlestick.svelte';
+export {
+  default as PictorialBar,
+  type PictorialDatum,
+  type PictorialSymbol,
+} from './PictorialBar.svelte';
+export { default as SparkArea } from './SparkArea.svelte';
+export { default as SparkBar } from './SparkBar.svelte';
+export { default as WinLoss } from './WinLoss.svelte';
+export { default as ScaleLegend, type ScaleLegendState } from './ScaleLegend.svelte';
 export type { PartChartProps } from './PartsBase.svelte';
 export { groupParts, type PartDatum, type PartSlice } from './options/parts';
 export { default as ChartFrame, type ChartError, type ChartLegendItem } from './ChartFrame.svelte';

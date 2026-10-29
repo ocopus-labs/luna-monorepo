@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { isCheckoutMethodAccepted } from '@ocopus/domain';
@@ -74,7 +75,7 @@ export interface CheckoutDiscountLine {
 
 /** Everything the order transaction writes, priced and resolved. */
 export interface CheckoutWrite {
-  businessId: string;
+  businessId: BusinessId;
   currency: string;
   dto: OnlineOrderCheckoutDto;
   stamp: CheckoutStamp;
@@ -326,7 +327,7 @@ export function checkoutWriteOf(
 }
 
 /** The order's pending delivery row, with the customer and the fee charged. */
-export function pendingDeliveryOf(w: CheckoutWrite, orderId: string) {
+export function pendingDeliveryOf(w: CheckoutWrite, orderId: OrderId) {
   const { dto, pricing, delivery } = w;
   return {
     businessId: w.businessId,
@@ -346,7 +347,7 @@ export function pendingDeliveryOf(w: CheckoutWrite, orderId: string) {
 }
 
 /** The coupon redemption the order transaction records. */
-export function redemptionOf(w: CheckoutWrite, orderId: string) {
+export function redemptionOf(w: CheckoutWrite, orderId: OrderId) {
   return {
     couponId: w.couponResult.coupon.id,
     businessId: w.businessId,
@@ -361,7 +362,7 @@ export function redemptionOf(w: CheckoutWrite, orderId: string) {
 /** The tenant audit row for the new order: ids, never the guest's name. */
 export function checkoutAuditLog(
   w: CheckoutWrite,
-  orderId: string,
+  orderId: OrderId,
 ): Prisma.AuditLogUncheckedCreateInput {
   return {
     businessId: w.businessId,
@@ -457,8 +458,8 @@ export const ONLINE_PAYABLE_STATUSES = PAYABLE_ORDER_PAYMENT_STATUSES;
  * skip `deletedAt` and `partial`).
  */
 export function payableOrderWhere(
-  businessId: string,
-  orderId: string,
+  businessId: BusinessId,
+  orderId: OrderId,
 ): Prisma.OrderWhereInput {
   return {
     id: orderId,

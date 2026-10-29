@@ -1,5 +1,6 @@
 // CH-7: the parameter and pipeline types of OrderService.transferOrder,
 // mergeOrders and splitOrder (order/table-ops/). Declarations only.
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   AfterCommitEffects,
@@ -33,7 +34,7 @@ export type { LockedOrder, OrderWithTable, Tx };
 
 /** A {@link ScopedOrderActor} with the staff user who moves the bill. */
 export interface TableOpsActor extends ScopedOrderActor {
-  userId: string;
+  userId: UserId;
 }
 
 /** A split names its staff member on the new order (`staffName`). */
@@ -43,7 +44,7 @@ export interface SplitActor extends TableOpsActor {
 
 /** `repointStockRows`: the moved lines' stock ledger rows, to re-point. */
 export interface StockRowsMove {
-  businessId: string;
+  businessId: BusinessId;
   fromOrderId: string;
   toOrderId: string;
   lineIds: readonly string[];
@@ -52,7 +53,7 @@ export interface StockRowsMove {
 /** The arguments of `transferOrder`, as one object. */
 export interface TransferOrderInput {
   actor: TableOpsActor;
-  orderId: string;
+  orderId: OrderId;
   dto: TransferOrderDto;
   /** LAN-02: a transfer a till captured while the outlet hub was authority. */
   offline?: OfflineContext;
@@ -61,7 +62,7 @@ export interface TransferOrderInput {
 /** The arguments of `mergeOrders`, as one object. */
 export interface MergeOrdersInput {
   actor: TableOpsActor;
-  targetOrderId: string;
+  targetOrderId: OrderId;
   dto: MergeOrderDto;
   /** LAN-02: a merge a till captured while the outlet hub was authority. */
   offline?: OfflineContext;
@@ -70,7 +71,7 @@ export interface MergeOrdersInput {
 /** The arguments of `splitOrder`, as one object. */
 export interface SplitOrderInput {
   actor: SplitActor;
-  orderId: string;
+  orderId: OrderId;
   dto: SplitOrderDto;
 }
 
@@ -122,7 +123,7 @@ export interface OrderTableOpsDeps {
   writeRepricedOrder(
     tx: Tx,
     order: RepricedOrderRef,
-    staffId: string,
+    staffId: UserId,
     write: RepricedOrderWrite,
   ): Promise<RepricedWriteResult>;
   deriveOrderStatus(

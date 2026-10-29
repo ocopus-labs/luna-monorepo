@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { NotFoundException } from '@nestjs/common';
 import type { Order, Payment } from '@prisma/client';
 import { generatePaymentNumber, generateReceiptNumber } from 'src/lib/common';
@@ -40,18 +41,18 @@ export interface SplitPaymentDeps {
   /** The `(businessId, idempotencyKey)` clash (CH-FX1; read on the facade). */
   isIdempotencyConflict: (error: unknown) => boolean;
   /** BE-ORD-03: tell open order screens, after the write committed. */
-  notifyPayment: (businessId: string, orderId: string) => void;
+  notifyPayment: (businessId: BusinessId, orderId: OrderId) => void;
   /** The cashier's warning for cash that reached no drawer (never throws). */
   drawerWarningFor: (
-    businessId: string,
+    businessId: BusinessId,
     drawerRecorded: boolean | undefined,
   ) => Promise<DrawerWarning | undefined>;
 }
 
 /** One `POST …/payments/split` request. */
 export interface SplitPaymentRequest {
-  businessId: string;
-  staffId: string;
+  businessId: BusinessId;
+  staffId: UserId;
   dto: CreateSplitPaymentDto;
   context?: PaymentRequestContext;
 }

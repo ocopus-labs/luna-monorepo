@@ -1,4 +1,5 @@
 // CH-7: what must hold before two orders merge (CH-FX2: one currency).
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { BadRequestException } from '@nestjs/common';
 import { orderFlowOf } from '@ocopus/domain';
 import {
@@ -20,8 +21,8 @@ import type {
 const UNMERGEABLE_STATUSES = ['completed', 'cancelled', 'pending_approval'];
 
 export function assertNotSelfMerge(
-  targetOrderId: string,
-  sourceOrderId: string,
+  targetOrderId: OrderId,
+  sourceOrderId: OrderId,
 ): void {
   if (targetOrderId === sourceOrderId) {
     throw new BadRequestException('Cannot merge an order with itself');
@@ -85,7 +86,7 @@ export function assertMergeable(
  */
 export async function assertSourceUnpaid(
   tx: Tx,
-  businessId: string,
+  businessId: BusinessId,
   source: LockedOrder,
 ): Promise<void> {
   const sourceState = deriveOrderPaymentState(

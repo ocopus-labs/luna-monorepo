@@ -1,6 +1,11 @@
 import { NotFoundException } from '@nestjs/common';
 import type { Order, Payment } from '@prisma/client';
-import type { SplitShare } from '@ocopus/domain';
+import type {
+  BusinessId,
+  OrderId,
+  PaymentId,
+  SplitShare,
+} from '@ocopus/domain';
 import {
   assertNoArmedGatewayAttempt,
   lockOrderForPayment,
@@ -52,8 +57,8 @@ export class IdempotentReplay extends Error {
  */
 export async function lockAndReadOrder(
   tx: Tx,
-  orderId: string,
-  businessId: string,
+  orderId: OrderId,
+  businessId: BusinessId,
 ): Promise<Order> {
   const locked = await lockOrderForPayment(tx, orderId, businessId);
   const order = locked
@@ -283,7 +288,7 @@ export async function applyPaymentTx(
 async function finishOffline(
   tx: Tx,
   a: ApplyPaymentInput,
-  paymentId: string,
+  paymentId: PaymentId,
 ): Promise<void> {
   const { offline, dto } = a;
   if (a.offlineMoney) {

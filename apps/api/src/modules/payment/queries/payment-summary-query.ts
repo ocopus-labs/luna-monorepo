@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import {
   businessFinanceContext,
   financeDayRange,
@@ -20,7 +21,7 @@ export interface SummaryRange {
 
 /** The window's `[gte, lt)` and the one currency the figures are in. */
 interface SummaryScope {
-  businessId: string;
+  businessId: BusinessId;
   window: { gte: Date; lt: Date };
   currency: string;
 }
@@ -148,7 +149,7 @@ function pendingRefundTotal(deps: PaymentQueryDeps, s: SummaryScope) {
  */
 export async function getPaymentSummary(
   deps: PaymentQueryDeps,
-  businessId: string,
+  businessId: BusinessId,
   query: PaymentSummaryQuery,
 ): Promise<{ summary: PaymentSummary }> {
   const { timeZone, currency } = await businessFinanceContext(

@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import type { RefundStatus } from '@ocopus/domain';
+import type { BusinessId, PaymentId, RefundStatus } from '@ocopus/domain';
 import { clampServicePage } from 'src/lib/common/utils/pagination.util';
 import { SETTLED_PAYMENT_STATUSES } from 'src/lib/payments';
 import type { PaymentRefundListResponseDto } from '../dto/payment-finance.dto';
@@ -30,7 +30,7 @@ type MinorRefunds = Map<string, { done: number; pending: number }>;
 
 async function refundedMinor(
   prisma: RefundDb,
-  businessId: string,
+  businessId: BusinessId,
   ids: string[],
 ): Promise<MinorRefunds> {
   const grouped = ids.length
@@ -80,7 +80,7 @@ function figuresOf(
  */
 export async function refundFigures(
   prisma: RefundDb,
-  businessId: string,
+  businessId: BusinessId,
   payments: ReadonlyArray<FiguredPayment>,
 ): Promise<Map<string, RefundFigures>> {
   const minor = await refundedMinor(
@@ -97,8 +97,8 @@ export async function refundFigures(
 
 /** A page of a payment's refunds. */
 export interface RefundListQuery {
-  businessId: string;
-  paymentId: string;
+  businessId: BusinessId;
+  paymentId: PaymentId;
   limit?: number;
   offset?: number;
 }

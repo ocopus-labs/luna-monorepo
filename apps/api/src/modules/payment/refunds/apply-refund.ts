@@ -1,3 +1,4 @@
+import type { BusinessId, UserId } from '@ocopus/domain';
 import type { Payment } from '@prisma/client';
 import {
   deriveOrderPaymentState,
@@ -15,7 +16,7 @@ import type { RefundRequestContext, Tx } from './refund.types';
 export type RefundablePayment = Payment & {
   order: {
     id: string;
-    businessId: string;
+    businessId: BusinessId;
     pricing: unknown;
     invoiceNumber?: string | null;
   };
@@ -23,10 +24,10 @@ export type RefundablePayment = Payment & {
 
 /** One refund that has happened, to record on its payment and order. */
 export interface ApplyRefundInput {
-  businessId: string;
+  businessId: BusinessId;
   payment: RefundablePayment;
   entry: RefundEntry;
-  staffId: string;
+  staffId: UserId;
   context?: RefundRequestContext;
   auditDetails?: Record<string, unknown>;
   /**

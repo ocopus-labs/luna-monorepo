@@ -2,7 +2,7 @@
 // (order/items/): add a round, change a line's quantity or kitchen status,
 // remove or void a line. Declarations only.
 import type { EventEmitter2 } from '@nestjs/event-emitter';
-import type { TableStatus } from '@ocopus/domain';
+import type { OrderId, TableStatus, UserId } from '@ocopus/domain';
 import type { OrderMoneyChangedEvent } from 'src/lib/events';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import type { AfterCommitEffects } from 'src/lib/orders/order-lifecycle';
@@ -52,14 +52,14 @@ export type { LockedOrder, OrderWithTable, Tx };
  * read (`member`; absent for a system caller, which those rules skip).
  */
 export interface ItemActor extends ScopedOrderActor {
-  userId: string;
+  userId: UserId;
   member?: OrderActor;
 }
 
 /** The arguments of `addItemsToOrder`, as one object. */
 export interface AddItemsInput {
   actor: ItemActor;
-  orderId: string;
+  orderId: OrderId;
   dto: AddItemsToOrderDto;
   /** OFF-03a: a round replayed from a device (`CreateOrderOptions.offline`). */
   offline?: OfflineContext;
@@ -68,14 +68,14 @@ export interface AddItemsInput {
 /** The arguments of `updateItemQuantity`, as one object. */
 export interface ItemQuantityInput {
   actor: ItemActor;
-  orderId: string;
+  orderId: OrderId;
   dto: UpdateItemQuantityDto;
 }
 
 /** One line of an order, by id (remove a line, change its status). */
 export interface ItemRef {
   actor: ItemActor;
-  orderId: string;
+  orderId: OrderId;
   itemId: string;
 }
 
@@ -87,7 +87,7 @@ export interface ItemStatusInput extends ItemRef {
 /** The arguments of `bulkUpdateItemStatuses`, as one object. */
 export interface BulkItemStatusInput {
   actor: ItemActor;
-  orderId: string;
+  orderId: OrderId;
   itemIds: string[];
   status: ItemStatus;
   /**
@@ -265,7 +265,7 @@ export interface OrderItemsDeps
   writeRepricedOrder(
     tx: Tx,
     order: RepricedOrderRef,
-    staffId: string,
+    staffId: UserId,
     write: RepricedOrderWrite,
   ): Promise<RepricedItemsWrite>;
   repriceFrom(existing: OrderPricing, items: OrderItem[]): OrderPricing;

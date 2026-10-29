@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import {
   BadRequestException,
   ConflictException,
@@ -24,7 +25,7 @@ import { assertQrOrderPayable } from './qr-order-guard';
 
 /** The order fields a guest payment start reads. */
 export interface GuestPayableOrder {
-  businessId: string;
+  businessId: BusinessId;
   orderNumber: string;
   dailyNumber?: number | null;
   status: string;
@@ -50,8 +51,8 @@ export function assertGuestPayableStatus(order: {
 
 /** The tracker token must be this business's order: else a 404. */
 export function assertOrderOfBusiness(
-  order: { businessId: string },
-  businessId: string,
+  order: { businessId: BusinessId },
+  businessId: BusinessId,
 ): void {
   if (order.businessId !== businessId) {
     throw new NotFoundException('Order not found');
@@ -121,7 +122,7 @@ export function assertGuestReturnUrl(returnUrl: string): void {
 /** The order fields the Dodo checkout request reads. */
 export interface DodoCheckoutOrder {
   id: string;
-  businessId: string;
+  businessId: BusinessId;
   orderNumber: string;
   customerInfo: unknown;
   balanceDue: unknown;

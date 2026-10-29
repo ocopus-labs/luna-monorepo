@@ -2,6 +2,7 @@
 // always ran: the lines priced from the menu → the outlet → tax → schemes →
 // the discount approval check → delivery → coupon / manual discount →
 // the bill → points. Nothing is written.
+import type { BusinessId } from '@ocopus/domain';
 import {
   billDiscountForApproval,
   hasLineDiscounts,
@@ -30,7 +31,7 @@ import {
 } from './quote-lines';
 import { quoteHints, quoteResponse } from './quote-response';
 
-async function readOutlet(businessId: string, deps: OrderPricingDeps) {
+async function readOutlet(businessId: BusinessId, deps: OrderPricingDeps) {
   // Tax settings and type ride on the same read (perf PR 2).
   return deps.prisma.business.findUnique({
     where: { id: businessId },

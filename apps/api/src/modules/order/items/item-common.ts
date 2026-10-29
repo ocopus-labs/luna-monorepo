@@ -1,5 +1,6 @@
 // CH-8: the checks and answers the item routes share: the order still takes
 // edits, the line exists, the order re-read, and the re-priced answer.
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
 import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
@@ -44,8 +45,8 @@ export const liveLines = (items: OrderItem[]): OrderItem[] =>
 /** The order as the routes answer it, read in the order's transaction. */
 export function reReadOrder(
   tx: Tx,
-  businessId: string,
-  orderId: string,
+  businessId: BusinessId,
+  orderId: OrderId,
 ): Promise<OrderWithTable | null> {
   return tx.order.findFirst({
     where: { id: orderId, businessId },
@@ -66,7 +67,7 @@ export const stockScopeOf = (
 /** After commit: the stock state, the order's socket event, the answer. */
 export function repricedAnswer(
   deps: Pick<OrderItemsDeps, 'events' | 'gateway'>,
-  businessId: string,
+  businessId: BusinessId,
   message: string,
   result: StockedWrite,
 ) {

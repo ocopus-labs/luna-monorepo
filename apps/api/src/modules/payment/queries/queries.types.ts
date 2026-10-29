@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import type { PrismaService } from 'src/modules/prisma';
 import type { FiguredPayment, RefundFigures } from '../refunds';
 
@@ -6,7 +7,7 @@ export interface PaymentQueryDeps {
   prisma: PrismaService;
   /** Refund figures per payment (BE-FIN-25; a facade delegate). */
   refundFigures: (
-    businessId: string,
+    businessId: BusinessId,
     payments: ReadonlyArray<FiguredPayment>,
   ) => Promise<Map<string, RefundFigures>>;
 }

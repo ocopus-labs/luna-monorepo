@@ -1,3 +1,4 @@
+import type { OrderId } from '@ocopus/domain';
 import {
   BadRequestException,
   ConflictException,
@@ -20,7 +21,7 @@ import { replayRefund } from './replay-refund';
 
 /** The payment fields read before the transaction to route a refund. */
 interface RefundTargetRow {
-  orderId: string;
+  orderId: OrderId;
   method: string;
   gateway: string | null;
   gatewayType: string | null;

@@ -1,3 +1,4 @@
+import type { BusinessId, PaymentId, UserId } from '@ocopus/domain';
 import { randomUUID } from 'crypto';
 import {
   STORE_CREDIT_TENDER,
@@ -15,10 +16,10 @@ import type { StoredValueSpend, Tx } from './payment-tx.types';
 
 /** One stored-value spend: the payment it names and the locked order's owner. */
 export interface StoredValueRequest {
-  businessId: string;
-  staffId: string;
+  businessId: BusinessId;
+  staffId: UserId;
   dto: CreatePaymentDto;
-  paymentId: string;
+  paymentId: PaymentId;
   customerId: string | null;
   currency: string;
 }
@@ -30,7 +31,7 @@ export type StoredValueTender = Omit<StoredValueRequest, 'paymentId'> & {
 
 /** What a stored-value tender spent, and the payment id it minted. */
 export interface StoredValueOutcome {
-  paymentId: string;
+  paymentId: PaymentId;
   storedValue: StoredValueSpend;
 }
 

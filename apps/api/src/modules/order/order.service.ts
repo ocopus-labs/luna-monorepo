@@ -75,6 +75,7 @@ import {
   type ScheduledPromotionRule,
   type TaxContext,
 } from '@ocopus/domain';
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import {
   isPriceBookRevisionVerified,
   priceLinesForSync,
@@ -279,7 +280,7 @@ export class OrderService {
    * lines' items, their components and categories.
    */
   private async priceLines(
-    businessId: string,
+    businessId: BusinessId,
     items: CreateOrderDto['items'],
     allowUnavailable?: boolean,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
@@ -306,7 +307,7 @@ export class OrderService {
    * from R, so their tax code and rate are R's.
    */
   private async priceLinesSync(
-    businessId: string,
+    businessId: BusinessId,
     items: CreateOrderDto['items'],
     offline: OfflineContext,
   ): Promise<{ menu: MenuResponse; lines: PricedLine[] }> {
@@ -396,7 +397,7 @@ export class OrderService {
    * Only replays priced from an older revision ever take these reads.
    */
   private async fillSyncMenuGaps(
-    businessId: string,
+    businessId: BusinessId,
     current: MenuResponse,
     menu: Pick<MenuResponse, 'items' | 'categories'>,
   ): Promise<Pick<MenuResponse, 'items' | 'categories'>> {
@@ -442,7 +443,7 @@ export class OrderService {
    * history row covers the capture: there is no backfill before OFF-02a).
    */
   private async taxAtCapture(
-    businessId: string,
+    businessId: BusinessId,
     offline: OfflineContext | undefined,
   ): Promise<TaxInputsRow | null> {
     // Captured online, or a capture time the server can't trust: the
@@ -477,7 +478,7 @@ export class OrderService {
    * carried onto its ledger rows, so it is audited).
    */
   private async checkTillStock(
-    businessId: string,
+    businessId: BusinessId,
     priced: readonly PricedLine[],
     submitted: ReadonlyArray<{ stockOverride?: boolean }>,
     menuItems: MenuResponse['items'],
@@ -586,9 +587,9 @@ export class OrderService {
    * Former members stay listed so past sales keep their seller's name.
    * CH-10: in `queries/salespeople.ts`.
    */
-  async getSalespeople(businessId: string): Promise<{
+  async getSalespeople(businessId: BusinessId): Promise<{
     salespeople: {
-      userId: string;
+      userId: UserId;
       firstName: string;
       name: string;
       sells: boolean;
@@ -663,7 +664,7 @@ export class OrderService {
    * codes and rates). An estimate input only: the server re-prices every
    * synced command (§4.1). No customer data, no money.
    */
-  async offlinePricingKit(businessId: string): Promise<{
+  async offlinePricingKit(businessId: BusinessId): Promise<{
     tax: TaxContext;
     regimeDefaultRate: number;
     flatRate: number;
@@ -815,9 +816,9 @@ export class OrderService {
    */
   async applyOfflinePriceAdjustmentTx(
     tx: Prisma.TransactionClient,
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     wanted: number,
     offline: OfflineContext,
   ): Promise<number> {
@@ -843,7 +844,7 @@ export class OrderService {
    * `discount_over_offline_cap` for the owner. Returns the approver's id.
    */
   private applyOfflineDiscountPolicy(
-    businessId: string,
+    businessId: BusinessId,
     offline: OfflineContext,
     discount: { type: 'percentage' | 'fixed'; value: number },
     subtotal: number,
@@ -907,7 +908,7 @@ export class OrderService {
    * count is unchanged).
    */
   private async runningSchemes(
-    businessId: string,
+    businessId: BusinessId,
     outlet: SchemesOutlet | null,
     at: Date,
   ): Promise<PromotionRule[]> {
@@ -927,7 +928,7 @@ export class OrderService {
    * reason it can't be used); a coupon and a manual discount can't stack.
    */
   private async resolveTillPromotions(
-    businessId: string,
+    businessId: BusinessId,
     dto: TillPromotionsRequest,
     subtotal: number,
   ): Promise<CreatePromos> {
@@ -982,7 +983,7 @@ export class OrderService {
    * balance, the minimum and the cap.
    */
   private async previewRedemption(
-    businessId: string,
+    businessId: BusinessId,
     customerId: string | undefined,
     points: number,
     discountedSubtotal: number,
@@ -1024,9 +1025,9 @@ export class OrderService {
    * service charge and tax), and the same points again is a no-op.
    */
   async setLoyaltyRedemption(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     dto: SetLoyaltyRedemptionDto,
   ) {
     // CH-9: the steps live in `order/pricing/loyalty-redemption.ts`.
@@ -1045,9 +1046,9 @@ export class OrderService {
    * new total.
    */
   async setOrderCoupon(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     dto: SetOrderCouponDto,
   ) {
     // CH-9: the steps live in `order/pricing/order-coupon.ts`.
@@ -1065,7 +1066,7 @@ export class OrderService {
    * order, so the till can show per-line amounts without doing maths.
    */
   async quoteOrder(
-    businessId: string,
+    businessId: BusinessId,
     dto: QuoteOrderDto,
     actor?: OrderActor,
   ): Promise<QuoteOrderResult> {
@@ -1086,7 +1087,7 @@ export class OrderService {
    * matched) rides along for the audit row.
    */
   private deliveryChargeFor(
-    businessId: string,
+    businessId: BusinessId,
     dto: {
       deliveryLocation?: { lat: number; lng: number };
       deliveryFeeOverride?: { amount: number; reason: string };
@@ -1117,8 +1118,8 @@ export class OrderService {
    * (`create/create-tx.ts`) and the after-commit events.
    */
   async createOrder(
-    businessId: string,
-    staffId: string | null,
+    businessId: BusinessId,
+    staffId: UserId | null,
     staffName: string | null,
     dto: CreateOrderDto,
     context?: CreateOrderContext,
@@ -1181,7 +1182,7 @@ export class OrderService {
    * payments the first request recorded (keyed `sale:<orderId>:<n>`), so a
    * retry after a lost response still tells the cashier the change due.
    */
-  private async replayedSale(businessId: string, orderId: string) {
+  private async replayedSale(businessId: BusinessId, orderId: OrderId) {
     const payments = await this.prisma.payment.findMany({
       where: {
         businessId,
@@ -1209,7 +1210,7 @@ export class OrderService {
    * A key reused with a different body is a 409 (`IDEMPOTENCY_KEY_REUSED`).
    */
   private async findOrderByIdempotencyKey(
-    businessId: string,
+    businessId: BusinessId,
     idempotencyKey: string,
     fingerprint: string,
   ) {
@@ -1233,7 +1234,7 @@ export class OrderService {
    * appointments). A failure leaves the counter to resolve it itself.
    */
   private async orderQuotaHint(
-    businessId: string,
+    businessId: BusinessId,
   ): Promise<OrderQuotaHint | null> {
     try {
       const now = new Date();
@@ -1274,7 +1275,7 @@ export class OrderService {
 
   /** `GET …/orders` (CH-10: `queries/order-list.ts`, filters in `order-filters.ts`). */
   async getOrders(
-    businessId: string,
+    businessId: BusinessId,
     options?: OrderListFilters & { limit?: number; offset?: number },
   ) {
     return queries.listOrders(this.prisma, businessId, options);
@@ -1282,7 +1283,7 @@ export class OrderService {
 
   /** The Orders badges in one statement (CH-10: `queries/order-aggregates.ts`). */
   async getOrderCounts(
-    businessId: string,
+    businessId: BusinessId,
     opts: OrderCountsOptions,
   ): Promise<{
     pendingApproval: number;
@@ -1297,16 +1298,16 @@ export class OrderService {
    * `GET …/orders` filters, in one SQL aggregate (CH-10:
    * `queries/order-aggregates.ts`).
    */
-  async getOrdersSummary(businessId: string, filters?: OrderListFilters) {
+  async getOrdersSummary(businessId: BusinessId, filters?: OrderListFilters) {
     return queries.ordersSummary(this.prisma, businessId, filters);
   }
 
   /** One order, its audit actors named (CH-10: `queries/order-detail.ts`). */
-  async getOrderById(businessId: string, orderId: string) {
+  async getOrderById(businessId: BusinessId, orderId: OrderId) {
     return queries.orderDetail(this.prisma, businessId, { id: orderId });
   }
 
-  async getOrderByNumber(businessId: string, orderNumber: string) {
+  async getOrderByNumber(businessId: BusinessId, orderNumber: string) {
     return queries.orderDetail(this.prisma, businessId, { orderNumber });
   }
 
@@ -1315,7 +1316,7 @@ export class OrderService {
    * (BE-ORD-05). CH-10: `queries/active-orders.ts`.
    */
   async getActiveOrders(
-    businessId: string,
+    businessId: BusinessId,
     stationId?: string,
     opts?: { excludePendingApproval?: boolean },
   ) {
@@ -1336,8 +1337,8 @@ export class OrderService {
    * rolls back with it.
    */
   private async withLockedOrder<T>(
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
     fn: LockedOrderStep<T>,
     offline?: OfflineContext,
   ): Promise<T> {
@@ -1381,9 +1382,9 @@ export class OrderService {
    */
   private async releaseOrderPromotionsTx(
     tx: Prisma.TransactionClient,
-    businessId: string,
-    orderId: string,
-    staffId: string | null,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId | null,
     reason: 'order_cancelled',
   ): Promise<void> {
     const row = await tx.order.findFirst({
@@ -1436,7 +1437,7 @@ export class OrderService {
   private writeRepricedOrder(
     tx: Prisma.TransactionClient,
     order: RepricedOrderRef,
-    staffId: string,
+    staffId: UserId,
     write: RepricedOrderWrite,
   ): Promise<RepricedWriteResult> {
     // CH-9: the steps live in `order/pricing/reprice-write.ts`.
@@ -1460,9 +1461,9 @@ export class OrderService {
    * inside the one transaction `withLockedOrder` opens.
    */
   async updateOrderStatus(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     dto: UpdateOrderStatusDto,
     actor?: OrderActor,
     opts?: UpdateOrderStatusOptions,
@@ -1615,9 +1616,9 @@ export class OrderService {
    * after-commit events.
    */
   async addItemsToOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     dto: AddItemsToOrderDto,
     actor?: OrderActor,
     offline?: OfflineContext,
@@ -1631,9 +1632,9 @@ export class OrderService {
 
   /** CH-8: `order/items/item-quantity.ts` (fewer is a void after the KOT). */
   async updateItemQuantity(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     dto: UpdateItemQuantityDto,
     actor?: OrderActor,
   ) {
@@ -1651,9 +1652,9 @@ export class OrderService {
    * CH-8: the steps live in `order/items/item-status.ts`.
    */
   async updateItemStatus(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     itemId: string,
     status: ItemStatus,
   ) {
@@ -1673,9 +1674,9 @@ export class OrderService {
    * CH-8: the steps live in `order/items/item-status-bulk.ts`.
    */
   async bulkUpdateItemStatuses(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     itemIds: string[],
     status: ItemStatus,
     offline?: OfflineContext,
@@ -1689,9 +1690,9 @@ export class OrderService {
 
   /** CH-8: `order/items/item-remove.ts` (never the last live line). */
   async removeItemFromOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     itemId: string,
     actor?: OrderActor,
   ) {
@@ -1717,9 +1718,9 @@ export class OrderService {
    * re-priced, the last line cancelling the order, the after-commit events.
    */
   async cancelItem(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     itemId: string,
     dto: CancelItemDto,
     actor?: OrderActor,
@@ -1732,8 +1733,8 @@ export class OrderService {
 
   /** The staff user editing lines, and the member whose role the rules read. */
   private static itemActor(
-    businessId: string,
-    userId: string,
+    businessId: BusinessId,
+    userId: UserId,
     member: OrderActor | undefined,
   ): orderItems.ItemActor {
     return { businessId, userId, member };
@@ -1783,9 +1784,9 @@ export class OrderService {
    * CH-7: the steps live in `order/table-ops/order-transfer.ts`.
    */
   async transferOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     dto: TransferOrderDto,
     offline?: OfflineContext,
   ) {
@@ -1805,9 +1806,9 @@ export class OrderService {
    * CH-7: the steps live in `order/table-ops/order-merge.ts`.
    */
   async mergeOrders(
-    businessId: string,
-    targetOrderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    targetOrderId: OrderId,
+    staffId: UserId,
     dto: MergeOrderDto,
     offline?: OfflineContext,
   ) {
@@ -1822,9 +1823,9 @@ export class OrderService {
    * `order/table-ops/order-split.ts`.
    */
   async splitOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     staffName: string,
     dto: SplitOrderDto,
   ) {
@@ -1859,9 +1860,9 @@ export class OrderService {
    * CH-9: the steps live in `order/pricing/apply-discount.ts`.
    */
   async applyDiscount(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     dto: ApplyDiscountDto,
     actor?: OrderActor,
     offline?: OfflineContext,
@@ -1908,7 +1909,7 @@ export class OrderService {
   }
 
   /** The table's open bills (QA P3-6). CH-10: `queries/table-orders.ts`. */
-  async getOrdersByTable(businessId: string, tableId: string) {
+  async getOrdersByTable(businessId: BusinessId, tableId: string) {
     return queries.tableOrders(this.prisma, businessId, tableId);
   }
 
@@ -1920,7 +1921,7 @@ export class OrderService {
    * `EXPORT_TOO_LARGE` above the cap. CH-10: `queries/order-stats.ts`.
    */
   async exportSales(
-    businessId: string,
+    businessId: BusinessId,
     from: string | undefined,
     to: string | undefined,
   ): Promise<{
@@ -1937,12 +1938,16 @@ export class OrderService {
   }
 
   /** Order counts and net sales for a day or period (CH-10: `queries/order-stats.ts`). */
-  async getOrderStats(businessId: string, date?: string, period?: string) {
+  async getOrderStats(businessId: BusinessId, date?: string, period?: string) {
     return queries.orderStats(this.prisma, businessId, { date, period });
   }
 
   /** Top items over the last `days` business days (default 5 items, 7 days). */
-  async getTopSellingItems(businessId: string, limit?: number, days?: number) {
+  async getTopSellingItems(
+    businessId: BusinessId,
+    limit?: number,
+    days?: number,
+  ) {
     return queries.topSellingItems(this.prisma, businessId, {
       limit: limit === undefined ? 5 : limit,
       days: days === undefined ? 7 : days,
@@ -1950,22 +1955,22 @@ export class OrderService {
   }
 
   /** Orders by hour over the last `days` business days (default 7). */
-  async getPeakHours(businessId: string, days?: number) {
+  async getPeakHours(businessId: BusinessId, days?: number) {
     const window = days === undefined ? 7 : days;
     return queries.peakHours(this.prisma, businessId, window);
   }
 
   /** Net sales per business day over the last `days` days (default 30). */
-  async getRevenueTrends(businessId: string, days?: number) {
+  async getRevenueTrends(businessId: BusinessId, days?: number) {
     const window = days === undefined ? 30 : days;
     return queries.revenueTrends(this.prisma, businessId, window);
   }
 
   /** Soft-delete an order with no money or invoice (CH-10: `status/soft-delete.ts`). */
   async softDelete(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     context?: SoftDeleteContext,
   ) {
     return softDeleteOrder(
@@ -1981,9 +1986,9 @@ export class OrderService {
    * both claim the first print.
    */
   async printKot(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     offline?: OfflineContext,
     kot?: OfflineKotPrint,
   ) {
@@ -1993,9 +1998,9 @@ export class OrderService {
 
   /** A KOT reprint, audited as `order.kot_reprinted`. */
   async reprintKot(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     offline?: OfflineContext,
     kot?: OfflineKotPrint,
   ) {
@@ -2017,7 +2022,7 @@ export class OrderService {
    * it, from stored server figures. No customer data. CH-10:
    * `receipt/order-receipt-data.ts`.
    */
-  async getOrderReceipt(businessId: string, orderId: string) {
+  async getOrderReceipt(businessId: BusinessId, orderId: OrderId) {
     return receiptOps.orderReceiptData(this.prisma, businessId, orderId);
   }
 
@@ -2033,9 +2038,9 @@ export class OrderService {
    * clock. CH-5b: the steps live in `order/status/order-recall.ts`.
    */
   async recallOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     opts: RecallOrderOptions,
     actor?: OrderActor,
     now?: Date,
@@ -2057,9 +2062,9 @@ export class OrderService {
 
   /** Accept a `pending_approval` order (QR or online). MANAGER+ (BE-29). */
   async acceptQrOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     actor?: OrderActor,
     /** QA P2-12: "ready in N minutes" (1–240), shown on the guest tracker. */
     estimatedMinutes?: number,
@@ -2082,7 +2087,7 @@ export class OrderService {
    * accepted this table's party. Same transition and side effects as a
    * staff accept (seat, stock, events, push), audited as `system`.
    */
-  async autoAcceptQrRound(businessId: string, orderId: string) {
+  async autoAcceptQrRound(businessId: BusinessId, orderId: OrderId) {
     return this.updateOrderStatus(
       businessId,
       orderId,
@@ -2100,9 +2105,9 @@ export class OrderService {
    * gateway payments first, BE-44).
    */
   async rejectQrOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
+    staffId: UserId,
     reason?: string,
     actor?: OrderActor,
   ) {
@@ -2123,7 +2128,7 @@ export class OrderService {
    * customer. The caller has already resolved the tracking token to this
    * business's order.
    */
-  async cancelByCustomer(businessId: string, orderId: string) {
+  async cancelByCustomer(businessId: BusinessId, orderId: OrderId) {
     return this.updateOrderStatus(
       businessId,
       orderId,
@@ -2143,8 +2148,8 @@ export class OrderService {
    * pending gateway attempt or a restaurant accept wins.
    */
   async expireUnpaidOrder(
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
     notTouchedSince: Date,
   ) {
     return this.updateOrderStatus(
@@ -2162,8 +2167,8 @@ export class OrderService {
 
   /** The ESC/POS receipt. CH-10: the sections live in `order/receipt/`. */
   async getThermalReceiptData(
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
   ): Promise<Buffer> {
     return receiptOps.thermalReceipt(
       { businessId, orderId },

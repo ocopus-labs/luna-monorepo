@@ -1,5 +1,6 @@
 // CH-8: what a kitchen-status change writes (the lines, the trail, a derived
 // order status) and what it announces after commit.
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { OrderStatusChangedEvent } from 'src/lib/events';
 import type { OrderAuditEntry, OrderItem } from '../interfaces';
 import type {
@@ -13,8 +14,8 @@ import { reReadOrder } from './item-common';
 
 /** The order a status change is written to. */
 interface OrderRef {
-  businessId: string;
-  orderId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
 }
 
 /** The lines and trail after the moves, and the order status they derive. */
@@ -47,8 +48,8 @@ export async function writeLineStatuses(
 
 /** The change's caller: who it is, and on which order. */
 interface StatusCaller {
-  actor: { businessId: string };
-  orderId: string;
+  actor: { businessId: BusinessId };
+  orderId: OrderId;
 }
 
 /**

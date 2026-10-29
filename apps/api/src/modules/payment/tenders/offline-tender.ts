@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import { OFFLINE_SYNC_TENDERS, offlineTenderCapCheck } from '@ocopus/domain';
 import { roundMoney } from 'src/lib/payments';
 import {
@@ -96,7 +97,7 @@ function riderUpiVerification(f: VerificationFacts): PaymentVerification {
 
 /** A synced payment counted against the device's offline caps. */
 export interface OfflineCapCharge {
-  businessId: string;
+  businessId: BusinessId;
   method: string;
   amount: number;
 }

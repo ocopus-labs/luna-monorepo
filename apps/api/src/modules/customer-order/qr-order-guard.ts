@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import {
   BadRequestException,
   ConflictException,
@@ -80,7 +81,7 @@ const pinLocked = () =>
  */
 export async function isTableSeated(
   db: GuardDb,
-  businessId: string,
+  businessId: BusinessId,
   table: Pick<Table, 'id' | 'status'>,
 ): Promise<boolean> {
   if (table.status === TABLE_STATUSES.OCCUPIED) return true;
@@ -116,7 +117,7 @@ export async function assertTablePin(
   db: GuardDb,
   store: QrCounterStore,
   p: {
-    businessId: string;
+    businessId: BusinessId;
     tableId: string;
     deviceHash: string;
     tablePin?: string;
@@ -189,7 +190,7 @@ export async function assertTablePin(
 /** Whether this device still has to enter the PIN (for the info route). */
 export async function pinStillRequired(
   db: GuardDb,
-  businessId: string,
+  businessId: BusinessId,
   tableId: string,
   deviceHash: string,
 ): Promise<boolean> {
@@ -206,9 +207,9 @@ export async function pinStillRequired(
 // order and table locks before an auto-accept (QA-3 follow-up).
 export { tableHasAcceptedParty } from 'src/lib/tables/table-release.util';
 
-const deviceKey = (businessId: string, hash: string) =>
+const deviceKey = (businessId: BusinessId, hash: string) =>
   `dev:${businessId}:${hash}`;
-const phoneKey = (businessId: string, hash: string) =>
+const phoneKey = (businessId: BusinessId, hash: string) =>
   `ph:${businessId}:${hash}`;
 
 /**
@@ -219,7 +220,7 @@ export async function assertQrLimits(
   db: GuardDb,
   store: QrCounterStore,
   p: {
-    businessId: string;
+    businessId: BusinessId;
     tableId: string;
     deviceHash: string;
     phoneHash: string;
@@ -263,7 +264,7 @@ export async function assertQrLimits(
 /** Count a placed QR order against its device and phone caps. */
 export async function countQrOrder(
   store: QrCounterStore,
-  p: { businessId: string; deviceHash: string; phoneHash: string },
+  p: { businessId: BusinessId; deviceHash: string; phoneHash: string },
 ): Promise<void> {
   await store.incr(deviceKey(p.businessId, p.deviceHash), QR_HOUR_MS);
   await store.incr(phoneKey(p.businessId, p.phoneHash), QR_HOUR_MS);
@@ -276,7 +277,7 @@ export async function countQrOrder(
 export async function assertNotBlockedOrPaused(
   db: GuardDb,
   p: {
-    businessId: string;
+    businessId: BusinessId;
     table: Pick<Table, 'qrPausedAt'>;
     deviceHash: string;
     phoneHash: string;
@@ -313,7 +314,7 @@ export async function assertNotBlockedOrPaused(
 export async function computeQrRiskFlags(
   db: GuardDb,
   p: {
-    businessId: string;
+    businessId: BusinessId;
     table: Pick<Table, 'id' | 'currentSession'>;
     deviceHash: string;
     deviceMinted: boolean;

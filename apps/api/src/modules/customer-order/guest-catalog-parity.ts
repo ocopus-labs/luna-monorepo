@@ -1,3 +1,4 @@
+import type { BusinessId } from '@ocopus/domain';
 import {
   lineTaxInfo,
   type SubmittedLine,
@@ -49,7 +50,7 @@ import { publicMenuCategories, qrMenuCategories } from './public-menu';
 type Loose = Record<string, unknown>;
 
 export interface GuestParity {
-  businessId: string;
+  businessId: BusinessId;
   ok: boolean;
   online: ValueDiff[];
   qr: ValueDiff[];
@@ -174,7 +175,7 @@ function lookupView(menu: Pick<MenuResponse, 'items' | 'categories'>) {
 /** CAT-5 parity for one business (read-only; run inside one snapshot). */
 export async function guestParityOne(
   db: RawDb,
-  businessId: string,
+  businessId: BusinessId,
 ): Promise<GuestParity> {
   // `ref` = the staff full menu (the reference); `rows` = the guest read.
   const ref = await readMenu(db, businessId);

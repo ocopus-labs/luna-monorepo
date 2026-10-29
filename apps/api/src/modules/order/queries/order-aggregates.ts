@@ -1,5 +1,6 @@
 // CH-10: the Orders badges and the order-list summary (OrderService.
 // getOrderCounts / getOrdersSummary, unchanged): one SQL statement each.
+import type { BusinessId } from '@ocopus/domain';
 import { OFFLINE_FLAGS } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import { INVOICED_PAYMENT_STATUSES, roundMoney } from 'src/lib/payments';
@@ -26,7 +27,7 @@ type SummaryRow = {
 };
 
 /** The offline-review count column, by the review list's rule. */
-function offlineReviewColumn(businessId: string): Prisma.Sql {
+function offlineReviewColumn(businessId: BusinessId): Prisma.Sql {
   return Prisma.sql`,
         (
           SELECT COUNT(*)::int FROM orders r
@@ -68,7 +69,7 @@ function offlineReviewColumn(businessId: string): Prisma.Sql {
  */
 export async function orderCounts(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   opts: OrderCountsOptions,
 ): Promise<{
   pendingApproval: number;
@@ -108,7 +109,7 @@ export async function orderCounts(
  */
 export async function ordersSummary(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   filters?: OrderListFilters,
 ) {
   const rows = await prisma.$queryRaw<Array<SummaryRow>>(Prisma.sql`
