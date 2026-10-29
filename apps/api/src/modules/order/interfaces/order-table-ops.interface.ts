@@ -74,7 +74,7 @@ export interface SplitOrderInput {
   dto: SplitOrderDto;
 }
 
-/** A transfer's answer (`deps.transferOrder`; a split that moves every line). */
+/** A transfer's answer (also a split that moves every line). */
 export interface TransferOrderResult {
   message: string;
   order: OrderWithTable | null;
@@ -137,13 +137,6 @@ export interface OrderTableOpsDeps {
     derive: DeriveStatus,
   ): AddedItemsStatus | null;
   assertInvoiceNotIssued(order: InvoiceCheckRow): void;
-  /** A split that moves every line is a transfer (the facade's own). */
-  transferOrder(
-    businessId: string,
-    orderId: string,
-    staffId: string,
-    dto: TransferOrderDto,
-  ): Promise<TransferOrderResult>;
   lifecycle: Pick<
     OrderLifecycleHooks,
     'beforeTransfer' | 'onTransfer' | 'onMerge' | 'beforeSplit'

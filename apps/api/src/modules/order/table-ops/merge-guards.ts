@@ -1,4 +1,4 @@
-// CH-7: what must hold before two orders merge.
+// CH-7: what must hold before two orders merge (CH-FX2: one currency).
 import { BadRequestException } from '@nestjs/common';
 import { orderFlowOf } from '@ocopus/domain';
 import {
@@ -42,9 +42,26 @@ function assertMergeableOrder(
 }
 
 /**
+ * CH-FX2: money in two currencies can't share one bill: the source's lines
+ * are priced in its currency, the target is charged in its own.
+ */
+function assertSameCurrency(pair: MergePair): void {
+  const { target, source } = pair;
+  if (target.currency === source.currency) return;
+  throw new BadRequestException({
+    code: 'ORDER_MERGE_CURRENCY_MISMATCH',
+    message: `Order ${source.orderNumber} is in ${source.currency} and order ${target.orderNumber} in ${target.currency}, so they can't be merged.`,
+    details: {
+      sourceCurrency: source.currency,
+      targetCurrency: target.currency,
+    },
+  });
+}
+
+/**
  * ORD-1: a kitchen order's lines can't join a `direct` one (counter,
  * service) or the other way round: the flows have different states. Then
- * both orders must be open, editable and not invoiced.
+ * both orders must be open, editable and not invoiced, in one currency.
  */
 export function assertMergeable(
   pair: MergePair,
@@ -57,6 +74,7 @@ export function assertMergeable(
     );
   }
   for (const o of [target, source]) assertMergeableOrder(o, deps);
+  assertSameCurrency(pair);
 }
 
 /**

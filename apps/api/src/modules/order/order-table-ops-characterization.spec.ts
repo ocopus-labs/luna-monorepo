@@ -435,6 +435,20 @@ describe('mergeOrders: guards', () => {
     );
   });
 
+  it('CH-FX2: refuses orders in two currencies (400 ORDER_MERGE_CURRENCY_MISMATCH), nothing written', async () => {
+    const { service, find } = setup({ orders: pair({ currency: 'USD' }) });
+    const err: any = await service
+      .mergeOrders('r-1', 'o-1', 'u-1', { sourceOrderId: 'o-2' })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(err.getResponse()).toMatchObject({
+      code: 'ORDER_MERGE_CURRENCY_MISMATCH',
+      details: { sourceCurrency: 'USD', targetCurrency: 'INR' },
+    });
+    expect(find('o-1').items).toHaveLength(2);
+    expect(find('o-2').status).toBe('active');
+  });
+
   it('a source with no stored total and a payment is still refused as paid', async () => {
     const { service } = setup({
       orders: pair({ pricing: { subtotal: 40 } }),
@@ -773,24 +787,79 @@ describe('splitOrder: guards', () => {
     );
   });
 
-  it('refuses when the order changed under the lock so every line would move', async () => {
-    const { service, db } = setup();
-    // The preview saw i-1 and i-2; by the lock only i-2 is left.
-    const real = db.client.order.findFirst.bind(db.client.order);
-    let reads = 0;
-    jest.spyOn(db.client.order, 'findFirst').mockImplementation(((
-      args: Row,
-    ) => {
-      reads += 1;
-      if (reads === 1) return real(args);
-      db.orders[0].items = [item('i-2')];
-      return real(args);
-    }) as never);
+  it('CH-FX2: "every line moves" is judged on the order read under the lock (then it is a transfer)', async () => {
+    const { service, db, find, created } = setup();
+    // By the time the lock is held only i-2 is left: moving it moves all.
+    db.orders[0].items = [item('i-2')];
+    const result = await split(service, ['i-2']);
+    expect(result).toMatchObject({
+      message: 'Order transferred',
+      order: { id: 'o-1', tableId: 't-2' },
+    });
+    expect(find().tableId).toBe('t-2');
+    expect(created).toHaveLength(0);
+  });
+
+  it('CH-FX2: the target table is checked in the split transaction (an occupied one refuses, nothing written)', async () => {
+    const { service, created, find } = setup({
+      tables: [table('t-1'), table('t-2', { status: 'occupied' })],
+    });
+    const tables = (service as any).tableService;
     await expect(split(service, ['i-2'])).rejects.toThrow(
-      new ConflictException(
-        'The order changed while splitting. Refresh and try again.',
+      new BadRequestException(
+        'Target table is occupied, must be available or reserved',
       ),
     );
+    // Read through the transaction, not the TableService's own connection.
+    expect(tables.findByIdOrFail).not.toHaveBeenCalled();
+    expect(created).toHaveLength(0);
+    expect(find().items).toHaveLength(2);
+  });
+
+  it('CH-FX2: a target table of another business is not found', async () => {
+    const { service, created } = setup({
+      tables: [table('t-1'), table('t-2', { businessId: 'r-2' })],
+    });
+    await expect(split(service, ['i-2'])).rejects.toThrow(
+      new NotFoundException('Table with ID t-2 not found'),
+    );
+    expect(created).toHaveLength(0);
+  });
+
+  it('CH-FX2: splitting off only cancelled lines is refused (400 ORDER_SPLIT_NOTHING_TO_MOVE)', async () => {
+    const { service, created, find } = setup({
+      orders: [
+        order({
+          items: [item('i-1'), item('i-2', 50, { status: 'cancelled' })],
+        }),
+      ],
+    });
+    const err: any = await split(service, ['i-2']).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    expect(err.getResponse()).toMatchObject({
+      code: 'ORDER_SPLIT_NOTHING_TO_MOVE',
+    });
+    expect(created).toHaveLength(0);
+    expect(find().items).toHaveLength(2);
+  });
+
+  it('a cancelled line may move along with a live one', async () => {
+    const { service, created } = setup({
+      orders: [
+        order({
+          items: [
+            item('i-1'),
+            item('i-2'),
+            item('i-3', 50, { status: 'cancelled' }),
+          ],
+        }),
+      ],
+    });
+    await split(service, ['i-2', 'i-3']);
+    expect(created[0]).toMatchObject({
+      paymentStatus: 'pending',
+      balanceDue: 50,
+    });
   });
 });
 

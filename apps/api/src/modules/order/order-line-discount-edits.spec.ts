@@ -460,11 +460,125 @@ describe('RX-20: the STAFF cap holds after the sale is rung up', () => {
     );
     const line = order().items.find((i: any) => i.id === 'i-1');
     expect(line).toMatchObject({ quantity: 1, totalPrice: 50 });
-    expect(line.lineDiscount).toEqual({ type: 'fixed', value: 10, amount: 10 });
+    // CH-FX2: the discount as given rides along (`basis`) for the next change.
+    expect(line.lineDiscount).toEqual({
+      type: 'fixed',
+      value: 10,
+      amount: 10,
+      basis: { value: 50, quantity: 5 },
+    });
     expect(order().pricing).toMatchObject({
       lineDiscountAmount: 10,
       subtotal: 90,
     });
+  });
+
+  it('CH-FX2: 3 → 1 → 3 gives back the same line and fixed discount, to the paisa', async () => {
+    const { service, order } = setup({
+      orders: [
+        lineOrder([
+          {
+            ...discounted('i-1', 150, { type: 'fixed', value: 100 }),
+            quantity: 3,
+            basePrice: 50,
+          },
+          item('i-2', 50),
+        ]),
+      ],
+    });
+    const qty = (quantity: number) =>
+      service.updateItemQuantity(
+        'r-1',
+        'o-1',
+        'u-1',
+        { itemId: 'i-1', quantity } as never,
+        MANAGER,
+      );
+    await qty(1);
+    let line = order().items.find((i: any) => i.id === 'i-1');
+    expect(line).toMatchObject({ quantity: 1, totalPrice: 50 });
+    expect(line.lineDiscount).toMatchObject({ value: 33.33, amount: 33.33 });
+    await qty(3);
+    line = order().items.find((i: any) => i.id === 'i-1');
+    // Before CH-FX2: ₹99.99 off (33.33 × 3).
+    expect(line).toMatchObject({ quantity: 3, totalPrice: 150 });
+    expect(line.lineDiscount).toMatchObject({ value: 100, amount: 100 });
+    expect(order().pricing).toMatchObject({
+      lineDiscountAmount: 100,
+      subtotal: 100,
+    });
+  });
+
+  it('CH-FX2: the line total follows unit price × quantity (item + options), not the rounded previous total', async () => {
+    const { service, order } = setup({
+      orders: [
+        lineOrder([
+          { ...item('i-1', 0.3), quantity: 3, basePrice: 0.1 },
+          item('i-2', 50),
+        ]),
+      ],
+    });
+    for (const quantity of [7, 1, 3, 10]) {
+      await service.updateItemQuantity(
+        'r-1',
+        'o-1',
+        'u-1',
+        { itemId: 'i-1', quantity } as never,
+        MANAGER,
+      );
+      const line = order().items.find((i: any) => i.id === 'i-1');
+      expect(line.totalPrice).toBe(Math.round(quantity * 10) / 100);
+    }
+  });
+
+  it('CH-FX2: a STAFF quantity cut that would leave more than 20% off the bill needs a manager', async () => {
+    const { service, order } = setup({
+      orders: [
+        lineOrder([
+          discounted('i-1', 50, { type: 'fixed', value: 15 }),
+          { ...item('i-2', 150), quantity: 3, basePrice: 50 },
+        ]),
+      ],
+    });
+    // ₹15 of ₹200 (7.5%) → ₹15 of ₹100 (15%): within the cap.
+    await service.updateItemQuantity(
+      'r-1',
+      'o-1',
+      'u-1',
+      { itemId: 'i-2', quantity: 1 } as never,
+      STAFF,
+    );
+    expect(order().items[1]).toMatchObject({ quantity: 1, totalPrice: 50 });
+    await service.updateItemQuantity(
+      'r-1',
+      'o-1',
+      'u-1',
+      { itemId: 'i-2', quantity: 3 } as never,
+      MANAGER,
+    );
+    // Now with a ₹30 line discount: ₹30 of ₹200 (15%) → ₹30 of ₹100 (30%).
+    order().items[0].lineDiscount = { type: 'fixed', value: 30, amount: 30 };
+    await expect(
+      service.updateItemQuantity(
+        'r-1',
+        'o-1',
+        'u-1',
+        { itemId: 'i-2', quantity: 1 } as never,
+        STAFF,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'DISCOUNT_REQUIRES_MANAGER' },
+    });
+    expect(order().items[1]).toMatchObject({ quantity: 3, totalPrice: 150 });
+    // A manager may.
+    await service.updateItemQuantity(
+      'r-1',
+      'o-1',
+      'u-1',
+      { itemId: 'i-2', quantity: 1 } as never,
+      MANAGER,
+    );
+    expect(order().items[1]).toMatchObject({ quantity: 1 });
   });
 });
 

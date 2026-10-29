@@ -411,21 +411,22 @@ describe('repriceFrom: orders priced before per-line tax (legacy formula)', () =
   it.each([
     ['non-numeric', 'abc'],
     ['negative', -10],
-  ])('a %s discount value takes nothing off (and is echoed back)', (_l, v) => {
-    const { reprice } = setup();
-    expect(
-      reprice(legacy({ discountType: 'fixed', discountValue: v }), lines()),
-    ).toEqual({
-      subtotal: 100,
-      taxRate: 5,
-      taxAmount: 5,
-      discountType: 'fixed',
-      discountValue: v,
-      discountAmount: 0,
-      serviceCharge: 0,
-      total: 105,
-    });
-  });
+  ])(
+    'a %s discount value takes nothing off (CH-FX2: and is no discount, not echoed)',
+    (_l, v) => {
+      const { reprice } = setup();
+      expect(
+        reprice(legacy({ discountType: 'fixed', discountValue: v }), lines()),
+      ).toEqual({
+        subtotal: 100,
+        taxRate: 5,
+        taxAmount: 5,
+        discountAmount: 0,
+        serviceCharge: 0,
+        total: 105,
+      });
+    },
+  );
 
   it('a service charge rate is on the subtotal before discount and is carried', () => {
     const { reprice } = setup();
@@ -512,32 +513,73 @@ describe('repriceFrom: orders priced before per-line tax (legacy formula)', () =
     expect(out.taxBreakdown).toEqual({ componentTotals: {}, totalTax: 5 });
   });
 
-  it('a legacy order ignores points and stored coupons only by their terms', () => {
+  it('CH-FX2: a legacy order keeps its points (within the cap), after the discount', () => {
     const { reprice } = setup();
-    // Points are not re-priced on the legacy path: they are not carried.
-    const out = reprice(
-      legacy({
-        loyaltyRedemption: {
-          customerId: 'c',
-          points: 10,
-          value: 10,
-          rate: 1,
-          maxPctOfBill: 50,
-          seq: 1,
-        },
-      }),
+    const lr = {
+      customerId: 'c',
+      points: 10,
+      value: 10,
+      rate: 1,
+      maxPctOfBill: 50,
+      seq: 1,
+    };
+    const out = reprice(legacy({ loyaltyRedemption: lr }), lines());
+    // 100 + 5 tax (on the subtotal, the legacy formula) − 10 points.
+    expect(out).toMatchObject({
+      subtotal: 100,
+      taxAmount: 5,
+      discountAmount: 0,
+      pointsDiscount: 10,
+      loyaltyRedemption: { ...lr, value: 10 },
+      total: 95,
+    });
+    // Points over the cap on the re-priced bill drop off (the caller gives
+    // them back), as on a per-line-taxed order.
+    const over = reprice(
+      legacy({ loyaltyRedemption: { ...lr, points: 60, value: 60 } }),
       lines(),
     );
-    expect(out.loyaltyRedemption).toBeUndefined();
-    expect(out.total).toBe(105);
-    // A coupon: priced from terms as a fixed discount; the coupon itself is not carried.
+    expect(over.loyaltyRedemption).toBeUndefined();
+    expect(over.pointsDiscount).toBeUndefined();
+    expect(over.total).toBe(105);
+  });
+
+  it('CH-FX2: a legacy order keeps its coupon, re-amounted from its terms', () => {
+    const { reprice } = setup();
     const withCoupon = reprice(legacy({ coupon: TERMS }), lines());
     expect(withCoupon).toMatchObject({
+      coupon: TERMS,
       discountType: 'fixed',
       discountValue: 20,
       discountAmount: 20,
       total: 85,
     });
-    expect(withCoupon.coupon).toBeUndefined();
+    // Below its minimum it drops off (the caller releases the use).
+    const below = reprice(legacy({ coupon: TERMS }), [item('i-1', 60)]);
+    expect(below.coupon).toBeUndefined();
+    expect(below.discountAmount).toBe(0);
+  });
+
+  it('CH-FX2: coupon and points together: the points cap is on the bill after the coupon', () => {
+    const { reprice } = setup();
+    const lr = {
+      customerId: 'c',
+      points: 40,
+      value: 40,
+      rate: 1,
+      maxPctOfBill: 50,
+      seq: 1,
+    };
+    const out = reprice(
+      legacy({ coupon: TERMS, loyaltyRedemption: lr }),
+      lines(),
+    );
+    // 100 − 20 coupon = 80; 50% cap = 40 points: kept. 100 + 5 − 20 − 40.
+    expect(out).toMatchObject({
+      coupon: TERMS,
+      discountAmount: 20,
+      pointsDiscount: 40,
+      total: 45,
+    });
   });
 });

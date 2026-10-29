@@ -5261,6 +5261,8 @@
   "err_order_not_cancellable": "This order can't be cancelled any more.",
   "err_order_number_unavailable": "This order couldn't be given a number. Send it again.",
   "err_order_phone_limit": "Too many orders from this phone number just now. Wait a few minutes and try again.",
+  "err_order_merge_currency_mismatch": "Orders in different currencies can't be merged.",
+  "err_order_split_nothing_to_move": "Pick at least one item that isn't cancelled.",
   "err_order_recall_not_allowed": "Only a completed or served order can be brought back.",
   "err_order_recall_requires_manager": "A manager must bring back a completed order.",
   "err_order_recall_window_passed": "This order was completed more than 10 minutes ago, so it can't be brought back.",

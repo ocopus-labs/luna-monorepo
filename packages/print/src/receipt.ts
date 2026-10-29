@@ -11,7 +11,8 @@ import {
  * The customer receipt (bill). Pure: the caller passes the server's figures
  * (the API from the order row, a client from `GET …/orders/:id/receipt`) and
  * nothing here adds money up except a line's `quantity × price` when the
- * caller gives no `lineTotal` (the API's thermal receipt, unchanged).
+ * caller gives no `lineTotal` (every caller now gives it: CH-FX2 made the
+ * API's thermal receipt pass the charged line, options included).
  *
  * Amounts are major units (rupees), printed with `fractionDigits` decimals
  * and no currency sign, as the API's thermal receipt always printed them.

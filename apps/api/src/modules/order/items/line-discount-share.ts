@@ -1,4 +1,5 @@
-// CH-10: OrderService.assertLineDiscountShareKept, unchanged, in steps.
+// CH-10: OrderService.assertLineDiscountShareKept, in steps. CH-FX2: an
+// unreadable share is refused.
 import { ForbiddenException } from '@nestjs/common';
 import {
   actsAsManager,
@@ -39,9 +40,20 @@ function discountShare(lines: readonly OrderItem[], own: OwnDiscount): number {
 }
 
 /**
+ * Within the STAFF cap, or no higher than it already was (a manager
+ * approved it). CH-FX2: a share that can't be read (NaN, ∞) is refused,
+ * never passed; an unreadable share before grandfathers nothing.
+ */
+function shareKept(next: number, before: number): boolean {
+  if (!Number.isFinite(next)) return false;
+  if (next <= STAFF_MAX_DISCOUNT_PERCENT + EPSILON) return true;
+  return Number.isFinite(before) && next <= before + EPSILON;
+}
+
+/**
  * RX-20: a STAFF edit that takes lines off a bill with line discounts
- * (a void, a removal) may not push what comes off the bill past the STAFF
- * cap, unless it was already past it (a manager approved it): the share
+ * (a void, a removal; CH-FX2: a quantity change) may not push what comes
+ * off the bill past the STAFF cap, unless it was already past it (a manager approved it): the share
  * is `billDiscountForApproval` over the lines before and after. Without
  * line discounts nothing is checked (as before). 403
  * `DISCOUNT_REQUIRES_MANAGER`; MANAGER+ and system calls pass.
@@ -60,10 +72,7 @@ export function assertLineDiscountShareKept(
   const a = liveLines(after, rules);
   if (!hasLineDiscounts(a)) return;
   const own = ownDiscount(pricing);
-  const next = discountShare(a, own);
-  // Written as "not above" so a NaN share passes, as before.
-  if (!(next > STAFF_MAX_DISCOUNT_PERCENT + EPSILON)) return;
-  if (!(next > discountShare(b, own) + EPSILON)) return;
+  if (shareKept(discountShare(a, own), discountShare(b, own))) return;
   throw new ForbiddenException({
     code: 'DISCOUNT_REQUIRES_MANAGER',
     message: `Taking this off would leave more than ${STAFF_MAX_DISCOUNT_PERCENT}% of the bill discounted. Ask a manager.`,

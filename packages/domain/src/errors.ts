@@ -1030,6 +1030,18 @@ export const ERROR_CODES = {
     description:
       "Only a completed order (with a completion time), or a kitchen-done (`serving`) one within the window of going out, can be recalled; a recalled completed order is completed again, never cancelled, item-cancelled or split. `details.status` is its current status; refetch.",
   },
+  ORDER_MERGE_CURRENCY_MISMATCH: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "The two orders are charged in different currencies, so they can't be merged. `details.sourceCurrency` / `details.targetCurrency`.",
+  },
+  ORDER_SPLIT_NOTHING_TO_MOVE: {
+    httpStatus: 400,
+    area: "orders",
+    description:
+      "Every line named in a split is cancelled: pick at least one line still on the bill.",
+  },
   ORDER_UNPAID: {
     httpStatus: 409,
     area: "orders",

@@ -184,14 +184,6 @@ describe('cancelItem: approvals', () => {
   it.each([
     {
       label:
-        'captured ONLINE, sent through sync, with an approver: the approver is the approval and requireOrderActionApproval is not consulted',
-      ctx: { grantId: 'online', online: true, approver: BOSS },
-      approval: 'manager_pin',
-      // Online: no offline note is recorded.
-      notes: {},
-    },
-    {
-      label:
         'offline with a valid approver: voidApprovedBy noted, audit approval offline_device_pin',
       ctx: { approver: BOSS },
       approval: 'offline_device_pin',
@@ -219,6 +211,37 @@ describe('cancelItem: approvals', () => {
       'r-1',
       expect.objectContaining({ itemId: 'i-sent', status: 'cancelled' }),
     );
+  });
+
+  it('CH-FX2: captured ONLINE, sent through sync, with an approver: not taken as the approval; a STAFF void of a sent line is refused', async () => {
+    const t = setup();
+    const require = jest.spyOn(t.service as any, 'requireOrderActionApproval');
+    const ctx = voidCtx({ grantId: 'online', online: true, approver: BOSS });
+    const before = snapshot(t.order());
+    const err: any = await voidLine(t, 'i-sent', STAFF, ctx).catch((e) => e);
+    // The online rule with no token (sync carries none): 403.
+    expect(require).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        action: 'void',
+        sentToKitchen: true,
+        token: undefined,
+      }),
+    );
+    expect(codeOf(err)).toBe('MANAGER_APPROVAL_REQUIRED');
+    expect(snapshot(t.order())).toEqual(before);
+    expect(ctx.commit).not.toHaveBeenCalled();
+  });
+
+  it('CH-FX2: captured ONLINE with an approver, by a manager: passes on their own role, no approval recorded', async () => {
+    const t = setup();
+    const ctx = voidCtx({ grantId: 'online', online: true, approver: BOSS });
+    await voidLine(t, 'i-sent', MANAGER, ctx);
+    expect(t.item('i-sent').status).toBe('cancelled');
+    const details = lastTrail(t).details;
+    expect(details).not.toHaveProperty('approvedBy');
+    expect(details).not.toHaveProperty('approval');
+    expect(ctx.notes).toEqual({});
   });
 
   it('offline with a stale approval: the void stands, voidAfterKotApprovalRefused noted', async () => {

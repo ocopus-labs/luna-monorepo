@@ -347,11 +347,20 @@ export class TableOrderLifecycle implements OrderLifecycleHook {
     );
   }
 
-  async beforeSplit(ctx: OrderSplitContext): Promise<void> {
-    const targetTable = await this.tables.findByIdOrFail(
-      ctx.businessId,
-      ctx.targetTableId,
-    );
+  async beforeSplit(
+    tx: Prisma.TransactionClient,
+    ctx: OrderSplitContext,
+  ): Promise<void> {
+    // CH-FX2: read in the split's transaction, under the source's lock.
+    const targetTable = await tx.table.findFirst({
+      where: { id: ctx.targetTableId, businessId: ctx.businessId },
+      select: { status: true, tableNumber: true },
+    });
+    if (!targetTable) {
+      throw new NotFoundException(
+        `Table with ID ${ctx.targetTableId} not found`,
+      );
+    }
     if (
       targetTable.status !== 'available' &&
       targetTable.status !== 'reserved'

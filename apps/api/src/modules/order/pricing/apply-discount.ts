@@ -167,24 +167,35 @@ function approvedByOf(approvals: DiscountApprovals) {
   };
 }
 
-function pushDiscountRow(
+/**
+ * CH-FX2: the receipt's discount lines (`discountsApplied`) follow the
+ * pricing, which replaces the discount: the manual row (and any earlier
+ * offline write-off folded into it) is replaced by one row for the
+ * discount now in force, none when it was cleared. Coupon rows stay (a
+ * coupon can't be on the bill here, `assertNoCoupon`).
+ */
+function replaceDiscountRow(
   step: DiscountStep,
   amount: number,
   approvals: DiscountApprovals,
 ): OrderDiscount[] {
   const { dto } = step.input;
-  const discountsApplied =
-    (step.existing.discountsApplied as unknown as OrderDiscount[]) || [];
-  discountsApplied.push({
-    id: uuidv4(),
-    code: dto.code,
-    type: dto.type,
-    value: dto.value,
-    amount,
-    reason: dto.reason,
-    ...approvedByOf(approvals),
-  });
-  return discountsApplied;
+  const previous =
+    (step.existing.discountsApplied as unknown as OrderDiscount[] | null) ?? [];
+  const kept = previous.filter((d) => Boolean(d.couponId));
+  if (!(amount > 0)) return kept;
+  return [
+    ...kept,
+    {
+      id: uuidv4(),
+      code: dto.code,
+      type: dto.type,
+      value: dto.value,
+      amount,
+      reason: dto.reason,
+      ...approvedByOf(approvals),
+    },
+  ];
 }
 
 function offlineSource(offline: OfflineContext | undefined) {
@@ -240,7 +251,7 @@ async function discountInTx(
     },
     activeItems,
   );
-  const discountsApplied = pushDiscountRow(
+  const discountsApplied = replaceDiscountRow(
     step,
     pricing.discountAmount,
     approvals,
