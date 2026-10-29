@@ -2,7 +2,8 @@
 
 A short guide to picking a chart from `@ocopus/ui/charts`. VIZ-1 set out the
 engine and the rules; VIZ-2 adds the cartesian catalog, VIZ-3 the part-of-whole,
-radial and KPI charts (below). Each later PR (VIZ-4 to VIZ-6) fills in its own
+radial and KPI charts, VIZ-4 the flows, relations and hierarchies (below).
+Each later PR (VIZ-5, VIZ-6) fills in its own
 rows and links a Storybook story, and VIZ-7 finishes the guide with a
 Storybook docs page.
 Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.md` §1.
@@ -33,13 +34,16 @@ Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.m
 | Many figures, each against its target    | `BulletChart` (one axis), `RadialBar` (at most 6)           | a row of gauges                                         |
 | A profile across 3 to 8 measures         | `RadarChart` (1 to 3 profiles, each axis to its own top)    | 5 profiles on one radar: small multiples                |
 | When in the week or day                  | `Heatmap` (markup, weekday × hour)                          | a 3-D anything                                          |
-| Flows between states (channel → payment) | Sankey (VIZ-4)                                              | a pie per state                                         |
+| Where it went (channel → payment mode)   | `SankeyChart` (12 nodes a column at most)                   | a pie per state                                         |
+| What sits under what (menu, outlets)     | `TreeChart` (grows with the tree)                           | a treemap when size isn't the question                  |
+| How a mix of 5–8 series shifts over time | `StreamChart` (many periods; legend names each band)        | 8 overlapping lines, a stream of 2 series               |
+| What goes with what (ordered together)   | `NetworkGraph` (only when a ranked list of pairs won't do)  | a hairball of 100 nodes                                 |
+| Two-way exchange between a few places    | `ChordChart`, rarely; usually a from × to `Heatmap`         | a chord of 15 places                                    |
 | A figure per place                       | Choropleth or point map (VIZ-6, Survey of India boundaries) | a bar chart per state when location matters             |
 | Distribution and spread                  | `RangeChart`, `ScatterChart`, box plot (VIZ-5)              | averages alone                                          |
 
-_VIZ-4 to VIZ-6 fill in the remaining rows: network, chord, tree, stream,
-calendar, Gantt, parallel, scatter matrix, candlestick, pictorial bar, the
-spark variants._
+_VIZ-5 and VIZ-6 fill in the remaining rows: calendar, Gantt, parallel,
+scatter matrix, candlestick, pictorial bar, the spark variants._
 
 ## Rules every chart keeps
 
@@ -271,6 +275,123 @@ VIZ-3. For comparison `BarChart` is 4.6 KB of own code.
 />
 ```
 
+## Flows, relations and hierarchies (VIZ-4)
+
+Stories: _Charts/Flow and hierarchy_ (every component, light and dark, with a
+loop in the input, one node, 200 links, 40 children, long names, AED, and the
+states; all in the visual baselines). They keep the VIZ-2/VIZ-3 contract
+(preformatted strings, `scale` for the figures a chart adds up itself, the
+states, `label` + `description`, the hidden table, the arrow-key read-out, a
+tap for the tooltip) and add the flow rules:
+
+- **Readable by construction.** Every node and band is named: beside it
+  (sankey nodes, tree nodes, network nodes) or in a legend beside the chart
+  (chord places, stream bands). A name goes on the canvas only where the
+  builder has measured room for it, and nothing hides on collision:
+  - **sankey**: ECharts scales every column by the same factor, so each
+    node's drawn height is known first. A node too thin for a line of its
+    name, and every node past 12 in a column (`maxPerColumn`), goes into that
+    column's grey "Other", and the columns are measured again;
+  - **tree**: the box **grows with the tree** (`treeHeight`: 22 px a leaf
+    slot, cousins two slots apart, as ECharts spaces them), and a node with
+    more than `maxChildren` (10) children shows the biggest and one grey
+    "+N more"; a `radial` tree, which can't grow, folds further until every
+    leaf has a line of arc;
+  - **network**: our own deterministic spring layout (`force`, the same
+    picture every time), then every name's box is pushed apart; if two still
+    touch, the smallest node folds into "Other" and the graph is laid out
+    again. `circular` folds until every node has a line of arc.
+- **"Other"** is a quiet grey (hatching means "not yet"): its tooltip names
+  what it holds and its label or legend says how many ("Other · 11 items").
+  The table always lists every caller row, whatever the box size.
+- **Invalid input is said, not dropped.** A link without a figure (or not
+  above zero), to a node that isn't in the list, to itself, or one that
+  would close a loop in a sankey (broken at its smallest link, so ECharts
+  never meets a cycle) is left out and named in one line under the chart. A
+  tree node without a figure is drawn without one, and named.
+- **Colour follows the item.** Sankey flows take the colour of where they
+  start (`linkColour="source"`, the first column's tones) or where they end
+  (`"target"`); chord ribbons the place they leave; network dots their group
+  (named in the legend); stream bands their series. Tree dots are a quiet
+  grey so lime marks only `highlight` nodes, with `highlightLabel` in the
+  legend.
+- **Hatching** is a pending flow (stock in transit, UPI to verify), with
+  its own legend entry (`pendingLabel`) and said in the table.
+
+| Component      | Use it for                                                                               | Not for                                                                              | Key props                                                              | Parts       |
+| -------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ----------- |
+| `SankeyChart`  | where it went: sales channel → payment mode, HQ store → hubs → outlets                   | parts of one total (`DonutChart`), one flow over time (`AreaChart`), flows that loop | `nodes`, `links` (`pending`), `linkColour`, `maxPerColumn`, `scale`    | `flow`      |
+| `TreeChart`    | what sits under what: menu → section → category → item, a chain's cities and outlets     | how big each part is (`TreemapChart`, `SunburstChart`)                               | `root`, `layout` (`horizontal` / `radial`), `maxChildren`, `highlight` | `hierarchy` |
+| `StreamChart`  | how a mix of **5 to 8 series** shifts over **8+ periods** (category sales over a season) | exact figures (`AreaChart stacked`, `LineChart`), 2 to 4 series (`LineChart`)        | `data`, `series`, `max`, `minShare`, `scale`                           | `flow`      |
+| `NetworkGraph` | what goes with what: dishes ordered in the same bill, items bought together              | flows with a direction (`SankeyChart`), a ranking of pairs (`BarList`)               | `nodes` (`value`, `group`), `links`, `groups`, `layout`, `max`         | `flow`      |
+| `ChordChart`   | **rarely**: two-way exchange between a few places (stock moved between outlets)          | anything a from × to `Heatmap` or a table says better (most things)                  | `nodes`, `links`, `max` (8), `scale`                                   | `flow`      |
+
+Rules specific to these:
+
+- **Sankey**: at most ~12 nodes a column (the dataviz limit); a node's
+  column is its longest path from a start and ends go last; first-column
+  names sit left of the flow, the others' right, wrapped by words into the
+  room the columns leave, with the figure on its own line when the node is
+  tall enough. The table and read-out say each flow's share of where it
+  started ("38% of Dine-in").
+- **Stream**: only for many series over many periods; the canvas has no band
+  labels (they collide where bands thin out), the legend names each band.
+  Periods thin to a regular stride on the axis.
+- **Network**: links are undirected (A–B and B–A add up); a dot is
+  area-true to its figure (its own `value`, else what its links add up to),
+  a link's width follows its figure; tapping a node lights it and its
+  neighbours. Use it only when a real question needs it.
+- **Chord**: 8 places at most (one tone each); the legend says what each sent
+  and received, a ribbon's tooltip both directions. Prefer a `Heatmap`.
+
+Bundle (gzip, the VIZ-3 method: a production Vite build per component, own
+code on top of the `ChartFrame` + `EChart` frame every chart shares, and the
+part chunks it loads with their static imports, fetched once per family):
+
+| Component      | Own code | Parts it loads      |
+| -------------- | -------- | ------------------- |
+| `SankeyChart`  | 6.9 KB   | `flow` 30.5 KB      |
+| `NetworkGraph` | 6.9 KB   | `flow` 30.5 KB      |
+| `ChordChart`   | 5.7 KB   | `flow` 30.5 KB      |
+| `StreamChart`  | 4.3 KB   | `flow` 30.5 KB      |
+| `TreeChart`    | 4.0 KB   | `hierarchy` 24.5 KB |
+
+The core (`engine/runtime.ts`, 179.6 KB) is unchanged by VIZ-4.
+
+```svelte
+<script lang="ts">
+  import { SankeyChart, type FlowLink, type FlowNode } from '@ocopus/ui/charts';
+  import { cellMoneyText } from '@ocopus/ui';
+  let { rows, currency } = $props(); // server rows (channel, mode, amount) + business.currency
+  const nodes: FlowNode[] = $derived([
+    ...new Map(
+      rows.flatMap((r) => [
+        [r.channel, { id: r.channel, label: r.channelLabel }],
+        [r.mode, { id: r.mode, label: r.modeLabel }],
+      ]),
+    ).values(),
+  ]);
+  const links: FlowLink[] = $derived(
+    rows.map((r) => ({
+      source: r.channel,
+      target: r.mode,
+      value: r.amount,
+      display: cellMoneyText(r.amount, currency)?.short ?? '',
+      pending: r.unverified, // UPI to verify: hatched
+    })),
+  );
+</script>
+
+<SankeyChart
+  label="Sales by channel and payment mode, today"
+  {nodes}
+  {links}
+  scale={{ kind: 'money', currency }}
+  valueLabel="Collected"
+  pendingLabel="To verify"
+/>
+```
+
 ## Pay only for what you draw (engine parts)
 
 `EChart` loads the core (canvas, grid, tooltip, axis pointer, aria) plus the
@@ -310,8 +431,9 @@ A bespoke chart (the escape hatch):
 Option builders for the catalog components are pure functions in `options/`,
 with assertions in `test/chart-options.test.ts` (VIZ-1),
 `test/chart-options-cartesian.test.ts` (VIZ-2) and
-`test/chart-options-parts.test.ts` (VIZ-3); the components' states, tables
-and read-outs are tested in `test/charts-cartesian.test.ts` and
-`test/charts-parts.test.ts`. A catalog
+`test/chart-options-parts.test.ts` (VIZ-3) and `test/chart-options-flow.test.ts`
+(VIZ-4); the components' states, tables and read-outs are tested in
+`test/charts-cartesian.test.ts`, `test/charts-parts.test.ts` and
+`test/charts-flow.test.ts`. A catalog
 component computes its parts with `partsFor(base, { markers, zoom })`, so the
 opt-in parts load only when its props use them.
