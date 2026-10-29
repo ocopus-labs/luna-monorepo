@@ -826,10 +826,7 @@
         {#if result.walletBalanceAfter !== undefined}
           <p class="text-sm text-foreground tabular-nums" data-return-wallet>
             {m.orders_ret_wallet_done({
-              amount: apiMoney(
-                result.walletCreditedAmount ?? result.walletAmount ?? 0,
-                r.currency,
-              ),
+              amount: apiMoney(result.walletCreditedAmount ?? result.walletAmount ?? 0, r.currency),
               balance: apiMoney(result.walletBalanceAfter, r.currency),
             })}
           </p>

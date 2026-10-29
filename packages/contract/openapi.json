@@ -15417,10 +15417,15 @@
             "$ref": "#/components/schemas/SalesReturnDto"
           },
           "walletAmount": {
-            "description": "RX-48: what went to the customer's store credit wallet (a return settled\n`store_credit`, or wallet payments given back to it), and the bill's\ncustomer's wallet balance after it (when this return credited it).",
+            "description": "RX-48: everything that went to a store credit wallet: a return settled\n`store_credit`, and wallet payments given back to the wallet they were\nspent from (which may not be the bill's customer's).",
             "type": "number"
           },
           "walletBalanceAfter": {
+            "description": "RX-48: the bill's customer's wallet balance after this return credited it.",
+            "type": "number"
+          },
+          "walletCreditedAmount": {
+            "description": "CH-FX3: the part of `walletAmount` this return credited to the bill's\ncustomer's wallet as its own line (restored wallet payments are not in\nit). Sent together with `walletBalanceAfter`; show the two together.",
             "type": "number"
           }
         },
@@ -78864,6 +78869,7 @@
             }
           },
           {
+            "description": "Page size, 1–100 (default 20; 0 or less reads as 1).",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -93790,6 +93796,7 @@
             }
           },
           {
+            "description": "Page size, 1–100 (default 20; 0 or less reads as 1).",
             "in": "query",
             "name": "limit",
             "required": false,
@@ -94610,6 +94617,7 @@
             }
           },
           {
+            "description": "Page size, 1–100 (default 20; 0 or less reads as 1).",
             "in": "query",
             "name": "limit",
             "required": false,
