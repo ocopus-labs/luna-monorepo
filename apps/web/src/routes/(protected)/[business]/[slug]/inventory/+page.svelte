@@ -394,6 +394,7 @@
 
 {#snippet nameCell(row: InventoryItem)}
   <Cell
+    class="min-h-10 justify-center"
     strong
     value={row.name}
     sub={[row.sku, !retail && row.kind !== 'raw' ? kindLabel(row.kind) : null]
@@ -588,6 +589,7 @@
       >
         {#snippet toolbarEnd()}
           <SegmentedControl
+            size="touch"
             aria-label={m.inv_stock_status()}
             value={status ?? ''}
             options={statusOptions}

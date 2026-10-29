@@ -344,6 +344,7 @@
 
     <div class="flex flex-wrap items-center justify-between gap-4">
       <SegmentedControl
+        size="touch"
         value={view}
         options={[
           { value: 'suggest', label: m.inv_ro_view_suggest() },
