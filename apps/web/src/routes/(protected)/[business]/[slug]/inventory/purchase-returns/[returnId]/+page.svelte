@@ -3,21 +3,38 @@
     fetchDebitNotePdf,
     fetchPurchaseReturn,
     formatDateKey,
-    formatMoney,
     purchasingKeys,
     toPresentedError,
     toSectionState,
+    unitLabel,
     type PurchaseReturn,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Badge, Button, Icon, Skeleton, Table } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    DataTable,
+    FactList,
+    Icon,
+    PageEmpty,
+    PageHeader,
+    Section,
+    StatusBadge,
+    TableSkeleton,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    textColumn,
+    type ColumnDef,
+    type Fact,
+  } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { trimQty } from '$lib/inventory/purchasing';
   import { returnKindLabel, returnReasonLabel, sumMoney } from '$lib/inventory/returns';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
+  import { isZero } from '$lib/inventory/payables';
   import { saveFile } from '$lib/files/save';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -28,7 +45,8 @@
    * the input tax reversed, and how its value was booked (out of stock at
    * cost, the rest to the purchase price variance account). A debit note
    * stands once issued: no edit, no cancel. The PDF is what goes to the
-   * supplier.
+   * supplier. UI-4c Detail: PageHeader (PDF is the one action), FactList,
+   * the lines on the shared DataTable.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -42,7 +60,6 @@
     enabled: !!p && !!access?.purchaseReturns && !!returnId,
   }));
   const section = $derived(toSectionState(ret, { isEmpty: () => false }));
-  const money = (v: string | null | undefined) => (v ? formatMoney(v, p!.currency) : '—');
 
   let pdfBusy = $state(false);
   let pdfError = $state<string | null>(null);
@@ -59,207 +76,179 @@
       pdfBusy = false;
     }
   }
+
+  const r = $derived(ret.data);
+  const short = (v: string | null | undefined) => (v ? (moneyText(v, p!.currency)?.short ?? '') : '');
+  const backHref = $derived(p ? `${p.tenant}/inventory/purchase-returns` : '');
+  function facts(x: PurchaseReturn): Fact[] {
+    const itc = sumMoney(x.itcReversalCgst, x.itcReversalSgst, x.itcReversalIgst);
+    const gst = x.supplyType
+      ? x.supplyType === 'inter'
+        ? m.inv_u4_bill_igst_sub({ amount: short(x.igstAmount) })
+        : m.inv_u4_bill_cgst_sgst_sub({ cgst: short(x.cgstAmount), sgst: short(x.sgstAmount) })
+      : m.inv_ret_no_gst();
+    const out: Fact[] = [
+      {
+        id: 'total',
+        label: m.inv_ret_col_total(),
+        value: short(x.totalAmount),
+        exact: moneyText(x.totalAmount, p!.currency)?.exact,
+        sub: m.inv_u4_bill_taxable_sub({ taxable: short(x.taxableAmount), gst }),
+      },
+      {
+        id: 'reason',
+        label: m.inv_ret_col_reason(),
+        value: returnReasonLabel(x.reasonCode),
+        sub: returnKindLabel(x.kind),
+      },
+    ];
+    if (x.supplyType)
+      out.push({ id: 'itc', label: m.inv_ret_itc_reversed(), value: short(itc) || short('0') });
+    out.push({
+      id: 'stock',
+      label: m.inv_ret_stock_value(),
+      value: short(x.stockValue),
+      sub: isZero(x.varianceAccountAmount)
+        ? null
+        : m.inv_u4_ret_variance_sub({ amount: short(x.varianceAccountAmount) }),
+    });
+    return out;
+  }
+  type Line = PurchaseReturn['lines'][number];
+  const columns: ColumnDef<Line>[] = [
+    textColumn<Line>({
+      id: 'item',
+      header: m.inv_grn_col_item(),
+      primary: true,
+      value: (l) => l.description,
+      sub: (l) =>
+        `${l.source === 'damaged' ? m.inv_ret_source_damaged() : m.inv_ret_source_stock()}${
+          r?.supplyType && !l.itcReversed ? ` · ${m.inv_ret_itc_not_claimed()}` : ''
+        }`,
+      def: { size: 300, enableSorting: false },
+    }),
+    textColumn<Line>({
+      id: 'qty',
+      header: m.inv_grn_col_qty(),
+      value: (l) => `${trimQty(l.qty)} ${l.unit ? unitLabel(l.unit) : ''}`,
+      def: { enableSorting: false, meta: { numeric: true } },
+    }),
+    moneyColumn<Line>({
+      id: 'price',
+      header: m.inv_bill_col_price(),
+      amount: (l) => l.unitPrice,
+      currency: () => p!.currency,
+      def: { enableSorting: false },
+    }),
+    moneyColumn<Line>({
+      id: 'taxable',
+      header: m.inv_bill_taxable(),
+      amount: (l) => l.taxableValue,
+      currency: () => p!.currency,
+      sub: (l) => m.inv_u4_bill_gst_rate({ rate: trimQty(l.gstRate) }),
+      def: { enableSorting: false },
+    }),
+    moneyColumn<Line>({
+      id: 'stock',
+      header: m.inv_ret_stock_value(),
+      amount: (l) => l.stockValue,
+      currency: () => p!.currency,
+      def: { enableSorting: false },
+    }),
+  ];
+  const model = createDataTable<Line>({
+    get data() {
+      return r?.lines ?? [];
+    },
+    columns,
+    getRowId: (l, i) => l.id ?? String(i),
+  });
 </script>
 
 <svelte:head
   ><title
-    >{ret.data?.debitNoteNumber ?? m.inv_tab_returns()} · {m.inv_title()}{p
-      ? ` · ${p.businessName}`
-      : ''}</title
+    >{r?.debitNoteNumber ?? m.inv_tab_returns()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
   ></svelte:head
 >
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.purchaseReturns}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-    body={access.reason === 'feature_disabled'
-      ? m.inv_po_off_body()
-      : m.inv_ret_forbidden({ business: p.businessName })}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.inv_tab_returns()} back={{ href: backHref, label: m.inv_tab_returns() }} />
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      feature="purchasing"
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_u4_ret_forbidden_title()}
+      forbiddenBody={m.inv_ret_forbidden({ business: p.businessName })}
+    />
+  </div>
+{:else if section.status === 'error'}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.inv_tab_returns()} back={{ href: backHref, label: m.inv_tab_returns() }} />
+    <PageEmpty
+      kind="restricted"
+      title={m.inv_u4_ret_load_error()}
+      description={section.error.message}
+      action={{ label: m.common_retry(), onclick: () => ret.refetch() }}
+    />
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-8">
-    <Button
-      variant="ghost"
-      size="sm"
-      href={`${p.tenant}/inventory/purchase-returns`}
-      class="-mb-4 -ml-3 self-start text-muted-foreground"
-      ><Icon name="arrow-left" size={16} />{m.inv_tab_returns()}</Button
+    <PageHeader
+      title={r?.debitNoteNumber ?? m.inv_tab_returns()}
+      back={{ href: backHref, label: m.inv_tab_returns() }}
     >
-    <SectionView
-      state={section}
-      noun={m.inv_ret_noun_one()}
-      featureLabel={m.inv_title()}
-      onRetry={() => ret.refetch()}
-      retrying={ret.isFetching}
-    >
-      {#snippet loading()}
-        <div class="flex flex-col gap-8">
-          <div class="flex flex-col gap-2">
-            <Skeleton class="h-9 w-56" /><Skeleton class="h-4 w-72" />
-          </div>
-          <div class="grid gap-4 sm:grid-cols-4">
-            {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-10" />{/each}
-          </div>
-          <div class="divide-y border-y">
-            {#each [0, 1, 2] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="h-4 w-48" /><Skeleton class="ml-auto h-4 w-24" />
-              </div>
-            {/each}
-          </div>
-        </div>
+      {#snippet status()}
+        {#if r}<StatusBadge tone="neutral" label={returnKindLabel(r.kind)} />{/if}
       {/snippet}
-      {#snippet empty()}{/snippet}
-      {#snippet data(r)}
-        <div class="flex flex-col gap-10">
-          <header class="flex flex-wrap items-end justify-between gap-4">
-            <div class="flex flex-col gap-1.5">
-              <div class="flex flex-wrap items-center gap-3">
-                <h1
-                  class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground tabular-nums"
-                >
-                  {r.debitNoteNumber}
-                </h1>
-                <Badge tone="outline">{returnKindLabel(r.kind)}</Badge>
-              </div>
-              <p class="text-sm text-muted-foreground">
-                {m.inv_ret_detail_lead({
-                  supplier: r.supplier.name,
-                  date: formatDateKey(r.debitNoteDate),
-                  reason: returnReasonLabel(r.reasonCode),
-                  by: r.createdBy,
-                })}
-              </p>
-              {#if r.bill}
-                <p class="text-sm text-muted-foreground tabular-nums">
-                  {m.inv_ret_against({
-                    invoice: r.againstInvoiceNo ?? '',
-                    date: r.againstInvoiceDate ? formatDateKey(r.againstInvoiceDate) : '—',
-                  })}
-                  {#if access.purchaseBills}
-                    <Button
-                      variant="link"
-                      class="h-auto min-h-11 px-1"
-                      href={`${p.tenant}/inventory/bills/${r.bill.id}`}>{r.bill.billNumber}</Button
-                    >
-                  {:else}
-                    · {r.bill.billNumber}
-                  {/if}
-                </p>
-              {/if}
-            </div>
-            <Button variant="outline" size="touch" loading={pdfBusy} onclick={() => downloadPdf(r)}
-              >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_ret_pdf()}</Button
-            >
-          </header>
-          {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
-          {#if r.note}<p class="text-sm text-muted-foreground">{r.note}</p>{/if}
-
-          <dl class="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_ret_col_total()}</dt>
-              <dd class="text-lg font-semibold text-foreground tabular-nums">
-                {money(r.totalAmount)}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_bill_taxable()}</dt>
-              <dd class="text-foreground tabular-nums">{money(r.taxableAmount)}</dd>
-            </div>
-            {#if r.supplyType}
-              <div class="flex flex-col gap-1">
-                <dt class="text-muted-foreground">
-                  {r.supplyType === 'inter' ? m.inv_bill_igst() : m.inv_bill_cgst_sgst()}
-                </dt>
-                <dd class="text-foreground tabular-nums">
-                  {r.supplyType === 'inter'
-                    ? money(r.igstAmount)
-                    : `${money(r.cgstAmount)} + ${money(r.sgstAmount)}`}
-                </dd>
-              </div>
-              <div class="flex flex-col gap-1">
-                <dt class="text-muted-foreground">{m.inv_ret_itc_reversed()}</dt>
-                <dd class="text-foreground tabular-nums">
-                  {money(sumMoney(r.itcReversalCgst, r.itcReversalSgst, r.itcReversalIgst))}
-                </dd>
-              </div>
-            {/if}
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_ret_stock_value()}</dt>
-              <dd class="text-foreground tabular-nums">{money(r.stockValue)}</dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_ret_variance_account()}</dt>
-              <dd class="text-foreground tabular-nums">{money(r.varianceAccountAmount)}</dd>
-            </div>
-          </dl>
-          {#if !r.supplyType}
-            <p class="text-sm text-muted-foreground">{m.inv_ret_no_gst()}</p>
-          {/if}
-
-          <section aria-labelledby="ret-lines" class="flex flex-col gap-3">
-            <h2 id="ret-lines" class="text-base font-semibold text-foreground">
-              {m.inv_ret_lines()}
-            </h2>
-            <Table.Root caption={m.inv_ret_lines()} class="max-md:hidden">
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head>{m.inv_grn_col_item()}</Table.Head>
-                  <Table.Head numeric>{m.inv_grn_col_qty()}</Table.Head>
-                  <Table.Head numeric>{m.inv_bill_col_price()}</Table.Head>
-                  <Table.Head numeric>{m.inv_bill_taxable()}</Table.Head>
-                  <Table.Head numeric class="max-lg:hidden">{m.inv_bill_col_gst()}</Table.Head>
-                  <Table.Head numeric class="max-lg:hidden">{m.inv_ret_stock_value()}</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {#each r.lines as l (l.id)}
-                  <Table.Row>
-                    <Table.Cell>
-                      <span class="flex flex-col gap-0.5">
-                        <span>{l.description}</span>
-                        <span class="text-xs text-muted-foreground"
-                          >{l.source === 'damaged'
-                            ? m.inv_ret_source_damaged()
-                            : m.inv_ret_source_stock()}{#if r.supplyType && !l.itcReversed}
-                            · {m.inv_ret_itc_not_claimed()}{/if}</span
-                        >
-                      </span>
-                    </Table.Cell>
-                    <Table.Cell numeric>{trimQty(l.qty)} {l.unit ?? ''}</Table.Cell>
-                    <Table.Cell numeric>{money(l.unitPrice)}</Table.Cell>
-                    <Table.Cell numeric class="font-medium">{money(l.taxableValue)}</Table.Cell>
-                    <Table.Cell numeric class="text-muted-foreground max-lg:hidden"
-                      >{trimQty(l.gstRate)} %</Table.Cell
-                    >
-                    <Table.Cell numeric class="text-muted-foreground max-lg:hidden"
-                      >{money(l.stockValue)}</Table.Cell
-                    >
-                  </Table.Row>
-                {/each}
-              </Table.Body>
-            </Table.Root>
-            <ul class="divide-y border-y md:hidden" aria-label={m.inv_ret_lines()}>
-              {#each r.lines as l (l.id)}
-                <li class="flex flex-col gap-1.5 py-3">
-                  <div class="flex items-start justify-between gap-3">
-                    <span class="font-medium text-foreground">{l.description}</span>
-                    <span class="shrink-0 tabular-nums">{money(l.taxableValue)}</span>
-                  </div>
-                  <span class="text-xs text-muted-foreground tabular-nums">
-                    {l.source === 'damaged' ? m.inv_ret_source_damaged() : m.inv_ret_source_stock()}
-                    · {trimQty(l.qty)}
-                    {l.unit ?? ''} × {money(l.unitPrice)} · {trimQty(l.gstRate)} %
-                  </span>
-                </li>
-              {/each}
-            </ul>
-          </section>
-        </div>
+      {#snippet meta()}
+        {#if r}
+          {m.inv_ret_detail_lead({
+            supplier: r.supplier.name,
+            date: formatDateKey(r.debitNoteDate),
+            reason: returnReasonLabel(r.reasonCode),
+            by: r.createdBy,
+          })}
+        {/if}
       {/snippet}
-    </SectionView>
+      {#snippet actions()}
+        {#if r}
+          <Button variant="outline" loading={pdfBusy} onclick={() => downloadPdf(r)}
+            >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_ret_pdf()}</Button
+          >
+        {/if}
+      {/snippet}
+    </PageHeader>
+
+    {#if r?.bill}
+      <p class="-mt-4 text-sm text-muted-foreground tabular-nums">
+        {m.inv_ret_against({
+          invoice: r.againstInvoiceNo ?? '',
+          date: r.againstInvoiceDate ? formatDateKey(r.againstInvoiceDate) : '—',
+        })}
+        {#if access.purchaseBills}
+          <Button variant="link" class="h-auto min-h-11 px-1" href={`${p.tenant}/inventory/bills/${r.bill.id}`}
+            >{r.bill.billNumber}</Button
+          >
+        {:else}
+          · {r.bill.billNumber}
+        {/if}
+      </p>
+    {/if}
+    {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
+
+    <FactList label={m.inv_u4_ret_facts()} facts={r ? facts(r) : []} loading={!r} />
+    {#if r?.note}<p class="-mt-4 text-sm text-muted-foreground">{r.note}</p>{/if}
+
+    <Section title={m.inv_ret_lines()} count={r?.lines.length}>
+      {#if !r}
+        <TableSkeleton columns={[{ label: m.inv_grn_col_item() }, { numeric: true }, { numeric: true }]} rows={3} />
+      {:else}
+        <DataTable {model} label={m.inv_ret_lines()} stickyFirstColumn />
+      {/if}
+    </Section>
   </div>
 {/if}

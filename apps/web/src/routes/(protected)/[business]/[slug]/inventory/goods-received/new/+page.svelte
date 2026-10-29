@@ -26,6 +26,7 @@
     Table,
     Textarea,
     toast,
+    PageHeader,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { m } from '@ocopus/i18n/messages';
@@ -34,7 +35,7 @@
   import GrnDetailsFields from '$lib/inventory/GrnDetailsFields.svelte';
   import ReceiptScanField from '$lib/inventory/ReceiptScanField.svelte';
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -189,26 +190,21 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.directReceipt}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-    body={access.reason === 'feature_disabled' ? m.inv_po_off_body() : m.inv_grn_forbidden_direct()}
+  <InventoryGate
+    page={p}
+    reason={access.reason === 'plan' || access.reason === 'feature_disabled' ? access.reason : 'role'}
+    feature="inventory"
+    owner={access.canEnableFeature}
+    forbiddenTitle={m.inv_u4_editor_forbidden_title()}
+    forbiddenBody={m.inv_grn_forbidden_direct()}
   />
 {:else}
-  <form class="flex flex-col gap-10 pb-28 sm:pb-8" onsubmit={submit} novalidate>
-    <div class="flex flex-col gap-1.5">
-      <Button
-        variant="ghost"
-        size="sm"
-        href={`${p.tenant}/inventory/goods-received`}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{m.inv_tab_goods_received()}</Button
-      >
-      <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-        {m.inv_grn_new_title()}
-      </h1>
-      <p class="text-sm text-muted-foreground">{m.inv_grn_new_lead()}</p>
-    </div>
+  <form class="flex flex-col gap-10 pb-8" onsubmit={submit} novalidate>
+    <PageHeader
+      title={m.inv_grn_new_title()}
+      description={m.inv_grn_new_lead()}
+      back={{ href: `${p.tenant}/inventory/goods-received`, label: m.inv_tab_goods_received() }}
+    />
 
     <section class="flex max-w-2xl flex-col gap-5" aria-labelledby="grn-supplier">
       <h2 id="grn-supplier" class="sr-only">{m.inv_supplier()}</h2>
@@ -383,7 +379,7 @@
     </Field.Root>
 
     <div
-      class="flex flex-col gap-3 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-16 max-sm:z-20 max-sm:border-t max-sm:bg-background max-sm:px-4 max-sm:py-3"
+      class="sticky bottom-16 z-20 -mx-1 flex flex-col gap-3 border-t bg-background/95 px-1 py-3.5 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:bottom-0"
     >
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       <div class="flex gap-2">

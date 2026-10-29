@@ -11,13 +11,27 @@
     voidVendorPayment,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Alert, Badge, Button, Dialog, Field, Icon, Skeleton, Textarea, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Dialog,
+    FactList,
+    Field,
+    PageHeader,
+    RowActions,
+    Section,
+    StatusBadge,
+    Textarea,
+    cellMoneyText,
+    moneyText,
+    toast,
+  } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import { isZero, paymentMethodLabel, paymentSourceLabel } from '$lib/inventory/payables';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -94,22 +108,19 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.vendorPayments}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-    body={access.reason === 'feature_disabled'
-      ? m.inv_po_off_body()
-      : m.inv_pay_forbidden({ business: p.businessName })}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.inv_pay_payments()} back={{ href: backHref, label: m.inv_pay_payments() }} />
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      feature="purchasing"
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_u4_pay_forbidden_title()}
+      forbiddenBody={m.inv_pay_forbidden({ business: p.businessName })}
+    />
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-8">
-    <Button
-      variant="ghost"
-      size="sm"
-      href={backHref}
-      class="-mb-4 -ml-3 self-start text-muted-foreground"
-      ><Icon name="arrow-left" size={16} />{m.inv_pay_payments()}</Button
-    >
     <SectionView
       state={section}
       noun={m.inv_pay_payments_noun()}
@@ -119,57 +130,37 @@
     >
       {#snippet loading()}
         <div class="flex flex-col gap-8">
-          <div class="flex flex-col gap-2">
-            <Skeleton class="h-9 w-40" /><Skeleton class="h-4 w-72" />
-          </div>
-          <div class="grid gap-4 sm:grid-cols-4">
-            {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-10" />{/each}
-          </div>
-          <div class="divide-y border-y">
-            {#each [0, 1] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="h-4 w-48" /><Skeleton class="ml-auto h-4 w-24" />
-              </div>
-            {/each}
-          </div>
+          <PageHeader title={m.inv_pay_col_payment()} back={{ href: backHref, label: m.inv_pay_payments() }} />
+          <FactList label={m.inv_u4_paym_facts()} facts={[]} loading />
         </div>
       {/snippet}
       {#snippet empty()}{/snippet}
       {#snippet data(v)}
         {@const voided = v.status === 'voided'}
-        <div class="flex flex-col gap-10">
-          <header class="flex flex-wrap items-end justify-between gap-4">
-            <div class="flex flex-col gap-1.5">
-              <div class="flex flex-wrap items-center gap-3">
-                <h1
-                  class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground tabular-nums"
-                >
-                  {v.paymentNumber}
-                </h1>
-                {#if voided}<Badge tone="destructive">{m.inv_pay_voided()}</Badge>{/if}
-              </div>
-              <p class="text-sm text-muted-foreground">
-                {m.inv_pay_detail_lead({
-                  supplier: v.supplier.name,
-                  date: formatDateKey(v.paidOn),
-                  by: v.createdByName ?? '—',
-                })}
-              </p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="touch"
-                href={`${p.tenant}/inventory/payables/${v.supplier.id}`}
+        <div class="flex flex-col gap-8">
+          <PageHeader title={v.paymentNumber} back={{ href: backHref, label: m.inv_pay_payments() }}>
+            {#snippet status()}
+              {#if voided}<StatusBadge tone="destructive" label={m.inv_pay_voided()} />{/if}
+            {/snippet}
+            {#snippet meta()}
+              {m.inv_pay_detail_lead({
+                supplier: v.supplier.name,
+                date: formatDateKey(v.paidOn),
+                by: v.createdByName ?? '—',
+              })}
+            {/snippet}
+            {#snippet actions()}
+              {#if !voided && access.recordPayment}
+                <RowActions
+                  label={v.paymentNumber}
+                  actions={[{ label: m.inv_pay_void(), icon: 'close', variant: 'destructive', onSelect: openVoid }]}
+                />
+              {/if}
+              <Button variant="outline" href={`${p.tenant}/inventory/payables/${v.supplier.id}`}
                 >{m.inv_pay_see_supplier()}</Button
               >
-              {#if !voided && access.recordPayment}
-                <Button variant="outline" size="touch" onclick={openVoid}
-                  ><Icon name="close" size={16} />{m.inv_pay_void()}</Button
-                >
-              {/if}
-            </div>
-          </header>
+            {/snippet}
+          </PageHeader>
 
           {#if voided && v.voidedAt}
             <Alert tone="warning">
@@ -181,52 +172,44 @@
             </Alert>
           {/if}
 
-          <dl class="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_pay_col_amount()}</dt>
-              <dd
-                class={[
-                  'text-lg font-semibold tabular-nums',
-                  voided ? 'text-muted-foreground line-through' : 'text-foreground',
-                ]}
-              >
-                {money(v.amount, v.currency)}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_pay_method()}</dt>
-              <dd class="text-foreground">
-                {paymentMethodLabel(v.method)} · {paymentSourceLabel(v.paidFrom)}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_pay_reference()}</dt>
-              <dd class="text-foreground tabular-nums">{v.reference ?? '—'}</dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_pay_col_left()}</dt>
-              <dd class="text-foreground tabular-nums">
-                {isZero(v.unallocatedAmount) ? '—' : money(v.unallocatedAmount, v.currency)}
-              </dd>
-            </div>
-            {#if v.note}
-              <div class="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
-                <dt class="text-muted-foreground">{m.inv_pay_note()}</dt>
-                <dd class="text-foreground">{v.note}</dd>
-              </div>
-            {/if}
-          </dl>
+          <FactList
+            label={m.inv_u4_paym_facts()}
+            facts={[
+              {
+                id: 'amount',
+                label: m.inv_pay_col_amount(),
+                value: moneyText(v.amount, v.currency)?.short ?? '',
+                exact: moneyText(v.amount, v.currency)?.exact,
+                sub: voided ? m.inv_pay_voided() : null,
+                tone: voided ? 'destructive' : 'default',
+              },
+              {
+                id: 'method',
+                label: m.inv_pay_method(),
+                value: paymentMethodLabel(v.method),
+                sub: paymentSourceLabel(v.paidFrom),
+              },
+              ...(v.reference ? [{ id: 'ref', label: m.inv_pay_reference(), value: v.reference }] : []),
+              ...(!isZero(v.unallocatedAmount) && !voided
+                ? [
+                    {
+                      id: 'left',
+                      label: m.inv_pay_col_left(),
+                      value: moneyText(v.unallocatedAmount, v.currency)?.short ?? '',
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          {#if v.note}<p class="-mt-4 text-sm text-muted-foreground">{v.note}</p>{/if}
 
-          <section class="flex flex-col gap-3" aria-labelledby="vp-settled">
-            <h2 id="vp-settled" class="text-base font-semibold text-foreground">
-              {voided ? m.inv_pay_settled_voided() : m.inv_pay_settled()}
-            </h2>
+          <Section title={voided ? m.inv_pay_settled_voided() : m.inv_pay_settled()} count={v.allocations.length || undefined}>
             {#if v.allocations.length === 0}
               <p class="text-sm text-muted-foreground">{m.inv_pay_settled_none()}</p>
             {:else}
               <ul class="divide-y border-y">
                 {#each v.allocations as a (a.id)}
-                  <li class="flex items-center justify-between gap-4 py-3 text-sm">
+                  <li class="flex min-h-14 items-center justify-between gap-4 py-2 text-sm">
                     <span class="flex min-w-0 flex-col">
                       {#if a.billId}
                         <Button
@@ -240,21 +223,19 @@
                       {:else}
                         <span class="font-medium text-foreground">{m.inv_pay_opening()}</span>
                       {/if}
-                      <span class="text-xs text-muted-foreground tabular-nums"
-                        >{when(a.createdAt)}</span
-                      >
+                      <span class="text-xs text-muted-foreground tabular-nums">{when(a.createdAt)}</span>
                     </span>
                     <span
                       class={[
                         'shrink-0 tabular-nums',
                         voided ? 'text-muted-foreground line-through' : 'text-foreground',
-                      ]}>{money(a.amount, v.currency)}</span
+                      ]}>{cellMoneyText(a.amount, v.currency)?.short}</span
                     >
                   </li>
                 {/each}
               </ul>
             {/if}
-          </section>
+          </Section>
         </div>
 
         <Dialog.Root bind:open={voidOpen}>

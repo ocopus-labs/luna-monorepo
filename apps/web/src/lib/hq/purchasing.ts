@@ -4,12 +4,11 @@ import {
   allZero,
   countText,
   moneyText,
-  type Bucket,
   type IconName,
   type MiniSegment,
   type RowAction,
 } from '@ocopus/ui';
-import { AGEING_BUCKETS, ageingBucketLabel } from '$lib/inventory/payables';
+import { ageingBuckets } from '$lib/inventory/payables';
 import { outletHref } from './oversight';
 
 /**
@@ -132,27 +131,8 @@ function countPart(
 }
 
 /** What is owed by days past due; not-yet-due hatched, late from warning to destructive. */
-export function ageingBuckets(c: HqPurchasingCurrency): Bucket[] {
-  const tone: Record<(typeof AGEING_BUCKETS)[number], Bucket['tone']> = {
-    not_due: 1,
-    d0_30: 'warning',
-    d31_60: 6,
-    d61_90: 'destructive',
-    d90_plus: 4,
-  };
-  return AGEING_BUCKETS.map((b) => {
-    const t = moneyText(c.ageing[b], c.currency);
-    return {
-      id: b,
-      label: ageingBucketLabel(b),
-      value: num(c.ageing[b]),
-      display: t?.short ?? '',
-      exact: t?.exact,
-      tone: tone[b],
-      hatched: b === 'not_due',
-    };
-  });
-}
+/** The ageing as one bar (moved to `$lib/inventory/payables`, UI-4c: outlets use it too). */
+export { ageingBuckets };
 
 /** Unbilled receipts by age: money for a currency, or counts. */
 export function receiptSegments(

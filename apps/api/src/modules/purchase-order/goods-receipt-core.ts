@@ -66,6 +66,48 @@ export type LoadedReceipt = Prisma.PurchaseReceiptGetPayload<{
 const money = (v: Prisma.Decimal | string | number, see: boolean) =>
   see ? dec(v).toFixed(2) : null;
 
+/**
+ * UI-4c: what of a receipt is still to bill, as RX-05 `billable` counts it:
+ * each line's quantity past its billed quantity at the receipt price, plus
+ * the freight and other charges while no bill carries them.
+ */
+export function receiptBilling(
+  r: Pick<LoadedReceipt, 'chargesBillId' | 'freightAmount' | 'otherCharges'> & {
+    lines: Array<{
+      qty: Prisma.Decimal.Value;
+      billedQty: Prisma.Decimal.Value;
+      unitCost: Prisma.Decimal.Value;
+    }>;
+  },
+): { billing: PurchaseReceiptDto['billing']; unbilled: Decimal } {
+  let goods = ZERO;
+  let open = 0;
+  let touched = 0;
+  for (const l of r.lines) {
+    const left = dec(l.qty).sub(dec(l.billedQty));
+    if (dec(l.billedQty).gt(0)) touched++;
+    if (left.gt(0)) {
+      open++;
+      goods = goods.add(roundMoney(left.mul(dec(l.unitCost))));
+    }
+  }
+  const charges = dec(r.freightAmount).add(dec(r.otherCharges));
+  const chargesOpen = r.chargesBillId == null && charges.gt(0);
+  if (r.chargesBillId != null) touched++;
+  const unbilled = chargesOpen ? goods.add(charges) : goods;
+  const billing =
+    open === 0 && !chargesOpen ? 'billed' : touched > 0 ? 'part' : 'none';
+  return { billing, unbilled };
+}
+
+function billingView(
+  r: LoadedReceipt,
+  canSeeCost: boolean,
+): Pick<PurchaseReceiptDto, 'billing' | 'unbilledValue'> {
+  const { billing, unbilled } = receiptBilling(r);
+  return { billing, unbilledValue: money(unbilled, canSeeCost) };
+}
+
 /** One receipt as the API serves it; costs only for cost roles (D19). */
 export function goodsReceiptView(
   r: LoadedReceipt,
@@ -97,6 +139,7 @@ export function goodsReceiptView(
       canSeeCost && r.costOverrideBy
         ? { by: r.costOverrideBy, note: r.costOverrideNote }
         : null,
+    ...billingView(r, canSeeCost),
     lines: r.lines.map((l) => {
       const qty = dec(l.qty);
       const landed = dec(l.landedCost);

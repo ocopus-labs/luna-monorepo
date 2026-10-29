@@ -6,6 +6,7 @@ import {
   type VendorPaymentSource,
 } from '@ocopus/domain/browser';
 import { m } from '@ocopus/i18n/messages';
+import { moneyText, type Bucket } from '@ocopus/ui';
 
 /**
  * Words for the payables and vendor payment screens (RX-07). The server
@@ -116,4 +117,36 @@ export function negateMoney(v: string): string {
 export function moneyGt(a: string, b: string): boolean {
   const diff = sumPaise([a, negateMoney(b)]);
   return !isNegative(diff) && !isZero(diff);
+}
+
+/**
+ * The ageing as one bar (archetypes §3 "Buckets are one bar"): not yet due
+ * hatched, then the past-due buckets from warning to destructive. Each
+ * bucket carries its compact amount; zero buckets drop out in `BucketBar`.
+ * Shared by an outlet's Payables (UI-4c), a supplier's page and HQ ›
+ * Purchasing (UI-4a).
+ */
+export function ageingBuckets(c: {
+  ageing: Record<PayableAgeingBucket, string>;
+  currency: string;
+}): Bucket[] {
+  const tone: Record<PayableAgeingBucket, Bucket['tone']> = {
+    not_due: 1,
+    d0_30: 'warning',
+    d31_60: 6,
+    d61_90: 'destructive',
+    d90_plus: 4,
+  };
+  return AGEING_BUCKETS.map((b) => {
+    const t = moneyText(c.ageing[b], c.currency);
+    return {
+      id: b,
+      label: ageingBucketLabel(b),
+      value: Number(c.ageing[b] ?? 0),
+      display: t?.short ?? '',
+      exact: t?.exact,
+      tone: tone[b],
+      hatched: b === 'not_due',
+    };
+  });
 }

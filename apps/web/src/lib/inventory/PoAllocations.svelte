@@ -15,12 +15,32 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
-  import { Alert, Badge, Button, Dialog, Field, Input, Skeleton, Table, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Cell,
+    DataTable,
+    Dialog,
+    Field,
+    Input,
+    Section,
+    StatusBadge,
+    TableSkeleton,
+    countColumn,
+    createDataTable,
+    renderSnippet,
+    textColumn,
+    toast,
+    type ColumnDef,
+  } from '@ocopus/ui';
   import SectionView from '$lib/section/SectionView.svelte';
   import { allocationStateLabel, allocationStateTone, splitEvenly } from './central-po';
   import { transferStatusLabel, transferStatusTone, trimQty } from './transfers';
 
   /**
+   * UI-4c: rebuilt on the shared `Section` + `DataTable` (was
+   * `PoAllocationSection`, a private copy). One row per line and branch.
+   *
    * RX-51 central buying, on a warehouse's purchase order: how each line is
    * split among branches, what is already on transfers, and **Create
    * transfers** for what is received (a short receipt is split pro rata by
@@ -145,7 +165,65 @@
       busy = false;
     }
   }
+  const badgeTone = <T extends string>(t: T) => (t === 'outline' ? 'neutral' : t) as Exclude<T, 'outline'>;
+  // ── UI-4c: one row per line and branch, on the shared DataTable ──
+  type Alloc = NonNullable<typeof query.data>;
+  type AllocRow = {
+    id: string;
+    line: Alloc['lines'][number];
+    cell: Alloc['lines'][number]['cells'][number];
+    first: boolean;
+  };
+  const cellRows = $derived<AllocRow[]>(
+    (query.data?.lines ?? []).flatMap((l) =>
+      l.cells.map((c, i) => ({ id: `${l.purchaseOrderItemId}:${c.businessId}`, line: l, cell: c, first: i === 0 })),
+    ),
+  );
+  const cellColumns: ColumnDef<AllocRow>[] = [
+    {
+      id: 'line',
+      header: () => m.inv_ca_col_line(),
+      enableSorting: false,
+      meta: { label: m.inv_ca_col_line(), primary: true },
+      size: 240,
+      cell: ({ row }) => renderSnippet(lineCell, row.original),
+    },
+    textColumn<AllocRow>({
+      id: 'branch',
+      header: m.inv_ca_col_branch(),
+      value: (r) => (query.data ? branchName(query.data, r.cell.businessId) : ''),
+      sub: (r) => (Number(r.cell.short) > 0 ? m.inv_ca_short({ qty: qty(r.cell.short) }) : null),
+      def: { enableSorting: false },
+    }),
+    countColumn<AllocRow>({ id: 'allocated', header: m.inv_ca_col_allocated(), count: (r) => Number(r.cell.allocated), def: { enableSorting: false } }),
+    countColumn<AllocRow>({ id: 'onTransfer', header: m.inv_ca_col_on_transfer(), count: (r) => Number(r.cell.onTransfer), def: { enableSorting: false } }),
+    countColumn<AllocRow>({ id: 'sent', header: m.inv_ca_col_sent(), count: (r) => Number(r.cell.dispatched), def: { enableSorting: false } }),
+    countColumn<AllocRow>({ id: 'sendNow', header: m.inv_ca_col_send_now(), count: (r) => Number(r.cell.sendNow), def: { enableSorting: false } }),
+  ];
+  const cellsModel = createDataTable<AllocRow>({
+    get data() {
+      return cellRows;
+    },
+    columns: cellColumns,
+    getRowId: (r) => r.id,
+  });
 </script>
+
+{#snippet lineCell(r: AllocRow)}
+  {#if r.first}
+    <Cell
+      strong
+      value={r.line.description}
+      sub={m.inv_ca_line_detail({
+        ordered: qty(r.line.ordered),
+        received: qty(r.line.received),
+        available: qty(r.line.available),
+        unit: r.line.baseUnit,
+      })}
+    />
+  {/if}
+{/snippet}
+
 
 <SectionView
   state={section}
@@ -154,113 +232,42 @@
   retrying={query.isFetching}
 >
   {#snippet loading()}
-    <div class="flex flex-col gap-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-col gap-1">
-          <Skeleton class="h-5 w-48" />
-          <Skeleton class="h-4 w-72" />
-        </div>
-        <Skeleton class="h-11 w-40" />
-      </div>
-      <div class="flex flex-col divide-y border-y">
-        {#each [0, 1, 2] as i (i)}
-          <div class="grid grid-cols-[2fr_1.5fr_repeat(4,1fr)] items-center gap-3 py-3">
-            <Skeleton class="h-4 w-3/4" />
-            <Skeleton class="h-4 w-2/3" />
-            <Skeleton class="ml-auto h-4 w-10" />
-            <Skeleton class="ml-auto h-4 w-10" />
-            <Skeleton class="ml-auto h-4 w-10" />
-            <Skeleton class="ml-auto h-4 w-10" />
-          </div>
-        {/each}
-      </div>
-    </div>
+    <TableSkeleton
+      label={m.inv_ca_title()}
+      columns={[{ label: m.inv_ca_col_line() }, { label: m.inv_ca_col_branch() }, { numeric: true }, { numeric: true }, { numeric: true }, { numeric: true }]}
+      rows={3}
+    />
   {/snippet}
   {#snippet empty()}{/snippet}
   {#snippet data(a)}
-  <section aria-labelledby="po-allocation" class="flex flex-col gap-4" data-testid="po-allocation">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-col gap-1">
-        <h2 id="po-allocation" class="flex items-center gap-2 text-base font-semibold text-foreground">
-          {m.inv_ca_title()}
-          <Badge tone={allocationStateTone(a.state)}>{allocationStateLabel(a.state)}</Badge>
-        </h2>
-        <p class="text-sm text-muted-foreground">{m.inv_ca_lead()}</p>
-      </div>
+  <div data-testid="po-allocation">
+  <Section title={m.inv_ca_title()} description={m.inv_ca_lead()}>
+    {#snippet actions()}
+      <StatusBadge tone={badgeTone(allocationStateTone(a.state))} label={allocationStateLabel(a.state)} />
       {#if canManage}
-        <span class="flex flex-wrap gap-2">
-          {#if a.editable && a.branches.length > 0}
-            <Button variant="outline" onclick={() => startEdit(a)}
-              >{a.state === 'none' ? m.inv_ca_allocate() : m.inv_ca_edit()}</Button
-            >
-          {/if}
-          {#if a.canCreateTransfers}
-            <Button loading={busy && !editing} onclick={run} data-testid="po-allocation-run"
-              >{allocationTotal(a.lines, 'sendNow') > 0
-                ? m.inv_ca_create_transfers({
-                    qty: qty(String(allocationTotal(a.lines, 'sendNow'))),
-                  })
-                : m.inv_ca_settle_short()}</Button
-            >
-          {/if}
-        </span>
+        {#if a.editable && a.branches.length > 0}
+          <Button variant="outline" onclick={() => startEdit(a)}
+            >{a.state === 'none' ? m.inv_ca_allocate() : m.inv_ca_edit()}</Button
+          >
+        {/if}
+        {#if a.canCreateTransfers}
+          <Button loading={busy && !editing} onclick={run} data-testid="po-allocation-run"
+            >{allocationTotal(a.lines, 'sendNow') > 0
+              ? m.inv_ca_create_transfers({
+                  qty: qty(String(allocationTotal(a.lines, 'sendNow'))),
+                })
+              : m.inv_ca_settle_short()}</Button
+          >
+        {/if}
       {/if}
-    </div>
-
+    {/snippet}
+    <div class="flex flex-col gap-6">
     {#if a.branches.length === 0}
       <p class="text-sm text-muted-foreground">{m.inv_ca_no_branches()}</p>
     {:else if a.state === 'none'}
       <p class="text-sm text-muted-foreground">{m.inv_ca_none()}</p>
     {:else}
-      <Table.Root label={m.inv_ca_title()}>
-        <Table.Header>
-          <Table.Row>
-            <Table.Head>{m.inv_ca_col_line()}</Table.Head>
-            <Table.Head>{m.inv_ca_col_branch()}</Table.Head>
-            <Table.Head numeric>{m.inv_ca_col_allocated()}</Table.Head>
-            <Table.Head numeric>{m.inv_ca_col_on_transfer()}</Table.Head>
-            <Table.Head numeric>{m.inv_ca_col_sent()}</Table.Head>
-            <Table.Head numeric>{m.inv_ca_col_send_now()}</Table.Head>
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {#each a.lines as l (l.purchaseOrderItemId)}
-            {#each l.cells as c, i (c.businessId)}
-              <Table.Row data-line={l.purchaseOrderItemId} data-branch={c.businessId}>
-                <Table.Cell class="align-top">
-                  {#if i === 0}
-                    <span class="flex flex-col">
-                      <span class="font-medium text-foreground">{l.description}</span>
-                      <span class="text-xs text-muted-foreground"
-                        >{m.inv_ca_line_detail({
-                          ordered: qty(l.ordered),
-                          received: qty(l.received),
-                          available: qty(l.available),
-                          unit: l.baseUnit,
-                        })}</span
-                      >
-                    </span>
-                  {/if}
-                </Table.Cell>
-                <Table.Cell>
-                  <span class="flex flex-col">
-                    <span>{branchName(a, c.businessId)}</span>
-                    {#if Number(c.short) > 0}
-                      <span class="text-xs text-warning-soft-foreground"
-                        >{m.inv_ca_short({ qty: qty(c.short) })}</span
-                      >
-                    {/if}
-                  </span>
-                </Table.Cell>
-                <Table.Cell numeric>{qty(c.allocated)}</Table.Cell>
-                <Table.Cell numeric>{qty(c.onTransfer)}</Table.Cell>
-                <Table.Cell numeric>{qty(c.dispatched)}</Table.Cell>
-                <Table.Cell numeric>{qty(c.sendNow)}</Table.Cell>
-              </Table.Row>
-            {/each}
-          {/each}
-        </Table.Body>
-      </Table.Root>
+      <DataTable model={cellsModel} label={m.inv_ca_title()} stickyFirstColumn />
       <p class="text-xs text-muted-foreground">{m.inv_ca_short_rule()}</p>
     {/if}
 
@@ -287,8 +294,8 @@
                 >
               </span>
               <span class="flex items-center gap-2">
-                <Badge tone={transferStatusTone(t.status)}>{transferStatusLabel(t.status)}</Badge>
-                <Button size="sm" variant="ghost" href={`${transfersHref}/${t.transferId}`}
+                <StatusBadge tone={badgeTone(transferStatusTone(t.status))} label={transferStatusLabel(t.status)} />
+                <Button variant="ghost" href={`${transfersHref}/${t.transferId}`}
                   >{m.inv_ca_open_transfer()}</Button
                 >
               </span>
@@ -310,7 +317,9 @@
       </div>
     {/if}
     {#if error && !editing}<Alert tone="destructive">{error}</Alert>{/if}
-  </section>
+    </div>
+  </Section>
+  </div>
 
   <Dialog.Root bind:open={editing}>
     <Dialog.Content class="max-h-[calc(100dvh-2rem)] max-w-3xl overflow-y-auto">
@@ -319,7 +328,7 @@
         <Dialog.Description>{m.inv_ca_edit_lead()}</Dialog.Description>
       </Dialog.Header>
       <div>
-        <Button size="sm" variant="outline" onclick={() => evenly(a)}>{m.inv_ca_split_evenly()}</Button>
+        <Button variant="outline" onclick={() => evenly(a)}>{m.inv_ca_split_evenly()}</Button>
       </div>
       <div class="flex flex-col gap-6">
         {#each a.lines as l (l.purchaseOrderItemId)}

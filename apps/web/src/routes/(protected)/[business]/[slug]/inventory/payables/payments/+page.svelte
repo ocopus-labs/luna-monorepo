@@ -3,45 +3,46 @@
     fetchSuppliers,
     fetchVendorPayments,
     formatDateKey,
-    formatMoney,
     purchasingKeys,
     toSectionState,
     type VendorPayment,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
-    Badge,
     Button,
-    EmptyState,
-    Field,
+    DataTable,
     Icon,
-    Input,
+    PageEmpty,
+    PageHeader,
+    SegmentedControl,
     Select,
-    Skeleton,
-    Table,
-    cn,
+    createDataTable,
+    moneyColumn,
+    searchParamsToTableState,
+    textColumn,
+    type ColumnDef,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { VENDOR_PAYMENT_METHODS, type VendorPaymentMethod } from '@ocopus/domain/browser';
   import { inventoryPage } from '$lib/inventory/access';
+  import { clearListParams, setListParam, tableUrlSync } from '$lib/inventory/list-url';
   import {
     isZero,
     paymentMethodLabel,
     paymentMethodOptions,
     paymentSourceLabel,
   } from '$lib/inventory/payables';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   /**
-   * Vendor payments (RX-07), newest first: who was paid, how, from which
-   * money account, and what is still an advance. Supplier, method, search
-   * and "advances only" / "voided" (RX-07b) live in the URL. A row opens the
-   * payment, where a manager can void it.
+   * Payments to suppliers (RX-07; UI-4c List): newest first on the shared
+   * `DataTable`: who was paid, how and from which money account, and what
+   * is still an advance. Supplier, method, search and "advance left" /
+   * "voided" (RX-07b) live in the URL. A row opens the payment.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -49,23 +50,25 @@
   const client = browserStaffClient();
   const params = $derived(page.url.searchParams);
   const PAGE_SIZE = 25;
+  const URL_STATE = { defaultPageSize: PAGE_SIZE };
+  const view = $derived(searchParamsToTableState(params, URL_STATE));
   const supplierId = $derived(params.get('supplier') ?? '');
   const method = $derived<VendorPaymentMethod | ''>(
     VENDOR_PAYMENT_METHODS.find((x) => x === params.get('method')) ?? '',
   );
   const advance = $derived(params.get('advance') === '1');
   const voidedOnly = $derived(!advance && params.get('status') === 'voided');
-  const q = $derived(params.get('q') ?? '');
-  const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
+  const q = $derived(view.globalFilter);
   const filters = $derived({
     ...(supplierId ? { supplierId } : {}),
     ...(method ? { method } : {}),
     ...(q ? { q } : {}),
     ...(advance ? { advance: true } : {}),
     ...(voidedOnly ? { status: 'voided' as const } : {}),
-    limit: PAGE_SIZE,
-    offset: (pageNo - 1) * PAGE_SIZE,
+    limit: view.pagination.pageSize,
+    offset: view.pagination.pageIndex * view.pagination.pageSize,
   });
+
   const payments = createQuery(() => ({
     queryKey: purchasingKeys.vendorPayments(p?.businessId ?? '', filters),
     queryFn: () => fetchVendorPayments(client, p!.businessId, filters),
@@ -82,6 +85,7 @@
   const section = $derived(
     toSectionState(payments, { isEmpty: (d) => d.payments.length === 0 && !filtered }),
   );
+  const firstRun = $derived(payments.isSuccess && payments.data.total === 0 && !filtered);
   const supplierOptions = $derived([
     { value: '', label: m.inv_every_supplier() },
     ...(suppliers.data?.suppliers ?? []).map((s) => ({ value: s.id, label: s.name })),
@@ -91,7 +95,7 @@
     ...paymentMethodOptions(),
   ]);
   const showOptions = $derived([
-    { value: '', label: m.inv_pay_show_all_payments() },
+    { value: '', label: m.common_all() },
     { value: '1', label: m.inv_pay_show_advances() },
     { value: 'voided', label: m.inv_pay_show_voided() },
   ]);
@@ -100,45 +104,94 @@
     const url = new URL(page.url);
     url.searchParams.delete('advance');
     url.searchParams.delete('status');
+    url.searchParams.delete('page');
     if (v === '1') url.searchParams.set('advance', '1');
     if (v === 'voided') url.searchParams.set('status', 'voided');
-    url.searchParams.delete('page');
-    void goto(`${url.pathname}${url.search}`, {
-      replaceState: true,
-      keepFocus: true,
-      noScroll: true,
-    });
+    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
   }
-
-  function setParam(key: string, value: string) {
-    const url = new URL(page.url);
-    if (value) url.searchParams.set(key, value);
-    else url.searchParams.delete(key);
-    url.searchParams.delete('page');
-    void goto(`${url.pathname}${url.search}`, {
-      replaceState: true,
-      keepFocus: true,
-      noScroll: true,
-    });
-  }
-  let search = $derived(q);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(v: string) {
-    search = v;
-    clearTimeout(timer);
-    timer = setTimeout(() => setParam('q', v.trim()), 300);
-  }
-  $effect(() => () => clearTimeout(timer));
-  const pageHref = (n: number) => {
-    const url = new URL(page.url);
-    url.searchParams.set('page', String(n));
-    return `${url.pathname}${url.search}`;
-  };
-  const total = $derived(payments.data?.total ?? 0);
-  const money = (v: string, c: string) => formatMoney(v, c);
   const paymentHref = (r: VendorPayment) => `${p!.tenant}/inventory/payables/payments/${r.id}`;
   const backHref = $derived(p ? `${p.tenant}/inventory/payables` : '');
   const payHref = $derived(p ? `${p.tenant}/inventory/payables/pay` : '');
+  const rows = $derived(payments.data?.payments ?? []);
+  const anyAdvance = $derived(rows.some((r) => !isZero(r.unallocatedAmount)));
+
+  const columns: ColumnDef<VendorPayment>[] = [
+    textColumn<VendorPayment>({
+      id: 'payment',
+      header: m.inv_pay_col_payment(),
+      primary: true,
+      value: (r) => r.paymentNumber,
+      sub: (r) => formatDateKey(r.paidOn),
+      tag: (r) => (r.status === 'voided' ? m.inv_pay_voided() : null),
+      def: { size: 180, enableSorting: false },
+    }),
+    textColumn<VendorPayment>({
+      id: 'supplier',
+      header: m.inv_supplier(),
+      value: (r) => r.supplier.name,
+      def: { enableSorting: false },
+    }),
+    textColumn<VendorPayment>({
+      id: 'method',
+      header: m.inv_pay_method(),
+      value: (r) => paymentMethodLabel(r.method),
+      sub: (r) =>
+        r.reference
+          ? m.inv_u4_paym_from_ref({ from: paymentSourceLabel(r.paidFrom), reference: r.reference })
+          : paymentSourceLabel(r.paidFrom),
+      def: { enableSorting: false },
+    }),
+    moneyColumn<VendorPayment>({
+      id: 'amount',
+      header: m.inv_pay_col_amount(),
+      amount: (r) => r.amount,
+      currency: (r) => r.currency,
+      def: { enableSorting: false },
+    }),
+    moneyColumn<VendorPayment>({
+      id: 'left',
+      header: m.inv_pay_col_left(),
+      amount: (r) => (r.status === 'voided' ? null : r.unallocatedAmount),
+      currency: (r) => r.currency,
+      def: { enableSorting: false },
+    }),
+  ];
+  const model = createDataTable<VendorPayment>({
+    get data() {
+      return rows;
+    },
+    get rowCount() {
+      return payments.data?.total ?? 0;
+    },
+    columns,
+    getRowId: (r) => r.id,
+    mode: 'server',
+    features: {
+      globalFilter: { placeholder: m.inv_u4_paym_search() },
+      pagination: { pageSizes: [25, 50, 100] },
+    },
+    state: {
+      get globalFilter() {
+        return view.globalFilter;
+      },
+      get pagination() {
+        return view.pagination;
+      },
+      get columnVisibility() {
+        return { left: anyAdvance };
+      },
+    },
+    onStateChange: tableUrlSync(URL_STATE),
+  });
+  const tableStatus = $derived(
+    section.status === 'loading'
+      ? 'loading'
+      : section.status === 'error'
+        ? 'error'
+        : section.status === 'empty'
+          ? 'empty'
+          : 'data',
+  );
 </script>
 
 <svelte:head
@@ -149,247 +202,89 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.vendorPayments}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-    body={access.reason === 'feature_disabled'
-      ? m.inv_po_off_body()
-      : m.inv_pay_forbidden({ business: p.businessName })}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.inv_pay_payments()}
+      back={{ href: backHref, label: m.inv_tab_payables() }}
+    />
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      feature="purchasing"
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_u4_pay_forbidden_title()}
+      forbiddenBody={m.inv_pay_forbidden({ business: p.businessName })}
+    />
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <div class="flex flex-col gap-1.5">
-      <Button
-        variant="ghost"
-        size="sm"
-        href={backHref}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{m.inv_tab_payables()}</Button
-      >
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div class="flex flex-col gap-1">
-          <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-            {m.inv_pay_payments()}
-          </h1>
-          <p class="text-sm text-muted-foreground">{m.inv_pay_payments_lead()}</p>
-        </div>
-        {#if access.recordPayment}
-          <Button href={payHref} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />{m.inv_pay_record()}</Button
-          >
+    <PageHeader
+      title={m.inv_pay_payments()}
+      description={m.inv_pay_payments_lead()}
+      back={{ href: backHref, label: m.inv_tab_payables() }}
+    >
+      {#snippet actions()}
+        {#if access.recordPayment && !firstRun}
+          <Button href={payHref}><Icon name="plus" size={16} />{m.inv_pay_record()}</Button>
         {/if}
-      </div>
-    </div>
+      {/snippet}
+    </PageHeader>
 
-    <div class="flex flex-wrap items-end gap-3">
-      <Field.Root class="w-full sm:w-64">
-        <Field.Label class="sr-only">{m.inv_pay_search_payments()}</Field.Label>
-        <Input
-          type="search"
-          value={search}
-          oninput={(e) => onSearch(e.currentTarget.value)}
-          placeholder={m.inv_pay_search_payments_placeholder()}
-        />
-      </Field.Root>
-      {#if access.suppliers}
-        <Select
-          aria-label={m.inv_supplier()}
-          value={supplierId}
-          options={supplierOptions}
-          onValueChange={(v) => setParam('supplier', v)}
-          class="w-[calc(50%-0.375rem)] sm:w-56"
-        />
-      {/if}
-      <Select
-        aria-label={m.inv_pay_method()}
-        value={method}
-        options={methodOptions}
-        onValueChange={(v) => setParam('method', v)}
-        class="w-[calc(50%-0.375rem)] sm:w-44"
-      />
-      <Select
-        aria-label={m.inv_pay_show()}
-        value={advance ? '1' : voidedOnly ? 'voided' : ''}
-        options={showOptions}
-        onValueChange={setShow}
-        class="w-full sm:w-48"
-      />
-    </div>
-
-    <SectionView
-      state={section}
-      noun={m.inv_pay_payments_noun()}
-      featureLabel={m.inv_title()}
+    <DataTable
+      {model}
+      label={m.inv_pay_payments()}
+      status={tableStatus}
+      errorMessage={m.inv_u4_paym_error()}
       onRetry={() => payments.refetch()}
       retrying={payments.isFetching}
+      rowHref={paymentHref}
+      rowLabel={(r) => r.paymentNumber}
+      stickyFirstColumn
+      skeletonRows={6}
     >
-      {#snippet loading()}
-        <div class="divide-y border-y">
-          {#each [0, 1, 2, 3, 4] as i (i)}
-            <div class="flex items-center gap-4 py-4">
-              <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-40" /><Skeleton
-                class="h-4 w-24 max-md:hidden"
-              /><Skeleton class="ml-auto h-4 w-20" />
-            </div>
-          {/each}
-        </div>
+      {#snippet toolbarEnd()}
+        {#if access.suppliers}
+          <Select
+            aria-label={m.inv_supplier()}
+            value={supplierId}
+            options={supplierOptions}
+            onValueChange={(v) => setListParam('supplier', v)}
+            class="w-44"
+          />
+        {/if}
+        <Select
+          aria-label={m.inv_pay_method()}
+          value={method}
+          options={methodOptions}
+          onValueChange={(v) => setListParam('method', v)}
+          class="w-40"
+        />
+        <SegmentedControl
+          size="touch"
+          aria-label={m.inv_pay_show()}
+          value={advance ? '1' : voidedOnly ? 'voided' : ''}
+          onValueChange={setShow}
+          options={showOptions}
+        />
       {/snippet}
       {#snippet empty()}
-        <EmptyState
+        <PageEmpty
+          kind="first-run"
           icon="receipts"
-          align="start"
           title={m.inv_pay_payments_empty_title()}
           description={m.inv_pay_payments_empty_desc()}
-        >
-          {#snippet actions()}
-            {#if access.recordPayment}
-              <Button href={payHref}><Icon name="plus" size={16} />{m.inv_pay_record()}</Button>
-            {/if}
-          {/snippet}
-        </EmptyState>
+          action={access.recordPayment
+            ? { label: m.inv_pay_record(), href: payHref, icon: 'plus' }
+            : null}
+        />
       {/snippet}
-      {#snippet data(d)}
-        {#if d.payments.length === 0}
-          <p class="border-y py-10 text-center text-sm text-muted-foreground">
-            {m.inv_pay_no_match()}
-            <Button variant="link" class="px-1" href={`${p.tenant}/inventory/payables/payments`}
-              >{m.inv_show_all()}</Button
-            >
-          </p>
-        {:else}
-          <Table.Root
-            caption={m.inv_pay_payments()}
-            rowNavigation
-            class={cn('max-md:hidden', payments.isFetching && 'opacity-70')}
-          >
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>{m.inv_pay_col_payment()}</Table.Head>
-                <Table.Head>{m.inv_supplier()}</Table.Head>
-                <Table.Head>{m.inv_pay_method()}</Table.Head>
-                <Table.Head class="max-lg:hidden">{m.inv_pay_reference()}</Table.Head>
-                <Table.Head numeric>{m.inv_pay_col_amount()}</Table.Head>
-                <Table.Head numeric class="max-lg:hidden">{m.inv_pay_col_left()}</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {#each d.payments as r (r.id)}
-                <Table.Row>
-                  <Table.Cell>
-                    <Button
-                      variant="link"
-                      href={paymentHref(r)}
-                      data-row-primary
-                      class="h-auto min-h-11 p-0 font-medium text-foreground tabular-nums"
-                      >{r.paymentNumber}</Button
-                    >
-                    <span class="block text-xs text-muted-foreground tabular-nums"
-                      >{formatDateKey(r.paidOn)}</span
-                    >
-                    {#if r.status === 'voided'}
-                      <Badge tone="destructive">{m.inv_pay_voided()}</Badge>
-                    {/if}
-                  </Table.Cell>
-                  <Table.Cell>{r.supplier.name}</Table.Cell>
-                  <Table.Cell class="text-muted-foreground">
-                    {paymentMethodLabel(r.method)}
-                    <span class="block text-xs">{paymentSourceLabel(r.paidFrom)}</span>
-                  </Table.Cell>
-                  <Table.Cell class="text-muted-foreground tabular-nums max-lg:hidden"
-                    >{r.reference ?? '—'}</Table.Cell
-                  >
-                  <Table.Cell
-                    numeric
-                    class={r.status === 'voided'
-                      ? 'text-muted-foreground line-through'
-                      : 'font-medium'}>{money(r.amount, r.currency)}</Table.Cell
-                  >
-                  <Table.Cell numeric class="max-lg:hidden">
-                    {#if isZero(r.unallocatedAmount)}
-                      <span class="text-muted-foreground">—</span>
-                    {:else}
-                      <Badge tone="warning">{money(r.unallocatedAmount, r.currency)}</Badge>
-                    {/if}
-                  </Table.Cell>
-                </Table.Row>
-              {/each}
-            </Table.Body>
-          </Table.Root>
-          <ul
-            class={cn('divide-y border-y md:hidden', payments.isFetching && 'opacity-70')}
-            aria-label={m.inv_pay_payments()}
-          >
-            {#each d.payments as r (r.id)}
-              <li>
-                <Button
-                  variant="ghost"
-                  href={paymentHref(r)}
-                  class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                >
-                  <span class="flex min-w-0 flex-col gap-1">
-                    <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                      >{r.paymentNumber} · {r.supplier.name}</span
-                    >
-                    <span class="truncate text-xs text-muted-foreground tabular-nums">
-                      {r.status === 'voided' ? `${m.inv_pay_voided()} · ` : ''}{paymentMethodLabel(
-                        r.method,
-                      )} · {formatDateKey(r.paidOn)}{isZero(r.unallocatedAmount)
-                        ? ''
-                        : ` · ${m.inv_pay_advance_left({ amount: money(r.unallocatedAmount, r.currency) })}`}
-                    </span>
-                  </span>
-                  <span
-                    class={[
-                      'shrink-0 text-sm tabular-nums',
-                      r.status === 'voided'
-                        ? 'text-muted-foreground line-through'
-                        : 'text-foreground',
-                    ]}>{money(r.amount, r.currency)}</span
-                  >
-                </Button>
-              </li>
-            {/each}
-          </ul>
-          {#if total > PAGE_SIZE}
-            <nav
-              class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-              aria-label={m.inv_pages()}
-            >
-              <span class="tabular-nums" role="status"
-                >{m.inv_range_of({
-                  first: (pageNo - 1) * PAGE_SIZE + 1,
-                  last: Math.min(total, pageNo * PAGE_SIZE),
-                  total,
-                })}</span
-              >
-              <span class="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNo <= 1}
-                  href={pageHref(pageNo - 1)}
-                  ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
-                >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNo * PAGE_SIZE >= total}
-                  href={pageHref(pageNo + 1)}
-                  >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
-                >
-              </span>
-            </nav>
-          {/if}
-        {/if}
+      {#snippet noResults()}
+        <PageEmpty
+          kind="filtered"
+          title={q ? m.inv_u4_paym_no_match_q({ q }) : m.inv_u4_paym_no_match()}
+          onClear={() => clearListParams(['supplier', 'method', 'advance', 'status'])}
+        />
       {/snippet}
-    </SectionView>
+    </DataTable>
   </div>
-
-  {#if access.recordPayment}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="touch" href={payHref}
-        ><Icon name="plus" size={16} />{m.inv_pay_record()}</Button
-      >
-    </div>
-  {/if}
 {/if}

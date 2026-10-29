@@ -266,6 +266,15 @@ export class PurchaseBillDto {
   release: { by: string; note: string | null } | null;
   cancelledAt: string | null;
   cancelReason: string | null;
+  /** UI-4c: paid against it (vendor payment allocations). */
+  paidAmount: string;
+  /** UI-4c: debit notes raised against it. */
+  returnedAmount: string;
+  /**
+   * UI-4c: what it still owes (total − returned − paid, RX-07 `billOutstanding`;
+   * below zero = debit notes after it was paid); null unless posted.
+   */
+  outstanding: string | null;
   /** The receipts it bills, `GRN-0001`. */
   grnNumbers: string[];
   lines: PurchaseBillLineDto[];

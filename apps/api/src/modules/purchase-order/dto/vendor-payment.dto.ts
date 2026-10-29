@@ -324,9 +324,35 @@ export class SupplierPayableDto {
   ageing: PayableAgeingDto;
 }
 
+/** UI-4c: receipts received in one age band and not billed yet. */
+export class PayableToBillAgeDto {
+  receipts: number;
+  value: string;
+}
+
+/**
+ * UI-4c: goods received but not billed yet (RX-05 `billable` rule), at the
+ * receipt price, in the business currency, with the receipts by days since
+ * they arrived on the business calendar (0–6, 7–27, 28+).
+ */
+export class PayableToBillDto {
+  currency: string;
+  receipts: number;
+  /** Suppliers those receipts are from. */
+  suppliers: number;
+  value: string;
+  /** `YYYY-MM-DD` the oldest of them arrived (business calendar). */
+  oldest: string | null;
+  thisWeek: PayableToBillAgeDto;
+  thisMonth: PayableToBillAgeDto;
+  older: PayableToBillAgeDto;
+}
+
 export class PayableTotalsDto {
   currency: string;
   suppliers: number;
+  /** UI-4c: of `suppliers`, those with something past due. */
+  suppliersOverdue: number;
   balance: string;
   open: string;
   credit: string;
@@ -341,6 +367,8 @@ export class PayablesResponseDto {
   totals: PayableTotalsDto[];
   /** Business date the ageing is as of. */
   asOf: string;
+  /** UI-4c: the whole business's receipts still to bill (not narrowed by `q`/`filter`); null when none. */
+  toBill: PayableToBillDto | null;
 }
 
 export class PayableOpenItemDto {
@@ -374,6 +402,8 @@ export class SupplierPayableDetailDto {
   openItems: PayableOpenItemDto[];
   advances: PayableAdvanceDto[];
   asOf: string;
+  /** UI-4c: this supplier's receipts still to bill; null when none. */
+  toBill: PayableToBillDto | null;
 }
 
 export class SupplierStatementRowDto {

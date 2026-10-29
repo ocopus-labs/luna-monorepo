@@ -25,6 +25,7 @@ import { MailService } from 'src/modules/mail';
 import { PrismaService } from 'src/modules/prisma';
 import { addressLinesOf } from './purchase-order-pdf';
 import { supplierStatementPdfDoc } from './supplier-statement-pdf';
+import { foldToBill, toBillSql, type ToBillRow } from './payables-to-bill';
 import {
   billOutstanding,
   buildStatement,
@@ -136,7 +137,10 @@ export class PayablesService {
       select: SUPPLIER_SELECT,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
-    const agg = await this.aggregates(businessId, null);
+    const [agg, toBill] = await Promise.all([
+      this.aggregates(businessId, null),
+      this.toBill(businessId, null, today, timeZone, currency),
+    ]);
     const filter = options.filter ?? 'all';
     const rows: Array<{ row: SupplierRow; s: PayableSummary }> = [];
     for (const row of suppliers) {
@@ -163,6 +167,7 @@ export class PayablesService {
     const totals: PayableTotalsDto = {
       currency,
       suppliers: rows.length,
+      suppliersOverdue: rows.filter((r) => r.s.overdue.gt(0)).length,
       balance: money(rows.reduce((t, r) => t.add(r.s.balance), ZERO)),
       open: money(rows.reduce((t, r) => t.add(r.s.open), ZERO)),
       credit: money(rows.reduce((t, r) => t.add(r.s.credit), ZERO)),
@@ -182,6 +187,7 @@ export class PayablesService {
       total: rows.length,
       totals: rows.length ? [totals] : [],
       asOf: today,
+      toBill,
     };
   }
 
@@ -198,7 +204,10 @@ export class PayablesService {
       where: { id: supplierId, businessId },
       select: { bankAccountLast4: true },
     });
-    const agg = await this.aggregates(businessId, supplierId);
+    const [agg, toBill] = await Promise.all([
+      this.aggregates(businessId, supplierId),
+      this.toBill(businessId, supplierId, today, timeZone, currency),
+    ]);
     const s = this.summaryOf(row, agg, today, timeZone);
     const openItems: PayableOpenItemDto[] = [];
     const opening = openingOutstanding(
@@ -272,6 +281,7 @@ export class PayablesService {
         unallocated: money(dec(a.amount).sub(dec(a.allocated_amount))),
       })),
       asOf: today,
+      toBill,
     };
   }
 
@@ -558,6 +568,20 @@ export class PayablesService {
       code: 'SUPPLIER_INVALID',
       message: 'That supplier is not on this business.',
     });
+  }
+
+  /** UI-4c: receipts still to bill (`payables-to-bill.ts`), one statement. */
+  private async toBill(
+    businessId: string,
+    supplierId: string | null,
+    today: string,
+    timeZone: string,
+    currency: string,
+  ) {
+    const rows = await this.prisma.$queryRaw<ToBillRow[]>(
+      toBillSql(businessId, today, timeZone, supplierId),
+    );
+    return foldToBill(rows, currency, timeZone);
   }
 
   private openingOn(row: SupplierRow, timeZone: string): string {

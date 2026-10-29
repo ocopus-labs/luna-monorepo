@@ -35,6 +35,7 @@
     Skeleton,
     Textarea,
     toast,
+    PageHeader,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -50,7 +51,7 @@
   import { priceInput, trimQty } from '$lib/inventory/purchasing';
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -332,28 +333,21 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.enterBill}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-    body={access.reason === 'feature_disabled'
-      ? m.inv_po_off_body()
-      : m.inv_bill_forbidden({ business: p.businessName })}
+  <InventoryGate
+    page={p}
+    reason={access.reason === 'plan' || access.reason === 'feature_disabled' ? access.reason : 'role'}
+    feature="purchasing"
+    owner={access.canEnableFeature}
+    forbiddenTitle={m.inv_u4_editor_forbidden_title()}
+    forbiddenBody={m.inv_bill_forbidden({ business: p.businessName })}
   />
 {:else}
-  <form class="flex flex-col gap-10 pb-28 sm:pb-8" onsubmit={submit} novalidate>
-    <div class="flex flex-col gap-1.5">
-      <Button
-        variant="ghost"
-        size="sm"
-        href={`${p.tenant}/inventory/bills`}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{m.inv_tab_bills()}</Button
-      >
-      <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-        {m.inv_bill_new_title()}
-      </h1>
-      <p class="text-sm text-muted-foreground">{m.inv_bill_new_lead()}</p>
-    </div>
+  <form class="flex flex-col gap-10 pb-8" onsubmit={submit} novalidate>
+    <PageHeader
+      title={m.inv_bill_new_title()}
+      description={m.inv_bill_new_lead()}
+      back={{ href: `${p.tenant}/inventory/bills`, label: m.inv_tab_bills() }}
+    />
 
     <section class="flex max-w-2xl flex-col gap-5" aria-labelledby="bill-invoice">
       <h2 id="bill-invoice" class="sr-only">{m.inv_bill_invoice_heading()}</h2>
@@ -661,7 +655,7 @@
     </Field.Root>
 
     <div
-      class="flex flex-col gap-3 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-16 max-sm:z-20 max-sm:border-t max-sm:bg-background max-sm:px-4 max-sm:py-3"
+      class="sticky bottom-16 z-20 -mx-1 flex flex-col gap-3 border-t bg-background/95 px-1 py-3.5 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:bottom-0"
     >
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       {#if touched && problems.length}

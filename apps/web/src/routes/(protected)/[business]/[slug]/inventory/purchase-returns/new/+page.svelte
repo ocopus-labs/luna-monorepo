@@ -34,6 +34,7 @@
     Skeleton,
     Textarea,
     toast,
+    PageHeader,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -44,7 +45,7 @@
   import { returnReasonOptions, sumMoney } from '$lib/inventory/returns';
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -82,6 +83,15 @@
     queryFn: () => fetchPurchaseBills(client, p!.businessId, { status: 'posted', limit: 100 }),
     enabled: !!p && !!access?.enterReturn && mode === 'bill' && !grnId && !fixedBill,
   }));
+  // UI-4c: with no posted bill to return against, "Against a bill" is a dead
+  // end, so a fresh form starts on "From stock" (unless the URL chose a mode).
+  let modeChosen = $state(page.url.searchParams.has('mode'));
+  $effect(() => {
+    if (!modeChosen && mode === 'bill' && postedBills.isSuccess && postedBills.data.bills.length === 0) {
+      mode = 'stock';
+      modeChosen = true;
+    }
+  });
   const billOptions = $derived(
     (postedBills.data?.bills ?? []).map((b) => ({
       value: b.id,
@@ -317,28 +327,21 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.enterReturn}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-    body={access.reason === 'feature_disabled'
-      ? m.inv_po_off_body()
-      : m.inv_ret_forbidden({ business: p.businessName })}
+  <InventoryGate
+    page={p}
+    reason={access.reason === 'plan' || access.reason === 'feature_disabled' ? access.reason : 'role'}
+    feature="purchasing"
+    owner={access.canEnableFeature}
+    forbiddenTitle={m.inv_u4_editor_forbidden_title()}
+    forbiddenBody={m.inv_ret_forbidden({ business: p.businessName })}
   />
 {:else}
-  <form class="flex flex-col gap-10 pb-28 sm:pb-8" onsubmit={submit} novalidate>
-    <div class="flex flex-col gap-1.5">
-      <Button
-        variant="ghost"
-        size="sm"
-        href={backHref}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{m.inv_tab_returns()}</Button
-      >
-      <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-        {m.inv_ret_new_title()}
-      </h1>
-      <p class="text-sm text-muted-foreground">{m.inv_ret_new_lead()}</p>
-    </div>
+  <form class="flex flex-col gap-10 pb-8" onsubmit={submit} novalidate>
+    <PageHeader
+      title={m.inv_ret_new_title()}
+      description={m.inv_ret_new_lead()}
+      back={{ href: backHref, label: m.inv_tab_returns() }}
+    />
 
     <section class="flex max-w-2xl flex-col gap-5" aria-labelledby="ret-source">
       <h2 id="ret-source" class="sr-only">{m.inv_ret_source_heading()}</h2>
@@ -646,7 +649,7 @@
     </section>
 
     <div
-      class="flex flex-col gap-3 max-sm:fixed max-sm:inset-x-0 max-sm:bottom-16 max-sm:z-20 max-sm:border-t max-sm:bg-background max-sm:px-4 max-sm:py-3"
+      class="sticky bottom-16 z-20 -mx-1 flex flex-col gap-3 border-t bg-background/95 px-1 py-3.5 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:bottom-0"
     >
       {#if error}<Alert tone="destructive">{error}</Alert>{/if}
       {#if touched && problems.length}

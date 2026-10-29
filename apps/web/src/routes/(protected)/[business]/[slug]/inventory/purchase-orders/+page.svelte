@@ -1,31 +1,35 @@
 <script lang="ts">
   import {
+    dateKey,
     fetchPurchaseOrders,
     fetchSuppliers,
     formatDateKey,
-    formatMoney,
     purchasingKeys,
     toSectionState,
     type PurchaseOrder,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
-    Badge,
     Button,
-    cn,
-    EmptyState,
-    Field,
+    Cell,
+    DataTable,
     Icon,
-    Input,
+    PageEmpty,
     PageHeader,
+    SegmentedControl,
     Select,
-    Skeleton,
+    StatusBadge,
+    createDataTable,
+    moneyColumn,
+    renderSnippet,
+    searchParamsToTableState,
+    textColumn,
+    type ColumnDef,
   } from '@ocopus/ui';
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
-  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
+  import { clearListParams, setListParam, tableUrlSync } from '$lib/inventory/list-url';
   import {
     PO_STATUS_TONE,
     PO_TABS,
@@ -33,16 +37,18 @@
     receivedProgress,
     type PoTab,
   } from '$lib/inventory/purchasing';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
+  import { daysAgo } from '$lib/inventory/purchasing-figures';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
+  import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   /**
-   * Purchase orders (PRD 09 INV-FR-24, inventory-brief §5.7): status,
-   * supplier and search filters held in the URL; each row says how much of
-   * the order has arrived. Totals are the server's, for cost roles only.
+   * Purchase orders (PRD 09 INV-FR-24; UI-4c List): open orders by default,
+   * with how many each view holds so "Open" never hides the rest without
+   * saying so. Each row: the order, its supplier, where it stands and how
+   * much has arrived, when it is expected (late in words), and the total
+   * for cost roles. Status, supplier and search live in the URL.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -50,18 +56,19 @@
   const client = browserStaffClient();
   const params = $derived(page.url.searchParams);
   const PAGE_SIZE = 25;
+  const URL_STATE = { defaultPageSize: PAGE_SIZE };
+  const view = $derived(searchParamsToTableState(params, URL_STATE));
   const tab = $derived<PoTab>(
     (PO_TABS.find((t) => t.id === params.get('status'))?.id ?? 'open') as PoTab,
   );
   const supplierId = $derived(params.get('supplier') ?? '');
-  const q = $derived(params.get('q') ?? '');
-  const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
+  const q = $derived(view.globalFilter);
   const filters = $derived({
     ...(tab !== 'all' ? { status: tab } : {}),
     ...(supplierId ? { supplierId } : {}),
     ...(q ? { q } : {}),
-    limit: PAGE_SIZE,
-    offset: (pageNo - 1) * PAGE_SIZE,
+    limit: view.pagination.pageSize,
+    offset: view.pagination.pageIndex * view.pagination.pageSize,
   });
 
   const orders = createQuery(() => ({
@@ -71,20 +78,43 @@
     placeholderData: (prev: Awaited<ReturnType<typeof fetchPurchaseOrders>> | undefined) => prev,
     refetchOnWindowFocus: true,
   }));
+  // How many each view holds (one row each; the list endpoint counts).
+  const COUNTED = ['open', 'pending_approval', 'draft', 'all'] as const;
+  const countOf = (status: (typeof COUNTED)[number]) =>
+    createQuery(() => {
+      const f = { ...(status !== 'all' ? { status } : {}), limit: 1, offset: 0 };
+      return {
+        queryKey: purchasingKeys.orders(p?.businessId ?? '', f),
+        queryFn: () => fetchPurchaseOrders(client, p!.businessId, f),
+        enabled: !!p && !!access?.purchaseOrders,
+      };
+    });
+  const counts = {
+    open: countOf('open'),
+    pending_approval: countOf('pending_approval'),
+    draft: countOf('draft'),
+    all: countOf('all'),
+  };
   const suppliers = createQuery(() => ({
     queryKey: purchasingKeys.suppliers(p?.businessId ?? '', { limit: 100 }),
     queryFn: () => fetchSuppliers(client, p!.businessId, { limit: 100 }),
     enabled: !!p && !!access?.suppliers,
   }));
+  const anyAtAll = $derived(counts.all.data?.total ?? null);
   const filtered = $derived(tab !== 'open' || !!supplierId || !!q);
-  const section = $derived(
-    toSectionState(orders, { isEmpty: (d) => d.orders.length === 0 && !filtered }),
-  );
-  const featureHref = $derived(
-    p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
-  );
-
-  const statusOptions = $derived(PO_TABS.map((t) => ({ value: t.id, label: t.label() })));
+  const section = $derived(toSectionState(orders, { isEmpty: () => anyAtAll === 0 }));
+  const firstRun = $derived(anyAtAll === 0);
+  const tabOptions = $derived([
+    ...COUNTED.map((id) => ({
+      value: id,
+      label: id === 'pending_approval' ? m.inv_u4_po_tab_approve() : PO_TABS.find((t) => t.id === id)!.label(),
+      count: counts[id].data?.total ?? undefined,
+    })),
+    // A status opened from elsewhere (?status=sent) keeps its own option.
+    ...((COUNTED as readonly string[]).includes(tab)
+      ? []
+      : [{ value: tab, label: PO_TABS.find((t) => t.id === tab)!.label(), count: orders.data?.total }]),
+  ]);
   const supplierOptions = $derived([
     { value: '', label: m.inv_every_supplier() },
     ...(suppliers.data?.suppliers ?? []).map((s) => ({
@@ -92,295 +122,211 @@
       label: s.status === 'inactive' ? m.inv_name_archived({ name: s.name }) : s.name,
     })),
   ]);
-
-  function setParam(key: string, value: string) {
-    const url = new URL(page.url);
-    if (value) url.searchParams.set(key, value);
-    else url.searchParams.delete(key);
-    url.searchParams.delete('page');
-    void goto(`${url.pathname}${url.search}`, {
-      replaceState: true,
-      keepFocus: true,
-      noScroll: true,
-    });
-  }
-  // Follows the URL; typing overrides it until the debounce writes it back.
-  let search = $derived(q);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(v: string) {
-    search = v;
-    clearTimeout(timer);
-    timer = setTimeout(() => setParam('q', v.trim()), 300);
-  }
-
-  const day = (key: string | null) => (key ? formatDateKey(key) : '—');
+  const today = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
+  const newHref = $derived(p ? `${p.tenant}/inventory/purchase-orders/new` : '');
   const detail = (po: PurchaseOrder) => `${p!.tenant}/inventory/purchase-orders/${po.id}`;
-  const pageHref = (n: number) => {
-    const url = new URL(page.url);
-    url.searchParams.set('page', String(n));
-    return `${url.pathname}${url.search}`;
+  const cur = $derived(p?.currency ?? 'INR');
+  const badgeTone = (s: string) => {
+    const t = PO_STATUS_TONE[s] ?? 'neutral';
+    return t === 'outline' ? 'neutral' : t;
   };
-  const total = $derived(orders.data?.total ?? 0);
+  const late = (po: PurchaseOrder) =>
+    (po.status === 'sent' || po.status === 'partially_received') &&
+    !!po.expectedDate &&
+    po.expectedDate < today;
+
+  const columns = $derived<ColumnDef<PurchaseOrder>[]>([
+    textColumn<PurchaseOrder>({
+      id: 'order',
+      header: m.inv_po(),
+      primary: true,
+      value: (po) => po.orderNumber,
+      sub: (po) =>
+        po.source === 'auto_reorder'
+          ? m.inv_u4_po_ordered_auto({ date: formatDateKey(po.orderDate) })
+          : m.inv_u4_po_ordered({ date: formatDateKey(po.orderDate) }),
+      def: { size: 200, enableSorting: false },
+    }),
+    textColumn<PurchaseOrder>({
+      id: 'supplier',
+      header: m.inv_supplier(),
+      value: (po) =>
+        po.supplier
+          ? po.supplier.status === 'inactive'
+            ? m.inv_name_archived({ name: po.supplier.name })
+            : po.supplier.name
+          : m.inv_no_supplier(),
+      def: { enableSorting: false },
+    }),
+    {
+      id: 'status',
+      header: () => m.inv_status(),
+      enableSorting: false,
+      meta: { label: m.inv_status() },
+      cell: ({ row }) => renderSnippet(statusCell, row.original),
+    },
+    {
+      id: 'expected',
+      header: () => m.inv_expected(),
+      enableSorting: false,
+      meta: { label: m.inv_expected() },
+      cell: ({ row }) => renderSnippet(expectedCell, row.original),
+    },
+    ...(access?.seeCost
+      ? [
+          moneyColumn<PurchaseOrder>({
+            id: 'total',
+            header: m.inv_total(),
+            amount: (po) => po.totalAmount,
+            currency: () => cur,
+            def: { enableSorting: false },
+          }),
+        ]
+      : []),
+  ]);
+  const model = createDataTable<PurchaseOrder>({
+    get data() {
+      return orders.data?.orders ?? [];
+    },
+    get rowCount() {
+      return orders.data?.total ?? 0;
+    },
+    get columns() {
+      return columns;
+    },
+    getRowId: (po) => po.id,
+    mode: 'server',
+    features: {
+      globalFilter: { placeholder: m.inv_po_search_placeholder() },
+      pagination: { pageSizes: [25, 50, 100] },
+    },
+    state: {
+      get globalFilter() {
+        return view.globalFilter;
+      },
+      get pagination() {
+        return view.pagination;
+      },
+    },
+    onStateChange: tableUrlSync(URL_STATE),
+  });
+  const tableStatus = $derived(
+    section.status === 'loading'
+      ? 'loading'
+      : section.status === 'error'
+        ? 'error'
+        : section.status === 'empty'
+          ? 'empty'
+          : 'data',
+  );
+  const noMatchTitle = $derived(
+    q
+      ? m.inv_u4_po_no_match_q({ q })
+      : tab === 'open'
+        ? m.inv_u4_po_none_open()
+        : m.inv_u4_po_no_match(),
+  );
 </script>
 
-<svelte:head
-  ><title>{m.inv_purchase_orders_back()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
-  ></svelte:head
->
+{#snippet statusCell(po: PurchaseOrder)}
+  <span class="flex flex-col items-start gap-1">
+    <StatusBadge tone={badgeTone(po.status)} label={poStatusLabel(po.status)} />
+    {#if po.status === 'sent' || po.status === 'partially_received' || po.status === 'received'}
+      <span class="text-xs text-muted-foreground tabular-nums">{receivedProgress(po)}</span>
+    {/if}
+  </span>
+{/snippet}
 
-{#snippet supplierName(po: PurchaseOrder)}
-  {#if po.supplier}
-    {po.supplier.name}{#if po.supplier.status === 'inactive'}
-      <span class="text-muted-foreground"> · {m.inv_archived_lower()}</span>{/if}
-  {:else}
-    <span class="text-muted-foreground">{m.inv_no_supplier()}</span>
+{#snippet expectedCell(po: PurchaseOrder)}
+  {#if po.expectedDate && po.status !== 'received' && po.status !== 'cancelled'}
+    <Cell
+      value={formatDateKey(po.expectedDate)}
+      sub={late(po) ? m.inv_u4_po_days_late({ days: String(daysAgo(today, po.expectedDate)) }) : null}
+      tone={late(po) ? 'warning' : 'default'}
+    />
   {/if}
 {/snippet}
+
+<svelte:head
+  ><title>{m.inv_tab_purchase_orders()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
+  ></svelte:head
+>
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.purchaseOrders}
-  <PageHeader title={m.inv_tab_purchase_orders()} description={m.inv_po_lead_short()}>
-    {#snippet tabs()}<InventoryTabs page={p} {access} current="purchase-orders" />{/snippet}
-  </PageHeader>
-  {#if access.reason === 'plan'}
-    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
-  {:else}
-    <StateNotice
-      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-      body={access.reason === 'feature_disabled'
-        ? m.inv_po_off_body()
-        : m.inv_po_forbidden_body({ business: p.businessName })}
-      href={featureHref}
-      action={m.inv_open_features()}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.inv_tab_purchase_orders()} description={m.inv_po_lead_short()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="purchase-orders" />{/snippet}
+    </PageHeader>
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_po_forbidden_title()}
+      forbiddenBody={m.inv_po_forbidden_body({ business: p.businessName })}
     />
-  {/if}
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <PageHeader title={m.inv_tab_purchase_orders()} description={m.inv_po_lead()}>
       {#snippet tabs()}<InventoryTabs page={p} {access} current="purchase-orders" />{/snippet}
       {#snippet actions()}
-        {#if access.managePurchasing}
-          <Button href={`${p.tenant}/inventory/purchase-orders/new`} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />{m.inv_new_po()}</Button
-          >
+        {#if access.managePurchasing && !firstRun}
+          <Button href={newHref}><Icon name="plus" size={16} />{m.inv_new_po()}</Button>
         {/if}
       {/snippet}
     </PageHeader>
 
-    <div class="flex flex-wrap items-end gap-3">
-      <Field.Root class="w-full sm:w-64">
-        <Field.Label class="sr-only">{m.inv_po_search()}</Field.Label>
-        <Input
-          type="search"
-          value={search}
-          oninput={(e) => onSearch(e.currentTarget.value)}
-          placeholder={m.inv_po_search_placeholder()}
-        />
-      </Field.Root>
-      <Select
-        aria-label={m.inv_status()}
-        value={tab}
-        options={statusOptions}
-        onValueChange={(v) => setParam('status', v === 'open' ? '' : v)}
-        class="w-[calc(50%-0.375rem)] sm:w-44"
-      />
-      {#if access.suppliers}
-        <Select
-          aria-label={m.inv_supplier()}
-          value={supplierId}
-          options={supplierOptions}
-          onValueChange={(v) => setParam('supplier', v)}
-          class="w-[calc(50%-0.375rem)] sm:w-56"
-        />
-      {/if}
-    </div>
-
-    <SectionView
-      state={section}
-      noun={m.inv_noun_purchase_orders()}
-      featureLabel={m.inv_title()}
-      {featureHref}
+    <DataTable
+      {model}
+      label={m.inv_po_caption()}
+      status={tableStatus}
+      errorMessage={m.inv_u4_po_error()}
       onRetry={() => orders.refetch()}
       retrying={orders.isFetching}
+      rowHref={detail}
+      rowLabel={(po) => po.orderNumber}
+      stickyFirstColumn
+      skeletonRows={6}
     >
-      {#snippet loading()}
-        <div class="divide-y border-y">
-          {#each [0, 1, 2, 3, 4] as i (i)}
-            <div class="flex items-center gap-4 py-4">
-              <Skeleton class="h-4 w-20" /><Skeleton class="h-4 w-40" /><Skeleton
-                class="ml-auto h-5 w-24 rounded-full"
-              /><Skeleton class="h-4 w-20 max-md:hidden" />
-            </div>
-          {/each}
-        </div>
+      {#snippet toolbarEnd()}
+        {#if access.suppliers}
+          <Select
+            aria-label={m.inv_supplier()}
+            value={supplierId}
+            options={supplierOptions}
+            onValueChange={(v) => setListParam('supplier', v)}
+            class="w-48"
+          />
+        {/if}
+        <SegmentedControl
+          size="touch"
+          aria-label={m.inv_status()}
+          value={tab}
+          onValueChange={(v) => setListParam('status', v, 'open')}
+          options={tabOptions}
+        />
       {/snippet}
       {#snippet empty()}
-        <EmptyState
+        <PageEmpty
+          kind="first-run"
           icon="cart"
-          align="start"
           title={m.inv_po_empty_title()}
           description={m.inv_po_empty_desc()}
-        >
-          {#snippet actions()}
-            {#if access.managePurchasing}
-              <Button href={`${p.tenant}/inventory/purchase-orders/new`}
-                ><Icon name="plus" size={16} />{m.inv_new_po()}</Button
-              >
-            {/if}
-          {/snippet}
-        </EmptyState>
+          action={access.managePurchasing
+            ? { label: m.inv_new_po(), href: newHref, icon: 'plus' }
+            : null}
+        />
       {/snippet}
-      {#snippet data(d)}
-        {#if d.orders.length === 0}
-          <p class="border-y py-10 text-center text-sm text-muted-foreground">
-            {m.inv_po_no_match()}
-            <Button
-              variant="link"
-              class="px-1"
-              href={`${p.tenant}/inventory/purchase-orders?status=all`}>{m.inv_show_all()}</Button
-            >
-          </p>
-        {:else}
-          <div class="overflow-x-auto max-md:hidden">
-            <table
-              class={cn(
-                'w-full border-collapse text-[0.875rem]',
-                orders.isFetching && 'opacity-70',
-              )}
-            >
-              <caption class="sr-only">{m.inv_po_caption()}</caption>
-              <thead>
-                <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_po()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_supplier()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_status()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_ordered()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">{m.inv_expected()}</th
-                  >
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_po_status_received()}</th>
-                  {#if access.seeCost}
-                    <th scope="col" class="py-2 text-right font-medium">{m.inv_total()}</th>
-                  {/if}
-                </tr>
-              </thead>
-              <tbody class="divide-y">
-                {#each d.orders as po (po.id)}
-                  <tr class="transition-colors hover:bg-muted/50">
-                    <td class="py-1.5 pr-3">
-                      <Button
-                        variant="ghost"
-                        href={detail(po)}
-                        class="h-auto min-h-11 flex-col items-start justify-center gap-0 px-2 py-1.5 text-left font-medium text-foreground tabular-nums"
-                      >
-                        <span>{po.orderNumber}</span>
-                        {#if po.source === 'auto_reorder'}
-                          <span class="text-xs font-normal text-muted-foreground"
-                            >{m.inv_auto_reorder()}</span
-                          >
-                        {/if}
-                      </Button>
-                    </td>
-                    <td class="py-3 pr-3 text-foreground">{@render supplierName(po)}</td>
-                    <td class="py-3 pr-3">
-                      <Badge tone={PO_STATUS_TONE[po.status]}>{poStatusLabel(po.status)}</Badge>
-                    </td>
-                    <td class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums"
-                      >{day(po.orderDate)}</td
-                    >
-                    <td
-                      class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums max-lg:hidden"
-                      >{day(po.expectedDate)}</td
-                    >
-                    <td class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">
-                      {po.status === 'draft' || po.status === 'cancelled'
-                        ? m.inv_lines_plural({ count: po.lineCount })
-                        : receivedProgress(po)}
-                    </td>
-                    {#if access.seeCost}
-                      <td class="py-3 text-right font-medium text-foreground tabular-nums"
-                        >{po.totalAmount ? formatMoney(po.totalAmount, p.currency) : '—'}</td
-                      >
-                    {/if}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <ul class="divide-y border-y md:hidden" aria-label={m.inv_purchase_orders_back()}>
-            {#each d.orders as po (po.id)}
-              <li>
-                <Button
-                  variant="ghost"
-                  href={detail(po)}
-                  class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                >
-                  <span class="flex min-w-0 flex-col gap-1">
-                    <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                      >{po.orderNumber} · {@render supplierName(po)}</span
-                    >
-                    <span class="truncate text-xs text-muted-foreground tabular-nums">
-                      {day(po.orderDate)} · {po.status === 'draft' || po.status === 'cancelled'
-                        ? m.inv_lines_plural({ count: po.lineCount })
-                        : m.inv_progress_received({ progress: receivedProgress(po) })}{po.source ===
-                      'auto_reorder'
-                        ? ` · ${m.inv_auto_reorder()}`
-                        : ''}
-                    </span>
-                  </span>
-                  <span class="flex shrink-0 flex-col items-end gap-1">
-                    <Badge tone={PO_STATUS_TONE[po.status]}>{poStatusLabel(po.status)}</Badge>
-                    {#if access.seeCost && po.totalAmount}
-                      <span class="text-sm text-foreground tabular-nums"
-                        >{formatMoney(po.totalAmount, p.currency)}</span
-                      >
-                    {/if}
-                  </span>
-                </Button>
-              </li>
-            {/each}
-          </ul>
-          {#if total > PAGE_SIZE}
-            <nav
-              class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-              aria-label={m.inv_pages()}
-            >
-              <span class="tabular-nums" role="status"
-                >{m.inv_range_of({
-                  first: (pageNo - 1) * PAGE_SIZE + 1,
-                  last: Math.min(total, pageNo * PAGE_SIZE),
-                  total,
-                })}</span
-              >
-              <span class="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNo <= 1}
-                  href={pageHref(pageNo - 1)}
-                  ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
-                >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNo * PAGE_SIZE >= total}
-                  href={pageHref(pageNo + 1)}
-                  >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
-                >
-              </span>
-            </nav>
-          {/if}
-        {/if}
+      {#snippet noResults()}
+        <PageEmpty
+          kind="filtered"
+          title={noMatchTitle}
+          onClear={() =>
+            filtered ? clearListParams(['status', 'supplier']) : setListParam('status', 'all', 'open')}
+        />
       {/snippet}
-    </SectionView>
+    </DataTable>
   </div>
-
-  {#if access.managePurchasing}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="touch" href={`${p.tenant}/inventory/purchase-orders/new`}
-        ><Icon name="plus" size={16} />{m.inv_new_po()}</Button
-      >
-    </div>
-  {/if}
 {/if}
