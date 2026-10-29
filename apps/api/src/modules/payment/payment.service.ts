@@ -62,6 +62,7 @@ import {
   type PaymentTxDeps,
   type SettlingOrder,
   type SplitPaymentDeps,
+  type SplitPaymentRequest,
 } from './tenders';
 import * as refunds from './refunds';
 import type {
@@ -76,11 +77,15 @@ import * as verification from './verification';
 import type {
   MoneyChangeRef,
   SelfReportActorContext,
+  SelfReportDecision,
+  UpiDecision,
   VerificationDeps,
 } from './verification';
 import * as queries from './queries';
 import type {
   ContactVisibility,
+  OrderPaymentsQuery,
+  PaymentLookup,
   PaymentExportQuery,
   PaymentListQuery,
   PaymentQueryDeps,
@@ -417,11 +422,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     paymentId: string,
     userId: string,
   ): Promise<UpiVerificationResultDto> {
-    return verification.confirmUpiPayment(this.verificationDeps(), {
-      businessId,
-      paymentId,
-      userId,
-    });
+    const decision: UpiDecision = { businessId, paymentId, userId };
+    return verification.confirmUpiPayment(this.verificationDeps(), decision);
   }
 
   /**
@@ -434,12 +436,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     userId: string,
     note?: string,
   ): Promise<UpiVerificationResultDto> {
-    return verification.disputeUpiPayment(this.verificationDeps(), {
-      businessId,
-      paymentId,
-      userId,
-      note,
-    });
+    const decision: UpiDecision = { businessId, paymentId, userId, note };
+    return verification.disputeUpiPayment(this.verificationDeps(), decision);
   }
 
   /** OFF-03a: a client-minted payment id already taken (deliberately generic). */
@@ -530,12 +528,8 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     dto: CreateSplitPaymentDto,
     context?: PaymentRequestContext,
   ) {
-    return createSplitPayment(this.splitPaymentDeps(), {
-      businessId,
-      staffId,
-      dto,
-      context,
-    });
+    const req: SplitPaymentRequest = { businessId, staffId, dto, context };
+    return createSplitPayment(this.splitPaymentDeps(), req);
   }
 
   /** ORD-4 / R13: the amount a refund records (`refunds/refund-amounts.ts`). */
@@ -664,13 +658,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     expectedUpdatedAt: string,
     context?: SelfReportActorContext,
   ) {
-    return verification.confirmSelfReportedPayment(this.verificationDeps(), {
-      businessId,
-      paymentId,
-      staffId,
-      expectedUpdatedAt,
-      context,
-    });
+    const pinned = { businessId, paymentId, staffId, expectedUpdatedAt };
+    const d: SelfReportDecision = { ...pinned, context };
+    return verification.confirmSelfReportedPayment(this.verificationDeps(), d);
   }
 
   /**
@@ -685,14 +675,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     reason?: string,
     context?: SelfReportActorContext,
   ) {
-    return verification.rejectSelfReportedPayment(this.verificationDeps(), {
-      businessId,
-      paymentId,
-      staffId,
-      expectedUpdatedAt,
-      reason,
-      context,
-    });
+    const pinned = { businessId, paymentId, staffId, expectedUpdatedAt };
+    const d: SelfReportDecision = { ...pinned, reason, context };
+    return verification.rejectSelfReportedPayment(this.verificationDeps(), d);
   }
 
   /** Refund figures per payment (`refunds/refund-queries.ts`, BE-FIN-25). */
@@ -709,11 +694,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     orderId: string,
     options?: ContactVisibility,
   ) {
-    return queries.getPaymentsByOrder(this.queryDeps(), {
-      businessId,
-      orderId,
-      revealContact: options?.revealContact,
-    });
+    const revealContact = options?.revealContact;
+    const q: OrderPaymentsQuery = { businessId, orderId, revealContact };
+    return queries.getPaymentsByOrder(this.queryDeps(), q);
   }
 
   /** One payment with its order and who took it (`queries/`). */
@@ -722,9 +705,9 @@ export class PaymentService implements InstantSalePayments, ReturnRefunds {
     paymentId: string,
     options?: ContactVisibility,
   ) {
+    const lookup: PaymentLookup = { businessId, paymentId };
     return queries.getPaymentById(this.queryDeps(), {
-      businessId,
-      paymentId,
+      ...lookup,
       revealContact: options?.revealContact,
     });
   }
