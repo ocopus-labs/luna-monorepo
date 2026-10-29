@@ -3,54 +3,53 @@
 A short guide to picking a chart from `@ocopus/ui/charts`. VIZ-1 set out the
 engine and the rules; VIZ-2 adds the cartesian catalog, VIZ-3 the part-of-whole,
 radial and KPI charts, VIZ-4 the flows, relations and hierarchies, VIZ-5 the
-time, multivariate and stats charts (below). VIZ-6 fills in its own
-rows and links a Storybook story, and VIZ-7 finishes the guide with a
-Storybook docs page.
+time, multivariate and stats charts, VIZ-6 the maps (below), and VIZ-7
+finishes the guide with a Storybook docs page.
 Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.md` §1.
 
 ## Start from the question
 
-| The question                              | Use                                                         | Not                                                     |
-| ----------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------- |
-| How did one figure move over time?        | `TrendChart` (line + soft area; ghost = last period)        | a gauge, a pie                                          |
-| How did a few figures move (outlets)?     | `LineChart` (one line per series, at most 4)                | 12 lines: rank them instead                             |
-| What a total is made of, over time        | `AreaChart` (`stacked`; `percent` for the mix)              | overlapping fills for parts of a total                  |
-| A figure against its average or target    | `ComboChart` (bars + line on one axis), or `marks`          | a second y-axis for a different measure                 |
-| From one figure to another, step by step  | `WaterfallChart` (gross → net, opening → closing cash)      | a stacked bar                                           |
-| How wide the spread is per period         | `RangeChart` (`band`, or `bars` per category)               | an average alone                                        |
-| Is there a relation between two figures   | `ScatterChart` (bubbles with `size`)                        | two line charts side by side                            |
-| Above or below zero (variance, ±)         | `BarChart diverging`                                        | red and green bars without a zero line                  |
-| This period vs the last, per bucket       | `ComparisonBars` (ghost bar hatched beside today)           | two colours                                             |
-| A few series per category (months)        | `BarChart` (`stacked` for parts of a total)                 | a line for unordered categories                         |
-| Ranking: which items, which staff         | `BarList` (markup)                                          | a pie with 12 slices                                    |
-| Parts of one total, at most 6 parts       | `DonutChart` (total in the centre), `StackedBar` (markup)   | a pie with more than 6 slices: the rest go into "Other" |
-| A share people can count (38 of 100)      | `WaffleChart` (a pending part hatched)                      | a pie of two slices                                     |
-| Parts of a total in a Kpi tile            | `MiniDonut` (markup, 56 px), `MiniBar`                      | a full chart in a 240 px tile                           |
-| Many parts (8 to 40) of one total         | `TreemapChart` (groups with `children`, tap to drill in)    | a donut of slivers                                      |
-| Which group, and what inside it           | `SunburstChart` (two rings), or a grouped `TreemapChart`    | two pies                                                |
-| Steps that narrow (views → paid)          | `FunnelChart` (conversion from the step before)             | a bar chart without the conversion                      |
-| A figure around a cycle (hour of day)     | `RoseChart` (area-true petals, the peak in lime)            | a line chart that wraps midnight                        |
-| One figure against a target               | `GaugeChart` (bands in words), `ProgressRing` (Kpi tiles)   | a gauge for a trend or a comparison                     |
-| Many figures, each against its target     | `BulletChart` (one axis), `RadialBar` (at most 6)           | a row of gauges                                         |
-| A profile across 3 to 8 measures          | `RadarChart` (1 to 3 profiles, each axis to its own top)    | 5 profiles on one radar: small multiples                |
-| When in the week or day                   | `Heatmap` (markup, weekday × hour)                          | a 3-D anything                                          |
-| Where it went (channel → payment mode)    | `SankeyChart` (12 nodes a column at most)                   | a pie per state                                         |
-| What sits under what (menu, outlets)      | `TreeChart` (grows with the tree)                           | a treemap when size isn't the question                  |
-| How a mix of 5–8 series shifts over time  | `StreamChart` (many periods; legend names each band)        | 8 overlapping lines, a stream of 2 series               |
-| What goes with what (ordered together)    | `NetworkGraph` (only when a ranked list of pairs won't do)  | a hairball of 100 nodes                                 |
-| Two-way exchange between a few places     | `ChordChart`, rarely; usually a from × to `Heatmap`         | a chord of 15 places                                    |
-| A figure per place                        | Choropleth or point map (VIZ-6, Survey of India boundaries) | a bar chart per state when location matters             |
-| Distribution and spread                   | `BoxPlot` (bill size per outlet), `RangeChart`              | averages alone                                          |
-| A figure per row × column (size × colour) | `MatrixHeatmap` (sell-through; diverging for variance)      | a table of 200 numbers, a rainbow                       |
-| Which days were strong or quiet           | `CalendarHeatmap` (the outlet's own days)                   | a line of 365 points                                    |
-| Who or what is busy when                  | `GanttChart` (shifts, chairs, alterations)                  | a table of start and end times                          |
-| Who leads, and when that changed          | `TimelineChart` (top items, period by period)               | 12 lines tangled together                               |
-| Many items across 3–7 measures            | `ParallelChart`; pair by pair `ScatterMatrix`               | a radar per item                                        |
-| Open, high, low, close per period         | `Candlestick` (a raw material's price by week)              | a line that hides the swings                            |
-| Small counts people count                 | `PictorialBar` (staff on the floor vs needed)               | symbols for money                                       |
-| A trend inside a `Kpi` tile               | `SparkArea`, `SparkBar` (today hatched), `WinLoss`          | a full chart in a 240 px tile                           |
-
-_VIZ-6 fills in the maps._
+| The question                              | Use                                                        | Not                                                     |
+| ----------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------- |
+| How did one figure move over time?        | `TrendChart` (line + soft area; ghost = last period)       | a gauge, a pie                                          |
+| How did a few figures move (outlets)?     | `LineChart` (one line per series, at most 4)               | 12 lines: rank them instead                             |
+| What a total is made of, over time        | `AreaChart` (`stacked`; `percent` for the mix)             | overlapping fills for parts of a total                  |
+| A figure against its average or target    | `ComboChart` (bars + line on one axis), or `marks`         | a second y-axis for a different measure                 |
+| From one figure to another, step by step  | `WaterfallChart` (gross → net, opening → closing cash)     | a stacked bar                                           |
+| How wide the spread is per period         | `RangeChart` (`band`, or `bars` per category)              | an average alone                                        |
+| Is there a relation between two figures   | `ScatterChart` (bubbles with `size`)                       | two line charts side by side                            |
+| Above or below zero (variance, ±)         | `BarChart diverging`                                       | red and green bars without a zero line                  |
+| This period vs the last, per bucket       | `ComparisonBars` (ghost bar hatched beside today)          | two colours                                             |
+| A few series per category (months)        | `BarChart` (`stacked` for parts of a total)                | a line for unordered categories                         |
+| Ranking: which items, which staff         | `BarList` (markup)                                         | a pie with 12 slices                                    |
+| Parts of one total, at most 6 parts       | `DonutChart` (total in the centre), `StackedBar` (markup)  | a pie with more than 6 slices: the rest go into "Other" |
+| A share people can count (38 of 100)      | `WaffleChart` (a pending part hatched)                     | a pie of two slices                                     |
+| Parts of a total in a Kpi tile            | `MiniDonut` (markup, 56 px), `MiniBar`                     | a full chart in a 240 px tile                           |
+| Many parts (8 to 40) of one total         | `TreemapChart` (groups with `children`, tap to drill in)   | a donut of slivers                                      |
+| Which group, and what inside it           | `SunburstChart` (two rings), or a grouped `TreemapChart`   | two pies                                                |
+| Steps that narrow (views → paid)          | `FunnelChart` (conversion from the step before)            | a bar chart without the conversion                      |
+| A figure around a cycle (hour of day)     | `RoseChart` (area-true petals, the peak in lime)           | a line chart that wraps midnight                        |
+| One figure against a target               | `GaugeChart` (bands in words), `ProgressRing` (Kpi tiles)  | a gauge for a trend or a comparison                     |
+| Many figures, each against its target     | `BulletChart` (one axis), `RadialBar` (at most 6)          | a row of gauges                                         |
+| A profile across 3 to 8 measures          | `RadarChart` (1 to 3 profiles, each axis to its own top)   | 5 profiles on one radar: small multiples                |
+| When in the week or day                   | `Heatmap` (markup, weekday × hour)                         | a 3-D anything                                          |
+| Where it went (channel → payment mode)    | `SankeyChart` (12 nodes a column at most)                  | a pie per state                                         |
+| What sits under what (menu, outlets)      | `TreeChart` (grows with the tree)                          | a treemap when size isn't the question                  |
+| How a mix of 5–8 series shifts over time  | `StreamChart` (many periods; legend names each band)       | 8 overlapping lines, a stream of 2 series               |
+| What goes with what (ordered together)    | `NetworkGraph` (only when a ranked list of pairs won't do) | a hairball of 100 nodes                                 |
+| Two-way exchange between a few places     | `ChordChart`, rarely; usually a from × to `Heatmap`        | a chord of 15 places                                    |
+| A figure per state, district or country   | `ChoroplethMap` (Survey of India boundaries, ranked list)  | a bar chart per state when location matters             |
+| How much, where (outlets, customers)      | `PointMap` (area-true dots by city, clustered)             | a pin per customer (PII)                                |
+| What moved from where to where            | `FlowMap` (DC → stores, HQ → outlets)                      | a sankey when the places' positions matter              |
+| Distribution and spread                   | `BoxPlot` (bill size per outlet), `RangeChart`             | averages alone                                          |
+| A figure per row × column (size × colour) | `MatrixHeatmap` (sell-through; diverging for variance)     | a table of 200 numbers, a rainbow                       |
+| Which days were strong or quiet           | `CalendarHeatmap` (the outlet's own days)                  | a line of 365 points                                    |
+| Who or what is busy when                  | `GanttChart` (shifts, chairs, alterations)                 | a table of start and end times                          |
+| Who leads, and when that changed          | `TimelineChart` (top items, period by period)              | 12 lines tangled together                               |
+| Many items across 3–7 measures            | `ParallelChart`; pair by pair `ScatterMatrix`              | a radar per item                                        |
+| Open, high, low, close per period         | `Candlestick` (a raw material's price by week)             | a line that hides the swings                            |
+| Small counts people count                 | `PictorialBar` (staff on the floor vs needed)              | symbols for money                                       |
+| A trend inside a `Kpi` tile               | `SparkArea`, `SparkBar` (today hatched), `WinLoss`         | a full chart in a 240 px tile                           |
 
 ## Rules every chart keeps
 
@@ -538,6 +537,112 @@ next to `Sparkline` measured the same way. The core (`engine/runtime.ts`,
 />
 ```
 
+## Maps (VIZ-6)
+
+Stories: _Charts/Geo_ (every component, light and dark, with unknown places
+and old spellings, every state at zero, one state, the small UTs at 360 px,
+Maharashtra's districts, the world in AED, a diverging map, clusters, flows
+in transit, and the states; all in the visual baselines). They keep the
+VIZ-2 to VIZ-5 contract (preformatted strings, `scale` for the figures a map
+works out itself, the states, `label` + `description`, the hidden table,
+the arrow-key read-out, a tap for the tooltip) and add the map rules:
+
+- **India's boundary is the Survey of India's**, on every map, the world
+  map included (all of J&K and Ladakh, PoK, Gilgit-Baltistan, Shaksgam,
+  Aksai Chin, Arunachal Pradesh). The law, the source, its licence and the
+  checks are in `docs/legal/india-map-boundary.md`;
+  `test/geo-boundary.test.ts` fails on an asset that loses territory. Every
+  map says "Boundaries: Survey of India". Never draw India from
+  OpenStreetMap, a Mapbox style or a default Natural Earth layer.
+- **Statistical maps only.** No base map, no pan or zoom, no tiles: that is
+  the MAP series (Mapbox). These are figures per place, drawn by ECharts.
+- **Places are codes, not text.** States and UTs are ISO 3166-2:IN (the 2023
+  set: `IN-OD`, `IN-CG`, `IN-TS`, `IN-UK`), districts LGD codes, countries
+  ISO 3166-1 alpha-2. Old codes and common spellings are looked up
+  (`geo/regions.ts`: "Orissa", `IN-TG`, "J&K", "Daman and Diu", "Gurgaon",
+  "Raigad"; `indiaStateByGst('27')`, `indiaStateByLgd(37)`), and a place the
+  map hasn't got is **named in the note** ("Not on the map (no such place):
+  Online").
+- **Readable by construction**, measured before drawn at the box's width:
+  - a name goes inside its region only where its box fits inside the
+    region's shape; a place too small to see at this size gets a
+    **numbered dot** in its colour and a line in the **callout key** under
+    the map (number, name, figure). The small union territories
+    (Chandigarh, Delhi, Puducherry, Lakshadweep, DNH and DD, Andaman and
+    Nicobar) always get one, with or without a figure; dots that would
+    touch are nudged apart with a leader to their place;
+  - the **ranked list** beside the map (under it on a narrow box) names
+    every place with a figure, highest first; its rows are real buttons
+    when the map selects (`onRegionClick`; `selected` rings the region);
+  - point maps **cluster** dots that would overlap (same group only:
+    "Mumbai +3", the tooltip lists them) and name a dot only where a side
+    of it is free; flow maps name places, busiest first, the same way.
+- **Colour**: one tone at stepped alpha (default chart tone 3; lime never
+  fills a whole map), diverging only around a real `midpoint` (growth 0 %,
+  target 100). **Zero is not "no data"**: zero is the faintest tone, a place
+  without a row the quiet grey, both in the scale. The Survey of India's
+  undetermined inter-state tracts are drawn in the land grey, never data.
+- **Flows**: width is the figure (linear), an arrow where it arrives,
+  curved so A → B and B → A don't overlap; a pending flow (in transit) is
+  dashed with its own legend entry. A flow to a place that isn't listed,
+  from a place to itself, or without a figure above zero is named in the
+  note.
+- **PII**: points are cities or outlets, aggregates only. Never put a
+  customer's address on a map.
+- **Assets are static files**, fetched when a map mounts (`geo/assets.ts`,
+  Vite `?url`: hashed, precached by the web app's service worker, never in
+  a JS chunk): `india-states.json` 265 KB (68 KB gz),
+  `india-districts.json` 839 KB (224 KB gz), `world.json` 109 KB (32 KB
+  gz). A failed fetch is the frame's error with Retry. Rebuild them only
+  with `scripts/build-geo.mjs`.
+
+| Component       | Use it for                                                                                                                       | Not for                                                      | Key props                                                                                                        | Parts |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ----- |
+| `ChoroplethMap` | a figure per **state** (`india-states`), per **district** of one state (`india-districts` + `within`), per **country** (`world`) | exact comparison of a few places (the ranked list does that) | `map`, `within`, `data` (`place`, `value`, `display`, `short`), `scale`, `midpoint`, `selected`, `onRegionClick` | `geo` |
+| `PointMap`      | outlets or customers **by city**, sized by a figure, coloured by `groups`                                                        | individual addresses (PII), more than ~200 places            | `points` (`lat`, `lon`, `value`, `display`, `group`), `groups`, `scale`, `onPointClick`                          | `geo` |
+| `FlowMap`       | **stock transfers** DC → stores, HQ → outlets                                                                                    | flows without geography (`SankeyChart`)                      | `places` (`kind`), `flows` (`from`, `to`, `value`, `pending`), `kinds` (`hub`), `pendingLabel`                   | `geo` |
+
+Bundle (gzip, the VIZ-3 method: a production Vite build per component, own
+code on top of the `ChartFrame` + `EChart` frame every chart shares, and the
+part chunks it loads with their static imports, fetched once per family).
+All three load only the `geo` part; the map assets are separate files and
+not counted here.
+
+| Component       | Own code | Parts it loads |
+| --------------- | -------- | -------------- |
+| `ChoroplethMap` | 12.4 KB  | `geo` 29.4 KB  |
+| `PointMap`      | 9.4 KB   | `geo` 29.4 KB  |
+| `FlowMap`       | 9.6 KB   | `geo` 29.4 KB  |
+
+Own code includes the shared map code (`geo-shape`, the place tables, the
+ranked list), fetched once for every map on a page. The core
+(`engine/runtime.ts`, 179.6 KB) is unchanged by VIZ-6 apart from re-exporting
+`registerMap`.
+
+```svelte
+<script lang="ts">
+  import { ChoroplethMap, indiaStateByGst } from '@ocopus/ui/charts';
+  import { cellMoneyText, moneyText } from '@ocopus/ui';
+  let { rows, currency } = $props(); // server rows: GST place-of-supply code + taxable value
+  const data = $derived(
+    rows.map((r) => ({
+      place: indiaStateByGst(r.posCode) ?? r.posCode, // an unknown code lands in the note
+      value: r.taxable,
+      display: cellMoneyText(r.taxable, currency)?.short ?? '',
+      short: moneyText(r.taxable, currency)?.short,
+    })),
+  );
+</script>
+
+<ChoroplethMap
+  label="Taxable value by place of supply"
+  {data}
+  valueLabel="Taxable value"
+  scale={{ kind: 'money', currency }}
+  placeLabel="State"
+/>
+```
+
 ## Pay only for what you draw (engine parts)
 
 `EChart` loads the core (canvas, grid, tooltip, axis pointer, aria) plus the
@@ -557,7 +662,7 @@ next to `Sparkline` measured the same way. The core (`engine/runtime.ts`,
 | `flow`                        | sankey, graph, chord, themeRiver                            |
 | `time`                        | calendar, matrix, timeline                                  |
 | `multi`                       | parallel                                                    |
-| `geo`                         | geo, map, lines (GeoJSON fetched, never bundled)            |
+| `geo`                         | geo, map, lines, scatter (the maps; GeoJSON fetched)        |
 
 A bespoke chart (the escape hatch):
 
@@ -578,9 +683,11 @@ Option builders for the catalog components are pure functions in `options/`,
 with assertions in `test/chart-options.test.ts` (VIZ-1),
 `test/chart-options-cartesian.test.ts` (VIZ-2) and
 `test/chart-options-parts.test.ts` (VIZ-3), `test/chart-options-flow.test.ts`
-(VIZ-4) and `test/chart-options-time.test.ts` (VIZ-5); the components' states,
-tables and read-outs are tested in `test/charts-cartesian.test.ts`,
-`test/charts-parts.test.ts`, `test/charts-flow.test.ts` and
-`test/charts-time.test.ts`. A catalog
+(VIZ-4), `test/chart-options-time.test.ts` (VIZ-5) and
+`test/chart-options-geo.test.ts` (VIZ-6, with `test/geo-boundary.test.ts`);
+the components' states, tables and read-outs are tested in
+`test/charts-cartesian.test.ts`, `test/charts-parts.test.ts`,
+`test/charts-flow.test.ts`, `test/charts-time.test.ts` and
+`test/charts-geo.test.ts`. A catalog
 component computes its parts with `partsFor(base, { markers, zoom })`, so the
 opt-in parts load only when its props use them.

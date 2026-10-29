@@ -74,6 +74,11 @@
      * a tall grid scrolls past, outside the grid's own sideways scroll.
      */
     colourScale?: Snippet;
+    /**
+     * Beside the chart on a wide box, under it on a narrow one, outside the
+     * `aria-hidden` box (VIZ-6: a map's ranked list, whose rows are buttons).
+     */
+    aside?: Snippet;
     chart: Snippet;
     table: Snippet;
     class?: string;
@@ -94,6 +99,7 @@
     note = null,
     toolbar,
     colourScale,
+    aside,
     chart,
     table,
     class: className,
@@ -127,6 +133,40 @@
     at = next;
   }
 </script>
+
+{#snippet drawing()}
+  {#if keyboard}
+    <!-- Keyboard read-out: a focusable group handling arrow keys (the chart itself is aria-hidden). -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      role="group"
+      tabindex="0"
+      aria-label={m.ui_chart_keyboard_label({ label })}
+      aria-describedby={description ? `${uid}-desc` : undefined}
+      class="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      onkeydown={onKeydown}
+      onfocus={() => (focused = true)}
+      onblur={() => {
+        focused = false;
+        at = null;
+      }}
+    >
+      <div aria-hidden="true">{@render chart()}</div>
+    </div>
+    <!-- Always mounted, so the first value is announced; hidden until focused. -->
+    <p
+      class={cn('min-h-5 text-xs text-foreground tabular-nums', !focused && 'sr-only')}
+      aria-live="polite"
+      data-chart-readout
+    >
+      {focused
+        ? text || (stride > 0 ? m.ui_chart_keyboard_grid_hint() : m.ui_chart_keyboard_hint())
+        : ''}
+    </p>
+  {:else}
+    <div aria-hidden="true">{@render chart()}</div>
+  {/if}
+{/snippet}
 
 <figure
   class={cn('flex min-w-0 flex-col gap-2', className)}
@@ -163,36 +203,15 @@
         {@render colourScale()}
       </div>
     {/if}
-    {#if keyboard}
-      <!-- Keyboard read-out: a focusable group handling arrow keys (the chart itself is aria-hidden). -->
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <div
-        role="group"
-        tabindex="0"
-        aria-label={m.ui_chart_keyboard_label({ label })}
-        aria-describedby={description ? `${uid}-desc` : undefined}
-        class="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        onkeydown={onKeydown}
-        onfocus={() => (focused = true)}
-        onblur={() => {
-          focused = false;
-          at = null;
-        }}
-      >
-        <div aria-hidden="true">{@render chart()}</div>
+    {#if aside}
+      <div class="@container">
+        <div class="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_16rem]">
+          <div class="flex min-w-0 flex-col gap-2">{@render drawing()}</div>
+          {@render aside()}
+        </div>
       </div>
-      <!-- Always mounted, so the first value is announced; hidden until focused. -->
-      <p
-        class={cn('min-h-5 text-xs text-foreground tabular-nums', !focused && 'sr-only')}
-        aria-live="polite"
-        data-chart-readout
-      >
-        {focused
-          ? text || (stride > 0 ? m.ui_chart_keyboard_grid_hint() : m.ui_chart_keyboard_hint())
-          : ''}
-      </p>
     {:else}
-      <div aria-hidden="true">{@render chart()}</div>
+      {@render drawing()}
     {/if}
     {#if legend.length > 1}
       <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
