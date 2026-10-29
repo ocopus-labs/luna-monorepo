@@ -334,15 +334,25 @@ function cellFill(kind: CellKind, cell: MaybeCell, ctx: CellCtx): SceneFill {
     : STATE_FILL[kind];
 }
 
+/** What a cell may say inside it: its short figure, a state word, or nothing. */
+function cellWord(kind: CellKind, cell: MaybeCell, states: MatrixStateLabels): string {
+  if (kind === 'value') return cell?.short ?? cell?.display ?? '';
+  return kind === 'out' || kind === 'off' ? states[kind] : '';
+}
+
+/** The ink of a cell's word: the page colour on a strong fill, a state's own ink. */
+function cellInk(kind: CellKind, fill: SceneFill): TextInk {
+  if (kind === 'out' || kind === 'off') return STATE_INK[kind];
+  return inkOn(fill.kind === 'tone' ? fill.alpha : 0);
+}
+
 /** The text inside a cell: its short figure (or state word) when it fits, else nothing. */
 function cellText(kind: CellKind, cell: MaybeCell, box: Box, ctx: CellCtx): SceneText | null {
-  if (kind === 'none' || kind === 'invalid') return null;
+  const text = cellWord(kind, cell, ctx.input.states);
+  const fits = text !== '' && box.h >= 16 && ctx.tw(text) + 6 <= box.w;
+  if (!fits) return null;
   const isValue = kind === 'value';
-  const text = isValue ? (cell?.short ?? cell?.display ?? '') : ctx.input.states[kind];
-  const fits = box.h >= 16 && ctx.tw(text) + 6 <= box.w;
-  if (!text || !fits) return null;
-  const fill = cellFill(kind, cell, ctx);
-  const ink = isValue ? inkOn(fill.kind === 'tone' ? fill.alpha : 0) : STATE_INK[kind];
+  const ink = cellInk(kind, cellFill(kind, cell, ctx));
   return {
     x: box.x + box.w / 2,
     y: box.y + box.h / 2,
