@@ -112,7 +112,7 @@
     ),
   );
   const fmt = $derived(scaleText(scale));
-  const steps = $derived(rampSteps(model.scale, tone).map((s) => s.fill));
+  const steps = $derived(rampSteps(model.scale, tone));
   const legendStates = $derived<ScaleLegendState[]>([
     ...(model.shows.out
       ? [{ key: 'out', label: states.out, fill: { kind: 'soft', status: 'destructive' } } as const]

@@ -72,14 +72,41 @@ function axisNames(t: ChartTheme, axes: readonly ParallelAxis[], width: number) 
   return axes.map((a) => wrapLabel(t, { text: a.label, room }).join('\n'));
 }
 
-export function parallelOption(t: ChartTheme, input: ParallelOptionInput) {
+/** One axis per measure: named over its top end (also when flipped), its own figures. */
+function parallelAxis(t: ChartTheme, a: ParallelAxis, o: { dim: number; name: string }) {
+  const tick = a.scale ? scaleTick(a.scale) : undefined;
+  return {
+    dim: o.dim,
+    name: o.name,
+    // The name sits over the top end, also on a flipped axis (where the top is its start).
+    nameLocation: a.invert ? ('start' as const) : ('end' as const),
+    nameGap: 12,
+    nameTextStyle: { ...labelBase(t), color: t.foreground, lineHeight: 14 },
+    inverse: !!a.invert,
+    scale: true,
+    axisLine: { lineStyle: { color: t.alpha(t.border, 0.9) } },
+    axisTick: { show: false },
+    splitLine: { show: false },
+    axisLabel: { ...labelBase(t), hideOverlap: false, ...(tick ? { formatter: tick } : {}) },
+    areaSelectStyle: { width: 16, color: t.alpha(t.muted, 0.15), borderColor: t.muted, opacity: 1 },
+  };
+}
+
+/** Lines in their group's tone at half strength; highlights in lime, drawn last. */
+function lineStyle(t: ChartTheme, input: ParallelOptionInput) {
   const tone = new Map(input.groups.map((g) => [g.key, g.tone]));
   const hl = new Set(input.highlight);
-  const names = axisNames(t, input.axes, input.width);
   const colourOf = (i: ParallelItem) =>
     hl.has(i.id)
       ? t.color(toneFill('primary'))
-      : t.alpha(t.color(toneFill((i.group && tone.get(i.group)) || input.tone)), 0.55);
+      : t.alpha(t.color(toneFill(tone.get(i.group ?? '') ?? input.tone)), 0.55);
+  const ordered = [...input.rows].sort((a, b) => Number(hl.has(a.id)) - Number(hl.has(b.id)));
+  return { colourOf, ordered, hl };
+}
+
+export function parallelOption(t: ChartTheme, input: ParallelOptionInput) {
+  const names = axisNames(t, input.axes, input.width);
+  const { colourOf, ordered, hl } = lineStyle(t, input);
   const tip = (i: ParallelItem) =>
     tooltipHtml(
       i.label,
@@ -89,7 +116,6 @@ export function parallelOption(t: ChartTheme, input: ParallelOptionInput) {
         swatch: colourOf(i),
       })),
     );
-  const ordered = [...input.rows].sort((a, b) => Number(hl.has(a.id)) - Number(hl.has(b.id)));
   return {
     ...introMotion(t),
     tooltip: {
@@ -107,30 +133,7 @@ export function parallelOption(t: ChartTheme, input: ParallelOptionInput) {
       bottom: 16,
       parallelAxisDefault: { realtime: true },
     },
-    parallelAxis: input.axes.map((a, dim) => ({
-      dim,
-      name: names[dim],
-      // The name sits over the top end, also on a flipped axis (where the top is its start).
-      nameLocation: a.invert ? ('start' as const) : ('end' as const),
-      nameGap: 12,
-      nameTextStyle: { ...labelBase(t), color: t.foreground, lineHeight: 14 },
-      inverse: !!a.invert,
-      scale: true,
-      axisLine: { lineStyle: { color: t.alpha(t.border, 0.9) } },
-      axisTick: { show: false },
-      splitLine: { show: false },
-      axisLabel: {
-        ...labelBase(t),
-        hideOverlap: false,
-        ...(a.scale ? { formatter: (v: number) => scaleTick(a.scale as ValueScale)(v) } : {}),
-      },
-      areaSelectStyle: {
-        width: 16,
-        color: t.alpha(t.muted, 0.15),
-        borderColor: t.muted,
-        opacity: 1,
-      },
-    })),
+    parallelAxis: input.axes.map((a, dim) => parallelAxis(t, a, { dim, name: names[dim] ?? '' })),
     series: [
       {
         type: 'parallel',

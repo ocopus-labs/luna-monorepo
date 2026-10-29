@@ -159,9 +159,17 @@ export function boxExtent(rows: readonly BoxRow[]) {
 }
 
 /** Outlier dots inside the axis, and one counted marker per group per edge past it. */
+/** A counted marker at an edge of the value axis: `count` outliers past it. */
+export interface BoxEdge {
+  i: number;
+  at: number;
+  count: number;
+  up: boolean;
+}
+
 export function boxOutliers(rows: readonly BoxRow[], ext: { min: number; max: number }) {
   const dots: [number, number][] = [];
-  const edges: { i: number; at: number; count: number; up: boolean }[] = [];
+  const edges: BoxEdge[] = [];
   rows.forEach((r, i) => {
     const out = r.stats.outliers;
     for (const v of out) if (v >= ext.min && v <= ext.max) dots.push([i, v]);
@@ -173,91 +181,132 @@ export function boxOutliers(rows: readonly BoxRow[], ext: { min: number; max: nu
   return { dots, edges };
 }
 
-export function boxOption(t: ChartTheme, input: BoxOptionInput) {
-  const c = t.color(toneFill(input.tone));
+/** A point on the chart: (group, figure), turned for a horizontal chart. */
+type At = (i: number, v: number) => number[];
+
+interface BoxAxes {
+  xAxis: Record<string, unknown>;
+  yAxis: Record<string, unknown>;
+  flat: boolean;
+  ext: { min: number; max: number };
+}
+
+/** The group axis (every name, wrapped or one per row) and the value axis over the whiskers. */
+function boxAxes(t: ChartTheme, input: BoxOptionInput): BoxAxes {
   const flat = boxHorizontal(input);
-  const labels = input.rows.map((r) => r.group.label);
-  const base = categoryAxis(t, labels);
+  const base = categoryAxis(
+    t,
+    input.rows.map((r) => r.group.label),
+  );
   const cat = flat
     ? { ...base, axisLabel: { ...base.axisLabel, ...rowLabels() }, inverse: true }
     : fitCategoryAxis(t, base, { width: input.width, kind: 'named' });
+  const groups = { ...cat, axisPointer: { type: 'none' } };
   const ext = boxExtent(input.rows);
   const axis = scaleAxis(t, input.scale);
   // The padded ends aren't round figures: only the ticks inside them are named.
-  const val = {
+  const values = {
     ...axis,
     min: ext.min,
     max: ext.max,
     axisLabel: { ...axis.axisLabel, showMinLabel: false, showMaxLabel: false },
   };
-  const { dots, edges } = boxOutliers(input.rows, ext);
-  const xy = (i: number, v: number) => (flat ? [v, i] : [i, v]);
-  const tip = (i: number) => {
-    const r = input.rows[i];
-    if (!r) return '';
-    return tooltipHtml(
-      r.group.longLabel ?? r.group.label,
-      boxLines(r.stats, input.words, input.scale).map((l) => ({ ...l, swatch: 'transparent' })),
-    );
-  };
-  const groupOf = (p: { seriesIndex?: number; dataIndex?: number; data?: unknown }) => {
+  return flat
+    ? { xAxis: values, yAxis: groups, flat, ext }
+    : { xAxis: groups, yAxis: values, flat, ext };
+}
+
+/** The group a tooltip is about: a box by its index, a dot or a marker by its value. */
+function tipGroup(flat: boolean) {
+  return (p: { seriesIndex?: number; dataIndex?: number; data?: unknown }): number => {
     if (p.seriesIndex === 0) return p.dataIndex ?? -1;
     const d = p.data as { value?: number[] } | number[] | undefined;
     const v = Array.isArray(d) ? d : (d?.value ?? []);
     return v[flat ? 1 : 0] ?? -1;
   };
+}
+
+function boxTooltip(t: ChartTheme, input: BoxOptionInput, flat: boolean) {
+  const groupOf = tipGroup(flat);
+  return {
+    ...touchTooltip(t),
+    trigger: 'item' as const,
+    formatter: (p: { seriesIndex?: number; dataIndex?: number; data?: unknown }) => {
+      const r = input.rows[groupOf(p)];
+      if (!r) return '';
+      const lines = boxLines(r.stats, input.words, input.scale);
+      return tooltipHtml(
+        r.group.longLabel ?? r.group.label,
+        lines.map((l) => ({ ...l, swatch: 'transparent' })),
+      );
+    },
+  };
+}
+
+/** The "+3" marker at an edge, pointing past it. */
+function edgeMarker(t: ChartTheme, e: BoxEdge, o: { at: At; flat: boolean }) {
+  const turn = o.flat ? 90 : 0;
+  const side = { up: o.flat ? 'right' : 'top', down: o.flat ? 'left' : 'bottom' } as const;
+  return {
+    value: o.at(e.i, e.at),
+    symbolRotate: e.up ? -turn : 180 - turn,
+    label: {
+      show: true,
+      position: e.up ? side.up : side.down,
+      distance: 4,
+      formatter: `+${e.count}`,
+      color: t.foreground,
+      fontSize: 11,
+      fontFamily: t.font,
+    },
+  };
+}
+
+function boxSeries(t: ChartTheme, input: BoxOptionInput, axes: BoxAxes) {
+  const c = t.color(toneFill(input.tone));
+  const { dots, edges } = boxOutliers(input.rows, axes.ext);
+  const at: At = (i, v) => (axes.flat ? [v, i] : [i, v]);
+  return [
+    {
+      type: 'boxplot',
+      boxWidth: [8, 36],
+      data: input.rows.map((r) => [
+        r.stats.min,
+        r.stats.q1,
+        r.stats.median,
+        r.stats.q3,
+        r.stats.max,
+      ]),
+      itemStyle: { color: t.alpha(c, 0.22), borderColor: c, borderWidth: 1.5 },
+      emphasis: { itemStyle: { color: t.alpha(c, 0.35), borderColor: c, borderWidth: 2 } },
+    },
+    {
+      type: 'scatter',
+      symbolSize: 6,
+      data: dots.map(([i, v]) => at(i, v)),
+      itemStyle: { color: t.alpha(c, 0.15), borderColor: c, borderWidth: 1 },
+    },
+    {
+      type: 'scatter',
+      symbol: 'triangle',
+      symbolSize: 9,
+      clip: false,
+      data: edges.map((e) => edgeMarker(t, e, { at, flat: axes.flat })),
+      itemStyle: { color: c },
+    },
+  ];
+}
+
+export function boxOption(t: ChartTheme, input: BoxOptionInput) {
+  const axes = boxAxes(t, input);
+  const edges = boxOutliers(input.rows, axes.ext).edges.length > 0;
   return {
     ...motion(t, input.rows.length),
     textStyle: { fontFamily: t.font },
-    grid: { ...gridBase(edges.length ? 20 : 8), right: flat && edges.length ? 28 : 4 },
-    xAxis: flat ? val : { ...cat, axisPointer: { type: 'none' } },
-    yAxis: flat ? { ...cat, axisPointer: { type: 'none' } } : val,
-    tooltip: {
-      ...touchTooltip(t),
-      trigger: 'item' as const,
-      formatter: (p: { seriesIndex?: number; dataIndex?: number; data?: unknown }) =>
-        tip(groupOf(p)),
-    },
-    series: [
-      {
-        type: 'boxplot',
-        boxWidth: [8, 36],
-        data: input.rows.map((r) => [
-          r.stats.min,
-          r.stats.q1,
-          r.stats.median,
-          r.stats.q3,
-          r.stats.max,
-        ]),
-        itemStyle: { color: t.alpha(c, 0.22), borderColor: c, borderWidth: 1.5 },
-        emphasis: { itemStyle: { color: t.alpha(c, 0.35), borderColor: c, borderWidth: 2 } },
-      },
-      {
-        type: 'scatter',
-        symbolSize: 6,
-        data: dots.map(([i, v]) => xy(i, v)),
-        itemStyle: { color: t.alpha(c, 0.15), borderColor: c, borderWidth: 1 },
-      },
-      {
-        type: 'scatter',
-        symbol: 'triangle',
-        symbolSize: 9,
-        clip: false,
-        data: edges.map((e) => ({
-          value: xy(e.i, e.at),
-          symbolRotate: flat ? (e.up ? -90 : 90) : e.up ? 0 : 180,
-          label: {
-            show: true,
-            position: flat ? (e.up ? 'right' : 'left') : e.up ? 'top' : 'bottom',
-            distance: 4,
-            formatter: `+${e.count}`,
-            color: t.foreground,
-            fontSize: 11,
-            fontFamily: t.font,
-          },
-        })),
-        itemStyle: { color: c },
-      },
-    ],
+    grid: { ...gridBase(edges ? 20 : 8), right: axes.flat && edges ? 28 : 4 },
+    xAxis: axes.xAxis,
+    yAxis: axes.yAxis,
+    tooltip: boxTooltip(t, input, axes.flat),
+    series: boxSeries(t, input, axes),
   };
 }

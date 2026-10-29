@@ -26,7 +26,20 @@
 import type { TooltipRow } from '../engine/theme';
 import type { ChartAccent } from '../engine/theme-kit';
 import { wrapLabel } from './labels';
-import { inkOn, type Scene, type SceneFill, type SceneMark, type SceneText } from './scene';
+import {
+  clipText,
+  inkOn,
+  type Px,
+  type Scene,
+  type SceneFill,
+  type SceneMark,
+  type SceneText,
+  type TextInk,
+  type TextWidth,
+} from './scene';
+
+/** A figure on the chart's one unit (a share, a count, an amount). */
+export type Figure = number;
 
 export interface MatrixAxisItem {
   id: string;
@@ -41,7 +54,7 @@ export type MatrixState = 'out' | 'off';
 
 export interface MatrixCell {
   /** The server figure (one unit per chart). `null` = no figure for this cell. */
-  value: number | null;
+  value: Figure | null;
   /** Preformatted for the tooltip, read-out and table ("62% sold · 31 of 50"). */
   display: string;
   /** Short text inside the cell when it fits ("62%"); default `display`. */
@@ -49,6 +62,8 @@ export interface MatrixCell {
   /** `out`: sold out (soft red); `off`: not sold in this size (hatched). */
   state?: MatrixState;
 }
+
+type MaybeCell = MatrixCell | null | undefined;
 
 /** Words for the states, for the legend, tooltip and table. */
 export interface MatrixStateLabels {
@@ -58,45 +73,48 @@ export interface MatrixStateLabels {
 }
 
 export interface MatrixScaleOptions {
-  /** Low end of the ramp (default 0, or the lowest figure when it is below 0 and diverging). */
-  min?: number;
+  /** Low end of the ramp (default 0, or the lowest figure when diverging). */
+  min?: Figure;
   /** High end of the ramp (default the highest figure). */
-  max?: number;
+  max?: Figure;
   /** A real midpoint (variance: 0, target: 100 %): the ramp diverges around it. */
-  midpoint?: number;
+  midpoint?: Figure;
 }
 
 export interface MatrixInput extends MatrixScaleOptions {
   rows: readonly MatrixAxisItem[];
   columns: readonly MatrixAxisItem[];
   /** `cells[row][column]`; a missing cell has no figure. */
-  cells: readonly (readonly (MatrixCell | null | undefined)[])[];
+  cells: readonly (readonly MaybeCell[])[];
   tone: ChartAccent;
   states: MatrixStateLabels;
   /** Ring this cell (the variant being looked at). */
   selected?: { row: string; column: string } | null;
 }
 
-/** Ramp steps of a sequential scale (and on each side of a diverging one). */
+/** Ramp steps of a sequential scale (and on each side of a diverging one, every other). */
 export const STEPS = 6;
 /** The smallest cell side, so a tap lands on one cell (WCAG 2.5.8: 24 px). */
-export const MIN_CELL = 28;
-const MAX_CELL = 120;
-const ROW_H = 32;
-const ROW_H2 = 40;
-const GAP = 2;
-const LABEL_GAP = 8;
+export const MIN_CELL: Px = 28;
+const MAX_CELL: Px = 120;
+const ROW_H: Px = 32;
+const ROW_H2: Px = 40;
+const GAP: Px = 2;
+const LABEL_GAP: Px = 8;
 /** Longest rotated column name, px (cut with "…" past it; the full name is in the tooltip). */
-export const MAX_ROTATED = 150;
+export const MAX_ROTATED: Px = 150;
 const SIN45 = Math.SQRT1_2;
 
 export type ColumnFit = 'line' | 'wrap' | 'rotate';
 
 export interface MatrixScale {
-  min: number;
-  max: number;
-  midpoint: number | null;
+  min: Figure;
+  max: Figure;
+  midpoint: Figure | null;
 }
+
+/** What a cell is: a figure on the ramp, or one of the states. */
+export type CellKind = 'value' | 'out' | 'off' | 'none' | 'invalid';
 
 export interface MatrixModel {
   scene: Scene;
@@ -104,39 +122,37 @@ export interface MatrixModel {
   order: { r: number; c: number }[];
   fit: ColumnFit;
   scale: MatrixScale;
-  /** "Maroon, M": cells whose figure was not drawn (not finite, or below zero). */
+  /** "M · Maroon": cells whose figure was not drawn (not finite, or below zero). */
   leftOut: string[];
   /** Which states the grid shows (for the legend). */
   shows: { out: boolean; off: boolean; none: boolean };
 }
 
 const nameOf = (a: MatrixAxisItem) => a.longLabel ?? a.label;
+const finite = (v: unknown): v is Figure => typeof v === 'number' && Number.isFinite(v);
 
-/** A figure the ramp can place. */
-function placeable(v: unknown, diverging: boolean): v is number {
-  return typeof v === 'number' && Number.isFinite(v) && (diverging || v >= 0);
+/** What a cell is (a diverging scale may place figures below zero). */
+export function cellKind(cell: MaybeCell, diverging: boolean): CellKind {
+  if (cell?.state) return cell.state;
+  if (!cell || cell.value === null) return 'none';
+  if (!finite(cell.value)) return 'invalid';
+  return diverging || cell.value >= 0 ? 'value' : 'invalid';
 }
 
 /** The ramp's ends: the caller's, else 0 (or the lowest, diverging) to the highest figure. */
-export function matrixScale(input: Pick<MatrixInput, 'cells' | keyof MatrixScaleOptions>) {
-  const diverging = typeof input.midpoint === 'number' && Number.isFinite(input.midpoint);
+export function matrixScale(
+  input: Pick<MatrixInput, 'cells' | keyof MatrixScaleOptions>,
+): MatrixScale {
+  const mid = finite(input.midpoint) ? input.midpoint : null;
   const values = input.cells.flatMap((row) =>
-    row.flatMap((c) => (c && !c.state && placeable(c.value, diverging) ? [c.value] : [])),
+    row.flatMap((c) => (cellKind(c, mid !== null) === 'value' ? [c?.value as Figure] : [])),
   );
   const lo = Math.min(0, ...values);
   const hi = Math.max(0, ...values);
-  const scale: MatrixScale = {
-    min: input.min ?? (diverging ? lo : 0),
-    max: input.max ?? hi,
-    midpoint: diverging ? (input.midpoint as number) : null,
-  };
-  if (scale.midpoint !== null) {
-    // A diverging ramp is symmetric, so equal distances read as equal.
-    const reach = Math.max(scale.max - scale.midpoint, scale.midpoint - scale.min, 0);
-    scale.min = scale.midpoint - reach;
-    scale.max = scale.midpoint + reach;
-  }
-  return scale;
+  if (mid === null) return { min: input.min ?? 0, max: input.max ?? hi, midpoint: null };
+  // A diverging ramp is symmetric, so equal distances read as equal.
+  const reach = Math.max((input.max ?? hi) - mid, mid - (input.min ?? lo), 0);
+  return { min: mid - reach, max: mid + reach, midpoint: mid };
 }
 
 /** Alpha of ramp step 1..STEPS: faint to full. */
@@ -144,225 +160,189 @@ export function stepAlpha(step: number): number {
   return +(0.18 + ((1 - 0.18) * (Math.max(1, step) - 1)) / (STEPS - 1)).toFixed(3);
 }
 
-/** The ramp step (1..STEPS) of a figure between `from` and `to`. */
-function stepOf(v: number, from: number, to: number): number {
-  const span = to - from;
-  if (span <= 0) return STEPS;
-  return Math.max(1, Math.min(STEPS, Math.ceil(((v - from) / span) * STEPS)));
+/** The step (1..steps) of a share of the way along a ramp. */
+function stepOf(share: number, steps: number): number {
+  return Math.max(1, Math.min(steps, Math.ceil(share * steps)));
+}
+
+/** The fill of a figure on a sequential ramp. */
+function sequentialFill(v: Figure, scale: MatrixScale, tone: ChartAccent): SceneFill {
+  const span = scale.max - scale.min;
+  if (span > 0 && v <= scale.min) return { kind: 'muted' };
+  const share = span > 0 ? (v - scale.min) / span : 1;
+  return { kind: 'tone', tone, alpha: stepAlpha(stepOf(share, STEPS)) };
+}
+
+/** Either side of the midpoint, half the steps (every other alpha, so the poles stay apart). */
+function divergingFill(v: Figure, scale: MatrixScale, tone: ChartAccent): SceneFill {
+  const mid = scale.midpoint ?? 0;
+  if (v === mid) return { kind: 'muted' };
+  const reach = scale.max - mid || 1;
+  const k = stepOf(Math.abs(v - mid) / reach, STEPS / 2);
+  return { kind: 'tone', tone: v < mid ? 'destructive' : tone, alpha: stepAlpha(k * 2) };
 }
 
 /** The fill of a figure on the scale (sequential, or either side of the midpoint). */
-export function rampFill(v: number, scale: MatrixScale, tone: ChartAccent): SceneFill {
-  const { midpoint: mid } = scale;
-  if (mid === null) {
-    if (v <= scale.min && scale.max > scale.min) return { kind: 'muted' };
-    return { kind: 'tone', tone, alpha: stepAlpha(stepOf(v, scale.min, scale.max)) };
-  }
-  if (v === mid) return { kind: 'muted' };
-  const below = v < mid;
-  // Each side has half the steps (every other alpha, so the poles stay apart).
-  const side = STEPS / 2;
-  const reach = below ? mid - scale.min : scale.max - mid;
-  const k = Math.max(1, Math.min(side, Math.ceil((Math.abs(v - mid) / (reach || 1)) * side)));
-  return { kind: 'tone', tone: below ? 'destructive' : tone, alpha: stepAlpha(k * 2) };
+export function rampFill(v: Figure, scale: MatrixScale, tone: ChartAccent): SceneFill {
+  return scale.midpoint === null ? sequentialFill(v, scale, tone) : divergingFill(v, scale, tone);
 }
 
-/** The ramp's steps as legend swatches, low to high, with the figure each starts at. */
-export function rampSteps(scale: MatrixScale, tone: ChartAccent) {
-  if (scale.midpoint === null) {
-    const span = scale.max - scale.min;
-    return Array.from({ length: STEPS }, (_, i) => ({
-      fill: { kind: 'tone', tone, alpha: stepAlpha(i + 1) } as SceneFill,
-      from: scale.min + (span * i) / STEPS,
-    }));
-  }
-  const mid = scale.midpoint;
-  const reach = scale.max - mid;
-  const half = STEPS / 2;
-  const side = (t: ChartAccent, sign: number) =>
-    Array.from({ length: half }, (_, i) => ({
-      fill: { kind: 'tone', tone: t, alpha: stepAlpha(i * 2 + 2) } as SceneFill,
-      from: mid + (sign * reach * i) / half,
-    }));
-  return [
-    ...side('destructive', -1).reverse(),
-    { fill: { kind: 'muted' } as SceneFill, from: mid },
-    ...side(tone, 1),
-  ];
+const toneStep = (tone: ChartAccent, step: number): SceneFill => ({
+  kind: 'tone',
+  tone,
+  alpha: stepAlpha(step),
+});
+
+/** The ramp's steps as legend swatches, low to high. */
+export function rampSteps(scale: MatrixScale, tone: ChartAccent): SceneFill[] {
+  if (scale.midpoint === null)
+    return Array.from({ length: STEPS }, (_, i) => toneStep(tone, i + 1));
+  const side = (t: ChartAccent) =>
+    Array.from({ length: STEPS / 2 }, (_, i) => toneStep(t, i * 2 + 2));
+  return [...side('destructive').reverse(), { kind: 'muted' }, ...side(tone)];
+}
+
+/** Every label wraps onto two lines without cutting a word. */
+function wrapsWhole(tw: TextWidth, labels: readonly string[], room: Px): boolean {
+  const t = { textWidth: tw } as Parameters<typeof wrapLabel>[0];
+  return labels.every((l) => wrapLabel(t, { text: l, room, lines: 2 }).join(' ') === l.trim());
 }
 
 /** How the column names fit their slot: one line, two wrapped lines, or rotated. */
-export function columnFit(
-  tw: (s: string) => number,
-  labels: readonly string[],
-  slot: number,
-): ColumnFit {
+export function columnFit(tw: TextWidth, labels: readonly string[], slot: Px): ColumnFit {
   const room = slot - 6;
   if (labels.every((l) => tw(l) <= room)) return 'line';
-  const t = { textWidth: tw } as Parameters<typeof wrapLabel>[0];
-  const wraps = labels.every((l) => {
-    const lines = wrapLabel(t, { text: l, room, lines: 2 });
-    return !lines.some((x) => x.endsWith('…')) && lines.join(' ') === l.trim();
-  });
-  return wraps ? 'wrap' : 'rotate';
-}
-
-/** Cut a single line to `room` px with "…". */
-function clipTo(tw: (s: string) => number, text: string, room: number): string {
-  if (tw(text) <= room) return text;
-  let cut = text;
-  while (cut.length > 1 && tw(`${cut}…`) > room) cut = cut.slice(0, -1);
-  return `${cut.trimEnd()}…`;
+  return wrapsWhole(tw, labels, room) ? 'wrap' : 'rotate';
 }
 
 interface Geometry {
-  rowW: number;
-  cellW: number;
-  rowH: number;
-  band: number;
+  rowW: Px;
+  cellW: Px;
+  rowH: Px;
+  band: Px;
   fit: ColumnFit;
-  width: number;
+  width: Px;
   rowLines: string[][];
 }
 
-function geometry(input: MatrixInput, width: number, tw: (s: string) => number): Geometry {
-  const rowNames = input.rows.map((r) => r.label);
+const fitCell = (room: Px, slots: number): Px =>
+  Math.min(MAX_CELL, Math.max(MIN_CELL, room / slots));
+
+/** The row names' column and their lines. */
+function rowColumn(input: MatrixInput, width: Px, tw: TextWidth) {
+  const names = input.rows.map((r) => r.label);
   const rowW = Math.min(
-    Math.max(32, ...rowNames.map(tw)) + LABEL_GAP,
+    Math.max(32, ...names.map(tw)) + LABEL_GAP,
     Math.max(48, Math.round(width * 0.28)),
     180,
   );
   const t = { textWidth: tw } as Parameters<typeof wrapLabel>[0];
-  const rowLines = rowNames.map((l) => wrapLabel(t, { text: l, room: rowW - LABEL_GAP }));
-  const rowH = rowLines.some((l) => l.length > 1) ? ROW_H2 : ROW_H;
+  const rowLines = names.map((l) => wrapLabel(t, { text: l, room: rowW - LABEL_GAP }));
+  return { rowW, rowLines, rowH: rowLines.some((l) => l.length > 1) ? ROW_H2 : ROW_H };
+}
+
+const BAND: Record<Exclude<ColumnFit, 'rotate'>, Px> = { line: 22, wrap: 36 };
+
+function geometry(input: MatrixInput, width: Px, tw: TextWidth): Geometry {
+  const rows = rowColumn(input, width, tw);
   const n = Math.max(1, input.columns.length);
-  const fitCell = (room: number, slots: number) =>
-    Math.min(MAX_CELL, Math.max(MIN_CELL, room / slots));
   const labels = input.columns.map((c) => c.label);
   const widest = Math.min(MAX_ROTATED, Math.max(0, ...labels.map(tw)));
-  let cellW = fitCell(width - rowW, n);
-  const fit = columnFit(tw, labels, cellW);
+  const first = fitCell(width - rows.rowW, n);
+  const fit = columnFit(tw, labels, first);
+  if (fit !== 'rotate')
+    return { ...rows, cellW: first, band: BAND[fit], fit, width: Math.ceil(rows.rowW + first * n) };
   // A rotated last name leans past the grid's right edge: the cells give it room.
-  if (fit === 'rotate') cellW = fitCell(width - rowW - widest * SIN45, n - 0.5);
-  const band = fit === 'line' ? 22 : fit === 'wrap' ? 36 : Math.ceil((widest + 12) * SIN45) + 10;
-  const lean = fit === 'rotate' ? Math.max(0, widest * SIN45 - cellW / 2) : 0;
+  const cellW = fitCell(width - rows.rowW - widest * SIN45, n - 0.5);
+  const lean = Math.max(0, widest * SIN45 - cellW / 2);
   return {
-    rowW,
+    ...rows,
     cellW,
-    rowH,
-    band,
+    band: Math.ceil((widest + 12) * SIN45) + 10,
     fit,
-    width: Math.ceil(rowW + cellW * n + lean),
-    rowLines,
+    width: Math.ceil(rows.rowW + cellW * n + lean),
   };
 }
 
-function columnTexts(input: MatrixInput, g: Geometry, tw: (s: string) => number): SceneText[] {
+/** A column's name: rotated 45° reading up to the right, or one or two centred lines. */
+function columnText(col: MatrixAxisItem, cx: Px, g: Geometry, tw: TextWidth): SceneText[] {
+  if (g.fit === 'rotate')
+    return [
+      {
+        x: cx - 2,
+        y: g.band - 6,
+        text: clipText(tw, col.label, MAX_ROTATED),
+        ink: 'muted',
+        rotate: Math.PI / 4,
+        align: 'left',
+      },
+    ];
   const t = { textWidth: tw } as Parameters<typeof wrapLabel>[0];
-  return input.columns.flatMap((col, c): SceneText[] => {
-    const cx = g.rowW + g.cellW * c + g.cellW / 2;
-    if (g.fit === 'rotate') {
-      // Reads up to the right from the foot of the band, over its column.
-      return [
-        {
-          x: cx - 2,
-          y: g.band - 6,
-          text: clipTo(tw, col.label, MAX_ROTATED),
-          ink: 'muted' as const,
-          rotate: Math.PI / 4,
-          align: 'left' as const,
-          baseline: 'middle' as const,
-        },
-      ];
-    }
-    const lines =
-      g.fit === 'wrap' ? wrapLabel(t, { text: col.label, room: g.cellW - 6 }) : [col.label];
-    return lines.map((text, i) => ({
-      x: cx,
-      y: g.band - 6 - (lines.length - 1 - i) * 14,
-      text,
-      ink: 'muted' as const,
-      align: 'center' as const,
-      baseline: 'bottom' as const,
-    }));
-  });
+  const lines =
+    g.fit === 'wrap' ? wrapLabel(t, { text: col.label, room: g.cellW - 6 }) : [col.label];
+  return lines.map((text, i) => ({
+    x: cx,
+    y: g.band - 6 - (lines.length - 1 - i) * 14,
+    text,
+    ink: 'muted',
+    align: 'center',
+    baseline: 'bottom',
+  }));
 }
 
 function rowTexts(g: Geometry): SceneText[] {
   return g.rowLines.flatMap((lines, r) => {
     const mid = g.band + g.rowH * r + g.rowH / 2;
-    return lines.map((text, i) => ({
+    return lines.map((text, i): SceneText => ({
       x: g.rowW - LABEL_GAP,
       y: mid + (i - (lines.length - 1) / 2) * 14,
       text,
-      ink: 'muted' as const,
-      align: 'right' as const,
+      ink: 'muted',
+      align: 'right',
     }));
   });
 }
 
-interface CellLook {
-  fill: SceneFill;
-  word: string | null;
-  invalid: boolean;
-  state: 'out' | 'off' | 'none' | null;
+/** The fill of each state. */
+const STATE_FILL: Record<Exclude<CellKind, 'value'>, SceneFill> = {
+  out: { kind: 'soft', status: 'destructive' },
+  off: { kind: 'hatch', tone: 'border' },
+  none: { kind: 'muted' },
+  invalid: { kind: 'muted' },
+};
+
+/** The ink of a state's word inside its cell. */
+const STATE_INK: Record<'out' | 'off', TextInk> = { out: 'softInk', off: 'muted' };
+
+interface Box {
+  x: Px;
+  y: Px;
+  w: Px;
+  h: Px;
 }
 
-function cellLook(input: MatrixInput, scale: MatrixScale, cell: MatrixCell | null | undefined) {
-  const diverging = scale.midpoint !== null;
-  if (cell?.state === 'out')
-    return {
-      fill: { kind: 'soft', status: 'destructive' },
-      word: input.states.out,
-      invalid: false,
-      state: 'out',
-    } satisfies CellLook;
-  if (cell?.state === 'off')
-    return {
-      fill: { kind: 'hatch', tone: 'border' },
-      word: input.states.off,
-      invalid: false,
-      state: 'off',
-    } satisfies CellLook;
-  if (!cell || cell.value === null)
-    return {
-      fill: { kind: 'muted' },
-      word: input.states.none,
-      invalid: false,
-      state: 'none',
-    } satisfies CellLook;
-  if (!placeable(cell.value, diverging))
-    return {
-      fill: { kind: 'muted' },
-      word: input.states.none,
-      invalid: true,
-      state: 'none',
-    } satisfies CellLook;
-  return {
-    fill: rampFill(cell.value, scale, input.tone),
-    word: null,
-    invalid: false,
-    state: null,
-  } satisfies CellLook;
+interface CellCtx {
+  input: MatrixInput;
+  scale: MatrixScale;
+  tw: TextWidth;
+  valueLabel: string;
+}
+
+function cellFill(kind: CellKind, cell: MaybeCell, ctx: CellCtx): SceneFill {
+  return kind === 'value'
+    ? rampFill(cell?.value as Figure, ctx.scale, ctx.input.tone)
+    : STATE_FILL[kind];
 }
 
 /** The text inside a cell: its short figure (or state word) when it fits, else nothing. */
-function cellText(
-  tw: (s: string) => number,
-  box: { x: number; y: number; w: number; h: number },
-  look: CellLook,
-  cell: MatrixCell | null | undefined,
-): SceneText | null {
-  const text = look.state === 'none' ? null : (look.word ?? cell?.short ?? cell?.display ?? null);
-  if (!text || box.h < 16 || tw(text) + 6 > box.w) return null;
-  const ink =
-    look.state === 'out'
-      ? ('softInk' as const)
-      : look.state === 'off'
-        ? ('muted' as const)
-        : look.fill.kind === 'tone'
-          ? inkOn(look.fill.alpha)
-          : ('foreground' as const);
+function cellText(kind: CellKind, cell: MaybeCell, box: Box, ctx: CellCtx): SceneText | null {
+  if (kind === 'none' || kind === 'invalid') return null;
+  const isValue = kind === 'value';
+  const text = isValue ? (cell?.short ?? cell?.display ?? '') : ctx.input.states[kind];
+  const fits = box.h >= 16 && ctx.tw(text) + 6 <= box.w;
+  if (!text || !fits) return null;
+  const fill = cellFill(kind, cell, ctx);
+  const ink = isValue ? inkOn(fill.kind === 'tone' ? fill.alpha : 0) : STATE_INK[kind];
   return {
     x: box.x + box.w / 2,
     y: box.y + box.h / 2,
@@ -370,76 +350,77 @@ function cellText(
     ink,
     align: 'center',
     status: 'destructive',
-    weight: look.state === null ? 'bold' : 'normal',
+    weight: isValue ? 'bold' : 'normal',
   };
 }
 
-/** The tooltip rows of a cell: its figure (or state) in the caller's words. */
-function cellTip(look: CellLook, cell: MatrixCell | null | undefined, valueLabel: string) {
-  const rows: TooltipRow[] = [
-    { label: valueLabel, value: look.word ?? cell?.display ?? '', swatch: 'transparent' },
-  ];
-  if (look.state && cell?.display && look.word !== cell.display)
-    rows.push({ label: '', value: cell.display, swatch: 'transparent' });
-  return rows;
+/** The read-out, table and tooltip word of one cell: its figure, or its state. */
+export function matrixCellText(cell: MaybeCell, states: MatrixStateLabels): string {
+  const kind = cellKind(cell, true);
+  if (kind === 'value') return cell?.display ?? '';
+  if (kind === 'out') return cell?.display ? `${states.out} · ${cell.display}` : states.out;
+  return kind === 'off' ? states.off : states.none;
+}
+
+function cellTip(kind: CellKind, cell: MaybeCell, ctx: CellCtx): TooltipRow[] {
+  const word = kind === 'invalid' ? ctx.input.states.none : matrixCellText(cell, ctx.input.states);
+  return [{ label: ctx.valueLabel, value: word, swatch: 'transparent' }];
+}
+
+/** One cell: its mark, its text (when it fits) and its kind. */
+function cellParts(at: { r: number; c: number }, g: Geometry, ctx: CellCtx) {
+  const row = ctx.input.rows[at.r] as MatrixAxisItem;
+  const col = ctx.input.columns[at.c] as MatrixAxisItem;
+  const cell = ctx.input.cells[at.r]?.[at.c];
+  const kind = cellKind(cell, ctx.scale.midpoint !== null);
+  const box: Box = {
+    x: g.rowW + g.cellW * at.c + GAP / 2,
+    y: g.band + g.rowH * at.r + GAP / 2,
+    w: g.cellW - GAP,
+    h: g.rowH - GAP,
+  };
+  const sel = ctx.input.selected;
+  const mark: SceneMark = {
+    ...box,
+    fill: cellFill(kind, cell, ctx),
+    id: `${row.id}|${col.id}`,
+    ring: sel?.row === row.id && sel?.column === col.id,
+    tip: { title: `${nameOf(row)} · ${nameOf(col)}`, rows: cellTip(kind, cell, ctx) },
+  };
+  return { mark, text: cellText(kind, cell, box, ctx), kind, name: mark.tip.title };
 }
 
 /** The measured grid for a box `width` px wide (it may come out wider: then it scrolls). */
 export function matrixModel(
   input: MatrixInput,
-  width: number,
-  tw: (s: string) => number,
+  width: Px,
+  tw: TextWidth,
   valueLabel: string,
 ): MatrixModel {
-  const scale = matrixScale(input);
+  const ctx: CellCtx = { input, scale: matrixScale(input), tw, valueLabel };
   const g = geometry(input, width, tw);
-  const marks: SceneMark[] = [];
-  const texts: SceneText[] = [...columnTexts(input, g, tw), ...rowTexts(g)];
-  const order: { r: number; c: number }[] = [];
-  const leftOut: string[] = [];
-  const shows = { out: false, off: false, none: false };
-  input.rows.forEach((row, r) => {
-    input.columns.forEach((col, c) => {
-      const cell = input.cells[r]?.[c];
-      const look = cellLook(input, scale, cell);
-      if (look.state) shows[look.state] = true;
-      if (look.invalid) leftOut.push(`${nameOf(row)} · ${nameOf(col)}`);
-      const box = {
-        x: g.rowW + g.cellW * c + GAP / 2,
-        y: g.band + g.rowH * r + GAP / 2,
-        w: g.cellW - GAP,
-        h: g.rowH - GAP,
-      };
-      const sel = input.selected?.row === row.id && input.selected?.column === col.id;
-      marks.push({
-        ...box,
-        fill: look.fill,
-        id: `${row.id}|${col.id}`,
-        ring: sel,
-        tip: { title: `${nameOf(row)} · ${nameOf(col)}`, rows: cellTip(look, cell, valueLabel) },
-      });
-      const text = cellText(tw, box, look, cell);
-      if (text) texts.push(text);
-      order.push({ r, c });
-    });
-  });
+  const order = input.rows.flatMap((_, r) => input.columns.map((__, c) => ({ r, c })));
+  const cells = order.map((at) => cellParts(at, g, ctx));
+  const kinds = new Set(cells.map((x) => x.kind));
+  const columns = input.columns.flatMap((col, c) =>
+    columnText(col, g.rowW + g.cellW * c + g.cellW / 2, g, tw),
+  );
   return {
-    scene: { width: g.width, height: g.band + g.rowH * input.rows.length, marks, texts, rules: [] },
+    scene: {
+      width: g.width,
+      height: g.band + g.rowH * input.rows.length,
+      marks: cells.map((x) => x.mark),
+      texts: [...columns, ...rowTexts(g), ...cells.flatMap((x) => (x.text ? [x.text] : []))],
+      rules: [],
+    },
     order,
     fit: g.fit,
-    scale,
-    leftOut,
-    shows,
+    scale: ctx.scale,
+    leftOut: cells.filter((x) => x.kind === 'invalid').map((x) => x.name),
+    shows: {
+      out: kinds.has('out'),
+      off: kinds.has('off'),
+      none: kinds.has('none') || kinds.has('invalid'),
+    },
   };
-}
-
-/** The read-out and table word of one cell: its figure, or its state. */
-export function matrixCellText(
-  cell: MatrixCell | null | undefined,
-  states: MatrixStateLabels,
-): string {
-  if (cell?.state === 'out') return cell.display ? `${states.out} · ${cell.display}` : states.out;
-  if (cell?.state === 'off') return states.off;
-  if (!cell || cell.value === null || !Number.isFinite(cell.value)) return states.none;
-  return cell.display;
 }

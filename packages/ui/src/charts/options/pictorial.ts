@@ -15,10 +15,10 @@
  * Pure data (`test/chart-options-time.test.ts`); draws with `stats`
  * (pictorialBar).
  */
-import { categoryAxis, gridBase, motion, tooltipHtml, type ChartTheme } from '../engine/theme';
+import { gridBase, motion, tooltipHtml, type ChartTheme } from '../engine/theme';
 import { labelBase, toneFill, type ChartAccent } from '../engine/theme-kit';
 import { touchTooltip } from './cartesian';
-import { rowLabels } from './labels';
+import { rowNameAxis } from './labels';
 import { axisIndex } from './shared';
 
 export interface PictorialDatum {
@@ -77,55 +77,84 @@ export interface PictorialOptionInput {
   rowHeight: number;
 }
 
-export function pictorialOption(t: ChartTheme, input: PictorialOptionInput) {
+/** How the symbols sit: the names' room, a unit's slot, the symbol size and the axis top. */
+function symbolLayout(t: ChartTheme, input: PictorialOptionInput) {
+  const counts = input.rows.map((d) =>
+    Math.max(units(d.value, input.unit), units(d.target, input.unit)),
+  );
+  const maxUnits = Math.max(1, ...counts);
+  const widest = Math.max(24, ...input.rows.map((d) => t.textWidth(d.label)));
+  const labelW = Math.min(LABEL_ROOM, widest + 20);
+  const slot = symbolSlot(input.width, maxUnits, labelW);
+  const axisMax = Math.ceil(maxUnits);
+  return { labelW, slot, size: Math.min(slot - 2, input.rowHeight - 10), axisMax };
+}
+
+type SymbolLayout = ReturnType<typeof symbolLayout>;
+
+/** The hatched target symbols (with the figure after them) and the solid figure on top. */
+function symbolSeries(t: ChartTheme, input: PictorialOptionInput, l: SymbolLayout) {
   const { rows, unit } = input;
   const c = t.color(toneFill(input.tone));
-  const maxUnits = Math.max(
-    1,
-    ...rows.map((d) => Math.max(units(d.value, unit), units(d.target, unit))),
-  );
-  const labelW = Math.min(LABEL_ROOM, Math.max(...rows.map((d) => t.textWidth(d.label)), 24) + 20);
-  const slot = symbolSlot(input.width, maxUnits, labelW);
-  const size = Math.min(slot - 2, input.rowHeight - 10);
-  const axisMax = Math.ceil(maxUnits);
-  const plot = slot * axisMax;
   const common = {
     type: 'pictorialBar',
     symbol: SYMBOLS[input.symbol],
-    symbolSize: [size, size],
-    symbolMargin: slot - size,
+    symbolSize: [l.size, l.size],
+    symbolMargin: l.slot - l.size,
     symbolRepeat: true,
     symbolClip: true,
     symbolPosition: 'start',
-    symbolOffset: [(slot - size) / 2, 0],
+    symbolOffset: [(l.slot - l.size) / 2, 0],
     barCategoryGap: '20%',
   };
-  const cat = categoryAxis(
-    t,
-    rows.map((d) => d.label),
-  );
+  return [
+    {
+      ...common,
+      name: input.targetLabel,
+      z: 1,
+      silent: true,
+      data: rows.map((d) => units(Math.max(d.target ?? 0, d.value), unit)),
+      itemStyle: { color: t.hatch(c, { base: 0.08, stripe: 0.55 }) },
+      // The figure goes after the longer of the two, so it never sits on a symbol.
+      label: {
+        show: true,
+        position: 'right',
+        distance: 8,
+        formatter: (p: { dataIndex: number }) => rows[p.dataIndex]?.display ?? '',
+        ...labelBase(t),
+        color: t.foreground,
+      },
+    },
+    {
+      ...common,
+      name: input.valueLabel,
+      z: 2,
+      barGap: '-100%',
+      data: rows.map((d) => units(d.value, unit)),
+      itemStyle: { color: c },
+    },
+  ];
+}
+
+export function pictorialOption(t: ChartTheme, input: PictorialOptionInput) {
+  const { rows } = input;
+  const l = symbolLayout(t, input);
+  const c = t.color(toneFill(input.tone));
   return {
     ...motion(t, rows.length),
     textStyle: { fontFamily: t.font },
     grid: {
       ...gridBase(),
-      left: labelW,
-      right: input.width - labelW - plot,
+      left: l.labelW,
+      right: input.width - l.labelW - l.slot * l.axisMax,
       outerBoundsMode: 'none',
     },
-    xAxis: { type: 'value', show: false, min: 0, max: axisMax },
-    yAxis: {
-      ...cat,
-      inverse: true,
-      axisLabel: {
-        ...cat.axisLabel,
-        ...rowLabels(),
-        width: labelW - 12,
-        overflow: 'break',
-        lineHeight: 14,
-      },
-      axisPointer: { type: 'none' },
-    },
+    xAxis: { type: 'value', show: false, min: 0, max: l.axisMax },
+    yAxis: rowNameAxis(
+      t,
+      rows.map((d) => d.label),
+      l.labelW,
+    ),
     tooltip: {
       ...touchTooltip(t),
       trigger: 'axis' as const,
@@ -133,37 +162,10 @@ export function pictorialOption(t: ChartTheme, input: PictorialOptionInput) {
       formatter: (items: unknown) => {
         const d = rows[axisIndex(items)];
         if (!d) return '';
-        return tooltipHtml(d.longLabel ?? d.label, [
-          { label: input.valueLabel, value: d.display, swatch: c },
-        ]);
+        const row = { label: input.valueLabel, value: d.display, swatch: c };
+        return tooltipHtml(d.longLabel ?? d.label, [row]);
       },
     },
-    series: [
-      {
-        ...common,
-        name: input.targetLabel,
-        z: 1,
-        silent: true,
-        data: rows.map((d) => units(Math.max(d.target ?? 0, d.value), unit)),
-        itemStyle: { color: t.hatch(c, { base: 0.08, stripe: 0.55 }) },
-        // The figure goes after the longer of the two, so it never sits on a symbol.
-        label: {
-          show: true,
-          position: 'right',
-          distance: 8,
-          formatter: (p: { dataIndex: number }) => rows[p.dataIndex]?.display ?? '',
-          ...labelBase(t),
-          color: t.foreground,
-        },
-      },
-      {
-        ...common,
-        name: input.valueLabel,
-        z: 2,
-        barGap: '-100%',
-        data: rows.map((d) => units(d.value, unit)),
-        itemStyle: { color: c },
-      },
-    ],
+    series: symbolSeries(t, input, l),
   };
 }

@@ -136,24 +136,58 @@ function axisFor(
   };
 }
 
-export function scatterMatrixOption(
-  t: ChartTheme,
-  input: ScatterMatrixInput,
-  size: { width: number; height: number },
-) {
-  const n = Math.min(MAX_MEASURES, input.axes.length);
-  const axes = input.axes.slice(0, n);
-  const panels = matrixPanels(n, size.width, size.height);
-  const exts = axes.map((a) => extent(input.items, a.key));
+/** Colours by group, lime for highlights (drawn last, on top). */
+function dotStyle(t: ChartTheme, input: ScatterMatrixInput) {
   const tone = new Map(input.groups.map((g) => [g.key, g.tone]));
   const hl = new Set(input.highlight);
   const colourOf = (it: ParallelItem) =>
     hl.has(it.id)
       ? t.color(toneFill('primary'))
-      : t.color(toneFill((it.group && tone.get(it.group)) || input.tone));
+      : t.color(toneFill(tone.get(it.group ?? '') ?? input.tone));
+  const ordered = [...input.items].sort((a, b) => Number(hl.has(a.id)) - Number(hl.has(b.id)));
+  return { colourOf, ordered, hl };
+}
+
+const figure = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** One item's dot in one panel ("-" when it lacks either figure). */
+function dot(it: ParallelItem, keys: { x: string; y: string }) {
+  const x = it.values[keys.x];
+  const y = it.values[keys.y];
+  return figure(x) && figure(y) ? [x, y] : ['-', '-'];
+}
+
+/** Every panel's axes: names only on the bottom row (x) and the left column (y). */
+function panelAxes(
+  t: ChartTheme,
+  axes: readonly ParallelAxis[],
+  o: { panels: MatrixPanel[]; exts: Extent[] },
+) {
+  const n = axes.length;
   const name = (a: ParallelAxis, room: number) =>
     wrapLabel(t, { text: a.label, room: Math.max(40, room) }).join('\n');
-  const ordered = [...input.items].sort((a, b) => Number(hl.has(a.id)) - Number(hl.has(b.id)));
+  const side = (p: MatrixPanel, g: number, which: 'x' | 'y') => {
+    const k = which === 'x' ? p.j : p.i;
+    const a = axes[k] as ParallelAxis;
+    const show = which === 'x' ? p.i === n - 1 : p.j === 0;
+    const ext = o.exts[k] ?? extent([], '');
+    return axisFor(t, a, ext, { show, name: name(a, p.size), gridIndex: g, side: which });
+  };
+  return {
+    xAxis: o.panels.map((p, g) => side(p, g, 'x')),
+    yAxis: o.panels.map((p, g) => side(p, g, 'y')),
+  };
+}
+
+export function scatterMatrixOption(
+  t: ChartTheme,
+  input: ScatterMatrixInput,
+  size: { width: number; height: number },
+) {
+  const axes = input.axes.slice(0, MAX_MEASURES);
+  const panels = matrixPanels(axes.length, size.width, size.height);
+  const exts = axes.map((a) => extent(input.items, a.key));
+  const { colourOf, ordered, hl } = dotStyle(t, input);
   const tip = (it: ParallelItem) =>
     tooltipHtml(
       it.label,
@@ -174,47 +208,21 @@ export function scatterMatrixOption(
       },
     },
     grid: panels.map((p) => ({ left: p.left, top: p.top, width: p.size, height: p.size })),
-    xAxis: panels.map((p, g) => {
-      const a = axes[p.j] as ParallelAxis;
-      return axisFor(t, a, exts[p.j] ?? extent([], ''), {
-        show: p.i === n - 1,
-        name: name(a, p.size),
-        gridIndex: g,
-        side: 'x',
-      });
-    }),
-    yAxis: panels.map((p, g) => {
-      const a = axes[p.i] as ParallelAxis;
-      return axisFor(t, a, exts[p.i] ?? extent([], ''), {
-        show: p.j === 0,
-        name: name(a, p.size),
-        gridIndex: g,
-        side: 'y',
-      });
-    }),
+    ...panelAxes(t, axes, { panels, exts }),
     series: panels.map((p, g) => ({
       type: 'scatter',
       xAxisIndex: g,
       yAxisIndex: g,
       symbolSize: (_: unknown, q: { dataIndex: number }) =>
         hl.has(ordered[q.dataIndex]?.id ?? '') ? 9 : 7,
-      data: ordered.map((it) => {
-        const x = it.values[axes[p.j]?.key ?? ''];
-        const y = it.values[axes[p.i]?.key ?? ''];
-        const ok =
-          typeof x === 'number' &&
-          typeof y === 'number' &&
-          Number.isFinite(x) &&
-          Number.isFinite(y);
-        return {
-          value: ok ? [x, y] : ['-', '-'],
-          itemStyle: {
-            color: t.alpha(colourOf(it), hl.has(it.id) ? 1 : 0.7),
-            borderColor: t.background,
-            borderWidth: 1,
-          },
-        };
-      }),
+      data: ordered.map((it) => ({
+        value: dot(it, { x: axes[p.j]?.key ?? '', y: axes[p.i]?.key ?? '' }),
+        itemStyle: {
+          color: t.alpha(colourOf(it), hl.has(it.id) ? 1 : 0.7),
+          borderColor: t.background,
+          borderWidth: 1,
+        },
+      })),
       emphasis: { scale: 1.4 },
     })),
   };

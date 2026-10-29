@@ -74,156 +74,36 @@ export const SALON_KINDS: GanttKind[] = [
   { key: 'break', label: 'Break', tone: 8 },
 ];
 
-type Clock = [number, number];
+/** A booking or shift on Thu 29 Oct: id, lane, name, kind, "10:00", "10:45". */
+type Row = readonly [string, string, string, string, string, string];
 
-function appt(
-  id: string,
-  lane: string,
-  label: string,
-  span: [Clock, Clock],
-  kind: string,
-  extra: Partial<GanttTask> = {},
-): GanttTask {
-  const [from, to] = span;
-  return { id, lane, label, start: at(29, ...from), end: at(29, ...to), kind, ...extra };
+/** The instant of an "HH:MM" on a day of October 2026 in a zone. */
+function clock(day: number, hhmm: string, tz = IST) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return at(day, h ?? 0, m ?? 0, tz);
+}
+
+function booking(row: Row, extra: Partial<GanttTask> = {}): GanttTask {
+  const [id, lane, label, kind, from, to] = row;
+  return { id, lane, label, kind, start: clock(29, from), end: clock(29, to), ...extra };
 }
 
 export const APPOINTMENTS: GanttTask[] = [
-  appt(
-    'a1',
-    'c1',
-    'Haircut, Priya',
-    [
-      [10, 0],
-      [10, 45],
-    ],
-    'hair',
-  ),
-  appt(
-    'a2',
-    'c1',
-    'Global colour, Neha',
-    [
-      [11, 0],
-      [13, 30],
-    ],
-    'colour',
-    {
-      detail: '₹4,800 · advance paid',
-    },
-  ),
-  appt(
-    'a3',
-    'c1',
-    'Lunch',
-    [
-      [13, 30],
-      [14, 0],
-    ],
-    'break',
-  ),
-  appt(
-    'a4',
-    'c1',
-    'Trim',
-    [
-      [14, 0],
-      [14, 20],
-    ],
-    'hair',
-  ),
-  appt(
-    'a5',
-    'c1',
-    'Blow-dry, Ira',
-    [
-      [14, 20],
-      [15, 0],
-    ],
-    'hair',
-  ),
-  appt(
-    'a6',
-    'c2',
-    'Beard, Karan',
-    [
-      [10, 30],
-      [11, 0],
-    ],
-    'hair',
-  ),
-  appt(
-    'a7',
-    'c2',
-    'Haircut, Dev',
-    [
-      [11, 0],
-      [11, 40],
-    ],
-    'hair',
-  ),
-  appt(
-    'a8',
-    'c2',
-    'Highlights, Sana',
-    [
-      [12, 0],
-      [14, 30],
-    ],
-    'colour',
-    { pending: true },
-  ),
-  appt(
-    'a9',
-    'c2',
-    'Haircut, Om',
-    [
-      [12, 30],
-      [13, 10],
-    ],
-    'hair',
-  ),
-  appt(
-    'a10',
-    'c3',
-    'Keratin, Fatima',
-    [
-      [10, 0],
-      [13, 0],
-    ],
-    'colour',
-  ),
-  appt(
-    'a11',
-    'c3',
-    'Kids cut',
-    [
-      [15, 0],
-      [15, 25],
-    ],
-    'hair',
-    { pending: true },
-  ),
-  appt(
-    'a12',
-    'spa',
-    'Head massage',
-    [
-      [11, 30],
-      [12, 15],
-    ],
-    'spa',
-  ),
-  appt(
-    'a13',
-    'spa',
-    'Pedicure, Lata',
-    [
-      [16, 0],
-      [17, 0],
-    ],
-    'spa',
-  ),
+  booking(['a1', 'c1', 'Haircut, Priya', 'hair', '10:00', '10:45']),
+  booking(['a2', 'c1', 'Global colour, Neha', 'colour', '11:00', '13:30'], {
+    detail: '₹4,800 · advance paid',
+  }),
+  booking(['a3', 'c1', 'Lunch', 'break', '13:30', '14:00']),
+  booking(['a4', 'c1', 'Trim', 'hair', '14:00', '14:20']),
+  booking(['a5', 'c1', 'Blow-dry, Ira', 'hair', '14:20', '15:00']),
+  booking(['a6', 'c2', 'Beard, Karan', 'hair', '10:30', '11:00']),
+  booking(['a7', 'c2', 'Haircut, Dev', 'hair', '11:00', '11:40']),
+  booking(['a8', 'c2', 'Highlights, Sana', 'colour', '12:00', '14:30'], { pending: true }),
+  booking(['a9', 'c2', 'Haircut, Om', 'hair', '12:30', '13:10']),
+  booking(['a10', 'c3', 'Keratin, Fatima', 'colour', '10:00', '13:00']),
+  booking(['a11', 'c3', 'Kids cut', 'hair', '15:00', '15:25'], { pending: true }),
+  booking(['a12', 'spa', 'Head massage', 'spa', '11:30', '12:15']),
+  booking(['a13', 'spa', 'Pedicure, Lata', 'spa', '16:00', '17:00']),
 ];
 
 export const STAFF: GanttLane[] = [
@@ -239,100 +119,16 @@ export const SHIFT_KINDS: GanttKind[] = [
   { key: 'break', label: 'Break', tone: 8 },
 ];
 
-function shift(
-  id: string,
-  lane: string,
-  span: [Clock, Clock],
-  label: string,
-  extra: Partial<GanttTask> = {},
-): GanttTask {
-  return appt(id, lane, label, span, 'shift', extra);
-}
-
 export const SHIFTS: GanttTask[] = [
-  shift(
-    'h1',
-    's1',
-    [
-      [11, 0],
-      [15, 0],
-    ],
-    'Lunch',
-  ),
-  shift(
-    'h2',
-    's1',
-    [
-      [15, 0],
-      [15, 30],
-    ],
-    'Break',
-    { kind: 'break' },
-  ),
-  shift(
-    'h3',
-    's1',
-    [
-      [18, 0],
-      [23, 30],
-    ],
-    'Dinner',
-  ),
-  shift(
-    'h4',
-    's2',
-    [
-      [11, 0],
-      [19, 0],
-    ],
-    'Split, first half',
-  ),
-  shift(
-    'h5',
-    's3',
-    [
-      [17, 0],
-      [23, 30],
-    ],
-    'Dinner',
-  ),
-  shift(
-    'h6',
-    's4',
-    [
-      [10, 30],
-      [18, 30],
-    ],
-    'Day',
-  ),
-  shift(
-    'h7',
-    's4',
-    [
-      [18, 30],
-      [23, 30],
-    ],
-    'Cover, not confirmed',
-    { pending: true },
-  ),
-  shift(
-    'h8',
-    's5',
-    [
-      [9, 0],
-      [17, 0],
-    ],
-    'Prep and lunch',
-  ),
-  shift(
-    'h9',
-    's6',
-    [
-      [16, 0],
-      [23, 59],
-    ],
-    'Dinner line',
-  ),
+  booking(['h1', 's1', 'Lunch', 'shift', '11:00', '15:00']),
+  booking(['h2', 's1', 'Break', 'break', '15:00', '15:30']),
+  booking(['h3', 's1', 'Dinner', 'shift', '18:00', '23:30']),
+  booking(['h4', 's2', 'Split, first half', 'shift', '11:00', '19:00']),
+  booking(['h5', 's3', 'Dinner', 'shift', '17:00', '23:30']),
+  booking(['h6', 's4', 'Day', 'shift', '10:30', '18:30']),
+  booking(['h7', 's4', 'Cover, not confirmed', 'shift', '18:30', '23:30'], { pending: true }),
+  booking(['h8', 's5', 'Prep and lunch', 'shift', '09:00', '17:00']),
+  booking(['h9', 's6', 'Dinner line', 'shift', '16:00', '23:59']),
 ];
 
 /** A tailor's alterations across a London week that crosses the DST change (25 Oct). */
@@ -342,33 +138,26 @@ export const TAILORS: GanttLane[] = [
   { id: 't2', label: 'Grace' },
 ];
 
-function job(
-  id: string,
-  lane: string,
-  label: string,
-  from: [number, number, number],
-  to: [number, number, number],
-  extra: Partial<GanttTask> = {},
-): GanttTask {
-  return {
-    id,
-    lane,
-    label,
-    start: at(from[0], from[1], from[2], LONDON),
-    end: at(to[0], to[1], to[2], LONDON),
-    kind: 'alt',
-    ...extra,
+/** An alteration: id, tailor, name, then "23 10:00" and "24 16:00" (day of October, London clock). */
+type Job = readonly [string, string, string, string, string];
+
+function job(row: Job, extra: Partial<GanttTask> = {}): GanttTask {
+  const [id, lane, label, from, to] = row;
+  const when = (s: string) => {
+    const [day, hhmm] = s.split(' ');
+    return clock(Number(day), hhmm ?? '00:00', LONDON);
   };
+  return { id, lane, label, kind: 'alt', start: when(from), end: when(to), ...extra };
 }
 
 export const ALTERATIONS: GanttTask[] = [
-  job('x1', 't1', 'Sherwani hem, order 1182', [23, 10, 0], [24, 16, 0]),
-  job('x2', 't1', 'Lehenga fitting', [25, 11, 0], [26, 13, 0]),
-  job('x3', 't1', 'Blazer sleeves', [27, 9, 0], [27, 17, 0], { pending: true }),
-  job('x4', 't2', 'Saree blouse, order 1190', [23, 12, 0], [25, 18, 0]),
-  job('x5', 't2', 'Trouser taper', [26, 9, 30], [26, 12, 0]),
-  job('x6', 't2', 'Dates the wrong way round', [27, 12, 0], [27, 9, 0]),
-  job('x7', 't9', 'Kurta (no tailor set)', [27, 12, 0], [27, 15, 0]),
+  job(['x1', 't1', 'Sherwani hem, order 1182', '23 10:00', '24 16:00']),
+  job(['x2', 't1', 'Lehenga fitting', '25 11:00', '26 13:00']),
+  job(['x3', 't1', 'Blazer sleeves', '27 09:00', '27 17:00'], { pending: true }),
+  job(['x4', 't2', 'Saree blouse, order 1190', '23 12:00', '25 18:00']),
+  job(['x5', 't2', 'Trouser taper', '26 09:30', '26 12:00']),
+  job(['x6', 't2', 'Dates the wrong way round', '27 12:00', '27 09:00']),
+  job(['x7', 't9', 'Kurta (no tailor set)', '27 12:00', '27 15:00']),
 ];
 
 // --- TimelineChart: top dishes month by month -------------------------------

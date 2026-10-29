@@ -18,10 +18,10 @@
  * Pure data (`test/chart-options-time.test.ts`); draws with `time`
  * (timeline) and `cartesian` (bars).
  */
-import { categoryAxis, gridBase, tooltipHtml, type ChartTheme } from '../engine/theme';
+import { gridBase, tooltipHtml, type ChartTheme } from '../engine/theme';
 import { labelBase, toneFill, type ChartAccent } from '../engine/theme-kit';
 import { touchTooltip } from './cartesian';
-import { rowLabels, slotWidth } from './labels';
+import { rowNameAxis, slotWidth } from './labels';
 import { introMotion } from './shared';
 
 export interface TimelineItem {
@@ -86,75 +86,64 @@ export interface TimelineOptionInput {
   width: number;
 }
 
+/** The ECharts timeline under the bars: the periods, the one shown in the tone, no controls. */
+function timelineControl(t: ChartTheme, input: TimelineOptionInput, c: string) {
+  const stride = timelineStride(t, input.frames, input.width - 48);
+  return {
+    type: 'slider' as const,
+    axisType: 'category' as const,
+    data: input.frames.map((f) => f.label),
+    currentIndex: input.index,
+    autoPlay: false,
+    left: 24,
+    right: 24,
+    bottom: 4,
+    height: 36,
+    symbol: 'circle',
+    symbolSize: 8,
+    lineStyle: { color: t.alpha(t.border, 0.9), width: 2 },
+    itemStyle: { color: t.alpha(t.muted, 0.5) },
+    checkpointStyle: {
+      color: c,
+      borderColor: t.background,
+      borderWidth: 2,
+      symbolSize: 12,
+      animation: t.motion,
+    },
+    progress: { lineStyle: { color: t.alpha(c, 0.6) }, itemStyle: { color: c } },
+    controlStyle: { show: false },
+    label: { ...labelBase(t), interval: stride - 1, position: 'bottom' },
+    emphasis: { label: { ...labelBase(t), color: t.foreground }, itemStyle: { color: c } },
+  };
+}
+
 export function timelineOption(t: ChartTheme, input: TimelineOptionInput) {
   const frame = input.frames[input.index];
   const bars = frameTop(frame, input.max);
-  const top = timelineMax(input.frames, input.max);
   const hl = new Set(input.highlight);
   const c = t.color(toneFill(input.tone));
-  const lime = t.color(toneFill('primary'));
+  const fill = (b: TimelineItem) =>
+    hl.has(b.id) ? t.color(toneFill('primary')) : t.alpha(c, 0.85);
   const labelW = Math.min(160, Math.max(48, ...bars.map((b) => t.textWidth(b.label))) + 20);
-  const stride = timelineStride(t, input.frames, input.width - 48);
-  const cat = categoryAxis(
-    t,
-    bars.map((b) => b.label),
-  );
+  const period = frame?.longLabel ?? frame?.label ?? '';
   return {
     ...introMotion(t),
-    timeline: {
-      type: 'slider' as const,
-      axisType: 'category' as const,
-      data: input.frames.map((f) => f.label),
-      currentIndex: input.index,
-      autoPlay: false,
-      left: 24,
-      right: 24,
-      bottom: 4,
-      height: 36,
-      symbol: 'circle',
-      symbolSize: 8,
-      lineStyle: { color: t.alpha(t.border, 0.9), width: 2 },
-      itemStyle: { color: t.alpha(t.muted, 0.5) },
-      checkpointStyle: {
-        color: c,
-        borderColor: t.background,
-        borderWidth: 2,
-        symbolSize: 12,
-        animation: t.motion,
-      },
-      progress: { lineStyle: { color: t.alpha(c, 0.6) }, itemStyle: { color: c } },
-      controlStyle: { show: false },
-      label: {
-        ...labelBase(t),
-        interval: stride - 1,
-        position: 'bottom',
-      },
-      emphasis: { label: { ...labelBase(t), color: t.foreground }, itemStyle: { color: c } },
-    },
+    timeline: timelineControl(t, input, c),
     grid: { ...gridBase(4), left: labelW, right: 72, bottom: 56, outerBoundsMode: 'none' },
-    xAxis: { type: 'value', show: false, min: 0, max: top },
-    yAxis: {
-      ...cat,
-      inverse: true,
-      axisLabel: {
-        ...cat.axisLabel,
-        ...rowLabels(),
-        width: labelW - 12,
-        overflow: 'break',
-        lineHeight: 14,
-      },
-      axisPointer: { type: 'none' },
-    },
+    xAxis: { type: 'value', show: false, min: 0, max: timelineMax(input.frames, input.max) },
+    yAxis: rowNameAxis(
+      t,
+      bars.map((b) => b.label),
+      labelW,
+    ),
     tooltip: {
       ...touchTooltip(t),
       trigger: 'item' as const,
       formatter: (p: { dataIndex?: number }) => {
         const b = bars[p.dataIndex ?? -1];
-        return b
-          ? tooltipHtml(`${b.label} · ${frame?.longLabel ?? frame?.label ?? ''}`, [
-              { label: input.valueLabel, value: b.display, swatch: hl.has(b.id) ? lime : c },
-            ])
-          : '';
+        if (!b) return '';
+        const row = { label: input.valueLabel, value: b.display, swatch: fill(b) };
+        return tooltipHtml(`${b.label} · ${period}`, [row]);
       },
     },
     series: [
@@ -163,7 +152,7 @@ export function timelineOption(t: ChartTheme, input: TimelineOptionInput) {
         barMaxWidth: 22,
         data: bars.map((b) => ({
           value: b.value,
-          itemStyle: { color: hl.has(b.id) ? lime : t.alpha(c, 0.85), borderRadius: [0, 4, 4, 0] },
+          itemStyle: { color: fill(b), borderRadius: [0, 4, 4, 0] },
         })),
         label: {
           show: true,

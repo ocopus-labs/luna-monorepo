@@ -25,12 +25,30 @@
  */
 import type { TooltipRow } from '../engine/theme';
 import type { ChartAccent } from '../engine/theme-kit';
-import { inkOn, type Scene, type SceneFill, type SceneMark, type SceneText } from './scene';
-import { dayNumber, dayText, monthText, weekday, weekdayText } from './time';
+import {
+  inkOn,
+  type Px,
+  type Scene,
+  type SceneFill,
+  type SceneMark,
+  type SceneText,
+  type TextWidth,
+} from './scene';
+import {
+  dayNumber,
+  dayText,
+  monthDay,
+  monthOf,
+  monthText,
+  weekday,
+  weekdayText,
+  type DayKey,
+  type DayNum,
+} from './time';
 
 export interface CalendarDay {
   /** The outlet's business day, `YYYY-MM-DD`. */
-  date: string;
+  date: DayKey;
   /** The day's figure (one unit per chart). `null` = no figure. */
   value: number | null;
   /** Preformatted ("₹42,300", "118 covers"). */
@@ -52,10 +70,10 @@ export interface CalendarWords {
 export interface CalendarInput {
   days: readonly CalendarDay[];
   /** First and last day drawn (default: the first and last day given). */
-  from?: string;
-  to?: string;
+  from?: DayKey;
+  to?: DayKey;
   /** Today's day number in the outlet's timezone (`dayInZone(now, tz)`). */
-  today: number;
+  today: DayNum;
   /** 1 = weeks start on Monday (India), 0 = Sunday. */
   weekStart: 0 | 1;
   layout: CalendarLayout;
@@ -63,23 +81,24 @@ export interface CalendarInput {
   words: CalendarWords;
   valueLabel: string;
   /** The day to ring (a selected day). */
-  selected?: string | null;
+  selected?: DayKey | null;
 }
 
 export const CAL_STEPS = 5;
-const GAP = 3;
-const MAX_WEEK_CELL = 28;
-const MIN_WEEK_CELL = 11;
-const MONTH_BAND = 20;
-const MIN_MONTH_CELL = 34;
-const MAX_MONTH_CELL = 72;
+const GAP: Px = 3;
+const MAX_WEEK_CELL: Px = 28;
+const MIN_WEEK_CELL: Px = 11;
+const MONTH_BAND: Px = 20;
+const MIN_MONTH_CELL: Px = 34;
+const MAX_MONTH_CELL: Px = 72;
+const BLOCK_GAP: Px = 24;
 
 export type DayState = 'future' | 'closed' | 'none' | null;
 
 /** One drawn day, in range order. */
 export interface CalendarCell {
-  n: number;
-  key: string;
+  n: DayNum;
+  key: DayKey;
   day: CalendarDay | null;
   state: DayState;
   fill: SceneFill;
@@ -91,7 +110,7 @@ export interface CalendarModel {
   scene: Scene;
   cells: CalendarCell[];
   max: number;
-  /** "2026-02-30": rows not drawn (not a day, outside the range, a bad figure). */
+  /** "2026-02-30", "Sun, 4 Oct": rows not drawn (not a day, outside the range, a bad figure). */
   leftOut: string[];
   shows: { future: boolean; closed: boolean; none: boolean };
 }
@@ -114,87 +133,88 @@ export function calendarSteps(tone: ChartAccent): SceneFill[] {
 }
 
 interface Range {
-  first: number;
-  last: number;
-  byDay: Map<number, CalendarDay>;
+  first: DayNum;
+  last: DayNum;
+  byDay: Map<DayNum, CalendarDay>;
   leftOut: string[];
+}
+
+/** A day row's problem, if any: not a day, or a figure that can't be drawn. */
+function badRow(d: CalendarDay, n: DayNum | null): string | null {
+  if (n === null) return d.date;
+  return d.value === null || validFigure(d.value) ? null : dayText(n);
 }
 
 /** The days in range, by day number; bad keys and figures named. */
 export function calendarRange(input: Pick<CalendarInput, 'days' | 'from' | 'to'>): Range {
-  const byDay = new Map<number, CalendarDay>();
+  const byDay = new Map<DayNum, CalendarDay>();
   const leftOut: string[] = [];
   for (const d of input.days) {
     const n = dayNumber(d.date);
-    if (n === null) {
-      leftOut.push(d.date);
-      continue;
-    }
-    if (d.value !== null && !validFigure(d.value)) leftOut.push(dayText(n));
-    byDay.set(n, d);
+    const bad = badRow(d, n);
+    if (bad) leftOut.push(bad);
+    if (n !== null) byDay.set(n, d);
   }
   const keys = [...byDay.keys()];
-  const first = (input.from ? dayNumber(input.from) : null) ?? Math.min(...keys);
-  const last = (input.to ? dayNumber(input.to) : null) ?? Math.max(...keys);
-  for (const n of keys) if (n < first || n > last) leftOut.push(dayText(n));
+  const first = dayNumber(input.from ?? '') ?? Math.min(...keys);
+  const last = dayNumber(input.to ?? '') ?? Math.max(...keys);
+  leftOut.push(...keys.filter((n) => n < first || n > last).map(dayText));
   return { first, last, byDay, leftOut };
 }
 
-function dayState(input: CalendarInput, n: number, day: CalendarDay | undefined): DayState {
-  if (n > input.today) return 'future';
+function dayState(today: DayNum, n: DayNum, day: CalendarDay | null): DayState {
+  if (n > today) return 'future';
   if (day?.closed) return 'closed';
-  if (!day || !validFigure(day.value) || day.value === 0) return 'none';
-  return null;
+  const figure = day?.value;
+  return validFigure(figure) && figure > 0 ? null : 'none';
 }
 
-function stateFill(state: DayState, value: number, max: number, tone: ChartAccent): SceneFill {
-  if (state === 'future') return { kind: 'hatch', tone: 'border' };
-  if (state === 'closed') return { kind: 'outline' };
-  if (state === 'none' || max <= 0) return { kind: 'muted' };
-  const step = Math.max(1, Math.min(CAL_STEPS, Math.ceil((value / max) * CAL_STEPS)));
-  return { kind: 'tone', tone, alpha: calAlpha(step) };
+const STATE_FILL: Record<Exclude<DayState, null>, SceneFill> = {
+  future: { kind: 'hatch', tone: 'border' },
+  closed: { kind: 'outline' },
+  none: { kind: 'muted' },
+};
+
+function dayFill(c: Pick<CalendarCell, 'state' | 'day'>, max: number, tone: ChartAccent) {
+  if (c.state || max <= 0) return STATE_FILL[c.state ?? 'none'];
+  const share = (c.day?.value ?? 0) / max;
+  const step = Math.max(1, Math.min(CAL_STEPS, Math.ceil(share * CAL_STEPS)));
+  return { kind: 'tone', tone, alpha: calAlpha(step) } satisfies SceneFill;
+}
+
+/** The highest drawable figure of a day up to today in range (the top of the ramp). */
+function rangeMax(range: Range, today: DayNum): number {
+  let max = 0;
+  for (const [n, d] of range.byDay) {
+    const counted = n >= range.first && n <= Math.min(range.last, today) && !d.closed;
+    if (counted && validFigure(d.value)) max = Math.max(max, d.value);
+  }
+  return max;
 }
 
 /** Every drawn day with its state, fill and words. */
 export function calendarCells(input: CalendarInput, range: Range) {
-  const values = [...range.byDay.entries()]
-    .filter(([n, d]) => n >= range.first && n <= range.last && n <= input.today && !d.closed)
-    .map(([, d]) => d.value)
-    .filter(validFigure);
-  const max = Math.max(0, ...values);
-  const cells: CalendarCell[] = [];
-  for (let n = range.first; n <= range.last && cells.length < 800; n++) {
+  const max = rangeMax(range, input.today);
+  const count = Math.max(0, Math.min(800, range.last - range.first + 1));
+  const cells = Array.from({ length: count }, (_, i): CalendarCell => {
+    const n = range.first + i;
     const day = range.byDay.get(n) ?? null;
-    const state = dayState(input, n, day ?? undefined);
-    const text =
-      state === 'future'
-        ? input.words.future
-        : state === 'closed'
-          ? input.words.closed
-          : day && validFigure(day.value)
-            ? day.display
-            : input.words.none;
-    cells.push({
-      n,
-      key: day?.date ?? '',
-      day,
-      state,
-      fill: stateFill(state, day?.value ?? 0, max, input.tone),
-      text,
-    });
-  }
+    const state = dayState(input.today, n, day);
+    const text = state ? input.words[state] : (day?.display ?? input.words.none);
+    const fill = dayFill({ state, day }, max, input.tone);
+    return { n, key: day?.date ?? '', day, state, fill, text };
+  });
   return { cells, max };
 }
 
-/** Column (week) of a day, counting from the week holding `first`. */
-function weekOf(n: number, first: number, weekStart: number): number {
-  const start = first - ((weekday(first) - weekStart + 7) % 7);
-  return Math.floor((n - start) / 7);
+/** Row (0..6) of a day in a week starting on `weekStart`. */
+function rowOf(n: DayNum, weekStart: number): number {
+  return (weekday(n) - weekStart + 7) % 7;
 }
 
-/** Row (0..6) of a day in a week starting on `weekStart`. */
-function rowOf(n: number, weekStart: number): number {
-  return (weekday(n) - weekStart + 7) % 7;
+/** Column (week) of a day, counting from the week holding `first`. */
+function weekOf(n: DayNum, first: DayNum, weekStart: number): number {
+  return Math.floor((n - (first - rowOf(first, weekStart))) / 7);
 }
 
 function tipOf(c: CalendarCell, valueLabel: string): { title: string; rows: TooltipRow[] } {
@@ -204,212 +224,248 @@ function tipOf(c: CalendarCell, valueLabel: string): { title: string; rows: Tool
   };
 }
 
-/** The `weeks` layout: a column per week, a row per weekday. */
-function weeksScene(
-  input: CalendarInput,
-  cells: CalendarCell[],
-  width: number,
-  tw: (s: string) => number,
-) {
-  const first = cells[0]?.n ?? 0;
-  const lastN = cells[cells.length - 1]?.n ?? first;
-  const weeks = weekOf(lastN, first, input.weekStart) + 1;
-  const dayNames = Array.from({ length: 7 }, (_, r) => weekdayText((r + input.weekStart) % 7));
-  const labelW = Math.max(...dayNames.map(tw)) + 8;
-  const side = Math.max(
-    MIN_WEEK_CELL,
-    Math.min(MAX_WEEK_CELL, Math.floor((width - labelW) / weeks) - GAP),
-  );
-  const pitch = side + GAP;
-  const top = MONTH_BAND;
-  const texts: SceneText[] = [];
-  // Weekday names: every row, or every other from the first when cells are small.
-  const every = side < 14 ? 2 : 1;
-  dayNames.forEach((name, r) => {
-    if (r % every) return;
-    texts.push({
-      x: labelW - 8,
-      y: top + r * pitch + side / 2,
-      text: name,
-      ink: 'muted',
-      align: 'right',
-    });
-  });
-  // Months over the week holding their first day, pushed right past the one before.
-  let room = labelW;
-  const spansYears = monthText(first, true).slice(-4) !== monthText(lastN, true).slice(-4);
-  for (const c of cells) {
-    const d = new Date(c.n * 86_400_000).getUTCDate();
-    if (d !== 1 && c !== cells[0]) continue;
-    const isJan = new Date(c.n * 86_400_000).getUTCMonth() === 0;
-    const text = monthText(c.n, spansYears && (isJan || c === cells[0]));
-    const x = Math.max(room, labelW + weekOf(c.n, first, input.weekStart) * pitch);
-    texts.push({ x, y: top - 6, text, ink: 'muted', baseline: 'bottom' });
-    room = x + tw(text) + 8;
-  }
-  const marks: SceneMark[] = cells.map((c) => ({
-    x: labelW + weekOf(c.n, first, input.weekStart) * pitch,
-    y: top + rowOf(c.n, input.weekStart) * pitch,
-    w: side,
-    h: side,
-    radius: 2,
+/** A day's mark at a box. */
+function dayMark(c: CalendarCell, box: Omit<SceneMark, 'fill' | 'tip'>, input: CalendarInput) {
+  const ring = !!input.selected && c.key === input.selected;
+  return {
+    ...box,
     fill: c.fill,
     id: c.key || String(c.n),
-    ring: !!input.selected && c.key === input.selected,
+    ring,
     tip: tipOf(c, input.valueLabel),
-  }));
+  } satisfies SceneMark;
+}
+
+const dayNames = (weekStart: number) =>
+  Array.from({ length: 7 }, (_, r) => weekdayText((r + weekStart) % 7));
+
+/** The weekday names down the left: every row, or every other one under 14 px cells. */
+function weekdayTexts(input: CalendarInput, g: { labelW: Px; pitch: Px; side: Px }) {
+  const every = g.side < 14 ? 2 : 1;
+  return dayNames(input.weekStart).flatMap((text, r): SceneText[] =>
+    r % every
+      ? []
+      : [
+          {
+            x: g.labelW - 8,
+            y: MONTH_BAND + r * g.pitch + g.side / 2,
+            text,
+            ink: 'muted',
+            align: 'right',
+          },
+        ],
+  );
+}
+
+/** Months over the week holding their first day, pushed right past the one before. */
+function monthTexts(cells: readonly CalendarCell[], g: WeekGrid, tw: TextWidth) {
+  const first = cells[0]?.n ?? 0;
+  const last = cells[cells.length - 1]?.n ?? first;
+  const spansYears = monthOf(first).slice(0, 4) !== monthOf(last).slice(0, 4);
+  const starts = cells.filter((c, i) => i === 0 || monthDay(c.n) === 1);
+  let room = g.labelW;
+  const texts = starts.map((c, i): SceneText => {
+    const january = monthOf(c.n).endsWith('-01');
+    const text = monthText(c.n, spansYears && (january || i === 0));
+    const x = Math.max(room, g.x(c.n));
+    room = x + tw(text) + 8;
+    return { x, y: MONTH_BAND - 6, text, ink: 'muted', baseline: 'bottom' };
+  });
+  return { texts, right: room };
+}
+
+interface WeekGrid {
+  labelW: Px;
+  side: Px;
+  pitch: Px;
+  weeks: number;
+  x: (n: DayNum) => Px;
+  y: (n: DayNum) => Px;
+}
+
+function weekGrid(input: CalendarInput, cells: readonly CalendarCell[], width: Px, tw: TextWidth) {
+  const first = cells[0]?.n ?? 0;
+  const weeks = weekOf(cells[cells.length - 1]?.n ?? first, first, input.weekStart) + 1;
+  const labelW = Math.max(...dayNames(input.weekStart).map(tw)) + 8;
+  const fit = Math.floor((width - labelW) / weeks) - GAP;
+  const side = Math.max(MIN_WEEK_CELL, Math.min(MAX_WEEK_CELL, fit));
+  const pitch = side + GAP;
   return {
-    width: Math.ceil(Math.max(room, labelW + weeks * pitch)),
-    height: top + 7 * pitch,
+    labelW,
+    side,
+    pitch,
+    weeks,
+    x: (n: DayNum) => labelW + weekOf(n, first, input.weekStart) * pitch,
+    y: (n: DayNum) => MONTH_BAND + rowOf(n, input.weekStart) * pitch,
+  } satisfies WeekGrid;
+}
+
+/** The `weeks` layout: a column per week, a row per weekday. */
+function weeksScene(input: CalendarInput, cells: CalendarCell[], width: Px, tw: TextWidth): Scene {
+  const g = weekGrid(input, cells, width, tw);
+  const months = monthTexts(cells, g, tw);
+  const marks = cells.map((c) =>
+    dayMark(c, { x: g.x(c.n), y: g.y(c.n), w: g.side, h: g.side, radius: 2 }, input),
+  );
+  return {
+    width: Math.ceil(Math.max(months.right, g.labelW + g.weeks * g.pitch)),
+    height: MONTH_BAND + 7 * g.pitch,
     marks,
-    texts,
+    texts: [...weekdayTexts(input, g), ...months.texts],
     rules: [],
-  } satisfies Scene;
+  };
 }
 
 interface MonthBlock {
-  /** Day number of the month's 1st (or the range's first day). */
-  start: number;
+  /** Day number of the block's first drawn day. */
+  start: DayNum;
   cells: CalendarCell[];
 }
 
-function monthBlocks(cells: CalendarCell[]): MonthBlock[] {
-  const blocks: MonthBlock[] = [];
+function monthBlocks(cells: readonly CalendarCell[]): MonthBlock[] {
+  const blocks = new Map<string, MonthBlock>();
   for (const c of cells) {
-    const d = new Date(c.n * 86_400_000);
-    const last = blocks[blocks.length - 1];
-    const same =
-      last &&
-      new Date(last.start * 86_400_000).getUTCMonth() === d.getUTCMonth() &&
-      new Date(last.start * 86_400_000).getUTCFullYear() === d.getUTCFullYear();
-    if (same) last.cells.push(c);
-    else blocks.push({ start: c.n, cells: [c] });
+    const key = monthOf(c.n);
+    const block = blocks.get(key) ?? { start: c.n, cells: [] };
+    block.cells.push(c);
+    blocks.set(key, block);
   }
-  return blocks;
+  return [...blocks.values()];
 }
 
-function monthCellTexts(
-  c: CalendarCell,
-  box: { x: number; y: number; w: number; h: number },
-  tw: (s: string) => number,
-): SceneText[] {
-  const dom = new Date(c.n * 86_400_000).getUTCDate();
-  const strong = c.fill.kind === 'tone' ? inkOn(c.fill.alpha) : ('muted' as const);
-  const out: SceneText[] = [
-    { x: box.x + 4, y: box.y + 3, text: String(dom), ink: strong, baseline: 'top', size: 11 },
-  ];
-  const figure = c.state === null ? (c.day?.short ?? c.day?.display ?? '') : '';
-  if (figure && box.h >= 30 && tw(figure) + 8 <= box.w)
-    out.push({
+interface Box {
+  x: Px;
+  y: Px;
+  w: Px;
+  h: Px;
+}
+
+/** A month cell's day number (top left) and its figure (bottom) when it fits. */
+function monthCellTexts(c: CalendarCell, box: Box, tw: TextWidth): SceneText[] {
+  const ink = c.fill.kind === 'tone' ? inkOn(c.fill.alpha) : 'muted';
+  const dom: SceneText = {
+    x: box.x + 4,
+    y: box.y + 3,
+    text: String(monthDay(c.n)),
+    ink,
+    baseline: 'top',
+    size: 11,
+  };
+  const figure = c.state ? '' : (c.day?.short ?? c.day?.display ?? '');
+  const fits = figure !== '' && box.h >= 30 && tw(figure) + 8 <= box.w;
+  if (!fits) return [dom];
+  return [
+    dom,
+    {
       x: box.x + box.w / 2,
       y: box.y + box.h - 4,
       text: figure,
-      ink: strong,
+      ink,
       align: 'center',
       baseline: 'bottom',
       weight: 'bold',
-    });
-  return out;
+    },
+  ];
 }
 
-/** The `month` layout: a wall calendar per month, side by side, wrapping to new lines. */
-function monthScene(
-  input: CalendarInput,
-  cells: CalendarCell[],
-  width: number,
-  tw: (s: string) => number,
-) {
-  const blocks = monthBlocks(cells);
-  const blockGap = 24;
-  const perLine = Math.max(
-    1,
-    Math.min(
-      blocks.length,
-      Math.floor((width + blockGap) / (7 * (MIN_MONTH_CELL + GAP) + blockGap)),
-    ),
-  );
-  const cellW = Math.max(
-    MIN_MONTH_CELL,
-    Math.min(MAX_MONTH_CELL, Math.floor((width - blockGap * (perLine - 1)) / perLine / 7) - GAP),
-  );
+interface MonthGrid {
+  perLine: number;
+  cellW: Px;
+  cellH: Px;
+  blockW: Px;
+  blockH: Px;
+  head: Px;
+}
+
+function monthGrid(blocks: number, width: Px): MonthGrid {
+  const fitting = Math.floor((width + BLOCK_GAP) / (7 * (MIN_MONTH_CELL + GAP) + BLOCK_GAP));
+  const perLine = Math.max(1, Math.min(blocks, fitting));
+  const room = Math.floor((width - BLOCK_GAP * (perLine - 1)) / perLine / 7) - GAP;
+  const cellW = Math.max(MIN_MONTH_CELL, Math.min(MAX_MONTH_CELL, room));
   const cellH = Math.max(30, Math.round(cellW * 0.72));
-  const blockW = 7 * (cellW + GAP);
   const head = MONTH_BAND + 18;
-  const blockH = head + 6 * (cellH + GAP);
-  const marks: SceneMark[] = [];
-  const texts: SceneText[] = [];
-  const dayNames = Array.from({ length: 7 }, (_, r) => weekdayText((r + input.weekStart) % 7));
-  blocks.forEach((b, i) => {
-    const x0 = (i % perLine) * (blockW + blockGap);
-    const y0 = Math.floor(i / perLine) * (blockH + 12);
-    texts.push({
+  return {
+    perLine,
+    cellW,
+    cellH,
+    blockW: 7 * (cellW + GAP),
+    blockH: head + 6 * (cellH + GAP),
+    head,
+  };
+}
+
+/** One month: its name, the weekday header, and every day in its week slot. */
+function monthBlock(
+  b: MonthBlock,
+  i: number,
+  g: MonthGrid,
+  ctx: { input: CalendarInput; tw: TextWidth },
+) {
+  const x0 = (i % g.perLine) * (g.blockW + BLOCK_GAP);
+  const y0 = Math.floor(i / g.perLine) * (g.blockH + 12);
+  const lead = rowOf(b.start - (monthDay(b.start) - 1), ctx.input.weekStart);
+  const header: SceneText[] = [
+    {
       x: x0,
       y: y0 + 2,
       text: monthText(b.start, true),
       ink: 'foreground',
       baseline: 'top',
       weight: 'bold',
-    });
-    dayNames.forEach((name, r) =>
-      texts.push({
-        x: x0 + r * (cellW + GAP) + cellW / 2,
-        y: y0 + head - 4,
-        text: name,
-        ink: 'muted',
-        align: 'center',
-        baseline: 'bottom',
-        size: 11,
-      }),
-    );
-    const firstOfMonth = b.start - (new Date(b.start * 86_400_000).getUTCDate() - 1);
-    const lead = rowOf(firstOfMonth, input.weekStart);
-    for (const c of b.cells) {
-      const slot = lead + (c.n - firstOfMonth);
-      const box = {
-        x: x0 + (slot % 7) * (cellW + GAP),
-        y: y0 + head + Math.floor(slot / 7) * (cellH + GAP),
-        w: cellW,
-        h: cellH,
-      };
-      marks.push({
-        ...box,
-        fill: c.fill,
-        id: c.key || String(c.n),
-        ring: !!input.selected && c.key === input.selected,
-        tip: tipOf(c, input.valueLabel),
-      });
-      texts.push(...monthCellTexts(c, box, tw));
-    }
+    },
+    ...dayNames(ctx.input.weekStart).map((text, r): SceneText => ({
+      x: x0 + r * (g.cellW + GAP) + g.cellW / 2,
+      y: y0 + g.head - 4,
+      text,
+      ink: 'muted',
+      align: 'center',
+      baseline: 'bottom',
+      size: 11,
+    })),
+  ];
+  const days = b.cells.map((c) => {
+    const slot = lead + monthDay(c.n) - 1;
+    const box = {
+      x: x0 + (slot % 7) * (g.cellW + GAP),
+      y: y0 + g.head + Math.floor(slot / 7) * (g.cellH + GAP),
+      w: g.cellW,
+      h: g.cellH,
+    };
+    return { mark: dayMark(c, box, ctx.input), texts: monthCellTexts(c, box, ctx.tw) };
   });
-  const lines = Math.ceil(blocks.length / perLine);
-  return {
-    width: Math.ceil(perLine * blockW + (perLine - 1) * blockGap),
-    height: lines * blockH + (lines - 1) * 12,
-    marks,
-    texts,
-    rules: [],
-  } satisfies Scene;
+  return { marks: days.map((d) => d.mark), texts: [...header, ...days.flatMap((d) => d.texts)] };
 }
 
-/** The measured calendar for a box `width` px wide. */
-export function calendarModel(
-  input: CalendarInput,
-  width: number,
-  tw: (s: string) => number,
-): CalendarModel {
-  const range = calendarRange(input);
-  const ok =
-    Number.isFinite(range.first) && Number.isFinite(range.last) && range.last >= range.first;
-  const { cells, max } = ok ? calendarCells(input, range) : { cells: [], max: 0 };
-  const scene = !cells.length
-    ? { width, height: 0, marks: [], texts: [], rules: [] }
-    : input.layout === 'month'
-      ? monthScene(input, cells, width, tw)
-      : weeksScene(input, cells, width, tw);
-  const shows = {
-    future: cells.some((c) => c.state === 'future'),
-    closed: cells.some((c) => c.state === 'closed'),
-    none: cells.some((c) => c.state === 'none'),
+/** The `month` layout: a wall calendar per month, side by side, wrapping to new lines. */
+function monthScene(input: CalendarInput, cells: CalendarCell[], width: Px, tw: TextWidth): Scene {
+  const blocks = monthBlocks(cells);
+  const g = monthGrid(blocks.length, width);
+  const drawn = blocks.map((b, i) => monthBlock(b, i, g, { input, tw }));
+  const lines = Math.ceil(blocks.length / g.perLine);
+  return {
+    width: Math.ceil(g.perLine * g.blockW + (g.perLine - 1) * BLOCK_GAP),
+    height: lines * g.blockH + (lines - 1) * 12,
+    marks: drawn.flatMap((d) => d.marks),
+    texts: drawn.flatMap((d) => d.texts),
+    rules: [],
   };
-  return { scene, cells, max, leftOut: range.leftOut, shows };
+}
+
+const LAYOUTS: Record<CalendarLayout, typeof weeksScene> = { weeks: weeksScene, month: monthScene };
+
+/** The measured calendar for a box `width` px wide. */
+export function calendarModel(input: CalendarInput, width: Px, tw: TextWidth): CalendarModel {
+  const range = calendarRange(input);
+  const { cells, max } = calendarCells(input, range);
+  const scene = cells.length
+    ? LAYOUTS[input.layout](input, cells, width, tw)
+    : { width, height: 0, marks: [], texts: [], rules: [] };
+  const states = new Set(cells.map((c) => c.state));
+  return {
+    scene,
+    cells,
+    max,
+    leftOut: range.leftOut,
+    shows: { future: states.has('future'), closed: states.has('closed'), none: states.has('none') },
+  };
 }

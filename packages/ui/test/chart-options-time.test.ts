@@ -11,7 +11,13 @@ import {
 } from '../src/charts/options/boxplot';
 import { calendarModel, calAlpha, type CalendarDay } from '../src/charts/options/calendar';
 import { candleOption, candleValid, type CandleDatum } from '../src/charts/options/candlestick';
-import { durationText, ganttModel, spanText, type GanttTask } from '../src/charts/options/gantt';
+import {
+  durationText,
+  ganttModel,
+  spanText,
+  type GanttBar,
+  type GanttTask,
+} from '../src/charts/options/gantt';
 import {
   columnFit,
   matrixModel,
@@ -113,8 +119,8 @@ describe('time in the outlet’s zone', () => {
   });
 
   it('picks the finest step that keeps ticks apart, and falls back to UTC for a bad zone', () => {
-    expect(timeStep(8 * HOUR, 800, 56)).toBe(HOUR);
-    expect(timeStep(8 * HOUR, 200, 56)).toBe(3 * HOUR);
+    expect(timeStep(8 * HOUR, { width: 800, gap: 56 })).toBe(HOUR);
+    expect(timeStep(8 * HOUR, { width: 200, gap: 56 })).toBe(3 * HOUR);
     expect(validZone('Mars/Olympus')).toBe('UTC');
   });
 });
@@ -141,9 +147,7 @@ describe('MatrixHeatmap model', () => {
     expect(rampFill(0, scale, 3)).toEqual({ kind: 'muted' });
     const steps = rampSteps(scale, 3);
     expect(steps).toHaveLength(STEPS);
-    expect(new Set(steps.map((s) => (s.fill.kind === 'tone' ? s.fill.tone : '')))).toEqual(
-      new Set([3]),
-    );
+    expect(new Set(steps.map((s) => (s.kind === 'tone' ? s.tone : '')))).toEqual(new Set([3]));
   });
 
   it('diverges around a real midpoint: destructive below, the tone above, grey on it', () => {
@@ -276,25 +280,39 @@ describe('CalendarHeatmap model', () => {
   });
 });
 
+/** Pairs of bars in one lane row whose bar-and-name spans overlap (there should be none). */
+function overlaps(bars: readonly GanttBar[]): string[] {
+  const spans = bars.map((b) => {
+    const nameFrom = b.name.align === 'right' ? b.name.x - tw(b.name.text) : b.x1;
+    const nameTo = b.name.inside ? b.x2 : b.name.x + tw(b.name.text);
+    return {
+      id: b.task.id,
+      key: `${b.laneIndex}:${b.row}`,
+      from: Math.min(b.x1, nameFrom),
+      to: Math.max(b.x2, nameTo),
+    };
+  });
+  return spans.flatMap((s) =>
+    spans
+      .filter((o) => o.key === s.key && o.id > s.id && s.to > o.from + 1 && o.to > s.from + 1)
+      .map((o) => `${s.id}/${o.id}`),
+  );
+}
+
 describe('GanttChart model', () => {
   const at = (h: number, m = 0) => zonedInstant(Date.UTC(2026, 9, 29, h, m), IST);
   const lanes = [
     { id: 'a', label: 'Asha' },
     { id: 'b', label: 'Ravi' },
   ];
-  const task = (
-    id: string,
-    lane: string,
-    label: string,
-    from: number,
-    to: number,
-    extra: Partial<GanttTask> = {},
-  ): GanttTask => ({
-    id,
-    lane,
-    label,
-    start: at(from),
-    end: at(to),
+  /** id, lane, name, from hour, to hour. */
+  type Row = readonly [string, string, string, number, number];
+  const task = (row: Row, extra: Partial<GanttTask> = {}): GanttTask => ({
+    id: row[0],
+    lane: row[1],
+    label: row[2],
+    start: at(row[3]),
+    end: at(row[4]),
     ...extra,
   });
   const input = {
@@ -304,12 +322,12 @@ describe('GanttChart model', () => {
     nowLabel: 'Now',
     tone: 3 as const,
     tasks: [
-      task('1', 'a', 'Global colour, Neha', 10, 13),
-      task('2', 'a', 'Trim', 11, 12),
-      task('3', 'a', 'Lunch', 13, 14),
-      task('4', 'b', 'Beard', 10, 11),
-      task('5', 'b', 'Backwards', 12, 11),
-      task('6', 'z', 'Nobody', 12, 13),
+      task(['1', 'a', 'Global colour, Neha', 10, 13]),
+      task(['2', 'a', 'Trim', 11, 12]),
+      task(['3', 'a', 'Lunch', 13, 14]),
+      task(['4', 'b', 'Beard', 10, 11]),
+      task(['5', 'b', 'Backwards', 12, 11]),
+      task(['6', 'z', 'Nobody', 12, 13]),
     ],
   };
 
@@ -320,15 +338,7 @@ describe('GanttChart model', () => {
     const rows = model.bars.filter((b) => b.task.lane === 'a').map((b) => b.row);
     expect(rows).toEqual([0, 1, 0]); // Trim overlaps the colour; Lunch touches it
     for (const b of model.bars) expect(b.name.text.length).toBeGreaterThan(0);
-    // No two names in one lane row overlap.
-    const spans = model.bars.map((b) => ({
-      key: `${b.laneIndex}:${b.row}`,
-      from: Math.min(b.x1, b.name.align === 'right' ? b.name.x - tw(b.name.text) : b.x1),
-      to: Math.max(b.x2, b.name.inside ? b.x2 : b.name.x + tw(b.name.text)),
-    }));
-    for (const s of spans)
-      for (const o of spans)
-        if (s !== o && s.key === o.key) expect(s.to <= o.from + 1 || o.to <= s.from + 1).toBe(true);
+    expect(overlaps(model.bars)).toEqual([]);
   });
 
   it('ticks and times are the outlet’s; the now line is drawn in the window only', () => {
@@ -346,7 +356,7 @@ describe('GanttChart model', () => {
 
   it('pending bars are hatched in their tone', () => {
     const model = ganttModel(
-      { ...input, tasks: [task('p', 'a', 'Highlights', 10, 12, { pending: true })] },
+      { ...input, tasks: [task(['p', 'a', 'Highlights', 10, 12], { pending: true })] },
       800,
       tw,
     );
@@ -410,28 +420,24 @@ describe('BoxPlot', () => {
 });
 
 describe('Candlestick', () => {
-  const d = (
-    id: string,
-    o: number | null,
-    c: number | null,
-    l: number,
-    h: number,
-  ): CandleDatum => ({
+  /** id, open, close, low, high. */
+  type Ohlc = readonly [string, number | null, number | null, number, number];
+  const d = ([id, open, close, low, high]: Ohlc): CandleDatum => ({
     id,
     label: id,
-    open: o,
-    close: c,
-    low: l,
-    high: h,
-    display: { open: `${o}`, close: `${c}`, low: `${l}`, high: `${h}` },
+    open,
+    close,
+    low,
+    high,
+    display: { open: `${open}`, close: `${close}`, low: `${low}`, high: `${high}` },
   });
 
   it('rose is filled, fell an outline; figures that do not hold together are a gap', () => {
-    expect(candleValid(d('a', 10, 12, 9, 13))).toBe(true);
-    expect(candleValid(d('b', 10, 12, 11, 13))).toBe(false);
-    expect(candleValid(d('c', 10, null, 9, 13))).toBe(false);
+    expect(candleValid(d(['a', 10, 12, 9, 13]))).toBe(true);
+    expect(candleValid(d(['b', 10, 12, 11, 13]))).toBe(false);
+    expect(candleValid(d(['c', 10, null, 9, 13]))).toBe(false);
     const opt = candleOption(t, {
-      data: [d('a', 10, 12, 9, 13), d('b', 10, 12, 11, 13)],
+      data: [d(['a', 10, 12, 9, 13]), d(['b', 10, 12, 11, 13])],
       words: { open: 'Open', close: 'Close', low: 'Low', high: 'High', rose: 'Rose', fell: 'Fell' },
       riseTone: 'destructive',
       fallTone: 3,

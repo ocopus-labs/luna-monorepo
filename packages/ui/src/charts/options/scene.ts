@@ -15,6 +15,19 @@ import { toneFill, type ChartAccent } from '../engine/theme-kit';
 import { touchTooltip } from './cartesian';
 import { introMotion } from './shared';
 
+/** A length or position in CSS px. */
+export type Px = number;
+/** Width in px of a text at the 12 px chart font (`ChartTheme.textWidth`, `pageTextWidth`). */
+export type TextWidth = (text: string) => Px;
+
+/** Cuts one line to `room` px with "…" (the full text is in the tooltip and the table). */
+export function clipText(tw: TextWidth, text: string, room: Px): string {
+  if (tw(text) <= room) return text;
+  let cut = text;
+  while (cut.length > 1 && tw(`${cut}…`) > room) cut = cut.slice(0, -1);
+  return `${cut.trimEnd()}…`;
+}
+
 /** How a mark is filled, resolved with the theme at draw time. */
 export type SceneFill =
   /** `tone` at `alpha` (a sequential ramp step). */
