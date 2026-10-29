@@ -14,7 +14,7 @@
  * bar/line helpers split out, and ~14 KB more in ~20 files when Vite cut them
  * into small chunks shared with the other families.
  */
-import { init, use, type EChartsType } from 'echarts/core';
+import { init, registerMap, use, type EChartsType } from 'echarts/core';
 import {
   AriaComponent,
   AxisPointerComponent,
@@ -26,9 +26,10 @@ import { BarChart, LineChart } from 'echarts/charts';
 
 /**
  * For the parts: `use` (see `./parts/register-once.ts` for why it comes
- * through here) and the bar and line series (`./parts/cartesian.ts`).
+ * through here), the bar and line series (`./parts/cartesian.ts`) and
+ * `registerMap` (the `geo` part hands ECharts a map's regions).
  */
-export { use, BarChart, LineChart };
+export { use, registerMap, BarChart, LineChart };
 
 const CORE = [GridComponent, TooltipComponent, AxisPointerComponent, AriaComponent, CanvasRenderer];
 

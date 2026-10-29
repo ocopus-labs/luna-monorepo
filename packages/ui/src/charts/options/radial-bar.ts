@@ -10,7 +10,6 @@
  * the tooltip and the table). Pure data (`test/chart-options-parts.test.ts`);
  * draws with `cartesian` (bars) + `radial` (polar).
  */
-import { m } from '@ocopus/i18n/messages';
 import { tooltipHtml, type ChartSize, type ChartTheme } from '../engine/theme';
 import { toneFill, type ChartAccent } from '../engine/theme-kit';
 import { touchTooltip } from './cartesian';

@@ -52,6 +52,15 @@ Assets bundled into the apps that carry attribution requirements.
 - **License:** MIT. The full notice is `packages/ui/src/charts/NOTICE.md`.
 - **Where we credit it:** this file, `docs/DEPENDENCIES.md`, and the in-app credits page (`/credits`).
 
+## Map data: Survey of India boundaries (via DataMeet) and Natural Earth
+
+- **What:** the boundary assets of the VIZ-6 maps, `packages/ui/src/charts/geo/data/` (`india-states.json`, `india-districts.json`, `world.json`), simplified by `packages/ui/scripts/build-geo.mjs`:
+  - India's states, union territories and districts, and India's outline everywhere (the world map included), are the **Survey of India**'s administrative boundary data (Online Maps Portal, onlinemaps.surveyofindia.gov.in, Digital Products), as republished with LGD codes by the **DataMeet** community in [ramSeraph/indian_admin_boundaries](https://github.com/ramSeraph/indian_admin_boundaries) (releases `states` and `districts`, `SOI_States`, `SOI_Districts`, 2023-12-11);
+  - the other countries of the world map are **Natural Earth** 1:10m Admin 0 Countries, India's point of view (`ne_10m_admin_0_countries_ind`, v5.1.1), cut back to the Survey of India outline.
+- **Licences:** DataMeet's republication is **CC0 1.0** ([DATA_LICENSE](https://github.com/ramSeraph/indianopenmaps/blob/main/DATA_LICENSE.md)), with a request to credit DataMeet and the government source; the Survey of India's own terms for its political-boundary data are set by the 2021 Guidelines on geospatial data, para xiii (SoI boundary data "shall be made easily downloadable for free and their digital display and printing shall be permissible"). Natural Earth is **public domain** ([terms](https://www.naturalearthdata.com/about/terms-of-use/)).
+- **Attribution:** "Boundaries: Survey of India" under every map (and "Natural Earth (other countries)" on the world map). Data collated by the DataMeet community (https://datameet.org). Made with Natural Earth.
+- **Where we credit it:** this file, `packages/ui/src/charts/NOTICE.md`, every map's source line, and (to add with the first page that ships a map) the in-app credits page (`/credits`). Sources and how the boundary was checked: `docs/legal/india-map-boundary.md`.
+
 ## Sunmi printer library (Android app)
 
 - **What:** `com.sunmi:printerlibrary` 1.0.24, the AIDL client the Android staff app uses to reach the printer built into Sunmi terminals (`packages/capacitor-print`, NAT-05). Linked into the APK; only bound on a device that has Sunmi's print service.
