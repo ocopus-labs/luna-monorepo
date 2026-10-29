@@ -13,22 +13,26 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    Alert,
     Badge,
     Button,
-    EmptyState,
     ErrorState,
     Icon,
-    Skeleton,
+    ListSkeleton,
+    PageEmpty,
+    PageHeader,
+    PeriodStepper,
+    Section,
     toast,
     type BadgeTone,
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { saveFile } from '$lib/files/save';
-  import BooksShell from '$lib/finance/books/BooksShell.svelte';
-  import BooksRange from '$lib/finance/books/BooksRange.svelte';
+  import BooksBody from '$lib/finance/books/BooksBody.svelte';
+  import BooksGate from '$lib/finance/books/BooksGate.svelte';
+  import BooksTabs from '$lib/finance/books/BooksTabs.svelte';
   import { useBooks } from '$lib/finance/books/books.svelte';
+  import { booksPeriod } from '$lib/finance/books/period';
   import type { PageProps } from './$types';
 
   /**
@@ -111,145 +115,138 @@
       : n === 1
         ? m.finance_export_downloaded_once()
         : m.finance_export_downloaded_times({ count: n });
+  const period = $derived(
+    range && p ? booksPeriod(() => page.url, range, books.today, p.fyStartMonth) : null,
+  );
 </script>
 
-<BooksShell
-  page={p}
-  {access}
-  overview={books.overview}
-  current="tally"
-  title={m.finance_books_tab_tally()}
-  lead={m.finance_books_tally_lead()}
-  currency={books.currency}
+<svelte:head
+  ><title
+    >{m.finance_books_tab_tally()} · {m.finance_books_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
+  ></svelte:head
 >
-  {#snippet controls()}
-    {#if range && p}
-      <BooksRange
-        from={range.from}
-        to={range.to}
-        today={books.today}
-        fyStartMonth={p.fyStartMonth}
-      />
-    {/if}
-  {/snippet}
 
-  {#if !access?.tallyHistory}
-    <!-- the tab is hidden without access; a typed URL lands here -->
-    <EmptyState
-      icon="forbidden"
-      align="start"
-      level={2}
-      title={m.finance_books_forbidden()}
-      description={m.finance_ask_owner_access()}
-    />
-  {:else}
-    {#if !inr}
-      <Alert tone="warning" title={m.finance_books_tally_inr_title()}>
-        {m.finance_books_tally_inr_body({ currency })}
-      </Alert>
-    {/if}
+{#if p && access}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <PageHeader title={m.finance_books_tab_tally()} description={m.finance_books_tally_lead()}>
+      {#snippet tabs()}
+        {#if access?.read}<BooksTabs page={p} {access} current="tally" />{/if}
+      {/snippet}
+    </PageHeader>
 
-    <section class="flex flex-col gap-4 border-b pb-6" aria-labelledby="tally-file">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex min-w-0 flex-col gap-0.5">
-          <h2 id="tally-file" class="text-[0.9375rem] font-semibold text-foreground">
-            {m.finance_books_tally_file_title()}
-          </h2>
-          {#if range}
-            <p class="text-sm text-muted-foreground" data-tally-period>
-              {m.finance_books_tally_period({ period: label(range) })}
-            </p>
-          {/if}
-        </div>
-        {#if access.tallyExport}
-          <Button onclick={create} disabled={creating || !inr || !range} data-tally-create>
-            <Icon name="download" size={16} />{creating
-              ? m.finance_books_tally_creating()
-              : m.finance_books_tally_create()}
-          </Button>
+    {#if !access.read}
+      <BooksGate page={p} {access} />
+    {:else}
+      <BooksBody overview={books.overview} current="tally">
+      {#if !access?.tallyHistory}
+        <!-- the tab is hidden without access; a typed URL lands here -->
+        <PageEmpty
+          kind="restricted"
+          level={2}
+          title={m.finance_books_forbidden()}
+          description={m.finance_ask_owner_access()}
+        />
+      {:else}
+        {#if period}<div><PeriodStepper {...period} /></div>{/if}
+        {#if !inr}
+          <p class="text-sm text-warning-ink">
+            <span class="font-medium">{m.finance_books_tally_inr_title()}</span>
+            {m.finance_books_tally_inr_body({ currency })}
+          </p>
         {/if}
-      </div>
-      <ul class="flex max-w-2xl list-disc flex-col gap-1.5 pl-5 text-sm leading-6 text-muted-foreground">
-        <li>{m.finance_books_tally_how_import()}</li>
-        <li>{m.finance_books_tally_how_reimport()}</li>
-        <li>{m.finance_books_tally_how_parties()}</li>
-      </ul>
-    </section>
 
-    <section class="flex flex-col gap-3" aria-labelledby="tally-history">
-      <h2 id="tally-history" class="text-[0.9375rem] font-semibold text-foreground">
-        {m.finance_books_tally_history()}
-      </h2>
-      {#if history.isError && !history.data}
-        <ErrorState
-          level={3}
-          title={m.finance_books_tally_history_failed()}
-          message={toPresentedError(history.error).message}
-          onRetry={() => history.refetch()}
-          class="items-start text-left"
-        />
-      {:else if history.isPending}
-        <div class="divide-y border-y" aria-busy="true">
-          <span class="sr-only">{m.finance_books_loading()}</span>
-          {#each [0, 1, 2] as i (i)}
-            <div class="flex items-center justify-between gap-4 py-3">
-              <div class="flex flex-col gap-1.5">
-                <Skeleton class="h-4 w-48" /><Skeleton class="h-3 w-64" />
-              </div>
-              <Skeleton class="h-9 w-28" />
-            </div>
-          {/each}
-        </div>
-      {:else if (history.data?.exports.length ?? 0) === 0}
-        <EmptyState
-          icon="exports"
-          align="start"
-          level={3}
-          title={m.finance_books_tally_none_title()}
-          description={m.finance_books_tally_none_body()}
-        />
-      {:else if history.data}
-        <ul class="divide-y border-y text-[0.875rem]" data-tally-history>
-          {#each history.data.exports as e (e.id)}
-            {@const st = STATUS[e.status] ?? STATUS.failed!}
-            <li class="flex items-center justify-between gap-4 py-3">
-              <div class="flex min-w-0 flex-col gap-0.5">
-                <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground">
-                  {label(e)}
-                  <Badge tone={st.tone}>{st.label()}</Badge>
-                </span>
-                <span class="text-xs text-muted-foreground tabular-nums">
-                  {e.createdByName
-                    ? m.finance_export_created_by({ when: created(e.createdAt), name: e.createdByName })
-                    : created(e.createdAt)}
-                  {#if e.recordCount !== null}· {m.finance_books_tally_vouchers({
-                      count: e.recordCount,
-                    })}{/if}
-                  {#if downloadable(e)}· {downloads(e.downloadCount)}{/if}
-                </span>
-                {#if e.status === 'failed' && e.error}
-                  <span class="text-xs text-destructive"
-                    >{m.finance_export_failed_reason({ error: e.error })}</span
-                  >
-                {/if}
-              </div>
-              {#if downloadable(e)}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  class="min-h-11 shrink-0"
-                  disabled={downloading === e.id}
-                  aria-label={m.finance_books_tally_download_aria({ period: label(e) })}
-                  onclick={() => save(e)}
-                  ><Icon name="download" size={16} /><span class="max-sm:sr-only"
-                    >{m.finance_export_download()}</span
-                  ></Button
-                >
+        <section class="flex flex-col gap-4 border-b pb-6" aria-labelledby="tally-file">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <h2 id="tally-file" class="text-[0.9375rem] font-semibold text-foreground">
+                {m.finance_books_tally_file_title()}
+              </h2>
+              {#if range}
+                <p class="text-sm text-muted-foreground" data-tally-period>
+                  {m.finance_books_tally_period({ period: label(range) })}
+                </p>
               {/if}
-            </li>
-          {/each}
-        </ul>
+            </div>
+            {#if access.tallyExport}
+              <Button onclick={create} disabled={creating || !inr || !range} data-tally-create>
+                <Icon name="download" size={16} />{creating
+                  ? m.finance_books_tally_creating()
+                  : m.finance_books_tally_create()}
+              </Button>
+            {/if}
+          </div>
+          <ul class="flex max-w-2xl list-disc flex-col gap-1.5 pl-5 text-sm leading-6 text-muted-foreground">
+            <li>{m.finance_books_tally_how_import()}</li>
+            <li>{m.finance_books_tally_how_reimport()}</li>
+            <li>{m.finance_books_tally_how_parties()}</li>
+          </ul>
+        </section>
+
+        <Section title={m.finance_books_tally_history()}>
+          {#if history.isError && !history.data}
+            <ErrorState
+              level={3}
+              title={m.finance_books_tally_history_failed()}
+              message={toPresentedError(history.error).message}
+              onRetry={() => history.refetch()}
+              class="items-start text-left"
+            />
+          {:else if history.isPending}
+            <ListSkeleton rows={3} />
+          {:else if (history.data?.exports.length ?? 0) === 0}
+            <PageEmpty
+              kind="first-run"
+              level={3}
+              title={m.finance_books_tally_none_title()}
+              description={m.finance_books_tally_none_body()}
+            />
+          {:else if history.data}
+            <ul class="divide-y border-y text-[0.875rem]" data-tally-history>
+              {#each history.data.exports as e (e.id)}
+                {@const st = STATUS[e.status] ?? STATUS.failed!}
+                <li class="flex items-center justify-between gap-4 py-3">
+                  <div class="flex min-w-0 flex-col gap-0.5">
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground">
+                      {label(e)}
+                      <Badge tone={st.tone}>{st.label()}</Badge>
+                    </span>
+                    <span class="text-xs text-muted-foreground tabular-nums">
+                      {e.createdByName
+                        ? m.finance_export_created_by({ when: created(e.createdAt), name: e.createdByName })
+                        : created(e.createdAt)}
+                      {#if e.recordCount !== null}· {m.finance_books_tally_vouchers({
+                          count: e.recordCount,
+                        })}{/if}
+                      {#if downloadable(e)}· {downloads(e.downloadCount)}{/if}
+                    </span>
+                    {#if e.status === 'failed' && e.error}
+                      <span class="text-xs text-destructive"
+                        >{m.finance_export_failed_reason({ error: e.error })}</span
+                      >
+                    {/if}
+                  </div>
+                  {#if downloadable(e)}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      class="min-h-11 shrink-0"
+                      disabled={downloading === e.id}
+                      aria-label={m.finance_books_tally_download_aria({ period: label(e) })}
+                      onclick={() => save(e)}
+                      ><Icon name="download" size={16} /><span class="max-sm:sr-only"
+                        >{m.finance_export_download()}</span
+                      ></Button
+                    >
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </Section>
       {/if}
-    </section>
-  {/if}
-</BooksShell>
+      </BooksBody>
+    {/if}
+  </div>
+{/if}

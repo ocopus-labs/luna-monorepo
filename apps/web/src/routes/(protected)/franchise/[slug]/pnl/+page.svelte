@@ -21,6 +21,7 @@
     KpiGrid,
     PageEmpty,
     PageHeader,
+    PeriodStepper,
     Section,
     SegmentedControl,
     TableSkeleton,
@@ -31,7 +32,7 @@
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import { saveFile } from '$lib/files/save';
-  import BooksRange from '$lib/finance/books/BooksRange.svelte';
+  import { booksPeriod } from '$lib/finance/books/period';
   import { pnlCompareLabel } from '$lib/finance/books/pnl';
   import { setQuery } from '$lib/finance/expenses/url';
   import HqPnlBlock from '$lib/hq/HqPnlBlock.svelte';
@@ -186,11 +187,13 @@
       {#snippet tabs()}
         <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
           {#if query.data}
-            <BooksRange
-              from={query.data.from}
-              to={query.data.to}
-              today={query.data.today}
-              fyStartMonth={FY_START_MONTH}
+            <PeriodStepper
+              {...booksPeriod(
+                () => page.url,
+                { from: query.data.from, to: query.data.to },
+                query.data.today,
+                FY_START_MONTH,
+              )}
             />
           {/if}
           <div class="flex max-w-full flex-wrap items-center gap-2">

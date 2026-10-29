@@ -5,29 +5,24 @@
     expenseKeys,
     expensesExportPath,
     fetchExpenseSummary,
-    formatMoney,
     isValidPeriod,
     periodLabel,
     stepPeriod,
     uiDateLocale,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import {
-    EmptyState,
-    ErrorState,
-    FigureStrip,
-    PeriodStepper,
-    Skeleton,
-    type Figure,
-  } from '@ocopus/ui';
+  import { Alert, PageEmpty, PageHeader, PeriodStepper, Section, moneyText } from '@ocopus/ui';
   import { BarChart } from '@ocopus/ui/charts';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
   import { money } from '$lib/finance/format';
-  import ExpensesShell from '$lib/finance/expenses/ExpensesShell.svelte';
   import CategoryBreakdown from '$lib/finance/expenses/CategoryBreakdown.svelte';
+  import ExpenseFigures from '$lib/finance/expenses/ExpenseFigures.svelte';
+  import ExpensesActions from '$lib/finance/expenses/ExpensesActions.svelte';
+  import ExpensesGate from '$lib/finance/expenses/ExpensesGate.svelte';
+  import ExpensesTabs from '$lib/finance/expenses/ExpensesTabs.svelte';
   import { setQuery } from '$lib/finance/expenses/url';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
@@ -36,7 +31,9 @@
    * Expenses over a range (finance-brief §5.3, FIN-FR-40): presets 7 / 30 /
    * 90 days and a year, or a custom range up to 366 days; the range's spend
    * by category and a monthly trend (pending hatched on top of approved and
-   * paid), every figure from the server summary. No client PDF.
+   * paid), every figure from the server summary. No client PDF. UI-4c
+   * Report: the shared `KpiGrid`, the months as stacked bars, the
+   * categories as a donut; a range with no spend is one empty state.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -79,39 +76,10 @@
   const s = $derived(summary.data ?? null);
   const cur = $derived(s?.currency ?? p?.currency ?? 'INR');
 
-  const lead = $derived<Figure>({
-    id: 'spent',
-    label: m.finance_fig_spent(),
-    title: m.finance_fig_spent_title(),
-    value: s ? money(s.totalAmount, cur) : null,
-    hint: label,
-  });
-  const figures = $derived<Figure[]>([
-    {
-      id: 'pending',
-      label: m.finance_expense_status_pending(),
-      value: s ? money(s.pendingAmount, cur) : null,
-      hint: s ? m.finance_fig_waiting({ count: s.counts.pending }) : null,
-      pending: !!s && s.pendingAmount > 0,
-    },
-    {
-      id: 'approved',
-      label: m.finance_expense_status_approved(),
-      value: s ? money(s.approvedAmount, cur) : null,
-    },
-    {
-      id: 'paid',
-      label: m.finance_expense_status_paid(),
-      value: s ? money(s.paidAmount, cur) : null,
-    },
-    {
-      id: 'rejected',
-      label: m.finance_expense_status_rejected(),
-      value: s ? money(s.rejectedAmount, cur) : null,
-      hint: m.finance_fig_not_counted(),
-      tone: 'muted',
-    },
-  ]);
+  let categoriesOpen = $state(false);
+  let formOpen = $state(false);
+  let noCategories = $state(false);
+  const nothing = $derived(!!s && s.totalAmount === 0 && s.rejectedAmount === 0);
 
   const monthName = (ym: string, long = false) =>
     new Intl.DateTimeFormat(uiDateLocale(), {
@@ -119,15 +87,7 @@
       month: long ? 'long' : 'short',
       ...(long ? { year: 'numeric' } : {}),
     }).format(new Date(`${ym}-01T00:00:00Z`));
-  const compact = (n: number) =>
-    formatMoney(n, cur).replace(/\.00$/, '').length > 8
-      ? new Intl.NumberFormat('en-IN', {
-          style: 'currency',
-          currency: cur,
-          notation: 'compact',
-          maximumFractionDigits: 1,
-        }).format(n)
-      : formatMoney(n, cur).replace(/\.00$/, '');
+  const compact = (n: number) => moneyText(n, cur)?.short ?? '';
 
   const trend = $derived(
     (s?.monthlyTrend ?? []).map((t) => ({
@@ -150,17 +110,36 @@
   );
 </script>
 
-<ExpensesShell
-  page={p}
-  {access}
-  {client}
-  current="range"
-  {today}
-  defaultDate={today}
-  lead={m.finance_range_lead()}
-  {exportHref}
+<svelte:head
+  ><title>{m.finance_expenses_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head
 >
-  {#snippet controls()}
+
+{#if !p || !access}
+  <!-- the tenant layout renders the outcome -->
+{:else if !access.read || !access.summary}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.finance_expenses_title()} />
+    <ExpensesGate page={p} {access} totals />
+  </div>
+{:else}
+  <div class="flex flex-col gap-10 pb-24 sm:pb-8">
+    <PageHeader title={m.finance_expenses_title()} description={m.finance_range_lead()}>
+      {#snippet actions()}
+        <ExpensesActions
+          page={p}
+          {access}
+          {client}
+          {today}
+          defaultDate={today}
+          {exportHref}
+          bind:categoriesOpen
+          bind:formOpen
+          bind:noCategories
+        />
+      {/snippet}
+      {#snippet tabs()}<ExpensesTabs page={p} {access} {client} current="range" />{/snippet}
+    </PageHeader>
+
     {#if today}
       <PeriodStepper
         {label}
@@ -189,65 +168,79 @@
             );
         }}
         onCustom={(from, to) => setQuery(page.url, { from, to })}
+        class="-mt-4 self-start"
       />
     {/if}
-  {/snippet}
 
-  {#if summary.isError && !summary.data}
-    <ErrorState
-      title={m.finance_range_error()}
-      message={summary.error.message}
-      onRetry={() => summary.refetch()}
-      class="items-start text-left"
-    />
-  {:else}
-    <FigureStrip
-      label={m.finance_expenses_on({ period: label })}
-      caption={periodLabel(range, today || range.to)}
-      loading={summary.isPending}
-      {lead}
-      {figures}
-    />
-  {/if}
+    {#if access.graceReadOnly}
+      <Alert tone="warning">{m.finance_expenses_grace()}</Alert>
+    {/if}
 
-  <section aria-labelledby="trend-h" class="flex flex-col gap-3">
-    <h2 id="trend-h" class="text-[0.9375rem] font-semibold text-foreground">
-      {m.finance_by_month()}
-    </h2>
-    {#if summary.isPending}
-      <Skeleton class="h-56 w-full rounded-lg" />
-    {:else if s && trend.length === 0}
-      <EmptyState
+    {#if nothing && noCategories && access.categories}
+      <PageEmpty
+        kind="first-run"
+        icon="tag"
+        title={m.finance_ui_exp_no_categories_title()}
+        description={m.finance_ui_exp_no_categories_body()}
+        action={{ label: m.finance_ui_exp_add_category(), icon: 'plus', onclick: () => (categoriesOpen = true) }}
+      />
+    {:else if nothing}
+      <PageEmpty
+        kind="filtered"
         icon="receipts"
-        align="start"
-        title={m.finance_range_empty()}
-        description={m.finance_range_empty_desc()}
+        title={m.finance_ui_exp_none_in({ period: label })}
+        description={m.finance_ui_exp_none_in_range_desc()}
+        action={access.create && !access.graceReadOnly && !noCategories
+          ? { label: m.finance_form_add_title(), icon: 'plus', onclick: () => (formOpen = true) }
+          : null}
       />
-    {:else if s}
-      <BarChart
-        label={m.finance_spend_by_month({ period: label })}
-        data={trend}
-        stacked
-        series={[
-          { key: 'paid', label: m.finance_expense_status_paid(), tone: 1 },
-          { key: 'approved', label: m.finance_expense_status_approved(), tone: 3 },
-          {
-            key: 'pending',
-            label: m.finance_expense_status_pending(),
-            tone: 'warning',
-            pending: true,
-          },
-        ]}
-        formatTick={compact}
+    {:else}
+      <ExpenseFigures
+        label={m.finance_expenses_on({ period: label })}
+        leadLabel={m.finance_fig_spent()}
+        summary={s}
+        previous={null}
+        vs=""
+        currency={cur}
+        loading={summary.isPending}
+        error={summary.isError && !summary.data
+          ? { message: m.finance_range_error(), onRetry: () => summary.refetch(), retrying: summary.isFetching }
+          : null}
+        approvalsHref={access.queue ? `${p.tenant}/expenses/approvals` : null}
+      />
+
+      <Section
+        title={m.finance_by_month()}
+        loading={summary.isPending}
+        description={m.finance_ui_exp_by_month_lead()}
+      >
+        {#if s && trend.length > 0}
+          <BarChart
+            label={m.finance_spend_by_month({ period: label })}
+            data={trend}
+            stacked
+            series={[
+              { key: 'paid', label: m.finance_expense_status_paid(), tone: 1 },
+              { key: 'approved', label: m.finance_expense_status_approved(), tone: 3 },
+              {
+                key: 'pending',
+                label: m.finance_expense_status_pending(),
+                tone: 'warning',
+                pending: true,
+              },
+            ]}
+            formatTick={compact}
+          />
+        {/if}
+      </Section>
+
+      <CategoryBreakdown
+        label={m.finance_spend_by_category({ period: label })}
+        summary={summary.data}
+        pending={summary.isPending}
+        error={summary.error}
+        onRetry={() => summary.refetch()}
       />
     {/if}
-  </section>
-
-  <CategoryBreakdown
-    label={m.finance_spend_by_category({ period: label })}
-    summary={summary.data}
-    pending={summary.isPending}
-    error={summary.error}
-    onRetry={() => summary.refetch()}
-  />
-</ExpensesShell>
+  </div>
+{/if}

@@ -5,17 +5,37 @@
     exportBalanceSheetCsv,
     fetchBalanceSheet,
     formatDateKey,
-    formatMoney,
     isDateKey,
     toPresentedError,
     type BalanceSheetLine,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Button, DateStepper, ErrorState, Skeleton, Table, cn } from '@ocopus/ui';
+  import {
+    Button,
+    DataTable,
+    DateStepper,
+    ErrorState,
+    Icon,
+    Kpi,
+    KpiGrid,
+    MiniBar,
+    PageHeader,
+    Section,
+    TableSkeleton,
+    createDataTable,
+    deltaText,
+    moneyText,
+    renderSnippet,
+    type ColumnDef,
+  } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
-  import BooksShell from '$lib/finance/books/BooksShell.svelte';
+  import BooksActions from '$lib/finance/books/BooksActions.svelte';
+  import BooksBody from '$lib/finance/books/BooksBody.svelte';
+  import BooksGate from '$lib/finance/books/BooksGate.svelte';
+  import BooksTabs from '$lib/finance/books/BooksTabs.svelte';
   import { useBooks } from '$lib/finance/books/books.svelte';
+  import { booksMoney, booksMoneyColumn } from '$lib/finance/books/columns';
   import {
     accountLabel,
     balanceCheckLabel,
@@ -27,12 +47,13 @@
   import type { PageProps } from './$types';
 
   /**
-   * RX-45 Balance sheet: assets, liabilities and equity from the journal as
-   * at the end of a day (business calendar), one currency, with an optional
-   * comparison date. Equity carries this financial year's profit (the P&L
-   * from the year's first day) and the profit brought forward. Each head
-   * opens its ledger; the checks compare Stock in hand with the stock
-   * ledger, and Debtors / Creditors with Receivables / Payables.
+   * RX-45 Balance sheet (UI-4c Report): what the business owns (the lead)
+   * and how it is funded (liabilities and equity as its bar), then each
+   * side as a statement at the end of a day (business calendar), one
+   * currency, with an optional comparison date. A group with one account
+   * of the same name is shown once (UI-0: every head was printed twice).
+   * Each head opens its ledger; the checks compare Stock in hand with the
+   * stock ledger and Debtors / Creditors with Receivables / Payables.
    */
   let { data }: PageProps = $props();
   const books = useBooks(() => data);
@@ -59,7 +80,9 @@
   }));
   const s = $derived(bs.data ?? null);
   const cur = $derived(s?.currency ?? books.currency ?? 'INR');
-  const money = (n: number | null | undefined) => (n == null ? '' : formatMoney(n, cur));
+  const money = (n: number | null | undefined) =>
+    n == null ? '' : (moneyText(n, cur, { compactFrom: Infinity, minor: true })?.short ?? '');
+  const short = (n: number) => moneyText(n, cur)?.short ?? '';
   const exportCsv = $derived(
     p && asOf && books.currency
       ? () =>
@@ -81,184 +104,302 @@
   const lineName = (l: BalanceSheetLine) =>
     l.account ? accountLabel(l.account) : bsLineLabel(l.kind);
   const lastYearEnd = $derived(asOf ? `${Number(asOf.slice(0, 4)) - 1}${asOf.slice(4)}` : '');
+  const vs = $derived(
+    s?.compareAsOf ? m.finance_ui_books_vs({ period: formatDateKey(s.compareAsOf) }) : null,
+  );
+  const delta = (cur: number, prev: number | undefined, higherIsBetter = true) =>
+    vs && prev !== undefined ? deltaText(cur, prev, { vs, higherIsBetter }) : null;
+
+  const funding = $derived.by(() => {
+    if (!s) return [];
+    const t = s.totals;
+    return [
+      { id: 'liabilities', label: bsSectionLabel('liabilities'), value: Math.max(0, t.liabilities), display: short(t.liabilities), tone: 3 as const, hatched: true },
+      { id: 'equity', label: bsSectionLabel('equity'), value: Math.max(0, t.equity), display: short(t.equity), tone: 1 as const },
+    ].filter((x) => x.value > 0);
+  });
+
+  type BsSection = NonNullable<typeof s>['sections'][number];
+  type Row = {
+    key: string;
+    kind: 'group' | 'line' | 'total';
+    label: string;
+    href: string | null;
+    amount: number | null;
+    comparison: number | null;
+  };
+  function rowsOf(sec: BsSection): Row[] {
+    const out: Row[] = [];
+    for (const g of sec.groups) {
+      const single = g.lines.length === 1 ? g.lines[0]! : null;
+      const sameName = single && lineName(single) === groupLabel(g.group);
+      if (!sameName)
+        out.push({ key: `g-${g.group}`, kind: 'group', label: groupLabel(g.group), href: null, amount: g.lines.length > 1 ? g.total : null, comparison: g.lines.length > 1 ? g.comparison : null });
+      for (const l of g.lines)
+        out.push({
+          key: l.account?.id ?? `${g.group}-${l.kind}`,
+          kind: 'line',
+          label: lineName(l),
+          href: statementHref(l),
+          amount: l.amount,
+          comparison: l.comparison,
+        });
+    }
+    out.push({ key: 'total', kind: 'total', label: m.finance_books_bs_total({ section: bsSectionLabel(sec.section) }), href: null, amount: sec.total, comparison: sec.comparison });
+    return out;
+  }
+  const signed = (v: number | null) =>
+    v === null ? null : v < 0 ? `−${booksMoney(-v, cur)}` : booksMoney(v, cur);
+  const columns: ColumnDef<Row>[] = [
+    {
+      id: 'account',
+      header: m.finance_books_col_account(),
+      enableSorting: false,
+      meta: { primary: true, label: m.finance_books_col_account() },
+      cell: ({ row }) => renderSnippet(labelCell, row.original),
+    },
+    booksMoneyColumn<Row>({
+      id: 'amount',
+      header: '',
+      amount: (x) => x.amount,
+      currency: () => cur,
+      blank: (x) => x.amount === null,
+      text: (x) => signed(x.amount),
+      strong: (x) => x.kind === 'total',
+      def: { size: 180, header: () => (s ? formatDateKey(s.asOf) : '') },
+    }),
+    booksMoneyColumn<Row>({
+      id: 'comparison',
+      header: '',
+      amount: (x) => x.comparison,
+      currency: () => cur,
+      blank: (x) => x.amount === null,
+      text: (x) => signed(x.comparison),
+      def: { size: 180, header: () => (s?.compareAsOf ? formatDateKey(s.compareAsOf) : '') },
+    }),
+  ];
+  const tableFor = (sec: () => BsSection | undefined) =>
+    createDataTable<Row>({
+      get data() {
+        const x = sec();
+        return x ? rowsOf(x) : [];
+      },
+      columns,
+      getRowId: (x) => x.key,
+      state: {
+        get columnVisibility() {
+          return { comparison: !!s?.compareAsOf };
+        },
+      },
+    });
+  const models = {
+    assets: tableFor(() => s?.sections.find((x) => x.section === 'assets')),
+    liabilities: tableFor(() => s?.sections.find((x) => x.section === 'liabilities')),
+    equity: tableFor(() => s?.sections.find((x) => x.section === 'equity')),
+  };
 </script>
 
-<BooksShell
-  page={p}
-  access={books.access}
-  overview={books.overview}
-  current="balance-sheet"
-  title={m.finance_books_tab_balance_sheet()}
-  lead={m.finance_books_bs_lead()}
-  currency={books.currency}
-  {exportCsv}
-  exportName={`balance-sheet-${cur}-${asOf}.csv`}
->
-  {#snippet controls()}
-    {#if asOf}
-      <div class="flex items-center gap-2" role="group" aria-labelledby="bs-as-of">
-        <span id="bs-as-of" class="text-sm text-muted-foreground">{m.finance_books_as_of()}</span>
-        <DateStepper
-          value={asOf}
-          today={books.today}
-          max={books.today}
-          format={(k) => formatDateKey(k)}
-          onchange={(k) => setQuery(page.url, { asOf: k === books.today ? null : k })}
-        />
-      </div>
-      <Button
-        variant={compareAsOf ? 'secondary' : 'outline'}
-        size="sm"
-        aria-pressed={!!compareAsOf}
-        onclick={() => setQuery(page.url, { compare: compareAsOf ? null : lastYearEnd })}
-        >{compareAsOf
-          ? m.finance_books_bs_compare_off({ date: formatDateKey(compareAsOf) })
-          : m.finance_books_bs_compare_last_year()}</Button
-      >
-    {/if}
-  {/snippet}
-
-  {#if bs.isError && !bs.data}
-    <ErrorState
-      title={m.finance_books_error()}
-      message={toPresentedError(bs.error).message}
-      onRetry={() => bs.refetch()}
-      class="items-start text-left"
-    />
-  {:else if bs.isPending}
-    <div aria-busy="true">
-      <span class="sr-only">{m.finance_books_loading()}</span>
-      <div class="divide-y border-y">
-        {#each [0, 1, 2, 3, 4, 5, 6] as i (i)}
-          <div class="flex items-center gap-4 py-3.5">
-            <Skeleton class="h-4 w-48" /><Skeleton class="ml-auto h-4 w-28" />
-          </div>
-        {/each}
-      </div>
-    </div>
-  {:else if s}
-    <div data-balanced={s.totals.balanced ? 'yes' : 'no'}>
-      <Alert
-        tone={s.totals.balanced ? 'success' : 'destructive'}
-        title={s.totals.balanced
-          ? m.finance_books_bs_balanced()
-          : m.finance_books_bs_not_balanced()}
-      >
-        <span class="tabular-nums"
-          >{m.finance_books_bs_identity({
-            assets: money(s.totals.assets),
-            le: money(s.totals.liabilitiesAndEquity),
-            date: formatDateKey(s.asOf),
-          })}</span
-        >
-      </Alert>
-    </div>
-    {#if s.pending > 0}
-      <p class="text-sm text-muted-foreground">
-        {m.finance_books_bs_pending({ count: s.pending })}
-      </p>
-    {/if}
-
-    {#each s.sections as sec (sec.section)}
-      <Table.Root
-        caption={bsSectionLabel(sec.section)}
-        class={cn(bs.isFetching && 'opacity-70')}
-        data-bs-section={sec.section}
-      >
-        <Table.Header>
-          <Table.Row>
-            <Table.Head>{bsSectionLabel(sec.section)}</Table.Head>
-            <Table.Head numeric>{formatDateKey(s.asOf)}</Table.Head>
-            {#if s.compareAsOf}
-              <Table.Head numeric class="max-sm:hidden">{formatDateKey(s.compareAsOf)}</Table.Head>
-            {/if}
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {#each sec.groups as g (g.group)}
-            <Table.Row>
-              <Table.Cell
-                class="pt-5 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                >{groupLabel(g.group)}</Table.Cell
-              >
-              <Table.Cell numeric class="pt-5 text-muted-foreground">{money(g.total)}</Table.Cell>
-              {#if s.compareAsOf}
-                <Table.Cell numeric class="pt-5 text-muted-foreground max-sm:hidden"
-                  >{money(g.comparison)}</Table.Cell
-                >
-              {/if}
-            </Table.Row>
-            {#each g.lines as l (l.account?.id ?? l.kind)}
-              {@const href = statementHref(l)}
-              <Table.Row>
-                <Table.Cell class="pl-4">
-                  {#if href}
-                    <Button
-                      variant="link"
-                      {href}
-                      class="h-auto min-h-11 justify-start p-0 text-left whitespace-normal text-foreground"
-                      >{lineName(l)}</Button
-                    >
-                  {:else}
-                    <span class="text-foreground">{lineName(l)}</span>
-                  {/if}
-                </Table.Cell>
-                <Table.Cell numeric>{money(l.amount)}</Table.Cell>
-                {#if s.compareAsOf}
-                  <Table.Cell numeric class="max-sm:hidden">{money(l.comparison)}</Table.Cell>
-                {/if}
-              </Table.Row>
-            {/each}
-          {/each}
-        </Table.Body>
-        <tfoot>
-          <tr class="border-t-2 border-foreground/80">
-            <th scope="row" class="h-12 text-left font-semibold text-foreground"
-              >{m.finance_books_bs_total({ section: bsSectionLabel(sec.section) })}</th
-            >
-            <td
-              class="pl-3 text-right font-semibold whitespace-nowrap text-foreground tabular-nums"
-              data-section-total>{money(sec.total)}</td
-            >
-            {#if s.compareAsOf}
-              <td
-                class="pl-3 text-right whitespace-nowrap text-muted-foreground tabular-nums max-sm:hidden"
-                >{money(sec.comparison)}</td
-              >
-            {/if}
-          </tr>
-        </tfoot>
-      </Table.Root>
-    {/each}
-
-    {#if s.checks.length}
-      <section class="flex flex-col gap-2" aria-labelledby="bs-checks">
-        <h2 id="bs-checks" class="text-base font-semibold text-foreground">
-          {m.finance_books_bs_checks()}
-        </h2>
-        <ul class="divide-y border-y" data-bs-checks>
-          {#each s.checks as c (c.key)}
-            <li class="flex flex-wrap items-baseline justify-between gap-2 py-3 text-sm">
-              <span class="text-foreground">{balanceCheckLabel(c.key)}</span>
-              <span
-                class={cn(
-                  'tabular-nums',
-                  c.matches ? 'text-success' : 'text-warning-soft-foreground',
-                )}
-                data-check={c.key}
-                data-matches={c.matches ? 'yes' : 'no'}
-                >{c.matches
-                  ? m.finance_books_bs_check_ok({ amount: money(c.books) })
-                  : m.finance_books_bs_check_off({
-                      books: money(c.books),
-                      source: money(c.source),
-                    })}</span
-              >
-            </li>
-          {/each}
-        </ul>
-        <p class="text-xs text-muted-foreground">{m.finance_books_bs_checks_note()}</p>
-      </section>
-    {/if}
+{#snippet labelCell(x: Row)}
+  {#if x.kind === 'group'}
+    <span class="block pt-3 text-[0.8125rem] font-semibold text-muted-foreground">{x.label}</span>
+  {:else if x.kind === 'total'}
+    <span class="block text-sm font-semibold text-foreground">{x.label}</span>
+  {:else if x.href}
+    <a
+      href={x.href}
+      class="-my-2 inline-flex min-h-10 items-center py-2 pl-3 text-sm whitespace-normal text-foreground underline-offset-4 hover:underline"
+      >{x.label}</a
+    >
+  {:else}
+    <span class="block pl-3 text-sm text-foreground">{x.label}</span>
   {/if}
-</BooksShell>
+{/snippet}
+
+<svelte:head
+  ><title
+    >{m.finance_books_tab_balance_sheet()} · {m.finance_books_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
+  ></svelte:head
+>
+
+{#if p && books.access}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <PageHeader title={m.finance_books_tab_balance_sheet()} description={m.finance_books_bs_lead()}>
+      {#snippet actions()}
+        {#if books.access?.read}
+          <BooksActions
+            access={books.access}
+            overview={books.overview.data}
+            currency={books.currency}
+            {exportCsv}
+            exportName={`balance-sheet-${cur}-${asOf}.csv`}
+          />
+        {/if}
+      {/snippet}
+      {#snippet tabs()}
+        {#if books.access?.read}<BooksTabs
+            page={p}
+            access={books.access}
+            current="balance-sheet"
+          />{/if}
+      {/snippet}
+    </PageHeader>
+
+    {#if !books.access.read}
+      <BooksGate page={p} access={books.access} />
+    {:else}
+      <BooksBody overview={books.overview} current="balance-sheet">
+        {#if asOf}
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <div class="flex items-center gap-2" role="group" aria-labelledby="bs-as-of">
+              <span id="bs-as-of" class="text-sm text-muted-foreground"
+                >{m.finance_books_as_of()}</span
+              >
+              <DateStepper
+                value={asOf}
+                today={books.today}
+                max={books.today}
+                format={(k) => formatDateKey(k)}
+                onchange={(k) => setQuery(page.url, { asOf: k === books.today ? null : k })}
+              />
+            </div>
+            <Button
+              variant={compareAsOf ? 'secondary' : 'outline'}
+              aria-pressed={!!compareAsOf}
+              onclick={() => setQuery(page.url, { compare: compareAsOf ? null : lastYearEnd })}
+              >{compareAsOf
+                ? m.finance_books_bs_compare_off({ date: formatDateKey(compareAsOf) })
+                : m.finance_books_bs_compare_last_year()}</Button
+            >
+          </div>
+        {/if}
+
+        {#if bs.isError && !bs.data}
+          <ErrorState
+            title={m.finance_books_error()}
+            message={toPresentedError(bs.error).message}
+            onRetry={() => bs.refetch()}
+            class="items-start text-left"
+          />
+        {:else if bs.isPending}
+          <div class="flex flex-col gap-10">
+            <KpiGrid label={m.finance_ui_books_bs_summary()} loading>
+              {#snippet lead()}
+                <Kpi emphasis="lead" label={bsSectionLabel('assets')} value="" loading />
+              {/snippet}
+              <Kpi label={bsSectionLabel('liabilities')} value="" loading />
+              <Kpi label={bsSectionLabel('equity')} value="" loading />
+            </KpiGrid>
+            <TableSkeleton
+              label={m.finance_books_loading()}
+              columns={[
+                { label: m.finance_books_col_account() },
+                { label: m.finance_books_col_balance(), numeric: true },
+              ]}
+              rows={8}
+            />
+          </div>
+        {:else if s}
+          {@const t = s.totals}
+          {@const c = s.comparisonTotals}
+          <div class={['flex flex-col gap-10', bs.isFetching && 'opacity-70']}>
+            <KpiGrid label={m.finance_ui_books_bs_summary()}>
+              {#snippet lead()}
+                <Kpi
+                  emphasis="lead"
+                  label={m.finance_ui_books_bs_owns()}
+                  amount={t.assets}
+                  currency={cur}
+                  sub={m.finance_ui_books_bs_on({ date: formatDateKey(s.asOf) })}
+                  delta={delta(t.assets, c?.assets)}
+                >
+                  {#if funding.length}<MiniBar
+                      label={m.finance_ui_books_bs_funded()}
+                      segments={funding}
+                    />{/if}
+                </Kpi>
+              {/snippet}
+              <Kpi
+                label={bsSectionLabel('liabilities')}
+                amount={t.liabilities}
+                currency={cur}
+                delta={delta(t.liabilities, c?.liabilities, false)}
+              />
+              <Kpi
+                label={bsSectionLabel('equity')}
+                amount={t.equity}
+                currency={cur}
+                tone={t.equity < 0 ? 'destructive' : 'default'}
+                delta={delta(t.equity, c?.equity)}
+              />
+            </KpiGrid>
+
+            <div class="flex flex-col gap-2" data-balanced={t.balanced ? 'yes' : 'no'}>
+              <p
+                class={[
+                  'inline-flex items-center gap-1.5 text-sm font-medium',
+                  t.balanced ? 'text-success' : 'text-destructive',
+                ]}
+              >
+                <Icon name={t.balanced ? 'check-circle' : 'x-circle'} size={16} />{t.balanced
+                  ? m.finance_books_bs_balanced()
+                  : m.finance_books_bs_not_balanced()}
+              </p>
+              <p class="text-sm text-muted-foreground tabular-nums">
+                {m.finance_books_bs_identity({
+                  assets: money(t.assets),
+                  le: money(t.liabilitiesAndEquity),
+                  date: formatDateKey(s.asOf),
+                })}{#if s.pending > 0}
+                  {' '}{m.finance_books_bs_pending({ count: s.pending })}{/if}
+              </p>
+            </div>
+
+            {#each s.sections as sec (sec.section)}
+              <Section title={bsSectionLabel(sec.section)}>
+                <div data-bs-section={sec.section}>
+                  <DataTable
+                    model={models[sec.section]}
+                    label={bsSectionLabel(sec.section)}
+                    stickyFirstColumn
+                    exportFilename={null}
+                  />
+                </div>
+              </Section>
+            {/each}
+
+            {#if s.checks.length}
+              <Section title={m.finance_books_bs_checks()}>
+                <ul class="divide-y border-y" data-bs-checks>
+                  {#each s.checks as ck (ck.key)}
+                    <li
+                      class="flex min-h-14 flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                    >
+                      <span class="text-foreground">{balanceCheckLabel(ck.key)}</span>
+                      <span
+                        class={[
+                          'inline-flex items-center gap-1.5 tabular-nums',
+                          ck.matches ? 'text-success' : 'text-warning-ink',
+                        ]}
+                        data-check={ck.key}
+                        data-matches={ck.matches ? 'yes' : 'no'}
+                        ><Icon name={ck.matches ? 'check-circle' : 'warning'} size={16} />{ck.matches
+                          ? m.finance_books_bs_check_ok({ amount: money(ck.books) })
+                          : m.finance_books_bs_check_off({
+                              books: money(ck.books),
+                              source: money(ck.source),
+                            })}</span
+                      >
+                    </li>
+                  {/each}
+                </ul>
+                {#snippet footnote()}<p>{m.finance_books_bs_checks_note()}</p>{/snippet}
+              </Section>
+            {/if}
+          </div>
+        {/if}
+      </BooksBody>
+    {/if}
+  </div>
+{/if}

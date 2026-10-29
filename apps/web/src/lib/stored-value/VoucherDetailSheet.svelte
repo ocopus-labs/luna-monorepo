@@ -25,7 +25,7 @@
     toast,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import VoucherCodePanel from './VoucherCodePanel.svelte';
+  import VoucherCodeShown from './VoucherCodeShown.svelte';
   import {
     fundingMethodLabel,
     voucherEntryLabel,
@@ -124,7 +124,7 @@
       </Sheet.Header>
       <div class="px-6 py-5">
         {#if replaced.code}
-          <VoucherCodePanel
+          <VoucherCodeShown
             voucher={replaced.voucher}
             code={replaced.code}
             {businessName}

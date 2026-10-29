@@ -21022,8 +21022,17 @@ export interface components {
             voidedByName: string | null;
         };
         CustomerReceiptListResponseDto: {
+            /** @description UI-4c: the matching receipts (all pages, not voided) per method and currency. */
+            byMethod: components["schemas"]["CustomerReceiptMethodTotalDto"][];
             receipts: components["schemas"]["CustomerReceiptDto"][];
             total: number;
+        };
+        CustomerReceiptMethodTotalDto: {
+            amount: string;
+            count: number;
+            currency: string;
+            /** @enum {string} */
+            method: "upi" | "card" | "cash" | "bank_transfer" | "cheque";
         };
         CustomerReceiptResponseDto: {
             idempotentReplay?: boolean;
@@ -27859,6 +27868,22 @@ export interface components {
             /** @enum {string} */
             status: "active" | "inactive";
         };
+        PayableToBillAgeDto: {
+            receipts: number;
+            value: string;
+        };
+        PayableToBillDto: {
+            currency: string;
+            older: components["schemas"]["PayableToBillAgeDto"];
+            /** @description `YYYY-MM-DD` the oldest of them arrived (business calendar). */
+            oldest: string | null;
+            receipts: number;
+            /** @description Suppliers those receipts are from. */
+            suppliers: number;
+            thisMonth: components["schemas"]["PayableToBillAgeDto"];
+            thisWeek: components["schemas"]["PayableToBillAgeDto"];
+            value: string;
+        };
         PayableTotalsDto: {
             ageing: components["schemas"]["PayableAgeingDto"];
             balance: string;
@@ -27867,11 +27892,15 @@ export interface components {
             open: string;
             overdue: string;
             suppliers: number;
+            /** @description UI-4c: of `suppliers`, those with something past due. */
+            suppliersOverdue: number;
         };
         PayablesResponseDto: {
             /** @description Business date the ageing is as of. */
             asOf: string;
             suppliers: components["schemas"]["SupplierPayableDto"][];
+            /** @description UI-4c: the whole business's receipts still to bill (not narrowed by `q`/`filter`); null when none. */
+            toBill: components["schemas"]["PayableToBillDto"] | null;
             total: number;
             /** @description Over every matching supplier, one per currency. */
             totals: components["schemas"]["PayableTotalsDto"][];
@@ -28939,12 +28968,21 @@ export interface components {
             matchStatus: "matched" | "mismatch";
             note: string | null;
             number: number;
+            /**
+             * @description UI-4c: what it still owes (total − returned − paid, RX-07 `billOutstanding`;
+             *     below zero = debit notes after it was paid); null unless posted.
+             */
+            outstanding: string | null;
+            /** @description UI-4c: paid against it (vendor payment allocations). */
+            paidAmount: string;
             placeOfSupply: string | null;
             postedAt: string | null;
             release: {
                 by: string;
                 note: string | null;
             };
+            /** @description UI-4c: debit notes raised against it. */
+            returnedAmount: string;
             revaluedAmount: string;
             roundOff: string;
             sgstAmount: string;
@@ -29168,6 +29206,13 @@ export interface components {
             taxId?: string | null;
         };
         PurchaseReceiptDto: {
+            /**
+             * @description UI-4c: how much of the receipt is on supplier bills (held or posted):
+             *     `none`, `part` (some goods or the charges still to bill) or `billed`.
+             *     A quantity, not money, so every role gets it.
+             * @enum {string}
+             */
+            billing: "none" | "part" | "billed";
             costOverride: {
                 by: string;
                 note: string | null;
@@ -29198,6 +29243,8 @@ export interface components {
             /** @description The supplier invoice's date, `YYYY-MM-DD`. */
             supplierInvoiceDate: string | null;
             supplierInvoiceNo: string | null;
+            /** @description UI-4c: goods at the receipt price plus charges not on a bill yet; null for STAFF. */
+            unbilledValue: string | null;
             /** @description Σ line values (as billed, before charges), null for STAFF. */
             value: string | null;
         };
@@ -32755,6 +32802,8 @@ export interface components {
             bankAccountLast4: string | null;
             openItems: components["schemas"]["PayableOpenItemDto"][];
             payable: components["schemas"]["SupplierPayableDto"];
+            /** @description UI-4c: this supplier's receipts still to bill; null when none. */
+            toBill: components["schemas"]["PayableToBillDto"] | null;
         };
         SupplierPayableDto: {
             ageing: components["schemas"]["PayableAgeingDto"];

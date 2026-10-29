@@ -96,6 +96,7 @@ import type {
   ReceivableStatementDto,
   ReceivablesResponseDto,
   UpdateCustomerCreditDto,
+  CustomerReceiptMethodTotalDto,
 } from './dto/receivables.dto';
 
 type Tx = Prisma.TransactionClient;
@@ -707,7 +708,11 @@ export class ReceivablesService {
       limit: number;
       offset: number;
     },
-  ): Promise<{ receipts: CustomerReceiptDto[]; total: number }> {
+  ): Promise<{
+    receipts: CustomerReceiptDto[];
+    total: number;
+    byMethod: CustomerReceiptMethodTotalDto[];
+  }> {
     if (options.from || options.to) {
       checkRange(options.from ?? null, options.to ?? options.from ?? '');
     }
@@ -735,7 +740,10 @@ export class ReceivablesService {
         },
       }),
     };
-    const [rows, total] = await this.prisma.$transaction([
+    // UI-4c: the method mix of every matching receipt that stands (a voided
+    // one took no money); a "voided only" filter has no mix.
+    const voidedOnly = !options.advance && options.status === 'voided';
+    const [rows, total, mix] = await this.prisma.$transaction([
       this.prisma.customerReceipt.findMany({
         where,
         include: RECEIPT_INCLUDE,
@@ -744,9 +752,22 @@ export class ReceivablesService {
         skip: options.offset,
       }),
       this.prisma.customerReceipt.count({ where }),
+      this.prisma.customerReceipt.groupBy({
+        by: ['method', 'currency'],
+        where: voidedOnly
+          ? { businessId, id: { in: [] } }
+          : { ...where, voidedAt: null },
+        _sum: { amount: true },
+        _count: { _all: true },
+        orderBy: { method: 'asc' },
+      }),
     ]);
     const names = await this.voiderNames(rows);
-    return { receipts: rows.map((r) => this.receiptView(r, names)), total };
+    return {
+      receipts: rows.map((r) => this.receiptView(r, names)),
+      total,
+      byMethod: receiptMethodMix(mix),
+    };
   }
 
   async findReceipt(
@@ -1485,6 +1506,28 @@ export class ReceivablesService {
       voidReason: r.voidReason,
     };
   }
+}
+
+/** UI-4c: the receipts' method mix, per currency, biggest amount first. */
+export function receiptMethodMix(
+  groups: ReadonlyArray<{
+    method: string;
+    currency: string;
+    _sum?: { amount?: Prisma.Decimal | null } | null;
+    _count?: { _all?: number } | true | null;
+  }>,
+): CustomerReceiptMethodTotalDto[] {
+  return groups
+    .map((g) => ({
+      method: g.method as CustomerReceiptMethodTotalDto['method'],
+      currency: g.currency,
+      count:
+        typeof g._count === 'object' && g._count ? (g._count._all ?? 0) : 0,
+      amount: dec(g._sum?.amount ?? 0),
+    }))
+    .filter((g) => g.count > 0)
+    .sort((a, b) => b.amount.cmp(a.amount) || a.method.localeCompare(b.method))
+    .map((g) => ({ ...g, amount: money(g.amount) }));
 }
 
 function ageingDto(b: ReceivableBuckets): ReceivableAgeingDto {

@@ -8,28 +8,40 @@
     fetchStatement,
     searchKey,
     formatDateKey,
-    formatMoney,
     toPresentedError,
     type StatementParty,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
-    Alert,
-    Button,
     Combobox,
+    DataTable,
     ErrorState,
+    FactList,
     Field,
+    PageEmpty,
+    PageHeader,
+    PeriodStepper,
     Select,
-    Skeleton,
-    Table,
-    cn,
+    TableSkeleton,
+    createDataTable,
+    renderSnippet,
+    type ColumnDef,
+    type Fact,
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
-  import BooksShell from '$lib/finance/books/BooksShell.svelte';
-  import BooksRange from '$lib/finance/books/BooksRange.svelte';
+  import BooksActions from '$lib/finance/books/BooksActions.svelte';
+  import BooksBody from '$lib/finance/books/BooksBody.svelte';
+  import BooksGate from '$lib/finance/books/BooksGate.svelte';
   import { useBooks } from '$lib/finance/books/books.svelte';
-  import { accountLabel, docTypeLabel, documentHref } from '$lib/finance/books/labels';
+  import { booksMoney, booksMoneyColumn } from '$lib/finance/books/columns';
+  import { booksPeriod } from '$lib/finance/books/period';
+  import {
+    accountLabel,
+    docTypeLabel,
+    documentHref,
+    narrationText,
+  } from '$lib/finance/books/labels';
   import { setQuery } from '$lib/finance/expenses/url';
   import type { PageProps } from './$types';
 
@@ -39,6 +51,9 @@
    * server's, debit positive, shown as Dr/Cr). On Debtors the statement
    * narrows to walk-in sales or to one customer (the sub-ledger by id; the
    * customer's name comes from Customers, never from the books).
+   * UI-4c Detail: back to Accounts, the opening / debits / credits /
+   * closing facts, then the lines on the shared table; an account with
+   * nothing in the period says so instead of a table of dead columns.
    */
   let { data }: PageProps = $props();
   const books = useBooks(() => data);
@@ -118,11 +133,10 @@
   let wantCustomer = $state(false);
 
   function signed(n: number): string {
-    if (n > 0) return m.finance_books_balance_dr({ amount: formatMoney(n, cur) });
-    if (n < 0) return m.finance_books_balance_cr({ amount: formatMoney(-n, cur) });
-    return formatMoney(0, cur);
+    if (n > 0) return m.finance_books_balance_dr({ amount: booksMoney(n, cur) ?? '' });
+    if (n < 0) return m.finance_books_balance_cr({ amount: booksMoney(-n, cur) ?? '' });
+    return m.finance_ui_books_nil();
   }
-  const amount = (n: number) => (n ? formatMoney(n, cur) : '');
   const exportCsv = $derived(
     filters && p && accountId
       ? () => exportStatementCsv(books.client, p.businessId, accountId, filters)
@@ -141,173 +155,225 @@
         }
       : null,
   );
+  const period = $derived(
+    range && p ? booksPeriod(() => page.url, range, books.today, p.fyStartMonth) : null,
+  );
+  // The period's debits and credits on this account (one currency, the
+  // server's lines; the opening and closing are the server's own figures).
+  const moved = $derived.by(() => {
+    const lines = st?.lines ?? [];
+    return {
+      debit: lines.reduce((s, l) => s + l.debit, 0),
+      credit: lines.reduce((s, l) => s + l.credit, 0),
+      debits: lines.filter((l) => l.debit > 0).length,
+      credits: lines.filter((l) => l.credit > 0).length,
+    };
+  });
+  const facts = $derived<Fact[]>(
+    st
+      ? [
+          {
+            id: 'opening',
+            label: m.finance_books_opening_balance(),
+            value: signed(st.opening),
+            sub: formatDateKey(st.from),
+          },
+          {
+            id: 'debit',
+            label: m.finance_books_col_debit(),
+            value: booksMoney(moved.debit, cur) ?? '—',
+            sub: m.finance_ui_books_entries({ count: moved.debits }),
+          },
+          {
+            id: 'credit',
+            label: m.finance_books_col_credit(),
+            value: booksMoney(moved.credit, cur) ?? '—',
+            sub: m.finance_ui_books_entries({ count: moved.credits }),
+          },
+          {
+            id: 'closing',
+            label: m.finance_books_closing_balance(),
+            value: signed(st.closing),
+            sub: formatDateKey(st.to),
+          },
+        ]
+      : [],
+  );
+  type Line = NonNullable<typeof st>['lines'][number];
+  const columns: ColumnDef<Line>[] = [
+    {
+      id: 'particulars',
+      header: m.finance_books_col_particulars(),
+      enableSorting: false,
+      meta: { primary: true, label: m.finance_books_col_particulars() },
+      cell: ({ row }) => renderSnippet(lineCell, row.original),
+    },
+    booksMoneyColumn<Line>({
+      id: 'debit',
+      header: m.finance_books_col_debit(),
+      amount: (l) => l.debit,
+      currency: () => cur,
+      def: { size: 140 },
+    }),
+    booksMoneyColumn<Line>({
+      id: 'credit',
+      header: m.finance_books_col_credit(),
+      amount: (l) => l.credit,
+      currency: () => cur,
+      def: { size: 140 },
+    }),
+    booksMoneyColumn<Line>({
+      id: 'balance',
+      header: m.finance_books_col_balance(),
+      amount: (l) => l.balance,
+      currency: () => cur,
+      text: (l) => signed(l.balance),
+      def: { size: 170 },
+    }),
+  ];
+  const model = createDataTable<Line>({
+    get data() {
+      return st?.lines ?? [];
+    },
+    columns,
+    getRowId: (l, i) => `${l.entryId}-${i}`,
+  });
 </script>
 
-<BooksShell
-  page={p}
-  access={books.access}
-  overview={books.overview}
-  current="accounts"
-  title={st ? accountLabel(st.account) : m.finance_books_statement()}
-  lead={m.finance_books_statement_lead()}
-  currency={books.currency}
-  {exportCsv}
-  {exportName}
-  {back}
->
-  {#snippet controls()}
-    {#if range && p}
-      <BooksRange
-        from={range.from}
-        to={range.to}
-        today={books.today}
-        fyStartMonth={p.fyStartMonth}
-      />
-    {/if}
-  {/snippet}
-
-  {#if isDebtors}
-    <div class="flex flex-wrap items-end gap-3" data-party-filter>
-      <Field.Root class="w-full sm:w-52">
-        <Field.Label>{m.finance_books_party()}</Field.Label>
-        <Select
-          value={wantCustomer && !party ? 'customer' : partyMode}
-          options={partyOptions}
-          onValueChange={(v) => {
-            wantCustomer = v === 'customer';
-            if (v === 'customer') return;
-            chosenName = null;
-            setQuery(page.url, { party: v || null, customer: null });
-          }}
-        />
-      </Field.Root>
-      {#if (wantCustomer || party?.kind === 'customer') && books.access?.customers}
-        <Field.Root class="w-full sm:w-72">
-          <Field.Label>{m.finance_books_customer()}</Field.Label>
-          <Combobox
-            value={party?.kind === 'customer' ? party.id : ''}
-            options={customerOptions}
-            placeholder={m.finance_books_customer_search()}
-            emptyText={term.trim().length < 2
-              ? m.finance_books_customer_type()
-              : m.finance_books_customer_none()}
-            onSearch={(q) => (term = q)}
-            onValueChange={(id) => {
-              chosenName = customerOptions.find((o) => o.value === id)?.label ?? null;
-              setQuery(page.url, { party: 'customer', customer: id });
-            }}
-          />
-        </Field.Root>
-      {/if}
-    </div>
-  {/if}
-
-  {#if statement.isError && !statement.data}
-    <ErrorState
-      title={m.finance_books_error()}
-      message={toPresentedError(statement.error).message}
-      onRetry={() => statement.refetch()}
-      class="items-start text-left"
-    />
-  {:else if statement.isPending}
-    <div aria-busy="true">
-      <span class="sr-only">{m.finance_books_loading()}</span>
-      <div class="divide-y border-y">
-        {#each [0, 1, 2, 3, 4] as i (i)}
-          <div class="flex items-center gap-4 py-3.5">
-            <Skeleton class="h-4 w-20" /><Skeleton class="h-4 w-56" /><Skeleton
-              class="ml-auto h-4 w-24"
-            />
-          </div>
-        {/each}
-      </div>
-    </div>
-  {:else if st}
-    {#if st.truncated}
-      <Alert tone="warning">{m.finance_books_statement_truncated({ count: st.lines.length })}</Alert
+{#snippet lineCell(l: Line)}
+  {@const href = p ? documentHref(p.tenant, l.document) : null}
+  <div class="flex min-w-0 flex-col gap-0.5">
+    {#if href}
+      <a
+        {href}
+        class="-my-2 inline-flex min-h-10 items-center py-2 text-sm font-medium whitespace-normal text-foreground underline-offset-4 hover:underline"
+        >{narrationText(l.narration)}</a
+      >
+    {:else}
+      <span class="text-sm font-medium whitespace-normal text-foreground"
+        >{narrationText(l.narration)}</span
       >
     {/if}
-    <Table.Root
-      caption={m.finance_books_statement_caption()}
-      class={cn(statement.isFetching && 'opacity-70')}
-      data-statement
+    <span class="text-xs text-muted-foreground tabular-nums"
+      >{formatDateKey(l.entryDate)} · {docTypeLabel(l.sourceType)}{#if l.partyType === 'customer'}
+        · {l.partyId ? m.finance_books_party_customer() : m.finance_books_party_walk_in()}{/if}</span
     >
-      <Table.Header>
-        <Table.Row>
-          <Table.Head>{m.finance_books_col_date()}</Table.Head>
-          <Table.Head>{m.finance_books_col_particulars()}</Table.Head>
-          <Table.Head numeric class="max-sm:hidden">{m.finance_books_col_debit()}</Table.Head>
-          <Table.Head numeric class="max-sm:hidden">{m.finance_books_col_credit()}</Table.Head>
-          <Table.Head numeric>{m.finance_books_col_balance()}</Table.Head>
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        <Table.Row>
-          <Table.Cell class="text-muted-foreground tabular-nums"
-            >{formatDateKey(st.from)}</Table.Cell
-          >
-          <Table.Cell class="font-medium">{m.finance_books_opening_balance()}</Table.Cell>
-          <Table.Cell class="max-sm:hidden"></Table.Cell>
-          <Table.Cell class="max-sm:hidden"></Table.Cell>
-          <Table.Cell numeric class="font-medium" data-opening>{signed(st.opening)}</Table.Cell>
-        </Table.Row>
-        {#each st.lines as l, i (`${l.entryId}-${i}`)}
-          {@const href = p ? documentHref(p.tenant, l.document) : null}
-          <Table.Row>
-            <Table.Cell class="text-muted-foreground tabular-nums"
-              >{formatDateKey(l.entryDate)}</Table.Cell
-            >
-            <Table.Cell>
-              <span class="flex flex-col">
-                {#if href}
-                  <Button
-                    variant="link"
-                    {href}
-                    class="h-auto min-h-11 justify-start p-0 text-left whitespace-normal text-foreground"
-                    >{l.narration}</Button
-                  >
-                {:else}
-                  <span class="text-foreground">{l.narration}</span>
-                {/if}
-                <span class="text-xs text-muted-foreground">
-                  {docTypeLabel(l.sourceType)}{#if l.partyType === 'customer'}
-                    · {l.partyId
-                      ? m.finance_books_party_customer()
-                      : m.finance_books_party_walk_in()}{/if}
-                  <span class="tabular-nums sm:hidden">
-                    · {l.debit
-                      ? m.finance_books_balance_dr({ amount: formatMoney(l.debit, cur) })
-                      : m.finance_books_balance_cr({ amount: formatMoney(l.credit, cur) })}</span
-                  >
-                </span>
-              </span>
-            </Table.Cell>
-            <Table.Cell numeric class="max-sm:hidden">{amount(l.debit)}</Table.Cell>
-            <Table.Cell numeric class="max-sm:hidden">{amount(l.credit)}</Table.Cell>
-            <Table.Cell numeric>{signed(l.balance)}</Table.Cell>
-          </Table.Row>
-        {/each}
-        {#if st.lines.length === 0}
-          <Table.Row>
-            <Table.Cell colspan={5} class="py-6 text-center text-sm text-muted-foreground">
-              {m.finance_books_statement_none()}
-            </Table.Cell>
-          </Table.Row>
+  </div>
+{/snippet}
+
+<svelte:head
+  ><title
+    >{st ? accountLabel(st.account) : m.finance_books_statement()} · {m.finance_books_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
+  ></svelte:head
+>
+
+{#if p && books.access}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <PageHeader
+      title={st ? accountLabel(st.account) : m.finance_books_statement()}
+      description={m.finance_books_statement_lead()}
+      {back}
+    >
+      {#snippet actions()}
+        {#if books.access?.read}
+          <BooksActions
+            access={books.access}
+            overview={books.overview.data}
+            currency={books.currency}
+            {exportCsv}
+            {exportName}
+          />
         {/if}
-      </Table.Body>
-      <tfoot>
-        <tr class="border-t-2 border-foreground/80">
-          <th scope="row" colspan={2} class="h-12 text-left font-semibold text-foreground"
-            >{m.finance_books_closing_balance()}</th
-          >
-          <td class="max-sm:hidden"></td>
-          <td class="max-sm:hidden"></td>
-          <td
-            class="text-right font-semibold whitespace-nowrap text-foreground tabular-nums"
-            data-closing>{signed(st.closing)}</td
-          >
-        </tr>
-      </tfoot>
-    </Table.Root>
-  {/if}
-</BooksShell>
+      {/snippet}
+    </PageHeader>
+
+    {#if !books.access.read}
+      <BooksGate page={p} access={books.access} />
+    {:else}
+      <BooksBody overview={books.overview} current="accounts">
+        <div class="flex flex-wrap items-end gap-3">
+          {#if period}<PeriodStepper {...period} />{/if}
+          {#if isDebtors}
+            <div class="flex flex-wrap items-end gap-3" data-party-filter>
+              <Field.Root class="w-full sm:w-52">
+                <Field.Label>{m.finance_books_party()}</Field.Label>
+                <Select
+                  value={wantCustomer && !party ? 'customer' : partyMode}
+                  options={partyOptions}
+                  onValueChange={(v) => {
+                    wantCustomer = v === 'customer';
+                    if (v === 'customer') return;
+                    chosenName = null;
+                    setQuery(page.url, { party: v || null, customer: null });
+                  }}
+                />
+              </Field.Root>
+              {#if (wantCustomer || party?.kind === 'customer') && books.access?.customers}
+                <Field.Root class="w-full sm:w-72">
+                  <Field.Label>{m.finance_books_customer()}</Field.Label>
+                  <Combobox
+                    value={party?.kind === 'customer' ? party.id : ''}
+                    options={customerOptions}
+                    placeholder={m.finance_books_customer_search()}
+                    emptyText={term.trim().length < 2
+                      ? m.finance_books_customer_type()
+                      : m.finance_books_customer_none()}
+                    onSearch={(q) => (term = q)}
+                    onValueChange={(id) => {
+                      chosenName = customerOptions.find((o) => o.value === id)?.label ?? null;
+                      setQuery(page.url, { party: 'customer', customer: id });
+                    }}
+                  />
+                </Field.Root>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        {#if statement.isError && !statement.data}
+          <ErrorState
+            title={m.finance_books_error()}
+            message={toPresentedError(statement.error).message}
+            onRetry={() => statement.refetch()}
+            class="items-start text-left"
+          />
+        {:else if statement.isPending}
+          <FactList label={m.finance_books_statement()} facts={[]} loading />
+          <TableSkeleton
+            label={m.finance_books_loading()}
+            columns={[
+              { label: m.finance_books_col_particulars() },
+              { label: m.finance_books_col_debit(), numeric: true },
+              { label: m.finance_books_col_credit(), numeric: true },
+              { label: m.finance_books_col_balance(), numeric: true },
+            ]}
+            rows={6}
+          />
+        {:else if st}
+          <div class={['flex flex-col gap-8', statement.isFetching && 'opacity-70']}>
+            <FactList label={m.finance_books_statement()} {facts} />
+            {#if st.truncated}
+              <p class="text-sm text-warning-ink">
+                {m.finance_books_statement_truncated({ count: st.lines.length })}
+              </p>
+            {/if}
+            {#if st.lines.length === 0}
+              <PageEmpty kind="filtered" level={2} title={m.finance_books_statement_none()} />
+            {:else}
+              <div data-statement>
+                <DataTable
+                  {model}
+                  label={m.finance_books_statement_caption()}
+                  stickyFirstColumn
+                  exportFilename={null}
+                />
+              </div>
+            {/if}
+          </div>
+        {/if}
+      </BooksBody>
+    {/if}
+  </div>
+{/if}

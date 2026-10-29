@@ -355,3 +355,17 @@ export function closeGstReturnLabel(key: string): string {
     ? m.finance_books_close_gst_return({ name, month: closeMonthLabel(month) })
     : key;
 }
+
+/**
+ * UI-4c copy pass: a journal entry's narration without the internal payment
+ * reference ("Receipt PAY-MVR7M7UO-8F3CEBC1 for ANDH2627/000034" reads
+ * "Receipt for ANDH2627/000034"). The stored narration is unchanged (Tally
+ * and the CSV keep it); invoice and credit-note numbers stay, they are
+ * the business's own series.
+ */
+export function narrationText(narration: string): string {
+  return narration
+    .replace(/\s*\b(?:PAY|ORD|RFD|REF)-[A-Z0-9]{6,}-[A-Z0-9]{6,}\b/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}

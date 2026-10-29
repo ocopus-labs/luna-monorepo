@@ -3,54 +3,60 @@
     fetchGiftVouchers,
     fetchStoredValueSummary,
     fetchWallets,
+    formatDateKey,
     formatDateTime,
-    formatMoney,
     invalidateStoredValue,
     storedValueKeys,
     toSectionState,
     type GiftVoucher,
     type GiftVoucherListFilters,
+    type WalletListItem,
+    dateKey,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    Badge,
     Button,
-    EmptyState,
-    Field,
+    DataTable,
     Icon,
-    Input,
+    Kpi,
+    KpiGrid,
+    PageEmpty,
+    PageHeader,
     PageTabs,
     Select,
-    Skeleton,
-    StatStrip,
-    Table,
-    cn,
-    type Stat,
+    cellMoneyText,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    searchParamsToTableState,
+    tableStateToSearchParams,
+    textColumn,
+    type ColumnDef,
+    type TableState,
+    type TableUrlOptions,
   } from '@ocopus/ui';
+  import { MiniDonut } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { financePage } from '$lib/finance/access';
   import { offlineState } from '$lib/offline/status.svelte';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import IssueVoucherDialog from '$lib/stored-value/IssueVoucherDialog.svelte';
   import VoucherDetailSheet from '$lib/stored-value/VoucherDetailSheet.svelte';
-  import {
-    voucherStatusLabel,
-    voucherStatusTone,
-    voucherValidUntil,
-  } from '$lib/stored-value/format';
+  import { voucherStatusLabel, voucherValidUntil } from '$lib/stored-value/format';
   import type { PageProps } from './$types';
 
   /**
-   * Finance › Gift vouchers (RX-48): what the business owes in stored value
-   * (unspent gift vouchers + customers' store credit, both liabilities in
-   * the books until spent; no GST until then), the vouchers sold (status,
-   * balance, expiry; sell one, cancel or replace one) and the customers with
-   * store credit. MANAGER+ and the accountant. Tab, status and search live
-   * in the URL.
+   * Finance › Gift vouchers (RX-48; UI-4c Report): what the business owes
+   * in stored value (unspent gift vouchers + customers' store credit, both
+   * liabilities in the books until spent; no GST until then). The lead is
+   * that total with its split as a ring; nothing sold yet is one first-run
+   * state, never a row of ₹0. Then the vouchers (status only when it isn't
+   * "active", balance, expiry; a row opens the voucher) or the customers
+   * with store credit, both on the shared server `DataTable`. MANAGER+ and
+   * the accountant. Tab, status, search, page and the open voucher live in
+   * the URL.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -59,6 +65,8 @@
   const queryClient = useQueryClient();
   const params = $derived(page.url.searchParams);
   const PAGE_SIZE = 25;
+  const URL_STATE: TableUrlOptions = { defaultPageSize: PAGE_SIZE };
+  const view = $derived(searchParamsToTableState(params, URL_STATE));
   const tab = $derived(params.get('tab') === 'wallets' ? 'wallets' : 'vouchers');
   const STATUSES = ['all', 'active', 'expired', 'voided', 'replaced'] as const;
   const status = $derived(
@@ -66,13 +74,13 @@
       ? (params.get('status') as (typeof STATUSES)[number])
       : 'all',
   );
-  const q = $derived(params.get('q') ?? '');
-  const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
+  const q = $derived(view.globalFilter ?? '');
+  const offset = $derived(view.pagination.pageIndex * PAGE_SIZE);
   const filters = $derived<GiftVoucherListFilters>({
     ...(status !== 'all' ? { status } : {}),
     ...(q ? { q } : {}),
     limit: PAGE_SIZE,
-    offset: (pageNo - 1) * PAGE_SIZE,
+    offset,
   });
 
   const summary = createQuery(() => ({
@@ -86,7 +94,7 @@
     enabled: !!p && !!access?.read && tab === 'vouchers',
     placeholderData: (prev: Awaited<ReturnType<typeof fetchGiftVouchers>> | undefined) => prev,
   }));
-  const walletPage = $derived({ limit: PAGE_SIZE, offset: (pageNo - 1) * PAGE_SIZE });
+  const walletPage = $derived({ limit: PAGE_SIZE, offset });
   const wallets = createQuery(() => ({
     queryKey: storedValueKeys.wallets(p?.businessId ?? '', walletPage),
     queryFn: () => fetchWallets(client, p!.businessId, walletPage),
@@ -101,32 +109,34 @@
   const walletSection = $derived(
     toSectionState(wallets, { isEmpty: (d) => d.wallets.length === 0 }),
   );
+  const s = $derived(summary.data ?? null);
+  const cur = $derived(s?.currency ?? p?.currency ?? 'INR');
   const money = (v: string | null | undefined) =>
-    v == null || !p ? '—' : formatMoney(v, summary.data?.currency ?? p.currency);
-  const stats = $derived<Stat[]>(
-    summary.data
+    v == null ? '—' : (cellMoneyText(v, cur)?.short ?? '—');
+  /** Nothing owed and nothing ever sold: one first run instead of ₹0 tiles. */
+  const nothingYet = $derived(
+    !!s &&
+      Number(s.totalLiability) === 0 &&
+      s.vouchersOutstanding === 0 &&
+      ((tab === 'vouchers' && voucherSection.status === 'empty') ||
+        (tab === 'wallets' && walletSection.status === 'empty')),
+  );
+  const split = $derived(
+    s
       ? [
-          {
-            id: 'total',
-            label: m.finance_sv_total_liability(),
-            value: money(summary.data.totalLiability),
-          },
           {
             id: 'vouchers',
             label: m.finance_sv_voucher_liability(),
-            value: money(summary.data.voucherLiability),
+            value: Number(s.voucherLiability),
+            display: moneyText(s.voucherLiability, cur)?.short ?? '',
           },
           {
             id: 'wallets',
             label: m.finance_sv_wallet_liability(),
-            value: money(summary.data.walletLiability),
+            value: Number(s.walletLiability),
+            display: moneyText(s.walletLiability, cur)?.short ?? '',
           },
-          {
-            id: 'count',
-            label: m.finance_sv_vouchers_outstanding(),
-            value: String(summary.data.vouchersOutstanding),
-          },
-        ]
+        ].filter((x) => x.value > 0)
       : [],
   );
 
@@ -146,44 +156,139 @@
       noScroll: true,
     });
   }
-  let search = $derived(q);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(v: string) {
-    search = v;
-    clearTimeout(timer);
-    timer = setTimeout(() => setParam('q', v.trim()), 300);
+  function clearFilters() {
+    void goto(href({ q: null, status: null }), { replaceState: true, keepFocus: true });
   }
-  $effect(() => () => clearTimeout(timer));
 
-  const tabs = $derived([
+  const tabsList = $derived([
     {
-      href: href({ tab: null, status: null, q: null }),
+      href: href({ tab: null, status: null, q: null, voucher: null }),
       label: m.finance_sv_tab_vouchers(),
       current: tab === 'vouchers',
     },
     {
-      href: href({ tab: 'wallets', status: null, q: null }),
+      href: href({ tab: 'wallets', status: null, q: null, voucher: null }),
       label: m.finance_sv_tab_wallets(),
       current: tab === 'wallets',
     },
   ]);
   const statusOptions = $derived(
-    STATUSES.map((s) => ({
-      value: s,
-      label: s === 'all' ? m.common_all() : voucherStatusLabel(s),
+    STATUSES.map((st) => ({
+      value: st,
+      label: st === 'all' ? m.common_all() : voucherStatusLabel(st),
     })),
-  );
-  const total = $derived(
-    tab === 'vouchers' ? (vouchers.data?.total ?? 0) : (wallets.data?.total ?? 0),
   );
 
   let issueOpen = $state(false);
-  let detailOpen = $state(false);
-  let detailId = $state<string | null>(null);
-  function openDetail(v: GiftVoucher) {
-    detailId = v.id;
-    detailOpen = true;
-  }
+  // The open voucher lives in the URL (`?voucher=<id>`): a row is a link.
+  const detailId = $derived(params.get('voucher'));
+  const detailOpen = $derived(!!detailId);
+  const voucherHref = (v: GiftVoucher) => href({ voucher: v.id, page: params.get('page') });
+
+  const onState = (next: TableState, previous: TableState) => {
+    const reset = next.globalFilter !== previous.globalFilter;
+    const qs = tableStateToSearchParams(
+      { ...next, pagination: reset ? { ...next.pagination, pageIndex: 0 } : next.pagination },
+      URL_STATE,
+      page.url.searchParams,
+    );
+    void goto(`?${qs}`, { keepFocus: true, noScroll: true, replaceState: reset });
+  };
+
+  const voucherColumns: ColumnDef<GiftVoucher>[] = [
+    textColumn<GiftVoucher>({
+      id: 'voucher',
+      header: m.finance_sv_col_voucher(),
+      value: (v) => v.number,
+      sub: (v) => m.finance_ui_sv_sold_on({ date: formatDateTime(v.issuedAt, { timeZone: p?.timezone }) }),
+      tag: (v) => (v.status === 'active' ? null : voucherStatusLabel(v.status)),
+      primary: true,
+      def: { enableSorting: false, size: 280 },
+    }),
+    moneyColumn<GiftVoucher>({
+      id: 'value',
+      header: m.finance_sv_col_value(),
+      amount: (v) => v.faceValue,
+      currency: () => cur,
+      def: { enableSorting: false, meta: { hideOnMobile: true } },
+    }),
+    moneyColumn<GiftVoucher>({
+      id: 'balance',
+      header: m.finance_sv_col_balance(),
+      amount: (v) => v.balance,
+      currency: () => cur,
+      def: { enableSorting: false },
+    }),
+    textColumn<GiftVoucher>({
+      id: 'expires',
+      header: m.finance_sv_col_expires(),
+      value: (v) =>
+        v.expiresAt ? voucherValidUntil(v.expiresAt, p?.timezone ?? '') : m.finance_sv_no_expiry(),
+      def: { enableSorting: false, meta: { hideOnMobile: true } },
+    }),
+  ];
+  const voucherModel = createDataTable<GiftVoucher>({
+    get data() {
+      return vouchers.data?.vouchers ?? [];
+    },
+    get rowCount() {
+      return vouchers.data?.total ?? 0;
+    },
+    columns: voucherColumns,
+    getRowId: (v) => v.id,
+    mode: 'server',
+    features: {
+      globalFilter: { placeholder: m.finance_ui_sv_search() },
+      pagination: { pageSizes: [PAGE_SIZE] },
+    },
+    state: {
+      get globalFilter() {
+        return view.globalFilter;
+      },
+      get pagination() {
+        return view.pagination;
+      },
+    },
+    onStateChange: onState,
+  });
+
+  const walletColumns: ColumnDef<WalletListItem>[] = [
+    textColumn<WalletListItem>({
+      id: 'customer',
+      header: m.finance_ui_sv_col_customer(),
+      value: (w) => w.customerName ?? m.finance_sv_customer_unnamed(),
+      sub: (w) => m.finance_ui_sv_updated({ date: formatDateKey(dateKey(w.updatedAt, { timeZone: p?.timezone })) }),
+      primary: true,
+      def: { enableSorting: false, size: 300 },
+    }),
+    moneyColumn<WalletListItem>({
+      id: 'balance',
+      header: m.finance_sv_col_balance(),
+      amount: (w) => w.balance,
+      currency: () => cur,
+      def: { enableSorting: false },
+    }),
+  ];
+  const walletModel = createDataTable<WalletListItem>({
+    get data() {
+      return wallets.data?.wallets ?? [];
+    },
+    get rowCount() {
+      return wallets.data?.total ?? 0;
+    },
+    columns: walletColumns,
+    getRowId: (w) => w.customerId,
+    mode: 'server',
+    features: { pagination: { pageSizes: [PAGE_SIZE] } },
+    state: {
+      get pagination() {
+        return view.pagination;
+      },
+    },
+    onStateChange: onState,
+  });
+  const tableStatus = (st: string) =>
+    st === 'loading' ? 'loading' : st === 'error' ? 'error' : 'data';
 </script>
 
 <svelte:head><title>{m.finance_sv_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
@@ -191,217 +296,139 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.read}
-  <StateNotice
-    icon="forbidden"
-    title={m.finance_sv_title()}
-    body={m.finance_sv_forbidden({ business: p.businessName })}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.finance_sv_title()} />
+    <PageEmpty
+      kind="restricted"
+      title={m.finance_ui_sv_restricted_title()}
+      description={m.finance_sv_forbidden({ business: p.businessName })}
+    />
+  </div>
 {:else}
-  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex flex-col gap-1">
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {m.finance_sv_title()}
-        </h1>
-        <p class="max-w-2xl text-[0.875rem] leading-6 text-muted-foreground">
-          {m.finance_sv_lead()}
-        </p>
-      </div>
-      {#if access.issue && !offlineState.active}
-        <Button size="touch" onclick={() => (issueOpen = true)} data-sell-voucher
-          ><Icon name="gift" size={20} />{m.finance_sv_issue_button()}</Button
-        >
-      {/if}
-    </header>
+  <div class="flex flex-col gap-10 pb-24 sm:pb-8">
+    <PageHeader title={m.finance_sv_title()} description={m.finance_ui_sv_lead()}>
+      {#snippet actions()}
+        {#if access.issue && !offlineState.active}
+          <Button onclick={() => (issueOpen = true)} data-sell-voucher
+            ><Icon name="gift" size={16} />{m.finance_sv_issue_button()}</Button
+          >
+        {/if}
+      {/snippet}
+      {#snippet tabs()}<PageTabs tabs={tabsList} label={m.finance_sv_title()} />{/snippet}
+    </PageHeader>
 
-    <section class="flex flex-col gap-3" aria-labelledby="sv-totals">
-      <h2 id="sv-totals" class="sr-only">{m.finance_sv_total_liability()}</h2>
-      {#if summary.data}
-        <StatStrip {stats} />
-        <p class="text-xs text-muted-foreground">{m.finance_sv_liability_note()}</p>
-      {:else}
-        <Skeleton class="h-16 w-full" />
-      {/if}
-    </section>
-
-    <PageTabs {tabs} label={m.finance_sv_title()} class="border-b" />
-
-    {#if tab === 'vouchers'}
-      <div class="flex flex-wrap items-end gap-3">
-        <Field.Root class="w-full sm:w-64">
-          <Field.Label class="sr-only">{m.finance_sv_search()}</Field.Label>
-          <Input
-            type="search"
-            value={search}
-            oninput={(e) => onSearch(e.currentTarget.value)}
-            placeholder={m.finance_sv_search()}
-          />
-        </Field.Root>
-        <Select
-          aria-label={`${m.finance_sv_filter_status()}: ${statusOptions.find((o) => o.value === status)?.label ?? ''}`}
-          value={status}
-          options={statusOptions}
-          onValueChange={(v) => setParam('status', v)}
-          class="w-full sm:w-48"
-        />
-      </div>
-      {#if vouchers.data && Number(vouchers.data.awaitingExpiry) > 0}
-        <p class="text-[0.8125rem] text-muted-foreground">
-          {m.finance_sv_awaiting_expiry({ amount: money(vouchers.data.awaitingExpiry) })}
-        </p>
-      {/if}
-      <SectionView
-        state={voucherSection}
-        noun={m.finance_sv_vouchers_noun()}
-        featureLabel={m.finance_sv_title()}
-        onRetry={() => vouchers.refetch()}
-        retrying={vouchers.isFetching}
-      >
-        {#snippet loading()}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2, 3, 4] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-20 max-md:hidden" /><Skeleton
-                  class="ml-auto h-4 w-20"
-                />
-              </div>
-            {/each}
-          </div>
-        {/snippet}
-        {#snippet empty()}
-          <EmptyState
-            icon="gift"
-            align="start"
-            title={m.finance_sv_vouchers_empty_title()}
-            description={m.finance_sv_vouchers_empty_desc()}
-          />
-        {/snippet}
-        {#snippet data(d)}
-          {#if d.vouchers.length === 0}
-            <p class="border-y py-10 text-center text-sm text-muted-foreground">
-              {m.finance_sv_no_match()}
-            </p>
-          {:else}
-            <Table.Root
-              caption={m.finance_sv_vouchers_caption()}
-              rowNavigation
-              class={cn(vouchers.isFetching && 'opacity-70')}
-            >
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head>{m.finance_sv_col_voucher()}</Table.Head>
-                  <Table.Head>{m.finance_sv_col_status()}</Table.Head>
-                  <Table.Head numeric class="max-md:hidden">{m.finance_sv_col_value()}</Table.Head>
-                  <Table.Head numeric>{m.finance_sv_col_balance()}</Table.Head>
-                  <Table.Head class="max-lg:hidden">{m.finance_sv_col_expires()}</Table.Head>
-                  <Table.Head class="max-lg:hidden">{m.finance_sv_col_sold()}</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {#each d.vouchers as v (v.id)}
-                  <Table.Row>
-                    <Table.Cell>
-                      <Button
-                        variant="link"
-                        data-row-primary
-                        class="h-auto min-h-11 p-0 font-medium text-foreground tabular-nums"
-                        onclick={() => openDetail(v)}>{v.number}</Button
-                      >
-                    </Table.Cell>
-                    <Table.Cell
-                      ><Badge tone={voucherStatusTone(v.status)}
-                        >{voucherStatusLabel(v.status)}</Badge
-                      ></Table.Cell
-                    >
-                    <Table.Cell numeric class="text-muted-foreground max-md:hidden"
-                      >{money(v.faceValue)}</Table.Cell
-                    >
-                    <Table.Cell numeric class="font-medium">{money(v.balance)}</Table.Cell>
-                    <Table.Cell class="text-muted-foreground max-lg:hidden"
-                      >{v.expiresAt
-                        ? voucherValidUntil(v.expiresAt, p.timezone)
-                        : m.finance_sv_no_expiry()}</Table.Cell
-                    >
-                    <Table.Cell class="text-muted-foreground max-lg:hidden"
-                      >{formatDateTime(v.issuedAt, { timeZone: p.timezone })}</Table.Cell
-                    >
-                  </Table.Row>
-                {/each}
-              </Table.Body>
-            </Table.Root>
-          {/if}
-        {/snippet}
-      </SectionView>
+    {#if nothingYet}
+      <PageEmpty
+        kind="first-run"
+        icon="gift"
+        title={tab === 'vouchers' ? m.finance_sv_vouchers_empty_title() : m.finance_sv_wallets_empty_title()}
+        description={tab === 'vouchers'
+          ? m.finance_sv_vouchers_empty_desc()
+          : m.finance_sv_wallets_empty_desc()}
+        action={tab === 'vouchers' && access.issue && !offlineState.active
+          ? { label: m.finance_sv_issue_button(), icon: 'gift', onclick: () => (issueOpen = true) }
+          : tab === 'wallets'
+            ? { label: m.finance_ui_sv_open_customers(), href: `${p.tenant}/customers`, icon: 'customers' }
+            : null}
+      />
     {:else}
-      <SectionView
-        state={walletSection}
-        noun={m.finance_sv_wallets_noun()}
-        featureLabel={m.finance_sv_title()}
-        onRetry={() => wallets.refetch()}
-        retrying={wallets.isFetching}
-      >
-        {#snippet loading()}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2, 3] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="h-4 w-40" /><Skeleton class="ml-auto h-4 w-20" />
-              </div>
-            {/each}
-          </div>
-        {/snippet}
-        {#snippet empty()}
-          <EmptyState
-            icon="payments"
-            align="start"
-            title={m.finance_sv_wallets_empty_title()}
-            description={m.finance_sv_wallets_empty_desc()}
-          />
-        {/snippet}
-        {#snippet data(d)}
-          <ul class={cn('divide-y border-y', wallets.isFetching && 'opacity-70')}>
-            {#each d.wallets as w (w.customerId)}
-              <li>
-                <Button
-                  variant="ghost"
-                  href={`${p.tenant}/customers?customer=${encodeURIComponent(w.customerId)}`}
-                  class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                >
-                  <span class="flex min-w-0 flex-col gap-0.5">
-                    <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                      >{w.customerName ?? m.finance_sv_customer_unnamed()}</span
-                    >
-                    <span class="text-xs text-muted-foreground"
-                      >{formatDateTime(w.updatedAt, { timeZone: p.timezone })}</span
-                    >
-                  </span>
-                  <span class="shrink-0 text-sm font-medium text-foreground tabular-nums"
-                    >{money(w.balance)}</span
-                  >
-                </Button>
-              </li>
-            {/each}
-          </ul>
-        {/snippet}
-      </SectionView>
-    {/if}
+      {#if !s || Number(s.totalLiability) > 0 || s.vouchersOutstanding > 0}
+        <KpiGrid
+          label={m.finance_sv_total_liability()}
+          loading={summary.isPending}
+          error={summary.isError && !s
+            ? {
+                message: m.finance_ui_sv_error(),
+                onRetry: () => summary.refetch(),
+                retrying: summary.isFetching,
+              }
+            : null}
+        >
+          {#snippet lead()}
+            <Kpi
+              emphasis="lead"
+              label={m.finance_sv_total_liability()}
+              amount={s?.totalLiability ?? null}
+              currency={cur}
+              sub={s
+                ? m.finance_ui_sv_vouchers_open({ count: s.vouchersOutstanding })
+                : null}
+              loading={summary.isPending}
+            >
+              {#if split.length > 1}
+                <MiniDonut
+                  label={m.finance_ui_sv_split()}
+                  data={split}
+                  scale={{ kind: 'money', currency: cur }}
+                />
+              {/if}
+            </Kpi>
+          {/snippet}
+        </KpiGrid>
+      {/if}
 
-    {#if total > PAGE_SIZE}
-      <nav class="flex items-center justify-end gap-2" aria-label={m.inv_pages()}>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={pageNo <= 1}
-          href={href({ page: String(pageNo - 1) })}
-          ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
+      {#if tab === 'vouchers'}
+        <DataTable
+          model={voucherModel}
+          label={m.finance_sv_vouchers_caption()}
+          status={tableStatus(voucherSection.status)}
+          errorMessage={m.finance_ui_sv_list_error()}
+          onRetry={() => vouchers.refetch()}
+          retrying={vouchers.isFetching}
+          rowHref={voucherHref}
+          rowLabel={(v) => v.number}
+          stickyFirstColumn
+          skeletonRows={6}
+          exportFilename={null}
         >
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={pageNo * PAGE_SIZE >= total}
-          href={href({ page: String(pageNo + 1) })}
-          >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
+          {#snippet toolbarEnd()}
+            <Select
+              aria-label={`${m.finance_sv_filter_status()}: ${statusOptions.find((o) => o.value === status)?.label ?? ''}`}
+              value={status}
+              options={statusOptions}
+              onValueChange={(v) => setParam('status', v)}
+              class="w-44"
+            />
+          {/snippet}
+          {#snippet noResults()}
+            <PageEmpty kind="filtered" title={m.finance_sv_no_match()} onClear={clearFilters} />
+          {/snippet}
+          {#snippet empty()}
+            <PageEmpty kind="filtered" title={m.finance_sv_no_match()} onClear={clearFilters} />
+          {/snippet}
+        </DataTable>
+        {#if vouchers.data && Number(vouchers.data.awaitingExpiry) > 0}
+          <p class="-mt-6 text-[0.8125rem] text-muted-foreground">
+            {m.finance_sv_awaiting_expiry({ amount: money(vouchers.data.awaitingExpiry) })}
+          </p>
+        {/if}
+      {:else}
+        <DataTable
+          model={walletModel}
+          label={m.finance_sv_tab_wallets()}
+          status={tableStatus(walletSection.status)}
+          errorMessage={m.finance_ui_sv_list_error()}
+          onRetry={() => wallets.refetch()}
+          retrying={wallets.isFetching}
+          rowHref={(w) => `${p.tenant}/customers?customer=${encodeURIComponent(w.customerId)}`}
+          rowLabel={(w) => w.customerName ?? m.finance_sv_customer_unnamed()}
+          stickyFirstColumn
+          skeletonRows={5}
+          exportFilename={null}
         >
-      </nav>
+          {#snippet empty()}
+            <PageEmpty
+              kind="first-run"
+              icon="payments"
+              title={m.finance_sv_wallets_empty_title()}
+              description={m.finance_sv_wallets_empty_desc()}
+            />
+          {/snippet}
+        </DataTable>
+      {/if}
+      {#if s && (Number(s.totalLiability) > 0 || s.vouchersOutstanding > 0)}
+        <p class="-mt-6 text-xs text-muted-foreground">{m.finance_sv_liability_note()}</p>
+      {/if}
     {/if}
   </div>
 
@@ -417,7 +444,18 @@
     />
   {/if}
   <VoucherDetailSheet
-    bind:open={detailOpen}
+    bind:open={
+      () => detailOpen,
+      (v) => {
+        if (!v && detailId) {
+          void goto(href({ voucher: null, page: params.get('page') }), {
+            replaceState: true,
+            keepFocus: true,
+            noScroll: true,
+          });
+        }
+      }
+    }
     {client}
     businessId={p.businessId}
     businessName={p.businessName}

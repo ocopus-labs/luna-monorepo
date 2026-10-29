@@ -40,7 +40,7 @@
 </script>
 
 {#if tabs.length > 1}
-  <div class={['border-b', className]}>
+  <div class={className}>
     <PageTabs label={m.finance_gst_nav_label()} {tabs} />
   </div>
 {/if}

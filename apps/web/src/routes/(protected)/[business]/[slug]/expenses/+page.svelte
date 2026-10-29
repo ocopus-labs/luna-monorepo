@@ -11,41 +11,46 @@
     isDateKey,
     shortDay,
     type ExpenseListFilters,
+    type ExpenseRow,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { EXPENSE_STATUSES, type ExpenseStatus } from '@ocopus/domain/browser';
   import {
-    Button,
+    Alert,
+    DataTable,
     DateStepper,
-    EmptyState,
-    ErrorState,
-    FigureStrip,
-    Icon,
-    PageTabs,
+    PageEmpty,
+    PageHeader,
+    SegmentedControl,
     Select,
-    Skeleton,
-    type Figure,
+    createDataTable,
+    searchParamsToTableState,
+    tableStateToSearchParams,
+    type TableUrlOptions,
   } from '@ocopus/ui';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
-  import { money } from '$lib/finance/format';
-  import ExpensesShell from '$lib/finance/expenses/ExpensesShell.svelte';
-  import ExpenseList from '$lib/finance/expenses/ExpenseList.svelte';
-  import { compareHint } from '$lib/finance/expenses/format';
-  import { setQuery, tabHref } from '$lib/finance/expenses/url';
+  import ExpenseFigures from '$lib/finance/expenses/ExpenseFigures.svelte';
+  import ExpensesActions from '$lib/finance/expenses/ExpensesActions.svelte';
+  import ExpensesGate from '$lib/finance/expenses/ExpensesGate.svelte';
+  import ExpensesTabs from '$lib/finance/expenses/ExpensesTabs.svelte';
+  import { expenseColumns, expenseHref } from '$lib/finance/expenses/columns';
+  import { setQuery } from '$lib/finance/expenses/url';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
 
   /**
-   * Expenses, one day (finance-brief §5.3, FIN-FR-29/-30/-62/-63): the day's
-   * server summary as a figure strip with deltas against the day before,
-   * status tabs with the server's counts, a category filter, and the day's
-   * expenses. `?date=` holds the day (a business-timezone key), so a past
-   * day is a link; filters and the page survive reload. Without the summary
-   * (STAFF) there is no figure strip: the list is their own expenses, with
-   * each one's amount and approval status, and no totals.
+   * Expenses, one day (finance-brief §5.3, FIN-FR-29/-30/-62/-63; UI-4c
+   * List): the day's server figures against the day before (roles that read
+   * totals), a status filter with the server's counts, a category filter,
+   * and the day's expenses on the shared `DataTable` (a row opens its
+   * sheet). `?date=` holds the day (a business-timezone key). With no
+   * categories yet the page is one first run with "Add a category" (the
+   * old "··· → Categories" banner). STAFF see only their own expenses and
+   * no totals.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -53,7 +58,9 @@
   const client = browserStaffClient();
 
   const PAGE_SIZE = 20;
+  const URL_STATE: TableUrlOptions = { defaultPageSize: PAGE_SIZE };
   const params = $derived(page.url.searchParams);
+  const view = $derived(searchParamsToTableState(params, URL_STATE));
   const today = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
   const day = $derived.by(() => {
     const d = params.get('date');
@@ -66,8 +73,6 @@
       : undefined,
   );
   const categoryId = $derived(params.get('category') || undefined);
-  const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
-  const openId = $derived(params.get('expense'));
   const ready = $derived(!!p && !!access?.read);
   const totals = $derived(ready && !!access?.summary);
 
@@ -77,7 +82,7 @@
     status,
     categoryId,
     limit: PAGE_SIZE,
-    offset: (pageNo - 1) * PAGE_SIZE,
+    offset: view.pagination.pageIndex * PAGE_SIZE,
   });
 
   const summary = createQuery(() => ({
@@ -104,74 +109,19 @@
 
   const cur = $derived(summary.data?.currency ?? list.data?.currency ?? p?.currency ?? 'INR');
   const own = $derived(!access?.summary || list.data?.scope === 'own');
-  const vs = $derived(before ? shortDay(before) : '');
-  const prev = $derived(previous.data ?? null);
-  const s = $derived(summary.data ?? null);
-  const lead = $derived<Figure>({
-    id: 'spent',
-    label: m.finance_fig_spent(),
-    title: m.finance_fig_spent_title(),
-    value: s ? money(s.totalAmount, cur) : null,
-    hint: s
-      ? prev
-        ? compareHint(prev.totalAmount, cur, { on: vs })
-        : m.finance_fig_spent_hint()
-      : null,
-  });
-  const figures = $derived<Figure[]>([
-    {
-      id: 'pending',
-      label: m.finance_expense_status_pending(),
-      value: s ? money(s.pendingAmount, cur) : null,
-      hint: s
-        ? s.counts.pending
-          ? m.finance_fig_waiting_approval({ count: s.counts.pending })
-          : m.finance_fig_none_waiting()
-        : null,
-      pending: !!s && s.pendingAmount > 0,
-    },
-    {
-      id: 'approved',
-      label: m.finance_expense_status_approved(),
-      value: s ? money(s.approvedAmount, cur) : null,
-      hint: s && prev ? compareHint(prev.approvedAmount, cur, { on: vs }) : null,
-    },
-    {
-      id: 'paid',
-      label: m.finance_expense_status_paid(),
-      value: s ? money(s.paidAmount, cur) : null,
-      hint: s && prev ? compareHint(prev.paidAmount, cur, { on: vs }) : null,
-    },
-    ...(s && s.rejectedAmount > 0
-      ? [
-          {
-            id: 'rejected',
-            label: m.finance_expense_status_rejected(),
-            value: money(s.rejectedAmount, cur),
-            hint: m.finance_fig_not_counted(),
-            tone: 'muted' as const,
-          },
-        ]
-      : []),
-  ]);
-
   const counts = $derived(list.data?.counts);
-  const tabs = $derived(
+  const statusOptions = $derived(
     (
       [
-        [null, m.common_all, counts?.all],
+        ['all', m.common_all, counts?.all],
         ['pending', m.finance_expense_status_pending, counts?.pending],
         ['approved', m.finance_expense_status_approved, counts?.approved],
         ['paid', m.finance_expense_status_paid, counts?.paid],
         ['rejected', m.finance_expense_status_rejected, counts?.rejected],
       ] as const
-    ).map(([value, label, count]) => ({
-      href: tabHref(page.url, 'status', value),
-      label: label(),
-      count: count ?? null,
-      current: (status ?? null) === value,
-      attention: value === 'pending' && (count ?? 0) > 0,
-    })),
+    )
+      .filter(([value, , count]) => value === 'all' || value === status || (count ?? 0) > 0)
+      .map(([value, label, count]) => ({ value, label: label(), count: count ?? undefined })),
   );
   const categoryOptions = $derived([
     { value: '', label: m.finance_all_categories() },
@@ -180,10 +130,6 @@
       label: c.isActive ? c.name : m.finance_cat_hidden({ name: c.name }),
     })),
   ]);
-
-  const total = $derived(list.data?.total ?? 0);
-  const firstRow = $derived(total === 0 ? 0 : (pageNo - 1) * PAGE_SIZE + 1);
-  const lastRow = $derived(Math.min(total, pageNo * PAGE_SIZE));
   const exportHref = $derived(
     p
       ? `${publicEnv().PUBLIC_API_BASE}${expensesExportPath(p.businessId, { from: day, to: day, status, categoryId })}`
@@ -192,145 +138,176 @@
   const dayLabel = $derived(
     day === today ? m.finance_today_day({ day: shortDay(day) }) : day ? formatDayKey(day) : '',
   );
+  const filtered = $derived(!!status || !!categoryId);
+  const nothingThisDay = $derived(
+    !!list.data && list.data.total === 0 && !filtered && (!totals || summary.data?.totalAmount === 0),
+  );
+
+  let categoriesOpen = $state(false);
+  let formOpen = $state(false);
+  let noCategories = $state(false);
+
+  const model = createDataTable<ExpenseRow>({
+    get data() {
+      return list.data?.expenses ?? [];
+    },
+    get rowCount() {
+      return list.data?.total ?? 0;
+    },
+    get columns() {
+      return expenseColumns({ today });
+    },
+    getRowId: (e) => e.id,
+    mode: 'server',
+    features: { pagination: { pageSizes: [PAGE_SIZE] } },
+    state: {
+      get pagination() {
+        return view.pagination;
+      },
+    },
+    onStateChange: (next) => {
+      const qs = tableStateToSearchParams(next, URL_STATE, page.url.searchParams);
+      void goto(`?${qs}`, { keepFocus: true, noScroll: true });
+    },
+  });
 </script>
 
-<ExpensesShell
-  page={p}
-  {access}
-  {client}
-  current="day"
-  {today}
-  defaultDate={day}
-  lead={own ? m.finance_day_lead_own() : m.finance_day_lead()}
-  {exportHref}
+<svelte:head
+  ><title>{m.finance_expenses_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head
 >
-  {#snippet controls()}
-    <DateStepper
-      value={day}
-      {today}
-      max={today}
-      format={(k) => formatDayKey(k)}
-      onchange={(k) => setQuery(page.url, { date: k === today ? null : k })}
-    />
-  {/snippet}
 
-  {#if totals}
-    {#if summary.isError && !summary.data}
-      <ErrorState
-        title={m.finance_day_totals_error()}
-        message={summary.error.message}
-        onRetry={() => summary.refetch()}
-        class="items-start text-left"
+{#if !p || !access}
+  <!-- the tenant layout renders the outcome -->
+{:else if !access.read}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.finance_expenses_title()} />
+    <ExpensesGate page={p} {access} />
+  </div>
+{:else}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <PageHeader
+      title={m.finance_expenses_title()}
+      description={own ? m.finance_day_lead_own() : m.finance_day_lead()}
+    >
+      {#snippet actions()}
+        <DateStepper
+          value={day}
+          {today}
+          max={today}
+          format={(k) => formatDayKey(k)}
+          onchange={(k) => setQuery(page.url, { date: k === today ? null : k })}
+        />
+        <ExpensesActions
+          page={p}
+          {access}
+          {client}
+          {today}
+          defaultDate={day}
+          {exportHref}
+          bind:categoriesOpen
+          bind:formOpen
+          bind:noCategories
+        />
+      {/snippet}
+      {#snippet tabs()}<ExpensesTabs page={p} {access} {client} current="day" />{/snippet}
+    </PageHeader>
+
+    {#if access.graceReadOnly}
+      <Alert tone="warning">{m.finance_expenses_grace()}</Alert>
+    {/if}
+
+    {#if noCategories && access.create && !access.graceReadOnly}
+      <PageEmpty
+        kind="first-run"
+        icon="tag"
+        title={m.finance_ui_exp_no_categories_title()}
+        description={access.categories
+          ? m.finance_ui_exp_no_categories_body()
+          : m.finance_expense_no_categories_staff()}
+        action={access.categories
+          ? { label: m.finance_ui_exp_add_category(), icon: 'plus', onclick: () => (categoriesOpen = true) }
+          : null}
+      />
+    {:else if nothingThisDay}
+      <PageEmpty
+        kind={day === today ? 'first-run' : 'filtered'}
+        icon="receipts"
+        title={own
+          ? m.finance_expenses_none_own({ day: dayLabel })
+          : m.finance_expenses_none({ day: dayLabel })}
+        description={access.create ? m.finance_expenses_none_desc_add() : m.finance_expenses_none_desc()}
+        action={day === today && access.create && !access.graceReadOnly
+          ? { label: m.finance_form_add_title(), icon: 'plus', onclick: () => (formOpen = true) }
+          : null}
+        onClear={day === today ? undefined : () => setQuery(page.url, { date: null })}
       />
     {:else}
-      <FigureStrip
-        label={m.finance_expenses_on({ period: dayLabel })}
-        caption={dayLabel}
-        loading={summary.isPending}
-        {lead}
-        {figures}
-      />
-    {/if}
-  {/if}
-
-  <section aria-labelledby="list-h" class="flex flex-col gap-3">
-    <h2 id="list-h" class="sr-only">{m.finance_expenses_on({ period: dayLabel })}</h2>
-    <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-      <div class="border-b lg:flex-1">
-        <PageTabs label={m.finance_expense_status_tabs()} {tabs} />
-      </div>
-      <div class="flex items-center gap-2">
-        <Select
-          value={categoryId ?? ''}
-          options={categoryOptions}
-          onValueChange={(v) => setQuery(page.url, { category: v || null })}
-          aria-label={categoryId
-            ? m.finance_category_filter_aria({
-                name: categoryOptions.find((o) => o.value === categoryId)?.label ?? '',
-              })
-            : m.finance_all_categories()}
-          class="w-full sm:w-52"
+      {#if totals}
+        <ExpenseFigures
+          label={m.finance_expenses_on({ period: dayLabel })}
+          leadLabel={m.finance_fig_spent()}
+          summary={summary.data ?? null}
+          previous={previous.data ?? null}
+          vs={m.finance_ui_exp_vs({ period: before ? shortDay(before) : '' })}
+          currency={cur}
+          loading={summary.isPending}
+          error={summary.isError && !summary.data
+            ? {
+                message: m.finance_day_totals_error(),
+                onRetry: () => summary.refetch(),
+                retrying: summary.isFetching,
+              }
+            : null}
+          approvalsHref={access.queue ? `${p.tenant}/expenses/approvals` : null}
         />
-        {#if status || categoryId}
-          <Button
-            variant="ghost"
-            size="sm"
-            onclick={() => setQuery(page.url, { status: null, category: null })}
-            >{m.finance_clear_filters()}</Button
-          >
-        {/if}
-      </div>
-    </div>
-
-    {#if list.isPending}
-      <div aria-busy="true" class="divide-y border-y">
-        <span class="sr-only">{m.finance_expenses_loading()}</span>
-        {#each [0, 1, 2, 3, 4] as i (i)}
-          <div class="flex items-center gap-4 py-3.5">
-            <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-24 max-md:hidden" /><Skeleton
-              class="h-5 w-20 rounded-full"
-            /><Skeleton class="ml-auto h-4 w-20" />
-          </div>
-        {/each}
-      </div>
-    {:else if list.isError && !list.data}
-      <ErrorState
-        title={m.finance_expenses_error()}
-        message={list.error.message}
-        onRetry={() => list.refetch()}
-        class="items-start text-left"
-      />
-    {:else if (list.data?.expenses.length ?? 0) === 0}
-      <EmptyState
-        icon="receipts"
-        align="start"
-        title={status || categoryId
-          ? m.finance_expenses_no_match()
-          : own
-            ? m.finance_expenses_none_own({ day: dayLabel })
-            : m.finance_expenses_none({ day: dayLabel })}
-        description={status || categoryId
-          ? m.finance_expenses_no_match_desc()
-          : access?.create
-            ? m.finance_expenses_none_desc_add()
-            : m.finance_expenses_none_desc()}
-      />
-    {:else if list.data && p}
-      <ExpenseList
-        rows={list.data.expenses}
-        label={m.finance_expenses_on({ period: dayLabel })}
-        {today}
-        {openId}
-        dimmed={list.isFetching}
-        onOpen={(id) => setQuery(page.url, { expense: id }, false)}
-      />
-      {#if total > PAGE_SIZE}
-        <nav
-          class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-          aria-label={m.finance_pages()}
-        >
-          <span class="tabular-nums" role="status"
-            >{m.finance_rows_of({ first: firstRow, last: lastRow, total })}</span
-          >
-          <span class="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pageNo <= 1}
-              onclick={() =>
-                setQuery(page.url, { page: pageNo - 1 > 1 ? String(pageNo - 1) : null })}
-              ><Icon name="chevron-left" size={16} />{m.finance_previous()}</Button
-            >
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={lastRow >= total}
-              onclick={() => setQuery(page.url, { page: String(pageNo + 1) })}
-              >{m.finance_next()}<Icon name="chevron-right" size={16} /></Button
-            >
-          </span>
-        </nav>
       {/if}
+
+      <DataTable
+        {model}
+        label={m.finance_expenses_on({ period: dayLabel })}
+        status={list.isPending ? 'loading' : list.isError && !list.data ? 'error' : 'data'}
+        errorMessage={m.finance_expenses_error()}
+        onRetry={() => list.refetch()}
+        retrying={list.isFetching}
+        rowHref={(e) => expenseHref(page.url, e.id)}
+        rowLabel={(e) => e.title}
+        stickyFirstColumn
+        skeletonRows={5}
+        exportFilename={null}
+      >
+        {#snippet toolbarEnd()}
+          <div class="flex flex-wrap items-center gap-2">
+            {#if statusOptions.length > 1}
+              <SegmentedControl
+                size="touch"
+                aria-label={m.finance_expense_status_tabs()}
+                value={status ?? 'all'}
+                options={statusOptions}
+                onValueChange={(v) => setQuery(page.url, { status: v === 'all' ? null : v })}
+              />
+            {/if}
+            <Select
+              value={categoryId ?? ''}
+              options={categoryOptions}
+              onValueChange={(v) => setQuery(page.url, { category: v || null })}
+              aria-label={categoryId
+                ? m.finance_category_filter_aria({
+                    name: categoryOptions.find((o) => o.value === categoryId)?.label ?? '',
+                  })
+                : m.finance_all_categories()}
+              class="w-52"
+            />
+          </div>
+        {/snippet}
+        {#snippet empty()}
+          <PageEmpty
+            kind="filtered"
+            title={m.finance_expenses_no_match()}
+            description={m.finance_expenses_no_match_desc()}
+            onClear={() => setQuery(page.url, { status: null, category: null })}
+          />
+        {/snippet}
+      </DataTable>
     {/if}
-  </section>
-</ExpensesShell>
+  </div>
+{/if}

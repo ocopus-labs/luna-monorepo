@@ -1,7 +1,18 @@
 <script lang="ts">
   import { signedMoney, type GstSummary } from '@ocopus/client-core';
-  import { Button, Icon } from '@ocopus/ui';
-  import { BarList } from '@ocopus/ui/charts';
+  import {
+    Button,
+    DataTable,
+    Icon,
+    Section,
+    countColumn,
+    createDataTable,
+    moneyText,
+    renderSnippet,
+    textColumn,
+    type ColumnDef,
+  } from '@ocopus/ui';
+  import { DonutChart } from '@ocopus/ui/charts';
   import { minus } from '../format';
   import { shortDate } from './format';
   import { m } from '@ocopus/i18n/messages';
@@ -11,7 +22,10 @@
    * (finance-brief §5.4): the return ledger (invoices, credit notes, net),
    * rate slabs, the GSTR-1 split by recipient, the HSN / SAC summary and the
    * credit notes. Every figure is the server's (`gst-summary`); nothing is
-   * summed here. IGST columns appear only when there is IGST (FIN-FR-48).
+   * summed here. IGST and cess columns appear only when there is any
+   * (FIN-FR-48). UI-4c: every table on the shared `DataTable` (sticky first
+   * column; only the table scrolls if the columns truly overflow), the rate
+   * slabs as a donut of taxable value with the total in the centre.
    */
   interface Props {
     summary: GstSummary;
@@ -25,27 +39,10 @@
   const cur = $derived(s.currency);
   const amt = (n: number) => signedMoney(n, cur);
   const neg = (n: number) => minus(n, cur);
+  const short = (n: number) => moneyText(n, cur)?.short ?? '';
   const igst = $derived(s.igstCollected !== 0 || (s.creditNotes.componentTotals.IGST ?? 0) > 0);
   const cess = $derived(s.otherTaxCollected !== 0);
   const cnSplit = (name: string) => s.creditNotes.componentTotals[name] ?? 0;
-  const ledger = $derived([
-    {
-      id: 'inv',
-      label: m.finance_gst_invoices(),
-      n: s.orderCount,
-      taxable: amt(s.totalTaxableValue),
-      tax: amt(s.totalTaxCollected),
-      split: `CGST ${amt(s.cgstCollected)} · SGST ${amt(s.sgstCollected)}${igst ? ` · IGST ${amt(s.igstCollected)}` : ''}`,
-    },
-    {
-      id: 'cn',
-      label: m.finance_gst_credit_notes(),
-      n: s.creditNotes.count,
-      taxable: neg(s.creditNotes.taxableValue),
-      tax: neg(s.creditNotes.totalTax),
-      split: `CGST ${neg(cnSplit('CGST'))} · SGST ${neg(cnSplit('SGST'))}${igst ? ` · IGST ${neg(cnSplit('IGST'))}` : ''}`,
-    },
-  ]);
   const rateFormat = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
   const rate = (r: number) => `${rateFormat.format(r)}%`;
 
@@ -53,344 +50,305 @@
   let allHsn = $state(false);
   let allNotes = $state(false);
   let howOpen = $state(false);
-  const hsnRows = $derived(allHsn ? s.hsnSummary : s.hsnSummary.slice(0, LIMIT));
-  const noteRows = $derived(allNotes ? s.creditNotes.notes : s.creditNotes.notes.slice(0, LIMIT));
 
-  const supplies = $derived([
+  // ── The return ledger ────────────────────────────────────────────────
+  type LedgerRow = {
+    id: string;
+    label: string;
+    sub?: string | null;
+    n: number | null;
+    taxable: string;
+    cgst: string;
+    sgst: string;
+    igst: string;
+    cess: string;
+    tax: string;
+    strong?: boolean;
+  };
+  const ledgerRows = $derived<LedgerRow[]>([
     {
-      id: 'b2b',
-      label: m.finance_gst_registered(),
-      hint: m.finance_gst_registered_hint(),
-      v: s.supplies.b2b,
+      id: 'inv',
+      label: m.finance_gst_invoices(),
+      n: s.orderCount,
+      taxable: amt(s.totalTaxableValue),
+      cgst: amt(s.cgstCollected),
+      sgst: amt(s.sgstCollected),
+      igst: amt(s.igstCollected),
+      cess: amt(s.otherTaxCollected),
+      tax: amt(s.totalTaxCollected),
     },
     {
-      id: 'b2cl',
-      label: m.finance_gst_b2cl(),
-      hint: m.finance_gst_b2cl_hint(),
-      v: s.supplies.b2cLarge,
+      id: 'cn',
+      label: m.finance_gst_credit_notes(),
+      sub: m.finance_ui_gst_refunds(),
+      n: s.creditNotes.count,
+      taxable: neg(s.creditNotes.taxableValue),
+      cgst: neg(cnSplit('CGST')),
+      sgst: neg(cnSplit('SGST')),
+      igst: neg(cnSplit('IGST')),
+      cess: '',
+      tax: neg(s.creditNotes.totalTax),
     },
     {
-      id: 'b2cs',
-      label: m.finance_gst_b2cs(),
-      hint: m.finance_gst_b2cs_hint(),
-      v: s.supplies.b2cSmall,
+      id: 'net',
+      label: m.finance_gst_net(),
+      n: null,
+      taxable: amt(s.net.taxableValue),
+      cgst: amt(s.net.cgst),
+      sgst: amt(s.net.sgst),
+      igst: amt(s.net.igst),
+      cess: amt(s.net.otherTax),
+      tax: amt(s.net.totalTax),
+      strong: true,
     },
   ]);
+  /** A preformatted figure column (signed money, paise kept: the return is filed to the paisa). */
+  function text<T>(
+    id: string,
+    header: string,
+    pick: (r: T) => string,
+    strong: (r: T) => boolean = () => false,
+  ): ColumnDef<T> {
+    return {
+      id,
+      header,
+      enableSorting: false,
+      meta: { label: header, numeric: true },
+      cell: ({ row }) => renderSnippet(figure, { v: pick(row.original), strong: strong(row.original) }),
+    };
+  }
+  const ledger = createDataTable<LedgerRow>({
+    get data() {
+      return ledgerRows;
+    },
+    columns: [
+      textColumn<LedgerRow>({
+        id: 'line',
+        header: m.finance_gst_line(),
+        value: (r) => r.label,
+        sub: (r) => r.sub ?? null,
+        primary: true,
+      }),
+      countColumn<LedgerRow>({ id: 'n', header: m.finance_gst_count(), count: (r) => r.n }),
+      ...(
+        [
+          ['taxable', m.finance_gst_taxable_value(), (r: LedgerRow) => r.taxable],
+          ['cgst', 'CGST', (r: LedgerRow) => r.cgst],
+          ['sgst', 'SGST', (r: LedgerRow) => r.sgst],
+          ['igst', 'IGST', (r: LedgerRow) => r.igst],
+          ['cess', m.finance_gst_cess(), (r: LedgerRow) => r.cess],
+          ['tax', m.finance_gst_total_tax(), (r: LedgerRow) => r.tax],
+        ] as const
+      ).map(([id, header, pick]) => text<LedgerRow>(id, header, pick, (r) => !!r.strong)),
+    ],
+    getRowId: (r) => r.id,
+    state: {
+      get columnVisibility() {
+        return { igst, cess };
+      },
+    },
+  });
 
-  const th = 'py-2 pl-4 text-right font-medium first:pl-0 first:text-left';
-  const td = 'py-3 pl-4 text-right tabular-nums first:pl-0 first:text-left';
-  const h = $derived(level === 2 ? 'h2' : 'h3');
+  // ── Rate slabs (a donut of taxable value) ────────────────────────────
+  const slabs = $derived(
+    s.rateSummary.map((r, i) => ({
+      id: String(r.rate),
+      label: m.finance_gst_rate_label({ rate: rate(r.rate) }),
+      value: r.taxableValue,
+      display: short(r.taxableValue),
+      tone: ((i % 8) + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
+    })),
+  );
+
+  // ── GSTR-1 split ─────────────────────────────────────────────────────
+  type SupplyRow = {
+    id: string;
+    label: string;
+    hint: string;
+    v: GstSummary['supplies']['b2b'];
+  };
+  const supplies = $derived<SupplyRow[]>([
+    { id: 'b2b', label: m.finance_gst_registered(), hint: m.finance_gst_registered_hint(), v: s.supplies.b2b },
+    { id: 'b2cl', label: m.finance_gst_b2cl(), hint: m.finance_gst_b2cl_hint(), v: s.supplies.b2cLarge },
+    { id: 'b2cs', label: m.finance_gst_b2cs(), hint: m.finance_gst_b2cs_hint(), v: s.supplies.b2cSmall },
+  ]);
+  const split = createDataTable<SupplyRow>({
+    get data() {
+      return supplies;
+    },
+    columns: [
+      textColumn<SupplyRow>({
+        id: 'who',
+        header: m.finance_ui_gst_col_recipient(),
+        value: (r) => r.label,
+        sub: (r) => r.hint,
+        primary: true,
+        def: { size: 320 },
+      }),
+      countColumn<SupplyRow>({
+        id: 'n',
+        header: m.finance_ui_gst_col_invoices(),
+        count: (r) => r.v.invoiceCount,
+      }),
+      text<SupplyRow>('taxable', m.finance_gst_taxable_value(), (r) =>
+        r.v.invoiceCount ? amt(r.v.taxableValue) : '',
+      ),
+      text<SupplyRow>('tax', m.finance_gst_total_tax(), (r) =>
+        r.v.invoiceCount ? amt(r.v.totalTax) : '',
+      ),
+    ],
+    getRowId: (r) => r.id,
+  });
+
+  // ── HSN / SAC ────────────────────────────────────────────────────────
+  type HsnRow = GstSummary['hsnSummary'][number];
+  const hsn = createDataTable<HsnRow>({
+    get data() {
+      return allHsn ? s.hsnSummary : s.hsnSummary.slice(0, LIMIT);
+    },
+    columns: [
+      textColumn<HsnRow>({
+        id: 'code',
+        header: 'HSN / SAC',
+        value: (r) => (r.hsnCode === 'NA' ? m.finance_gst_not_set() : r.hsnCode),
+        sub: (r) => r.description,
+        primary: true,
+        def: { size: 280 },
+      }),
+      textColumn<HsnRow>({
+        id: 'qty',
+        header: m.finance_gst_quantity(),
+        value: (r) => String(r.quantity),
+        def: { meta: { label: m.finance_gst_quantity(), numeric: true } },
+      }),
+      textColumn<HsnRow>({
+        id: 'rate',
+        header: m.finance_gst_rate(),
+        value: (r) => rate(r.rate),
+        def: { meta: { label: m.finance_gst_rate(), numeric: true } },
+      }),
+      text<HsnRow>('taxable', m.finance_gst_taxable_value(), (r) =>
+        amt(r.taxableValue),
+      ),
+      text<HsnRow>('tax', m.finance_expense_tax(), (r) =>
+        amt(r.totalTax),
+      ),
+    ],
+    getRowId: (r) => `${r.hsnCode}-${r.rate}`,
+  });
+
+  // ── Credit notes ─────────────────────────────────────────────────────
+  type NoteRow = GstSummary['creditNotes']['notes'][number];
+  const notes = createDataTable<NoteRow>({
+    get data() {
+      return allNotes ? s.creditNotes.notes : s.creditNotes.notes.slice(0, LIMIT);
+    },
+    columns: [
+      textColumn<NoteRow>({
+        id: 'note',
+        header: m.finance_gst_credit_note(),
+        value: (n) => n.creditNoteNumber ?? '—',
+        sub: (n) =>
+          m.finance_gst_against_refunded({ invoice: n.invoiceNumber, date: shortDate(n.refundDate) }),
+        primary: true,
+        def: { size: 300 },
+      }),
+      text<NoteRow>('value', m.finance_gst_value(), (r) =>
+        neg(r.value),
+      ),
+      text<NoteRow>('taxable', m.finance_gst_taxable_value(), (r) =>
+        neg(r.taxableValue),
+      ),
+      text<NoteRow>('tax', m.finance_expense_tax(), (r) =>
+        neg(r.totalTax),
+      ),
+    ],
+    getRowId: (n) => n.refundId,
+  });
 </script>
 
+{#snippet figure(x: { v: string; strong: boolean })}
+  <span
+    class={[
+      'block text-sm whitespace-nowrap tabular-nums',
+      x.strong ? 'font-semibold text-foreground' : 'font-medium text-foreground',
+    ]}
+    >{#if x.v}{x.v}{:else}<span aria-hidden="true" class="text-muted-foreground">—</span><span
+        class="sr-only">{m.common_none()}</span
+      >{/if}</span
+  >
+{/snippet}
+
 <div class="flex flex-col gap-10">
-  <!-- The return ledger -->
-  <section aria-labelledby="{idPrefix}-ledger" class="flex flex-col gap-3">
-    <svelte:element
-      this={h}
-      id="{idPrefix}-ledger"
-      class="text-[0.9375rem] font-semibold text-foreground"
-      >{m.finance_gst_return()}</svelte:element
-    >
-    <div class="overflow-x-auto max-md:hidden">
-      <table class="w-full border-collapse text-[0.875rem]">
-        <caption class="sr-only">{m.finance_gst_ledger_caption()}</caption>
-        <thead>
-          <tr class="border-b text-[0.75rem] text-muted-foreground">
-            <th scope="col" class={th}><span class="sr-only">{m.finance_gst_line()}</span></th>
-            <th scope="col" class={th}>{m.finance_gst_count()}</th>
-            <th scope="col" class={th}>{m.finance_gst_taxable_value()}</th>
-            <!-- i18n-ignore-start -->
-            <th scope="col" class={th}>CGST</th>
-            <th scope="col" class={th}>SGST</th>
-            {#if igst}<th scope="col" class={th}>IGST</th>{/if}
-            <!-- i18n-ignore-end -->
-            {#if cess}<th scope="col" class={th}>{m.finance_gst_cess()}</th>{/if}
-            <th scope="col" class={th}>{m.finance_gst_total_tax()}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y">
-          <tr>
-            <th scope="row" class="{td} font-normal text-foreground">{m.finance_gst_invoices()}</th>
-            <td class={td}>{s.orderCount}</td>
-            <td class={td}>{amt(s.totalTaxableValue)}</td>
-            <td class={td}>{amt(s.cgstCollected)}</td>
-            <td class={td}>{amt(s.sgstCollected)}</td>
-            {#if igst}<td class={td}>{amt(s.igstCollected)}</td>{/if}
-            {#if cess}<td class={td}>{amt(s.otherTaxCollected)}</td>{/if}
-            <td class={td}>{amt(s.totalTaxCollected)}</td>
-          </tr>
-          <tr>
-            <th scope="row" class="{td} font-normal text-foreground"
-              >{m.finance_gst_credit_notes()}
-              <span class="text-muted-foreground">{m.finance_gst_refunds_paren()}</span></th
-            >
-            <td class={td}>{s.creditNotes.count}</td>
-            <td class={td}>{neg(s.creditNotes.taxableValue)}</td>
-            <td class={td}>{neg(cnSplit('CGST'))}</td>
-            <td class={td}>{neg(cnSplit('SGST'))}</td>
-            {#if igst}<td class={td}>{neg(cnSplit('IGST'))}</td>{/if}
-            {#if cess}<td class={td}
-                ><span aria-hidden="true">—</span><span class="sr-only">{m.common_none()}</span></td
-              >{/if}
-            <td class={td}>{neg(s.creditNotes.totalTax)}</td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr class="border-t-2 border-foreground/70 font-semibold text-foreground">
-            <th scope="row" class={td}>{m.finance_gst_net()}</th>
-            <td class={td}></td>
-            <td class={td}>{amt(s.net.taxableValue)}</td>
-            <td class={td}>{amt(s.net.cgst)}</td>
-            <td class={td}>{amt(s.net.sgst)}</td>
-            {#if igst}<td class={td}>{amt(s.net.igst)}</td>{/if}
-            {#if cess}<td class={td}>{amt(s.net.otherTax)}</td>{/if}
-            <td class={td}>{amt(s.net.totalTax)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-    <!-- Narrow: one row per line, the split under it. -->
-    <ul
-      class="divide-y border-y text-[0.875rem] md:hidden"
-      aria-label={m.finance_gst_ledger_caption()}
-    >
-      {#each ledger as row (row.id)}
-        <li class="flex flex-col gap-1 py-3">
-          <div class="flex items-baseline justify-between gap-3">
-            <span class="text-foreground"
-              >{row.label} <span class="text-muted-foreground tabular-nums">· {row.n}</span></span
-            >
-            <span class="font-medium text-foreground tabular-nums">{row.tax}</span>
-          </div>
-          <div class="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
-            <span>{m.finance_gst_taxable_amount({ amount: row.taxable })}</span><span
-              >{row.split}</span
-            >
-          </div>
-        </li>
-      {/each}
-      <li class="flex flex-col gap-1 border-t-2 border-foreground/70 py-3">
-        <div class="flex items-baseline justify-between gap-3 font-semibold text-foreground">
-          <span>{m.finance_gst_net()}</span><span class="tabular-nums">{amt(s.net.totalTax)}</span>
-        </div>
-        <div class="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
-          <span>{m.finance_gst_taxable_amount({ amount: amt(s.net.taxableValue) })}</span>
-          <span
-            >{`CGST ${amt(s.net.cgst)} · SGST ${amt(s.net.sgst)}`}{igst
-              ? ` · IGST ${amt(s.net.igst)}`
-              : ''}{cess
-              ? ` · ${m.finance_gst_cess_amount({ amount: amt(s.net.otherTax) })}`
-              : ''}</span
-          >
-        </div>
-      </li>
-    </ul>
-  </section>
+  <Section title={m.finance_gst_return()} level={level} id="{idPrefix}-ledger">
+    <DataTable
+      model={ledger}
+      label={m.finance_gst_ledger_caption()}
+      stickyFirstColumn
+      exportFilename={null}
+    />
+  </Section>
 
-  <!-- Rate slabs -->
   {#if s.rateSummary.length > 0}
-    <section aria-labelledby="{idPrefix}-rates" class="flex flex-col gap-3">
-      <svelte:element
-        this={h}
-        id="{idPrefix}-rates"
-        class="text-[0.9375rem] font-semibold text-foreground"
-        >{m.finance_gst_rate_slabs()}</svelte:element
-      >
-      <BarList
+    <Section title={m.finance_gst_rate_slabs()} level={level} id="{idPrefix}-rates">
+      <DonutChart
         label={m.finance_gst_rate_chart()}
-        total={s.totalTaxableValue}
-        items={s.rateSummary.map((r, i) => ({
-          id: String(r.rate),
-          label: m.finance_gst_rate_label({ rate: rate(r.rate) }),
-          value: r.taxableValue,
-          display: amt(r.taxableValue),
-          tone: ((i % 8) + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8,
-          hint: m.finance_gst_count_tax({
-            count: m.finance_gst_invoice_count({ count: r.invoiceCount }),
-            amount: amt(r.totalTax),
-          }),
-        }))}
+        data={slabs}
+        scale={{ kind: 'money', currency: cur }}
+        centerLabel={m.finance_gst_taxable_value()}
+        itemLabel={m.finance_gst_rate()}
       />
-    </section>
+    </Section>
   {/if}
 
-  <!-- GSTR-1 split -->
-  <section aria-labelledby="{idPrefix}-supplies" class="flex flex-col gap-3">
-    <svelte:element
-      this={h}
-      id="{idPrefix}-supplies"
-      class="text-[0.9375rem] font-semibold text-foreground"
-      >{m.finance_gst_by_recipient()}</svelte:element
-    >
-    <ul class="divide-y border-y text-[0.875rem]" aria-label={m.finance_gst_by_recipient_aria()}>
-      {#each supplies as row (row.id)}
-        <li class="flex items-baseline justify-between gap-4 py-3">
-          <span class="flex min-w-0 flex-col">
-            <span class="text-foreground">{row.label}</span>
-            <span class="text-xs text-muted-foreground">{row.hint}</span>
-          </span>
-          <span class="flex shrink-0 flex-col items-end tabular-nums">
-            <span class="font-medium text-foreground">{amt(row.v.taxableValue)}</span>
-            <span class="text-xs text-muted-foreground"
-              >{m.finance_gst_count_tax({
-                count: m.finance_gst_invoice_count({ count: row.v.invoiceCount }),
-                amount: amt(row.v.totalTax),
-              })}</span
-            >
-          </span>
-        </li>
-      {/each}
-    </ul>
-  </section>
+  <Section title={m.finance_gst_by_recipient()} level={level} id="{idPrefix}-supplies">
+    <DataTable
+      model={split}
+      label={m.finance_gst_by_recipient_aria()}
+      stickyFirstColumn
+      exportFilename={null}
+    />
+  </Section>
 
-  <!-- HSN / SAC -->
   {#if s.hsnSummary.length > 0}
-    <section aria-labelledby="{idPrefix}-hsn" class="flex flex-col gap-3">
-      <svelte:element
-        this={h}
-        id="{idPrefix}-hsn"
-        class="text-[0.9375rem] font-semibold text-foreground"
-        >{m.finance_gst_hsn_title()}</svelte:element
-      >
-      <div class="overflow-x-auto max-md:hidden">
-        <table class="w-full border-collapse text-[0.875rem]">
-          <caption class="sr-only">{m.finance_gst_hsn_caption()}</caption>
-          <thead>
-            <tr class="border-b text-[0.75rem] text-muted-foreground">
-              <!-- i18n-ignore-start -->
-              <th scope="col" class={th}>HSN / SAC</th>
-              <!-- i18n-ignore-end -->
-              <th scope="col" class="{th} text-left!">{m.finance_form_description()}</th>
-              <th scope="col" class={th}>{m.finance_gst_quantity()}</th>
-              <th scope="col" class={th}>{m.finance_gst_rate()}</th>
-              <th scope="col" class={th}>{m.finance_gst_taxable_value()}</th>
-              <th scope="col" class={th}>{m.finance_expense_tax()}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y">
-            {#each hsnRows as row (`${row.hsnCode}-${row.rate}`)}
-              <tr>
-                <th scope="row" class="{td} font-normal text-foreground"
-                  >{row.hsnCode === 'NA' ? m.finance_gst_not_set() : row.hsnCode}</th
-                >
-                <td class="{td} text-left! text-muted-foreground">{row.description}</td>
-                <td class={td}>{row.quantity}</td>
-                <td class={td}>{rate(row.rate)}</td>
-                <td class={td}>{amt(row.taxableValue)}</td>
-                <td class={td}>{amt(row.totalTax)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      <ul
-        class="divide-y border-y text-[0.875rem] md:hidden"
-        aria-label={m.finance_gst_hsn_caption()}
-      >
-        {#each hsnRows as row (`${row.hsnCode}-${row.rate}`)}
-          <li class="flex items-baseline justify-between gap-4 py-3">
-            <span class="flex min-w-0 flex-col">
-              <span class="text-foreground tabular-nums"
-                >{row.hsnCode === 'NA' ? m.finance_gst_hsn_not_set() : row.hsnCode} · {rate(
-                  row.rate,
-                )}</span
-              >
-              <span class="truncate text-xs text-muted-foreground"
-                >{m.finance_gst_desc_qty({ description: row.description, qty: row.quantity })}</span
-              >
-            </span>
-            <span class="flex shrink-0 flex-col items-end tabular-nums">
-              <span class="font-medium text-foreground">{amt(row.taxableValue)}</span>
-              <span class="text-xs text-muted-foreground"
-                >{m.finance_gst_tax_amount({ amount: amt(row.totalTax) })}</span
-              >
-            </span>
-          </li>
-        {/each}
-      </ul>
-      {#if s.hsnSummary.length > LIMIT}
-        <Button variant="ghost" class="self-start" onclick={() => (allHsn = !allHsn)}>
-          {allHsn ? m.finance_show_fewer() : m.finance_show_all({ count: s.hsnSummary.length })}
-        </Button>
-      {/if}
-    </section>
+    <Section
+      title={m.finance_gst_hsn_title()}
+      level={level}
+      id="{idPrefix}-hsn"
+      count={s.hsnSummary.length}
+    >
+      <DataTable model={hsn} label={m.finance_gst_hsn_caption()} stickyFirstColumn exportFilename={null} />
+      {#snippet footnote()}
+        {#if s.hsnSummary.length > LIMIT}
+          <Button variant="ghost" class="-ml-3" onclick={() => (allHsn = !allHsn)}>
+            {allHsn ? m.finance_show_fewer() : m.finance_show_all({ count: s.hsnSummary.length })}
+          </Button>
+        {/if}
+      {/snippet}
+    </Section>
   {/if}
 
-  <!-- Credit notes -->
-  <section aria-labelledby="{idPrefix}-cn" class="flex flex-col gap-3">
-    <svelte:element
-      this={h}
-      id="{idPrefix}-cn"
-      class="text-[0.9375rem] font-semibold text-foreground"
-      >{m.finance_gst_credit_notes()}</svelte:element
-    >
+  <Section
+    title={m.finance_gst_credit_notes()}
+    level={level}
+    id="{idPrefix}-cn"
+    count={s.creditNotes.count || undefined}
+  >
     {#if s.creditNotes.count === 0}
-      <p class="border-y py-3 text-[0.875rem] text-muted-foreground">
-        {m.finance_gst_no_credit_notes()}
-      </p>
+      <p class="text-sm text-muted-foreground">{m.finance_gst_no_credit_notes()}</p>
     {:else}
-      <div class="overflow-x-auto max-md:hidden">
-        <table class="w-full border-collapse text-[0.875rem]">
-          <caption class="sr-only">{m.finance_gst_cn_caption()}</caption>
-          <thead>
-            <tr class="border-b text-[0.75rem] text-muted-foreground">
-              <th scope="col" class={th}>{m.finance_col_date()}</th>
-              <th scope="col" class="{th} text-left!">{m.finance_gst_credit_note()}</th>
-              <th scope="col" class="{th} text-left!">{m.finance_gst_against_invoice()}</th>
-              <th scope="col" class={th}>{m.finance_gst_value()}</th>
-              <th scope="col" class={th}>{m.finance_gst_taxable_value()}</th>
-              <th scope="col" class={th}>{m.finance_expense_tax()}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y">
-            {#each noteRows as n (n.refundId)}
-              <tr>
-                <th scope="row" class="{td} font-normal text-foreground"
-                  >{shortDate(n.refundDate)}</th
-                >
-                <td class="{td} text-left! text-foreground">{n.creditNoteNumber ?? '—'}</td>
-                <td class="{td} text-left! text-foreground">{n.invoiceNumber}</td>
-                <td class={td}>{neg(n.value)}</td>
-                <td class={td}>{neg(n.taxableValue)}</td>
-                <td class={td}>{neg(n.totalTax)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      <ul
-        class="divide-y border-y text-[0.875rem] md:hidden"
-        aria-label={m.finance_gst_credit_notes()}
-      >
-        {#each noteRows as n (n.refundId)}
-          <li class="flex items-baseline justify-between gap-4 py-3">
-            <span class="flex min-w-0 flex-col">
-              <span class="truncate text-foreground tabular-nums">{n.creditNoteNumber ?? '—'}</span>
-              <span class="text-xs text-muted-foreground"
-                >{m.finance_gst_against_refunded({
-                  invoice: n.invoiceNumber,
-                  date: shortDate(n.refundDate),
-                })}</span
-              >
-            </span>
-            <span class="flex shrink-0 flex-col items-end tabular-nums">
-              <span class="font-medium text-foreground">{neg(n.value)}</span>
-              <span class="text-xs text-muted-foreground"
-                >{m.finance_gst_tax_amount({ amount: neg(n.totalTax) })}</span
-              >
-            </span>
-          </li>
-        {/each}
-      </ul>
+      <DataTable model={notes} label={m.finance_gst_cn_caption()} stickyFirstColumn exportFilename={null} />
+    {/if}
+    {#snippet footnote()}
       {#if s.creditNotes.notes.length > LIMIT}
-        <Button variant="ghost" class="self-start" onclick={() => (allNotes = !allNotes)}>
+        <Button variant="ghost" class="-ml-3" onclick={() => (allNotes = !allNotes)}>
           {allNotes
             ? m.finance_show_fewer()
             : m.finance_show_all({ count: s.creditNotes.notes.length })}
         </Button>
       {/if}
-    {/if}
-  </section>
+    {/snippet}
+  </Section>
 
   <!-- How this is calculated (FIN-FR-49) -->
   <div class="flex flex-col gap-2 border-t pt-4">

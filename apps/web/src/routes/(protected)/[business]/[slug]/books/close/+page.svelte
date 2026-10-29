@@ -13,23 +13,32 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    Alert,
     Button,
     Checkbox,
     ConfirmDialog,
+    DataTable,
     ErrorState,
     Field,
     Icon,
+    ListSkeleton,
+    PageHeader,
+    Section,
     Select,
-    Skeleton,
-    Table,
+    TableSkeleton,
     Textarea,
+    createDataTable,
+    renderSnippet,
+    textColumn,
+    type ColumnDef,
     cn,
     toast,
   } from '@ocopus/ui';
+  import { ProgressRing } from '@ocopus/ui/charts';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
-  import BooksShell from '$lib/finance/books/BooksShell.svelte';
+  import BooksBody from '$lib/finance/books/BooksBody.svelte';
+  import BooksGate from '$lib/finance/books/BooksGate.svelte';
+  import BooksTabs from '$lib/finance/books/BooksTabs.svelte';
   import { useBooks } from '$lib/finance/books/books.svelte';
   import {
     closeCheckLabel,
@@ -47,6 +56,10 @@
    * refused, while sales, payments and returns at the till post on the
    * first open day. Owners and the accountant close; only the owner
    * reopens, with a reason, and both are recorded.
+   * UI-4c: the checklist's progress as a ring (checks done of those that
+   * apply), each check with its status in words and its explanation (the
+   * #389 wording, figures formatted), one Close button, and the history on
+   * the shared table with Reopen in the row menu.
    */
   let { data }: PageProps = $props();
   const books = useBooks(() => data);
@@ -147,200 +160,275 @@
       : status === 'blocked'
         ? 'text-destructive'
         : 'text-muted-foreground';
+
+  // ── Checklist progress: checks that pass, of those that apply ─────────
+  const applying = $derived((c?.checks ?? []).filter((x) => x.status !== 'not_applicable'));
+  const done = $derived(applying.filter((x) => x.status === 'ok').length);
+
+  // ── History ──────────────────────────────────────────────────────────
+  const history = createDataTable<PeriodClose>({
+    get data() {
+      return closes.data?.closes ?? [];
+    },
+    columns: [
+      textColumn<PeriodClose>({
+        id: 'month',
+        header: m.finance_books_close_month(),
+        value: (r) => monthLabel(r.month),
+        primary: true,
+        def: { size: 180, enableSorting: false },
+      }),
+      {
+        id: 'change',
+        header: m.finance_books_col_change(),
+        enableSorting: false,
+        meta: { label: m.finance_books_col_change() },
+        cell: ({ row }) => renderSnippet(changeCell, row.original),
+      } satisfies ColumnDef<PeriodClose>,
+      {
+        id: '__actions',
+        header: '',
+        enableSorting: false,
+        meta: { label: m.finance_books_reopen(), align: 'end', exportValue: false },
+        cell: ({ row }) => renderSnippet(reopenCell, row.original),
+      } satisfies ColumnDef<PeriodClose>,
+    ],
+    getRowId: (r) => r.id,
+    state: {
+      get columnVisibility() {
+        return { __actions: anyReopen };
+      },
+    },
+  });
+  const anyReopen = $derived(
+    !!access?.reopenPeriod && (closes.data?.closes ?? []).some((r) => r.status === 'closed'),
+  );
 </script>
 
-<BooksShell
-  page={p}
-  access={books.access}
-  overview={books.overview}
-  current="close"
-  title={m.finance_books_tab_close()}
-  lead={m.finance_books_close_lead()}
-  currency={books.currency}
-  showWhenEmpty
+{#snippet reopenCell(r: PeriodClose)}
+  {#if r.status === 'closed' && access?.reopenPeriod}
+    <Button variant="outline" onclick={() => (reopenFor = r)}
+      aria-label={m.finance_ui_books_reopen_month_named({ month: monthLabel(r.month) })}
+      >{m.finance_books_reopen()}</Button
+    >
+  {/if}
+{/snippet}
+
+{#snippet changeCell(r: PeriodClose)}
+  <span class="flex flex-col gap-0.5 py-1 text-sm whitespace-normal">
+    <span class="text-foreground"
+      >{m.finance_books_close_closed_by({
+        who: r.closedByName ?? m.finance_books_lock_by_unknown(),
+        when: formatDateTime(r.closedAt, { timeZone: p?.timezone }),
+      })}</span
+    >
+    {#if r.status === 'reopened'}
+      <span class="text-xs text-warning-ink"
+        >{m.finance_books_close_reopened_by({
+          who: r.reopenedByName ?? m.finance_books_lock_by_unknown(),
+          reason: r.reopenReason ?? '',
+        })}</span
+      >
+    {/if}
+  </span>
+{/snippet}
+
+<svelte:head
+  ><title
+    >{m.finance_books_tab_close()} · {m.finance_books_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
+  ></svelte:head
 >
-  <section class="flex max-w-3xl flex-col gap-2" aria-labelledby="close-now">
-    <h2 id="close-now" class="text-base font-semibold text-foreground">
-      {m.finance_books_lock_current_title()}
-    </h2>
-    <p class="text-[0.9375rem] text-foreground" data-locked-through>
-      {lockedThrough
-        ? m.finance_books_lock_current({ date: formatDateKey(lockedThrough) })
-        : m.finance_books_lock_none()}
-    </p>
-    <p class="text-sm leading-6 text-muted-foreground">{m.finance_books_close_explain()}</p>
-  </section>
 
-  <section class="flex max-w-3xl flex-col gap-4 border-t pt-6" aria-labelledby="close-month">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <h2 id="close-month" class="text-base font-semibold text-foreground">
-        {m.finance_books_close_checklist()}
-      </h2>
-      <Field.Root class="w-full sm:w-56">
-        <Field.Label>{m.finance_books_close_month()}</Field.Label>
-        <Select
-          value={c?.month ?? urlMonth ?? ''}
-          options={monthOptions}
-          onValueChange={(v) => setQuery(page.url, { month: v || null })}
-        />
-      </Field.Root>
-    </div>
+{#if p && access}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <PageHeader title={m.finance_books_tab_close()} description={m.finance_books_close_lead()}>
+      {#snippet tabs()}
+        {#if access?.read}<BooksTabs page={p} {access} current="close" />{/if}
+      {/snippet}
+    </PageHeader>
 
-    {#if checklist.isError && !checklist.data}
-      <ErrorState
-        title={m.finance_books_error()}
-        message={toPresentedError(checklist.error).message}
-        onRetry={() => checklist.refetch()}
-        class="items-start text-left"
-      />
-    {:else if checklist.isPending}
-      <div aria-busy="true" class="divide-y border-y">
-        <span class="sr-only">{m.finance_books_loading()}</span>
-        {#each [0, 1, 2] as i (i)}
-          <div class="flex gap-4 py-3.5">
-            <Skeleton class="h-4 w-56" /><Skeleton class="ml-auto h-4 w-24" />
-          </div>
-        {/each}
-      </div>
-    {:else if c}
-      <p class="text-sm text-muted-foreground">
-        {m.finance_books_close_covers({
-          from: formatDateKey(c.from),
-          through: formatDateKey(c.through),
-        })}
-      </p>
-      <ul class="divide-y border-y" data-close-checks>
-        {#each c.checks as x (x.key)}
-          <li class="flex flex-col gap-1 py-3.5" data-check={x.key} data-status={x.status}>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-[0.9375rem] text-foreground">{closeCheckLabel(x.key)}</span>
-              <span class={cn('inline-flex items-center gap-1.5 text-sm', statusTone(x.status))}>
-                <Icon name={statusIcon(x.status)} size={16} />{statusText(x.status)}
-              </span>
-            </div>
-            {#if x.key === 'outbox' && x.count > 0}
-              <span class="text-sm text-muted-foreground"
-                >{m.finance_books_close_outbox_detail({ count: x.count })}</span
-              >
-            {:else if x.key === 'rebuild' && x.status === 'blocked'}
-              {@const why = closeRebuildLines(x, {
-                currency: businessCurrency,
-                through: c.through,
-                month: c.month,
-              })}
-              <div class="flex flex-col gap-1 text-sm text-muted-foreground" data-rebuild-detail>
-                {#each why as line, i (i)}
-                  <p>{line}</p>
-                {/each}
-              </div>
-            {:else if x.key === 'gst_returns' && x.missing?.length}
-              <span class="text-sm text-muted-foreground">
-                {m.finance_books_close_gst_detail({
-                  missing: x.missing.map(closeGstReturnLabel).join(', '),
-                })}
-              </span>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-
-      {#if !c.closable}
-        <Alert tone="info">
-          {c.through >= books.today
-            ? m.finance_books_close_not_ended()
-            : m.finance_books_close_already()}
-        </Alert>
-      {:else if access?.closePeriod}
-        {#if gstWarning}
-          <Field.Root orientation="horizontal">
-            <Checkbox bind:checked={confirmGst} />
-            <Field.Label>{m.finance_books_close_confirm_gst()}</Field.Label>
-          </Field.Root>
-        {/if}
-        <div>
-          <Button
-            disabled={!c.canClose || (gstWarning && !confirmGst) || busy}
-            onclick={() => (closeOpen = true)}
-            >{m.finance_books_close_button({ month: monthLabel(c.month) })}</Button
-          >
-        </div>
-      {:else}
-        <p class="text-sm text-muted-foreground">{m.finance_books_lock_who()}</p>
-      {/if}
-    {/if}
-  </section>
-
-  <section class="flex max-w-3xl flex-col gap-3" aria-labelledby="close-history">
-    <h2 id="close-history" class="text-base font-semibold text-foreground">
-      {m.finance_books_close_history()}
-    </h2>
-    {#if closes.isError && !closes.data}
-      <ErrorState
-        title={m.finance_books_error()}
-        message={toPresentedError(closes.error).message}
-        onRetry={() => closes.refetch()}
-        class="items-start text-left"
-      />
-    {:else if closes.isPending}
-      <div aria-busy="true" class="divide-y border-y">
-        <span class="sr-only">{m.finance_books_loading()}</span>
-        {#each [0, 1] as i (i)}
-          <div class="flex gap-4 py-3.5">
-            <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-48" />
-          </div>
-        {/each}
-      </div>
-    {:else if (closes.data?.closes ?? []).length === 0}
-      <p class="border-y py-6 text-sm text-muted-foreground">
-        {m.finance_books_close_history_none()}
-      </p>
+    {#if !access.read}
+      <BooksGate page={p} {access} />
     {:else}
-      <Table.Root caption={m.finance_books_close_history()} data-close-history>
-        <Table.Header>
-          <Table.Row>
-            <Table.Head>{m.finance_books_close_month()}</Table.Head>
-            <Table.Head>{m.finance_books_col_change()}</Table.Head>
-            <Table.Head class="w-0"
-              ><span class="sr-only">{m.finance_books_reopen()}</span></Table.Head
-            >
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {#each closes.data?.closes ?? [] as r (r.id)}
-            <Table.Row>
-              <Table.Cell class="text-foreground">{monthLabel(r.month)}</Table.Cell>
-              <Table.Cell>
-                <span class="flex flex-col text-sm">
-                  <span class="text-foreground"
-                    >{m.finance_books_close_closed_by({
-                      who: r.closedByName ?? m.finance_books_lock_by_unknown(),
-                      when: formatDateTime(r.closedAt, { timeZone: p?.timezone }),
-                    })}</span
-                  >
-                  {#if r.status === 'reopened'}
-                    <span class="text-warning-soft-foreground"
-                      >{m.finance_books_close_reopened_by({
-                        who: r.reopenedByName ?? m.finance_books_lock_by_unknown(),
-                        reason: r.reopenReason ?? '',
-                      })}</span
-                    >
+      <BooksBody overview={books.overview} current="close" showWhenEmpty>
+        <div class="flex max-w-[56rem] flex-col gap-10">
+          <Section title={m.finance_books_lock_current_title()}>
+            <div class="flex flex-col gap-2">
+              <p class="text-[0.9375rem] text-foreground" data-locked-through>
+                {lockedThrough
+                  ? m.finance_books_lock_current({ date: formatDateKey(lockedThrough) })
+                  : m.finance_books_lock_none()}
+              </p>
+              <p class="text-sm leading-6 text-muted-foreground">
+                {m.finance_books_close_explain()}
+              </p>
+            </div>
+          </Section>
+
+          <Section title={m.finance_books_close_checklist()}>
+            {#snippet actions()}
+              <Select
+                aria-label={m.finance_books_close_month()}
+                value={c?.month ?? urlMonth ?? ''}
+                options={monthOptions}
+                onValueChange={(v) => setQuery(page.url, { month: v || null })}
+                class="w-48"
+              />
+            {/snippet}
+            {#if checklist.isError && !checklist.data}
+              <ErrorState
+                title={m.finance_books_error()}
+                message={toPresentedError(checklist.error).message}
+                onRetry={() => checklist.refetch()}
+                class="items-start text-left"
+              />
+            {:else if checklist.isPending}
+              <ListSkeleton rows={3} />
+            {:else if c}
+              <div class="flex flex-col gap-5">
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  {#if applying.length}
+                    <ProgressRing
+                      size="kpi"
+                      label={m.finance_ui_books_close_progress_label({
+                        month: monthLabel(c.month),
+                      })}
+                      value={done}
+                      max={applying.length}
+                      display={String(done)}
+                      maxDisplay={String(applying.length)}
+                      tone={done === applying.length ? 'primary' : 'warning'}
+                      caption={m.finance_ui_books_close_progress({
+                        done,
+                        count: applying.length,
+                      })}
+                    />
                   {/if}
-                </span>
-              </Table.Cell>
-              <Table.Cell>
-                {#if r.status === 'closed' && access?.reopenPeriod}
-                  <Button variant="outline" size="sm" onclick={() => (reopenFor = r)}
-                    >{m.finance_books_reopen()}</Button
-                  >
+                  <p class="text-sm text-muted-foreground">
+                    {m.finance_books_close_covers({
+                      from: formatDateKey(c.from),
+                      through: formatDateKey(c.through),
+                    })}
+                  </p>
+                </div>
+
+                <ul class="divide-y border-y" data-close-checks>
+                  {#each c.checks as x (x.key)}
+                    <li
+                      class="flex min-h-14 flex-col justify-center gap-1 py-3"
+                      data-check={x.key}
+                      data-status={x.status}
+                    >
+                      <div class="flex items-center justify-between gap-3">
+                        <span class="text-[0.9375rem] text-foreground"
+                          >{closeCheckLabel(x.key)}</span
+                        >
+                        <span
+                          class={cn(
+                            'inline-flex shrink-0 items-center gap-1.5 text-sm',
+                            statusTone(x.status),
+                          )}
+                        >
+                          <Icon name={statusIcon(x.status)} size={16} />{statusText(x.status)}
+                        </span>
+                      </div>
+                      {#if x.key === 'outbox' && x.count > 0}
+                        <span class="text-sm text-muted-foreground"
+                          >{m.finance_books_close_outbox_detail({ count: x.count })}</span
+                        >
+                      {:else if x.key === 'rebuild' && x.status === 'blocked'}
+                        {@const why = closeRebuildLines(x, {
+                          currency: businessCurrency,
+                          through: c.through,
+                          month: c.month,
+                        })}
+                        <div
+                          class="flex flex-col gap-1 text-sm text-muted-foreground"
+                          data-rebuild-detail
+                        >
+                          {#each why as line, i (i)}
+                            <p>{line}</p>
+                          {/each}
+                        </div>
+                      {:else if x.key === 'gst_returns' && x.missing?.length}
+                        <span class="text-sm text-muted-foreground">
+                          {m.finance_books_close_gst_detail({
+                            missing: x.missing.map(closeGstReturnLabel).join(', '),
+                          })}
+                        </span>
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+
+                {#if !c.closable}
+                  <p class="text-sm text-muted-foreground">
+                    {c.through >= books.today
+                      ? m.finance_books_close_not_ended()
+                      : m.finance_books_close_already()}
+                  </p>
+                {:else if access?.closePeriod}
+                  {#if gstWarning}
+                    <Field.Root orientation="horizontal" class="min-h-11 items-center">
+                      <Checkbox bind:checked={confirmGst} />
+                      <Field.Label>{m.finance_books_close_confirm_gst()}</Field.Label>
+                    </Field.Root>
+                  {/if}
+                  <div>
+                    <Button
+                      disabled={!c.canClose || (gstWarning && !confirmGst) || busy}
+                      onclick={() => (closeOpen = true)}
+                      >{m.finance_books_close_button({ month: monthLabel(c.month) })}</Button
+                    >
+                  </div>
+                {:else}
+                  <p class="text-sm text-muted-foreground">{m.finance_books_lock_who()}</p>
                 {/if}
-              </Table.Cell>
-            </Table.Row>
-          {/each}
-        </Table.Body>
-      </Table.Root>
+              </div>
+            {/if}
+          </Section>
+
+          <Section
+            title={m.finance_books_close_history()}
+            count={closes.data?.closes.length || undefined}
+          >
+            {#if closes.isError && !closes.data}
+              <ErrorState
+                title={m.finance_books_error()}
+                message={toPresentedError(closes.error).message}
+                onRetry={() => closes.refetch()}
+                class="items-start text-left"
+              />
+            {:else if closes.isPending}
+              <TableSkeleton
+                columns={[
+                  { label: m.finance_books_close_month() },
+                  { label: m.finance_books_col_change() },
+                ]}
+                rows={2}
+              />
+            {:else if (closes.data?.closes ?? []).length === 0}
+              <p class="border-y py-4 text-sm text-muted-foreground">
+                {m.finance_books_close_history_none()}
+              </p>
+            {:else}
+              <div data-close-history>
+                <DataTable
+                  model={history}
+                  label={m.finance_books_close_history()}
+                  stickyFirstColumn
+                  exportFilename={null}
+                />
+              </div>
+            {/if}
+          </Section>
+        </div>
+      </BooksBody>
     {/if}
-  </section>
-</BooksShell>
+  </div>
+{/if}
 
 <ConfirmDialog
   bind:open={closeOpen}

@@ -7,54 +7,59 @@
     fetchReceivableStatement,
     fetchReceivableStatementPdf,
     formatDateKey,
-    formatMoney,
     invalidateReceivables,
     receivableKeys,
     toPresentedError,
-    toSectionState,
     updateCustomerCredit,
+    type CustomerReceivableDetail,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Alert,
     Button,
+    Cell,
     ConfirmDialog,
+    DataTable,
     Dialog,
+    ErrorState,
+    FactList,
     Field,
     Icon,
     Input,
     MoneyInput,
-    Skeleton,
-    StatStrip,
-    Table,
+    PageEmpty,
+    PageHeader,
+    Section,
     Textarea,
-    cn,
+    actionsColumn,
+    cellMoneyText,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    renderSnippet,
+    textColumn,
     toast,
-    type Stat,
+    type ColumnDef,
+    type Fact,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { financePage } from '$lib/finance/access';
-  import {
-    absMoney,
-    ageingBucketLabel,
-    isNegative,
-    isZero,
-    sumPaise,
-  } from '$lib/inventory/payables';
+  import { absMoney, ageingBucketLabel, isNegative, isZero } from '$lib/inventory/payables';
   import { statementKindLabel } from '$lib/receivables/format';
   import ReceivePaymentDialog from '$lib/receivables/ReceivePaymentDialog.svelte';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { saveFile } from '$lib/files/save';
   import type { PageProps } from './$types';
 
   /**
-   * One customer's account (RX-31): balance, credit left, credit terms
-   * (MANAGER+ edit), the bills still owed with their ageing, advances, the
-   * statement for a period and "Receive payment". Every figure is the
-   * server's; the GSTIN on the statement is decrypted by the server only for
-   * that response. MANAGER+ and the accountant; STAFF never.
+   * One customer's account (RX-31; UI-4c Detail): read first. The facts
+   * (balance, past due, credit left, terms), then the bills still owed,
+   * advances to apply and the statement for a period, each on the shared
+   * `DataTable`. "Receive payment" is the one primary, offered only while
+   * something is owed; credit terms open in a dialog (MANAGER+). PDF, share
+   * and email are offered only for a statement with entries. Every figure
+   * is the server's; the GSTIN on the statement is decrypted by the server
+   * only for that response. MANAGER+ and the accountant; STAFF never.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -68,39 +73,77 @@
     queryFn: () => fetchCustomerReceivable(client, p!.businessId, customerId),
     enabled: !!p && !!access?.read,
   }));
-  const section = $derived(toSectionState(detail));
   const r = $derived(detail.data?.receivable ?? null);
+  const cur = $derived(r?.currency ?? p?.currency ?? 'INR');
   const money = (v: string | null | undefined) =>
-    v == null || !p ? '—' : formatMoney(v, r?.currency ?? p.currency);
+    v == null ? '—' : (cellMoneyText(v, cur)?.short ?? '—');
   const balanceText = (v: string) =>
     isNegative(v) ? m.finance_recv_credit_of({ amount: money(absMoney(v)) }) : money(v);
-  const stats = $derived<Stat[]>(
+  const summary = (v: string) => moneyText(v, cur);
+  const owes = $derived(!!r && !isNegative(r.balance) && !isZero(r.balance));
+
+  const facts = $derived<Fact[]>(
     r
       ? [
-          { id: 'balance', label: m.finance_recv_col_balance(), value: balanceText(r.balance) },
-          { id: 'overdue', label: m.finance_recv_overdue(), value: money(r.overdue) },
+          {
+            id: 'balance',
+            label: m.finance_recv_col_balance(),
+            value: isNegative(r.balance)
+              ? m.finance_recv_credit_of({ amount: summary(absMoney(r.balance))?.short ?? '' })
+              : (summary(r.balance)?.short ?? ''),
+            exact: summary(absMoney(r.balance))?.exact,
+          },
+          {
+            id: 'overdue',
+            label: m.finance_recv_overdue(),
+            value: isZero(r.overdue)
+              ? m.finance_ui_recv_nothing_late()
+              : (summary(r.overdue)?.short ?? ''),
+            exact: isZero(r.overdue) ? undefined : summary(r.overdue)?.exact,
+            sub:
+              r.oldestDue && !isZero(r.overdue)
+                ? m.finance_ui_recv_oldest_due({ date: formatDateKey(r.oldestDue) })
+                : null,
+            tone: isZero(r.overdue) ? 'default' : 'warning',
+          },
           {
             id: 'available',
             label: m.finance_recv_available(),
-            value: r.available === null ? m.finance_recv_no_credit() : money(r.available),
+            value:
+              r.available === null
+                ? m.finance_recv_no_credit()
+                : (summary(r.available)?.short ?? ''),
+            exact: r.available === null ? undefined : summary(r.available)?.exact,
+            sub:
+              r.creditLimit === null
+                ? null
+                : m.finance_ui_recv_of_limit({ amount: money(r.creditLimit) }),
+          },
+          {
+            id: 'terms',
+            label: m.finance_recv_terms_heading(),
+            value:
+              r.creditLimit === null
+                ? m.finance_ui_recv_terms_off()
+                : m.finance_ui_recv_terms_days({ count: r.creditDays }),
+            sub: r.creditLimit === null ? m.finance_ui_recv_terms_off_sub() : null,
           },
         ]
       : [],
   );
 
-  // ── Credit terms ───────────────────────────────────────────────────────
+  // ── Credit terms (a dialog; MANAGER+) ──────────────────────────────────
+  let termsOpen = $state(false);
   let limit = $state('');
   let days = $state('0');
   let termsBusy = $state(false);
   let termsError = $state<string | null>(null);
-  let seededFor = $state('');
-  $effect(() => {
-    if (r && seededFor !== r.customerId) {
-      seededFor = r.customerId;
-      limit = r.creditLimit ?? '';
-      days = String(r.creditDays);
-    }
-  });
+  function openTerms() {
+    limit = r?.creditLimit ?? '';
+    days = String(r?.creditDays ?? 0);
+    termsError = null;
+    termsOpen = true;
+  }
   async function saveTerms(event: SubmitEvent) {
     event.preventDefault();
     if (!p || termsBusy) return;
@@ -112,6 +155,7 @@
         creditDays: Math.min(365, Math.max(0, Math.trunc(Number(days) || 0))),
       });
       toast.success(m.finance_recv_saved());
+      termsOpen = false;
       void invalidateReceivables(queryClient, p.businessId);
     } catch (e) {
       termsError = toPresentedError(e).message;
@@ -129,7 +173,7 @@
     queryFn: () => fetchReceivableStatement(client, p!.businessId, customerId, range),
     enabled: !!p && !!access?.statement,
   }));
-  const statementSection = $derived(toSectionState(statement));
+  const statementRows = $derived(statement.data?.rows.length ?? 0);
 
   // ── Statement PDF, share, email (QA ACC-5; as the supplier statement) ──
   let pdfBusy = $state(false);
@@ -240,7 +284,195 @@
 
   let receiveOpen = $state(false);
   const backHref = $derived(p ? `${p.tenant}/receivables` : '');
+
+  // ── Tables ──────────────────────────────────────────────────────────────
+  type OpenBill = CustomerReceivableDetail['openInvoices'][number];
+  type Advance = CustomerReceivableDetail['advances'][number];
+  type StatementRow = {
+    id: string;
+    date: string | null;
+    title: string;
+    reference: string | null;
+    debit: string | null;
+    credit: string | null;
+    balance: string;
+    strong?: boolean;
+  };
+
+  const billColumns: ColumnDef<OpenBill>[] = [
+    textColumn<OpenBill>({
+      id: 'bill',
+      header: m.finance_recv_col_bill(),
+      value: (i) => (i.kind === 'opening' ? m.finance_recv_kind_opening() : i.label),
+      sub: (i) => m.finance_ui_recv_due_on({ date: formatDateKey(i.dueDate) }),
+      primary: true,
+      def: { enableSorting: false, size: 260 },
+    }),
+    textColumn<OpenBill>({
+      id: 'age',
+      header: m.finance_ui_recv_col_age(),
+      value: (i) =>
+        i.bucket === 'not_due' ? m.finance_ui_recv_not_due() : ageingBucketLabel(i.bucket),
+      def: { enableSorting: false },
+    }),
+    moneyColumn<OpenBill>({
+      id: 'outstanding',
+      header: m.finance_recv_col_outstanding(),
+      amount: (i) => i.outstanding,
+      currency: () => cur,
+      tone: (i) => (i.bucket === 'not_due' ? 'default' : 'warning'),
+      def: { enableSorting: false },
+    }),
+  ];
+  const billModel = createDataTable<OpenBill>({
+    get data() {
+      return detail.data?.openInvoices ?? [];
+    },
+    columns: billColumns,
+    getRowId: (i) => i.orderId,
+  });
+  const billHref = (i: OpenBill) =>
+    i.kind === 'opening' ? `${p!.tenant}/books/opening` : `${p!.tenant}/orders/${i.orderId}`;
+
+  const advanceColumns: ColumnDef<Advance>[] = [
+    textColumn<Advance>({
+      id: 'receipt',
+      header: m.finance_recv_col_receipt(),
+      value: (a) => a.receiptNumber,
+      sub: (a) => formatDateKey(a.receivedOn),
+      primary: true,
+      def: { enableSorting: false, size: 260 },
+    }),
+    moneyColumn<Advance>({
+      id: 'amount',
+      header: m.finance_recv_amount(),
+      amount: (a) => a.amount,
+      currency: () => cur,
+      def: { enableSorting: false },
+    }),
+    moneyColumn<Advance>({
+      id: 'left',
+      header: m.finance_recv_col_left(),
+      amount: (a) => a.unallocated,
+      currency: () => cur,
+      def: { enableSorting: false },
+    }),
+    actionsColumn<Advance>({
+      label: (a) => a.receiptNumber,
+      actions: (a) => [
+        ...(access?.receive && (detail.data?.openInvoices.length ?? 0) > 0
+          ? [
+              {
+                label: m.finance_recv_apply(),
+                onSelect: () => {
+                  applyError = null;
+                  applying = { id: a.receiptId, number: a.receiptNumber, amount: a.unallocated };
+                  applyOpen = true;
+                },
+              },
+            ]
+          : []),
+        {
+          label: m.finance_ui_recv_open_receipt(),
+          href: `${p!.tenant}/receivables/receipts/${a.receiptId}`,
+        },
+      ],
+    }),
+  ];
+  const advanceModel = createDataTable<Advance>({
+    get data() {
+      return detail.data?.advances ?? [];
+    },
+    columns: advanceColumns,
+    getRowId: (a) => a.receiptId,
+  });
+  const advanceTotal = $derived(
+    (detail.data?.advances ?? []).reduce((a, x) => a + Math.round(Number(x.unallocated) * 100), 0),
+  );
+
+  const statementData = $derived<StatementRow[]>(
+    statement.data
+      ? [
+          {
+            id: 'bf',
+            date: null,
+            title: m.finance_recv_brought_forward(),
+            reference: null,
+            debit: null,
+            credit: null,
+            balance: statement.data.broughtForward,
+          },
+          ...statement.data.rows.map((row) => ({
+            id: row.kind + row.id,
+            date: row.date,
+            title: statementKindLabel(row.kind),
+            reference: row.reference,
+            debit: row.debit,
+            credit: row.credit,
+            balance: row.balance,
+          })),
+          {
+            id: 'closing',
+            date: null,
+            title: m.finance_recv_closing(),
+            reference: null,
+            debit: null,
+            credit: null,
+            balance: statement.data.closing,
+            strong: true,
+          },
+        ]
+      : [],
+  );
+  const statementColumns: ColumnDef<StatementRow>[] = [
+    textColumn<StatementRow>({
+      id: 'entry',
+      header: m.finance_recv_col_ref(),
+      value: (row) => row.title,
+      sub: (row) =>
+        [row.date ? formatDateKey(row.date) : null, row.reference].filter(Boolean).join(' · ') ||
+        null,
+      primary: true,
+      def: { enableSorting: false, size: 300 },
+    }),
+    moneyColumn<StatementRow>({
+      id: 'debit',
+      header: m.finance_recv_col_debit(),
+      amount: (row) => row.debit,
+      currency: () => cur,
+      def: { enableSorting: false },
+    }),
+    moneyColumn<StatementRow>({
+      id: 'credit',
+      header: m.finance_recv_col_credit(),
+      amount: (row) => row.credit,
+      currency: () => cur,
+      def: { enableSorting: false },
+    }),
+    {
+      id: 'balance',
+      header: m.finance_recv_col_balance(),
+      enableSorting: false,
+      meta: { numeric: true, label: m.finance_recv_col_balance() },
+      cell: ({ row }) => renderSnippet(balanceCell, row.original),
+    },
+  ];
+  const statementModel = createDataTable<StatementRow>({
+    get data() {
+      return statementData;
+    },
+    columns: statementColumns,
+    getRowId: (row) => row.id,
+  });
 </script>
+
+{#snippet balanceCell(row: StatementRow)}
+  {#if isNegative(row.balance)}
+    <Cell numeric strong={row.strong} value={balanceText(row.balance)} />
+  {:else}
+    <Cell amount={row.balance} currency={cur} showZero strong={row.strong} />
+  {/if}
+{/snippet}
 
 <svelte:head
   ><title>{r?.name ?? m.finance_recv_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head
@@ -249,326 +481,185 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.read}
-  <StateNotice
-    icon="forbidden"
-    title={m.finance_recv_title()}
-    body={m.finance_recv_forbidden({ business: p.businessName })}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.finance_recv_title()}
+      back={{ href: `${p.tenant}/receivables`, label: m.finance_recv_title() }}
+    />
+    <PageEmpty
+      kind="restricted"
+      title={m.finance_ui_recv_restricted_title()}
+      description={m.finance_recv_forbidden({ business: p.businessName })}
+    />
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="flex min-w-0 flex-col gap-1">
-        <Button variant="link" href={backHref} class="h-auto self-start p-0 text-sm"
-          ><Icon name="arrow-left" size={16} />{m.finance_recv_title()}</Button
-        >
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {#if r}{r.name}{:else}<Skeleton class="h-8 w-48" />{/if}
-        </h1>
-      </div>
-      <div class="flex flex-wrap gap-2">
+    <PageHeader
+      title={r?.name ?? m.finance_ui_recv_account()}
+      back={{ href: backHref, label: m.finance_recv_title() }}
+    >
+      {#snippet meta()}
+        {#if r && detail.data}{m.finance_ui_recv_as_of({ date: formatDateKey(detail.data.asOf) })}{/if}
+      {/snippet}
+      {#snippet actions()}
         <Button
           variant="outline"
           href={`${p.tenant}/receivables/receipts?customer=${encodeURIComponent(customerId)}`}
-          data-customer-receipts
-          ><Icon name="receipts" size={16} />{m.finance_recv_receipts_link()}</Button
+          data-customer-receipts>{m.finance_recv_receipts_link()}</Button
         >
-        {#if access.receive && r}
+        {#if access.setCredit && r}
+          <Button variant="outline" onclick={openTerms} data-credit-terms-open
+            >{m.finance_ui_recv_edit_terms()}</Button
+          >
+        {/if}
+        {#if access.receive && r && owes}
           <Button onclick={() => (receiveOpen = true)} data-receive-open
             ><Icon name="plus" size={16} />{m.finance_recv_receive()}</Button
           >
         {/if}
-      </div>
-    </header>
-
-    <SectionView
-      state={section}
-      noun={m.finance_recv_noun()}
-      featureLabel={m.finance_recv_title()}
-      onRetry={() => detail.refetch()}
-      retrying={detail.isFetching}
-    >
-      {#snippet loading()}
-        <div class="flex flex-col gap-4">
-          <Skeleton class="h-16 w-full" />
-          <Skeleton class="h-40 w-full" />
-        </div>
       {/snippet}
-      {#snippet empty()}
-        <p class="text-sm text-muted-foreground">{m.finance_recv_no_open()}</p>
-      {/snippet}
-      {#snippet data(d)}
-        <div class="flex flex-col gap-8">
-          <StatStrip {stats} />
+    </PageHeader>
 
-          {#if access.setCredit}
-            <section class="flex max-w-2xl flex-col gap-4 border-t pt-6" aria-labelledby="terms">
-              <h2 id="terms" class="text-base font-semibold text-foreground">
-                {m.finance_recv_terms_heading()}
-              </h2>
-              <form class="grid gap-4 sm:grid-cols-2" onsubmit={saveTerms} data-credit-terms>
-                <Field.Root>
-                  <Field.Label>{m.finance_recv_col_limit()}</Field.Label>
-                  <MoneyInput bind:value={limit} currency={d.receivable.currency} class="h-12" />
-                  <Field.Description>{m.finance_recv_limit_hint()}</Field.Description>
-                </Field.Root>
-                <Field.Root>
-                  <Field.Label>{m.finance_recv_days_label()}</Field.Label>
-                  <Input
-                    type="number"
-                    inputmode="numeric"
-                    min={0}
-                    max={365}
-                    bind:value={days}
-                    class="h-12"
-                  />
-                  <Field.Description>{m.finance_recv_days_hint()}</Field.Description>
-                </Field.Root>
-                {#if termsError}<Alert tone="destructive" role="alert" class="sm:col-span-2"
-                    >{termsError}</Alert
-                  >{/if}
-                <div class="sm:col-span-2">
-                  <Button type="submit" disabled={termsBusy} aria-busy={termsBusy}
-                    >{m.finance_recv_save()}</Button
-                  >
-                </div>
-              </form>
-            </section>
-          {/if}
+    {#if detail.isError && !detail.data}
+      <ErrorState
+        level={2}
+        title={m.finance_ui_recv_account_error_title()}
+        message={m.finance_ui_recv_account_error()}
+        onRetry={() => detail.refetch()}
+        retrying={detail.isFetching}
+        class="items-start text-left"
+      />
+    {:else}
+      <FactList label={m.finance_ui_recv_facts()} {facts} loading={detail.isPending} skeleton={4} />
 
-          <section class="flex flex-col gap-3 border-t pt-6" aria-labelledby="open-bills">
-            <h2 id="open-bills" class="text-base font-semibold text-foreground">
-              {m.finance_recv_open_heading()}
-            </h2>
-            {#if d.openInvoices.length === 0}
-              <p class="text-sm text-muted-foreground">{m.finance_recv_no_open()}</p>
-            {:else}
-              <Table.Root caption={m.finance_recv_open_heading()}>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head>{m.finance_recv_col_bill()}</Table.Head>
-                    <Table.Head>{m.finance_recv_col_due()}</Table.Head>
-                    <Table.Head class="max-md:hidden">{m.finance_recv_overdue()}</Table.Head>
-                    <Table.Head numeric>{m.finance_recv_col_outstanding()}</Table.Head>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {#each d.openInvoices as inv (inv.orderId)}
-                    <Table.Row>
-                      <Table.Cell>
-                        {#if inv.kind === 'opening'}
-                          <!-- RX-45: the opening balance from the old system (no order). -->
-                          <span class="font-medium text-foreground"
-                            >{m.finance_recv_kind_opening()}</span
-                          >
-                        {:else}
-                          <Button
-                            variant="link"
-                            href={`${p.tenant}/orders/${inv.orderId}`}
-                            class="h-auto min-h-11 p-0 font-medium text-foreground"
-                            >{inv.label}</Button
-                          >
-                        {/if}
-                      </Table.Cell>
-                      <Table.Cell class="tabular-nums">{formatDateKey(inv.dueDate)}</Table.Cell>
-                      <Table.Cell
-                        class={cn('max-md:hidden', inv.bucket !== 'not_due' && 'text-destructive')}
-                        >{ageingBucketLabel(inv.bucket)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="font-medium">{money(inv.outstanding)}</Table.Cell>
-                    </Table.Row>
-                  {/each}
-                </Table.Body>
-              </Table.Root>
-            {/if}
-          </section>
+      <Section title={m.finance_recv_open_heading()} count={detail.data?.openInvoices.length ?? null}>
+        <DataTable
+          model={billModel}
+          label={m.finance_recv_open_heading()}
+          status={detail.isPending ? 'loading' : 'data'}
+          rowHref={billHref}
+          rowLabel={(i) => i.label}
+          stickyFirstColumn
+          skeletonRows={3}
+          exportFilename={null}
+        >
+          {#snippet empty()}
+            <p class="border-y py-6 text-sm text-muted-foreground">{m.finance_recv_no_open()}</p>
+          {/snippet}
+        </DataTable>
+      </Section>
 
-          {#if d.advances.length > 0}
-            <section class="flex flex-col gap-3 border-t pt-6" aria-labelledby="cr-advances">
-              <h2 id="cr-advances" class="text-base font-semibold text-foreground">
-                {m.finance_recv_advances_heading()}
-              </h2>
-              <p class="text-sm text-muted-foreground">
-                {m.finance_recv_advances({
-                  amount: money(sumPaise(d.advances.map((a) => a.unallocated))),
-                })}
-              </p>
-              <Table.Root caption={m.finance_recv_advances_heading()}>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head>{m.finance_recv_col_receipt()}</Table.Head>
-                    <Table.Head class="max-sm:hidden">{m.finance_recv_col_date()}</Table.Head>
-                    <Table.Head numeric class="max-sm:hidden">{m.finance_recv_amount()}</Table.Head>
-                    <Table.Head numeric>{m.finance_recv_col_left()}</Table.Head>
-                    {#if access.receive}<Table.Head
-                        ><span class="sr-only">{m.finance_recv_apply()}</span></Table.Head
-                      >{/if}
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {#each d.advances as a (a.receiptId)}
-                    <Table.Row>
-                      <Table.Cell>
-                        <Button
-                          variant="link"
-                          href={`${p.tenant}/receivables/receipts/${a.receiptId}`}
-                          class="h-auto min-h-11 p-0 font-medium text-foreground tabular-nums"
-                          >{a.receiptNumber}</Button
-                        >
-                      </Table.Cell>
-                      <Table.Cell class="tabular-nums max-sm:hidden"
-                        >{formatDateKey(a.receivedOn)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="max-sm:hidden">{money(a.amount)}</Table.Cell>
-                      <Table.Cell numeric class="font-medium">{money(a.unallocated)}</Table.Cell>
-                      {#if access.receive}
-                        <Table.Cell class="text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={d.openInvoices.length === 0}
-                            onclick={() => {
-                              applyError = null;
-                              applying = {
-                                id: a.receiptId,
-                                number: a.receiptNumber,
-                                amount: a.unallocated,
-                              };
-                              applyOpen = true;
-                            }}>{m.finance_recv_apply()}</Button
-                          >
-                        </Table.Cell>
-                      {/if}
-                    </Table.Row>
-                  {/each}
-                </Table.Body>
-              </Table.Root>
-              {#if d.openInvoices.length === 0}
-                <p class="text-xs text-muted-foreground">{m.finance_recv_apply_nothing()}</p>
-              {/if}
-            </section>
-          {/if}
-        </div>
-      {/snippet}
-    </SectionView>
+      {#if (detail.data?.advances.length ?? 0) > 0}
+        <Section
+          title={m.finance_recv_advances_heading()}
+          description={m.finance_recv_advances({
+            amount: money((advanceTotal / 100).toFixed(2)),
+          })}
+        >
+          <DataTable
+            model={advanceModel}
+            label={m.finance_recv_advances_heading()}
+            status="data"
+            stickyFirstColumn
+            exportFilename={null}
+          />
+          {#snippet footnote()}
+            {#if (detail.data?.openInvoices.length ?? 0) === 0}{m.finance_recv_apply_nothing()}{/if}
+          {/snippet}
+        </Section>
+      {/if}
+    {/if}
 
     {#if access.statement}
-      <section class="flex flex-col gap-4 border-t pt-6" aria-labelledby="statement">
-        <div class="flex flex-wrap items-end justify-between gap-3">
-          <h2 id="statement" class="text-base font-semibold text-foreground">
-            {m.finance_recv_statement_heading()}
-          </h2>
-          <div class="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="touch"
-              loading={pdfBusy}
-              disabled={!r}
-              onclick={() => downloadPdf(r?.name ?? '')}
-              >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_pay_pdf()}</Button
-            >
-            <Button
-              variant="outline"
-              size="touch"
-              disabled={pdfBusy || !r}
-              onclick={() => share(r?.name ?? '')}
-              ><Icon name="share" size={16} />{m.inv_pay_share()}</Button
-            >
-            <Button
-              variant="outline"
-              size="touch"
-              disabled={!r}
-              onclick={() => {
-                emailError = null;
-                emailing = true;
-              }}><Icon name="mail" size={16} />{m.inv_pay_email()}</Button
-            >
-          </div>
-        </div>
-        <div class="flex flex-wrap items-end gap-3">
-          <Field.Root class="w-44">
-            <Field.Label>{m.finance_recv_from()}</Field.Label>
-            <Input type="date" bind:value={from} class="h-11" />
-          </Field.Root>
-          <Field.Root class="w-44">
-            <Field.Label>{m.finance_recv_to()}</Field.Label>
-            <Input type="date" bind:value={to} class="h-11" />
-          </Field.Root>
-        </div>
-        {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
-        <SectionView
-          state={statementSection}
-          noun={m.finance_recv_statement_heading()}
-          featureLabel={m.finance_recv_title()}
-          onRetry={() => statement.refetch()}
-          retrying={statement.isFetching}
-        >
-          {#snippet loading()}
-            <div class="divide-y border-y">
-              {#each [0, 1, 2] as i (i)}
-                <div class="flex gap-4 py-3">
-                  <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-40" /><Skeleton
-                    class="ml-auto h-4 w-20"
-                  />
-                </div>
-              {/each}
-            </div>
-          {/snippet}
-          {#snippet empty()}
-            <p class="text-sm text-muted-foreground">{m.finance_recv_no_rows()}</p>
-          {/snippet}
-          {#snippet data(st)}
-            {#if st.customer.gstin}
-              <p class="text-sm text-muted-foreground tabular-nums" data-statement-gstin>
-                {m.finance_recv_gstin({ gstin: st.customer.gstin })}
-              </p>
+      <Section
+        title={m.finance_recv_statement_heading()}
+        description={statement.data?.customer.gstin
+          ? m.finance_recv_gstin({ gstin: statement.data.customer.gstin })
+          : undefined}
+        error={statement.isError && !statement.data
+          ? {
+              message: m.finance_ui_recv_statement_error(),
+              onRetry: () => statement.refetch(),
+              retrying: statement.isFetching,
+            }
+          : null}
+      >
+        {#snippet actions()}
+          <div class="flex flex-wrap items-center gap-2">
+            <Input type="date" bind:value={from} aria-label={m.finance_recv_from()} class="h-11 w-40" />
+            <Input type="date" bind:value={to} aria-label={m.finance_recv_to()} class="h-11 w-40" />
+            {#if statementRows > 0 && r}
+              <Button
+                variant="outline"
+                size="touch"
+                loading={pdfBusy}
+                onclick={() => downloadPdf(r?.name ?? '')}
+                >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_pay_pdf()}</Button
+              >
+              <Button
+                variant="outline"
+                size="touch"
+                disabled={pdfBusy}
+                onclick={() => share(r?.name ?? '')}
+                ><Icon name="share" size={16} />{m.inv_pay_share()}</Button
+              >
+              <Button
+                variant="outline"
+                size="touch"
+                onclick={() => {
+                  emailError = null;
+                  emailing = true;
+                }}><Icon name="mail" size={16} />{m.inv_pay_email()}</Button
+              >
             {/if}
-            <Table.Root caption={m.finance_recv_statement_heading()}>
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head>{m.finance_recv_col_date()}</Table.Head>
-                  <Table.Head>{m.finance_recv_col_ref()}</Table.Head>
-                  <Table.Head numeric>{m.finance_recv_col_debit()}</Table.Head>
-                  <Table.Head numeric>{m.finance_recv_col_credit()}</Table.Head>
-                  <Table.Head numeric>{m.finance_recv_col_balance()}</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                <Table.Row>
-                  <Table.Cell colspan={4} class="text-muted-foreground"
-                    >{m.finance_recv_brought_forward()}</Table.Cell
-                  >
-                  <Table.Cell numeric>{money(st.broughtForward)}</Table.Cell>
-                </Table.Row>
-                {#each st.rows as row (row.kind + row.id)}
-                  <Table.Row>
-                    <Table.Cell class="tabular-nums">{formatDateKey(row.date)}</Table.Cell>
-                    <Table.Cell>
-                      <span class="block text-foreground">{statementKindLabel(row.kind)}</span>
-                      <span class="block text-xs text-muted-foreground">{row.reference}</span>
-                    </Table.Cell>
-                    <Table.Cell numeric>{isZero(row.debit) ? '' : money(row.debit)}</Table.Cell>
-                    <Table.Cell numeric>{isZero(row.credit) ? '' : money(row.credit)}</Table.Cell>
-                    <Table.Cell numeric class="font-medium">{balanceText(row.balance)}</Table.Cell>
-                  </Table.Row>
-                {:else}
-                  <Table.Row>
-                    <Table.Cell colspan={5} class="text-muted-foreground"
-                      >{m.finance_recv_no_rows()}</Table.Cell
-                    >
-                  </Table.Row>
-                {/each}
-                <Table.Row>
-                  <Table.Cell colspan={4} class="font-medium">{m.finance_recv_closing()}</Table.Cell
-                  >
-                  <Table.Cell numeric class="font-semibold">{balanceText(st.closing)}</Table.Cell>
-                </Table.Row>
-              </Table.Body>
-            </Table.Root>
-          {/snippet}
-        </SectionView>
-      </section>
+          </div>
+        {/snippet}
+        {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
+        {#if statement.data && statementRows === 0 && isZero(statement.data.broughtForward)}
+          <p class="border-y py-6 text-sm text-muted-foreground" data-statement-empty>
+            {m.finance_ui_recv_statement_empty()}
+          </p>
+        {:else}
+          <DataTable
+            model={statementModel}
+            label={m.finance_recv_statement_heading()}
+            status={statement.isPending ? 'loading' : 'data'}
+            stickyFirstColumn
+            skeletonRows={4}
+            exportFilename={null}
+          />
+        {/if}
+      </Section>
     {/if}
   </div>
+
+  {#if access.setCredit && r}
+    <Dialog.Root bind:open={termsOpen}>
+      <Dialog.Content class="max-w-lg">
+        <Dialog.Header>
+          <Dialog.Title>{m.finance_recv_terms_heading()}</Dialog.Title>
+          <Dialog.Description>{m.finance_ui_recv_terms_desc({ name: r.name })}</Dialog.Description>
+        </Dialog.Header>
+        <form class="flex flex-col gap-4" onsubmit={saveTerms} data-credit-terms>
+          <Field.Root>
+            <Field.Label>{m.finance_recv_col_limit()}</Field.Label>
+            <MoneyInput bind:value={limit} currency={r.currency} class="h-12" />
+            <Field.Description>{m.finance_recv_limit_hint()}</Field.Description>
+          </Field.Root>
+          <Field.Root>
+            <Field.Label>{m.finance_recv_days_label()}</Field.Label>
+            <Input type="number" inputmode="numeric" min={0} max={365} bind:value={days} class="h-12" />
+            <Field.Description>{m.finance_recv_days_hint()}</Field.Description>
+          </Field.Root>
+          {#if termsError}<Alert tone="destructive" role="alert">{termsError}</Alert>{/if}
+          <Dialog.Footer>
+            <Button variant="outline" onclick={() => (termsOpen = false)}>{m.common_cancel()}</Button>
+            <Button type="submit" loading={termsBusy}>{m.finance_recv_save()}</Button>
+          </Dialog.Footer>
+        </form>
+      </Dialog.Content>
+    </Dialog.Root>
+  {/if}
 
   {#if access.statement}
     <Dialog.Root bind:open={emailing}>

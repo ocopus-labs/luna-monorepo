@@ -17518,6 +17518,13 @@
       },
       "CustomerReceiptListResponseDto": {
         "properties": {
+          "byMethod": {
+            "description": "UI-4c: the matching receipts (all pages, not voided) per method and currency.",
+            "items": {
+              "$ref": "#/components/schemas/CustomerReceiptMethodTotalDto"
+            },
+            "type": "array"
+          },
           "receipts": {
             "items": {
               "$ref": "#/components/schemas/CustomerReceiptDto"
@@ -17530,7 +17537,38 @@
         },
         "required": [
           "receipts",
-          "total"
+          "total",
+          "byMethod"
+        ],
+        "type": "object"
+      },
+      "CustomerReceiptMethodTotalDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "upi",
+              "card",
+              "cash",
+              "bank_transfer",
+              "cheque"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "currency",
+          "count",
+          "amount"
         ],
         "type": "object"
       },
@@ -40934,6 +40972,63 @@
         ],
         "type": "object"
       },
+      "PayableToBillAgeDto": {
+        "properties": {
+          "receipts": {
+            "type": "number"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipts",
+          "value"
+        ],
+        "type": "object"
+      },
+      "PayableToBillDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "older": {
+            "$ref": "#/components/schemas/PayableToBillAgeDto"
+          },
+          "oldest": {
+            "description": "`YYYY-MM-DD` the oldest of them arrived (business calendar).",
+            "nullable": true,
+            "type": "string"
+          },
+          "receipts": {
+            "type": "number"
+          },
+          "suppliers": {
+            "description": "Suppliers those receipts are from.",
+            "type": "number"
+          },
+          "thisMonth": {
+            "$ref": "#/components/schemas/PayableToBillAgeDto"
+          },
+          "thisWeek": {
+            "$ref": "#/components/schemas/PayableToBillAgeDto"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "receipts",
+          "suppliers",
+          "value",
+          "oldest",
+          "thisWeek",
+          "thisMonth",
+          "older"
+        ],
+        "type": "object"
+      },
       "PayableTotalsDto": {
         "properties": {
           "ageing": {
@@ -40956,11 +41051,16 @@
           },
           "suppliers": {
             "type": "number"
+          },
+          "suppliersOverdue": {
+            "description": "UI-4c: of `suppliers`, those with something past due.",
+            "type": "number"
           }
         },
         "required": [
           "currency",
           "suppliers",
+          "suppliersOverdue",
           "balance",
           "open",
           "credit",
@@ -40981,6 +41081,16 @@
             },
             "type": "array"
           },
+          "toBill": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayableToBillDto"
+              }
+            ],
+            "description": "UI-4c: the whole business's receipts still to bill (not narrowed by `q`/`filter`); null when none.",
+            "nullable": true,
+            "type": "object"
+          },
           "total": {
             "type": "number"
           },
@@ -40996,7 +41106,8 @@
           "suppliers",
           "total",
           "totals",
-          "asOf"
+          "asOf",
+          "toBill"
         ],
         "type": "object"
       },
@@ -44604,6 +44715,15 @@
           "number": {
             "type": "number"
           },
+          "outstanding": {
+            "description": "UI-4c: what it still owes (total − returned − paid, RX-07 `billOutstanding`;\nbelow zero = debit notes after it was paid); null unless posted.",
+            "nullable": true,
+            "type": "string"
+          },
+          "paidAmount": {
+            "description": "UI-4c: paid against it (vendor payment allocations).",
+            "type": "string"
+          },
           "placeOfSupply": {
             "nullable": true,
             "type": "string"
@@ -44627,6 +44747,10 @@
               "note"
             ],
             "type": "object"
+          },
+          "returnedAmount": {
+            "description": "UI-4c: debit notes raised against it.",
+            "type": "string"
           },
           "revaluedAmount": {
             "type": "string"
@@ -44731,6 +44855,9 @@
           "release",
           "cancelledAt",
           "cancelReason",
+          "paidAmount",
+          "returnedAmount",
+          "outstanding",
           "grnNumbers",
           "lines"
         ],
@@ -45525,6 +45652,15 @@
       },
       "PurchaseReceiptDto": {
         "properties": {
+          "billing": {
+            "description": "UI-4c: how much of the receipt is on supplier bills (held or posted):\n`none`, `part` (some goods or the charges still to bill) or `billed`.\nA quantity, not money, so every role gets it.",
+            "enum": [
+              "none",
+              "part",
+              "billed"
+            ],
+            "type": "string"
+          },
           "costOverride": {
             "properties": {
               "by": {
@@ -45630,6 +45766,11 @@
             "nullable": true,
             "type": "string"
           },
+          "unbilledValue": {
+            "description": "UI-4c: goods at the receipt price plus charges not on a bill yet; null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
           "value": {
             "description": "Σ line values (as billed, before charges), null for STAFF.",
             "nullable": true,
@@ -45656,7 +45797,9 @@
           "landedBasis",
           "landedValue",
           "damagedValue",
-          "costOverride"
+          "costOverride",
+          "billing",
+          "unbilledValue"
         ],
         "type": "object"
       },
@@ -57817,6 +57960,16 @@
           },
           "payable": {
             "$ref": "#/components/schemas/SupplierPayableDto"
+          },
+          "toBill": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayableToBillDto"
+              }
+            ],
+            "description": "UI-4c: this supplier's receipts still to bill; null when none.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -57824,7 +57977,8 @@
           "bankAccountLast4",
           "openItems",
           "advances",
-          "asOf"
+          "asOf",
+          "toBill"
         ],
         "type": "object"
       },

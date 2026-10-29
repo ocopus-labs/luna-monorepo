@@ -232,7 +232,7 @@ describe('Books day book (RX-30)', () => {
     expect(text(table)).toContain('Sales @ 5%');
     expect(text(table)).toContain('Output CGST @ 2.5%');
     expect(text(table)).toContain('Walk-in');
-    expect(text(table)).toContain('₹1,050.00');
+    expect(text(table)).toContain('₹1,050');
     const link = [...root.querySelectorAll('a')].find(
       (a) => text(a) === 'Sales invoice INV2627/000001',
     )!;
@@ -273,7 +273,7 @@ describe('Books day book (RX-30)', () => {
       '2026-09-01',
       '2026-09-30',
     ]);
-    expect(text(root.querySelector('[data-books-empty]'))).toBe(
+    expect(text(root.querySelector('[data-books-empty]'))).toContain(
       'No entries of this type in this period.',
     );
   });
@@ -392,9 +392,11 @@ describe('Trial balance, P&L, accounts (RX-30)', () => {
     );
     expect(root.querySelector('[data-balanced="yes"]')).not.toBeNull();
     expect(text(root.querySelector('[data-balanced]'))).toContain('Balanced');
-    expect(text(root.querySelector('[data-total-debit]'))).toBe('₹1,000.00');
-    expect(text(root.querySelector('[data-total-credit]'))).toBe('₹1,000.00');
-    const rows = [...root.querySelectorAll('[data-trial-balance] tbody tr')].map((r) => text(r));
+    // UI-4c: the totals row (whole rupees, paise only when there are any).
+    expect(text(root.querySelector('[data-tb-total]')!.closest('tr'))).toContain('₹1,000');
+    const rows = [...root.querySelectorAll('[data-trial-balance] tbody tr')]
+      .map((r) => text(r))
+      .filter((t) => t.includes('₹'));
     expect(rows[0]).toContain('Cash in hand'); // assets before income
     expect(rows[1]).toContain('Sales @ 5%');
     await noAxeViolations(root);
@@ -459,16 +461,17 @@ describe('Trial balance, P&L, accounts (RX-30)', () => {
     const pl = root.querySelector('[data-pl]')!;
     expect(text(pl)).toContain('Sales @ 5%');
     expect(text(pl)).toContain('Rent');
-    expect(text(root.querySelector('[data-gross-profit]'))).toContain('₹700.00');
-    expect(text(root.querySelector('[data-gross-profit]'))).toContain('70%');
-    const net = text(root.querySelector('[data-net-profit]'));
+    const gross = text(root.querySelector('[data-total="gross"]')!.closest('tr'));
+    expect(gross).toContain('₹700');
+    expect(gross).toContain('70%');
+    const net = text(root.querySelector('[data-total="net"]')!.closest('tr'));
     expect(net).toContain('Net profit');
-    expect(net).toContain('₹600.00');
+    expect(net).toContain('₹600');
     // Each head opens its ledger for the same period.
-    const link = root.querySelector<HTMLAnchorElement>('[data-account="cogs"] a')!;
+    const link = root.querySelector<HTMLAnchorElement>('a[data-account="cogs"]')!;
     expect(link.getAttribute('href')).toContain('/books/accounts/a-c?');
     expect(link.getAttribute('href')).toContain('from=2026-10-01');
-    expect(root.querySelector('[data-comparison-head]')).toBeNull();
+    expect(text(root.querySelector('[data-pl] table thead'))).not.toContain('Sept');
     await noAxeViolations(root);
   });
 
@@ -480,8 +483,9 @@ describe('Trial balance, P&L, accounts (RX-30)', () => {
     });
     const root = mountPage(ProfitAndLoss);
     await settle();
-    expect(root.querySelector('[data-comparison-head]')).not.toBeNull();
-    expect(text(root.querySelector('[data-account="sales.gst.5"]'))).toContain('+25%');
+    expect(text(root.querySelector('[data-account="sales.gst.5"]')!.closest('tr'))).toContain(
+      '+25%',
+    );
     expect(text(root.querySelector('[data-locked]'))).toContain('Part of this period is closed');
     await noAxeViolations(root);
   });
@@ -525,9 +529,9 @@ describe('Trial balance, P&L, accounts (RX-30)', () => {
     });
     const root = mountPage(Accounts);
     await settle();
-    expect(text(root.querySelector('[data-accounts="asset"]'))).toContain('₹1,000.00 Dr');
+    expect(text(root.querySelector('[data-accounts="asset"]'))).toContain('₹1,000 Dr');
     expect(text(root.querySelector('[data-accounts="asset"]'))).toContain('—'); // bank: no entries
-    expect(text(root.querySelector('[data-accounts="income"]'))).toContain('₹1,000.00 Cr');
+    expect(text(root.querySelector('[data-accounts="income"]'))).toContain('₹1,000 Cr');
     expect(root.querySelector('a[href="/retail/rx/books/accounts/a-c"]')).not.toBeNull();
     await noAxeViolations(root);
   });
@@ -820,7 +824,7 @@ describe('Opening balances (RX-45)', () => {
       'draft',
     );
     expect(text(root.querySelector('[data-opening-creditors]'))).toContain('Loom Co');
-    expect(text(root.querySelector('[data-entry-totals]'))).toContain('3,37,000');
+    expect(text(root.querySelector('[data-opening-totals]'))).toContain('3,37,000');
     await noAxeViolations(root);
     [...root.querySelectorAll('button')].find((b) => text(b) === 'Post opening balances')!.click();
     await settle();
@@ -850,7 +854,8 @@ describe('Opening balances (RX-45)', () => {
     });
     const root = mountPage(Opening, { ...FULL, openingPost: false });
     await settle();
-    expect([...root.querySelectorAll('button')].some((b) => text(b) === 'Save draft')).toBe(true);
+    // UI-4c: the draft's Save is the shared FormFooter's.
+    expect(root.querySelector('[data-slot="form-footer"]')).not.toBeNull();
     expect(text(root)).toContain('The owner posts the opening balances.');
     unmount(app!);
     app = null;

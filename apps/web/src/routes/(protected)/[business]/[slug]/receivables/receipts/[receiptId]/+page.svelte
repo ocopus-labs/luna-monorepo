@@ -3,35 +3,45 @@
     ApiError,
     applyCustomerReceipt,
     fetchCustomerReceipt,
+    type CustomerReceipt,
     fetchCustomerReceiptPdf,
     formatDateKey,
     formatDateTime,
-    formatMoney,
     invalidateReceivables,
     receivableKeys,
     toPresentedError,
-    toSectionState,
     voidCustomerReceipt,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Alert,
-    Badge,
     Button,
     ConfirmDialog,
+    DataTable,
     Dialog,
+    DropdownMenu,
+    ErrorState,
+    FactList,
     Field,
     Icon,
-    Skeleton,
+    IconButton,
+    PageEmpty,
+    PageHeader,
+    Section,
+    StatusBadge,
     Textarea,
+    cellMoneyText,
+    createDataTable,
+    moneyColumn,
+    textColumn,
     toast,
+    type ColumnDef,
+    type Fact,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { financePage } from '$lib/finance/access';
   import { isZero } from '$lib/inventory/payables';
   import { receiptMethodLabel } from '$lib/receivables/format';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { saveFile } from '$lib/files/save';
   import type { PageProps } from './$types';
@@ -43,7 +53,9 @@
    * entered by mistake (reason required): the server makes its bills owe
    * again, drops its advance, takes drawer cash back out of the same open
    * session and reverses the books. A voided receipt stays here, marked,
-   * with who, when and why.
+   * with who, when and why. UI-4c Detail: facts, then what it paid on the
+   * shared `DataTable`; apply is the one primary while an advance is left,
+   * and Void sits in the overflow menu.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -57,8 +69,7 @@
     queryFn: () => fetchCustomerReceipt(client, p!.businessId, receiptId),
     enabled: !!p && !!access?.receipts && !!receiptId,
   }));
-  const section = $derived(toSectionState(receipt, { isEmpty: () => false }));
-  const money = (v: string, c: string) => formatMoney(v, c);
+  const money = (v: string, c: string) => cellMoneyText(v, c)?.short ?? '';
   const when = (iso: string) => formatDateTime(iso, { timeZone: p?.timezone });
 
   // ── Void ──
@@ -147,6 +158,66 @@
   }
 
   const backHref = $derived(p ? `${p.tenant}/receivables/receipts` : '');
+
+  const v = $derived(receipt.data ?? null);
+  const voided = $derived(v?.status === 'voided');
+  const facts = $derived<Fact[]>(
+    v
+      ? [
+          {
+            id: 'amount',
+            label: m.finance_recv_amount(),
+            value: money(v.amount, v.currency),
+            sub: voided ? m.finance_ui_recv_not_counted() : null,
+            tone: voided ? 'warning' : 'default',
+          },
+          {
+            id: 'method',
+            label: m.finance_recv_method(),
+            value: receiptMethodLabel(v.method),
+            sub: v.receivedInto
+              ? v.receivedInto === 'cash_drawer'
+                ? m.finance_recv_into_drawer()
+                : m.finance_recv_into_hand()
+              : null,
+          },
+          { id: 'ref', label: m.finance_recv_reference(), value: v.reference ?? '—' },
+          {
+            id: 'left',
+            label: m.finance_recv_col_left(),
+            value: isZero(v.unallocatedAmount)
+              ? m.finance_ui_recv_all_used()
+              : money(v.unallocatedAmount, v.currency),
+          },
+          ...(v.note ? [{ id: 'note', label: m.finance_recv_note(), value: v.note }] : []),
+        ]
+      : [],
+  );
+  type Alloc = CustomerReceipt['allocations'][number];
+  const allocColumns: ColumnDef<Alloc>[] = [
+    textColumn<Alloc>({
+      id: 'bill',
+      header: m.finance_recv_col_bill(),
+      value: (a) => (a.orderId ? a.label : m.finance_recv_kind_opening()),
+      sub: (a) => when(a.createdAt),
+      primary: true,
+      def: { enableSorting: false, size: 300 },
+    }),
+    moneyColumn<Alloc>({
+      id: 'amount',
+      header: m.finance_ui_recv_col_paid(),
+      amount: (a) => a.amount,
+      currency: () => v?.currency ?? p?.currency ?? 'INR',
+      def: { enableSorting: false },
+    }),
+  ];
+  const allocModel = createDataTable<Alloc>({
+    get data() {
+      return v?.allocations ?? [];
+    },
+    columns: allocColumns,
+    getRowId: (a) => a.id,
+  });
 </script>
 
 <svelte:head
@@ -160,238 +231,171 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.receipts}
-  <StateNotice
-    icon="forbidden"
-    title={m.finance_recv_receipts_title()}
-    body={m.finance_recv_forbidden({ business: p.businessName })}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.finance_recv_receipts_title()}
+      back={{ href: backHref, label: m.finance_recv_receipts_title() }}
+    />
+    <PageEmpty
+      kind="restricted"
+      title={m.finance_ui_recv_restricted_title()}
+      description={m.finance_recv_forbidden({ business: p.businessName })}
+    />
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-8">
-    <Button
-      variant="ghost"
-      size="sm"
-      href={backHref}
-      class="-mb-4 -ml-3 self-start text-muted-foreground"
-      ><Icon name="arrow-left" size={16} />{m.finance_recv_receipts_title()}</Button
+    <PageHeader
+      title={v?.receiptNumber ?? m.finance_ui_recv_receipt()}
+      description={v
+        ? m.finance_recv_receipt_lead({
+            customer: v.customerName,
+            date: formatDateKey(v.receivedOn),
+          })
+        : undefined}
+      back={{ href: backHref, label: m.finance_recv_receipts_title() }}
     >
-    <SectionView
-      state={section}
-      noun={m.finance_recv_receipts_noun()}
-      featureLabel={m.finance_recv_title()}
-      onRetry={() => receipt.refetch()}
-      retrying={receipt.isFetching}
-    >
-      {#snippet loading()}
-        <div class="flex flex-col gap-8">
-          <div class="flex flex-col gap-2">
-            <Skeleton class="h-9 w-40" /><Skeleton class="h-4 w-72" />
-          </div>
-          <div class="grid gap-4 sm:grid-cols-4">
-            {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-10" />{/each}
-          </div>
-          <div class="divide-y border-y">
-            {#each [0, 1] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="h-4 w-48" /><Skeleton class="ml-auto h-4 w-24" />
-              </div>
-            {/each}
-          </div>
-        </div>
+      {#snippet status()}
+        {#if voided}<StatusBadge tone="destructive" label={m.finance_recv_voided()} />{/if}
       {/snippet}
-      {#snippet empty()}{/snippet}
-      {#snippet data(v)}
-        {@const voided = v.status === 'voided'}
-        <div class="flex flex-col gap-10">
-          <header class="flex flex-wrap items-end justify-between gap-4">
-            <div class="flex flex-col gap-1.5">
-              <div class="flex flex-wrap items-center gap-3">
-                <h1
-                  class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground tabular-nums"
-                >
-                  {v.receiptNumber}
-                </h1>
-                {#if voided}<Badge tone="destructive">{m.finance_recv_voided()}</Badge>{/if}
-              </div>
-              <p class="text-sm text-muted-foreground">
-                {m.finance_recv_receipt_lead({
-                  customer: v.customerName,
-                  date: formatDateKey(v.receivedOn),
-                })}
-              </p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="touch"
-                href={`${p.tenant}/receivables/${v.customerId}`}
-                >{m.finance_recv_see_account()}</Button
-              >
-              <Button
-                variant="outline"
-                size="touch"
-                loading={pdfBusy}
-                onclick={() => downloadPdf(v.receiptNumber)}
-                data-receipt-pdf
-                >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_pay_pdf()}</Button
-              >
-              {#if !voided && access.receive && !isZero(v.unallocatedAmount)}
-                <Button
-                  variant="outline"
-                  size="touch"
-                  onclick={() => {
-                    applyError = null;
-                    applyOpen = true;
-                  }}
-                  data-receipt-apply>{m.finance_recv_apply()}</Button
-                >
-              {/if}
-              {#if !voided && access.voidReceipt}
-                <Button variant="outline" size="touch" onclick={openVoid} data-receipt-void
-                  ><Icon name="close" size={16} />{m.finance_recv_void()}</Button
-                >
-              {/if}
-            </div>
-          </header>
-
-          {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
-
-          {#if voided && v.voidedAt}
-            <Alert tone="warning">
-              {m.finance_recv_voided_on({
-                when: when(v.voidedAt),
-                by: v.voidedByName ?? '—',
-                reason: v.voidReason ?? '',
-              })}
-            </Alert>
+      {#snippet actions()}
+        {#if v}
+          <Button variant="outline" href={`${p.tenant}/receivables/${v.customerId}`}
+            >{m.finance_recv_see_account()}</Button
+          >
+          <Button
+            variant="outline"
+            loading={pdfBusy}
+            onclick={() => downloadPdf(v.receiptNumber)}
+            data-receipt-pdf
+            >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_pay_pdf()}</Button
+          >
+          {#if !voided && access.receive && !isZero(v.unallocatedAmount)}
+            <Button
+              onclick={() => {
+                applyError = null;
+                applyOpen = true;
+              }}
+              data-receipt-apply>{m.finance_recv_apply()}</Button
+            >
           {/if}
-
-          <dl class="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.finance_recv_amount()}</dt>
-              <dd
-                class={[
-                  'text-lg font-semibold tabular-nums',
-                  voided ? 'text-muted-foreground line-through' : 'text-foreground',
-                ]}
-              >
-                {money(v.amount, v.currency)}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.finance_recv_method()}</dt>
-              <dd class="text-foreground">
-                {receiptMethodLabel(v.method)}{#if v.receivedInto}
-                  · {v.receivedInto === 'cash_drawer'
-                    ? m.finance_recv_into_drawer()
-                    : m.finance_recv_into_hand()}{/if}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.finance_recv_reference()}</dt>
-              <dd class="text-foreground tabular-nums">{v.reference ?? '—'}</dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.finance_recv_col_left()}</dt>
-              <dd class="text-foreground tabular-nums">
-                {isZero(v.unallocatedAmount) ? '—' : money(v.unallocatedAmount, v.currency)}
-              </dd>
-            </div>
-            {#if v.note}
-              <div class="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
-                <dt class="text-muted-foreground">{m.finance_recv_note()}</dt>
-                <dd class="text-foreground">{v.note}</dd>
-              </div>
-            {/if}
-          </dl>
-
-          <section class="flex flex-col gap-3" aria-labelledby="cr-paid">
-            <h2 id="cr-paid" class="text-base font-semibold text-foreground">
-              {voided ? m.finance_recv_paid_voided() : m.finance_recv_paid()}
-            </h2>
-            {#if v.allocations.length === 0}
-              <p class="text-sm text-muted-foreground">{m.finance_recv_paid_none()}</p>
-            {:else}
-              <ul class="divide-y border-y">
-                {#each v.allocations as a (a.id)}
-                  <li class="flex items-center justify-between gap-4 py-3 text-sm">
-                    <span class="flex min-w-0 flex-col">
-                      {#if a.orderId}
-                        <Button
-                          variant="link"
-                          href={`${p.tenant}/orders/${a.orderId}`}
-                          class="h-auto min-h-11 justify-start p-0 font-medium text-foreground tabular-nums"
-                          >{a.label}</Button
-                        >
-                      {:else}
-                        <span class="font-medium text-foreground"
-                          >{m.finance_recv_kind_opening()}</span
-                        >
-                      {/if}
-                      <span class="text-xs text-muted-foreground tabular-nums"
-                        >{when(a.createdAt)}</span
-                      >
-                    </span>
-                    <span
-                      class={[
-                        'shrink-0 tabular-nums',
-                        voided ? 'text-muted-foreground line-through' : 'text-foreground',
-                      ]}>{money(a.amount, v.currency)}</span
-                    >
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </section>
-        </div>
-
-        <ConfirmDialog
-          bind:open={applyOpen}
-          title={m.finance_recv_apply_title({ number: v.receiptNumber })}
-          description={m.finance_recv_apply_desc({
-            amount: money(v.unallocatedAmount, v.currency),
-          })}
-          confirmLabel={m.finance_recv_apply()}
-          busy={applyBusy}
-          onConfirm={apply}
-        >
-          {#if applyError}<Alert tone="destructive">{applyError}</Alert>{/if}
-        </ConfirmDialog>
-
-        <Dialog.Root bind:open={voidOpen}>
-          <Dialog.Content class="max-w-md">
-            <form class="flex flex-col gap-5" onsubmit={submitVoid} novalidate>
-              <Dialog.Header>
-                <Dialog.Title>{m.finance_recv_void_title({ number: v.receiptNumber })}</Dialog.Title
+          {#if !voided && access.voidReceipt}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                {#snippet child({ props })}
+                  <IconButton
+                    {...props}
+                    icon="more"
+                    variant="ghost"
+                    label={m.finance_ui_recv_more({ number: v.receiptNumber })}
+                    data-receipt-more
+                  />
+                {/snippet}
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end">
+                <DropdownMenu.Item variant="destructive" onSelect={openVoid} data-receipt-void
+                  ><Icon name="close" size={16} />{m.finance_recv_void()}</DropdownMenu.Item
                 >
-                <Dialog.Description>
-                  {m.finance_recv_void_desc()}
-                  {#if v.receivedInto === 'cash_drawer'}
-                    {m.finance_recv_void_desc_drawer({ amount: money(v.amount, v.currency) })}
-                  {/if}
-                </Dialog.Description>
-              </Dialog.Header>
-              <Field.Root invalid={touched && !reason.trim()} required>
-                <Field.Label>{m.finance_recv_void_reason()}</Field.Label>
-                <Textarea bind:value={reason} rows={3} maxlength={500} />
-                <Field.Error
-                  message={touched && !reason.trim()
-                    ? m.err_customer_receipt_void_reason_required()
-                    : undefined}
-                />
-              </Field.Root>
-              {#if voidError}<Alert tone="destructive">{voidError}</Alert>{/if}
-              <Dialog.Footer>
-                <Button variant="outline" size="touch" onclick={() => (voidOpen = false)}
-                  >{m.finance_recv_void_keep()}</Button
-                >
-                <Button type="submit" variant="destructive" size="touch" loading={voidBusy}
-                  >{m.finance_recv_void()}</Button
-                >
-              </Dialog.Footer>
-            </form>
-          </Dialog.Content>
-        </Dialog.Root>
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          {/if}
+        {/if}
       {/snippet}
-    </SectionView>
+    </PageHeader>
+
+    {#if receipt.isError && !v}
+      <ErrorState
+        level={2}
+        title={m.finance_ui_recv_receipt_error_title()}
+        message={m.finance_ui_recv_account_error()}
+        onRetry={() => receipt.refetch()}
+        retrying={receipt.isFetching}
+        class="items-start text-left"
+      />
+    {:else}
+      {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
+      {#if voided && v?.voidedAt}
+        <Alert tone="warning">
+          {m.finance_recv_voided_on({
+            when: when(v.voidedAt),
+            by: v.voidedByName ?? '—',
+            reason: v.voidReason ?? '',
+          })}
+        </Alert>
+      {/if}
+
+      <FactList
+        label={m.finance_ui_recv_receipt_facts()}
+        {facts}
+        loading={receipt.isPending}
+        skeleton={4}
+      />
+
+      <Section title={voided ? m.finance_recv_paid_voided() : m.finance_recv_paid()}>
+        <DataTable
+          model={allocModel}
+          label={voided ? m.finance_recv_paid_voided() : m.finance_recv_paid()}
+          status={receipt.isPending ? 'loading' : 'data'}
+          rowHref={(a) =>
+            a.orderId ? `${p.tenant}/orders/${a.orderId}` : `${p.tenant}/books/opening`}
+          rowLabel={(a) => a.label}
+          stickyFirstColumn
+          skeletonRows={2}
+          exportFilename={null}
+        >
+          {#snippet empty()}
+            <p class="border-y py-6 text-sm text-muted-foreground">{m.finance_recv_paid_none()}</p>
+          {/snippet}
+        </DataTable>
+      </Section>
+    {/if}
+
+    {#if v}
+      <ConfirmDialog
+        bind:open={applyOpen}
+        title={m.finance_recv_apply_title({ number: v.receiptNumber })}
+        description={m.finance_recv_apply_desc({
+          amount: money(v.unallocatedAmount, v.currency),
+        })}
+        confirmLabel={m.finance_recv_apply()}
+        busy={applyBusy}
+        onConfirm={apply}
+      >
+        {#if applyError}<Alert tone="destructive">{applyError}</Alert>{/if}
+      </ConfirmDialog>
+
+      <Dialog.Root bind:open={voidOpen}>
+        <Dialog.Content class="max-w-md">
+          <form class="flex flex-col gap-5" onsubmit={submitVoid} novalidate>
+            <Dialog.Header>
+              <Dialog.Title>{m.finance_recv_void_title({ number: v.receiptNumber })}</Dialog.Title>
+              <Dialog.Description>
+                {m.finance_recv_void_desc()}
+                {#if v.receivedInto === 'cash_drawer'}
+                  {m.finance_recv_void_desc_drawer({ amount: money(v.amount, v.currency) })}
+                {/if}
+              </Dialog.Description>
+            </Dialog.Header>
+            <Field.Root invalid={touched && !reason.trim()} required>
+              <Field.Label>{m.finance_recv_void_reason()}</Field.Label>
+              <Textarea bind:value={reason} rows={3} maxlength={500} />
+              <Field.Error
+                message={touched && !reason.trim()
+                  ? m.err_customer_receipt_void_reason_required()
+                  : undefined}
+              />
+            </Field.Root>
+            {#if voidError}<Alert tone="destructive">{voidError}</Alert>{/if}
+            <Dialog.Footer>
+              <Button variant="outline" size="touch" onclick={() => (voidOpen = false)}
+                >{m.finance_recv_void_keep()}</Button
+              >
+              <Button type="submit" variant="destructive" size="touch" loading={voidBusy}
+                >{m.finance_recv_void()}</Button
+              >
+            </Dialog.Footer>
+          </form>
+        </Dialog.Content>
+      </Dialog.Root>
+    {/if}
   </div>
 {/if}

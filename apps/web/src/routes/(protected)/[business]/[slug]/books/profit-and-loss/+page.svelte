@@ -5,35 +5,44 @@
     exportProfitAndLossCsv,
     fetchProfitAndLoss,
     formatDateKey,
-    formatMoney,
     periodLabel,
     pnlCompareFrom,
-    signedMoney,
     toPresentedError,
     PNL_COMPARE_MODES,
     type ProfitAndLossRow,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
-    Alert,
-    Button,
+    DataTable,
     ErrorState,
+    Kpi,
+    KpiGrid,
+    MiniBar,
+    PageEmpty,
+    PageHeader,
+    PeriodStepper,
+    Section,
     SegmentedControl,
-    Skeleton,
-    StatStrip,
-    Table,
-    cn,
-    type Stat,
+    TableSkeleton,
+    createDataTable,
+    deltaText,
+    moneyText,
+    renderSnippet,
+    type ColumnDef,
   } from '@ocopus/ui';
+  import { WaterfallChart, type WaterfallStep } from '@ocopus/ui/charts';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
-  import BooksShell from '$lib/finance/books/BooksShell.svelte';
-  import BooksRange from '$lib/finance/books/BooksRange.svelte';
+  import BooksActions from '$lib/finance/books/BooksActions.svelte';
+  import BooksBody from '$lib/finance/books/BooksBody.svelte';
+  import BooksGate from '$lib/finance/books/BooksGate.svelte';
+  import BooksTabs from '$lib/finance/books/BooksTabs.svelte';
   import { useBooks } from '$lib/finance/books/books.svelte';
+  import { booksMoney, booksMoneyColumn } from '$lib/finance/books/columns';
+  import { booksPeriod } from '$lib/finance/books/period';
   import { accountLabel } from '$lib/finance/books/labels';
   import {
     PNL_SECTION_ORDER,
-    headlineMoney,
     isCostSection,
     marginText,
     pnlChange,
@@ -46,12 +55,13 @@
   import type { PageProps } from './$types';
 
   /**
-   * RX-30 Profit and loss for a period (business calendar), one currency,
-   * from the journal. RX-44: revenue, cost of sales, gross profit and margin,
-   * other income, expenses and the net result, optionally beside the
-   * previous period or the same dates last year, each head opening its
-   * ledger for the period; the period lock is shown when it covers the
-   * period. Every figure is the server's.
+   * RX-30/RX-44 Profit and loss (UI-4c Report): net profit as the lead with
+   * where the revenue went as its bar, revenue, gross profit and margin and
+   * expenses beside it; a waterfall from sales through returns, cost of
+   * goods and expenses to the profit; then the statement (each account
+   * opens its ledger for the period), optionally beside the previous
+   * period or the same dates last year. One currency; every figure is the
+   * server's (the waterfall only splits revenue into sales and returns).
    */
   let { data }: PageProps = $props();
   const books = useBooks(() => data);
@@ -80,17 +90,73 @@
   const exportCsv = $derived(
     filters && p ? () => exportProfitAndLossCsv(books.client, p.businessId, filters) : null,
   );
-
+  const period = $derived(
+    range && p ? booksPeriod(() => page.url, range, books.today, p.fyStartMonth) : null,
+  );
   const compareOptions = $derived([
     { value: 'none', label: pnlCompareLabel(null) },
     ...PNL_COMPARE_MODES.map((c) => ({ value: c, label: pnlCompareLabel(c) })),
   ]);
-  function setCompare(v: string) {
-    setQuery(page.url, { compare: v === 'none' ? null : v });
-  }
+  const periodText = (x: { from: string; to: string }) =>
+    books.today ? periodLabel(x, books.today) : `${formatDateKey(x.from)} – ${formatDateKey(x.to)}`;
+  const vs = $derived(cmp ? m.finance_ui_books_vs({ period: periodText(cmp) }) : null);
+  const delta = (cur: number, prev: number | undefined, higherIsBetter = true) =>
+    vs && prev !== undefined ? deltaText(cur, prev, { vs, higherIsBetter }) : null;
+  const short = (v: number) => moneyText(v, cur)?.short ?? '';
+  const lockCovers = $derived(!!r?.lockedThrough && r.lockedThrough >= r.from);
+  const statementHref = (accountId: string) =>
+    `${p!.tenant}/books/accounts/${accountId}?${new URLSearchParams({
+      currency: cur,
+      from: r!.from,
+      to: r!.to,
+    }).toString()}`;
 
-  const sectionRows = (s: PnlSection): ProfitAndLossRow[] => lines.filter((l) => l.section === s);
-  const totalOf = (s: PnlSection, t: NonNullable<typeof r>['totals']) =>
+  // ── Summary bar: where the revenue went ────────────────────────────────
+  const segments = $derived.by(() => {
+    if (!r) return [];
+    const t = r.totals;
+    if (t.revenue + t.otherIncome <= 0) return [];
+    const net = Math.max(0, t.netProfit);
+    return [
+      { id: 'cost', label: m.finance_books_pl_cost_of_sales(), value: t.costOfSales, display: short(t.costOfSales), tone: 3 as const, hatched: true },
+      { id: 'expenses', label: m.finance_books_pl_expenses(), value: t.expenses, display: short(t.expenses), tone: 'warning' as const },
+      { id: 'net', label: m.finance_books_pl_net_profit(), value: net, display: short(net), tone: 1 as const },
+    ].filter((s) => s.value > 0);
+  });
+
+  // ── Waterfall: sales → returns → cost of goods → gross → other income → expenses → net
+  const waterfall = $derived.by<WaterfallStep[]>(() => {
+    if (!r) return [];
+    const t = r.totals;
+    const revenueRows = r.income.filter((l) => l.section === 'revenue');
+    const returns = revenueRows.filter((l) => l.amount < 0).reduce((s, l) => s + l.amount, 0);
+    const sales = t.revenue - returns;
+    const money = (v: number) => (v < 0 ? `−${short(-v)}` : short(v));
+    const steps: WaterfallStep[] = [
+      { id: 'sales', label: m.finance_ui_books_wf_sales(), value: sales, total: true, display: money(sales) },
+    ];
+    if (returns !== 0)
+      steps.push({ id: 'returns', label: m.finance_ui_books_wf_returns(), value: returns, display: money(returns) });
+    if (t.costOfSales !== 0)
+      steps.push({ id: 'cogs', label: m.finance_books_pl_cost_of_sales(), value: -t.costOfSales, display: money(-t.costOfSales) });
+    steps.push({ id: 'gross', label: m.finance_books_pl_gross_profit(), value: t.grossProfit, total: true, display: money(t.grossProfit) });
+    if (t.otherIncome !== 0)
+      steps.push({ id: 'other', label: m.finance_books_pl_other_income(), value: t.otherIncome, display: money(t.otherIncome) });
+    if (t.expenses !== 0)
+      steps.push({ id: 'expenses', label: m.finance_books_pl_expenses(), value: -t.expenses, display: money(-t.expenses) });
+    steps.push({
+      id: 'net',
+      label: t.netProfit < 0 ? m.finance_books_pl_net_loss() : m.finance_books_pl_net_profit(),
+      value: t.netProfit,
+      total: true,
+      display: money(t.netProfit),
+    });
+    return steps;
+  });
+
+  // ── The statement ──────────────────────────────────────────────────────
+  type Totals = NonNullable<typeof r>['totals'];
+  const totalOf = (s: PnlSection, t: Totals) =>
     s === 'revenue'
       ? t.revenue
       : s === 'cost_of_sales'
@@ -98,261 +164,314 @@
         : s === 'other_income'
           ? t.otherIncome
           : t.expenses;
-  const statementHref = (accountId: string) =>
-    `${p!.tenant}/books/accounts/${accountId}?${new URLSearchParams({
-      currency: cur,
-      from: r!.from,
-      to: r!.to,
-    }).toString()}`;
-  const periodText = (x: { from: string; to: string }) =>
-    books.today ? periodLabel(x, books.today) : `${formatDateKey(x.from)} – ${formatDateKey(x.to)}`;
-
-  function stats(): Stat[] {
+  type Row = {
+    key: string;
+    kind: 'section' | 'account' | 'total' | 'result';
+    label: string;
+    href: string | null;
+    amount: number | null;
+    comparison: number | null;
+    cost: boolean;
+    sub?: string | null;
+    code?: string;
+  };
+  const rows = $derived.by<Row[]>(() => {
     if (!r) return [];
-    const t = r.totals;
-    const c = r.comparison;
-    const delta = (a: number, b: number | undefined, cost = false) =>
-      c ? pnlChange(a, b ?? null, cost) : null;
-    return [
-      {
-        id: 'revenue',
-        label: m.finance_books_pl_revenue(),
-        value: headlineMoney(t.revenue, cur),
-        delta: delta(t.revenue, c?.revenue),
+    const out: Row[] = [];
+    for (const s of PNL_SECTION_ORDER) {
+      const of: ProfitAndLossRow[] = lines.filter((l) => l.section === s);
+      if (of.length) {
+        out.push({ key: `s-${s}`, kind: 'section', label: pnlSectionLabel(s), href: null, amount: null, comparison: null, cost: false });
+        for (const l of of)
+          out.push({
+            key: l.account.id,
+            kind: 'account',
+            code: l.account.code,
+            label: accountLabel(l.account),
+            href: statementHref(l.account.id),
+            amount: l.amount,
+            comparison: l.comparison,
+            cost: isCostSection(s),
+          });
+        out.push({
+          key: `t-${s}`,
+          kind: 'total',
+          label: pnlSectionTotalLabel(s),
+          href: null,
+          amount: totalOf(s, r.totals),
+          comparison: cmp ? totalOf(s, cmp) : null,
+          cost: isCostSection(s),
+        });
+      }
+      if (s === 'cost_of_sales')
+        out.push({
+          key: 'gross',
+          kind: 'result',
+          label: m.finance_books_pl_gross_profit(),
+          href: null,
+          amount: r.totals.grossProfit,
+          comparison: cmp ? cmp.grossProfit : null,
+          cost: false,
+          sub: m.finance_books_pl_margin_hint({ margin: marginText(r.totals.grossMarginPct) }),
+        });
+    }
+    out.push({
+      key: 'net',
+      kind: 'result',
+      label: r.netProfit < 0 ? m.finance_books_pl_net_loss() : m.finance_books_pl_net_profit(),
+      href: null,
+      amount: r.netProfit,
+      comparison: cmp ? cmp.netProfit : null,
+      cost: false,
+    });
+    return out;
+  });
+  const signed = (v: number | null) =>
+    v === null ? null : v < 0 ? `−${booksMoney(-v, cur)}` : booksMoney(v, cur);
+  const columns: ColumnDef<Row>[] = [
+    {
+      id: 'account',
+      header: m.finance_books_col_account(),
+      enableSorting: false,
+      meta: { primary: true, label: m.finance_books_col_account() },
+      cell: ({ row }) => renderSnippet(labelCell, row.original),
+    },
+    booksMoneyColumn<Row>({
+      id: 'amount',
+      header: r ? periodText(r) : m.finance_books_col_balance(),
+      amount: (x) => x.amount,
+      currency: () => cur,
+      blank: (x) => x.kind === 'section',
+      text: (x) => signed(x.amount),
+      strong: (x) => x.kind === 'total' || x.kind === 'result',
+      tone: (x) => (x.kind === 'result' && (x.amount ?? 0) < 0 ? 'destructive' : 'default'),
+      def: { size: 180, header: () => (r ? periodText(r) : m.finance_books_col_balance()) },
+    }),
+    booksMoneyColumn<Row>({
+      id: 'comparison',
+      header: cmp ? periodText(cmp) : '',
+      amount: (x) => x.comparison,
+      currency: () => cur,
+      blank: (x) => x.kind === 'section',
+      text: (x) => (x.kind === 'section' ? null : signed(x.comparison ?? 0)),
+      sub: (x) =>
+        x.kind === 'section' || x.amount === null || !x.comparison
+          ? null
+          : (pnlChange(x.amount, x.comparison, x.cost)?.text ?? null),
+      def: { size: 180, header: () => (cmp ? periodText(cmp) : '') },
+    }),
+  ];
+  const model = createDataTable<Row>({
+    get data() {
+      return rows;
+    },
+    columns,
+    getRowId: (x) => x.key,
+    state: {
+      get columnVisibility() {
+        return { comparison: !!cmp };
       },
-      {
-        id: 'gross',
-        label: m.finance_books_pl_gross_profit(),
-        value: headlineMoney(t.grossProfit, cur),
-        delta: delta(t.grossProfit, c?.grossProfit),
-      },
-      {
-        id: 'margin',
-        label: m.finance_books_pl_gross_margin(),
-        value: marginText(t.grossMarginPct),
-      },
-      {
-        id: 'net',
-        label: t.netProfit < 0 ? m.finance_books_pl_net_loss() : m.finance_books_pl_net_profit(),
-        value: headlineMoney(t.netProfit, cur),
-        delta: delta(t.netProfit, c?.netProfit),
-      },
-    ];
-  }
-  const lockCovers = $derived(!!r?.lockedThrough && r.lockedThrough >= r.from);
+    },
+  });
 </script>
 
-<BooksShell
-  page={p}
-  access={books.access}
-  overview={books.overview}
-  current="profit-and-loss"
-  title={m.finance_books_tab_profit_and_loss()}
-  lead={m.finance_books_pl_lead()}
-  currency={books.currency}
-  {exportCsv}
-  exportName={filters
-    ? `profit-and-loss-${filters.currency}-${filters.from}-to-${filters.to}.csv`
-    : 'profit-and-loss.csv'}
->
-  {#snippet controls()}
-    {#if range && p}
-      <BooksRange
-        from={range.from}
-        to={range.to}
-        today={books.today}
-        fyStartMonth={p.fyStartMonth}
-      />
-    {/if}
-  {/snippet}
-
-  <div class="flex max-w-full flex-wrap items-center gap-2">
-    <span id="pl-compare" class="text-sm text-muted-foreground"
-      >{m.finance_books_pl_compare_label()}</span
+{#snippet labelCell(x: Row)}
+  {#if x.kind === 'section'}
+    <span class="block pt-3 text-[0.8125rem] font-semibold text-muted-foreground" data-section
+      >{x.label}</span
     >
-    <SegmentedControl
-      value={compare ?? 'none'}
-      options={compareOptions}
-      onValueChange={setCompare}
-      aria-labelledby="pl-compare"
-    />
-  </div>
+  {:else if x.kind === 'account' && x.href}
+    <a
+      href={x.href}
+      aria-label={m.finance_books_pl_open_ledger({ account: x.label })}
+      data-account={x.code}
+      class="-my-2 inline-flex min-h-10 items-center py-2 pl-3 text-sm whitespace-normal text-foreground underline-offset-4 hover:underline"
+      >{x.label}</a
+    >
+  {:else}
+    <span class="flex flex-col" data-total={x.key}>
+      <span
+        class={[
+          'text-sm text-foreground',
+          x.kind === 'result' ? 'font-semibold' : 'font-medium',
+        ]}>{x.label}</span
+      >
+      {#if x.sub}<span class="text-xs text-muted-foreground">{x.sub}</span>{/if}
+    </span>
+  {/if}
+{/snippet}
 
-  {#if pl.isError && !pl.data}
-    <ErrorState
-      title={m.finance_books_error()}
-      message={toPresentedError(pl.error).message}
-      onRetry={() => pl.refetch()}
-      class="items-start text-left"
-    />
-  {:else if pl.isPending}
-    <div class="flex flex-col gap-8" aria-busy="true">
-      <span class="sr-only">{m.finance_books_loading()}</span>
-      <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {#each [0, 1, 2, 3] as i (i)}
-          <div class="flex flex-col gap-2">
-            <Skeleton class="h-3 w-20" /><Skeleton class="h-6 w-28" />
-          </div>
-        {/each}
-      </div>
-      {#each [4, 3] as n, i (i)}
-        <div class="flex flex-col gap-2">
-          <Skeleton class="h-4 w-24" />
-          <div class="divide-y border-y">
-            {#each Array.from({ length: n }, (_, j) => j) as j (j)}
-              <div class="flex justify-between py-2.5">
-                <Skeleton class="h-4 w-48" /><Skeleton class="h-4 w-24" />
-              </div>
-            {/each}
+<svelte:head
+  ><title
+    >{m.finance_books_tab_profit_and_loss()} · {m.finance_books_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
+  ></svelte:head
+>
+
+{#if p && books.access}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <PageHeader title={m.finance_books_tab_profit_and_loss()} description={m.finance_books_pl_lead()}>
+      {#snippet actions()}
+        {#if books.access?.read}
+          <BooksActions
+            access={books.access}
+            overview={books.overview.data}
+            currency={books.currency}
+            {exportCsv}
+            exportName={filters
+              ? `profit-and-loss-${filters.currency}-${filters.from}-to-${filters.to}.csv`
+              : 'profit-and-loss.csv'}
+          />
+        {/if}
+      {/snippet}
+      {#snippet tabs()}
+        {#if books.access?.read}<BooksTabs
+            page={p}
+            access={books.access}
+            current="profit-and-loss"
+          />{/if}
+      {/snippet}
+    </PageHeader>
+
+    {#if !books.access.read}
+      <BooksGate page={p} access={books.access} />
+    {:else}
+      <BooksBody overview={books.overview} current="profit-and-loss">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+          {#if period}<PeriodStepper {...period} />{/if}
+          <div class="flex max-w-full flex-wrap items-center gap-2">
+            <span id="pl-compare" class="text-sm text-muted-foreground"
+              >{m.finance_books_pl_compare_label()}</span
+            >
+            <SegmentedControl
+              size="touch"
+              value={compare ?? 'none'}
+              options={compareOptions}
+              onValueChange={(v) => setQuery(page.url, { compare: v === 'none' ? null : v })}
+              aria-labelledby="pl-compare"
+            />
           </div>
         </div>
-      {/each}
-    </div>
-  {:else if r}
-    {#if lockCovers && r.lockedThrough}
-      <div data-locked>
-        <Alert
-          tone="info"
-          title={r.to <= r.lockedThrough
-            ? m.finance_books_pl_locked_final()
-            : m.finance_books_pl_locked_partly()}
-        >
-          {m.finance_books_pl_locked_body({ date: formatDateKey(r.lockedThrough) })}
-        </Alert>
-      </div>
-    {/if}
-    {#if empty}
-      <p class="border-y py-10 text-center text-sm text-muted-foreground">
-        {m.finance_books_pl_none()}
-      </p>
-    {:else}
-      <div class="flex max-w-4xl flex-col gap-8" data-pl>
-        <StatStrip stats={stats()} />
-        <Table.Root
-          caption={m.finance_books_pl_caption({ period: periodText(r) })}
-          class={cn(pl.isFetching && 'opacity-70')}
-        >
-          <Table.Header>
-            <Table.Row>
-              <Table.Head>{m.finance_books_col_account()}</Table.Head>
-              <Table.Head numeric>{periodText(r)}</Table.Head>
-              {#if cmp}
-                <Table.Head numeric data-comparison-head>{periodText(cmp)}</Table.Head>
-                <Table.Head numeric class="max-sm:hidden"
-                  >{m.finance_books_pl_col_change()}</Table.Head
-                >
-              {/if}
-            </Table.Row>
-          </Table.Header>
-          {#each PNL_SECTION_ORDER as s (s)}
-            {@const rows = sectionRows(s)}
-            {#if rows.length > 0}
-              <Table.Body class="[&>tr:last-child]:border-b">
-                <Table.Row data-section={s}>
-                  <Table.Head
-                    scope="rowgroup"
-                    colspan={cmp ? 4 : 2}
-                    class="h-11 pt-5 text-[0.9375rem] font-semibold text-foreground"
-                    >{pnlSectionLabel(s)}</Table.Head
-                  >
-                </Table.Row>
-                {#each rows as row (row.account.id)}
-                  {@const change = pnlChange(row.amount, row.comparison, isCostSection(s))}
-                  <Table.Row data-account={row.account.code}>
-                    <Table.Head scope="row" class="text-sm font-normal whitespace-normal">
-                      <Button
-                        variant="link"
-                        href={statementHref(row.account.id)}
-                        aria-label={m.finance_books_pl_open_ledger({
-                          account: accountLabel(row.account),
-                        })}
-                        class="h-auto min-h-11 justify-start p-0 text-left whitespace-normal text-foreground"
-                        >{accountLabel(row.account)}</Button
-                      >
-                    </Table.Head>
-                    <Table.Cell numeric>{signedMoney(row.amount, cur)}</Table.Cell>
-                    {#if cmp}
-                      <Table.Cell numeric class="text-muted-foreground"
-                        >{signedMoney(row.comparison ?? 0, cur)}</Table.Cell
-                      >
-                      <Table.Cell
-                        numeric
-                        class={cn(
-                          'max-sm:hidden',
-                          change?.tone === 'success' && 'text-success',
-                          change?.tone === 'destructive' && 'text-destructive',
-                        )}>{change?.text ?? ''}</Table.Cell
-                      >
-                    {/if}
-                  </Table.Row>
-                {/each}
-                <Table.Row class="font-medium" data-total={s}>
-                  <Table.Head scope="row" class="font-medium text-foreground"
-                    >{pnlSectionTotalLabel(s)}</Table.Head
-                  >
-                  <Table.Cell numeric class="font-medium"
-                    >{signedMoney(totalOf(s, r.totals), cur)}</Table.Cell
-                  >
-                  {#if cmp}
-                    <Table.Cell numeric class="font-medium text-muted-foreground"
-                      >{signedMoney(totalOf(s, cmp), cur)}</Table.Cell
-                    >
-                    <Table.Cell numeric class="max-sm:hidden"
-                      >{pnlChange(totalOf(s, r.totals), totalOf(s, cmp), isCostSection(s))?.text ??
-                        ''}</Table.Cell
-                    >
-                  {/if}
-                </Table.Row>
-              </Table.Body>
-            {/if}
-            {#if s === 'cost_of_sales'}
-              <Table.Body>
-                <Table.Row class="border-t-2 border-foreground/80" data-gross-profit>
-                  <Table.Head scope="row" class="font-semibold text-foreground">
-                    <span class="block">{m.finance_books_pl_gross_profit()}</span>
-                    <span class="block text-xs font-normal text-muted-foreground"
-                      >{m.finance_books_pl_margin_hint({
-                        margin: marginText(r.totals.grossMarginPct),
-                      })}</span
-                    >
-                  </Table.Head>
-                  <Table.Cell numeric class="font-semibold"
-                    >{signedMoney(r.totals.grossProfit, cur)}</Table.Cell
-                  >
-                  {#if cmp}
-                    <Table.Cell numeric class="text-muted-foreground">
-                      <span class="block">{signedMoney(cmp.grossProfit, cur)}</span>
-                      <span class="block text-xs">{marginText(cmp.grossMarginPct)}</span>
-                    </Table.Cell>
-                    <Table.Cell numeric class="max-sm:hidden"
-                      >{pnlChange(r.totals.grossProfit, cmp.grossProfit)?.text ?? ''}</Table.Cell
-                    >
-                  {/if}
-                </Table.Row>
-              </Table.Body>
-            {/if}
-          {/each}
-          <tfoot>
-            <tr class="border-t-2 border-foreground/80" data-net-profit>
-              <th scope="row" class="h-14 text-left text-base font-semibold text-foreground">
-                {r.netProfit < 0 ? m.finance_books_pl_net_loss() : m.finance_books_pl_net_profit()}
-              </th>
-              <td
-                class="px-3 text-right text-xl font-semibold whitespace-nowrap text-foreground tabular-nums last:pr-0"
-                >{signedMoney(r.netProfit, cur)}</td
+
+        {#if pl.isError && !pl.data}
+          <ErrorState
+            title={m.finance_books_error()}
+            message={toPresentedError(pl.error).message}
+            onRetry={() => pl.refetch()}
+            class="items-start text-left"
+          />
+        {:else if pl.isPending}
+          <div class="flex flex-col gap-10">
+            <KpiGrid label={m.finance_ui_books_pl_summary()} loading>
+              {#snippet lead()}
+                <Kpi emphasis="lead" label={m.finance_books_pl_net_profit()} value="" loading />
+              {/snippet}
+              <Kpi label={m.finance_books_pl_revenue()} value="" loading />
+              <Kpi label={m.finance_books_pl_gross_profit()} value="" loading />
+              <Kpi label={m.finance_books_pl_expenses()} value="" loading />
+            </KpiGrid>
+            <TableSkeleton
+              label={m.finance_books_loading()}
+              columns={[
+                { label: m.finance_books_col_account() },
+                { label: m.finance_books_col_balance(), numeric: true },
+              ]}
+              rows={8}
+            />
+          </div>
+        {:else if r}
+          {#if lockCovers && r.lockedThrough}
+            <p class="text-sm text-muted-foreground" data-locked>
+              <span class="font-medium text-foreground"
+                >{r.to <= r.lockedThrough
+                  ? m.finance_books_pl_locked_final()
+                  : m.finance_books_pl_locked_partly()}</span
               >
-              {#if cmp}
-                <td class="px-3 text-right whitespace-nowrap text-muted-foreground tabular-nums"
-                  >{signedMoney(cmp.netProfit, cur)}</td
-                >
-                <td class="pl-3 text-right whitespace-nowrap tabular-nums max-sm:hidden"
-                  >{pnlChange(r.netProfit, cmp.netProfit)?.text ?? ''}</td
-                >
-              {/if}
-            </tr>
-          </tfoot>
-        </Table.Root>
-      </div>
+              {m.finance_books_pl_locked_body({ date: formatDateKey(r.lockedThrough) })}
+            </p>
+          {/if}
+          {#if empty}
+            <PageEmpty kind="filtered" level={2} title={m.finance_books_pl_none()} />
+          {:else}
+            {@const t = r.totals}
+            <div class={['flex flex-col gap-10', pl.isFetching && 'opacity-70']} data-pl>
+              <KpiGrid label={m.finance_ui_books_pl_summary()}>
+                {#snippet lead()}
+                  <Kpi
+                    emphasis="lead"
+                    label={t.netProfit < 0
+                      ? m.finance_books_pl_net_loss()
+                      : m.finance_books_pl_net_profit()}
+                    amount={t.netProfit}
+                    currency={cur}
+                    tone={t.netProfit < 0 ? 'destructive' : 'default'}
+                    sub={periodText(r)}
+                    delta={delta(t.netProfit, cmp?.netProfit)}
+                  >
+                    {#if segments.length}<MiniBar
+                        label={m.finance_ui_books_pl_where_went()}
+                        {segments}
+                      />{/if}
+                  </Kpi>
+                {/snippet}
+                <Kpi
+                  label={m.finance_books_pl_revenue()}
+                  amount={t.revenue}
+                  currency={cur}
+                  delta={delta(t.revenue, cmp?.revenue)}
+                />
+                <Kpi
+                  label={m.finance_books_pl_gross_profit()}
+                  amount={t.grossProfit}
+                  currency={cur}
+                  sub={m.finance_books_pl_margin_hint({ margin: marginText(t.grossMarginPct) })}
+                  delta={delta(t.grossProfit, cmp?.grossProfit)}
+                />
+                {#if t.expenses !== 0}
+                  <Kpi
+                    label={m.finance_books_pl_expenses()}
+                    amount={t.expenses}
+                    currency={cur}
+                    delta={delta(t.expenses, cmp?.expenses, false)}
+                  />
+                {:else}
+                  <Kpi
+                    label={m.finance_books_pl_expenses()}
+                    value="0"
+                    quietLine={m.finance_ui_books_pl_no_expenses()}
+                  />
+                {/if}
+              </KpiGrid>
+
+              <Section
+                title={m.finance_ui_books_pl_how_title()}
+                description={m.finance_ui_books_pl_how_lead()}
+              >
+                <WaterfallChart
+                  label={m.finance_ui_books_pl_how_title()}
+                  description={m.finance_ui_books_pl_how_lead()}
+                  steps={waterfall}
+                  scale={{ kind: 'money', currency: cur }}
+                  height="h-72"
+                />
+              </Section>
+
+              <Section
+                title={m.finance_books_pl_caption({ period: periodText(r) })}
+                description={m.finance_ui_books_pl_statement_lead()}
+              >
+                <DataTable
+                  {model}
+                  label={m.finance_books_pl_caption({ period: periodText(r) })}
+                  stickyFirstColumn
+                  exportFilename={null}
+                />
+              </Section>
+            </div>
+          {/if}
+        {/if}
+      </BooksBody>
     {/if}
-  {/if}
-</BooksShell>
+  </div>
+{/if}
