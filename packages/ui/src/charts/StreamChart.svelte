@@ -58,7 +58,7 @@
     class: className,
   }: Props = $props();
 
-  const parts = [chartParts.flow];
+  const parts = [chartParts.stream];
   const model = $derived(streamModel({ data, series, scale, max, minShare }));
   const note = $derived(leftOutNote(model.leftOut.map((label) => ({ label }))));
   const legend = $derived<ChartLegendItem[]>(

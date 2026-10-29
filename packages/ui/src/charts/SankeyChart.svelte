@@ -71,7 +71,7 @@
     class: className,
   }: Props = $props();
 
-  const parts = [chartParts.flow];
+  const parts = [chartParts.sankey];
   const flow = $derived(cleanFlow({ nodes, links, scale, acyclic: true }));
   // The table and read-out never depend on the box: every flow, by its own ends.
   const rows = $derived(flowRows(flow));
