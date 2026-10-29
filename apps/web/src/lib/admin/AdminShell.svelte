@@ -76,6 +76,7 @@
         { href: '/admin/privacy-requests', label: 'Privacy requests', icon: 'privacy' },
         { href: '/admin/reviews', label: 'Hidden reviews', icon: 'reviews' },
         { href: '/admin/settings', label: 'Maintenance', icon: 'maintenance' },
+        { href: '/admin/dev/charts', label: 'Chart gallery', icon: 'code' },
       ],
     },
   ];
