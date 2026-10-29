@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return -- the fake db's client is untyped */
+/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access -- the fake db client is untyped */
 /**
  * CH-13: shared fixtures for the split / self-report / UPI / reads
  * characterisation specs. A business with GST invoicing, an open order and

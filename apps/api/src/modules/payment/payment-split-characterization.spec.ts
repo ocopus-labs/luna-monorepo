@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument -- fake-db rows and jest mock args are untyped */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- fake-db rows and jest mock args are untyped */
 // CH-13: characterisation of split-payment and instant-sale branches the
 // full API suite never reached. They pin today's behaviour so the move into
 // payment/tenders/ can't change it:

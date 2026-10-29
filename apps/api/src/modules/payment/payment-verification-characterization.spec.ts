@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return -- fake-db rows and jest mock args are untyped */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- fake-db rows are untyped */
 // CH-13: characterisation of the OFF-06 UPI-to-verify and the self-report
 // branches the full API suite never reached, before they move into
 // payment/verification/:

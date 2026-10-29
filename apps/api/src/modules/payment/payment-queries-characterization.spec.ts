@@ -346,6 +346,8 @@ describe('summaryRange (CH-13)', () => {
     );
     expect(r.end.getTime()).toBeGreaterThan(r.start.getTime());
     expect(r.to).toBe('2026-10-20');
+    // The rolling window, not today alone (as rangeForPeriod draws it).
+    expect(r.from).toBe('2026-10-13');
   });
 
   it('getPaymentSummary skips disputed UPI and other currencies', async () => {

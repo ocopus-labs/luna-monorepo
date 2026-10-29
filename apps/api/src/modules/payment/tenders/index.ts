@@ -37,3 +37,22 @@ export {
   offlineIdConflict,
   type CreatePaymentDeps,
 } from './create-payment';
+export {
+  orderAuditTrail,
+  settlementInvoiceNumber,
+  writeOrderSettlement,
+  type AuditTrailEntry,
+  type OrderSettlement,
+} from './order-settlement';
+export {
+  createSplitPayment,
+  type SplitPaymentDeps,
+  type SplitPaymentRequest,
+} from './split-payment';
+export {
+  prepareInstantSale,
+  recordInstantSaleTx,
+  type InstantSaleCheck,
+  type InstantSaleCheckDeps,
+  type InstantSaleRecord,
+} from './instant-sale';
