@@ -42,7 +42,7 @@ import {
   BusinessPlanSummary,
 } from './interfaces';
 import { getFeatureTypeConfig } from './config/feature-registry';
-import type { SettingsSection } from '@ocopus/domain';
+import type { BusinessId, SettingsSection, UserId } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import { SubscriptionService } from 'src/modules/subscription';
 import {
@@ -110,8 +110,8 @@ export { prepareSettingsChanges } from './business-settings-changes';
 
 /** The caller and the business a feature change acts on. */
 interface BusinessActor {
-  businessId: string;
-  userId: string;
+  businessId: BusinessId;
+  userId: UserId;
 }
 
 /** One feature switched by a caller. */
@@ -180,7 +180,10 @@ export class BusinessService {
     return this.catalog.bumpRevisionInTx(tx, after.id);
   }
 
-  private emitCatalogBump(businessId: string, revision: number | undefined) {
+  private emitCatalogBump(
+    businessId: BusinessId,
+    revision: number | undefined,
+  ) {
     if (revision === undefined) return;
     emitCatalogChanged(
       this.eventEmitter,
@@ -205,7 +208,7 @@ export class BusinessService {
    */
   async create(
     dto: CreateBusinessDto,
-    ownerId: string,
+    ownerId: UserId,
     franchiseContext?: FranchiseCreateContext,
   ): Promise<Business> {
     const businessKind = creatableBusinessKind(dto, franchiseContext);
@@ -249,7 +252,7 @@ export class BusinessService {
   }
 
   /** After commit: the owner's switcher list and usage statistics. */
-  private async afterCreate(business: Business, ownerId: string) {
+  private async afterCreate(business: Business, ownerId: UserId) {
     this.logger.log(
       `Business created: ${business.name} (${business.id}) by user ${ownerId}`,
     );
@@ -262,13 +265,13 @@ export class BusinessService {
     );
   }
 
-  async findById(id: string): Promise<Business | null> {
+  async findById(id: BusinessId): Promise<Business | null> {
     return this.prisma.business.findUnique({
       where: { id },
     });
   }
 
-  async findByIdOrFail(id: string): Promise<Business> {
+  async findByIdOrFail(id: BusinessId): Promise<Business> {
     const business = await this.findById(id);
     if (!business) {
       throw new NotFoundException(`Business with ID ${id} not found`);
@@ -282,7 +285,7 @@ export class BusinessService {
     });
   }
 
-  async findByOwnerId(ownerId: string): Promise<Business[]> {
+  async findByOwnerId(ownerId: UserId): Promise<Business[]> {
     return this.prisma.business.findMany({
       where: { ownerId },
       orderBy: { createdAt: 'desc' },
@@ -300,7 +303,7 @@ export class BusinessService {
    * franchise, or one a franchise viewer reaches only through the franchise —
    * those get no location access) is not listed.
    */
-  async getUserBusinesses(userId: string): Promise<BusinessListItem[]> {
+  async getUserBusinesses(userId: UserId): Promise<BusinessListItem[]> {
     const cacheKey = accessCacheKeys.userBusinesses(userId);
     const cached = await this.cacheManager.get<BusinessListItem[]>(cacheKey);
     if (cached) return cached;
@@ -365,9 +368,9 @@ export class BusinessService {
   }
 
   async update(
-    id: string,
+    id: BusinessId,
     dto: UpdateBusinessDto,
-    userId: string,
+    userId: UserId,
   ): Promise<Business> {
     const existing = await this.findByIdOrFail(id);
     const touchesIdentity = isIdentityChange(dto);
@@ -524,9 +527,9 @@ export class BusinessService {
   }
 
   async updateSettings(
-    id: string,
+    id: BusinessId,
     dto: UpdateBusinessSettingsDto,
-    userId: string,
+    userId: UserId,
   ): Promise<Business> {
     const { expectedVersions, ...changes } = dto;
     const sections = prepareSettingsChanges(changes);
@@ -579,9 +582,9 @@ export class BusinessService {
   }
 
   async updateLogo(
-    id: string,
+    id: BusinessId,
     imageData: string,
-    userId: string,
+    userId: UserId,
   ): Promise<Business> {
     await this.findByIdOrFail(id);
 
@@ -635,8 +638,8 @@ export class BusinessService {
    * it again while closing keeps the original dates.
    */
   async delete(
-    id: string,
-    userId: string,
+    id: BusinessId,
+    userId: UserId,
     now: Date = new Date(),
   ): Promise<{ closingPurgeAfter: Date }> {
     const current = await this.findByIdOrFail(id);
@@ -697,8 +700,8 @@ export class BusinessService {
    * once guest data is erased nothing can be restored.
    */
   async cancelClosing(
-    id: string,
-    userId: string,
+    id: BusinessId,
+    userId: UserId,
     now: Date = new Date(),
   ): Promise<void> {
     const row = await this.prisma.business.findUnique({
@@ -773,8 +776,8 @@ export class BusinessService {
    * Returns null if business not found or user has no access.
    */
   async findByIdWithAccess(
-    userId: string,
-    businessId: string,
+    userId: UserId,
+    businessId: BusinessId,
   ): Promise<{ business: Business; role: string } | null> {
     return this.findWithAccess(userId, { id: businessId });
   }
@@ -784,14 +787,14 @@ export class BusinessService {
    * Returns null if business not found or user has no access.
    */
   async findBySlugWithAccess(
-    userId: string,
+    userId: UserId,
     slug: string,
   ): Promise<{ business: Business; role: string } | null> {
     return this.findWithAccess(userId, { slug });
   }
 
   private async findWithAccess(
-    userId: string,
+    userId: UserId,
     where: { id: string } | { slug: string },
   ): Promise<{ business: Business; role: string } | null> {
     const business = await this.prisma.business.findUnique({ where });
@@ -815,7 +818,7 @@ export class BusinessService {
    * access; the controller answers both the same way.
    */
   async getBusinessContext(
-    userId: string,
+    userId: UserId,
     slug: string,
   ): Promise<BusinessContext | null> {
     // The generation is part of the key, so bumping it strands every user's
@@ -883,13 +886,16 @@ export class BusinessService {
     };
   }
 
-  async checkUserAccess(userId: string, businessId: string): Promise<boolean> {
+  async checkUserAccess(
+    userId: UserId,
+    businessId: BusinessId,
+  ): Promise<boolean> {
     return !!(await resolveBusinessMembership(this.prisma, userId, businessId));
   }
 
   async getUserRole(
-    userId: string,
-    businessId: string,
+    userId: UserId,
+    businessId: BusinessId,
   ): Promise<string | null> {
     return this.roleIn(userId, businessId);
   }
@@ -901,8 +907,8 @@ export class BusinessService {
    * status, and direct-vs-franchise ranking (IDT-13, H2, M1, L6).
    */
   private async roleIn(
-    userId: string,
-    businessId: string,
+    userId: UserId,
+    businessId: BusinessId,
   ): Promise<string | null> {
     const membership = await resolveBusinessMembership(
       this.prisma,
@@ -964,7 +970,7 @@ export class BusinessService {
    * BusinessAccessGuard, so a feature toggle is enforced on the very next
    * request instead of waiting for the 5-min TTL.
    */
-  private async invalidateFeatureCache(businessId: string): Promise<void> {
+  private async invalidateFeatureCache(businessId: BusinessId): Promise<void> {
     await invalidateBusinessFeatureCache(this.cacheManager, businessId);
   }
 
@@ -975,7 +981,7 @@ export class BusinessService {
 
   /** The business's own plan tier (the one resolver, BE-PA-11). */
   private async getBusinessTier(
-    businessId: string,
+    businessId: BusinessId,
     client: EntitlementPrisma = this.prisma,
   ) {
     const entitlement = await resolveEntitlement(client, businessId);
@@ -987,7 +993,7 @@ export class BusinessService {
     };
   }
 
-  async getFeatures(businessId: string) {
+  async getFeatures(businessId: BusinessId) {
     const business = await this.prisma.business.findFirst({
       where: { id: businessId },
       select: {
@@ -1010,7 +1016,11 @@ export class BusinessService {
    * same `enabledFeatures`, and the second write dropped the first change.
    * Every change is audit-logged, and every refusal carries a code.
    */
-  async enableFeature(businessId: string, userId: string, featureSlug: string) {
+  async enableFeature(
+    businessId: BusinessId,
+    userId: UserId,
+    featureSlug: string,
+  ) {
     const plan = await this.getBusinessTier(businessId);
     return this.toggleFeature({ businessId, userId, featureSlug }, (row) =>
       planEnable(row, featureSlug, plan),
@@ -1018,8 +1028,8 @@ export class BusinessService {
   }
 
   async disableFeature(
-    businessId: string,
-    userId: string,
+    businessId: BusinessId,
+    userId: UserId,
     featureSlug: string,
   ) {
     return this.toggleFeature({ businessId, userId, featureSlug }, null);
@@ -1069,8 +1079,8 @@ export class BusinessService {
    * does, so a full FREE plan never loses a feature to a failed enable.
    */
   async swapFeatures(
-    businessId: string,
-    userId: string,
+    businessId: BusinessId,
+    userId: UserId,
     disableSlug: string,
     enableSlug: string,
   ) {
@@ -1140,7 +1150,7 @@ export class BusinessService {
   /** Lock the business row and read its feature state. */
   private async lockFeatureRow(
     tx: Prisma.TransactionClient,
-    businessId: string,
+    businessId: BusinessId,
   ): Promise<LockedFeatureRow> {
     await tx.$queryRawUnsafe(
       'SELECT id FROM "businesses" WHERE id = $1 FOR UPDATE',
@@ -1172,7 +1182,7 @@ export class BusinessService {
   /**
    * Preview what features would change if business type switches.
    */
-  async previewTypeChange(businessId: string, newType: string) {
+  async previewTypeChange(businessId: BusinessId, newType: string) {
     const business = await this.prisma.business.findFirst({
       where: { id: businessId },
       select: { enabledFeatures: true, type: true, businessKind: true },

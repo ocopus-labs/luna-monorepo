@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { BadRequestException } from '@nestjs/common';
 import { ON_ACCOUNT_TENDER } from '@ocopus/domain';
 import { isValidTimeZone } from 'src/lib/common/utils/date.util';
@@ -36,8 +37,8 @@ export interface OnAccountOrder {
 
 /** One on-account tender, on the locked order. */
 export interface OnAccountTender {
-  businessId: string;
-  orderId: string;
+  businessId: BusinessId;
+  orderId: OrderId;
   method: string;
   amount: number;
   /** The balance left once this payment lands. */

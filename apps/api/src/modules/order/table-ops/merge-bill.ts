@@ -1,5 +1,6 @@
 // CH-7: the merged bill: the source's lines join the target's, re-priced
 // under both orders' schemes, with both trails and the target's status.
+import type { UserId } from '@ocopus/domain';
 import { carryPriceInclusion, pricingPromotionRules } from '@ocopus/domain';
 import type { OrderAuditEntry, OrderItem, OrderPricing } from '../interfaces';
 import type {
@@ -44,7 +45,7 @@ function priceMergedBill(
 function pushMergeTrails(
   pair: MergePair,
   bill: Pick<MergedBill, 'sourceItems' | 'now'>,
-  staffId: string,
+  staffId: UserId,
 ): { targetAudit: OrderAuditEntry[]; sourceAudit: OrderAuditEntry[] } {
   const { target, source } = pair;
   const targetAudit = target.auditTrail as unknown as OrderAuditEntry[];

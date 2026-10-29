@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import type { Prisma, Table } from '@prisma/client';
 import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber, requestFingerprint } from 'src/lib/common';
@@ -63,7 +64,7 @@ export function mintQrPlaceStamp(): QrPlaceStamp {
 
 /** Everything the QR order transaction writes, resolved and priced. */
 export interface QrOrderWrite {
-  businessId: string;
+  businessId: BusinessId;
   currency: string;
   dto: CustomerPlaceOrderDto;
   fingerprint: string | null;
@@ -153,7 +154,7 @@ export function qrOrderCreateData(
 /** The tenant audit row for a QR place: ids, never the guest's name. */
 export function qrCreateAuditLog(
   w: QrOrderWrite,
-  orderId: string,
+  orderId: OrderId,
 ): Prisma.AuditLogUncheckedCreateInput {
   return {
     businessId: w.businessId,
@@ -215,7 +216,7 @@ export interface QrPlaceResponse {
 
 /** What the table and anti-abuse guard established for a QR place. */
 export interface QrTableGuard {
-  businessId: string;
+  businessId: BusinessId;
   deviceHash: string;
   phoneHash: string;
   table: Table;

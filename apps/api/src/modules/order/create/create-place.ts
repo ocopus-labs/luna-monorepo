@@ -1,5 +1,6 @@
 // CH-6: where the order sits (the table pack's `beforeCreate`) and whose
 // it is (the customer), then its number and lines.
+import type { BusinessId } from '@ocopus/domain';
 import { NotFoundException } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
 import { generateOrderNumber } from 'src/lib/common';
@@ -36,7 +37,7 @@ function beforeCreateContext(
 }
 
 async function assertCustomerHere(
-  businessId: string,
+  businessId: BusinessId,
   customerId: string | undefined,
   deps: CreateOrderDeps,
 ): Promise<void> {

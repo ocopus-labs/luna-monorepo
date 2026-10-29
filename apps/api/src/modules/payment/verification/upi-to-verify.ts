@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { roundMoney } from 'src/lib/payments';
 import type {
   UpiVerificationFilter,
@@ -8,7 +9,7 @@ import type { VerificationDeps } from './verification.types';
 /** The payment fields a to-verify row is built from. */
 interface UpiToVerifyRow {
   id: string;
-  orderId: string;
+  orderId: OrderId;
   orderNumber: string;
   amount: unknown;
   currency: string;
@@ -31,7 +32,7 @@ export const UNVERIFIED_UPI = {
 /** The offline UPI payments in one verification state, and the open count. */
 function readUpiRows(
   deps: VerificationDeps,
-  businessId: string,
+  businessId: BusinessId,
   status: UpiVerificationFilter,
 ): Promise<[UpiToVerifyRow[], number]> {
   return Promise.all([
@@ -68,7 +69,7 @@ function readUpiRows(
 /** The names of the devices that captured these rows (this business only). */
 async function deviceNames(
   deps: VerificationDeps,
-  businessId: string,
+  businessId: BusinessId,
   rows: UpiToVerifyRow[],
 ): Promise<Map<string, string>> {
   const deviceIds = [
@@ -125,7 +126,7 @@ function toUpiItem(
  */
 export async function listUpiToVerify(
   deps: VerificationDeps,
-  businessId: string,
+  businessId: BusinessId,
   status: UpiVerificationFilter,
 ): Promise<UpiVerificationListResponseDto> {
   const [rows, openCount] = await readUpiRows(deps, businessId, status);

@@ -1,3 +1,4 @@
+import type { OrderId } from '@ocopus/domain';
 import { ConflictException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { GIFT_VOUCHER_TENDER, STORE_CREDIT_TENDER } from '@ocopus/domain';
@@ -36,7 +37,7 @@ import { replayRefund } from './replay-refund';
 
 /** A refund recorded here (cash, other, a payment no gateway holds). */
 export interface LocalRefundRequest extends RefundRequest {
-  orderId: string;
+  orderId: OrderId;
   /** How the payment was made. */
   paidBy: string;
   /** QA P2-13: card / UPI money handed back in cash. */

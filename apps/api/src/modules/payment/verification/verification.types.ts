@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, PaymentId, UserId } from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from 'src/modules/prisma';
 import type { OrderMoneyChangeCause } from 'src/lib/events/order.events';
@@ -7,8 +8,8 @@ export type Tx = Prisma.TransactionClient;
 
 /** The order (and payment) an `order.money_changed` event names. */
 export interface MoneyChangeRef {
-  orderId?: string | null;
-  paymentId?: string;
+  orderId?: OrderId | null;
+  paymentId?: PaymentId;
 }
 
 /** What the verification code needs from the facade. */
@@ -18,7 +19,7 @@ export interface VerificationDeps {
   tx: PaymentTxDeps;
   /** BE-ORD-03: tell open order screens, after the write committed. */
   notify: (
-    businessId: string,
+    businessId: BusinessId,
     ref: MoneyChangeRef,
     cause: OrderMoneyChangeCause,
   ) => void;
@@ -26,9 +27,9 @@ export interface VerificationDeps {
 
 /** A manager's decision on one offline UPI payment (OFF-06). */
 export interface UpiDecision {
-  businessId: string;
-  paymentId: string;
-  userId: string;
+  businessId: BusinessId;
+  paymentId: PaymentId;
+  userId: UserId;
   /** Disputes only: stays in the manager-only audit log. */
   note?: string;
 }
@@ -41,9 +42,9 @@ export interface SelfReportActorContext {
 
 /** Staff acting on a customer's self-reported payment. */
 export interface SelfReportDecision {
-  businessId: string;
-  paymentId: string;
-  staffId: string;
+  businessId: BusinessId;
+  paymentId: PaymentId;
+  staffId: UserId;
   /** The version of the report staff looked at (ISO timestamp). */
   expectedUpdatedAt: string;
   /** Rejections only: why no money arrived. */

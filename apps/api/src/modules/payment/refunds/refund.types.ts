@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, PaymentId, UserId } from '@ocopus/domain';
 import type { Logger } from '@nestjs/common';
 import type { Prisma, Refund } from '@prisma/client';
 import type { CashDrawerService, DrawerWarning } from 'src/modules/cash-drawer';
@@ -32,7 +33,7 @@ export type RefundDb = Pick<
 
 /** What a settled refund settles for loyalty and coupons (BE-CUS-21). */
 export interface RefundPromotionsInput {
-  businessId: string;
+  businessId: BusinessId;
   order: { id: string; pricing: unknown; discountsApplied?: unknown };
   orderPaymentStatus: string | undefined;
   /** The gateway already returned the money: never roll it back. */
@@ -55,12 +56,12 @@ export interface RefundDeps {
   logger: Pick<Logger, 'log' | 'warn' | 'error'>;
   /** BE-ORD-03: tell open order screens a refund changed the order. */
   notifyRefund: (
-    businessId: string,
-    ref: { orderId?: string | null; paymentId?: string },
+    businessId: BusinessId,
+    ref: { orderId?: OrderId | null; paymentId?: PaymentId },
   ) => void;
   /** The cashier's warning for cash that left no drawer (never throws). */
   drawerWarningFor: (
-    businessId: string,
+    businessId: BusinessId,
     drawerRecorded: boolean | undefined,
   ) => Promise<DrawerWarning | undefined>;
   /** Loyalty and coupons on a settled refund, in its transaction. */
@@ -69,16 +70,16 @@ export interface RefundDeps {
 
 /** One `POST …/payments/:id/refund` request (amount already normalised). */
 export interface RefundRequest {
-  businessId: string;
-  paymentId: string;
-  staffId: string;
+  businessId: BusinessId;
+  paymentId: PaymentId;
+  staffId: UserId;
   dto: ProcessRefundDto;
   context?: RefundRequestContext;
 }
 
 /** A refund request headed for a gateway (`processGatewayRefund`). */
 export interface GatewayRefundRequest extends RefundRequest {
-  orderId: string;
+  orderId: OrderId;
   gateway: GatewayName;
   clientKey: RefundClientKey;
 }
@@ -88,20 +89,20 @@ export interface GatewayRefundRequest extends RefundRequest {
  * finalise. `resume` = the row may already have reached the gateway.
  */
 export interface GatewayRefundJob {
-  businessId: string;
+  businessId: BusinessId;
   refund: Refund;
   gateway: GatewayName;
-  staffId: string;
+  staffId: UserId;
   context: RefundRequestContext | undefined;
   resume: boolean;
 }
 
 /** A retried request answered from the refund its key already wrote. */
 export interface RefundReplay {
-  businessId: string;
+  businessId: BusinessId;
   prior: Refund;
-  paymentId: string;
+  paymentId: PaymentId;
   fingerprint: string;
-  staffId: string;
+  staffId: UserId;
   context?: RefundRequestContext;
 }

@@ -1,6 +1,7 @@
 // CH-10: the order stats and the sales register export (OrderService.
 // getOrderStats / getTopSellingItems / getPeakHours / getRevenueTrends /
 // exportSales, unchanged): sales on the one definition (analytics-brief §3).
+import type { BusinessId } from '@ocopus/domain';
 import { PayloadTooLargeException } from '@nestjs/common';
 import { FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
 import {
@@ -43,7 +44,7 @@ export interface TopItemsQuery {
  */
 export async function orderStats(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   query: StatsWindowQuery,
 ) {
   const { currency, range } = await statsRange(prisma, businessId, query);
@@ -86,7 +87,7 @@ export async function orderStats(
  */
 export async function topSellingItems(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   query: TopItemsQuery,
 ) {
   const { currency, range } = await daysWindow(prisma, businessId, query.days);
@@ -127,7 +128,7 @@ function formatHour(hour: number): string {
  */
 export async function peakHours(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   days: number,
 ) {
   const { timeZone, currency, range } = await daysWindow(
@@ -162,7 +163,7 @@ export async function peakHours(
  */
 export async function revenueTrends(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   days: number,
 ) {
   const { timeZone, currency, range } = await daysWindow(
@@ -202,7 +203,7 @@ const dayKeyOf = (v: string | undefined) => v?.slice(0, 10);
  */
 export async function exportSalesRegister(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   window: SalesExportRange,
 ): Promise<{
   rows: SalesRegisterRow[];

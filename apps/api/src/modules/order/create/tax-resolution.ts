@@ -1,6 +1,7 @@
 // CH-10: the tax context for a business right now (OrderService.resolveTax,
 // unchanged), in steps: the settings in force, the place of supply, the
 // regime context, then the per-line rate lookup.
+import type { BusinessId } from '@ocopus/domain';
 import type { Logger } from '@nestjs/common';
 import {
   lineTaxInfo,
@@ -42,7 +43,7 @@ export interface TaxOutletRow {
  * capture (null = current) and the outlet row already read.
  */
 export type ResolveTaxArgs = [
-  businessId: string,
+  businessId: BusinessId,
   customerId: string | null | undefined,
   flatRate: number,
   menuItems: ReadonlyArray<TaxMenuItem>,
@@ -60,7 +61,7 @@ export interface TaxResolutionDeps {
 
 /** The inputs, by name. */
 interface TaxQuery {
-  businessId: string;
+  businessId: BusinessId;
   customerId: string | null | undefined;
   menuItems: ReadonlyArray<TaxMenuItem>;
   atCapture: TaxInputsRow | null;

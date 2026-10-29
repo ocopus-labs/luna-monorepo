@@ -1,5 +1,5 @@
 import type { Order, Prisma } from '@prisma/client';
-import type { SplitShare } from '@ocopus/domain';
+import type { PaymentId, SplitShare } from '@ocopus/domain';
 import { generateReceiptNumber } from 'src/lib/common';
 import { sealContact, sealJson } from 'src/lib/crypto';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
@@ -64,7 +64,7 @@ export interface PaymentRowFacts {
  */
 function offlineRowPart(
   offline: OfflineContext | undefined,
-  paymentId: string | undefined,
+  paymentId: PaymentId | undefined,
 ): Record<string, unknown> {
   if (!offline) return {};
   return {

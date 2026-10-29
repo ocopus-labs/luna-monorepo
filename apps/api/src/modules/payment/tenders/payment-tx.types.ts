@@ -1,3 +1,4 @@
+import type { BusinessId, PaymentId, UserId } from '@ocopus/domain';
 import type { Payment, Prisma } from '@prisma/client';
 import type { CashDrawerService } from 'src/modules/cash-drawer';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
@@ -55,8 +56,8 @@ export type OfflineTender = OfflineContext['tender'];
 
 /** The input of one payment's transaction body (`applyPaymentTx`). */
 export interface ApplyPaymentInput {
-  businessId: string;
-  staffId: string;
+  businessId: BusinessId;
+  staffId: UserId;
   dto: CreatePaymentDto;
   context?: PaymentRequestContext;
   offline?: OfflineContext;
@@ -67,7 +68,7 @@ export interface ApplyPaymentInput {
   offlineMoney: boolean;
   offlineCash: boolean;
   /** The client-minted payment id (sync path). */
-  paymentId?: string;
+  paymentId?: PaymentId;
   /** OFF-06: the offline card/UPI details, already checked. */
   tender?: OfflineTender;
   /** ORD-3: a tender of an instant sale, in the order's create transaction. */
@@ -101,13 +102,13 @@ export interface PaymentTxDeps {
   /** Invoice number for an order this payment settles (ORD-24). */
   assignInvoiceNumber: (
     tx: Tx,
-    businessId: string,
+    businessId: BusinessId,
     order: SettlingOrder,
   ) => Promise<string | undefined>;
   /** QA P2-8: the settling payment's loyalty earn. */
   earnOnSettlement: (
     tx: Tx,
-    businessId: string,
+    businessId: BusinessId,
     order: SettlingOrder,
   ) => Promise<void>;
 }

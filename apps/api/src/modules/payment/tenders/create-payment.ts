@@ -1,3 +1,4 @@
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Order, Payment } from '@prisma/client';
 import {
@@ -44,18 +45,18 @@ export interface CreatePaymentDeps {
   prisma: PaymentDb;
   tx: PaymentTxDeps;
   /** BE-ORD-03: tell open order screens, after the write committed. */
-  notifyPayment: (businessId: string, orderId: string) => void;
+  notifyPayment: (businessId: BusinessId, orderId: OrderId) => void;
   /** The cashier's warning for cash that reached no drawer (never throws). */
   drawerWarningFor: (
-    businessId: string,
+    businessId: BusinessId,
     drawerRecorded: boolean | undefined,
   ) => Promise<DrawerWarning | undefined>;
 }
 
 /** One `POST …/payments` request. */
 export interface CreatePaymentRequest {
-  businessId: string;
-  staffId: string;
+  businessId: BusinessId;
+  staffId: UserId;
   dto: CreatePaymentDto;
   context?: PaymentRequestContext;
   /**
@@ -91,7 +92,7 @@ class AnsweredPayment extends Error {
 /** The payment a key already recorded, if any. */
 function paymentByKey(
   db: PaymentDb,
-  businessId: string,
+  businessId: BusinessId,
   idempotencyKey: string,
 ): Promise<Payment | null> {
   return db.payment.findFirst({
@@ -116,7 +117,7 @@ function storedChange(payment: Payment): number {
  */
 export async function replayPayment(
   db: PaymentDb,
-  businessId: string,
+  businessId: BusinessId,
   payment: Payment & { idempotencyHash?: string | null },
   fingerprint: string,
 ) {

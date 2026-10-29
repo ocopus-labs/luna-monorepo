@@ -96,6 +96,7 @@ import {
   settingsVersionOf,
   type BusinessGateway,
 } from '@ocopus/domain';
+import type { BusinessId, OrderId, UserId } from '@ocopus/domain';
 import { PhoneBurstLimiter } from 'src/lib/qr-abuse';
 import {
   assertBusinessPubliclyUsable,
@@ -314,7 +315,7 @@ export class OnlineOrderService {
    * the guest plan gates (pricing v3 §3.1–3.2). The same `biz-features`
    * entry the staff guard reads, so a downgrade reaches both at once.
    */
-  protected featureAccess(businessId: string): Promise<GuestFeatureState> {
+  protected featureAccess(businessId: BusinessId): Promise<GuestFeatureState> {
     return loadGuestFeatureState(this.cache, this.prisma, businessId);
   }
 
@@ -394,7 +395,7 @@ export class OnlineOrderService {
    * refused when a line is out of stock (409 ITEM_OUT_OF_STOCK, D5).
    */
   private async resolveCart(
-    businessId: string,
+    businessId: BusinessId,
     items: readonly CartLineInput[],
   ): Promise<ResolvedCart> {
     const menuJson = await loadCustomerMenu(
@@ -426,7 +427,7 @@ export class OnlineOrderService {
    * orders — otherwise a preview could accept what checkout then refuses.
    */
   static priorOrdersWhere(
-    businessId: string,
+    businessId: BusinessId,
     customerId: string,
   ): Prisma.OrderWhereInput {
     return customerOrdersWhere(businessId, customerId);
@@ -439,7 +440,7 @@ export class OnlineOrderService {
    * `priorOrdersWhere`.)
    */
   static settledOrdersWhere(
-    businessId: string,
+    businessId: BusinessId,
     customerId: string,
   ): Prisma.OrderWhereInput {
     return customerOrdersWhere(businessId, customerId, { settledOnly: true });
@@ -685,7 +686,7 @@ export class OnlineOrderService {
    * currency the gateway can't charge (never a mis-scaled charge).
    */
   private async assertGatewayAvailable(
-    businessId: string,
+    businessId: BusinessId,
     provider: 'stripe' | 'razorpay',
     currency: string,
   ): Promise<void> {
@@ -708,7 +709,7 @@ export class OnlineOrderService {
    * customer cancel nor the unpaid-order sweep can cancel under it.
    */
   private async startGatewayPayment(
-    order: { businessId: string; orderId: string; currency: string },
+    order: { businessId: BusinessId; orderId: OrderId; currency: string },
     provider: 'stripe' | 'razorpay',
   ): Promise<void> {
     const { businessId, orderId, currency } = order;
@@ -725,7 +726,7 @@ export class OnlineOrderService {
    */
   private async payableOnlineOrder(
     slug: string,
-    dto: { orderId: string; amount?: number },
+    dto: { orderId: OrderId; amount?: number },
   ) {
     const restaurant = await this.loadPublicBusiness(slug, {
       status: true,
@@ -752,7 +753,7 @@ export class OnlineOrderService {
   async createOnlineStripeIntent(
     slug: string,
     dto: {
-      orderId: string;
+      orderId: OrderId;
       amount?: number;
       currency?: string;
       customerEmail?: string;
@@ -797,7 +798,7 @@ export class OnlineOrderService {
    */
   async createOnlineRazorpayOrder(
     slug: string,
-    dto: { orderId: string; amount: number; currency: string },
+    dto: { orderId: OrderId; amount: number; currency: string },
   ) {
     const { restaurant, order, charge } = await this.payableOnlineOrder(
       slug,
@@ -845,7 +846,7 @@ export class OnlineOrderService {
   async verifyOnlineRazorpayPayment(
     slug: string,
     dto: {
-      orderId: string;
+      orderId: OrderId;
       razorpay_order_id: string;
       razorpay_payment_id: string;
       razorpay_signature: string;
@@ -895,8 +896,8 @@ export class OnlineOrderService {
    * longer read. Say so and raise it (a persisted alert).
    */
   private async unverifiedRazorpayError(
-    businessId: string,
-    orderId: string,
+    businessId: BusinessId,
+    orderId: OrderId,
     razorpayPaymentId: string,
   ): Promise<Error> {
     const cred = await this.paymentCredentialsService
@@ -1356,7 +1357,7 @@ export class OnlineOrderService {
 
   /** After commit: the till, the delivery board, the manager push, the guest email. */
   private announceCheckoutOrder(
-    businessId: string,
+    businessId: BusinessId,
     order: Prisma.OrderGetPayload<object>,
     dto: OnlineOrderCheckoutDto,
   ): void {
@@ -1387,7 +1388,7 @@ export class OnlineOrderService {
    * with a different body is a 409 (`IDEMPOTENCY_KEY_REUSED`).
    */
   private async findCheckoutReplay(
-    businessId: string,
+    businessId: BusinessId,
     idempotencyKey: string,
     fingerprint: string,
     estimatedPrepTime: number,
@@ -1632,7 +1633,7 @@ export class OnlineOrderService {
    * status is only known from the phone at checkout.
    */
   private async quoteCod(q: {
-    businessId: string;
+    businessId: BusinessId;
     dto: OnlineQuoteDto;
     deliveryRules: DeliverySettings;
     endCustomer: Record<string, unknown> | undefined;
@@ -1672,7 +1673,7 @@ export class OnlineOrderService {
    */
   private async isFirstCheckoutOrder(
     q: {
-      businessId: string;
+      businessId: BusinessId;
       endCustomer: Record<string, unknown> | undefined;
       signInRequired: boolean;
     },
@@ -1766,7 +1767,7 @@ export class OnlineOrderService {
    * without it). Keyed on the same identity the checkout will use (QA-6).
    */
   private async quoteCoupon(q: {
-    businessId: string;
+    businessId: BusinessId;
     dto: OnlineQuoteDto;
     onlineConfig: OnlineOrderingConfig;
     endCustomer: Record<string, unknown> | undefined;
@@ -1875,7 +1876,7 @@ export class OnlineOrderService {
   // ==================== Settings Management ====================
 
   async getOnlineOrderingSettings(
-    businessId: string,
+    businessId: BusinessId,
   ): Promise<OnlineOrderingConfig & { version: number }> {
     const restaurant = await this.prisma.business.findUnique({
       where: { id: businessId },
@@ -1897,9 +1898,9 @@ export class OnlineOrderService {
   }
 
   async updateOnlineOrderingSettings(
-    businessId: string,
+    businessId: BusinessId,
     input: UpdateOnlineOrderingSettingsDto,
-    userId: string,
+    userId: UserId,
   ): Promise<OnlineOrderingConfig & { version: number }> {
     const { expectedVersion, ...dto } = input;
     assertPhoneVerificationOff(dto);
@@ -1934,8 +1935,8 @@ export class OnlineOrderService {
   private async saveOnlineOrderingSettings(
     tx: Prisma.TransactionClient,
     save: {
-      businessId: string;
-      userId: string;
+      businessId: BusinessId;
+      userId: UserId;
       dto: OnlineOrderingSettingsPatch;
       expectedVersion: number | undefined;
       readiness: GatewayReadiness | null;

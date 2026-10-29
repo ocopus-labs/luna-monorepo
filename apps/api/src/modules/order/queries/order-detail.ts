@@ -1,6 +1,7 @@
 // CH-10: one order by id or number (OrderService.getOrderById /
 // getOrderByNumber, unchanged): one read, contact masked, every audit
 // entry's actor and approver named.
+import type { BusinessId } from '@ocopus/domain';
 import { NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { presentOrderContact } from 'src/lib/crypto';
@@ -78,7 +79,7 @@ export async function withAuditActorNames<
 /** The order (with table, staff and payments) by id or number, or 404. */
 export async function orderDetail(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   lookup: OrderLookup,
 ) {
   const order = await prisma.order.findFirst({

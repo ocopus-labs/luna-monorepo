@@ -1,6 +1,7 @@
 // CH-10: what OrderService's KOT routes (order/kot/) need from it, bound per
 // call (`kotDeps()`), so a spy on `withLockedOrder` still intercepts.
 // Declarations only.
+import type { UserId } from '@ocopus/domain';
 import type { OrderLifecycleHooks } from '../order-lifecycle-hooks';
 import type { PrismaService } from 'src/modules/prisma';
 import type { OfflineContext } from 'src/lib/sync/offline-context';
@@ -27,7 +28,7 @@ export interface KotPrintMoment {
 /** The audit entry a KOT print appends. */
 export interface KotAuditFacts {
   reprint: boolean;
-  staffId: string;
+  staffId: UserId;
   moment: KotPrintMoment;
   lines: readonly OrderItem[];
 }

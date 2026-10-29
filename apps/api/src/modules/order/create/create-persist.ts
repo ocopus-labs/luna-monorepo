@@ -1,6 +1,7 @@
 // CH-6: the order row and its relational lines, first in the create
 // transaction.
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
+import type { BusinessId, OrderId } from '@ocopus/domain';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import { sealContact } from 'src/lib/crypto';
 import { appOrderFacts } from './app-facts';
@@ -145,7 +146,7 @@ const quantityOf = (item: ItemRowSource) => item.quantity ?? 1;
 const lineTotalOf = (item: ItemRowSource) =>
   item.totalPrice ?? unitPriceOf(item) * quantityOf(item);
 
-type ItemRowRef = { orderId: string; businessId: string };
+type ItemRowRef = { orderId: OrderId; businessId: BusinessId };
 
 const itemHeadFields = (item: ItemRowSource, ref: ItemRowRef) => ({
   orderId: ref.orderId,
@@ -183,7 +184,7 @@ const itemRowOf = (item: ItemRowSource, ref: ItemRowRef) => ({
 export async function writeItemRows(
   tx: Tx,
   p: CreateOrderTxParams,
-  orderId: string,
+  orderId: OrderId,
 ): Promise<void> {
   if (p.orderItems.length === 0) return;
   const ref = { orderId, businessId: p.businessId };

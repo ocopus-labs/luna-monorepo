@@ -1,6 +1,7 @@
 // CH-6: idempotent replays (BE-01) and the unique-index races a create can
 // lose: the same key, the same app order (AG-02), a client-minted id
 // (OFF-03a).
+import type { BusinessId } from '@ocopus/domain';
 import { isUniqueViolation } from 'src/lib/common';
 import { aggregatorDuplicate, type AggregatorOrder } from '../order-aggregator';
 import {
@@ -52,7 +53,7 @@ export async function findCreateReplay(
  * a 409 naming the first.
  */
 export async function assertAppOrderNew(
-  businessId: string,
+  businessId: BusinessId,
   app: AggregatorOrder | null,
   deps: Pick<CreateOrderDeps, 'prisma'>,
 ): Promise<void> {

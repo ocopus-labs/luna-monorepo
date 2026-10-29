@@ -1,6 +1,7 @@
 // CH-10: the reporting windows the order stats read (OrderService.statsRange
 // / daysWindow / assertWindow, unchanged): whole business days in the
 // business's own time zone (BE-ANA-03), bounded (MAX_REVENUE_WINDOW_DAYS).
+import type { BusinessId } from '@ocopus/domain';
 import { BadRequestException } from '@nestjs/common';
 import {
   businessFinanceContext,
@@ -47,7 +48,7 @@ function dayKey(date: string): string {
  */
 export async function statsRange(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   query: StatsWindowQuery,
 ) {
   const now = new Date();
@@ -70,7 +71,7 @@ export async function statsRange(
 /** Whole business days ending today: `days` of them (top items, trends). */
 export async function daysWindow(
   prisma: PrismaService,
-  businessId: string,
+  businessId: BusinessId,
   days: number,
 ) {
   assertWindow(days);
