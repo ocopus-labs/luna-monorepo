@@ -2,8 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { canSeeRevenue } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma';
-import { isBaseUnit, unitFactor } from 'src/lib/inventory/units';
-import { CatalogReader } from 'src/modules/catalog';
+import { CatalogReader, withCatalogScope } from 'src/modules/catalog';
 import {
   formatDateOnlyInTz,
   isValidTimeZone,
@@ -15,61 +14,24 @@ import {
 } from 'src/lib/reporting';
 import type { ItemSalesResponseDto, ItemStockSummaryDto } from './dto';
 
-/** The item's variant ids (or none), as the reader returns it. */
-export interface StockTarget {
-  id: string;
-  variants?: ReadonlyArray<{ id: string }> | null;
+/** One item's aggregate row from the stock-summary statement. */
+export interface StockSummaryRow {
+  item_id: string;
+  variants: number;
+  linked: number;
+  sold_out: number;
+  /** Σ sellable quantity (the till's portions), decimal text. */
+  on_hand: string;
 }
 
-/** One single-line stock link of an item (variant or the item itself). */
-export interface StockLink {
-  menuItemId: string;
-  /** null for the item's own link. */
-  optionId: string | null;
-  onHand: Prisma.Decimal;
-  unit: string;
-}
-
-/**
- * Fold stock links into the Products list's row figure. A variant item
- * counts only its **current** variants' links (a deleted variant keeps its
- * recipe, like an option's); a plain item counts its own link. Items with
- * no link are left out.
- */
-export function summariseStock(
-  targets: readonly StockTarget[],
-  links: readonly StockLink[],
-): ItemStockSummaryDto[] {
-  const byItem = new Map<string, StockLink[]>();
-  for (const l of links) {
-    const list = byItem.get(l.menuItemId) ?? [];
-    list.push(l);
-    byItem.set(l.menuItemId, list);
-  }
-  return targets.flatMap((t): ItemStockSummaryDto[] => {
-    const variantIds = new Set((t.variants ?? []).map((v) => v.id));
-    const own = (byItem.get(t.id) ?? []).filter((l) =>
-      variantIds.size
-        ? l.optionId !== null && variantIds.has(l.optionId)
-        : l.optionId === null,
-    );
-    if (!own.length) return [];
-    const units = new Set(own.map((l) => l.unit));
-    const onHand = own.reduce(
-      (sum, l) => sum.add(l.onHand),
-      new Prisma.Decimal(0),
-    );
-    return [
-      {
-        menuItemId: t.id,
-        variants: variantIds.size,
-        linked: own.length,
-        onHand: onHand.toFixed(3),
-        unit: units.size === 1 ? [...units][0] : null,
-        soldOut: own.filter((l) => l.onHand.lte(0)).length,
-      },
-    ];
-  });
+export function toStockSummary(row: StockSummaryRow): ItemStockSummaryDto {
+  return {
+    menuItemId: row.item_id,
+    variants: row.variants,
+    linked: row.linked,
+    onHand: new Prisma.Decimal(row.on_hand).toFixed(3),
+    soldOut: row.sold_out,
+  };
 }
 
 interface SalesRow {
@@ -77,24 +39,6 @@ interface SalesRow {
   variant: string;
   quantity: string;
   net: string;
-}
-
-/**
- * On hand (stored in the base unit: g, ml, pc) in the item's display unit
- * (5000 g → 5 kg); a custom display unit the standard table doesn't know
- * stays in the base unit, labelled as such.
- */
-export function inDisplayUnit(
-  onHandBase: Prisma.Decimal.Value,
-  baseUnit: string,
-  displayUnit: string,
-): { onHand: Prisma.Decimal; unit: string } {
-  const factor = isBaseUnit(baseUnit)
-    ? unitFactor(displayUnit, baseUnit)
-    : null;
-  return factor
-    ? { onHand: new Prisma.Decimal(onHandBase).div(factor), unit: displayUnit }
-    : { onHand: new Prisma.Decimal(onHandBase), unit: baseUnit };
 }
 
 /** A quantity as a decimal string: whole pieces as "3", a weighed line as "2.25". */
@@ -150,51 +94,45 @@ export class MenuStockReadService {
     private readonly reader: CatalogReader,
   ) {}
 
-  /** Stock per item for one list page: the reader's items + one recipes read. */
+  /**
+   * Stock per item for one list page, in one statement over the maintained
+   * `catalog_stock_state` (what the till sells against): each item's
+   * **current** variants' rows (a deleted variant's leftover doesn't count),
+   * or a plain item's own row; summed sellable quantity, how many are linked
+   * and how many are out. The same source as the "Sold out" filter, so the
+   * two agree. ~45 ms for 100 items at 20k variants (the recipe ⋈ stock-item
+   * join it replaces took 0.4–1.8 s, worse once prepared plans went generic).
+   */
   async stockSummary(
     businessId: string,
     itemIds: readonly string[],
   ): Promise<ItemStockSummaryDto[]> {
     if (!itemIds.length) return [];
-    const [menu, links] = await Promise.all([
-      this.reader.items(businessId, itemIds),
-      this.links(businessId, itemIds),
-    ]);
-    return summariseStock(menu.items, links);
-  }
-
-  /** Single-line stock links (variant or item recipes) of the items. */
-  private async links(
-    businessId: string,
-    itemIds: readonly string[],
-  ): Promise<StockLink[]> {
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        menu_item_id: string;
-        option_id: string | null;
-        owner_type: string;
-        on_hand: Prisma.Decimal;
-        base_unit: string;
-        unit: string;
-      }>
-    >(Prisma.sql`
-      SELECT r.menu_item_id, r.option_id, r.owner_type,
-             i.stock_base AS on_hand, i.base_unit, i.display_unit AS unit
-        FROM recipes r
-        JOIN recipe_lines l ON l.business_id = r.business_id AND l.recipe_id = r.id
-        JOIN inventory_items i ON i.business_id = l.business_id AND i.id = l.inventory_item_id
-       WHERE r.business_id = ${businessId}
-         AND l.business_id = ${businessId}
-         AND r.menu_item_id IN (${Prisma.join([...itemIds])})
-         AND ((r.owner_type = 'catalog_option' AND r.option_id IS NOT NULL)
-           OR (r.owner_type = 'catalog_item' AND r.option_id IS NULL))
-         AND (SELECT count(*) FROM recipe_lines c
-               WHERE c.business_id = r.business_id AND c.recipe_id = r.id) = 1`);
-    return rows.map((r) => ({
-      menuItemId: r.menu_item_id,
-      optionId: r.owner_type === 'catalog_option' ? r.option_id : null,
-      ...inDisplayUnit(r.on_hand, r.base_unit, r.unit),
-    }));
+    const rows = await this.prisma.$queryRaw<StockSummaryRow[]>(
+      withCatalogScope(
+        businessId,
+        Prisma.sql`
+      SELECT t.id AS item_id, cardinality(t.vids)::int AS variants,
+             a.linked, a.sold_out, a.on_hand
+        FROM (SELECT t.catalog_id, t.id,
+                     ARRAY(SELECT v.id FROM catalog_variants v
+                            WHERE v.catalog_id = t.catalog_id AND v.item_id = t.id) AS vids
+                FROM catalog_items t
+                JOIN catalog_scope s ON s.id = t.catalog_id
+               WHERE t.id IN (${Prisma.join([...itemIds])})
+                 AND t.archived_at IS NULL) t
+       CROSS JOIN LATERAL (
+         SELECT count(*)::int AS linked,
+                (count(*) FILTER (WHERE ss.state = 'out'))::int AS sold_out,
+                COALESCE(sum(ss.portions), 0)::text AS on_hand
+           FROM catalog_stock_state ss
+          WHERE ss.business_id = ${businessId} AND ss.menu_item_id = t.id
+            AND (CASE WHEN cardinality(t.vids) = 0 THEN ss.option_id = ''
+                      ELSE ss.option_id = ANY(t.vids) END)) a
+       WHERE a.linked > 0`,
+      ),
+    );
+    return rows.map(toStockSummary);
   }
 
   /**

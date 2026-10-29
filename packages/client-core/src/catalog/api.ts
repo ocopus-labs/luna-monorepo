@@ -565,10 +565,8 @@ export interface ItemStockSummary {
   readonly variants: number;
   /** Variants (or the plain item) with a stock link. */
   readonly linked: number;
-  /** Σ on hand, base units, decimal string. */
+  /** Σ sellable quantity (the till's portions: pieces in a shop), decimal string. */
   readonly onHand: string;
-  /** Shared display unit, or null when the links differ. */
-  readonly unit: string | null;
   /** Links with nothing on hand. */
   readonly soldOut: number;
 }

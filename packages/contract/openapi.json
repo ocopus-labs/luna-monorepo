@@ -32389,24 +32389,19 @@
       "ItemStockSummaryDto": {
         "properties": {
           "linked": {
-            "description": "Variants (or, for a plain item, the item itself: 0/1) with a stock link.",
+            "description": "Current variants (or, for a plain item, the item itself: 0/1) the till tracks stock for.",
             "type": "number"
           },
           "menuItemId": {
             "type": "string"
           },
           "onHand": {
-            "description": "Σ on hand over the links, in the stock items' base unit, decimal string.",
+            "description": "Σ sellable quantity (the till's portions, `catalog_stock_state`):\npieces for a shop's sizes, portions for a kitchen's dishes. Decimal string.",
             "type": "string"
           },
           "soldOut": {
-            "description": "Links with nothing on hand.",
+            "description": "Of `linked`, how many the till sees as out of stock.",
             "type": "number"
-          },
-          "unit": {
-            "description": "The display unit when every link shares one (`piece`), else null.",
-            "nullable": true,
-            "type": "string"
           },
           "variants": {
             "description": "The item's current variants (0 for a plain item).",
@@ -32418,7 +32413,6 @@
           "variants",
           "linked",
           "onHand",
-          "unit",
           "soldOut"
         ],
         "type": "object"

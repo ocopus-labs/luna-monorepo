@@ -49,7 +49,11 @@ export function quantityText(value: string | number, unit: string | null): strin
 }
 
 /** The list's stock cell. */
-export function stockText(s: ItemStockSummary): {
+export function stockText(
+  s: ItemStockSummary,
+  /** `piece` in a shop; null elsewhere (a kitchen's portions show as a plain count). */
+  unit: string | null,
+): {
   value: string;
   sub: string | null;
   out: boolean;
@@ -60,7 +64,7 @@ export function stockText(s: ItemStockSummary): {
   }
   const total = s.variants || s.linked;
   return {
-    value: quantityText(onHand, s.unit),
+    value: quantityText(onHand, unit),
     sub:
       s.soldOut > 0 && total > 1 ? m.catalog_list_sold_out_of({ count: s.soldOut, total }) : null,
     out: false,

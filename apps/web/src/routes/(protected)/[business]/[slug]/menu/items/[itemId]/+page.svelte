@@ -149,7 +149,7 @@
       list.push({
         id: 'stock',
         label: m.catalog_detail_in_stock_here(),
-        value: quantityText(stockRow.onHand, stockRow.unit),
+        value: quantityText(stockRow.onHand, retail ? 'piece' : null),
         sub:
           stockRow.soldOut > 0
             ? m.catalog_detail_sold_out_count({ count: stockRow.soldOut })
@@ -164,7 +164,7 @@
       list.push({
         id: 'sold',
         label: m.catalog_detail_sold_30(),
-        value: quantityText(sales.data.quantity, stockRow?.unit ?? (retail ? 'piece' : null)),
+        value: quantityText(sales.data.quantity, retail ? 'piece' : null),
         sub: money ? (cellMoneyText(money.net, catalog.currency)?.short ?? null) : null,
       });
     }

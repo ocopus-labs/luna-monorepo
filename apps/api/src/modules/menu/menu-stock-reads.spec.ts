@@ -1,93 +1,46 @@
 import { NotFoundException } from '@nestjs/common';
+import { isCatalogScoped } from 'src/modules/catalog/catalog-scope';
 import { Prisma } from '@prisma/client';
 import {
   MenuStockReadService,
   foldSales,
-  inDisplayUnit,
-  summariseStock,
-  type StockLink,
+  toStockSummary,
+  type StockSummaryRow,
 } from './menu-stock-reads.service';
 
-const D = (v: number | string) => new Prisma.Decimal(v);
-const link = (
-  menuItemId: string,
-  optionId: string | null,
-  onHand: number,
-  unit = 'piece',
-): StockLink => ({ menuItemId, optionId, onHand: D(onHand), unit });
-
-/** The SQL text of a `$queryRaw` call's first argument. */
 const sqlOf = (call: unknown[]): string => (call[0] as Prisma.Sql).sql;
 const valuesOf = (call: unknown[]): unknown[] => (call[0] as Prisma.Sql).values;
 
-describe('summariseStock (UI-4b Products list stock)', () => {
-  it('sums the current variants’ links and counts the sold-out ones', () => {
-    const out = summariseStock(
-      [{ id: 'kurta', variants: [{ id: 'm' }, { id: 'l' }, { id: 'xl' }] }],
-      [link('kurta', 'm', 5), link('kurta', 'l', 0), link('kurta', 'xl', -1)],
-    );
-    expect(out).toEqual([
-      {
-        menuItemId: 'kurta',
-        variants: 3,
-        linked: 3,
-        onHand: '4.000',
-        unit: 'piece',
-        soldOut: 2,
-      },
-    ]);
-  });
-
-  it('ignores a deleted variant’s recipe and the item link of a variant item', () => {
-    const [row] = summariseStock(
-      [{ id: 'kurta', variants: [{ id: 'm' }] }],
-      [link('kurta', 'm', 2), link('kurta', 'gone', 9), link('kurta', null, 7)],
-    );
-    expect(row).toMatchObject({ linked: 1, onHand: '2.000', soldOut: 0 });
-  });
-
-  it('a plain item counts its own link; items with no link are left out', () => {
-    const out = summariseStock(
-      [
-        { id: 'belt', variants: [] },
-        { id: 'dosa', variants: null },
-      ],
-      [link('belt', null, 0)],
-    );
-    expect(out).toEqual([
-      {
-        menuItemId: 'belt',
-        variants: 0,
-        linked: 1,
-        onHand: '0.000',
-        unit: 'piece',
-        soldOut: 1,
-      },
-    ]);
-  });
-
-  it('no shared unit → null, never a mixed sum label', () => {
-    const [row] = summariseStock(
-      [{ id: 'set', variants: [{ id: 'a' }, { id: 'b' }] }],
-      [link('set', 'a', 1, 'piece'), link('set', 'b', 2, 'pair')],
-    );
-    expect(row.unit).toBeNull();
-  });
+const row = (over: Partial<StockSummaryRow> = {}): StockSummaryRow => ({
+  item_id: 'kurta',
+  variants: 20,
+  linked: 20,
+  sold_out: 3,
+  on_hand: '81',
+  ...over,
 });
 
-describe('inDisplayUnit', () => {
-  it('base units become the display unit; an unknown unit stays in base', () => {
-    expect(inDisplayUnit('5000', 'g', 'kg')).toEqual({
-      onHand: D(5),
-      unit: 'kg',
+describe('toStockSummary (UI-4b Products list stock)', () => {
+  it('sellable quantity with the sold-out count', () => {
+    expect(toStockSummary(row())).toEqual({
+      menuItemId: 'kurta',
+      variants: 20,
+      linked: 20,
+      onHand: '81.000',
+      soldOut: 3,
     });
-    expect(inDisplayUnit('3', 'pc', 'piece')).toEqual({
-      onHand: D(3),
-      unit: 'piece',
-    });
-    expect(inDisplayUnit('12', 'pc', 'crate')).toEqual({
-      onHand: D(12),
-      unit: 'pc',
+  });
+
+  it('a plain item: one link, its own row', () => {
+    expect(
+      toStockSummary(
+        row({ variants: 0, linked: 1, sold_out: 1, on_hand: '0' }),
+      ),
+    ).toMatchObject({
+      variants: 0,
+      linked: 1,
+      onHand: '0.000',
+      soldOut: 1,
     });
   });
 });
@@ -151,40 +104,31 @@ describe('MenuStockReadService', () => {
     return { prisma, reader, service };
   }
 
-  it('stockSummary: one recipes statement scoped to the business, plus the reader', async () => {
+  it('stockSummary: one statement over the stock state, catalog-scoped and this business only', async () => {
     const s = setup();
-    s.reader.items.mockResolvedValue({
-      items: [{ id: 'kurta', variants: [{ id: 'm' }] }],
-    });
-    s.prisma.$queryRaw.mockResolvedValue([
-      {
-        menu_item_id: 'kurta',
-        option_id: 'm',
-        owner_type: 'catalog_option',
-        on_hand: '3',
-        base_unit: 'pc',
-        unit: 'piece',
-      },
-    ]);
+    s.prisma.$queryRaw.mockResolvedValue([row()]);
     const out = await s.service.stockSummary('b1', ['kurta']);
     expect(out).toEqual([
-      expect.objectContaining({
-        menuItemId: 'kurta',
-        onHand: '3.000',
-        soldOut: 0,
-      }),
+      expect.objectContaining({ menuItemId: 'kurta', soldOut: 3 }),
     ]);
-    expect(s.reader.items).toHaveBeenCalledWith('b1', ['kurta']);
+    // No full item assembly through the reader.
+    expect(s.reader.items).not.toHaveBeenCalled();
     expect(s.prisma.$queryRaw).toHaveBeenCalledTimes(1);
     const call = s.prisma.$queryRaw.mock.calls[0] as unknown[];
-    expect(sqlOf(call)).toContain('r.business_id = ');
-    expect(sqlOf(call)).toContain('l.business_id = ');
-    expect(sqlOf(call)).toContain('i.business_id = l.business_id');
-    expect(
-      valuesOf(call).filter((v) => v === 'b1').length,
-    ).toBeGreaterThanOrEqual(2);
+    const sql = sqlOf(call).replace(/\s+/g, ' ');
+    expect(isCatalogScoped(call[0] as Prisma.Sql, 'b1')).toBe(true);
+    expect(sql).toContain(
+      'FROM catalog_stock_state ss WHERE ss.business_id = ',
+    );
+    expect(valuesOf(call)).toContain('b1');
+    expect(valuesOf(call)).toContain('kurta');
+    // Current variants only (a deleted variant's row doesn't count); a plain item its own row.
+    expect(sql).toContain('ss.option_id = ANY(t.vids)');
+    expect(sql).toContain(
+      "WHEN cardinality(t.vids) = 0 THEN ss.option_id = ''",
+    );
     // Quantities only: no cost or value column is read.
-    expect(sqlOf(call)).not.toMatch(/avg_cost|total_value|cost_per_unit/);
+    expect(sql).not.toMatch(/avg_cost|total_value|cost_per_unit|stock_value/);
   });
 
   it('stockSummary: no ids, no statement', async () => {

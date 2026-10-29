@@ -261,7 +261,7 @@ test('ACCOUNTANT reads the variance report; the counts list has no Start count',
   await login(page, acct.email);
   await page.goto(`${f.host.business.base}/inventory/variance`);
   await settle(page);
-  await expect(page.getByText('Theoretical cost')).toBeVisible();
+  await expect(page.getByText('Theoretical cost').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'By category' })).toBeVisible();
   // UI-4b: a summary figure; the list section shows only when some sales lack a recipe.
   await expect(page.getByText('Sales without a recipe').first()).toBeVisible();

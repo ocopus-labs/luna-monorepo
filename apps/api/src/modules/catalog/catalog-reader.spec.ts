@@ -108,22 +108,37 @@ describe('CatalogReader (CAT-4)', () => {
     });
     const [sql] = d.statements;
     const t = sql.sql.replace(/\s+/g, ' ');
-    expect(t).toContain('AND NOT EXISTS ( SELECT 1 FROM recipes r');
-    expect(t).toContain('AND i.stock_base > 0');
-    // Only current variants' links (or a plain item's own), as the row figure.
+    // One CTE over the maintained stock state of this business, inside the
+    // catalog scope: some current size out, none current not out.
     expect(t).toContain(
-      "r.owner_type = 'catalog_option' AND r.option_id IN ( SELECT v.id FROM catalog_variants v WHERE v.catalog_id = t.catalog_id AND v.item_id = t.id)",
+      'catalog_sold_out AS MATERIALIZED ( SELECT t.catalog_id, t.id FROM catalog_items t JOIN catalog_scope s ON s.id = t.catalog_id',
     );
     expect(t).toContain(
-      "r.owner_type = 'catalog_item' AND r.option_id IS NULL AND NOT EXISTS",
+      "EXISTS ( SELECT 1 FROM catalog_stock_state ss WHERE ss.business_id = ? AND ss.menu_item_id = t.id AND ss.state = 'out'",
     );
-    expect(t).toContain('WHERE r.business_id = ? AND r.menu_item_id = t.id');
+    expect(t).toContain(
+      "AND NOT EXISTS ( SELECT 1 FROM catalog_stock_state ss WHERE ss.business_id = ? AND ss.menu_item_id = t.id AND ss.state <> 'out'",
+    );
+    // A deleted variant's leftover row doesn't count; a plain item counts its own.
+    expect(t).toContain(
+      "ss.option_id <> '' AND EXISTS ( SELECT 1 FROM catalog_variants v",
+    );
+    expect(t).toContain(
+      "ss.option_id = '' AND NOT EXISTS ( SELECT 1 FROM catalog_variants w",
+    );
+    expect(t).toContain(
+      '(t.catalog_id, t.id) IN (SELECT catalog_id, id FROM catalog_sold_out)',
+    );
+    // The CTE comes before the page's match (it is read there).
+    expect(t.indexOf('catalog_sold_out AS')).toBeLessThan(
+      t.indexOf('catalog_match AS'),
+    );
     expect(isCatalogScoped(sql, BIZ)).toBe(true);
     expect(sql.values).not.toContain('biz-2');
     // Without the filter nothing joins recipes.
     const plain = db(fresh({ total: 0, order: [] }));
     await readItemsPage(plain as never, BIZ, { limit: 10, offset: 0 });
-    expect(plain.statements[0].sql).not.toContain('FROM recipes r');
+    expect(plain.statements[0].sql).not.toContain('catalog_sold_out');
   });
 
   it('narrowed reads load the own twins of selected brand rows (LOC-1: local wins whatever the basket)', async () => {

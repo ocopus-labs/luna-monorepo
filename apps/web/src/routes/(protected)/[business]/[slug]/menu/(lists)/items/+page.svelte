@@ -501,7 +501,7 @@
   {#if !s}
     <Cell numeric value="—" quiet />
   {:else}
-    {@const t = stockText(s)}
+    {@const t = stockText(s, retail ? 'piece' : null)}
     <Cell numeric value={t.value} tone={t.out ? 'destructive' : 'default'} sub={t.sub} />
   {/if}
 {/snippet}

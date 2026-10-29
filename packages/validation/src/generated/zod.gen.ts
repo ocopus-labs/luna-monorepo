@@ -7644,7 +7644,6 @@ export const zItemStockSummaryDto = z.object({
     menuItemId: z.string(),
     onHand: z.string(),
     soldOut: z.number(),
-    unit: z.string().nullable(),
     variants: z.number()
 });
 

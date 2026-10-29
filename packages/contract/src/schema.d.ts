@@ -25230,15 +25230,16 @@ export interface components {
             variants: components["schemas"]["VariantSalesDto"][];
         };
         ItemStockSummaryDto: {
-            /** @description Variants (or, for a plain item, the item itself: 0/1) with a stock link. */
+            /** @description Current variants (or, for a plain item, the item itself: 0/1) the till tracks stock for. */
             linked: number;
             menuItemId: string;
-            /** @description Σ on hand over the links, in the stock items' base unit, decimal string. */
+            /**
+             * @description Σ sellable quantity (the till's portions, `catalog_stock_state`):
+             *     pieces for a shop's sizes, portions for a kitchen's dishes. Decimal string.
+             */
             onHand: string;
-            /** @description Links with nothing on hand. */
+            /** @description Of `linked`, how many the till sees as out of stock. */
             soldOut: number;
-            /** @description The display unit when every link shares one (`piece`), else null. */
-            unit: string | null;
             /** @description The item's current variants (0 for a plain item). */
             variants: number;
         };

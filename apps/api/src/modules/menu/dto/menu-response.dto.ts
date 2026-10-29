@@ -429,20 +429,22 @@ export class VariantStockResponseDto {
 
 /**
  * UI-4b `GET …/menu/stock-summary?ids=`: one item's stock as the Products
- * list shows it ("81 pcs · 3 of 20 sold out"). Quantities only, never cost
- * or value, so every member reads it (as `variants/stock`).
+ * list shows it ("81 pcs · 3 of 20 sold out"), from the till's stock state.
+ * Quantities only, never cost or value, so every member reads it (as
+ * `variants/stock`).
  */
 export class ItemStockSummaryDto {
   menuItemId: string;
   /** The item's current variants (0 for a plain item). */
   variants: number;
-  /** Variants (or, for a plain item, the item itself: 0/1) with a stock link. */
+  /** Current variants (or, for a plain item, the item itself: 0/1) the till tracks stock for. */
   linked: number;
-  /** Σ on hand over the links, in the stock items' base unit, decimal string. */
+  /**
+   * Σ sellable quantity (the till's portions, `catalog_stock_state`):
+   * pieces for a shop's sizes, portions for a kitchen's dishes. Decimal string.
+   */
   onHand: string;
-  /** The display unit when every link shares one (`piece`), else null. */
-  unit: string | null;
-  /** Links with nothing on hand. */
+  /** Of `linked`, how many the till sees as out of stock. */
   soldOut: number;
 }
 
