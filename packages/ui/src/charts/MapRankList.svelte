@@ -20,6 +20,7 @@
   import Button from '../button/Button.svelte';
   import { cn } from '../utils';
   import { sceneFillCss } from './options/scene';
+  import LineSwatch from './LineSwatch.svelte';
 
   /**
    * The ranked list beside (or under) a VIZ-6 map: every place with a
@@ -46,13 +47,7 @@
 {#snippet swatch(row: MapRankRow)}
   {@const css = row.swatch ? sceneFillCss(row.swatch) : { background: row.colour }}
   {#if row.mark === 'line' || row.mark === 'dashed'}
-    <span
-      class={cn(
-        'inline-block w-3 shrink-0 border-t-2 border-current',
-        row.mark === 'dashed' && 'border-dashed',
-      )}
-      style:color={row.colour}
-    ></span>
+    <LineSwatch dashed={row.mark === 'dashed'} colour={row.colour} />
   {:else}
     <span
       class={cn(
