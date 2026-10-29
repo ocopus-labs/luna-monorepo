@@ -50,7 +50,11 @@
 
 <GalleryItem name="StackedBar" {view} variant="payment mix today, awaiting hatched">
   {#snippet chart()}
-    <StackedBar label="Payments by method, today" segments={s.PAYMENT_MIX} total={s.PAYMENT_TOTAL} />
+    <StackedBar
+      label="Payments by method, today"
+      segments={s.PAYMENT_MIX}
+      total={s.PAYMENT_TOTAL}
+    />
   {/snippet}
 </GalleryItem>
 

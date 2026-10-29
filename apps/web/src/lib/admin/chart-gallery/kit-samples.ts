@@ -69,7 +69,11 @@ const HEAT_HOURS = Array.from({ length: 14 }, (_, i) => i + 9);
 const shape = (h: number) =>
   h >= 12 && h <= 14 ? 3 : h >= 19 && h <= 21 ? 4 : h === 9 || h === 22 ? 0.5 : 1;
 
-export const HEAT_ROWS: HeatmapAxisItem[] = DAYS.map((d, i) => ({ id: d, label: d, longLabel: LONG[i] }));
+export const HEAT_ROWS: HeatmapAxisItem[] = DAYS.map((d, i) => ({
+  id: d,
+  label: d,
+  longLabel: LONG[i],
+}));
 export const HEAT_COLUMNS: HeatmapAxisItem[] = HEAT_HOURS.map((h) => ({
   id: `h-${h}`,
   label: hh(h),

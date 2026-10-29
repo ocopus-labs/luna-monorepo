@@ -1,4 +1,10 @@
-import type { BulletRow, GaugeBand, RadarAxis, RadarSeries, RadialBarItem } from '@ocopus/ui/charts';
+import type {
+  BulletRow,
+  GaugeBand,
+  RadarAxis,
+  RadarSeries,
+  RadialBarItem,
+} from '@ocopus/ui/charts';
 import { rs } from './parts-samples';
 
 /**
@@ -44,8 +50,20 @@ export const AXES: RadarAxis[] = [
   { key: 'online', label: 'Online share', max: 100 },
 ];
 
-type Profile = [sales: number, rating: number, repeat: number, speed: number, waste: number, online: number];
-const profile = (key: string, label: string, tone: RadarSeries['tone'], p: Profile): RadarSeries => {
+type Profile = [
+  sales: number,
+  rating: number,
+  repeat: number,
+  speed: number,
+  waste: number,
+  online: number,
+];
+const profile = (
+  key: string,
+  label: string,
+  tone: RadarSeries['tone'],
+  p: Profile,
+): RadarSeries => {
   const [sales, rating, repeat, speed, waste, online] = p;
   return {
     key,

@@ -49,7 +49,10 @@ export const GALLERY_FAMILIES: readonly GalleryFamily[] = [
     parts: 'cartesian; the rest are markup',
     components: [
       { name: 'TrendChart', use: 'How one figure moved over time, with last period as a ghost.' },
-      { name: 'ComparisonBars', use: 'This period against the last, bucket by bucket (the hour chart).' },
+      {
+        name: 'ComparisonBars',
+        use: 'This period against the last, bucket by bucket (the hour chart).',
+      },
       { name: 'BarList', use: 'A ranking: which items, which staff, which outlets.' },
       { name: 'StackedBar', use: 'The parts of one total on one line, in markup.' },
       { name: 'Heatmap', use: 'When in the week or day: weekday × hour, in markup.' },
@@ -68,8 +71,14 @@ export const GALLERY_FAMILIES: readonly GalleryFamily[] = [
       { name: 'AreaChart', use: 'What a total is made of over time; percent for the mix.' },
       { name: 'BarChart', use: 'A few series per category; diverging for above or below zero.' },
       { name: 'ComboChart', use: 'Bars read against a line in the same unit (the 7-day average).' },
-      { name: 'ScatterChart', use: 'Whether two figures move together; size makes it a bubble chart.' },
-      { name: 'WaterfallChart', use: 'How one figure becomes another, step by step (gross → net).' },
+      {
+        name: 'ScatterChart',
+        use: 'Whether two figures move together; size makes it a bubble chart.',
+      },
+      {
+        name: 'WaterfallChart',
+        use: 'How one figure becomes another, step by step (gross → net).',
+      },
       { name: 'RangeChart', use: 'How wide the spread is per period, with the median.' },
     ],
     load: () => import('./FamilyCartesian.svelte'),
@@ -114,7 +123,10 @@ export const GALLERY_FAMILIES: readonly GalleryFamily[] = [
       { name: 'SankeyChart', use: 'Where it went: sales channel → payment mode, HQ → outlets.' },
       { name: 'TreeChart', use: 'What sits under what: menu → section → category → item.' },
       { name: 'StreamChart', use: 'How a mix of 5 to 8 series shifts over many periods.' },
-      { name: 'NetworkGraph', use: 'What goes with what (ordered together), when a ranked list won’t do.' },
+      {
+        name: 'NetworkGraph',
+        use: 'What goes with what (ordered together), when a ranked list won’t do.',
+      },
       { name: 'ChordChart', use: 'Rarely: two-way exchange between a few places.' },
     ],
     load: () => import('./FamilyFlow.svelte'),
@@ -126,7 +138,10 @@ export const GALLERY_FAMILIES: readonly GalleryFamily[] = [
     parts: 'custom; time + cartesian (timeline)',
     components: [
       { name: 'MatrixHeatmap', use: 'A figure per row × column: size × colour sell-through.' },
-      { name: 'CalendarHeatmap', use: 'Which days were strong or quiet, in the outlet’s own days.' },
+      {
+        name: 'CalendarHeatmap',
+        use: 'Which days were strong or quiet, in the outlet’s own days.',
+      },
       { name: 'GanttChart', use: 'Who or what is busy when: shifts, chairs, alterations.' },
       { name: 'TimelineChart', use: 'Who leads, and when that changed, period by period.' },
     ],

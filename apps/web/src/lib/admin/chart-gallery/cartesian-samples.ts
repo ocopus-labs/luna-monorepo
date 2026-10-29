@@ -46,7 +46,14 @@ function salesDays(n: number, keys: SeriesBase[], forecastFrom = n): SeriesDatum
       values[key] = v;
       display[key] = rs(v);
     });
-    return { id: `d${i}`, label: d.label, longLabel: d.long, values, display, forecast: i >= forecastFrom };
+    return {
+      id: `d${i}`,
+      label: d.label,
+      longLabel: d.long,
+      values,
+      display,
+      forecast: i >= forecastFrom,
+    };
   });
 }
 
@@ -94,26 +101,35 @@ export const MODES: ChartSeries[] = [
   { key: 'card', label: 'Card', tone: 3 },
   { key: 'cash', label: 'Cash', tone: 5 },
 ];
-export const MODE_WEEKS: SeriesDatum[] = ['W36', 'W37', 'W38', 'W39', 'W40', 'W41', 'W42', 'W43'].map(
-  (w, i) => {
-    const upi = 5_20_000 + i * 24_000;
-    const card = 2_60_000 - i * 6_000;
-    const cash = 1_90_000 - i * 11_000;
-    return {
-      id: w,
-      label: w,
-      longLabel: `Week ${w.slice(1)}`,
-      values: { upi, card, cash },
-      display: { upi: rs(upi), card: rs(card), cash: rs(cash) },
-    };
+export const MODE_WEEKS: SeriesDatum[] = [
+  'W36',
+  'W37',
+  'W38',
+  'W39',
+  'W40',
+  'W41',
+  'W42',
+  'W43',
+].map((w, i) => {
+  const upi = 5_20_000 + i * 24_000;
+  const card = 2_60_000 - i * 6_000;
+  const cash = 1_90_000 - i * 11_000;
+  return {
+    id: w,
+    label: w,
+    longLabel: `Week ${w.slice(1)}`,
+    values: { upi, card, cash },
+    display: { upi: rs(upi), card: rs(card), cash: rs(cash) },
+  };
+});
+
+export const NET_DAYS: SeriesDatum[] = salesDays(21, [{ key: 'net', base: 52000 }]).map(
+  (d, i, all) => {
+    const window = all.slice(Math.max(0, i - 6), i + 1);
+    const avg = Math.round(window.reduce((s, w) => s + (w.values.net ?? 0), 0) / window.length);
+    return { ...d, values: { ...d.values, avg }, display: { ...d.display, avg: rs(avg) } };
   },
 );
-
-export const NET_DAYS: SeriesDatum[] = salesDays(21, [{ key: 'net', base: 52000 }]).map((d, i, all) => {
-  const window = all.slice(Math.max(0, i - 6), i + 1);
-  const avg = Math.round(window.reduce((s, w) => s + (w.values.net ?? 0), 0) / window.length);
-  return { ...d, values: { ...d.values, avg }, display: { ...d.display, avg: rs(avg) } };
-});
 
 const DISH_ROWS: [string, number, number, string][] = [
   ['Paneer tikka', 320, 41, 'grill'],
@@ -144,7 +160,13 @@ export const DISH_GROUPS: ScatterGroup[] = [
   { key: 'bread', label: 'Breads', tone: 5 },
 ];
 
-const step = (id: string, label: string, value: number, running: number, pending = false): WaterfallStep => ({
+const step = (
+  id: string,
+  label: string,
+  value: number,
+  running: number,
+  pending = false,
+): WaterfallStep => ({
   id,
   label,
   value,
@@ -195,7 +217,12 @@ export const STATIONS: RangeDatum[] = STATION_ROWS.map(([label, low, high, mid])
 }));
 
 const single = (key: string, rows: [string, number][], fmt: (v: number) => string): SeriesDatum[] =>
-  rows.map(([label, v]) => ({ id: label, label, values: { [key]: v }, display: { [key]: fmt(v) } }));
+  rows.map(([label, v]) => ({
+    id: label,
+    label,
+    values: { [key]: v },
+    display: { [key]: fmt(v) },
+  }));
 
 export const TOP_DISHES = single(
   'sales',

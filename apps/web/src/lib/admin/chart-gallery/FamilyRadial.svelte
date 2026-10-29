@@ -77,7 +77,11 @@
 <GalleryItem name="RadialBar" {view} variant="outlets against their targets">
   {#snippet chart()}
     <div class="max-w-md">
-      <RadialBar label="Net sales against target by outlet, October" items={s.RINGS} itemLabel="Outlet" />
+      <RadialBar
+        label="Net sales against target by outlet, October"
+        items={s.RINGS}
+        itemLabel="Outlet"
+      />
     </div>
   {/snippet}
 </GalleryItem>

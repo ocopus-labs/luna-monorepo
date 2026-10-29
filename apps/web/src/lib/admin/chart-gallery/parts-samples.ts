@@ -81,7 +81,12 @@ export const FUNNEL: FunnelStep[] = [
 ];
 
 type Leaf = [id: string, label: string, value: number];
-const group = (id: string, label: string, tone: TreemapItem['tone'], leaves: Leaf[]): TreemapItem => ({
+const group = (
+  id: string,
+  label: string,
+  tone: TreemapItem['tone'],
+  leaves: Leaf[],
+): TreemapItem => ({
   id,
   label,
   tone,
@@ -152,5 +157,11 @@ export const HOURS: RoseDatum[] = Array.from({ length: 24 }, (_, h) => {
   const lunch = Math.exp(-((h - 13) ** 2) / 3);
   const dinner = Math.exp(-((h - 20.5) ** 2) / 3.5);
   const v = h >= 2 && h <= 6 ? 0 : Math.round(4 + 52 * lunch + 74 * dinner);
-  return { id: `h${h}`, label: String(h), longLabel: `${h}:00 to ${h + 1}:00`, value: v, display: `${v} orders` };
+  return {
+    id: `h${h}`,
+    label: String(h),
+    longLabel: `${h}:00 to ${h + 1}:00`,
+    value: v,
+    display: `${v} orders`,
+  };
 });

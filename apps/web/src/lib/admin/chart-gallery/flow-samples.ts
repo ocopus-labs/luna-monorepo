@@ -111,7 +111,10 @@ export const MENU: TreeDatum = group('menu', 'Dinner menu', [
     dish('ct', 'Chicken tikka', 29_100),
     dish('hb', 'Hara bhara kebab', 8_400),
   ]),
-  group('breads', 'Breads', [dish('gn', 'Garlic naan', 21_600), dish('tr', 'Tandoori roti', 9_200)]),
+  group('breads', 'Breads', [
+    dish('gn', 'Garlic naan', 21_600),
+    dish('tr', 'Tandoori roti', 9_200),
+  ]),
   group('drinks', 'Drinks', [
     dish('lassi', 'Sweet lassi', 7_400),
     dish('soda', 'Fresh lime soda', 6_900),
@@ -119,7 +122,16 @@ export const MENU: TreeDatum = group('menu', 'Dinner menu', [
   ]),
 ]);
 
-const CATS = ['Biryani', 'Curries', 'Starters', 'Breads', 'Desserts', 'Beverages', 'Thali', 'Chaat'];
+const CATS = [
+  'Biryani',
+  'Curries',
+  'Starters',
+  'Breads',
+  'Desserts',
+  'Beverages',
+  'Thali',
+  'Chaat',
+];
 export const SEASON_SERIES: ChartSeries[] = CATS.map((label, i) => ({
   key: `c${i}`,
   label,
@@ -139,7 +151,13 @@ function seasonWeek(w: number): SeriesDatum {
     values[s.key] = wave(i, w);
     display[s.key] = rs(wave(i, w));
   });
-  return { id: `w${w}`, label: `W${w + 1}`, longLabel: `Week ${w + 1} of the season`, values, display };
+  return {
+    id: `w${w}`,
+    label: `W${w + 1}`,
+    longLabel: `Week ${w + 1} of the season`,
+    values,
+    display,
+  };
 }
 
 /** Category sales over a season: 8 categories × 16 weeks. */

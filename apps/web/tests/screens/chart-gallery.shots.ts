@@ -87,7 +87,11 @@ const stats = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   const mid = s.length / 2;
   const median = s.length % 2 ? s[Math.floor(mid)] : ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2;
-  return { runs: xs.map(Math.round), median: Math.round(median ?? 0), max: Math.round(s.at(-1) ?? 0) };
+  return {
+    runs: xs.map(Math.round),
+    median: Math.round(median ?? 0),
+    max: Math.round(s.at(-1) ?? 0),
+  };
 };
 
 test('chart gallery: super admin only, every family drawn, dark screenshots, tap → chart', async ({
@@ -140,9 +144,11 @@ test('chart gallery: super admin only, every family drawn, dark screenshots, tap
       const result: Record<string, ReturnType<typeof stats>> = {};
       const targets: [string, string, string][] = [
         ['store dashboard', `${admin.business.base}/orders`, `${admin.business.base}/dashboard`],
-        ...FAMILIES.map(
-          (f): [string, string, string] => [f, '/admin', `/admin/dev/charts?family=${f}&view=light`],
-        ),
+        ...FAMILIES.map((f): [string, string, string] => [
+          f,
+          '/admin',
+          `/admin/dev/charts?family=${f}&view=light`,
+        ]),
       ];
       for (const [name, from, to] of targets) {
         const times: number[] = [];

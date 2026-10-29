@@ -30,7 +30,9 @@
     </h3>
     {#if use}<p class="text-[0.8125rem] leading-5 text-muted-foreground">{use}</p>{/if}
   </header>
-  <div class={view === 'both' && !wide ? 'grid min-w-0 gap-4 lg:grid-cols-2' : 'grid min-w-0 gap-4'}>
+  <div
+    class={view === 'both' && !wide ? 'grid min-w-0 gap-4 lg:grid-cols-2' : 'grid min-w-0 gap-4'}
+  >
     <div class="min-w-0 rounded-lg border border-border bg-background p-4 text-foreground">
       {#if view === 'both'}<p class="mb-3 text-xs text-muted-foreground">Light</p>{/if}
       {@render chart()}
