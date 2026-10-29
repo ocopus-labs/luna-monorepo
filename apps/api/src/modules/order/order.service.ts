@@ -1845,7 +1845,6 @@ export class OrderService {
       deriveOrderStatus: this.deriveOrderStatus.bind(this),
       statusAfterAddingItems: OrderService.statusAfterAddingItems,
       assertInvoiceNotIssued: OrderService.assertInvoiceNotIssued,
-      transferOrder: this.transferOrder.bind(this),
       lifecycle: this.lifecycle,
       gateway: this.orderGateway,
       events: this.eventEmitter,

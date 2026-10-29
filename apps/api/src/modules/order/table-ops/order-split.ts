@@ -1,12 +1,11 @@
-// CH-7: OrderService.splitOrder as named steps, in the statement order it
-// always had: the preview read (every line moving is a transfer) → the
-// table pack's target check → under the source's lock: validate → re-price
-// both halves (the paid amount still covered) → write the source → create
-// the new order, move its stock rows → audit; then its table session and
-// the sockets.
+// CH-7: OrderService.splitOrder as named steps. CH-FX2: everything runs
+// under the source's lock, in its transaction: the "every line moves"
+// check (then it is a transfer, under the same lock) → validate → the
+// table pack's target check → re-price both halves (the paid amount still
+// covered) → write the source → create the new order, move its stock rows
+// → audit; then its table session and the sockets.
 import { AfterCommitEffects } from 'src/lib/orders/order-lifecycle';
 import type { OrderSplitContext } from 'src/lib/orders/order-lifecycle';
-import { NotFoundException } from '@nestjs/common';
 import type { OrderAuditEntry, OrderItem, OrderPricing } from '../interfaces';
 import type {
   CheckedSplit,
@@ -16,8 +15,11 @@ import type {
   SplitOrderResult,
   SplitStep,
   SplitTxResult,
+  TransferOrderInput,
+  TransferTxResult,
   Tx,
 } from '../interfaces/order-table-ops.interface';
+import { finishTransfer, transferInTx } from './order-transfer';
 import { createSplitOrder } from './split-new-order';
 import {
   assertSplittable,
@@ -30,33 +32,50 @@ import {
   splitOffPricing,
 } from './split-pricing';
 
-/** Every line would move: that's a transfer. */
-async function splitMovesEverything(
-  input: SplitOrderInput,
-  deps: OrderTableOpsDeps,
-): Promise<boolean> {
-  const preview = await deps.prisma.order.findFirst({
-    where: {
-      id: input.orderId,
-      businessId: input.actor.businessId,
-      deletedAt: null,
-    },
-    select: { items: true },
-  });
-  if (!preview) throw new NotFoundException('Order not found');
-  const previewItems = preview.items as unknown as OrderItem[];
-  return !previewItems.some((i) => !input.dto.itemIds.includes(i.id));
+/** A split that moved every line: the transfer it became. */
+interface TransferOutcome {
+  kind: 'transfer';
+  input: TransferOrderInput;
+  moved: TransferTxResult | null;
+  effects: AfterCommitEffects;
+}
+
+/** A split: the target the table pack accepted and what was written. */
+interface SplitOffOutcome {
+  kind: 'split';
+  checked: CheckedSplit;
+  result: SplitTxResult;
+}
+
+type SplitOutcome = TransferOutcome | SplitOffOutcome;
+
+/** Every line of the locked order would move: that's a transfer. */
+function movesEverything(source: LockedOrder, itemIds: string[]): boolean {
+  const items = source.items as unknown as OrderItem[];
+  return !items.some((i) => !itemIds.includes(i.id));
+}
+
+/** The split's whole move, as a transfer of the order. */
+function transferInputOf(input: SplitOrderInput): TransferOrderInput {
+  const { actor, orderId, dto } = input;
+  return {
+    actor: { businessId: actor.businessId, userId: actor.userId },
+    orderId,
+    dto: { targetTableId: dto.targetTableId },
+  };
 }
 
 /**
  * ORD-2: the table pack's `beforeSplit` checks the target (available or
- * reserved) and starts its session for the new order after commit.
+ * reserved) in this transaction and starts its session for the new order
+ * after commit.
  */
 async function checkSplitTarget(
+  tx: Tx,
   input: SplitOrderInput,
+  effects: AfterCommitEffects,
   deps: OrderTableOpsDeps,
 ): Promise<CheckedSplit> {
-  const effects = new AfterCommitEffects();
   const split: OrderSplitContext = {
     businessId: input.actor.businessId,
     targetTableId: input.dto.targetTableId,
@@ -64,7 +83,7 @@ async function checkSplitTarget(
     staffName: input.actor.name,
     afterCommit: effects.add,
   };
-  await deps.lifecycle.beforeSplit(split);
+  await deps.lifecycle.beforeSplit(tx, split);
   return { split, target: requireSplitTarget(split), effects };
 }
 
@@ -101,7 +120,6 @@ async function splitInTx(
   deps: OrderTableOpsDeps,
 ): Promise<SplitTxResult> {
   const { input, source } = base;
-  assertSplittable(source, deps);
   const lines = partitionSplitLines(source, input.dto.itemIds);
   const step: SplitStep = { ...base, lines, now: new Date().toISOString() };
   const existing = source.pricing as unknown as OrderPricing;
@@ -118,13 +136,34 @@ async function splitInTx(
   return { updatedSource: written.order, newOrder };
 }
 
+/** Under the source's lock: a transfer of every line, or the split. */
+async function splitOrTransferInTx(
+  tx: Tx,
+  input: SplitOrderInput,
+  source: LockedOrder,
+  deps: OrderTableOpsDeps,
+): Promise<SplitOutcome> {
+  const effects = new AfterCommitEffects();
+  if (movesEverything(source, input.dto.itemIds)) {
+    const transfer = transferInputOf(input);
+    const step = { input: transfer, order: source, effects };
+    const moved = await transferInTx(tx, step, deps);
+    return { kind: 'transfer', input: transfer, moved, effects };
+  }
+  assertSplittable(source, deps);
+  const checked = await checkSplitTarget(tx, input, effects, deps);
+  const target = checked.target;
+  const result = await splitInTx(tx, { input, source, target }, deps);
+  return { kind: 'split', checked, result };
+}
+
 async function finishSplit(
   input: SplitOrderInput,
-  checked: CheckedSplit,
-  result: SplitTxResult,
+  outcome: SplitOffOutcome,
   deps: OrderTableOpsDeps,
 ): Promise<SplitOrderResult> {
   const businessId = input.actor.businessId;
+  const { checked, result } = outcome;
   // Start session on target table (ORD-2: queued by the table pack).
   checked.split.newOrder = {
     id: result.newOrder.id,
@@ -145,18 +184,12 @@ export async function splitOrder(
   input: SplitOrderInput,
   deps: OrderTableOpsDeps,
 ): Promise<SplitOrderResult> {
-  const { actor, orderId, dto } = input;
-  if (await splitMovesEverything(input, deps)) {
-    return deps.transferOrder(actor.businessId, orderId, actor.userId, {
-      targetTableId: dto.targetTableId,
-    });
-  }
-  const checked = await checkSplitTarget(input, deps);
-  const result = await deps.withLockedOrder(
-    actor.businessId,
-    orderId,
+  const outcome = await deps.withLockedOrder(
+    input.actor.businessId,
+    input.orderId,
     (tx: Tx, source: LockedOrder) =>
-      splitInTx(tx, { input, source, target: checked.target }, deps),
+      splitOrTransferInTx(tx, input, source, deps),
   );
-  return finishSplit(input, checked, result, deps);
+  if (outcome.kind === 'split') return finishSplit(input, outcome, deps);
+  return finishTransfer(outcome.input, outcome.moved, outcome.effects, deps);
 }

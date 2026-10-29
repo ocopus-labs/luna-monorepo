@@ -115,8 +115,11 @@ export class OrderLifecycleHooks implements OnApplicationBootstrap {
     for (const h of this.list()) await h.onMerge?.(tx, ctx);
   }
 
-  async beforeSplit(ctx: OrderSplitContext): Promise<void> {
-    for (const h of this.list()) await h.beforeSplit?.(ctx);
+  async beforeSplit(
+    tx: Prisma.TransactionClient,
+    ctx: OrderSplitContext,
+  ): Promise<void> {
+    for (const h of this.list()) await h.beforeSplit?.(tx, ctx);
   }
 
   async onRecall(

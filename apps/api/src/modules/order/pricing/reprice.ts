@@ -1,7 +1,8 @@
-// CH-9: OrderService.repriceFrom as named steps, the arithmetic unchanged:
-// the schemes stamped again → line discounts follow their lines → the
-// coupon or stored discount → (legacy orders: the old formula) → points
-// kept only within the cap → the shared engine.
+// CH-9: OrderService.repriceFrom as named steps: the schemes stamped
+// again → line discounts follow their lines → the coupon or stored discount
+// → (legacy orders: the old formula) → points kept only within the cap →
+// the shared engine. CH-FX2: a stored discount of 0 is no discount; legacy
+// orders keep their coupon and points.
 import {
   itemsWithPromotions,
   lineDiscountAmount,
@@ -83,9 +84,15 @@ function couponTerms(
   return { coupon };
 }
 
+/**
+ * CH-FX2: a stored type and value are the discount in force, and a value
+ * of 0 is "no discount" (`applyDiscount` with 0 clears the previous one):
+ * it never falls back to the old `discountAmount`.
+ */
 function storedDiscount(existing: OrderPricing): PricingDiscount | undefined {
-  if (existing.discountType && existing.discountValue) {
-    return { type: existing.discountType, value: existing.discountValue };
+  if (existing.discountType && existing.discountValue != null) {
+    const value = Number(existing.discountValue) || 0;
+    return value > 0 ? { type: existing.discountType, value } : undefined;
   }
   // Older online coupon orders store only the amount.
   if (Number(existing.discountAmount) > 0) {
@@ -198,7 +205,10 @@ export function repriceOrder(
   // after line discounts (Σ lines when there are none), as at creation.
   const subtotal = netSubtotal(items);
   const { coupon, discount } = repricedDiscount(existing, subtotal);
-  if (!existing.taxContext) return repriceLegacy(existing, items, discount);
+  if (!existing.taxContext) {
+    // CH-FX2: a legacy order keeps its coupon and points (within the cap).
+    return repriceLegacy(existing, items, { coupon, discount });
+  }
   const redemption = keptRedemption(existing, subtotal, discount);
   return priceRepriced(existing, items, rules, {
     coupon,

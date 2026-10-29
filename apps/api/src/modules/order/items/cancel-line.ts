@@ -54,8 +54,12 @@ interface VoidTarget {
 /**
  * QA P1-7: a void after the KOT needs MANAGER+ or their approval, online as
  * offline (offline replays were judged before). A command captured online
- * and sent through sync follows the online rule: a manager's device-PIN
- * approval stands in for the token (nothing else can carry one there).
+ * and sent through sync follows the online rule with no token: MANAGER+ or
+ * a line the kitchen doesn't have passes, anything else is refused.
+ * CH-FX2: its `offline.approver` is never taken as the approval: the sync
+ * layer verifies a device-PIN approval only against an offline grant
+ * (`SyncService.resolveAuthority`), so on an online command it would be
+ * unchecked (and was audited as `manager_pin`).
  */
 async function voidApproval(
   tx: Tx,
@@ -65,7 +69,6 @@ async function voidApproval(
   const { input, existing, item } = target;
   const { offline, actor } = input;
   if (offline && !offline.online) return null;
-  if (offline?.approver) return offline.approver.userId;
   return deps.requireOrderActionApproval(tx, {
     businessId: actor.businessId,
     orderId: input.orderId,

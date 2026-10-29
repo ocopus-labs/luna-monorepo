@@ -179,14 +179,32 @@ describe('under-charge stamp and instant-sale guard (CH-10 characterisation)', (
 });
 
 describe('trusted capture time (CH-10 characterisation)', () => {
-  it('an unreadable capture time inside a grant is passed through (latent, pinned)', () => {
-    const at = new Date('not a date');
-    const offline = {
-      online: false,
-      flags: new Set<string>(),
-      capturedAt: at,
-      grant: { issuedAt: new Date('2026-10-01T00:00:00.000Z') },
-    };
+  const offlineAt = (capturedAt: Date, issuedAt: Date) => ({
+    online: false,
+    flags: new Set<string>(),
+    capturedAt,
+    grant: { issuedAt },
+  });
+
+  it('CH-FX2: an unreadable capture time inside a grant is untrusted (was passed through)', () => {
+    const offline = offlineAt(
+      new Date('not a date'),
+      new Date('2026-10-01T00:00:00.000Z'),
+    );
+    expect(OrderService.trustedCaptureAt(offline as never)).toBeNull();
+  });
+
+  it('CH-FX2: an unreadable grant issue time makes the capture untrusted', () => {
+    const offline = offlineAt(
+      new Date(Date.now() - 60_000),
+      new Date('not a date'),
+    );
+    expect(OrderService.trustedCaptureAt(offline as never)).toBeNull();
+  });
+
+  it('a readable capture inside the grant is trusted', () => {
+    const at = new Date(Date.now() - 60_000);
+    const offline = offlineAt(at, new Date(Date.now() - 3_600_000));
     expect(OrderService.trustedCaptureAt(offline as never)).toBe(at);
   });
 });

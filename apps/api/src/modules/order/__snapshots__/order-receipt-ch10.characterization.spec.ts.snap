@@ -175,7 +175,8 @@ exports[`thermal receipt (CH-10 characterisation) a bare bill: no payments, no a
   {
    "name": "Line a",
    "quantity": 1,
-   "price": 100
+   "price": 100,
+   "lineTotal": 100
   }
  ],
  "subtotal": 200,
@@ -285,9 +286,9 @@ exports[`thermal receipt (CH-10 characterisation) a bill reaching every section:
    "name": "Line a",
    "quantity": 1,
    "price": 100,
+   "lineTotal": 100,
    "hsn": "9963",
    "taxRate": 5,
-   "lineTotal": 100,
    "lineDiscount": 10,
    "promotion": {
     "name": "Happy hour",
@@ -308,7 +309,8 @@ exports[`thermal receipt (CH-10 characterisation) a bill reaching every section:
   {
    "name": "Line d",
    "quantity": 1,
-   "price": 100
+   "price": 100,
+   "lineTotal": 100
   }
  ],
  "subtotal": 290,
@@ -404,7 +406,8 @@ exports[`thermal receipt (CH-10 characterisation) an app order under s.9(5): the
   {
    "name": "Line d",
    "quantity": 1,
-   "price": 100
+   "price": 100,
+   "lineTotal": 100
   }
  ],
  "subtotal": 290,

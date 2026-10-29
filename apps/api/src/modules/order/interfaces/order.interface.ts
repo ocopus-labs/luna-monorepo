@@ -104,9 +104,13 @@ export interface OrderItem {
   /**
    * RX-20: the line's own discount, taken off `totalPrice` (which stays the
    * gross line) before the order discount and the tax. Every re-price works
-   * `amount` out again from `type`/`value` (`priceOrder`).
+   * `amount` out again from `type`/`value` (`priceOrder`). CH-FX2: a fixed
+   * one carries `basis` (the value as given, off that many units) once a
+   * quantity change scaled it, so the next change scales from it exactly.
    */
-  lineDiscount?: import('@ocopus/domain').AppliedLineDiscount;
+  lineDiscount?: import('@ocopus/domain').AppliedLineDiscount & {
+    basis?: { value: number; quantity: number };
+  };
   /**
    * RX-20: who sold the line (a team member's user id), when not the
    * order's salesperson (`orders.sales_staff_id`). Id only; commission.

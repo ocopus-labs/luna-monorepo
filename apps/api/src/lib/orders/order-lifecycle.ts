@@ -27,8 +27,9 @@ import type { ORDER_TABLE_SELECT } from 'src/lib/tables/table-projection';
  *    follow-up write in its own transaction) goes through `afterCommit`: the
  *    core runs those effects, in registration order, after the transaction
  *    committed, and drops them when it rolled back.
- *  - **Pre-transaction hooks** (`beforeCreate`, `beforeSplit`) may read and
- *    refuse; they never write.
+ *  - **Pre-transaction hooks** (`beforeCreate`) may read and refuse; they
+ *    never write. `beforeSplit` reads and refuses inside the split's
+ *    transaction (CH-FX2) and never writes either.
  *  - Hooks run one after another in ascending `order`, then by `name`, so
  *    their statements always come in the same sequence.
  */
@@ -154,9 +155,11 @@ export interface OrderMergeContext {
 }
 
 /**
- * Some lines split off onto a new order at another table, before the split
- * transaction. The table pack checks the target and fills in `target`; it
- * seats the new order after commit (`newOrder` is set by then).
+ * Some lines split off onto a new order at another table, in the split
+ * transaction under the source order's lock (CH-FX2; it ran before the
+ * transaction). The table pack checks the target through `tx` (read only)
+ * and fills in `target`; it seats the new order after commit (`newOrder` is
+ * set by then).
  */
 export interface OrderSplitContext {
   readonly businessId: string;
@@ -276,7 +279,10 @@ export interface OrderLifecycleHook {
     ctx: OrderTransferContext,
   ): Promise<void>;
   onMerge?(tx: Prisma.TransactionClient, ctx: OrderMergeContext): Promise<void>;
-  beforeSplit?(ctx: OrderSplitContext): Promise<void>;
+  beforeSplit?(
+    tx: Prisma.TransactionClient,
+    ctx: OrderSplitContext,
+  ): Promise<void>;
   onRecall?(
     tx: Prisma.TransactionClient,
     ctx: OrderRecallContext,

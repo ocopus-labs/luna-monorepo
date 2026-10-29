@@ -125,6 +125,16 @@ const order = (
 function setup(seed: { order: any; redemptions?: any[] }) {
   const db = createFakeMoneyDb({
     orders: [seed.order],
+    // CH-FX2: the split reads its target table in its transaction.
+    tables: [
+      {
+        id: 't-9',
+        businessId: 'r-1',
+        tableNumber: 'T9',
+        status: 'available',
+        currentSession: null,
+      },
+    ],
     restaurants: [
       { id: 'r-1', currency: 'INR', settings: {}, enabledFeatures: [] },
     ],

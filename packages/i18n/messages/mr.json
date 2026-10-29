@@ -5261,6 +5261,8 @@
   "err_order_not_cancellable": "ही ऑर्डर आता रद्द करता येणार नाही.",
   "err_order_number_unavailable": "या ऑर्डरला नंबर देता आला नाही. तो पुन्हा पाठवा.",
   "err_order_phone_limit": "आत्ताच या फोन नंबरवरून खूप ऑर्डर आल्या आहेत. काही मिनिटे थांबून पुन्हा प्रयत्न करा.",
+  "err_order_merge_currency_mismatch": "वेगवेगळ्या चलनातील ऑर्डर एकत्र करता येत नाहीत.",
+  "err_order_split_nothing_to_move": "रद्द न झालेला किमान एक आयटम निवडा.",
   "err_order_recall_not_allowed": "फक्त पूर्ण झालेली किंवा वाढलेली ऑर्डरच परत आणता येते.",
   "err_order_recall_requires_manager": "पूर्ण झालेली ऑर्डर परत आणण्यासाठी मॅनेजर लागतात.",
   "err_order_recall_window_passed": "ही ऑर्डर 10 मिनिटांपूर्वी पूर्ण झाली, त्यामुळे परत आणता येणार नाही.",

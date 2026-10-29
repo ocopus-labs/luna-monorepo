@@ -55,7 +55,10 @@ export function assertSplittable(
   }
 }
 
-/** The named lines move; at least one must move and one must stay. */
+/**
+ * The named lines move; at least one must move (CH-FX2: and be live, not
+ * cancelled) and one must stay.
+ */
 export function partitionSplitLines(
   source: LockedOrder,
   itemIds: string[],
@@ -65,6 +68,15 @@ export function partitionSplitLines(
   const itemsToKeep = allItems.filter((i) => !itemIds.includes(i.id));
   if (itemsToMove.length === 0) {
     throw new BadRequestException('No matching items found to split');
+  }
+  // CH-FX2: cancelled lines alone would make an empty order, settled and
+  // invoiced as it is made.
+  if (!itemsToMove.some((i) => i.status !== 'cancelled')) {
+    throw new BadRequestException({
+      code: 'ORDER_SPLIT_NOTHING_TO_MOVE',
+      message:
+        'Every item picked was cancelled. Pick at least one item still on the bill.',
+    });
   }
   if (itemsToKeep.length === 0) {
     throw new ConflictException(

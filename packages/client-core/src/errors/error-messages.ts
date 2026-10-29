@@ -197,6 +197,8 @@ export const ERROR_MESSAGES = {
   ORDER_INVOICE_ISSUED: m.err_order_invoice_issued,
   ORDER_RECALL_NOT_ALLOWED: m.err_order_recall_not_allowed,
   ORDER_RECALL_WINDOW_PASSED: m.err_order_recall_window_passed,
+  ORDER_MERGE_CURRENCY_MISMATCH: m.err_order_merge_currency_mismatch,
+  ORDER_SPLIT_NOTHING_TO_MOVE: m.err_order_split_nothing_to_move,
   ORDER_UNPAID: m.err_order_unpaid,
   ORDER_CLOSE_UNPAID_REQUIRES_MANAGER: m.err_order_close_unpaid_requires_manager,
   ORDER_HAS_PAYMENTS: m.err_order_has_payments,

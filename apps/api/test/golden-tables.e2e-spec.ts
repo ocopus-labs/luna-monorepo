@@ -74,7 +74,9 @@ const EXPECTED_COUNTS: Record<string, number> = {
   'POST orders (dine-in, seats T2)': 21,
   'POST orders/:id/transfer (T1 → T3)': 17,
   'POST orders/:id/merge (T2 into T3)': 30,
-  'POST orders/:id/split (one line → T4)': 32,
+  // CH-FX2: 31 (was 32): the unlocked preview read is gone; the checks run
+  // on the order read under its lock.
+  'POST orders/:id/split (one line → T4)': 31,
   'PATCH orders/:id/status cancelled (frees T4)': 23,
   'POST orders (delivery, pending delivery row)': 20,
   'POST orders/:id/items/:itemId/cancel last line (frees T1)': 24,
