@@ -756,11 +756,11 @@ function soldOutSql(businessId: string): Prisma.Sql {
   return Prisma.sql`(${linked(Prisma.empty)} AND NOT ${linked(Prisma.sql`AND i.stock_base > 0`)})`;
 }
 
-export async function readItemsPage(
-  db: RawDb,
+/** The WHERE terms of one items page (search, category, till, stock). */
+function itemsPageConditions(
   businessId: string,
   query: ItemsPageQuery & { pattern?: string },
-): Promise<{ items: MenuItem[]; total: number }> {
+): Prisma.Sql[] {
   const conds: Prisma.Sql[] = [
     Prisma.sql`t.archived_at IS NULL`,
     Prisma.sql`o.hidden IS NOT TRUE`,
@@ -787,6 +787,15 @@ export async function readItemsPage(
     conds.push(Prisma.sql`COALESCE(o.is_available, t.is_available) = false`);
   }
   if (query.stock === 'out') conds.push(soldOutSql(businessId));
+  return conds;
+}
+
+export async function readItemsPage(
+  db: RawDb,
+  businessId: string,
+  query: ItemsPageQuery & { pattern?: string },
+): Promise<{ items: MenuItem[]; total: number }> {
+  const conds = itemsPageConditions(businessId, query);
   const ctes = [
     headCte(businessId),
     Prisma.sql`catalog_match AS (

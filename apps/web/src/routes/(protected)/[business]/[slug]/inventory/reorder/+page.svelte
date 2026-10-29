@@ -35,7 +35,6 @@
     actionsColumn,
     countText,
     createDataTable,
-    renderSnippet,
     textColumn,
     toast,
     type ColumnDef,

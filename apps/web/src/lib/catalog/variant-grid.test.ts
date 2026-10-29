@@ -6,18 +6,17 @@ const v = (
   id: string,
   size: string,
   colour: string | null,
-  price: string | null = null,
-  sortOrder = 0,
+  extra: { price?: string; sortOrder?: number } = {},
 ): CatalogVariant => ({
   id,
   values: colour ? { size, colour } : { size },
   sku: null,
   barcode: null,
   barcodeFormat: null,
-  price,
+  price: extra.price ?? null,
   mrp: null,
   isAvailable: true,
-  sortOrder,
+  sortOrder: extra.sortOrder ?? 0,
 });
 
 const AXES = [
@@ -31,10 +30,10 @@ describe('variantGrid (UI-4b product page)', () => {
       price: '2499',
       variantAxes: [...AXES],
       variants: [
-        v('a', 'S', 'Teal', null, 0),
-        v('b', 'S', 'Maroon', null, 1),
-        v('c', 'M', 'Teal', null, 2),
-        v('d', 'XL', 'Teal', '2699', 3),
+        v('a', 'S', 'Teal', { sortOrder: 0 }),
+        v('b', 'S', 'Maroon', { sortOrder: 1 }),
+        v('c', 'M', 'Teal', { sortOrder: 2 }),
+        v('d', 'XL', 'Teal', { price: '2699', sortOrder: 3 }),
       ],
     });
     expect(g.columns).toEqual(['Teal', 'Maroon']);

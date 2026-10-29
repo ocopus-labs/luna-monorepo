@@ -32,54 +32,69 @@ export interface VariantGrid {
   highestExtra: number | null;
 }
 
+type Axis = CatalogItem['variantAxes'][number];
+const valueOf = (v: CatalogVariant, key: string) => v.values[key] ?? '';
+
+/** The axes to lay out: the item's, else the first value key of its first variant. */
+function axesOf(item: Pick<CatalogItem, 'variants' | 'variantAxes'>): readonly Axis[] {
+  if (item.variantAxes.length) return item.variantAxes;
+  return [{ key: Object.keys(item.variants[0]?.values ?? {})[0] ?? 'variant', label: '' }];
+}
+
+/** The across axis' values in first-seen order; one '' column for a one-axis product. */
+function columnsOf(variants: readonly CatalogVariant[], across: Axis | null): string[] {
+  if (!across) return [''];
+  return [...new Set(variants.map((v) => valueOf(v, across.key)))];
+}
+
+function cellOf(
+  v: CatalogVariant,
+  down: readonly Axis[],
+  across: Axis | null,
+  base: number,
+): GridCell {
+  const values = [
+    ...(across ? [valueOf(v, across.key)] : []),
+    ...down.map((a) => valueOf(v, a.key)),
+  ];
+  return {
+    variant: v,
+    label: values.filter(Boolean).join(', '),
+    priceDiffers: v.price !== null && Number(v.price) !== base,
+  };
+}
+
+/** The highest variant price above the product's own, else null. */
+function highestExtraOf(variants: readonly CatalogVariant[], base: number): number | null {
+  const above = variants
+    .map((v) => (v.price === null ? base : Number(v.price)))
+    .filter((p) => p > base);
+  return above.length ? Math.max(...above) : null;
+}
+
 export function variantGrid(
   item: Pick<CatalogItem, 'price' | 'variants' | 'variantAxes'>,
 ): VariantGrid {
   const variants = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
-  const axes = item.variantAxes.length
-    ? item.variantAxes
-    : [{ key: Object.keys(variants[0]?.values ?? {})[0] ?? 'variant', label: '' }];
+  const axes = axesOf(item);
   const across = axes.length > 1 ? axes[axes.length - 1]! : null;
   const down = across ? axes.slice(0, -1) : axes;
-  const valueOf = (v: CatalogVariant, key: string) => v.values[key] ?? '';
-  const rowKey = (v: CatalogVariant) => JSON.stringify(down.map((a) => valueOf(v, a.key)));
-  const columns: string[] = across ? [] : [''];
-  const rows: GridRow[] = [];
-  const byRow = new Map<string, GridRow>();
-  if (across) {
-    for (const v of variants) {
-      const c = valueOf(v, across.key);
-      if (!columns.includes(c)) columns.push(c);
-    }
-  }
+  const columns = columnsOf(variants, across);
   const base = Number(item.price);
-  let highestExtra: number | null = null;
+  const byRow = new Map<string, GridRow>();
   for (const v of variants) {
-    const key = rowKey(v);
-    let row = byRow.get(key);
-    if (!row) {
-      row = {
-        key,
-        label: down.map((a) => valueOf(v, a.key)).join(' / '),
-        cells: columns.map(() => null),
-      };
-      byRow.set(key, row);
-      rows.push(row);
-    }
-    const price = v.price === null ? base : Number(v.price);
-    if (price > base) highestExtra = Math.max(highestExtra ?? 0, price);
-    const col = across ? columns.indexOf(valueOf(v, across.key)) : 0;
-    row.cells[col] = {
-      variant: v,
-      label: [...(across ? [valueOf(v, across.key)] : []), ...down.map((a) => valueOf(v, a.key))]
-        .filter(Boolean)
-        .join(', '),
-      priceDiffers: v.price !== null && Number(v.price) !== base,
+    const key = JSON.stringify(down.map((a) => valueOf(v, a.key)));
+    const row = byRow.get(key) ?? {
+      key,
+      label: down.map((a) => valueOf(v, a.key)).join(' / '),
+      cells: columns.map(() => null),
     };
+    byRow.set(key, row);
+    row.cells[across ? columns.indexOf(valueOf(v, across.key)) : 0] = cellOf(v, down, across, base);
   }
   const counts = axes.map((a) => {
-    const values = new Set(variants.map((v) => valueOf(v, a.key)).filter(Boolean));
-    return a.label ? `${a.label} ${values.size}` : String(values.size);
+    const size = new Set(variants.map((v) => valueOf(v, a.key)).filter(Boolean)).size;
+    return a.label ? `${a.label} ${size}` : String(size);
   });
   return {
     rowHeader:
@@ -88,8 +103,8 @@ export function variantGrid(
         .filter(Boolean)
         .join(' / ') || '—',
     columns,
-    rows,
+    rows: [...byRow.values()],
     axisSummary: counts.join(' × '),
-    highestExtra,
+    highestExtra: highestExtraOf(variants, base),
   };
 }

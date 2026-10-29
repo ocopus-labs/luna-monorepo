@@ -645,10 +645,16 @@
                   <dd class="font-mono text-xs leading-5">{v.barcode ?? '—'}</dd>
                   <dt class="text-muted-foreground">{m.catalog_price()}</dt>
                   <dd class="tabular-nums">
-                    {cellMoneyText(v.price ?? it.price, catalog.currency)
-                      ?.short}{#if v.mrp ?? it.mrp}{' · '}{m.catalog_detail_mrp({
-                        amount: cellMoneyText(v.mrp ?? it.mrp, catalog.currency)?.short ?? '',
-                      })}{/if}
+                    {[
+                      cellMoneyText(v.price ?? it.price, catalog.currency)?.short,
+                      (v.mrp ?? it.mrp)
+                        ? m.catalog_detail_mrp({
+                            amount: cellMoneyText(v.mrp ?? it.mrp, catalog.currency)?.short ?? '',
+                          })
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </dd>
                   {#if sales.data}
                     <dt class="text-muted-foreground">{m.catalog_detail_sold_30_short()}</dt>

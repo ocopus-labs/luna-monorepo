@@ -36,6 +36,8 @@ export function priceRangeText(
   return `${low}–${symbol && high.startsWith(symbol) ? high.slice(symbol.length).trim() : high}`;
 }
 
+const PIECES = new Set(['piece', 'pc', 'pcs']);
+
 /** A quantity with its unit: pieces as "81 pcs", other units as stored. */
 export function quantityText(value: string | number, unit: string | null): string {
   const n = toNumber(value) ?? 0;
@@ -43,9 +45,7 @@ export function quantityText(value: string | number, unit: string | null): strin
     ? countText(n)
     : n.toLocaleString('en-IN', { maximumFractionDigits: 3 });
   if (unit === null) return shown; // links in different units: no one unit
-  if (unit === 'piece' || unit === 'pc' || unit === 'pcs')
-    return m.catalog_list_pcs({ count: shown });
-  return `${shown} ${unit}`;
+  return PIECES.has(unit) ? m.catalog_list_pcs({ count: shown }) : `${shown} ${unit}`;
 }
 
 /** The list's stock cell. */

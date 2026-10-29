@@ -1446,33 +1446,53 @@ export function statsDto(
   categories: readonly StatsCategoryRow[],
   canSeeCost: boolean,
 ): InventoryStatsDto {
+  const n = (key: StatsCountKey): number => agg?.[key] ?? 0;
   return {
-    totalItems: agg?.total ?? 0,
-    activeItems: agg?.active ?? 0,
-    trackedItems: agg?.tracked ?? 0,
-    inStockCount: agg?.in_stock ?? 0,
-    lowStockCount: agg?.low ?? 0,
-    outOfStockCount: agg?.out ?? 0,
-    countNeededCount: agg?.count_needed ?? 0,
-    notCountedCount: agg?.not_counted ?? 0,
-    expiringCount: agg?.expiring ?? 0,
-    reorderLevelsSet: agg?.with_par ?? 0,
+    totalItems: n('total'),
+    activeItems: n('active'),
+    trackedItems: n('tracked'),
+    inStockCount: n('in_stock'),
+    lowStockCount: n('low'),
+    outOfStockCount: n('out'),
+    countNeededCount: n('count_needed'),
+    notCountedCount: n('not_counted'),
+    expiringCount: n('expiring'),
+    reorderLevelsSet: n('with_par'),
     categoryBreakdown: Object.fromEntries(
       categories.map((c) => [c.category, c.items]),
     ),
-    ...(canSeeCost && {
-      stockValue: dec(agg?.stock_value ?? 0).toFixed(2),
-      valueByCategory: categories
-        .map((c) => ({
-          category: c.category,
-          items: c.items,
-          value: dec(c.value ?? 0).toFixed(2),
-        }))
-        .sort(
-          (a, b) =>
-            Number(b.value) - Number(a.value) ||
-            a.category.localeCompare(b.category),
-        ),
-    }),
+    ...(canSeeCost && statsMoney(agg, categories)),
+  };
+}
+
+type StatsCountKey =
+  | 'total'
+  | 'active'
+  | 'tracked'
+  | 'in_stock'
+  | 'low'
+  | 'out'
+  | 'count_needed'
+  | 'not_counted'
+  | 'expiring'
+  | 'with_par';
+
+/** Cost roles only: the stock value and its split by category, largest first. */
+function statsMoney(
+  agg: StatsAggregateRow | undefined,
+  categories: readonly StatsCategoryRow[],
+): Pick<InventoryStatsDto, 'stockValue' | 'valueByCategory'> {
+  return {
+    stockValue: dec(agg?.stock_value ?? 0).toFixed(2),
+    valueByCategory: categories
+      .map((c) => ({
+        category: c.category,
+        items: c.items,
+        value: dec(c.value ?? 0),
+      }))
+      .sort(
+        (x, y) => y.value.cmp(x.value) || x.category.localeCompare(y.category),
+      )
+      .map((c) => ({ ...c, value: c.value.toFixed(2) })),
   };
 }

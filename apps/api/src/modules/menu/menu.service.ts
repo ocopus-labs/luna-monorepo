@@ -593,15 +593,8 @@ export class MenuService {
     hasMore: boolean;
   }> {
     const { limit, offset, page } = itemsPage(options);
-    const q = options?.q?.trim();
-
     const out = await this.reader.itemsPage(businessId, {
-      ...(q && { pattern: `%${escapeLike(q)}%` }),
-      ...(categoryId && { categoryId }),
-      ...(options?.isAvailable !== undefined && {
-        isAvailable: options.isAvailable,
-      }),
-      ...(options?.stock && { stock: options.stock }),
+      ...itemsPageFilters(categoryId, options),
       limit,
       offset,
     });
@@ -2160,4 +2153,26 @@ export class MenuService {
 /** The body keys an edit changed (audit), without the concurrency token. */
 function editedFields(dto: object): string[] {
   return Object.keys(dto).filter((k) => k !== 'expectedVersion');
+}
+
+/** An items page's filters: the search as an escaped ILIKE pattern, the rest as sent. */
+function itemsPageFilters(
+  categoryId: string | undefined,
+  options: { q?: string; isAvailable?: boolean; stock?: 'out' } = {},
+): {
+  pattern?: string;
+  categoryId?: string;
+  isAvailable?: boolean;
+  stock?: 'out';
+} {
+  const q = (options.q ?? '').trim();
+  const filters = {
+    pattern: q ? `%${escapeLike(q)}%` : undefined,
+    categoryId: categoryId || undefined,
+    isAvailable: options.isAvailable,
+    stock: options.stock,
+  };
+  return Object.fromEntries(
+    Object.entries(filters).filter(([, v]) => v !== undefined),
+  );
 }
