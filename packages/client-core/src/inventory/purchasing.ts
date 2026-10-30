@@ -70,6 +70,8 @@ export type SupplierPayable = Schema<'SupplierPayableDto'>;
 export type PayableAgeing = Schema<'PayableAgeingDto'>;
 export type SupplierPayableDetail = Schema<'SupplierPayableDetailDto'>;
 export type PayableOpenItem = Schema<'PayableOpenItemDto'>;
+/** UI-4c: goods received but not billed yet. */
+export type PayableToBill = Schema<'PayableToBillDto'>;
 export type SupplierStatement = Schema<'SupplierStatementDto'>;
 export type SupplierStatementRow = Schema<'SupplierStatementRowDto'>;
 export type PoCatalogGrid = Schema<'PoCatalogGridResponseDto'>;

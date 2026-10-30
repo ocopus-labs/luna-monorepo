@@ -5,33 +5,51 @@
     exportDayBookCsv,
     fetchDayBook,
     formatDateKey,
-    formatMoney,
     toPresentedError,
     type JournalEntry,
   } from '@ocopus/client-core';
   import { isAccountingDocType, type AccountingDocType } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Badge, Button, ErrorState, Icon, Select, Skeleton, Table, cn } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    DataTable,
+    ErrorState,
+    Icon,
+    PageEmpty,
+    PageHeader,
+    PeriodStepper,
+    Select,
+    TableSkeleton,
+    createDataTable,
+    renderSnippet,
+    type ColumnDef,
+  } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
-  import BooksShell from '$lib/finance/books/BooksShell.svelte';
-  import BooksRange from '$lib/finance/books/BooksRange.svelte';
+  import BooksActions from '$lib/finance/books/BooksActions.svelte';
+  import BooksBody from '$lib/finance/books/BooksBody.svelte';
+  import BooksGate from '$lib/finance/books/BooksGate.svelte';
+  import BooksTabs from '$lib/finance/books/BooksTabs.svelte';
   import { useBooks } from '$lib/finance/books/books.svelte';
+  import { booksMoneyColumn } from '$lib/finance/books/columns';
+  import { booksPeriod } from '$lib/finance/books/period';
   import {
     DAY_BOOK_DOC_TYPES,
     accountLabel,
     docTypeLabel,
     documentHref,
+    narrationText,
   } from '$lib/finance/books/labels';
   import { setQuery } from '$lib/finance/expenses/url';
   import type { PageProps } from './$types';
 
   /**
-   * RX-30 Day book: every journal entry in a period, in posting order, one
-   * currency, optionally one document type, 50 at a time ("Show more" pages
-   * on the server's cursor). Each entry links to its document (the sale's
-   * order, the expense). Debits and credits are the server's; nothing is
-   * added up here.
+   * RX-30 Day book (UI-4c List): every journal entry in a period, in
+   * posting order, one currency, optionally one document type, 50 at a
+   * time ("Show more" pages on the server's cursor). Each entry is a row
+   * that opens its document, with its lines under it (debits first, credits
+   * indented). Debits and credits are the server's; nothing is added up.
    */
   let { data }: PageProps = $props();
   const books = useBooks(() => data);
@@ -84,148 +102,204 @@
     { value: '', label: m.finance_books_every_document() },
     ...DAY_BOOK_DOC_TYPES.map((t) => ({ value: t, label: docTypeLabel(t) })),
   ]);
-  const amount = (n: number) => (n ? formatMoney(n, books.currency ?? 'INR') : '');
+  const cur = $derived(books.currency ?? 'INR');
   const exportCsv = $derived(
     filters && p ? () => exportDayBookCsv(books.client, p.businessId, filters) : null,
   );
   const exportName = $derived(
     filters ? `day-book-${filters.currency}-${filters.from}-to-${filters.to}.csv` : 'day-book.csv',
   );
+  const period = $derived(
+    range && p ? booksPeriod(() => page.url, range, books.today, p.fyStartMonth) : null,
+  );
+
+  // One row per entry, then one per line (flat: no expand buttons to tap).
+  type Line = JournalEntry['lines'][number];
+  type Row = { key: string; entry: JournalEntry; line: Line | null };
+  const rows = $derived<Row[]>(
+    entries.flatMap((e) => [
+      { key: e.id, entry: e, line: null },
+      ...e.lines.map((l, i) => ({ key: `${e.id}-${i}`, entry: e, line: l })),
+    ]),
+  );
+  const columns: ColumnDef<Row>[] = [
+    {
+      id: 'particulars',
+      header: m.finance_books_col_particulars(),
+      enableSorting: false,
+      meta: { primary: true, label: m.finance_books_col_particulars() },
+      cell: ({ row }) => renderSnippet(particulars, row.original),
+    },
+    booksMoneyColumn<Row>({
+      id: 'debit',
+      header: m.finance_books_col_debit(),
+      amount: (r) => r.line?.debit ?? null,
+      currency: () => cur,
+      blank: (r) => !r.line,
+      def: { size: 150 },
+    }),
+    booksMoneyColumn<Row>({
+      id: 'credit',
+      header: m.finance_books_col_credit(),
+      amount: (r) => r.line?.credit ?? null,
+      currency: () => cur,
+      blank: (r) => !r.line,
+      def: { size: 150 },
+    }),
+  ];
+  const model = createDataTable<Row>({
+    get data() {
+      return rows;
+    },
+    columns,
+    getRowId: (r) => r.key,
+  });
 </script>
 
-<BooksShell
-  page={p}
-  access={books.access}
-  overview={books.overview}
-  current="day-book"
-  title={m.finance_books_tab_day_book()}
-  lead={m.finance_books_day_book_lead()}
-  currency={books.currency}
-  {exportCsv}
-  {exportName}
->
-  {#snippet controls()}
-    {#if range && p}
-      <BooksRange
-        from={range.from}
-        to={range.to}
-        today={books.today}
-        fyStartMonth={p.fyStartMonth}
-      />
-    {/if}
-    <Select
-      aria-label={m.finance_books_document_type_value({
-        value: sourceType ? docTypeLabel(sourceType) : m.finance_books_every_document(),
-      })}
-      value={sourceType ?? ''}
-      options={typeOptions}
-      onValueChange={(v) => setQuery(page.url, { type: v || null })}
-      class="w-full sm:w-48"
-    />
-  {/snippet}
-
-  {#if first.isError && !first.data}
-    <ErrorState
-      title={m.finance_books_error()}
-      message={toPresentedError(first.error).message}
-      onRetry={() => first.refetch()}
-      class="items-start text-left"
-    />
-  {:else if first.isPending}
-    <div class="flex flex-col" aria-busy="true">
-      <span class="sr-only">{m.finance_books_loading()}</span>
-      <div class="divide-y border-y">
-        {#each [0, 1, 2, 3] as i (i)}
-          <div class="flex flex-col gap-2 py-3">
-            <Skeleton class="h-4 w-64" />
-            <div class="flex justify-between pl-4">
-              <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-20" />
-            </div>
-            <div class="flex justify-between pl-4">
-              <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-20" />
-            </div>
-          </div>
-        {/each}
-      </div>
-    </div>
-  {:else if entries.length === 0}
-    <p class="border-y py-10 text-center text-sm text-muted-foreground" data-books-empty>
-      {sourceType ? m.finance_books_day_book_none_type() : m.finance_books_day_book_none()}
-    </p>
-  {:else}
-    <Table.Root
-      caption={m.finance_books_day_book_caption()}
-      class={cn(first.isFetching && 'opacity-70')}
-      data-day-book
-    >
-      <Table.Header>
-        <Table.Row>
-          <Table.Head>{m.finance_books_col_particulars()}</Table.Head>
-          <Table.Head numeric>{m.finance_books_col_debit()}</Table.Head>
-          <Table.Head numeric>{m.finance_books_col_credit()}</Table.Head>
-        </Table.Row>
-      </Table.Header>
-      {#each entries as e (e.id)}
-        {@const href = p ? documentHref(p.tenant, e.document) : null}
-        <Table.Body>
-          <Table.Row class="border-b-0" data-entry={e.sourceType}>
-            <Table.Cell colspan={3} class="h-auto pt-4 pb-1">
-              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <span class="text-sm font-medium text-foreground tabular-nums"
-                  >{formatDateKey(e.entryDate)}</span
-                >
-                <span class="text-sm text-muted-foreground">{docTypeLabel(e.sourceType)}</span>
-                {#if href}
-                  <Button
-                    variant="link"
-                    {href}
-                    class="h-auto min-h-11 p-0 text-sm font-medium text-foreground tabular-nums"
-                    >{e.narration}</Button
-                  >
-                {:else}
-                  <span class="text-sm text-foreground tabular-nums">{e.narration}</span>
-                {/if}
-                {#if e.kind === 'reversal'}
-                  <Badge tone="warning">{m.finance_books_reversal()}</Badge>
-                {/if}
-                {#if e.documentDate !== e.entryDate}
-                  <span class="text-xs text-muted-foreground"
-                    >{m.finance_books_document_dated({ date: formatDateKey(e.documentDate) })}</span
-                  >
-                {/if}
-              </div>
-            </Table.Cell>
-          </Table.Row>
-          {#each e.lines as l, i (i)}
-            <Table.Row class={cn(i < e.lines.length - 1 && 'border-b-0')}>
-              <Table.Cell class={cn('h-9 py-1 text-sm', l.credit > 0 ? 'pl-8' : 'pl-3')}>
-                {accountLabel({ code: l.accountCode, name: l.accountName })}
-                {#if l.partyType === 'customer'}
-                  <span class="text-xs text-muted-foreground"
-                    >· {l.partyId
-                      ? m.finance_books_party_customer()
-                      : m.finance_books_party_walk_in()}</span
-                  >
-                {/if}
-              </Table.Cell>
-              <Table.Cell numeric class="h-9 py-1 text-sm">{amount(l.debit)}</Table.Cell>
-              <Table.Cell numeric class="h-9 py-1 text-sm">{amount(l.credit)}</Table.Cell>
-            </Table.Row>
-          {/each}
-        </Table.Body>
-      {/each}
-    </Table.Root>
-    {#if next || moreError}
-      <div class="flex flex-wrap items-center gap-3">
-        {#if next}
-          <Button variant="outline" onclick={loadMore} disabled={loadingMore}>
-            <Icon name="chevron-down" size={16} />{loadingMore
-              ? m.finance_books_loading_more()
-              : m.finance_books_show_more()}
-          </Button>
+{#snippet particulars(r: Row)}
+  {#if !r.line}
+    {@const href = p ? documentHref(p.tenant, r.entry.document) : null}
+    <div class="flex min-w-0 flex-col gap-0.5 pt-2" data-entry={r.entry.sourceType}>
+      <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        {#if href}
+          <a
+            {href}
+            class="-my-2 inline-flex min-h-10 items-center py-2 text-sm font-medium whitespace-normal text-foreground underline-offset-4 hover:underline"
+            >{narrationText(r.entry.narration)}</a
+          >
+        {:else}
+          <span class="text-sm font-medium whitespace-normal text-foreground"
+            >{narrationText(r.entry.narration)}</span
+          >
         {/if}
-        {#if moreError}<span class="text-sm text-destructive" role="alert">{moreError}</span>{/if}
-      </div>
-    {/if}
+        {#if r.entry.kind === 'reversal'}
+          <Badge tone="warning" class="h-5 px-2">{m.finance_books_reversal()}</Badge>
+        {/if}
+      </span>
+      <span class="text-xs text-muted-foreground tabular-nums"
+        >{formatDateKey(r.entry.entryDate)} · {docTypeLabel(r.entry.sourceType)}{r.entry
+          .documentDate !== r.entry.entryDate
+          ? ` · ${m.finance_books_document_dated({ date: formatDateKey(r.entry.documentDate) })}`
+          : ''}</span
+      >
+    </div>
+  {:else}
+    <span
+      class={[
+        'block text-sm whitespace-normal text-foreground',
+        r.line.credit > 0 ? 'pl-8' : 'pl-3',
+      ]}
+      >{accountLabel({
+        code: r.line.accountCode,
+        name: r.line.accountName,
+      })}{#if r.line.partyType === 'customer'}<span class="text-xs text-muted-foreground">
+          · {r.line.partyId
+            ? m.finance_books_party_customer()
+            : m.finance_books_party_walk_in()}</span
+        >{/if}</span
+    >
   {/if}
-</BooksShell>
+{/snippet}
+
+<svelte:head
+  ><title
+    >{m.finance_books_tab_day_book()} · {m.finance_books_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
+  ></svelte:head
+>
+
+{#if p && books.access}
+  <div class="flex flex-col gap-6 pb-24 sm:pb-8">
+    <PageHeader title={m.finance_books_tab_day_book()} description={m.finance_ui_books_day_lead()}>
+      {#snippet actions()}
+        {#if books.access?.read}
+          <BooksActions
+            access={books.access}
+            overview={books.overview.data}
+            currency={books.currency}
+            {exportCsv}
+            {exportName}
+          />
+        {/if}
+      {/snippet}
+      {#snippet tabs()}
+        {#if books.access?.read}<BooksTabs page={p} access={books.access} current="day-book" />{/if}
+      {/snippet}
+    </PageHeader>
+
+    {#if !books.access.read}
+      <BooksGate page={p} access={books.access} />
+    {:else}
+      <BooksBody overview={books.overview} current="day-book">
+        <div class="flex flex-wrap items-center gap-3">
+          {#if period}<PeriodStepper {...period} />{/if}
+          <Select
+            aria-label={m.finance_books_document_type_value({
+              value: sourceType ? docTypeLabel(sourceType) : m.finance_books_every_document(),
+            })}
+            value={sourceType ?? ''}
+            options={typeOptions}
+            onValueChange={(v) => setQuery(page.url, { type: v || null })}
+            class="w-full sm:w-52"
+          />
+        </div>
+
+        {#if first.isError && !first.data}
+          <ErrorState
+            title={m.finance_books_error()}
+            message={toPresentedError(first.error).message}
+            onRetry={() => first.refetch()}
+            class="items-start text-left"
+          />
+        {:else if first.isPending}
+          <TableSkeleton
+            label={m.finance_books_loading()}
+            columns={[
+              { label: m.finance_books_col_particulars() },
+              { label: m.finance_books_col_debit(), numeric: true },
+              { label: m.finance_books_col_credit(), numeric: true },
+            ]}
+            rows={8}
+          />
+        {:else if entries.length === 0}
+          <div data-books-empty>
+            {#if sourceType}
+              <PageEmpty
+                kind="filtered"
+                level={2}
+                title={m.finance_books_day_book_none_type()}
+                onClear={() => setQuery(page.url, { type: null })}
+              />
+            {:else}
+              <PageEmpty kind="filtered" level={2} title={m.finance_books_day_book_none()} />
+            {/if}
+          </div>
+        {:else}
+          <div data-day-book class={first.isFetching ? 'opacity-70' : ''}>
+            <DataTable
+              {model}
+              label={m.finance_books_day_book_caption()}
+              density="compact"
+              stickyFirstColumn
+              exportFilename={null}
+            />
+          </div>
+          {#if next || moreError}
+            <div class="flex flex-wrap items-center gap-3">
+              {#if next}
+                <Button variant="outline" onclick={loadMore} disabled={loadingMore}>
+                  <Icon name="chevron-down" size={16} />{loadingMore
+                    ? m.finance_books_loading_more()
+                    : m.finance_books_show_more()}
+                </Button>
+              {/if}
+              {#if moreError}<span class="text-sm text-destructive" role="alert">{moreError}</span
+                >{/if}
+            </div>
+          {/if}
+        {/if}
+      </BooksBody>
+    {/if}
+  </div>
+{/if}

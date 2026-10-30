@@ -4278,14 +4278,11 @@
   "dash_sold_count": "{count} विकले",
   "dash_sp_caption": "सेल्सपर्सननुसार विक्री आणि कमिशन, {range}",
   "dash_sp_col_commission": "कमिशन",
-  "dash_sp_col_gross": "एकूण",
   "dash_sp_col_item": "आयटम",
   "dash_sp_col_line_discounts": "ओळ सवलत",
   "dash_sp_col_net": "निव्वळ विक्री",
   "dash_sp_col_person": "सेल्सपर्सन",
-  "dash_sp_col_sku": "SKU",
   "dash_sp_col_units": "युनिट",
-  "dash_sp_col_variant": "व्हेरिएंट",
   "dash_sp_commission_reversed": "{amount} परताव्यांमुळे परत",
   "dash_sp_currency": "चलन",
   "dash_sp_filter_everyone": "सर्व",
@@ -4298,10 +4295,7 @@
   "dash_sp_no_variant": "व्हेरिएंट नाही",
   "dash_sp_none": "या कालावधीत विक्री किंवा कमिशन नाही.",
   "dash_sp_note": "निव्वळ विक्री म्हणजे ओळ सवलत आणि ऑफरनंतरची ओळीची किंमत, बिल सवलत, कर आणि परताव्यांच्या आधी. कमिशन म्हणजे या कालावधीत कमावलेले, यातील परताव्यांनी परत घेतलेले वजा करून.",
-  "dash_sp_noun": "सेल्सपर्सनचे आकडे",
-  "dash_sp_noun_variants": "व्हेरिएंटची विक्री",
   "dash_sp_title": "सेल्सपर्सन",
-  "dash_sp_total": "एकूण",
   "dash_sp_unnamed_item": "नाव नसलेला आयटम",
   "dash_sp_variants_caption": "व्हेरिएंटनुसार विक्री, {range}",
   "dash_sp_variants_lead": "विकले गेलेले साईज आणि रंग, सर्वाधिक विक्री आधी.",
@@ -5561,7 +5555,6 @@
   "finance_ask_owner_need": "हवे असल्यास मालकाला विचारा.",
   "finance_by_category": "कॅटेगरीनुसार",
   "finance_by_category_empty": "या कालावधीत खर्च नाही",
-  "finance_by_category_empty_desc": "मंजूर, पेमेंट झालेले आणि बाकी खर्च इथे कॅटेगरीनुसार दिसतात.",
   "finance_by_category_error": "कॅटेगरी लोड झाल्या नाहीत",
   "finance_by_month": "महिन्यानुसार",
   "finance_by_name": "{name} यांनी",
@@ -5638,7 +5631,6 @@
   "finance_close_opened_by": "{name} यांनी उघडला. कोणताही फरक त्यांच्या शिफ्टवर नोंदवला जाईल.",
   "finance_close_title": "ड्रॉवर बंद करा",
   "finance_close_total_error": "मोजलेली एकूण रक्कम टाका.",
-  "finance_col_added_by": "कोणी जोडले",
   "finance_col_amount": "रक्कम",
   "finance_col_by": "कोणी",
   "finance_col_category": "कॅटेगरी",
@@ -5913,7 +5905,6 @@
   "finance_expected_in_drawer": "ड्रॉवरमध्ये असायला हवे",
   "finance_expense_approve": "मंजूर करा",
   "finance_expense_auto_generated": "आपोआप तयार",
-  "finance_expense_auto_short": "ऑटो",
   "finance_expense_conflict": "तुम्ही उघडल्यानंतर हा खर्च बदलला. यादीत आता नवीन दिसत आहे.",
   "finance_expense_count": [
     {
@@ -5938,12 +5929,10 @@
   "finance_expense_loading": "खर्च लोड होत आहे…",
   "finance_expense_manager_added": "हे मॅनेजरने जोडले आहे, म्हणून मालक मंजूर करतील.",
   "finance_expense_mark_paid": "पेमेंट नोंदवा",
-  "finance_expense_no_categories": "आधी एक कॅटेगरी जोडा (⋯ → कॅटेगरी), मग त्यात खर्च जोडता येतील.",
   "finance_expense_no_categories_staff": "खर्च कॅटेगरीमध्ये नोंदवले जातात, आणि अजून एकही कॅटेगरी नाही. मॅनेजर किंवा मालकांना त्या जोडायला सांगा.",
   "finance_expense_open_receipt": "पावती उघडा",
   "finance_expense_owner_approves_manager": "मॅनेजरने जोडलेले खर्च मालक मंजूर करतात.",
   "finance_expense_repeating": "पुन्हा होणारा",
-  "finance_expense_repeats_short": "पुन्हा होतो",
   "finance_expense_someone_else": "तुमचे खर्च दुसऱ्या कोणीतरी मंजूर करायला हवेत.",
   "finance_expense_status_approved": "मंजूर",
   "finance_expense_status_paid": "पेमेंट झाले",
@@ -5958,7 +5947,6 @@
   "finance_expenses_error": "खर्च लोड झाले नाहीत",
   "finance_expenses_forbidden": "तुमच्या भूमिकेत खर्च दिसत नाहीत",
   "finance_expenses_grace": "फीचरच्या ग्रेस कालावधीत खर्च फक्त पाहता येतात. खर्च जोडण्यासाठी किंवा मंजूर करण्यासाठी सेटिंग्ज → फीचर्समध्ये ते पुन्हा चालू करा.",
-  "finance_expenses_loading": "खर्च लोड होत आहेत…",
   "finance_expenses_no_match": "या फिल्टरनुसार खर्च सापडला नाही",
   "finance_expenses_no_match_desc": "दुसरा दिवस निवडा किंवा फिल्टर काढा.",
   "finance_expenses_none": "{day} रोजी काहीही खर्च नाही",
@@ -5973,7 +5961,6 @@
   "finance_expenses_totals_forbidden": "तुमच्या भूमिकेत खर्चाची एकूण रक्कम दिसत नाही",
   "finance_expenses_totals_forbidden_body": "तुम्ही खर्च जोडू शकता आणि तुम्ही पाठवलेले खर्च दिवस व्ह्यूमध्ये पाहू शकता.",
   "finance_export": "एक्सपोर्ट",
-  "finance_export_accounting_body": "विक्री, पेमेंट, मंजूर खर्च आणि रिफंड तुमचे सॉफ्टवेअर इम्पोर्ट करते अशा फाइलमध्ये. आधी Tally; फाइल्स डाउनलोडसाठी राहतात.",
   "finance_export_accounting_title": "अकाउंटिंग सॉफ्टवेअर",
   "finance_export_approved_paid": "मंजूर आणि भरलेले",
   "finance_export_approved_paid_pending": "मंजूर, भरलेले आणि बाकी",
@@ -6000,15 +5987,11 @@
   "finance_export_generating": "तयार होत आहे…",
   "finance_export_generating_alert": "{range} साठी {provider} फाइल तयार होत आहे. तयार झाल्यावर ती अलीकडील फाइल्समध्ये दिसेल.",
   "finance_export_gst_ask_owner": "मालक किंवा मॅनेजर हे सेटिंग्ज → कर मध्ये सेट करतात.",
-  "finance_export_gst_body": "कालावधीतील इनव्हॉइस, क्रेडिट नोट, दर स्लॅब, B2B आणि HSN, GSTR-1 च्या क्रमाने. GST पानावरचेच आकडे.",
   "finance_export_gst_only": "GST रिटर्न GST-नोंदणीकृत बिझनेससाठी आहे.",
   "finance_export_gst_title": "GST रिटर्न",
   "finance_export_gst_turn_on": "आधी सेटिंग्ज → कर मध्ये GST चालू करा.",
   "finance_export_head_title": "एक्सपोर्ट · {business}",
   "finance_export_includes": "समाविष्ट",
-  "finance_export_intro": "तुमच्या अकाउंटंटसाठी आणि अकाउंटिंग सॉफ्टवेअरसाठी फाइल्स, कोणत्याही दिवसांच्या कालावधीसाठी.",
-  "finance_export_loading_recent": "अलीकडील फाइल्स लोड होत आहेत…",
-  "finance_export_loading_return": "रिटर्न लोड होत आहे…",
   "finance_export_max_days": "एका कालावधीत जास्तीत जास्त {days} दिवस असू शकतात.",
   "finance_export_method": "पद्धत",
   "finance_export_net_gst": "देय निव्वळ GST",
@@ -6060,18 +6043,10 @@
   "finance_export_tax_settings": "कर सेटिंग्ज",
   "finance_export_title": "एक्सपोर्ट",
   "finance_export_to": "पर्यंत",
-  "finance_fig_n_not_counted": "{count} धरले नाहीत",
-  "finance_fig_n_paid": "{count} चे पेमेंट झाले",
-  "finance_fig_none": "काहीही नाही",
-  "finance_fig_none_unpaid": "कोणतेही पेमेंट बाकी नाही",
   "finance_fig_none_waiting": "काहीही बाकी नाही",
-  "finance_fig_not_counted": "धरले नाही",
   "finance_fig_not_paid_yet": "{count} चे पेमेंट बाकी",
   "finance_fig_spent": "खर्च झाला",
-  "finance_fig_spent_hint": "बाकी, मंजूर आणि पेमेंट झालेले",
   "finance_fig_spent_in": "{month} मध्ये खर्च",
-  "finance_fig_spent_title": "बाकी + मंजूर + पेमेंट झालेले. नामंजूर खर्च कधीच धरला जात नाही.",
-  "finance_fig_waiting": "{count} बाकी",
   "finance_fig_waiting_approval": "{count} मंजुरीच्या प्रतीक्षेत",
   "finance_form_add_title": "खर्च जोडा",
   "finance_form_category_placeholder": "कॅटेगरी निवडा",
@@ -6108,7 +6083,6 @@
   "finance_freq_monthly": "दर महिन्याला",
   "finance_freq_weekly": "दर आठवड्याला",
   "finance_freq_yearly": "दरवर्षी",
-  "finance_gst_against_invoice": "कोणत्या इनव्हॉइसवर",
   "finance_gst_against_refunded": "{invoice} वर · {date} रोजी रिफंड",
   "finance_gst_b2cl": "नोंदणी नसलेले, मोठे (B2CL)",
   "finance_gst_b2cl_hint": "आंतरराज्य, ₹1 लाखांपेक्षा जास्त",
@@ -6119,17 +6093,13 @@
   "finance_gst_carried": "पुढे नेलेले ॲडजस्टमेंट",
   "finance_gst_carried_hint": "या महिन्यात इनव्हॉइसपेक्षा जास्त कर परत गेला; त्यामुळे पुढच्या महिन्याची देय रक्कम कमी होईल.",
   "finance_gst_cess": "सेस",
-  "finance_gst_cess_amount": "सेस {amount}",
   "finance_gst_cn_caption": "क्रेडिट नोट, रिफंडच्या तारखेसह",
   "finance_gst_count": "संख्या",
-  "finance_gst_count_tax": "{count} · कर {amount}",
   "finance_gst_credit_note": "क्रेडिट नोट",
   "finance_gst_credit_notes": "क्रेडिट नोट",
-  "finance_gst_desc_qty": "{description} · प्रमाण {qty}",
   "finance_gst_empty": "{month} मध्ये इनव्हॉइस नाही",
   "finance_gst_empty_desc": "या महिन्यात पूर्ण पेमेंट झालेल्या ऑर्डर इथे इनव्हॉइस आहेत; या महिन्यातील रिफंड क्रेडिट नोट आहेत.",
   "finance_gst_error": "GST रिटर्न लोड झाले नाही",
-  "finance_gst_export_aria": "GST रिटर्न CSV मध्ये एक्सपोर्ट करा",
   "finance_gst_forbidden": "तुमच्या भूमिकेत GST दिसत नाही",
   "finance_gst_forbidden_body": "GST रिटर्न मॅनेजर, मालक आणि अकाउंटंटसाठी आहे. हवे असल्यास मालकाला विचारा.",
   "finance_gst_how": "हे कसे मोजले जाते",
@@ -6139,7 +6109,6 @@
   "finance_gst_how_4": "कर सवलतीनंतरच्या मूल्यावर लागतो, सर्व्हिस चार्जसह. प्रत्येक आयटमवर त्याचा स्वतःचा दर लागतो.",
   "finance_gst_how_5": "तुमच्या राज्यातील पुरवठ्यावर CGST आणि SGST लागतो; IGST फक्त आंतरराज्य पुरवठ्यावर दिसतो.",
   "finance_gst_hsn_caption": "HSN आणि SAC सारांश",
-  "finance_gst_hsn_not_set": "HSN सेट नाही",
   "finance_gst_hsn_title": "HSN / SAC सारांश",
   "finance_gst_invoice_count": [
     {
@@ -6168,7 +6137,6 @@
   "finance_gst_net": "निव्वळ",
   "finance_gst_net_of_cn": "क्रेडिट नोट वजा करून",
   "finance_gst_net_payable": "देय निव्वळ GST",
-  "finance_gst_net_title": "महिन्यातील इनव्हॉइसवरील कर वजा क्रेडिट नोटवरील कर.",
   "finance_gst_no_credit_notes": "या कालावधीत रिफंड नाही, म्हणून क्रेडिट नोट नाही.",
   "finance_gst_no_refunds": "रिफंड नाही",
   "finance_gst_not_set": "सेट नाही",
@@ -6193,7 +6161,6 @@
       }
     }
   ],
-  "finance_gst_refunds_paren": "(रिफंड)",
   "finance_gst_registered": "नोंदणीकृत खरेदीदार (B2B)",
   "finance_gst_registered_hint": "GSTIN असलेल्या खरेदीदाराला इनव्हॉइस",
   "finance_gst_return": "रिटर्न",
@@ -6202,10 +6169,7 @@
   "finance_gst_no_gstin": "आधी तुमचा GSTIN जोडा",
   "finance_gst_no_gstin_body": "GST रिटर्न प्रत्येक GSTIN साठी बनतात, आणि या व्यवसायाचा GSTIN अजून नाही. मालक किंवा मॅनेजरला सेटिंग्स › टॅक्स मध्ये तो जोडायला सांगा.",
   "finance_gst_no_gstin_body_settings": "GST रिटर्न प्रत्येक GSTIN साठी बनतात, आणि या व्यवसायाचा GSTIN अजून नाही. तो सेटिंग्स › टॅक्स मध्ये जोडा, मग हे पान भरेल.",
-  "finance_gst_tax_amount": "कर {amount}",
   "finance_gst_tax_on_invoices": "इनव्हॉइसवरील कर",
-  "finance_gst_taxable_amount": "करपात्र {amount}",
-  "finance_gst_taxable_title": "सवलतीनंतर, सर्व्हिस चार्जसह, क्रेडिट नोट वजा करून.",
   "finance_gst_taxable_value": "करपात्र मूल्य",
   "finance_gst_total_tax": "एकूण कर",
   "finance_gst_unregistered": "GST फक्त GST-नोंदणीकृत बिझनेससाठी आहे",
@@ -6241,12 +6205,9 @@
   "finance_ledger_account_receipts": "खात्यावर मिळालेली पेमेंट",
   "finance_pay_on_account_note": "{amount} ग्राहकांच्या खात्यावर टाकले (अजून मिळाले नाही)",
   "finance_recv_title": "येणे बाकी",
-  "finance_recv_lead": "ग्राहकांकडून खात्यावर येणे, सर्वात जुने आधी.",
   "finance_recv_total_owed": "तुम्हाला येणे",
   "finance_recv_overdue": "मुदत संपलेले",
   "finance_recv_credits": "जमा",
-  "finance_recv_customers": "ग्राहक",
-  "finance_recv_as_of": "{date} पर्यंत",
   "finance_recv_search": "ग्राहक शोधा",
   "finance_recv_share_text": "{business} कडून खाते स्टेटमेंट",
   "finance_recv_filter": "दाखवा",
@@ -6258,12 +6219,8 @@
   "finance_recv_col_balance": "बाकी",
   "finance_recv_col_limit": "उधारी मर्यादा",
   "finance_recv_empty_title": "कोणाकडेही खात्यावर येणे नाही",
-  "finance_recv_empty_desc": "ग्राहकाच्या खात्यात उधारी मर्यादा द्या, मग टिलवर बिल त्यांच्या खात्यावर टाका.",
-  "finance_recv_no_match": "एकही ग्राहक जुळला नाही.",
-  "finance_recv_noun": "येणे",
   "finance_recv_forbidden": "{business} मध्ये ग्राहकांचे येणे फक्त व्यवस्थापक आणि लेखापाल पाहतात.",
   "finance_recv_credit_of": "{amount} जमा",
-  "finance_recv_oldest_due": "सर्वात जुने देय {date}",
   "finance_recv_caption": "खाते असलेले ग्राहक",
   "finance_recv_terms_heading": "उधारीच्या अटी",
   "finance_recv_limit_hint": "हा ग्राहक जास्तीत जास्त इतके येणे ठेवू शकतो. उधारी बंद करण्यासाठी रिकामे सोडा.",
@@ -6281,7 +6238,6 @@
   "finance_recv_available": "उरलेली मर्यादा",
   "finance_recv_open_heading": "बाकी बिले",
   "finance_recv_col_bill": "बिल",
-  "finance_recv_col_due": "देय तारीख",
   "finance_recv_col_outstanding": "बाकी",
   "finance_recv_no_open": "कोणत्याही बिलावर काही बाकी नाही.",
   "finance_recv_advances": "आगाऊ भरलेले: {amount}",
@@ -6295,11 +6251,9 @@
   "finance_recv_kind_invoice": "खात्यावर बिल",
   "finance_recv_kind_credit_note": "क्रेडिट नोट",
   "finance_recv_kind_receipt": "पेमेंट मिळाले",
-  "finance_recv_col_date": "तारीख",
   "finance_recv_col_ref": "तपशील",
   "finance_recv_col_debit": "येणे",
   "finance_recv_col_credit": "भरले",
-  "finance_recv_no_rows": "या कालावधीत काही नाही.",
   "finance_recv_receive": "पेमेंट घ्या",
   "finance_recv_receive_title": "{name} कडून पेमेंट",
   "finance_recv_amount": "रक्कम",
@@ -6437,10 +6391,7 @@
   "finance_queue_empty": "मंजुरीसाठी काहीही बाकी नाही",
   "finance_queue_empty_desc": "मॅनेजर किंवा मालक निर्णय घेईपर्यंत नवीन खर्च इथे राहतात.",
   "finance_queue_error": "यादी लोड झाली नाही",
-  "finance_queue_loading": "यादी लोड होत आहे…",
   "finance_queue_more": "{total} पैकी सर्वात जुने {shown} दिसत आहेत. बाकीचे पाहण्यासाठी यांवर निर्णय घ्या.",
-  "finance_range_empty": "या कालावधीत खर्च नाही",
-  "finance_range_empty_desc": "मोठा कालावधी निवडा.",
   "finance_range_error": "कालावधी लोड झाला नाही",
   "finance_range_lead": "ठराविक कालावधीतील खर्च, कॅटेगरी आणि महिन्यानुसार.",
   "finance_reconciliation": "जुळवणी",
@@ -6991,8 +6942,6 @@
   "inv_archive_instead": "त्याऐवजी आर्काइव्ह करा",
   "inv_archive_title": "{name} आर्काइव्ह करायचे?",
   "inv_archived": "आर्काइव्ह",
-  "inv_archived_lower": "आर्काइव्ह",
-  "inv_archived_paren": "(आर्काइव्ह)",
   "inv_at_price": "{amount} दराने",
   "inv_auto_reorder": "ऑटो-रीऑर्डर",
   "inv_avg_cost": "सरासरी किंमत",
@@ -7351,21 +7300,6 @@
   "inv_line_total": "ओळ एकूण",
   "inv_lines": "ओळी",
   "inv_lines_on": "{number} च्या ओळी",
-  "inv_lines_plural": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} ओळ",
-        "countPlural=other": "{count} ओळी"
-      }
-    }
-  ],
   "inv_loading": "लोड होत आहे…",
   "inv_log": "नोंद",
   "inv_mark_sent": "पाठवले म्हणून नोंदवा",
@@ -7434,14 +7368,11 @@
   "inv_nothing_matches_desc": "दुसरा टॅब पहा किंवा फिल्टर काढा.",
   "inv_noun_its_purchase_orders": "याचे खरेदी ऑर्डर",
   "inv_noun_movements": "स्टॉक हालचाली",
-  "inv_noun_purchase_orders": "खरेदी ऑर्डर",
   "inv_noun_recipes": "रेसिपी",
-  "inv_noun_suppliers": "सप्लायर",
   "inv_noun_the_count": "मोजणी",
   "inv_noun_the_purchase_order": "खरेदी ऑर्डर",
   "inv_noun_the_recipe": "रेसिपी",
   "inv_noun_the_supplier": "सप्लायर",
-  "inv_off_body_short": "सेटिंग्ज → फीचर्समध्ये स्टॉक चालू करा.",
   "inv_off_title": "स्टॉक बंद आहे",
   "inv_older": "जुने",
   "inv_on_hand": "उपलब्ध",
@@ -7457,7 +7388,6 @@
   "inv_ordered": "ऑर्डर केले",
   "inv_other": "इतर",
   "inv_outside": "बाहेर",
-  "inv_page_n": "पान {page}",
   "inv_page_title": "स्टॉक · {business}",
   "inv_pages": "पाने",
   "inv_pan": "PAN",
@@ -7477,23 +7407,7 @@
   "inv_po_cancel_desc_partial": "यावर आणखी माल घेतला जाणार नाही. जे आधी आले ते स्टॉकमध्ये राहील.",
   "inv_po_cancel_title": "{number} रद्द करायचा?",
   "inv_po_caption": "खरेदी ऑर्डर, नवीन आधी",
-  "inv_po_cgst": "CGST",
   "inv_po_confirm_discard": "हा खरेदी ऑर्डर टाकून द्यायचा?",
-  "inv_po_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} PO",
-        "countPlural=other": "{count} PO"
-      }
-    }
-  ],
   "inv_po_download_pdf": "PDF डाउनलोड करा",
   "inv_po_email_desc": "सप्लायरला परचेस ऑर्डर PDF मध्ये मिळेल.",
   "inv_po_email_note": "नोट (ऐच्छिक)",
@@ -7536,7 +7450,6 @@
   "inv_po_gst_rate": "GST दर",
   "inv_po_hsn": "HSN",
   "inv_po_hsn_placeholder": "उदा. 6205",
-  "inv_po_igst": "IGST",
   "inv_po_inter_state": "IGST (सप्लायर दुसऱ्या राज्यात)",
   "inv_po_intra_state": "CGST + SGST (एकाच राज्यात)",
   "inv_po_no_gst_unregistered": "GST नाही: पुरवठादाराचा GSTIN नाही",
@@ -7545,7 +7458,6 @@
   "inv_po_line_closed_short": "कमी असताना बंद",
   "inv_po_line_open": "उघडे",
   "inv_po_line_part_received": "अंशतः मिळाले",
-  "inv_po_line_received_of": "{ordered} {unit} पैकी {received}",
   "inv_po_line_received_over": "जास्त मिळाले",
   "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
   "inv_po_line_tax_unregistered": "HSN {hsn} · GST नाही: पुरवठादाराचा GSTIN नाही",
@@ -7589,11 +7501,9 @@
   "inv_po_mark_sent_desc": "हे परत ड्राफ्ट होऊ शकत नाही. डिलिव्हरी आल्यावर माल घ्या, किंवा रद्द करा.",
   "inv_po_mark_sent_title": "{number} पाठवले म्हणून नोंदवायचे?",
   "inv_po_no_gst_lines": "अजून कोणत्याही ओळीवर GST दर नाही.",
-  "inv_po_no_match": "कोणताही खरेदी ऑर्डर जुळला नाही.",
   "inv_po_no_supplier_pick": "{number} ला अजून सप्लायर नाही. पाठवण्यासाठी एक निवडा.",
   "inv_po_notes_lead": "सप्लायर किंवा माल घेणाऱ्यासाठी.",
   "inv_po_notes_placeholder": "सकाळी 10 च्या आधी, मागच्या गेटवर द्या",
-  "inv_po_off_body": "स्टॉक ऑर्डर करण्यासाठी सेटिंग्ज → फीचर्समध्ये स्टॉक चालू करा.",
   "inv_po_order_date": "ऑर्डरची तारीख",
   "inv_po_pending_owner": "ही ऑर्डर तुमच्या मंजुरी मर्यादेपेक्षा जास्त आहे. तपासा, मग मंजूर करून पाठवा, किंवा नोटसह परत पाठवा.",
   "inv_po_pending_wait": "ही ऑर्डर मंजुरी मर्यादेपेक्षा जास्त आहे. मालकाने मंजूर केल्यावर ती सप्लायरला जाईल.",
@@ -7601,7 +7511,6 @@
   "inv_po_qty_of": "{name} चे प्रमाण",
   "inv_po_save_draft": "ड्राफ्ट सेव्ह करा",
   "inv_po_save_send": "सेव्ह करा आणि पाठवा",
-  "inv_po_search": "खरेदी ऑर्डर शोधा",
   "inv_po_search_items": "जोडण्यासाठी स्टॉक आयटम शोधा",
   "inv_po_search_placeholder": "PO क्रमांक किंवा सप्लायर",
   "inv_po_search_products": "प्रॉडक्ट शोधा",
@@ -7616,7 +7525,6 @@
   "inv_po_pending_no_edit": "{number} मंजुरीच्या प्रतीक्षेत आहे, म्हणून तो बदलता येत नाही. मालक तो मंजूर करू शकतात, किंवा कारण देऊन ड्राफ्टमध्ये परत पाठवू शकतात; मग तो बदलता येईल.",
   "inv_po_cancelled_no_edit": "{number} रद्द झाला आहे, म्हणून तो बदलता येत नाही. माल अजूनही हवा असल्यास नवीन परचेस ऑर्डर बनवा.",
   "inv_po_received_no_edit": "{number} वर माल आधीच आला आहे, म्हणून तो बदलता येत नाही. परत गेलेल्या मालासाठी परचेस रिटर्न नोंदवा.",
-  "inv_po_sgst": "SGST",
   "inv_po_share_text": "{business} कडून परचेस ऑर्डर {number}. कृपया तुमच्या इनव्हॉइसवर PO नंबर लिहा.",
   "inv_po_share_whatsapp": "WhatsApp वर शेअर करा",
   "inv_po_status_cancelled": "रद्द",
@@ -7629,8 +7537,6 @@
   "inv_po_supplier_help": "पाठवण्यासाठी आवश्यक. ड्राफ्टमध्ये नंतरही निवडता येईल.",
   "inv_po_tab_drafts": "ड्राफ्ट",
   "inv_po_tab_open": "उघडे",
-  "inv_po_tax_kind": "कर",
-  "inv_po_taxable_value": "करपात्र मूल्य",
   "inv_po_toast_approved": "{number} मंजूर करून पाठवली",
   "inv_po_toast_cancelled": "{number} रद्द केले",
   "inv_po_toast_draft": "{number} ड्राफ्ट म्हणून सेव्ह झाले",
@@ -7704,7 +7610,6 @@
   "inv_prep_why_no_recipe": "बनवण्यापूर्वी बॅच रेसिपी जोडा.",
   "inv_prep_why_untracked": "हा आयटम स्टॉक ट्रॅक करत नाही.",
   "inv_previous": "मागील",
-  "inv_price": "किंमत",
   "inv_price_per": "प्रति {unit} किंमत",
   "inv_produce": "बनवा",
   "inv_produce_actual_help": "{qty} बनले असल्यास रिकामे सोडा.",
@@ -17175,7 +17080,6 @@
   "finance_eway_page_title": "ई-वे बिल",
   "finance_eway_page_lead": "राज्य मर्यादेपेक्षा जास्त माल पाठवणाऱ्या इनव्हॉइससाठी एकत्र ई-वे बिल तयार करा. Luna अपलोड फाइल तयार करते; तुम्ही ती ई-वे बिल पोर्टलवर अपलोड करून त्याचा निकाल इथे परत आणता.",
   "finance_eway_open_files": "ई-वे बिल",
-  "finance_eway_irp_note": "हा GSTIN ई-इनव्हॉइसिंगवर आहे, त्यामुळे B2B ई-वे बिल IRN सोबत तयार होतात: इथे वाहतूक तपशील जोडा, मग ई-इनव्हॉइस फाइल डाउनलोड करा. ई-वे बिल क्रमांक IRN सोबत परत येतो.",
   "finance_eway_step1_title": "1. वाहतूक जोडा, डाउनलोड करा",
   "finance_eway_step1_body": "प्रत्येक बिलला अंतर आणि वाहन (किंवा ट्रान्सपोर्टर) जोडा, मग बल्क फाइल डाउनलोड करा.",
   "finance_eway_step2_title": "2. पोर्टलवर अपलोड करा",
@@ -17624,11 +17528,9 @@
     }
   ],
   "finance_gstr1_tax": "कर",
-  "finance_gstr1_net": "निव्वळ (इनव्हॉइस वजा क्रेडिट नोट)",
   "finance_gstr1_table14b": "ॲप ऑर्डर, कर ॲपने भरला (14b)",
   "finance_gstr1_docs_title": "जारी केलेले दस्तऐवज (13)",
   "finance_gstr1_docs_none": "या महिन्यात क्रमांकित दस्तऐवज नाहीत.",
-  "finance_gstr1_docs_counts": "{total} जारी · {cancelled} रद्द · {net} निव्वळ",
   "finance_gstr1_docs_missing": [
     {
       "declarations": [
@@ -17657,19 +17559,13 @@
   "inv_grn_new": "PO शिवाय माल घ्या",
   "inv_grn_new_title": "खरेदी ऑर्डरशिवाय माल घ्या",
   "inv_grn_new_lead": "प्रत्येक आयटम स्कॅन करा, सप्लायरने लावलेली किंमत टाका, आणि भाडे असल्यास जोडा.",
-  "inv_grn_search": "आलेला माल शोधा",
   "inv_grn_search_placeholder": "GRN, बिल, सप्लायर किंवा PO",
   "inv_grn_kind": "प्रकार",
-  "inv_grn_kind_all": "सर्व पावत्या",
   "inv_grn_kind_po": "PO वर",
   "inv_grn_kind_direct": "PO शिवाय",
   "inv_grn_direct": "PO नाही",
   "inv_grn_caption": "मालाच्या पावत्या",
-  "inv_grn_noun": "मालाच्या पावत्या",
-  "inv_grn_noun_one": "मालाची पावती",
   "inv_grn_col_number": "GRN",
-  "inv_grn_col_received": "मिळाले",
-  "inv_grn_col_against": "कशावर",
   "inv_grn_col_invoice": "सप्लायरचे बिल",
   "inv_grn_col_landed_value": "खर्चासह किंमत",
   "inv_grn_col_item": "आयटम",
@@ -17680,7 +17576,6 @@
   "inv_grn_col_landed": "खर्चासह खर्च किंमत",
   "inv_grn_empty_title": "अजून कोणताही माल आलेला नाही",
   "inv_grn_empty_desc": "खरेदी ऑर्डरचा माल घ्या, किंवा ऑर्डरशिवाय आलेली डिलिव्हरी नोंदवा.",
-  "inv_grn_no_match": "कोणतीही पावती जुळत नाही.",
   "inv_grn_detail_lead": "{supplier} कडून · {when} · {by} यांनी घेतले",
   "inv_grn_against_po": "{number} वर",
   "inv_grn_invoice": "बिल {number}",
@@ -18647,26 +18542,18 @@
   "inv_bill_register_all": "पोस्ट केलेली आणि थांबलेली",
   "inv_bill_register_download": "CSV डाउनलोड करा",
   "inv_bill_register_error": "खरेदी रजिस्टर डाउनलोड झाले नाही",
-  "inv_bill_search": "बिले शोधा",
   "inv_bill_search_placeholder": "बिल, बिल क्रमांक किंवा सप्लायर",
-  "inv_bill_noun": "बिले",
   "inv_bill_noun_one": "बिल",
   "inv_bill_noun_receipts": "आलेला माल",
   "inv_bill_empty_title": "अजून बिले नाहीत",
   "inv_bill_empty_desc": "सप्लायरचे बिल आल्यावर, आलेल्या मालासमोर ते इथे नोंदवा.",
-  "inv_bill_no_match": "कोणतेही बिल जुळत नाही.",
   "inv_bill_caption": "सप्लायर बिले, नवीन आधी",
   "inv_bill_col_number": "बिल",
-  "inv_bill_col_invoice": "सप्लायर बिल",
-  "inv_bill_col_grns": "डिलिव्हरी",
   "inv_bill_col_status": "स्थिती",
   "inv_bill_col_due": "देय तारीख",
   "inv_bill_col_total": "एकूण",
   "inv_bill_col_price": "बिलाची किंमत",
-  "inv_bill_col_ref_price": "ऑर्डरची किंमत",
   "inv_bill_col_gst": "GST दर",
-  "inv_bill_col_match": "जुळवणी",
-  "inv_bill_due_on": "{date} पर्यंत देय",
   "inv_bill_status_held": "थांबलेले",
   "inv_bill_status_posted": "पोस्ट झाले",
   "inv_bill_status_cancelled": "रद्द",
@@ -18712,9 +18599,7 @@
   "inv_bill_igst": "IGST",
   "inv_bill_cgst_sgst": "CGST + SGST",
   "inv_bill_itc_claimable": "क्लेम करता येणारा इनपुट कर",
-  "inv_bill_itc_blocked": "क्लेम न होणारा इनपुट कर",
   "inv_bill_variance": "डिलिव्हरीपासून फरक",
-  "inv_bill_variance_split": "कुठे पोस्ट झाले",
   "inv_bill_variance_split_value": "{stock} स्टॉक मूल्य · {account} किंमत फरक",
   "inv_bill_gstin_line": "सप्लायर GSTIN {gstin} · आर्थिक वर्ष {fy}",
   "inv_bill_lines": "बिलात काय आहे",
@@ -18931,21 +18816,14 @@
   "inv_ret_new": "पुरवठादाराला परत करा",
   "inv_ret_new_title": "पुरवठादाराला माल परत करा",
   "inv_ret_new_lead": "काय परत जात आहे ते निवडा. सेव्ह केल्यावर डेबिट नोट तयार होते आणि माल स्टॉकमधून निघतो.",
-  "inv_ret_search": "परतफेड शोधा",
   "inv_ret_search_placeholder": "डेबिट नोट, पुरवठादार किंवा बिल",
   "inv_ret_col_kind": "प्रकार",
-  "inv_ret_col_number": "डेबिट नोट",
-  "inv_ret_col_against": "कशाविरुद्ध",
   "inv_ret_col_reason": "कारण",
-  "inv_ret_col_date": "तारीख",
   "inv_ret_col_total": "डेबिट नोट एकूण",
   "inv_ret_caption": "खरेदी परतफेड, नवीन आधी",
-  "inv_ret_noun": "परतफेड",
-  "inv_ret_noun_one": "परतफेड",
   "inv_ret_noun_lines": "बिल ओळी",
   "inv_ret_empty_title": "अजून काहीही परत पाठवले नाही",
   "inv_ret_empty_desc": "माल पुरवठादाराला परत गेल्यावर डेबिट नोट आणि स्टॉकमधून निघालेला माल इथे दिसतो.",
-  "inv_ret_no_match": "कोणतीही परतफेड जुळत नाही.",
   "inv_ret_kind_all": "सर्व परतफेड",
   "inv_ret_kind_bill": "बिलाविरुद्ध",
   "inv_ret_kind_stock": "स्टॉकमधून, बिलाशिवाय",
@@ -18962,7 +18840,6 @@
   "inv_ret_itc_reversed": "उलटवलेला इनपुट कर",
   "inv_ret_itc_not_claimed": "इनपुट कर क्लेम केला नव्हता",
   "inv_ret_stock_value": "किमतीवर स्टॉकमधून निघाले",
-  "inv_ret_variance_account": "किंमत फरकात",
   "inv_ret_no_gst": "या नोटवर GST नाही: माल कधीही कर बिलावर नव्हता.",
   "inv_ret_lines": "काय परत गेले",
   "inv_ret_source_stock": "स्टॉकमधून",
@@ -19049,10 +18926,7 @@
   "inv_pay_this_bill": "हे बिल भरा",
   "inv_pay_totals_heading": "तुमचे देणे",
   "inv_pay_total_owed": "तुमचे देणे",
-  "inv_pay_overdue": "मुदत संपलेले",
   "inv_pay_credits": "क्रेडिट आणि आगाऊ",
-  "inv_pay_suppliers": "पुरवठादार",
-  "inv_pay_open": "बिलांवर बाकी",
   "inv_pay_as_of": "{date} पर्यंत, देय तारखेनंतरच्या दिवसांनुसार.",
   "inv_pay_credit_of": "{amount} तुमच्या बाजूने",
   "inv_pay_bucket_not_due": "अजून देय नाही",
@@ -19060,36 +18934,24 @@
   "inv_pay_bucket_31_60": "31–60 दिवस",
   "inv_pay_bucket_61_90": "61–90 दिवस",
   "inv_pay_bucket_90_plus": "90 दिवसांपेक्षा जास्त",
-  "inv_pay_search": "पुरवठादार शोधा",
   "inv_pay_search_placeholder": "पुरवठादाराचे नाव किंवा कोड",
   "inv_pay_filter": "दाखवा",
   "inv_pay_filter_all": "प्रत्येक पुरवठादार",
   "inv_pay_filter_owing": "ज्यांचे देणे आहे",
   "inv_pay_filter_overdue": "मुदत संपलेले",
   "inv_pay_filter_credit": "तुमच्या बाजूने",
-  "inv_pay_noun": "देय",
   "inv_pay_noun_one": "देय",
   "inv_pay_empty_title": "अजून काही देणे नाही",
-  "inv_pay_empty_desc": "पोस्ट केलेली पुरवठादार बिले आणि सुरुवातीची शिल्लक येथे दिसतात, बाकी रकमेसह.",
-  "inv_pay_no_match": "काहीही जुळत नाही.",
   "inv_pay_caption": "प्रत्येक पुरवठादाराचे देणे",
-  "inv_pay_col_balance": "शिल्लक",
-  "inv_pay_oldest_due": "सर्वात जुने देय {date}",
-  "inv_pay_nothing_overdue": "काहीही मुदत संपलेले नाही",
   "inv_pay_overdue_amount": "{amount} मुदत संपलेले",
   "inv_pay_credit_days": "{days} दिवस उधारी",
   "inv_pay_bank_last4": "बँक ••{last4}",
   "inv_pay_opening": "सुरुवातीची शिल्लक",
-  "inv_pay_billed": "बिले",
-  "inv_pay_returned": "डेबिट नोट",
-  "inv_pay_paid": "भरले",
   "inv_pay_open_items": "अजून बाकी",
-  "inv_pay_nothing_open": "कोणतेही बिल भरायचे बाकी नाही.",
   "inv_pay_col_document": "बिल",
   "inv_pay_col_due": "देय तारीख",
   "inv_pay_col_total": "एकूण",
   "inv_pay_col_outstanding": "बाकी",
-  "inv_pay_due_on": "देय {date}",
   "inv_pay_round_off_note": "पूर्ण परत केलेल्या बिलाचा राउंड-ऑफ बाकी राहतो: तो भरा, नाहीतर तो खात्यावर राहील.",
   "inv_pay_advances": "लागू करायचे आगाऊ",
   "inv_pay_col_payment": "पेमेंट",
@@ -19112,8 +18974,6 @@
   "inv_pay_col_debit": "डेबिट",
   "inv_pay_col_credit": "क्रेडिट",
   "inv_pay_col_running": "शिल्लक",
-  "inv_pay_brought_forward": "पुढे आणलेले",
-  "inv_pay_closing": "अखेरची शिल्लक",
   "inv_pay_cr": "{amount} Cr",
   "inv_pay_dr": "{amount} Dr",
   "inv_pay_cr_dr_note": "Cr: तुमचे पुरवठादाराला देणे. Dr: पुरवठादाराचे तुम्हाला देणे.",
@@ -19167,16 +19027,12 @@
   "inv_pay_save_amount": "{amount} नोंदवा",
   "inv_pay_toast_saved": "पेमेंट {number} नोंदवले",
   "inv_pay_toast_saved_advance": "पेमेंट {number} नोंदवले; {left} आगाऊ ठेवले",
-  "inv_pay_search_payments": "पेमेंट शोधा",
-  "inv_pay_search_payments_placeholder": "VP-0012, संदर्भ किंवा पुरवठादार",
   "inv_pay_every_method": "प्रत्येक पद्धत",
   "inv_pay_show": "दाखवा",
-  "inv_pay_show_all_payments": "प्रत्येक पेमेंट",
   "inv_pay_show_advances": "ज्यांवर आगाऊ बाकी आहे",
   "inv_pay_payments_noun": "पेमेंट",
   "inv_pay_payments_empty_title": "अजून कोणतेही पेमेंट नाही",
   "inv_pay_payments_empty_desc": "तुमचे देणे बरोबर राहण्यासाठी पुरवठादारांना दिलेले पैसे नोंदवा.",
-  "inv_pay_advance_left": "{amount} आगाऊ",
   "err_vendor_payment_not_found": "हे पेमेंट या व्यवसायात नाही.",
   "err_vendor_payment_invalid": "पेमेंट तपासा: कसे दिले, कोठून, संदर्भ आणि तारीख.",
   "err_vendor_payment_allocation_invalid": "एखादे बिल हे पेमेंट घेऊ शकत नाही. बिले आणि रक्कम तपासा.",
@@ -19249,11 +19105,8 @@
   "finance_books_col_balance_today": "आजची शिल्लक",
   "finance_books_col_change": "बदल",
   "finance_books_col_credit": "जमा",
-  "finance_books_col_date": "तारीख",
   "finance_books_col_debit": "नावे",
-  "finance_books_col_group": "गट",
   "finance_books_col_particulars": "तपशील",
-  "finance_books_col_type": "प्रकार",
   "finance_books_currency_entries": [
     {
       "declarations": [
@@ -19274,7 +19127,6 @@
   "finance_books_customer_search": "नाव किंवा फोनने शोधा",
   "finance_books_customer_type": "किमान 2 अक्षरे लिहा",
   "finance_books_day_book_caption": "रोजकीर्दीतील नोंदी",
-  "finance_books_day_book_lead": "या कालावधीत वहीत नोंदलेली प्रत्येक नोंद, क्रमाने. प्रत्येक नोंद तिची विक्री किंवा खर्च उघडते.",
   "finance_books_day_book_none": "या कालावधीत कोणतीही नोंद नाही.",
   "finance_books_day_book_none_type": "या कालावधीत या प्रकारची कोणतीही नोंद नाही.",
   "finance_books_doc_credit_note": "क्रेडिट नोट",
@@ -19745,7 +19597,6 @@
   "finance_gstr3b_t61": "6.1 कर भरणा",
   "finance_gstr3b_t61_head": "कर शीर्ष",
   "finance_gstr3b_t61_payable": "देय",
-  "finance_gstr3b_t61_itc": "क्रेडिटमधून भरलेले",
   "finance_gstr3b_t61_cash": "रोखीने भरलेले",
   "finance_gstr3b_t61_left": "पुढे नेलेले क्रेडिट",
   "finance_gstr3b_taxable": "करपात्र मूल्य",
@@ -20583,7 +20434,6 @@
   "finance_gstr2b_import_done": "{month} साठी {rows} दस्तऐवज इम्पोर्ट झाले.",
   "finance_gstr2b_import_skipped": "{count} दस्तऐवज वाचता आले नाहीत आणि वगळले.",
   "finance_gstr2b_imported_at": "{outlet} येथे {date} रोजी इम्पोर्ट केले",
-  "finance_gstr2b_generated": "पोर्टलवर {date} रोजी तयार",
   "finance_gstr2b_download": "CSV डाउनलोड करा",
   "finance_gstr2b_downloading": "तयार होत आहे…",
   "finance_gstr2b_empty": "{month} साठी कोणतेही GSTR-2B इम्पोर्ट झालेले नाही",
@@ -20623,7 +20473,6 @@
   "finance_gstr2b_kind_debit_note": "डेबिट नोट {ref}",
   "finance_gstr2b_kind_transfer_invoice": "ट्रान्सफर इनव्हॉइस {ref}",
   "finance_gstr2b_kind_transfer_credit_note": "ट्रान्सफर क्रेडिट नोट {ref}",
-  "finance_gstr2b_at_outlet": "{outlet} येथे",
   "finance_gstr2b_doc_inv": "इनव्हॉइस",
   "finance_gstr2b_doc_cn": "क्रेडिट नोट",
   "finance_gstr2b_doc_dn": "डेबिट नोट",
@@ -20632,7 +20481,6 @@
   "finance_gstr2b_no_rows": "या फिल्टरशी कोणताही दस्तऐवज जुळत नाही.",
   "finance_gstr2b_statement_itc": "विवरणातील दस्तऐवजांमध्ये उपलब्ध ITC: IGST {igst} · CGST {cgst} · SGST/UTGST {sgst} · सेस {cess}",
   "finance_gstr2b_footnote": "दस्तऐवज पुरवठादाराचा GSTIN, आर्थिक वर्ष आणि इनव्हॉइस नंबर (फक्त अक्षरे आणि अंक, सुरुवातीचे शून्य वगळून) यावरून जुळवले जातात. अंतिम निर्णय पोर्टलच्या ITC सारांशाचा आहे, आणि रिटर्न तुमचा CA भरतो; Luna काहीही भरत नाही.",
-  "finance_gstr2b_open_doc": "{ref} उघडा",
   "err_gstr_2b_import_unreadable": "ही Luna वाचू शकेल अशी GSTR-2B JSON फाइल नाही. ती GST पोर्टलवरून पुन्हा डाउनलोड करा (Returns › GSTR-2B › Download › Generate JSON file).",
   "err_gstr_2b_import_too_large": "प्रत्येकी जास्तीत जास्त 20 MB च्या कमाल 10 GSTR-2B JSON फाइल अपलोड करा.",
   "err_gstr_2b_gstin_mismatch": "हे GSTR-2B दुसऱ्या GSTIN चे आहे. या व्यवसायाच्या GSTIN (Settings › Tax) चे डाउनलोड करा.",
@@ -20646,14 +20494,12 @@
   "finance_books_pl_other_income": "इतर उत्पन्न",
   "finance_books_pl_total_other_income": "एकूण इतर उत्पन्न",
   "finance_books_pl_gross_profit": "एकूण नफा",
-  "finance_books_pl_gross_margin": "एकूण मार्जिन",
   "finance_books_pl_margin_hint": "महसुलाच्या {margin}",
   "finance_books_pl_compare_label": "तुलना",
   "finance_books_pl_compare_none": "काहीही नाही",
   "finance_books_pl_compare_previous": "मागील कालावधी",
   "finance_books_pl_compare_last_year": "मागील वर्ष",
   "finance_books_pl_caption": "नफा आणि तोटा, {period}",
-  "finance_books_pl_col_change": "बदल",
   "finance_books_pl_open_ledger": "या कालावधीचे {account} खाते उघडा",
   "finance_books_pl_locked_final": "हे आकडे अंतिम आहेत",
   "finance_books_pl_locked_partly": "या कालावधीचा काही भाग बंद आहे",
@@ -20790,12 +20636,10 @@
   "finance_books_doc_wallet_entry": "स्टोअर क्रेडिट टॉप-अप",
   "finance_books_doc_gift_voucher": "गिफ्ट व्हाउचर",
   "finance_sv_title": "गिफ्ट व्हाउचर आणि स्टोअर क्रेडिट",
-  "finance_sv_lead": "तुम्ही विकलेली व्हाउचर आणि ग्राहकांचे स्टोअर क्रेडिट. वापरले जाईपर्यंत दोन्ही तुमची देणी आहेत; GST वापरताना वस्तूंवर लागतो, विकताना नाही.",
   "finance_sv_forbidden": "{business} मधील गिफ्ट व्हाउचर आणि स्टोअर क्रेडिट व्यवस्थापक आणि अकाउंटंटसाठी आहेत.",
   "finance_sv_total_liability": "स्टोअर्ड व्हॅल्यूची देणी",
   "finance_sv_voucher_liability": "न वापरलेली व्हाउचर",
   "finance_sv_wallet_liability": "स्टोअर क्रेडिट",
-  "finance_sv_vouchers_outstanding": "शिल्लक असलेली व्हाउचर",
   "finance_sv_liability_note": "वापरले जाईपर्यंत तुमच्या खात्यांमध्ये देणी म्हणून राहते. मुदत संपलेल्या व्हाउचरची शिल्लक उत्पन्न होते (GST नाही).",
   "finance_sv_issue_button": "गिफ्ट व्हाउचर विका",
   "finance_sv_issue_title": "गिफ्ट व्हाउचर विका",
@@ -20820,27 +20664,22 @@
   "finance_sv_code_copy": "कोड कॉपी करा",
   "finance_sv_tab_vouchers": "व्हाउचर",
   "finance_sv_tab_wallets": "स्टोअर क्रेडिट",
-  "finance_sv_search": "व्हाउचर क्रमांक (GV-0012)",
   "finance_sv_filter_status": "स्थिती",
   "finance_sv_awaiting_expiry": "मुदत संपलेल्या व्हाउचरवरील {amount} दावा न केलेले म्हणून बंद केले जात आहेत.",
-  "finance_sv_vouchers_noun": "गिफ्ट व्हाउचर",
   "finance_sv_vouchers_empty_title": "अजून कोणतेही गिफ्ट व्हाउचर नाहीत",
   "finance_sv_vouchers_empty_desc": "इथून किंवा टिलवरून एक विका; त्याची रक्कम अनेक भेटींमध्ये वापरता येते.",
   "finance_sv_no_match": "कोणतेही व्हाउचर जुळत नाही.",
   "finance_sv_vouchers_caption": "गिफ्ट व्हाउचर, नवीन आधी",
   "finance_sv_col_voucher": "व्हाउचर",
-  "finance_sv_col_status": "स्थिती",
   "finance_sv_col_value": "रक्कम",
   "finance_sv_col_balance": "शिल्लक",
   "finance_sv_col_expires": "कधीपर्यंत वैध",
-  "finance_sv_col_sold": "विकले",
   "finance_sv_no_expiry": "मुदत नाही",
   "finance_sv_status_active": "सक्रिय",
   "finance_sv_status_used": "पूर्ण वापरले",
   "finance_sv_status_expired": "मुदत संपली",
   "finance_sv_status_voided": "रद्द",
   "finance_sv_status_replaced": "बदलले",
-  "finance_sv_wallets_noun": "स्टोअर क्रेडिट",
   "finance_sv_wallets_empty_title": "अजून कोणतेही स्टोअर क्रेडिट नाही",
   "finance_sv_wallets_empty_desc": "ग्राहकाच्या प्रोफाइलमधून टॉप-अप करा, किंवा रिटर्न त्यांच्या स्टोअर क्रेडिटमध्ये जमा करा.",
   "finance_sv_customer_unnamed": "ग्राहक",
@@ -20892,18 +20731,18 @@
   "dash_rr_size_curve_desc": "साइझनुसार विकलेले नग विरुद्ध साइझनुसार हातातील स्टॉक.",
   "dash_rr_ageing": "स्टॉकचे वय",
   "dash_rr_ageing_desc": "हातातील स्टॉक, तो किती दिवसांपूर्वी आला त्यानुसार.",
-  "dash_rr_abc": "ABC विश्लेषण",
+  "dash_rr_abc": "सर्वाधिक विक्री (A, B, C)",
   "dash_rr_abc_desc": "विक्री किंवा मार्जिननुसार स्टाइल A, B आणि C मध्ये विभागलेले.",
   "dash_rr_valuation": "स्टॉक मूल्यांकन",
   "dash_rr_valuation_desc": "भारित सरासरी किमतीवर स्टॉक, हिशोबाच्या वह्यांशी जुळवणीसह.",
-  "dash_rr_gmroi": "GMROI",
+  "dash_rr_gmroi": "स्टॉकवरील कमाई",
   "dash_rr_gmroi_desc": "किमतीवर ठेवलेल्या स्टॉकच्या प्रत्येक एककावर मिळालेला सकल मार्जिन.",
   "dash_rr_lead_sell_through": "विकलेले ÷ (सुरुवातीचा स्टॉक + कालावधीत आलेला माल). एक सीझन पाहण्यासाठी कलेक्शन निवडा.",
   "dash_rr_lead_size_curve": "प्रत्येक साइझ किती विकतो आणि तुमच्याकडे किती आहे याची तुलना. एखादी स्टाइल किंवा कॅटेगरी निवडा.",
   "dash_rr_lead_ageing": "आजचा स्टॉक, आल्याच्या तारखेनुसार विभागलेला, सर्वात जुना शेवटी.",
   "dash_rr_lead_abc": "A म्हणजे बहुतेक विक्री देणाऱ्या थोड्या ओळी, C म्हणजे उरलेली लांब रांग.",
   "dash_rr_lead_valuation": "भारित सरासरी किमतीवर आज तुमच्या स्टॉकची किंमत.",
-  "dash_rr_lead_gmroi": "सकल मार्जिन ÷ कालावधीतील सरासरी स्टॉक (किमतीवर). 1 पेक्षा जास्त म्हणजे स्टॉकने त्याच्या किमतीपेक्षा जास्त कमावले.",
+  "dash_rr_lead_gmroi": "कालावधीत किमतीवर ठेवलेल्या प्रत्येक 1 च्या स्टॉकवर मिळालेला एकूण नफा (GMROI). 1 पेक्षा जास्त म्हणजे स्टॉकने ठेवण्याच्या खर्चापेक्षा जास्त कमावले.",
   "dash_rr_by": "गट",
   "dash_rr_by_category": "कॅटेगरी",
   "dash_rr_by_style": "स्टाइल",
@@ -20981,6 +20820,33 @@
   "dash_rr_open_report": "{report} उघडा",
   "dash_rr_unmatched": "{amount} ची विक्री वगळली: या ओळींना स्वतःचा स्टॉक आयटम नाही (सेवा, किट), त्यामुळे त्यांची किंमत नाही.",
   "dash_rr_parity_off_ledger": "{count} स्टॉक आयटममध्ये असा स्टॉक आहे ज्यामागे स्टॉक मूव्हमेंट नाही (हाताने लिहिलेला किंवा इम्पोर्ट केलेला, किंवा शून्याखाली आणि 0 धरलेला): फरकातील {amount}.",
+  "dash_ui_rr_locked_title": "रिटेल रिपोर्ट Growth प्लॅनमध्ये आहेत",
+  "dash_ui_rr_none_received": "या कालावधीत काहीही आले नाही, म्हणून 'आले' स्तंभ नाही.",
+  "dash_ui_sp_after_discounts": "{amount} ओळ सवलतीनंतर",
+  "dash_ui_sp_commission_sub": "परताव्यानंतर",
+  "dash_ui_sp_discount_sub": "सवलतीआधी {amount} वर दिली",
+  "dash_ui_sp_error": "सेल्सपर्सनचे आकडे लोड झाले नाहीत.",
+  "dash_ui_sp_locked_title": "सेल्सपर्सन रिपोर्ट Growth प्लॅनमध्ये आहेत",
+  "dash_ui_sp_net": "सेल्सपर्सनची निव्वळ विक्री",
+  "dash_ui_sp_no_commission": "या कालावधीत कमिशन नाही",
+  "dash_ui_sp_none_title": "{period}, सेल्सपर्सन असलेली विक्री नाही",
+  "dash_ui_sp_people": "सेल्सपर्सननुसार",
+  "dash_ui_sp_ranking": "प्रत्येक व्यक्तीची निव्वळ विक्री",
+  "dash_ui_sp_units": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 नग विकला",
+        "countPlural=other": "{count} नग विकले"
+      }
+    }
+  ],
   "finance_books_acct_capital": "भांडवल खाते",
   "finance_books_acct_retained_earnings": "राखीव नफा (पुढे आणलेला नफा)",
   "finance_books_bs_assets": "मालमत्ता",
@@ -21083,7 +20949,6 @@
   "finance_books_opening_creditors": "पुरवठादारांची देणी",
   "finance_books_opening_creditors_hint": "प्रत्येक पुरवठादारावर ठेवले जाते (सुरुवातीची शिल्लक) आणि स्वतंत्र नोंदवले जाते. ते पुरवठादारावर बदला.",
   "finance_books_opening_supplier": "पुरवठादार",
-  "finance_books_opening_as_on": "तारखेला",
   "finance_books_opening_owed": "देणे",
   "finance_books_opening_other_date": "सुरुवातीची तारीख नाही",
   "finance_books_opening_balancing": "समतोल रक्कम कुठे जाईल",
@@ -21097,7 +20962,6 @@
   "finance_books_opening_balancing_amount": "समतोल रक्कम (जमा)",
   "finance_books_opening_totals": "नावे = जमा",
   "finance_books_opening_totals_note": "शेवटी जतन केल्याप्रमाणे. अद्ययावत करण्यासाठी जतन करा किंवा नोंदवा.",
-  "finance_books_opening_save": "मसुदा जतन करा",
   "finance_books_opening_saved": "मसुदा जतन झाला",
   "finance_books_opening_save_failed": "सुरुवातीची शिल्लक जतन करता आली नाही",
   "finance_books_opening_post": "सुरुवातीची शिल्लक नोंदवा",
@@ -21170,8 +21034,6 @@
   "orders_alt_due_today": "आज",
   "orders_alt_due_on": "{date} पर्यंत",
   "orders_alt_filter_all": "सर्व",
-  "orders_alt_filter_today": "आज ({count})",
-  "orders_alt_filter_overdue": "उशीर ({count})",
   "orders_alt_filter_label": "दाखवा",
   "orders_alt_filter_tailor": "शिंपी",
   "orders_alt_tailor_any": "कोणताही शिंपी",
@@ -21273,6 +21135,35 @@
   "orders_alt_charge_void_body": "त्याची ओळ किंवा बिल रद्द किंवा परत झाले. व्यवस्थापक त्याशिवाय कपडा परत देऊ शकतात.",
   "orders_alt_waive": "चार्जशिवाय परत द्या",
   "orders_alt_bill_left_open": "चार्ज बिल अजून उघडे आहे. बिलातून पूर्ण करा किंवा परतावा द्या.",
+  "orders_alt_ui_does": "विक्रीनंतर कपडे शिलाईसाठी घ्या, ग्राहकाला पावती द्या आणि परत देईपर्यंत त्यांचा मागोवा ठेवा.",
+  "orders_alt_ui_error": "तिकिटे सुरक्षित आहेत. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+  "orders_alt_ui_error_title": "बदल बोर्ड लोड झाला नाही",
+  "orders_alt_ui_gantt_lead": "प्रत्येक कपडा आल्याच्या दिवसापासून देय दिवसाच्या शेवटपर्यंत, शिंप्यानुसार. उघडण्यासाठी टॅप करा.",
+  "orders_alt_ui_gantt_ready": "तयार, ग्राहकाची प्रतीक्षा",
+  "orders_alt_ui_loading": "बदल बोर्ड लोड होत आहे",
+  "orders_alt_ui_meta": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "दुकानात 1 कपडा",
+        "countPlural=other": "दुकानात {count} कपडे"
+      }
+    }
+  ],
+  "orders_alt_ui_no_match": "या फिल्टरशी जुळणारी तिकिटे नाहीत",
+  "orders_alt_ui_off_ask": "हे चालू करण्यासाठी मालकाला सांगा.",
+  "orders_alt_ui_off_owner": "हे सेटिंग्स › फीचर्समध्ये चालू करा.",
+  "orders_alt_ui_off_title": "बदल बंद आहे",
+  "orders_alt_ui_open_orders": "ऑर्डर उघडा",
+  "orders_alt_ui_open_till": "काउंटर उघडा",
+  "orders_alt_ui_restricted_title": "बदल आउटलेटच्या टीमला दिसतात",
+  "orders_alt_ui_workload": "प्रत्येक शिंप्याचे काम",
   "inv_supplier_brand_managed": "या पुरवठादाराचा तपशील मुख्य कार्यालय सांभाळते (HQ › पुरवठादार). इथे तुम्ही नोंदी आणि ओपनिंग बॅलन्स बदलू शकता; त्याची बिले आणि पेमेंट याच आउटलेटची राहतात.",
   "inv_supplier_brand_badge": "ब्रँड",
   "hq_nav_suppliers": "पुरवठादार",
@@ -21781,6 +21672,191 @@
   ],
   "inv_ui_ro_needing_body": "कोणताही रीऑर्डर नियम सेट नाही, त्यामुळे आपोआप काहीही पुन्हा ऑर्डर होत नाही. एक नियम जोडा: ठरलेला रीऑर्डर पॉइंट, किंवा अलीकडील विक्रीवरून लेव्हल.",
   "inv_ui_ro_see_items": "संपलेले पाहा",
+  "inv_u4_age_older": "जुने",
+  "inv_u4_age_week": "या आठवड्यात",
+  "inv_u4_age_weeks": "1–4 आठवडे",
+  "inv_u4_bill_cgst_sgst_sub": "CGST {cgst} + SGST {sgst}",
+  "inv_u4_bill_days_late": "{days} दिवस उशीर",
+  "inv_u4_bill_error": "बिले लोड झाली नाहीत. तुम्ही नोंदवलेले काहीही हरवलेले नाही.",
+  "inv_u4_bill_facts": "या बिलाबद्दल",
+  "inv_u4_bill_first_run_waiting": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} ची {count} पावती बिलाची वाट पाहत आहे. देणे आणि तारीख पाहण्यासाठी ते नोंदवा.",
+        "countPlural=other": "{amount} च्या {count} पावत्या बिलांची वाट पाहत आहेत. देणे आणि तारीख पाहण्यासाठी ती नोंदवा."
+      }
+    }
+  ],
+  "inv_u4_bill_forbidden_title": "बिले व्यवस्थापक आणि लेखापालांसाठी आहेत",
+  "inv_u4_bill_gst_rate": "GST {rate}%",
+  "inv_u4_bill_igst_sub": "IGST {amount}",
+  "inv_u4_bill_itc_blocked_sub": "{amount} क्लेम करता येत नाही",
+  "inv_u4_bill_no_match": "या फिल्टरशी जुळणारे बिल नाही",
+  "inv_u4_bill_no_match_q": "“{q}” शी जुळणारे बिल नाही",
+  "inv_u4_bill_paid": "भरले",
+  "inv_u4_bill_ref_sub": "{price} ला मिळाले",
+  "inv_u4_bill_settled_sub": "{paid} भरले · {returned} परत",
+  "inv_u4_bill_taxable_sub": "GST आधी {taxable} · {gst}",
+  "inv_u4_bill_waiting": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} ची {count} पावती तिच्या बिलाची वाट पाहत आहे",
+        "countPlural=other": "{amount} च्या {count} पावत्या त्यांच्या बिलांची वाट पाहत आहेत"
+      }
+    }
+  ],
+  "inv_u4_bill_waiting_detail": "सर्वात जुनी {date} ला आली. पुरवठादाराचे बिल नोंदवा म्हणजे ते देण्यात मोजले जाईल.",
+  "inv_u4_editor_forbidden_title": "हे तुमच्या भूमिकेत नाही",
+  "inv_u4_enter_bill": "बिल नोंदवा",
+  "inv_u4_enter_bills": "बिले नोंदवा",
+  "inv_u4_grn_against": "{po} विरुद्ध",
+  "inv_u4_grn_billed": "बिल झाले",
+  "inv_u4_grn_charges_sub": "{charges} भाडे व शुल्क समाविष्ट, {basis} वाटले",
+  "inv_u4_grn_col_billing": "बिलिंग",
+  "inv_u4_grn_error": "मिळालेला माल लोड झाला नाही. स्टॉक सुरक्षित आहे.",
+  "inv_u4_grn_facts": "या पावतीबद्दल",
+  "inv_u4_grn_forbidden_title": "मिळालेला माल तुमच्या भूमिकेत नाही",
+  "inv_u4_grn_load_error": "ही पावती लोड झाली नाही",
+  "inv_u4_grn_no_match": "या फिल्टरशी जुळणारी पावती नाही",
+  "inv_u4_grn_no_match_q": "“{q}” शी जुळणारी पावती नाही",
+  "inv_u4_grn_no_po": "खरेदी ऑर्डरशिवाय",
+  "inv_u4_grn_not_billed": "अजून बिल नाही",
+  "inv_u4_grn_part_billed": "अंशतः बिल",
+  "inv_u4_grn_to_bill": "{amount} चे बिल बाकी",
+  "inv_u4_pay_age_aria": "{supplier} चे देणे, देय तारखेनंतरच्या दिवसांनुसार",
+  "inv_u4_pay_ageing_label": "देणे, देय तारखेनंतरच्या दिवसांनुसार",
+  "inv_u4_pay_by_supplier": "पुरवठादारानुसार",
+  "inv_u4_pay_by_supplier_desc": "सर्वाधिक थकीत आधी. बिले आणि स्टेटमेंटसाठी पुरवठादार उघडा.",
+  "inv_u4_pay_col_age": "वयानुसार",
+  "inv_u4_pay_col_credit": "क्रेडिट",
+  "inv_u4_pay_col_owed": "देणे",
+  "inv_u4_pay_col_past_due": "मुदत संपलेले",
+  "inv_u4_pay_credit_sub": "बिलांवर वापरायचे ॲडव्हान्स आणि डेबिट नोट",
+  "inv_u4_pay_error": "देणी लोड झाली नाहीत. बिले आणि पेमेंट सुरक्षित आहेत.",
+  "inv_u4_pay_first_run": "पुरवठादाराचे बिल नोंदवल्यावर त्यांचे देणे इथे दिसेल, आणि प्रत्येक बिल किती उशिरा आहे तेही.",
+  "inv_u4_pay_forbidden_title": "देणी व्यवस्थापक आणि लेखापालांसाठी आहेत",
+  "inv_u4_pay_meta": "{date} पर्यंत",
+  "inv_u4_pay_no_match_filter": "“{filter}” मध्ये पुरवठादार नाही",
+  "inv_u4_pay_no_match_q": "“{q}” शी जुळणारा पुरवठादार नाही",
+  "inv_u4_pay_no_suppliers_owed": "अजून कोणत्याही पुरवठादाराचे देणे नाही.",
+  "inv_u4_pay_nothing_owed_unbilled": "अजून काही देणे नाही: या मालाचे बिल नोंदवलेले नाही",
+  "inv_u4_pay_nothing_past_due": "काहीही मुदत संपलेले नाही",
+  "inv_u4_pay_oldest_due": "{date} पासून थकीत",
+  "inv_u4_pay_open_statement": "स्टेटमेंट उघडा",
+  "inv_u4_pay_past_due_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} मुदत संपलेले · {count} पुरवठादार",
+        "countPlural=other": "{amount} मुदत संपलेले · {count} पुरवठादार"
+      }
+    }
+  ],
+  "inv_u4_pay_see_credits": "क्रेडिट पहा",
+  "inv_u4_pay_see_past_due": "मुदत संपलेले पहा",
+  "inv_u4_pay_to_bill": "मिळाले, अजून बिल नाही",
+  "inv_u4_pay_to_bill_by_age": "बिल न झालेला माल, कधी आला त्यानुसार",
+  "inv_u4_pay_to_bill_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} पावती · {date} पासून",
+        "countPlural=other": "{count} पावत्या · सर्वात जुनी {date}"
+      }
+    }
+  ],
+  "inv_u4_pay_to_bill_sub_old": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} पावती · {date} पासून, {days} दिवस",
+        "countPlural=other": "{count} पावत्या · सर्वात जुनी {date}, {days} दिवस"
+      }
+    }
+  ],
+  "inv_u4_paym_error": "पेमेंट लोड झाले नाहीत. नोंदवलेले काहीही हरवलेले नाही.",
+  "inv_u4_paym_facts": "या पेमेंटबद्दल",
+  "inv_u4_paym_from_ref": "{from} · {reference}",
+  "inv_u4_paym_no_match": "या फिल्टरशी जुळणारे पेमेंट नाही",
+  "inv_u4_paym_no_match_q": "“{q}” शी जुळणारे पेमेंट नाही",
+  "inv_u4_paym_search": "पेमेंट क्रमांक, संदर्भ किंवा पुरवठादार",
+  "inv_u4_po_cant_edit": "{number} बदलता येत नाही",
+  "inv_u4_po_days_late": "{days} दिवस उशीर",
+  "inv_u4_po_each": "{price} / {unit}",
+  "inv_u4_po_error": "खरेदी ऑर्डर लोड झाल्या नाहीत. तुमच्या ऑर्डर सुरक्षित आहेत.",
+  "inv_u4_po_facts": "या ऑर्डरबद्दल",
+  "inv_u4_po_late_sub": "उशीर",
+  "inv_u4_po_load_error": "ही खरेदी ऑर्डर लोड झाली नाही",
+  "inv_u4_po_no_match": "या फिल्टरशी जुळणारी ऑर्डर नाही",
+  "inv_u4_po_no_match_q": "“{q}” शी जुळणारी ऑर्डर नाही",
+  "inv_u4_po_none_open": "कोणतीही ऑर्डर उघडी नाही",
+  "inv_u4_po_open": "{number} उघडा",
+  "inv_u4_po_ordered": "{date} ला ऑर्डर",
+  "inv_u4_po_ordered_auto": "{date} ला आपोआप पुन्हा ऑर्डर",
+  "inv_u4_po_tab_approve": "मंजुरी बाकी",
+  "inv_u4_po_tax_sub": "GST आधी {taxable} · {kind}",
+  "inv_u4_ret_against": "{bill} · {invoice} विरुद्ध",
+  "inv_u4_ret_col_note": "डेबिट नोट",
+  "inv_u4_ret_error": "परतावे लोड झाले नाहीत. डेबिट नोट सुरक्षित आहेत.",
+  "inv_u4_ret_facts": "या परताव्याबद्दल",
+  "inv_u4_ret_forbidden_title": "परतावे व्यवस्थापक आणि लेखापालांसाठी आहेत",
+  "inv_u4_ret_from_stock": "स्टॉकमधून, बिलाशिवाय",
+  "inv_u4_ret_load_error": "हा परतावा लोड झाला नाही",
+  "inv_u4_ret_no_match": "या फिल्टरशी जुळणारा परतावा नाही",
+  "inv_u4_ret_no_match_q": "“{q}” शी जुळणारा परतावा नाही",
+  "inv_u4_ret_variance_sub": "{amount} किंमत फरक खात्यात",
+  "inv_u4_sup_brought_forward": "मागील शिल्लक: {amount}",
+  "inv_u4_sup_by_age": "देय तारखेनंतरच्या दिवसांनुसार",
+  "inv_u4_sup_closing": "अंतिम शिल्लक: {amount}.",
+  "inv_u4_sup_col_terms": "अटी",
+  "inv_u4_sup_error": "पुरवठादार लोड झाले नाहीत.",
+  "inv_u4_sup_flow_billed": "बिल",
+  "inv_u4_sup_flow_desc": "बार म्हणजे त्यांची बिले; रेषा म्हणजे तुम्ही भरलेले किंवा परत केलेले. बारखाली रेषा म्हणजे देणे वाढत आहे.",
+  "inv_u4_sup_flow_settled": "भरले किंवा परत",
+  "inv_u4_sup_flow_title": "महिन्यानुसार बिल आणि पेमेंट",
+  "inv_u4_sup_in_favour": "तुमच्या बाजूने",
+  "inv_u4_sup_load_error": "या पुरवठादाराचे खाते लोड झाले नाही",
+  "inv_u4_sup_no_terms": "क्रेडिट अटी नाहीत",
+  "inv_u4_sup_nothing_billed": "{supplier} कडून अजून बिल नाही",
+  "inv_u4_sup_nothing_billed_desc": "त्यांची बिले, पेमेंट आणि डेबिट नोट नोंदवल्यावर इथे दिसतील.",
+  "inv_u4_sup_open": "तपशील उघडा",
+  "inv_u4_sup_paid_so_far": "आतापर्यंत भरले",
+  "inv_u4_sup_returned_sub": "{amount} डेबिट नोटने परत",
+  "inv_u4_sup_settled_sub": "{amount} भरले किंवा परत",
+  "inv_u4_sup_statement_empty": "या तारखांमध्ये काही नाही.",
+  "inv_u4_sup_statement_error": "स्टेटमेंट लोड झाले नाही.",
   "hq_sup_unlink_title": "{name} वेगळे करायचे?",
   "hq_sup_unlink_body": "आउटलेट हा पुरवठादार त्याच्या बिलांसह आणि पेमेंटसह स्वतःचा म्हणून ठेवते, पण तुमचे पुढचे बदल तिथे पोहोचणार नाहीत.",
   "hq_sup_skipped_row": "{name}: {reason}",
@@ -21797,8 +21873,6 @@
   "err_customer_receipt_void_reason_required": "ही पावती का रद्द केली जात आहे ते सांगा.",
   "err_customer_receipt_void_drawer_closed": "ही रोकड अशा गल्ला सत्रात गेली जे आता बंद झाले आहे, त्यामुळे पावती रद्द करता येत नाही. त्याऐवजी रोकड परत दिल्याची नोंद करा.",
   "finance_recv_receipts_title": "पावत्या",
-  "finance_recv_receipts_lead": "ग्राहकांनी त्यांच्या खात्यावर केलेली प्रत्येक रक्कम, नवीन आधी.",
-  "finance_recv_receipts_noun": "पावत्या",
   "finance_recv_receipts_link": "पावत्या",
   "finance_recv_receipts_empty_title": "अजून पावत्या नाहीत",
   "finance_recv_receipts_empty_desc": "ग्राहकाने खात्यावर पैसे दिले की त्याच्या खाते पानावरून नोंद करा; ती इथे दिसेल.",
@@ -21840,6 +21914,337 @@
   "finance_recv_received_on_future": "पावतीवर पुढची तारीख टाकता येत नाही.",
   "finance_recv_keep_advance": "आगाऊ म्हणून ठेवा",
   "finance_recv_keep_advance_help": "आता बिलांवर लागू करू नका; नंतर खात्यातून लागू करा.",
+  "finance_ui_books_bs_funded": "यासाठी पैसा कुठून आला",
+  "finance_ui_books_bs_on": "{date} अखेरीस",
+  "finance_ui_books_bs_owns": "व्यवसायाच्या मालकीचे",
+  "finance_ui_books_bs_summary": "ताळेबंद सारांश",
+  "finance_ui_books_close_progress": "{count} पैकी {done} तपासण्या पूर्ण",
+  "finance_ui_books_close_progress_label": "{month} च्या पूर्ण तपासण्या",
+  "finance_ui_books_day_lead": "या कालावधीत नोंदलेली प्रत्येक एंट्री, क्रमाने. तिची विक्री, बिल किंवा खर्च पाहण्यासाठी ती उघडा.",
+  "finance_ui_books_entries": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} एंट्री",
+        "countPlural=other": "{count} एंट्री"
+      }
+    }
+  ],
+  "finance_ui_books_nil": "शून्य",
+  "finance_ui_books_open_statement": "{account} चे स्टेटमेंट उघडा",
+  "finance_ui_books_opening_as_on": "{date} रोजी",
+  "finance_ui_books_opening_creditors_none": "कोणत्याही पुरवठादाराचा ओपनिंग बॅलन्स नाही.",
+  "finance_ui_books_opening_money_title": "रोख आणि बँक",
+  "finance_ui_books_opening_no_date": "तारीख ठरलेली नाही",
+  "finance_ui_books_opening_start_title": "तुम्ही Luna वर कधी सुरू करता",
+  "finance_ui_books_opening_stock_hint_none": "फक्त तपासणीसाठी: त्या दिवशी सरासरी किमतीवर अजून स्टॉक नाही. पुस्तकांत आधीच असलेला ओपनिंग स्टॉक: {suspense}.",
+  "finance_ui_books_opening_stock_title": "स्टॉक",
+  "finance_ui_books_pl_how_lead": "या कालावधीच्या विक्रीतून परतावे, मालाची किंमत आणि खर्च यांनी किती घेतले.",
+  "finance_ui_books_pl_how_title": "विक्रीपासून नफ्यापर्यंत",
+  "finance_ui_books_pl_no_expenses": "या कालावधीत कोणताही खर्च नोंदलेला नाही",
+  "finance_ui_books_pl_statement_lead": "या कालावधीतील एंट्री पाहण्यासाठी खाते उघडा.",
+  "finance_ui_books_pl_summary": "नफा-तोटा सारांश",
+  "finance_ui_books_pl_where_went": "उत्पन्न कुठे गेले",
+  "finance_ui_books_reopen_month_named": "{month} पुन्हा उघडा",
+  "finance_ui_books_tab_close": "महिना बंद",
+  "finance_ui_books_tab_opening": "ओपनिंग",
+  "finance_ui_books_tab_tally": "Tally",
+  "finance_ui_books_tb_folded": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} खात्यावर बॅलन्स नाही: {names}.",
+        "countPlural=other": "{count} खात्यांवर बॅलन्स नाही: {names}."
+      }
+    }
+  ],
+  "finance_ui_books_vs": "{period} च्या तुलनेत",
+  "finance_ui_books_wf_returns": "परतावे",
+  "finance_ui_books_wf_sales": "विक्री",
+  "finance_ui_exp_add_category": "श्रेणी जोडा",
+  "finance_ui_exp_by_category_lead": "पैसा कशावर गेला. नाकारलेला खर्च मोजला नाही.",
+  "finance_ui_exp_by_month_lead": "मंजुरीची वाट पाहणारा वर रेषांकित दिसतो.",
+  "finance_ui_exp_by_status": "स्थितीनुसार",
+  "finance_ui_exp_counted": "प्रलंबित, मंजूर आणि भरलेले",
+  "finance_ui_exp_decide": "मंजूर किंवा नाकारा",
+  "finance_ui_exp_no_categories_body": "प्रत्येक खर्च एका श्रेणीत जातो, जसे भाडे, वीज किंवा पगार. तुम्ही वापरता त्या जोडा, मग खर्च जोडा.",
+  "finance_ui_exp_no_categories_title": "सुरुवात करण्यासाठी एक श्रेणी जोडा",
+  "finance_ui_exp_none_in": "{period} मध्ये खर्च नाही",
+  "finance_ui_exp_none_in_range_desc": "या दिवसांसाठी काहीही जोडले नाही. मोठा कालावधी निवडा किंवा खर्च जोडा.",
+  "finance_ui_exp_rejected_apart": "नाकारलेले {amount} मोजले नाही",
+  "finance_ui_exp_review": "तपासा",
+  "finance_ui_exp_to_pay": "मंजूर, भरणे बाकी",
+  "finance_ui_exp_unpaid_sub": "{amount} मंजूर, भरणे बाकी",
+  "finance_ui_exp_vs": "{period} च्या तुलनेत",
+  "finance_ui_exp_waiting_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} मंजुरीच्या प्रतीक्षेत (1)",
+        "countPlural=other": "{amount} मंजुरीच्या प्रतीक्षेत ({count})"
+      }
+    }
+  ],
+  "finance_ui_export_acc_file": "याला एक-दोन मिनिटे लागतात. ती खाली अलीकडील फाइल्समध्ये दिसेल.",
+  "finance_ui_export_accounting_body": "तुमचे अकाउंटिंग सॉफ्टवेअर इम्पोर्ट करते ती फाइल. हीच Tally फाइल वह्या › Tally मध्ये निर्यात येथेही आहे.",
+  "finance_ui_export_col_file": "फाइल",
+  "finance_ui_export_dates": "तारखा",
+  "finance_ui_export_file": "फाइल",
+  "finance_ui_export_gst_body": "एखाद्या कालावधीची विक्री, परतावा आणि कर, GST रिटर्नला हवा तसा.",
+  "finance_ui_export_gst_file": "आधी पाहा, किंवा स्प्रेडशीट म्हणून डाउनलोड करा.",
+  "finance_ui_export_gst_off": "GST बंद आहे",
+  "finance_ui_export_lead": "तुमच्या अकाउंटंटला लागणारी प्रत्येक फाइल, एका ठिकाणी.",
+  "finance_ui_gst_before_filing": "फाइल करण्यापूर्वी",
+  "finance_ui_gst_blocks_filing": "फाइल करण्यापूर्वी हे दुरुस्त करा.",
+  "finance_ui_gst_by_head": "कर प्रकारानुसार",
+  "finance_ui_gst_col_cancelled": "रद्द",
+  "finance_ui_gst_col_document": "दस्तऐवज",
+  "finance_ui_gst_col_invoices": "इनव्हॉइस",
+  "finance_ui_gst_col_issued": "जारी",
+  "finance_ui_gst_col_line": "ओळ",
+  "finance_ui_gst_col_net": "निव्वळ जारी",
+  "finance_ui_gst_col_outlet": "आउटलेट",
+  "finance_ui_gst_col_pos": "पुरवठ्याचे ठिकाण",
+  "finance_ui_gst_col_recipient": "कोणाला गेले",
+  "finance_ui_gst_col_section": "विभाग",
+  "finance_ui_gst_col_series": "क्रमांक मालिका",
+  "finance_ui_gst_col_state": "स्थिती",
+  "finance_ui_gst_einv_blocked_sub": "आधी या इनव्हॉइसचा तपशील दुरुस्त करा",
+  "finance_ui_gst_einv_by_state": "स्थितीनुसार दस्तऐवज",
+  "finance_ui_gst_einv_exported_sub": "फाइलमध्ये आहे, पोर्टलच्या IRN ची वाट",
+  "finance_ui_gst_einv_how": "हे कसे चालते",
+  "finance_ui_gst_einv_none_yet": "या कालावधीत अजून IRN नाही",
+  "finance_ui_gst_einv_ready_sub": "पुढील डाउनलोड केलेल्या फाइलमध्ये जातील",
+  "finance_ui_gst_einv_ready_sub_many": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "या GSTIN वरील आउटलेटमध्ये",
+        "countPlural=other": "या GSTIN वरील सर्व {count} आउटलेटमध्ये"
+      }
+    }
+  ],
+  "finance_ui_gst_eway_exported_sub": "फाइलमध्ये आहे, ई-वे बिल क्रमांकाची वाट",
+  "finance_ui_gst_eway_irp": "हा GSTIN ई-इनव्हॉइसिंगवर आहे, त्यामुळे व्यापारी खरेदीदारांची ई-वे बिले IRN सोबत येतात. ती ई-इनव्हॉइसमधून पाठवा; बाकी इथे आहेत.",
+  "finance_ui_gst_eway_none_yet": "या कालावधीत अजून ई-वे बिल नाही",
+  "finance_ui_gst_eway_partb_lead": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} वाहन बदल Part-B फाइलची वाट पाहत आहे. ती डाउनलोड करून ई-वे बिल पोर्टलवर अपलोड करा.",
+        "countPlural=other": "{count} वाहन बदल Part-B फाइलची वाट पाहत आहेत. ती डाउनलोड करून ई-वे बिल पोर्टलवर अपलोड करा."
+      }
+    }
+  ],
+  "finance_ui_gst_examples": "उदा. {examples}",
+  "finance_ui_gst_from_credit": "क्रेडिटमधून · {head}",
+  "finance_ui_gst_gstr1_detail": "पोर्टलच्या ऑफलाइन टूलसाठी, विभागानुसार विक्री",
+  "finance_ui_gst_gstr2b_detail": "पुरवठादार स्टेटमेंट आपल्या बिलांशी जुळवा",
+  "finance_ui_gst_gstr3b_detail": "विक्रीवरील कर, क्रेडिट आणि रोखीत किती भरायचे",
+  "finance_ui_gst_net_sub": "इनव्हॉइसवरील करातून क्रेडिट नोट वजा करून",
+  "finance_ui_gst_nothing_in": "{names} मध्ये काहीही नाही.",
+  "finance_ui_gst_open_order": "ऑर्डर उघडा",
+  "finance_ui_gst_r1_eco": "यात ॲपमधून विकलेले {amount} समाविष्ट",
+  "finance_ui_gst_r1_net": "रिटर्नचे निव्वळ: करपात्र मूल्य {taxable}, कर {tax}.",
+  "finance_ui_gst_r1_summary": "GSTR-1 सारांश",
+  "finance_ui_gst_r1_tax": "या रिटर्नवरील कर",
+  "finance_ui_gst_r1_tax_sub": "{month} साठी",
+  "finance_ui_gst_r2b_flow_lead": "दोन्ही बाजूंचा कर, आणि तो कुठे जातो: जुळलेला, वेगळा, किंवा एका बाजूला नसलेला.",
+  "finance_ui_gst_r2b_flow_title": "तुमचे इनपुट टॅक्स क्रेडिट कुठे आहे",
+  "finance_ui_gst_r2b_in_2b": "GSTR-2B मध्ये",
+  "finance_ui_gst_r2b_in_books": "तुमच्या बिलांमध्ये",
+  "finance_ui_gst_r2b_itc": "GSTR-2B मधील इनपुट टॅक्स क्रेडिट",
+  "finance_ui_gst_r2b_itc_sub": "IGST {igst} · CGST {cgst} · SGST {sgst}",
+  "finance_ui_gst_r2b_look": "पाहण्याची गरज",
+  "finance_ui_gst_r2b_look_none": "प्रत्येक दस्तऐवज जुळतो किंवा वाट पाहत आहे",
+  "finance_ui_gst_r2b_look_sub": "{mismatch} वेगळे · {missing} तुमच्या बिलांत नाहीत",
+  "finance_ui_gst_r2b_review": "पाहा",
+  "finance_ui_gst_r2b_summary": "GSTR-2B सारांश",
+  "finance_ui_gst_r2b_tax_of": "कर {amount}",
+  "finance_ui_gst_r3b_cash_by_head": "कर प्रकारानुसार रोख",
+  "finance_ui_gst_r3b_itc": "या महिन्याचे इनपुट टॅक्स क्रेडिट",
+  "finance_ui_gst_r3b_no_itc": "या महिन्यात इनपुट टॅक्स क्रेडिट नाही",
+  "finance_ui_gst_r3b_summary": "GSTR-3B सारांश",
+  "finance_ui_gst_refunds": "परतावे",
+  "finance_ui_gst_return_for": "{month} चा {form}",
+  "finance_ui_gst_returns_title": "या महिन्याचे रिटर्न",
+  "finance_ui_gst_wf_cash": "रोखीत भरायचा GST",
+  "finance_ui_gst_wf_credit": "क्रेडिटमधून भरले",
+  "finance_ui_gst_wf_lead": "विक्रीवरील करातून समायोजित इनपुट टॅक्स क्रेडिट वजा केल्यावर उरलेला कर रोखीत भरायचा.",
+  "finance_ui_gst_wf_payable": "विक्रीवरील कर",
+  "finance_ui_gst_wf_title": "विक्रीवरील करापासून रोखीपर्यंत",
+  "finance_ui_recv_account": "ग्राहक खाते",
+  "finance_ui_recv_account_error": "त्यात काहीही बदललेले नाही. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+  "finance_ui_recv_account_error_title": "हे खाते लोड झाले नाही",
+  "finance_ui_recv_advance_note": "आगाऊ रक्कम म्हणजे मिळालेले पण अजून कोणत्याही बिलावर न लावलेले पैसे. ती ग्राहकाच्या खात्यातून लावा.",
+  "finance_ui_recv_ageing": "देय तारखेनंतरच्या दिवसांनुसार",
+  "finance_ui_recv_all_used": "सर्व बिलांवर वापरले",
+  "finance_ui_recv_as_of": "{date} पर्यंतचे वय",
+  "finance_ui_recv_col_advance": "उरलेली आगाऊ रक्कम",
+  "finance_ui_recv_col_age": "उशीर",
+  "finance_ui_recv_col_credit_left": "उरलेली उधार मर्यादा",
+  "finance_ui_recv_col_paid": "भरले",
+  "finance_ui_recv_collected": "मिळाले",
+  "finance_ui_recv_credits_sub": "आगाऊ रक्कम आणि परतावा जो ग्राहक अजून वापरू शकतात",
+  "finance_ui_recv_customers_owe": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 ग्राहक खात्यावर देणे",
+        "countPlural=other": "{count} ग्राहक खात्यावर देणे"
+      }
+    }
+  ],
+  "finance_ui_recv_due_on": "देय {date}",
+  "finance_ui_recv_edit_terms": "उधारीच्या अटी",
+  "finance_ui_recv_empty_desc": "ग्राहकाच्या खात्यावर उधार मर्यादा द्या, मग काउंटरवर बिल त्यांच्या खात्यावर टाका. ते किती देणे आहेत ते इथे दिसेल.",
+  "finance_ui_recv_error": "ग्राहकांची येणी लोड झाली नाही. त्यांच्या खात्यांत काहीही बदललेले नाही.",
+  "finance_ui_recv_facts": "खात्याचा सारांश",
+  "finance_ui_recv_how_paid": "ग्राहकांनी कसे पैसे दिले",
+  "finance_ui_recv_how_paid_lead": "वैध पावत्या, {period}, पद्धतीनुसार.",
+  "finance_ui_recv_lead": "ग्राहक खात्यावर किती देणे आहेत, सर्वात जुने थकीत आधी.",
+  "finance_ui_recv_list_title": "सर्व पावत्या",
+  "finance_ui_recv_mix_note": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "रद्द पावत्या मोजल्या नाहीत. एकूण 1 पावती.",
+        "countPlural=other": "रद्द पावत्या मोजल्या नाहीत. एकूण {count} पावत्या."
+      }
+    }
+  ],
+  "finance_ui_recv_mix_other_currency": "{currencies} मधील पावत्या खाली यादीत आहेत, चार्टमध्ये नाहीत.",
+  "finance_ui_recv_more": "{number} साठी अधिक",
+  "finance_ui_recv_next_due": "पुढील देय तारीख {date}",
+  "finance_ui_recv_no_credits": "कोणतीही आगाऊ रक्कम किंवा जमा नाही",
+  "finance_ui_recv_no_match_filter": "“{filter}” मध्ये ग्राहक नाहीत",
+  "finance_ui_recv_no_match_q": "“{q}” शी जुळणारा ग्राहक नाही",
+  "finance_ui_recv_not_counted": "रद्द, मोजले नाही",
+  "finance_ui_recv_not_due": "अजून देय नाही",
+  "finance_ui_recv_nothing_late": "काहीही थकीत नाही",
+  "finance_ui_recv_of_limit": "{amount} मर्यादेपैकी",
+  "finance_ui_recv_oldest_due": "{date} पासून थकीत",
+  "finance_ui_recv_open_account": "खाते उघडा",
+  "finance_ui_recv_open_customers": "ग्राहक उघडा",
+  "finance_ui_recv_open_receipt": "पावती उघडा",
+  "finance_ui_recv_open_receivables": "येणी उघडा",
+  "finance_ui_recv_past_due_sub": "{amount} थकीत",
+  "finance_ui_recv_period_all": "आतापर्यंत",
+  "finance_ui_recv_period_from": "{from} पासून",
+  "finance_ui_recv_period_range": "{from} ते {to}",
+  "finance_ui_recv_period_to": "{to} पर्यंत",
+  "finance_ui_recv_receipt": "पावती",
+  "finance_ui_recv_receipt_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 पावती",
+        "countPlural=other": "{count} पावत्या"
+      }
+    }
+  ],
+  "finance_ui_recv_receipt_error_title": "ही पावती लोड झाली नाही",
+  "finance_ui_recv_receipt_facts": "पावतीचा तपशील",
+  "finance_ui_recv_receipts_error": "पावत्या लोड झाल्या नाहीत. खात्यांत काहीही बदललेले नाही.",
+  "finance_ui_recv_receipts_lead": "ग्राहकांनी त्यांच्या खात्यावर केलेली देयके, नवीन आधी.",
+  "finance_ui_recv_restricted_title": "येणी रक्कम मॅनेजर आणि अकाउंटंटला दिसते",
+  "finance_ui_recv_show_credits": "जमा असलेले ग्राहक दाखवा",
+  "finance_ui_recv_show_late": "उशिराचे ग्राहक दाखवा",
+  "finance_ui_recv_statement_empty": "या कालावधीत या खात्यावर काहीही नाही.",
+  "finance_ui_recv_statement_error": "स्टेटमेंट लोड झाले नाही.",
+  "finance_ui_recv_summary": "ग्राहक किती देणे आहेत",
+  "finance_ui_recv_terms_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "विक्रीनंतर 1 दिवसात देय",
+        "countPlural=other": "विक्रीनंतर {count} दिवसांत देय"
+      }
+    }
+  ],
+  "finance_ui_recv_terms_desc": "{name} किती देणे ठेवू शकतात आणि पैसे देण्यासाठी किती वेळ आहे.",
+  "finance_ui_recv_terms_off": "उधार नाही",
+  "finance_ui_recv_terms_off_sub": "या खात्यावर बिल टाकता येत नाहीत",
+  "finance_ui_sv_col_customer": "ग्राहक",
+  "finance_ui_sv_error": "स्टोअर्ड व्हॅल्यूमधील देणे लोड झाले नाही.",
+  "finance_ui_sv_lead": "तुम्ही विकलेले व्हाउचर आणि ग्राहकांचे स्टोअर क्रेडिट: खर्च होईपर्यंत हे तुमचे देणे आहे.",
+  "finance_ui_sv_list_error": "यादी लोड झाली नाही. काहीही बदललेले नाही.",
+  "finance_ui_sv_open_customers": "ग्राहक उघडा",
+  "finance_ui_sv_restricted_title": "गिफ्ट व्हाउचर मॅनेजर आणि अकाउंटंटला दिसतात",
+  "finance_ui_sv_search": "व्हाउचर क्रमांक शोधा",
+  "finance_ui_sv_sold_on": "{date} रोजी विकले",
+  "finance_ui_sv_split": "व्हाउचर आणि स्टोअर क्रेडिट",
+  "finance_ui_sv_updated": "शेवटचा बदल {date}",
+  "finance_ui_sv_vouchers_open": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 व्हाउचरमध्ये अजून शिल्लक आहे",
+        "countPlural=other": "{count} व्हाउचरमध्ये अजून शिल्लक आहे"
+      }
+    }
+  ],
   "ui_page_names_more": "{names} आणि आणखी {count}",
   "ui_kpi_retry": "{label} पुन्हा लोड करा",
   "ui_kpi_loading": "{label} लोड होत आहे",

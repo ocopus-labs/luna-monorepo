@@ -15,7 +15,9 @@
     sendPurchaseOrder,
     toPresentedError,
     toSectionState,
+    dateKey,
     type PurchaseOrder,
+    type PurchaseOrderLine,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
@@ -23,13 +25,26 @@
     Badge,
     Button,
     ConfirmDialog,
+    DataTable,
     Dialog,
+    FactList,
     Field,
     Icon,
     Input,
-    Skeleton,
+    PageHeader,
+    RowActions,
+    Section,
+    StatusBadge,
+    TableSkeleton,
     Textarea,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    textColumn,
     toast,
+    type ColumnDef,
+    type Fact,
+    type RowAction,
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
@@ -49,11 +64,10 @@
     verdictLabel,
   } from '$lib/inventory/purchasing';
   import ReceiveSheet from '$lib/inventory/ReceiveSheet.svelte';
-  import PoAllocationSection from '$lib/inventory/PoAllocationSection.svelte';
+  import PoAllocations from '$lib/inventory/PoAllocations.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -117,6 +131,7 @@
     return new File([blob], `${d.orderNumber}.pdf`, { type: 'application/pdf' });
   }
   async function downloadPdf(d: PurchaseOrder) {
+    if (pdfBusy) return;
     pdfBusy = true;
     actionError = null;
     try {
@@ -139,6 +154,7 @@
    * number (attach the downloaded PDF there).
    */
   async function shareWhatsApp(d: PurchaseOrder) {
+    if (pdfBusy) return;
     pdfBusy = true;
     actionError = null;
     const text = m.inv_po_share_text({ number: d.orderNumber, business: p!.businessName });
@@ -151,6 +167,7 @@
       const phone = (d.supplier?.phone ?? '').replace(/\D/g, '');
       const to = phone.length === 10 ? `91${phone}` : phone;
       window.open(`https://wa.me/${to}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      pdfBusy = false;
       await downloadPdf(d);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) {
@@ -170,6 +187,172 @@
         : m.inv_grn_invoice_dated({ number: '—', date: day(r.supplierInvoiceDate) });
   const when = (iso: string) => formatDateTime(iso, { timeZone: p?.timezone });
   const money = (v: string | null | undefined) => (v ? formatMoney(v, p!.currency) : '—');
+
+  // ── UI-4c: facts, the lines table and the overflow menu ──
+  const today = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
+  const short = (v: string | null | undefined) =>
+    v ? (moneyText(v, p!.currency)?.short ?? '') : '';
+  const exactOf = (v: string | null | undefined) =>
+    v ? moneyText(v, p!.currency)?.exact : undefined;
+  function facts(d: PurchaseOrder): Fact[] {
+    const late = receivable(d) && !!d.expectedDate && d.expectedDate < today;
+    const out: Fact[] = [
+      { id: 'ordered', label: m.inv_ordered(), value: day(d.orderDate) },
+      {
+        id: 'expected',
+        label: m.inv_expected(),
+        value: day(d.expectedDate),
+        sub: late ? m.inv_u4_po_late_sub() : null,
+        tone: late ? 'warning' : 'default',
+      },
+    ];
+    if (access?.seeCost) {
+      out.push({
+        id: 'total',
+        label: m.inv_order_total(),
+        value: short(d.totalAmount) || '—',
+        exact: exactOf(d.totalAmount),
+        sub:
+          d.supplyType && !unregistered(d)
+            ? m.inv_u4_po_tax_sub({
+                taxable: short(d.taxableAmount),
+                kind: d.supplyType === 'inter' ? m.inv_po_inter_state() : m.inv_po_intra_state(),
+              })
+            : unregistered(d)
+              ? m.inv_po_no_gst_unregistered()
+              : null,
+      });
+      if (d.receipts.length)
+        out.push({
+          id: 'received',
+          label: m.inv_received_value(),
+          value: short(d.receivedValue),
+          exact: exactOf(d.receivedValue),
+        });
+    } else {
+      out.push({ id: 'lines', label: m.inv_lines(), value: String(d.lineCount) });
+    }
+    return out;
+  }
+  const poMeta = (d: PurchaseOrder) =>
+    [
+      d.supplier
+        ? d.supplier.status === 'inactive'
+          ? m.inv_name_archived({ name: d.supplier.name })
+          : d.supplier.name
+        : m.inv_no_supplier_yet(),
+      d.status !== 'draft' && d.status !== 'cancelled'
+        ? m.inv_progress_received({ progress: receivedProgress(d) })
+        : null,
+      d.source === 'auto_reorder' ? m.inv_auto_reorder() : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  /** PDF, WhatsApp, email and (last, destructive) cancel live in the overflow menu. */
+  function overflow(d: PurchaseOrder): RowAction[] {
+    const items: RowAction[] = [];
+    if (shareable(d) && access?.poPdf) {
+      items.push({
+        label: m.inv_po_download_pdf(),
+        icon: 'download',
+        onSelect: () => downloadPdf(d),
+      });
+      items.push({
+        label: m.inv_po_share_whatsapp(),
+        icon: 'share',
+        onSelect: () => shareWhatsApp(d),
+      });
+    }
+    if (shareable(d) && access?.poEmail)
+      items.push({
+        label: m.inv_po_email_supplier(),
+        icon: 'mail',
+        onSelect: () => {
+          actionError = null;
+          emailTo = d.supplier?.email ?? '';
+          emailNote = '';
+          emailing = true;
+        },
+      });
+    if (cancellable(d) && access?.managePurchasing)
+      items.push({
+        label: m.inv_cancel_order(),
+        icon: 'close',
+        variant: 'destructive',
+        separatorBefore: items.length > 0,
+        onSelect: () => (cancelling = true),
+      });
+    return items;
+  }
+  const lineColumns = $derived<ColumnDef<PurchaseOrderLine>[]>([
+    textColumn<PurchaseOrderLine>({
+      id: 'item',
+      header: m.inv_item(),
+      primary: true,
+      value: (l) => l.description ?? l.name,
+      sub: (l) =>
+        l.hsnCode || Number(l.gstRate) > 0
+          ? po.data && unregistered(po.data)
+            ? m.inv_po_line_tax_unregistered({ hsn: l.hsnCode ?? '—' })
+            : m.inv_po_line_tax({ hsn: l.hsnCode ?? '—', rate: trimQty(l.gstRate) })
+          : null,
+      tag: (l) => {
+        const st = lineState(l);
+        return l.closedShort || (l.closed && st.tone === 'info')
+          ? st.label
+          : !l.itemActive
+            ? m.inv_archived()
+            : null;
+      },
+      def: { size: 280, enableSorting: false },
+    }),
+    textColumn<PurchaseOrderLine>({
+      id: 'ordered',
+      header: m.inv_ordered(),
+      value: (l) => `${trimQty(l.quantity)} ${poUnit(l)}`,
+      sub: (l) => (isPackUnit(l) ? formatQuantity(l.qtyBase, l.baseUnit, l.displayUnit) : null),
+      def: { enableSorting: false, meta: { numeric: true } },
+    }),
+    textColumn<PurchaseOrderLine>({
+      id: 'received',
+      header: m.inv_po_status_received(),
+      value: (l) => formatQuantity(l.receivedBase, l.baseUnit, l.displayUnit),
+      sub: (l) =>
+        l.closeReason
+          ? `${receiveReasonLabel(l.closeReason)}${l.closeNote ? ` · ${l.closeNote}` : ''}`
+          : l.variancePct
+            ? pctLabel(l.variancePct)
+            : null,
+      def: { enableSorting: false, meta: { numeric: true } },
+    }),
+    textColumn<PurchaseOrderLine>({
+      id: 'remaining',
+      header: m.inv_remaining(),
+      value: (l) => (l.closed ? null : formatQuantity(l.remainingBase, l.baseUnit, l.displayUnit)),
+      def: { enableSorting: false, meta: { numeric: true } },
+    }),
+    ...(access?.seeCost
+      ? [
+          moneyColumn<PurchaseOrderLine>({
+            id: 'total',
+            header: m.inv_line_total(),
+            amount: (l) => l.lineTotal,
+            currency: () => p!.currency,
+            sub: (l) => m.inv_u4_po_each({ price: money(l.unitPrice), unit: poUnit(l) }),
+            def: { enableSorting: false },
+          }),
+        ]
+      : []),
+  ]);
+  const linesModel = createDataTable<PurchaseOrderLine>({
+    get data() {
+      return po.data?.lines ?? [];
+    },
+    get columns() {
+      return lineColumns;
+    },
+    getRowId: (l) => l.id,
+  });
 
   async function run(fn: () => Promise<unknown>, done: string) {
     busy = true;
@@ -211,26 +394,21 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.purchaseOrders}
-  {#if access.reason === 'plan'}
-    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
-  {:else}
-    <StateNotice
-      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-      body={access.reason === 'feature_disabled'
-        ? m.inv_po_off_body()
-        : m.inv_po_forbidden_body({ business: p.businessName })}
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.inv_purchase_order()}
+      back={{ href: `${p.tenant}/inventory/purchase-orders`, label: m.inv_purchase_orders_back() }}
     />
-  {/if}
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_po_forbidden_title()}
+      forbiddenBody={m.inv_po_forbidden_body({ business: p.businessName })}
+    />
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <Button
-      variant="ghost"
-      size="sm"
-      href={`${p.tenant}/inventory/purchase-orders`}
-      class="-mb-4 -ml-3 self-start text-muted-foreground"
-      ><Icon name="arrow-left" size={16} />{m.inv_purchase_orders_back()}</Button
-    >
     <SectionView
       state={section}
       noun={m.inv_noun_the_purchase_order()}
@@ -240,69 +418,53 @@
     >
       {#snippet loading()}
         <div class="flex flex-col gap-8">
-          <div class="flex flex-col gap-2">
-            <Skeleton class="h-9 w-48" /><Skeleton class="h-4 w-72" />
-          </div>
-          <div class="grid gap-6 sm:grid-cols-4">
-            {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-10 w-full" />{/each}
-          </div>
-          <div class="divide-y border-y">
-            {#each [0, 1, 2] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="h-4 w-40" /><Skeleton class="ml-auto h-4 w-24" /><Skeleton
-                  class="h-5 w-20 rounded-full"
-                />
-              </div>
-            {/each}
-          </div>
+          <PageHeader
+            title={m.inv_purchase_order()}
+            back={{
+              href: `${p.tenant}/inventory/purchase-orders`,
+              label: m.inv_purchase_orders_back(),
+            }}
+          />
+          <FactList label={m.inv_u4_po_facts()} facts={[]} loading />
+          <TableSkeleton
+            columns={[
+              { label: m.inv_item() },
+              { numeric: true },
+              { numeric: true },
+              { numeric: true },
+            ]}
+            rows={4}
+          />
         </div>
       {/snippet}
       {#snippet empty()}{/snippet}
       {#snippet data(d)}
-        <div class="flex flex-col gap-10">
-          <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-            <div class="flex min-w-0 flex-col gap-1.5">
-              <div class="flex flex-wrap items-center gap-3">
-                <h1
-                  class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground tabular-nums"
-                >
-                  {d.orderNumber}
-                </h1>
-                <Badge tone={PO_STATUS_TONE[d.status]}>{poStatusLabel(d.status)}</Badge>
-                {#if d.source === 'auto_reorder'}<Badge tone="outline">{m.inv_auto_reorder()}</Badge
-                  >{/if}
-              </div>
-              <p class="text-[0.875rem] leading-6 text-muted-foreground">
-                {#if d.supplier}
-                  <Button
-                    variant="link"
-                    class="h-auto min-h-11 px-0 text-[0.875rem] text-foreground"
-                    href={`${p.tenant}/inventory/suppliers?supplier=${d.supplier.id}`}
-                    >{d.supplier.name}</Button
-                  >{#if d.supplier.status === 'inactive'}
-                    {m.inv_archived_paren()}{/if}
-                {:else}
-                  {m.inv_no_supplier_yet()}
-                {/if}
-                {#if d.status !== 'draft' && d.status !== 'cancelled'}
-                  · {m.inv_progress_received({ progress: receivedProgress(d) })}
-                {/if}
-              </p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-col gap-8">
+          <PageHeader
+            title={d.orderNumber}
+            back={{
+              href: `${p.tenant}/inventory/purchase-orders`,
+              label: m.inv_purchase_orders_back(),
+            }}
+          >
+            {#snippet status()}
+              {@const tone = PO_STATUS_TONE[d.status] ?? 'neutral'}
+              <StatusBadge
+                tone={tone === 'outline' ? 'neutral' : tone}
+                label={poStatusLabel(d.status)}
+              />
+            {/snippet}
+            {#snippet meta()}{poMeta(d)}{/snippet}
+            {#snippet actions()}
+              {#if overflow(d).length}
+                <RowActions actions={overflow(d)} label={d.orderNumber} />
+              {/if}
               {#if d.status === 'draft' && access.managePurchasing}
                 <Button
                   variant="outline"
                   href={`${p.tenant}/inventory/purchase-orders/${d.id}/edit`}
                   ><Icon name="edit" size={16} />{m.common_edit()}</Button
                 >
-              {/if}
-              {#if cancellable(d) && access.managePurchasing}
-                <Button variant="ghost" onclick={() => (cancelling = true)}
-                  >{m.inv_cancel_order()}</Button
-                >
-              {/if}
-              {#if d.status === 'draft' && access.managePurchasing}
                 <Button
                   disabled={busy}
                   onclick={() => (d.supplier ? (confirmSend = true) : (sending = true))}
@@ -329,12 +491,12 @@
                 >
               {/if}
               {#if receivable(d) && access.receive}
-                <Button size="lg" onclick={() => (receiving = true)} class="max-sm:hidden"
-                  ><Icon name="delivery" size={20} />{m.inv_receive_delivery()}</Button
+                <Button onclick={() => (receiving = true)}
+                  ><Icon name="delivery" size={16} />{m.inv_receive_delivery()}</Button
                 >
               {/if}
-            </div>
-          </header>
+            {/snippet}
+          </PageHeader>
 
           {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
           {#if d.status === 'pending_approval'}
@@ -346,250 +508,27 @@
               {m.inv_po_sent_back_note({ note: d.approval.rejectionNote })}
             </Alert>
           {/if}
-          {#if shareable(d) && (access.poPdf || access.poEmail)}
-            <div class="-mt-4 flex flex-wrap items-center gap-2">
-              {#if access.poPdf}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={pdfBusy}
-                  disabled={pdfBusy}
-                  onclick={() => downloadPdf(d)}
-                  ><Icon name="download" size={16} />{m.inv_po_download_pdf()}</Button
-                >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  loading={pdfBusy}
-                  disabled={pdfBusy}
-                  onclick={() => shareWhatsApp(d)}
-                  ><Icon name="share" size={16} />{m.inv_po_share_whatsapp()}</Button
-                >
-              {/if}
-              {#if access.poEmail}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onclick={() => {
-                    actionError = null;
-                    emailTo = d.supplier?.email ?? '';
-                    emailNote = '';
-                    emailing = true;
-                  }}><Icon name="mail" size={16} />{m.inv_po_email_supplier()}</Button
-                >
-              {/if}
-            </div>
-          {/if}
 
-          <dl class="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-            <div class="flex flex-col gap-1">
-              <dt class="text-xs text-muted-foreground">{m.inv_ordered()}</dt>
-              <dd class="text-sm font-medium text-foreground tabular-nums">{day(d.orderDate)}</dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-xs text-muted-foreground">{m.inv_expected()}</dt>
-              <dd class="text-sm font-medium text-foreground tabular-nums">
-                {day(d.expectedDate)}
-              </dd>
-            </div>
-            {#if access.seeCost}
-              <div class="flex flex-col gap-1">
-                <dt class="text-xs text-muted-foreground">{m.inv_order_total()}</dt>
-                <dd class="text-sm font-medium text-foreground tabular-nums">
-                  {money(d.totalAmount)}
-                </dd>
-              </div>
-              <div class="flex flex-col gap-1">
-                <dt class="text-xs text-muted-foreground">{m.inv_received_value()}</dt>
-                <dd class="text-sm font-medium text-foreground tabular-nums">
-                  {d.receipts.length ? money(d.receivedValue) : '—'}
-                </dd>
-              </div>
-            {:else}
-              <div class="flex flex-col gap-1">
-                <dt class="text-xs text-muted-foreground">{m.inv_lines()}</dt>
-                <dd class="text-sm font-medium text-foreground tabular-nums">{d.lineCount}</dd>
-              </div>
-            {/if}
-          </dl>
-          {#if access.seeCost && d.supplyType}
-            <dl class="-mt-4 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-              <div class="flex flex-col gap-1">
-                <dt class="text-xs text-muted-foreground">{m.inv_po_taxable_value()}</dt>
-                <dd class="text-sm font-medium text-foreground tabular-nums">
-                  {money(d.taxableAmount)}
-                </dd>
-              </div>
-              {#if d.supplyType === 'inter'}
-                <div class="flex flex-col gap-1">
-                  <dt class="text-xs text-muted-foreground">{m.inv_po_igst()}</dt>
-                  <dd class="text-sm font-medium text-foreground tabular-nums">
-                    {money(d.igstAmount)}
-                  </dd>
-                </div>
-              {:else}
-                <div class="flex flex-col gap-1">
-                  <dt class="text-xs text-muted-foreground">{m.inv_po_cgst()}</dt>
-                  <dd class="text-sm font-medium text-foreground tabular-nums">
-                    {money(d.cgstAmount)}
-                  </dd>
-                </div>
-                <div class="flex flex-col gap-1">
-                  <dt class="text-xs text-muted-foreground">{m.inv_po_sgst()}</dt>
-                  <dd class="text-sm font-medium text-foreground tabular-nums">
-                    {money(d.sgstAmount)}
-                  </dd>
-                </div>
-              {/if}
-              <div class="flex flex-col gap-1">
-                <dt class="text-xs text-muted-foreground">{m.inv_po_tax_kind()}</dt>
-                <dd class="text-sm font-medium text-foreground">
-                  {unregistered(d)
-                    ? m.inv_po_no_gst_unregistered()
-                    : d.supplyType === 'inter'
-                      ? m.inv_po_inter_state()
-                      : m.inv_po_intra_state()}
-                </dd>
-              </div>
-            </dl>
-            {#if !gstTotal(d) && !unregistered(d)}
-              <p class="-mt-6 text-xs text-muted-foreground">{m.inv_po_no_gst_lines()}</p>
-            {/if}
+          <FactList label={m.inv_u4_po_facts()} facts={facts(d)} />
+          {#if access.seeCost && d.supplyType && !gstTotal(d) && !unregistered(d)}
+            <p class="-mt-4 text-xs text-muted-foreground">{m.inv_po_no_gst_lines()}</p>
           {/if}
           {#if d.notes}
-            <p class="-mt-4 max-w-2xl text-sm whitespace-pre-line text-muted-foreground">
+            <p class="-mt-2 max-w-2xl text-sm whitespace-pre-line text-muted-foreground">
               {d.notes}
             </p>
           {/if}
 
-          <section aria-labelledby="lines-h" class="flex flex-col gap-3">
-            <h2 id="lines-h" class="text-base font-semibold text-foreground">{m.inv_lines()}</h2>
-            <div class="overflow-x-auto max-md:hidden">
-              <table class="w-full border-collapse text-[0.875rem]">
-                <caption class="sr-only">{m.inv_lines_on({ number: d.orderNumber })}</caption>
-                <thead>
-                  <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                    <th scope="col" class="py-2 pr-3 font-medium">{m.inv_item()}</th>
-                    <th scope="col" class="py-2 pr-3 text-right font-medium">{m.inv_ordered()}</th>
-                    <th scope="col" class="py-2 pr-3 text-right font-medium"
-                      >{m.inv_po_status_received()}</th
-                    >
-                    <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
-                      >{m.inv_remaining()}</th
-                    >
-                    {#if access.seeCost}
-                      <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden"
-                        >{m.inv_price()}</th
-                      >
-                      <th scope="col" class="py-2 pr-3 text-right font-medium"
-                        >{m.inv_line_total()}</th
-                      >
-                    {/if}
-                    <th scope="col" class="py-2 font-medium">{m.inv_state()}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y">
-                  {#each d.lines as l (l.id)}
-                    {@const st = lineState(l)}
-                    <tr>
-                      <td class="py-3 pr-3">
-                        <span class="font-medium text-foreground">{l.description ?? l.name}</span>
-                        {#if !l.itemActive}<span class="text-xs text-muted-foreground">
-                            · {m.inv_archived_lower()}</span
-                          >{/if}
-                        {#if l.hsnCode || Number(l.gstRate) > 0}
-                          <span class="block text-xs text-muted-foreground tabular-nums"
-                            >{unregistered(d)
-                              ? m.inv_po_line_tax_unregistered({ hsn: l.hsnCode ?? '—' })
-                              : m.inv_po_line_tax({
-                                  hsn: l.hsnCode ?? '—',
-                                  rate: trimQty(l.gstRate),
-                                })}</span
-                          >
-                        {/if}
-                      </td>
-                      <td class="py-3 pr-3 text-right whitespace-nowrap tabular-nums">
-                        <span class="text-foreground">{trimQty(l.quantity)} {poUnit(l)}</span>
-                        {#if isPackUnit(l)}
-                          <span class="block text-xs text-muted-foreground"
-                            >{formatQuantity(l.qtyBase, l.baseUnit, l.displayUnit)}</span
-                          >
-                        {/if}
-                      </td>
-                      <td
-                        class="py-3 pr-3 text-right whitespace-nowrap text-foreground tabular-nums"
-                      >
-                        {formatQuantity(l.receivedBase, l.baseUnit, l.displayUnit)}
-                        {#if l.variancePct}
-                          <span class="block text-xs text-muted-foreground"
-                            >{pctLabel(l.variancePct)}</span
-                          >
-                        {/if}
-                      </td>
-                      <td
-                        class="py-3 pr-3 text-right whitespace-nowrap text-muted-foreground tabular-nums max-lg:hidden"
-                      >
-                        {l.closed
-                          ? '—'
-                          : formatQuantity(l.remainingBase, l.baseUnit, l.displayUnit)}
-                      </td>
-                      {#if access.seeCost}
-                        <td
-                          class="py-3 pr-3 text-right whitespace-nowrap text-muted-foreground tabular-nums max-lg:hidden"
-                          >{money(l.unitPrice)} / {poUnit(l)}</td
-                        >
-                        <td
-                          class="py-3 pr-3 text-right whitespace-nowrap text-foreground tabular-nums"
-                          >{money(l.lineTotal)}</td
-                        >
-                      {/if}
-                      <td class="py-3">
-                        <Badge tone={st.tone}>{st.label}</Badge>
-                        {#if l.closeReason}
-                          <span class="mt-1 block text-xs text-muted-foreground"
-                            >{receiveReasonLabel(l.closeReason)}{l.closeNote
-                              ? ` · ${l.closeNote}`
-                              : ''}</span
-                          >
-                        {/if}
-                      </td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-            <ul
-              class="divide-y border-y md:hidden"
-              aria-label={m.inv_lines_on({ number: d.orderNumber })}
-            >
-              {#each d.lines as l (l.id)}
-                {@const st = lineState(l)}
-                <li class="flex items-start justify-between gap-3 py-3">
-                  <span class="flex min-w-0 flex-col gap-1">
-                    <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                      >{l.description ?? l.name}</span
-                    >
-                    <span class="text-xs text-muted-foreground tabular-nums">
-                      {m.inv_po_line_received_of({
-                        received: formatQuantity(l.receivedBase, l.baseUnit, l.displayUnit),
-                        ordered: trimQty(l.quantity),
-                        unit: poUnit(l),
-                      })}{access.seeCost && l.lineTotal ? ` · ${money(l.lineTotal)}` : ''}
-                    </span>
-                    {#if l.closeReason}
-                      <span class="text-xs text-muted-foreground"
-                        >{receiveReasonLabel(l.closeReason)}</span
-                      >
-                    {/if}
-                  </span>
-                  <Badge tone={st.tone}>{st.label}</Badge>
-                </li>
-              {/each}
-            </ul>
-          </section>
+          <Section title={m.inv_lines()} count={d.lines.length}>
+            <DataTable
+              model={linesModel}
+              label={m.inv_lines_on({ number: d.orderNumber })}
+              stickyFirstColumn
+            />
+          </Section>
 
           {#if centralBuying && d.status !== 'cancelled'}
-            <PoAllocationSection
+            <PoAllocations
               {client}
               businessId={p.businessId}
               purchaseOrderId={d.id}
@@ -598,12 +537,9 @@
             />
           {/if}
 
-          <section aria-labelledby="receipts-h" class="flex flex-col gap-3">
-            <h2 id="receipts-h" class="text-base font-semibold text-foreground">
-              {m.inv_receipts()}
-            </h2>
+          <Section title={m.inv_receipts()} count={d.receipts.length || undefined}>
             {#if !d.receipts.length}
-              <p class="border-y py-6 text-sm text-muted-foreground">
+              <p class="text-sm text-muted-foreground">
                 {d.status === 'draft'
                   ? m.inv_receipts_draft()
                   : d.status === 'cancelled'
@@ -662,9 +598,7 @@
                             {line ? poUnit(line) : rl.unit}
                             {#if access.seeCost && rl.unitCost}<span class="text-muted-foreground">
                                 {m.inv_at_price({ amount: money(rl.unitCost) })}</span
-                              >{/if}{#if Number(rl.damagedQty) > 0}<span
-                                class="text-warning-soft-foreground"
-                              >
+                              >{/if}{#if Number(rl.damagedQty) > 0}<span class="text-warning-ink">
                                 · {m.inv_grn_damaged_count({ qty: trimQty(rl.damagedQty) })}</span
                               >{/if}</span
                           >
@@ -674,8 +608,11 @@
                                 ? ` · ${receiveReasonLabel(rl.reasonCode)}`
                                 : ''}</span
                             >
-                            <Badge tone={VERDICT_TONE[rl.verdict]}>{verdictLabel(rl.verdict)}</Badge
-                            >
+                            {#if rl.verdict !== 'within'}
+                              <Badge tone={VERDICT_TONE[rl.verdict]}
+                                >{verdictLabel(rl.verdict)}</Badge
+                              >
+                            {/if}
                           </span>
                         </li>
                       {/each}
@@ -684,15 +621,10 @@
                 {/each}
               </ol>
             {/if}
-          </section>
+          </Section>
         </div>
 
         {#if receivable(d) && access.receive}
-          <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-            <Button class="w-full" size="touch" onclick={() => (receiving = true)}
-              ><Icon name="delivery" size={16} />{m.inv_receive_delivery()}</Button
-            >
-          </div>
           <ReceiveSheet bind:open={receiving} po={d} page={p} {access} {client} />
         {/if}
 

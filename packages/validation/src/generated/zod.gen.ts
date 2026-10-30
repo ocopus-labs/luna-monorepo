@@ -3669,7 +3669,21 @@ export const zCustomerReceiptDto = z.object({
     voidedByName: z.string().nullable()
 });
 
+export const zCustomerReceiptMethodTotalDto = z.object({
+    amount: z.string(),
+    count: z.number(),
+    currency: z.string(),
+    method: z.enum([
+        'upi',
+        'card',
+        'cash',
+        'bank_transfer',
+        'cheque'
+    ])
+});
+
 export const zCustomerReceiptListResponseDto = z.object({
+    byMethod: z.array(zCustomerReceiptMethodTotalDto),
     receipts: z.array(zCustomerReceiptDto),
     total: z.number()
 });
@@ -10058,6 +10072,22 @@ export const zPayableSupplierDto = z.object({
     status: z.enum(['active', 'inactive'])
 });
 
+export const zPayableToBillAgeDto = z.object({
+    receipts: z.number(),
+    value: z.string()
+});
+
+export const zPayableToBillDto = z.object({
+    currency: z.string(),
+    older: zPayableToBillAgeDto,
+    oldest: z.string().nullable(),
+    receipts: z.number(),
+    suppliers: z.number(),
+    thisMonth: zPayableToBillAgeDto,
+    thisWeek: zPayableToBillAgeDto,
+    value: z.string()
+});
+
 export const zPayableTotalsDto = z.object({
     ageing: zPayableAgeingDto,
     balance: z.string(),
@@ -10065,7 +10095,8 @@ export const zPayableTotalsDto = z.object({
     currency: z.string(),
     open: z.string(),
     overdue: z.string(),
-    suppliers: z.number()
+    suppliers: z.number(),
+    suppliersOverdue: z.number()
 });
 
 export const zPaymentActorDto = z.object({
@@ -11374,12 +11405,15 @@ export const zPurchaseBillDto = z.object({
     matchStatus: z.enum(['matched', 'mismatch']),
     note: z.string().nullable(),
     number: z.number(),
+    outstanding: z.string().nullable(),
+    paidAmount: z.string(),
     placeOfSupply: z.string().nullable(),
     postedAt: z.string().nullable(),
     release: z.object({
         by: z.string(),
         note: z.string().nullable()
     }),
+    returnedAmount: z.string(),
     revaluedAmount: z.string(),
     roundOff: z.string(),
     sgstAmount: z.string(),
@@ -11569,6 +11603,11 @@ export const zPurchaseReceiptLineDto = z.object({
 });
 
 export const zPurchaseReceiptDto = z.object({
+    billing: z.enum([
+        'none',
+        'part',
+        'billed'
+    ]),
     costOverride: z.object({
         by: z.string(),
         note: z.string().nullable()
@@ -11594,6 +11633,7 @@ export const zPurchaseReceiptDto = z.object({
     }),
     supplierInvoiceDate: z.string().nullable(),
     supplierInvoiceNo: z.string().nullable(),
+    unbilledValue: z.string().nullable(),
     value: z.string().nullable()
 });
 
@@ -15544,6 +15584,7 @@ export const zSupplierPayableDto = z.object({
 export const zPayablesResponseDto = z.object({
     asOf: z.string(),
     suppliers: z.array(zSupplierPayableDto),
+    toBill: zPayableToBillDto.nullable(),
     total: z.number(),
     totals: z.array(zPayableTotalsDto)
 });
@@ -15553,7 +15594,8 @@ export const zSupplierPayableDetailDto = z.object({
     asOf: z.string(),
     bankAccountLast4: z.string().nullable(),
     openItems: z.array(zPayableOpenItemDto),
-    payable: zSupplierPayableDto
+    payable: zSupplierPayableDto,
+    toBill: zPayableToBillDto.nullable()
 });
 
 export const zSupplierResponseDto = z.object({

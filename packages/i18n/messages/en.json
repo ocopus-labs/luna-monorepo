@@ -4278,14 +4278,11 @@
   "dash_sold_count": "{count} sold",
   "dash_sp_caption": "Sales and commission by salesperson, {range}",
   "dash_sp_col_commission": "Commission",
-  "dash_sp_col_gross": "Gross",
   "dash_sp_col_item": "Item",
   "dash_sp_col_line_discounts": "Line discounts",
   "dash_sp_col_net": "Net sales",
   "dash_sp_col_person": "Salesperson",
-  "dash_sp_col_sku": "SKU",
   "dash_sp_col_units": "Units",
-  "dash_sp_col_variant": "Variant",
   "dash_sp_commission_reversed": "{amount} reversed by returns",
   "dash_sp_currency": "Currency",
   "dash_sp_filter_everyone": "Everyone",
@@ -4298,10 +4295,7 @@
   "dash_sp_no_variant": "No variant",
   "dash_sp_none": "No sales or commission in this period.",
   "dash_sp_note": "Net sales are line values after line discounts and offers, before the bill discount, tax and returns. Commission is what was earned in the period less what returns in it took back.",
-  "dash_sp_noun": "salesperson figures",
-  "dash_sp_noun_variants": "variant sales",
   "dash_sp_title": "Salespeople",
-  "dash_sp_total": "Total",
   "dash_sp_unnamed_item": "Unnamed item",
   "dash_sp_variants_caption": "Sales by variant, {range}",
   "dash_sp_variants_lead": "Sizes and colours sold, best sellers first.",
@@ -5561,7 +5555,6 @@
   "finance_ask_owner_need": "Ask an owner if you need it.",
   "finance_by_category": "By category",
   "finance_by_category_empty": "No spend in this period",
-  "finance_by_category_empty_desc": "Approved, paid and pending expenses show here by category.",
   "finance_by_category_error": "Couldn’t load the categories",
   "finance_by_month": "By month",
   "finance_by_name": "by {name}",
@@ -5638,7 +5631,6 @@
   "finance_close_opened_by": "Opened by {name}. Any difference is recorded on their shift.",
   "finance_close_title": "Close drawer",
   "finance_close_total_error": "Enter the total you counted.",
-  "finance_col_added_by": "Added by",
   "finance_col_amount": "Amount",
   "finance_col_by": "By",
   "finance_col_category": "Category",
@@ -5913,7 +5905,6 @@
   "finance_expected_in_drawer": "Expected in drawer",
   "finance_expense_approve": "Approve",
   "finance_expense_auto_generated": "Auto-generated",
-  "finance_expense_auto_short": "Auto",
   "finance_expense_conflict": "This expense changed since you opened it. The list now shows the latest.",
   "finance_expense_count": [
     {
@@ -5938,12 +5929,10 @@
   "finance_expense_loading": "Loading the expense…",
   "finance_expense_manager_added": "A manager added this, so an owner approves it.",
   "finance_expense_mark_paid": "Mark paid",
-  "finance_expense_no_categories": "Add a category first (⋯ → Categories), then expenses can be filed under it.",
   "finance_expense_no_categories_staff": "Expenses are filed under categories, and there are none yet. Ask a manager or the owner to add them.",
   "finance_expense_open_receipt": "Open receipt",
   "finance_expense_owner_approves_manager": "An owner approves expenses a manager adds.",
   "finance_expense_repeating": "Repeating",
-  "finance_expense_repeats_short": "Repeats",
   "finance_expense_someone_else": "Someone else needs to approve your expenses.",
   "finance_expense_status_approved": "Approved",
   "finance_expense_status_paid": "Paid",
@@ -5958,7 +5947,6 @@
   "finance_expenses_error": "Couldn’t load expenses",
   "finance_expenses_forbidden": "Your role can’t see expenses",
   "finance_expenses_grace": "Expenses is read-only while the feature’s grace period runs. Turn it back on in Settings → Features to add or approve expenses.",
-  "finance_expenses_loading": "Loading expenses…",
   "finance_expenses_no_match": "No expenses match these filters",
   "finance_expenses_no_match_desc": "Try another day or clear the filters.",
   "finance_expenses_none": "Nothing spent on {day}",
@@ -5973,7 +5961,6 @@
   "finance_expenses_totals_forbidden": "Your role can’t see expense totals",
   "finance_expenses_totals_forbidden_body": "You can add expenses and follow the ones you submitted on the Day view.",
   "finance_export": "Export",
-  "finance_export_accounting_body": "Sales, payments, approved expenses and refunds as a file your software imports. Tally first; files stay downloadable.",
   "finance_export_accounting_title": "Accounting software",
   "finance_export_approved_paid": "Approved and paid",
   "finance_export_approved_paid_pending": "Approved, paid and pending",
@@ -6000,15 +5987,11 @@
   "finance_export_generating": "Generating…",
   "finance_export_generating_alert": "Generating the {provider} file for {range}. It appears in Recent files when it’s ready.",
   "finance_export_gst_ask_owner": "An owner or manager sets it up in Settings → Tax.",
-  "finance_export_gst_body": "Invoices, credit notes, rate slabs, B2B and HSN for the period, in GSTR-1 order. The same figures as the GST page.",
   "finance_export_gst_only": "The GST return is for GST-registered businesses.",
   "finance_export_gst_title": "GST return",
   "finance_export_gst_turn_on": "Turn on GST in Settings → Tax first.",
   "finance_export_head_title": "Exports · {business}",
   "finance_export_includes": "Includes",
-  "finance_export_intro": "Files for your accountant and your accounting software, for any range of days.",
-  "finance_export_loading_recent": "Loading recent files…",
-  "finance_export_loading_return": "Loading the return…",
   "finance_export_max_days": "A range can cover at most {days} days.",
   "finance_export_method": "Method",
   "finance_export_net_gst": "Net GST payable",
@@ -6060,18 +6043,10 @@
   "finance_export_tax_settings": "Tax settings",
   "finance_export_title": "Exports",
   "finance_export_to": "To",
-  "finance_fig_n_not_counted": "{count} not counted",
-  "finance_fig_n_paid": "{count} paid",
-  "finance_fig_none": "None",
-  "finance_fig_none_unpaid": "None unpaid",
   "finance_fig_none_waiting": "None waiting",
-  "finance_fig_not_counted": "not counted",
   "finance_fig_not_paid_yet": "{count} not paid yet",
   "finance_fig_spent": "Spent",
-  "finance_fig_spent_hint": "Pending, approved and paid",
   "finance_fig_spent_in": "Spent in {month}",
-  "finance_fig_spent_title": "Pending + approved + paid. Rejected spend never counts.",
-  "finance_fig_waiting": "{count} waiting",
   "finance_fig_waiting_approval": "{count} waiting for approval",
   "finance_form_add_title": "Add expense",
   "finance_form_category_placeholder": "Pick a category",
@@ -6108,7 +6083,6 @@
   "finance_freq_monthly": "Monthly",
   "finance_freq_weekly": "Weekly",
   "finance_freq_yearly": "Yearly",
-  "finance_gst_against_invoice": "Against invoice",
   "finance_gst_against_refunded": "Against {invoice} · refunded {date}",
   "finance_gst_b2cl": "Unregistered, large (B2CL)",
   "finance_gst_b2cl_hint": "Inter-state, above ₹1 lakh",
@@ -6119,17 +6093,13 @@
   "finance_gst_carried": "Adjustment carried forward",
   "finance_gst_carried_hint": "More tax was credited back than invoiced this month; it reduces next month’s liability.",
   "finance_gst_cess": "Cess",
-  "finance_gst_cess_amount": "Cess {amount}",
   "finance_gst_cn_caption": "Credit notes, dated when refunded",
   "finance_gst_count": "Count",
-  "finance_gst_count_tax": "{count} · tax {amount}",
   "finance_gst_credit_note": "Credit note",
   "finance_gst_credit_notes": "Credit notes",
-  "finance_gst_desc_qty": "{description} · qty {qty}",
   "finance_gst_empty": "No invoices in {month}",
   "finance_gst_empty_desc": "Orders paid in full this month are invoices here; refunds made this month are credit notes.",
   "finance_gst_error": "Couldn’t load the GST return",
-  "finance_gst_export_aria": "Export the GST return as CSV",
   "finance_gst_forbidden": "Your role can’t see GST",
   "finance_gst_forbidden_body": "The GST return is for managers, owners and accountants. Ask an owner if you need it.",
   "finance_gst_how": "How this is calculated",
@@ -6139,7 +6109,6 @@
   "finance_gst_how_4": "Tax is on the value after discount, with the service charge included. Each item is taxed at its own rate.",
   "finance_gst_how_5": "Supplies within your state are taxed as CGST plus SGST; IGST appears only for inter-state supplies.",
   "finance_gst_hsn_caption": "HSN and SAC summary",
-  "finance_gst_hsn_not_set": "HSN not set",
   "finance_gst_hsn_title": "HSN / SAC summary",
   "finance_gst_invoice_count": [
     {
@@ -6168,7 +6137,6 @@
   "finance_gst_net": "Net",
   "finance_gst_net_of_cn": "Net of credit notes",
   "finance_gst_net_payable": "Net GST payable",
-  "finance_gst_net_title": "Tax on invoices minus tax on credit notes for the month.",
   "finance_gst_no_credit_notes": "No refunds in this period, so no credit notes.",
   "finance_gst_no_refunds": "No refunds",
   "finance_gst_not_set": "Not set",
@@ -6193,7 +6161,6 @@
       }
     }
   ],
-  "finance_gst_refunds_paren": "(refunds)",
   "finance_gst_registered": "Registered buyers (B2B)",
   "finance_gst_registered_hint": "Invoices to a buyer with a GSTIN",
   "finance_gst_return": "Return",
@@ -6202,10 +6169,7 @@
   "finance_gst_no_gstin": "Add your GSTIN first",
   "finance_gst_no_gstin_body": "GST returns are made per GSTIN, and this business doesn’t have one yet. Ask the owner or a manager to add it in Settings › Tax.",
   "finance_gst_no_gstin_body_settings": "GST returns are made per GSTIN, and this business doesn’t have one yet. Add it in Settings › Tax and this page fills in.",
-  "finance_gst_tax_amount": "tax {amount}",
   "finance_gst_tax_on_invoices": "Tax on invoices",
-  "finance_gst_taxable_amount": "Taxable {amount}",
-  "finance_gst_taxable_title": "After discount, service charge included, less credit notes.",
   "finance_gst_taxable_value": "Taxable value",
   "finance_gst_total_tax": "Total tax",
   "finance_gst_unregistered": "GST is for GST-registered businesses",
@@ -6241,12 +6205,9 @@
   "finance_ledger_account_receipts": "Payments on account",
   "finance_pay_on_account_note": "{amount} put on customers' accounts (not received yet)",
   "finance_recv_title": "Receivables",
-  "finance_recv_lead": "What customers owe on account, most overdue first.",
   "finance_recv_total_owed": "Owed to you",
   "finance_recv_overdue": "Overdue",
   "finance_recv_credits": "Credits",
-  "finance_recv_customers": "Customers",
-  "finance_recv_as_of": "As of {date}",
   "finance_recv_search": "Search customers",
   "finance_recv_share_text": "Statement of account from {business}",
   "finance_recv_filter": "Show",
@@ -6258,12 +6219,8 @@
   "finance_recv_col_balance": "Balance",
   "finance_recv_col_limit": "Credit limit",
   "finance_recv_empty_title": "Nobody owes on account",
-  "finance_recv_empty_desc": "Give a customer a credit limit on their account, then put bills on it at the till.",
-  "finance_recv_no_match": "No customers match.",
-  "finance_recv_noun": "receivables",
   "finance_recv_forbidden": "Only managers and the accountant see what customers owe at {business}.",
   "finance_recv_credit_of": "{amount} in credit",
-  "finance_recv_oldest_due": "Oldest due {date}",
   "finance_recv_caption": "Customers with an account",
   "finance_recv_terms_heading": "Credit terms",
   "finance_recv_limit_hint": "Most this customer may owe. Leave it empty to turn credit off.",
@@ -6281,7 +6238,6 @@
   "finance_recv_available": "Credit left",
   "finance_recv_open_heading": "Bills still owed",
   "finance_recv_col_bill": "Bill",
-  "finance_recv_col_due": "Due",
   "finance_recv_col_outstanding": "Still owed",
   "finance_recv_no_open": "Nothing owed on any bill.",
   "finance_recv_advances": "Paid in advance: {amount}",
@@ -6295,11 +6251,9 @@
   "finance_recv_kind_invoice": "Bill on account",
   "finance_recv_kind_credit_note": "Credit note",
   "finance_recv_kind_receipt": "Payment received",
-  "finance_recv_col_date": "Date",
   "finance_recv_col_ref": "Details",
   "finance_recv_col_debit": "Owed",
   "finance_recv_col_credit": "Paid",
-  "finance_recv_no_rows": "Nothing in this period.",
   "finance_recv_receive": "Receive payment",
   "finance_recv_receive_title": "Payment from {name}",
   "finance_recv_amount": "Amount",
@@ -6437,10 +6391,7 @@
   "finance_queue_empty": "Nothing waiting for approval",
   "finance_queue_empty_desc": "New expenses land here until a manager or owner decides on them.",
   "finance_queue_error": "Couldn’t load the queue",
-  "finance_queue_loading": "Loading the queue…",
   "finance_queue_more": "Showing the oldest {shown} of {total}. Decide on these to see the rest.",
-  "finance_range_empty": "No spend in this range",
-  "finance_range_empty_desc": "Try a longer range.",
   "finance_range_error": "Couldn’t load the range",
   "finance_range_lead": "Spend over a stretch of time, by category and month.",
   "finance_reconciliation": "Reconciliation",
@@ -6991,8 +6942,6 @@
   "inv_archive_instead": "Archive instead",
   "inv_archive_title": "Archive {name}?",
   "inv_archived": "Archived",
-  "inv_archived_lower": "archived",
-  "inv_archived_paren": "(archived)",
   "inv_at_price": "at {amount}",
   "inv_auto_reorder": "Auto-reorder",
   "inv_avg_cost": "Average cost",
@@ -7351,21 +7300,6 @@
   "inv_line_total": "Line total",
   "inv_lines": "Lines",
   "inv_lines_on": "Lines on {number}",
-  "inv_lines_plural": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} line",
-        "countPlural=other": "{count} lines"
-      }
-    }
-  ],
   "inv_loading": "Loading…",
   "inv_log": "Log",
   "inv_mark_sent": "Mark as sent",
@@ -7434,14 +7368,11 @@
   "inv_nothing_matches_desc": "Try another tab or clear the filters.",
   "inv_noun_its_purchase_orders": "its purchase orders",
   "inv_noun_movements": "movements",
-  "inv_noun_purchase_orders": "purchase orders",
   "inv_noun_recipes": "recipes",
-  "inv_noun_suppliers": "suppliers",
   "inv_noun_the_count": "the count",
   "inv_noun_the_purchase_order": "the purchase order",
   "inv_noun_the_recipe": "the recipe",
   "inv_noun_the_supplier": "the supplier",
-  "inv_off_body_short": "Turn on Inventory in Settings → Features.",
   "inv_off_title": "Inventory is turned off",
   "inv_older": "Older",
   "inv_on_hand": "On hand",
@@ -7457,7 +7388,6 @@
   "inv_ordered": "Ordered",
   "inv_other": "Other",
   "inv_outside": "Outside",
-  "inv_page_n": "Page {page}",
   "inv_page_title": "Inventory · {business}",
   "inv_pages": "Pages",
   "inv_pan": "PAN",
@@ -7477,23 +7407,7 @@
   "inv_po_cancel_desc_partial": "Nothing more will be received on it. What has already arrived stays in stock.",
   "inv_po_cancel_title": "Cancel {number}?",
   "inv_po_caption": "Purchase orders, newest first",
-  "inv_po_cgst": "CGST",
   "inv_po_confirm_discard": "Discard this purchase order?",
-  "inv_po_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} PO",
-        "countPlural=other": "{count} POs"
-      }
-    }
-  ],
   "inv_po_download_pdf": "Download PDF",
   "inv_po_email_desc": "The supplier gets the purchase order as a PDF.",
   "inv_po_email_note": "Note (optional)",
@@ -7536,7 +7450,6 @@
   "inv_po_gst_rate": "GST rate",
   "inv_po_hsn": "HSN",
   "inv_po_hsn_placeholder": "e.g. 6205",
-  "inv_po_igst": "IGST",
   "inv_po_inter_state": "IGST (supplier in another state)",
   "inv_po_intra_state": "CGST + SGST (same state)",
   "inv_po_no_gst_unregistered": "No GST: supplier has no GSTIN",
@@ -7545,7 +7458,6 @@
   "inv_po_line_closed_short": "Closed short",
   "inv_po_line_open": "Open",
   "inv_po_line_part_received": "Part received",
-  "inv_po_line_received_of": "{received} of {ordered} {unit}",
   "inv_po_line_received_over": "Received over",
   "inv_po_line_tax": "HSN {hsn} · GST {rate} %",
   "inv_po_line_tax_unregistered": "HSN {hsn} · no GST: supplier has no GSTIN",
@@ -7589,11 +7501,9 @@
   "inv_po_mark_sent_desc": "It can’t go back to draft. Receive it when the delivery arrives, or cancel it.",
   "inv_po_mark_sent_title": "Mark {number} as sent?",
   "inv_po_no_gst_lines": "No line has a GST rate yet.",
-  "inv_po_no_match": "No purchase orders match.",
   "inv_po_no_supplier_pick": "{number} has no supplier yet. Pick one to send it.",
   "inv_po_notes_lead": "For the supplier or the person receiving.",
   "inv_po_notes_placeholder": "Deliver before 10 am, back gate",
-  "inv_po_off_body": "Turn on Inventory in Settings → Features to order stock.",
   "inv_po_order_date": "Order date",
   "inv_po_pending_owner": "This order is above your approval limit. Check it, then approve and send it, or send it back with a note.",
   "inv_po_pending_wait": "This order is above the approval limit. It goes to the supplier when an owner approves it.",
@@ -7601,7 +7511,6 @@
   "inv_po_qty_of": "Quantity of {name}",
   "inv_po_save_draft": "Save as draft",
   "inv_po_save_send": "Save & send",
-  "inv_po_search": "Search purchase orders",
   "inv_po_search_items": "Search stock items to add",
   "inv_po_search_placeholder": "PO number or supplier",
   "inv_po_search_products": "Search products",
@@ -7616,7 +7525,6 @@
   "inv_po_pending_no_edit": "{number} is waiting for approval, so it can’t be edited. An owner can approve it, or send it back to draft with a reason; then it can be changed.",
   "inv_po_cancelled_no_edit": "{number} was cancelled, so it can’t be edited. Raise a new purchase order if you still need the goods.",
   "inv_po_received_no_edit": "Goods have already been received against {number}, so it can’t be edited. Record a purchase return for anything that went back.",
-  "inv_po_sgst": "SGST",
   "inv_po_share_text": "Purchase order {number} from {business}. Please quote the PO number on your invoice.",
   "inv_po_share_whatsapp": "Share on WhatsApp",
   "inv_po_status_cancelled": "Cancelled",
@@ -7629,8 +7537,6 @@
   "inv_po_supplier_help": "Needed to send. A draft can wait for one.",
   "inv_po_tab_drafts": "Drafts",
   "inv_po_tab_open": "Open",
-  "inv_po_tax_kind": "Tax",
-  "inv_po_taxable_value": "Taxable value",
   "inv_po_toast_approved": "{number} approved and sent",
   "inv_po_toast_cancelled": "{number} cancelled",
   "inv_po_toast_draft": "{number} saved as a draft",
@@ -7704,7 +7610,6 @@
   "inv_prep_why_no_recipe": "Add a batch recipe before producing it.",
   "inv_prep_why_untracked": "This item doesn’t track stock.",
   "inv_previous": "Previous",
-  "inv_price": "Price",
   "inv_price_per": "Price per {unit}",
   "inv_produce": "Produce",
   "inv_produce_actual_help": "Leave it empty if it came out at {qty}.",
@@ -17245,7 +17150,6 @@
   "finance_eway_page_title": "E-way bill",
   "finance_eway_page_lead": "Make e-way bills in bulk for invoices that move goods above the state limit. Luna writes the upload file; you upload it on the e-way bill portal and bring its result back here.",
   "finance_eway_open_files": "E-way bills",
-  "finance_eway_irp_note": "This GSTIN is on e-invoicing, so B2B e-way bills go with the IRN: add the transport details here, then download the e-invoice file. The e-way bill number comes back with the IRN.",
   "finance_eway_step1_title": "1. Add transport, download",
   "finance_eway_step1_body": "Add the distance and vehicle (or transporter) to each bill, then download the bulk file.",
   "finance_eway_step2_title": "2. Upload it on the portal",
@@ -17694,11 +17598,9 @@
     }
   ],
   "finance_gstr1_tax": "Tax",
-  "finance_gstr1_net": "Net (invoices less credit notes)",
   "finance_gstr1_table14b": "App orders, tax paid by the app (14b)",
   "finance_gstr1_docs_title": "Documents issued (13)",
   "finance_gstr1_docs_none": "No numbered documents this month.",
-  "finance_gstr1_docs_counts": "{total} issued · {cancelled} cancelled · {net} net",
   "finance_gstr1_docs_missing": [
     {
       "declarations": [
@@ -17727,19 +17629,13 @@
   "inv_grn_new": "Receive without a PO",
   "inv_grn_new_title": "Receive without a purchase order",
   "inv_grn_new_lead": "Scan each item, enter the price the supplier billed, and add freight if any.",
-  "inv_grn_search": "Search goods received",
   "inv_grn_search_placeholder": "GRN, invoice, supplier or PO",
   "inv_grn_kind": "Kind",
-  "inv_grn_kind_all": "All receipts",
   "inv_grn_kind_po": "Against a PO",
   "inv_grn_kind_direct": "Without a PO",
   "inv_grn_direct": "No PO",
   "inv_grn_caption": "Goods receipts",
-  "inv_grn_noun": "goods receipts",
-  "inv_grn_noun_one": "the goods receipt",
   "inv_grn_col_number": "GRN",
-  "inv_grn_col_received": "Received",
-  "inv_grn_col_against": "Against",
   "inv_grn_col_invoice": "Supplier invoice",
   "inv_grn_col_landed_value": "Landed value",
   "inv_grn_col_item": "Item",
@@ -17750,7 +17646,6 @@
   "inv_grn_col_landed": "Landed cost",
   "inv_grn_empty_title": "Nothing received yet",
   "inv_grn_empty_desc": "Receive a purchase order, or record a delivery that came without one.",
-  "inv_grn_no_match": "No goods receipts match.",
   "inv_grn_detail_lead": "From {supplier} · {when} · received by {by}",
   "inv_grn_against_po": "Against {number}",
   "inv_grn_invoice": "Invoice {number}",
@@ -18717,26 +18612,18 @@
   "inv_bill_register_all": "Posted and held",
   "inv_bill_register_download": "Download CSV",
   "inv_bill_register_error": "The purchase register didn’t download",
-  "inv_bill_search": "Search bills",
   "inv_bill_search_placeholder": "Bill, invoice number or supplier",
-  "inv_bill_noun": "bills",
   "inv_bill_noun_one": "the bill",
   "inv_bill_noun_receipts": "goods received",
   "inv_bill_empty_title": "No bills yet",
   "inv_bill_empty_desc": "When a supplier’s invoice arrives, enter it here against the goods you received.",
-  "inv_bill_no_match": "No bills match.",
   "inv_bill_caption": "Supplier bills, newest first",
   "inv_bill_col_number": "Bill",
-  "inv_bill_col_invoice": "Supplier invoice",
-  "inv_bill_col_grns": "Receipts",
   "inv_bill_col_status": "Status",
   "inv_bill_col_due": "Due",
   "inv_bill_col_total": "Total",
   "inv_bill_col_price": "Billed price",
-  "inv_bill_col_ref_price": "Order price",
   "inv_bill_col_gst": "GST rate",
-  "inv_bill_col_match": "Check",
-  "inv_bill_due_on": "due {date}",
   "inv_bill_status_held": "Held",
   "inv_bill_status_posted": "Posted",
   "inv_bill_status_cancelled": "Cancelled",
@@ -18782,9 +18669,7 @@
   "inv_bill_igst": "IGST",
   "inv_bill_cgst_sgst": "CGST + SGST",
   "inv_bill_itc_claimable": "Input tax claimable",
-  "inv_bill_itc_blocked": "Input tax not claimable",
   "inv_bill_variance": "Difference from the receipt",
-  "inv_bill_variance_split": "Posted to",
   "inv_bill_variance_split_value": "{stock} stock value · {account} price variance",
   "inv_bill_gstin_line": "Supplier GSTIN {gstin} · financial year {fy}",
   "inv_bill_lines": "What it bills",
@@ -19001,21 +18886,14 @@
   "inv_ret_new": "Return to supplier",
   "inv_ret_new_title": "Return goods to a supplier",
   "inv_ret_new_lead": "Pick what goes back. Saving issues the debit note and takes the goods out of stock.",
-  "inv_ret_search": "Search returns",
   "inv_ret_search_placeholder": "Debit note, supplier or invoice",
   "inv_ret_col_kind": "Type",
-  "inv_ret_col_number": "Debit note",
-  "inv_ret_col_against": "Against",
   "inv_ret_col_reason": "Reason",
-  "inv_ret_col_date": "Date",
   "inv_ret_col_total": "Debit note total",
   "inv_ret_caption": "Purchase returns, newest first",
-  "inv_ret_noun": "returns",
-  "inv_ret_noun_one": "return",
   "inv_ret_noun_lines": "bill lines",
   "inv_ret_empty_title": "Nothing sent back yet",
   "inv_ret_empty_desc": "When goods go back to a supplier, the debit note and the stock taken out show up here.",
-  "inv_ret_no_match": "No returns match.",
   "inv_ret_kind_all": "All returns",
   "inv_ret_kind_bill": "Against a bill",
   "inv_ret_kind_stock": "From stock, no bill",
@@ -19032,7 +18910,6 @@
   "inv_ret_itc_reversed": "Input tax reversed",
   "inv_ret_itc_not_claimed": "input tax wasn’t claimed",
   "inv_ret_stock_value": "Out of stock at cost",
-  "inv_ret_variance_account": "To price variance",
   "inv_ret_no_gst": "No GST on this note: the goods were never on a tax invoice.",
   "inv_ret_lines": "What went back",
   "inv_ret_source_stock": "From stock",
@@ -19119,10 +18996,7 @@
   "inv_pay_this_bill": "Pay this bill",
   "inv_pay_totals_heading": "What you owe",
   "inv_pay_total_owed": "You owe",
-  "inv_pay_overdue": "Overdue",
   "inv_pay_credits": "Credits and advances",
-  "inv_pay_suppliers": "Suppliers",
-  "inv_pay_open": "Still owed on bills",
   "inv_pay_as_of": "As of {date}, by days past the due date.",
   "inv_pay_credit_of": "{amount} in your favour",
   "inv_pay_bucket_not_due": "Not due",
@@ -19130,36 +19004,24 @@
   "inv_pay_bucket_31_60": "31–60 days",
   "inv_pay_bucket_61_90": "61–90 days",
   "inv_pay_bucket_90_plus": "Over 90 days",
-  "inv_pay_search": "Search suppliers",
   "inv_pay_search_placeholder": "Supplier name or code",
   "inv_pay_filter": "Show",
   "inv_pay_filter_all": "Every supplier",
   "inv_pay_filter_owing": "You owe them",
   "inv_pay_filter_overdue": "Overdue",
   "inv_pay_filter_credit": "In your favour",
-  "inv_pay_noun": "payables",
   "inv_pay_noun_one": "payable",
   "inv_pay_empty_title": "Nothing owed yet",
-  "inv_pay_empty_desc": "Posted supplier bills and opening balances show here, with what is still owed.",
-  "inv_pay_no_match": "Nothing matches.",
   "inv_pay_caption": "What you owe each supplier",
-  "inv_pay_col_balance": "Balance",
-  "inv_pay_oldest_due": "Oldest due {date}",
-  "inv_pay_nothing_overdue": "Nothing overdue",
   "inv_pay_overdue_amount": "{amount} overdue",
   "inv_pay_credit_days": "{days} days credit",
   "inv_pay_bank_last4": "Bank ••{last4}",
   "inv_pay_opening": "Opening balance",
-  "inv_pay_billed": "Bills",
-  "inv_pay_returned": "Debit notes",
-  "inv_pay_paid": "Paid",
   "inv_pay_open_items": "Still owed",
-  "inv_pay_nothing_open": "No bill is waiting to be paid.",
   "inv_pay_col_document": "Bill",
   "inv_pay_col_due": "Due",
   "inv_pay_col_total": "Total",
   "inv_pay_col_outstanding": "Still owed",
-  "inv_pay_due_on": "Due {date}",
   "inv_pay_round_off_note": "A bill returned in full keeps its round-off: pay it, or it stays on the account.",
   "inv_pay_advances": "Advances to apply",
   "inv_pay_col_payment": "Payment",
@@ -19182,8 +19044,6 @@
   "inv_pay_col_debit": "Debit",
   "inv_pay_col_credit": "Credit",
   "inv_pay_col_running": "Balance",
-  "inv_pay_brought_forward": "Brought forward",
-  "inv_pay_closing": "Closing balance",
   "inv_pay_cr": "{amount} Cr",
   "inv_pay_dr": "{amount} Dr",
   "inv_pay_cr_dr_note": "Cr: you owe the supplier. Dr: the supplier owes you.",
@@ -19237,16 +19097,12 @@
   "inv_pay_save_amount": "Record {amount}",
   "inv_pay_toast_saved": "Payment {number} recorded",
   "inv_pay_toast_saved_advance": "Payment {number} recorded; {left} kept as an advance",
-  "inv_pay_search_payments": "Search payments",
-  "inv_pay_search_payments_placeholder": "VP-0012, reference or supplier",
   "inv_pay_every_method": "Every method",
   "inv_pay_show": "Show",
-  "inv_pay_show_all_payments": "Every payment",
   "inv_pay_show_advances": "With an advance left",
   "inv_pay_payments_noun": "payments",
   "inv_pay_payments_empty_title": "No payments yet",
   "inv_pay_payments_empty_desc": "Record what you pay suppliers to keep what you owe right.",
-  "inv_pay_advance_left": "{amount} advance",
   "err_vendor_payment_not_found": "That payment isn’t on this business.",
   "err_vendor_payment_invalid": "Check the payment: how it was paid, where from, the reference and the date.",
   "err_vendor_payment_allocation_invalid": "One of the bills can’t take this payment. Check the bills and amounts.",
@@ -19319,11 +19175,8 @@
   "finance_books_col_balance_today": "Balance today",
   "finance_books_col_change": "Change",
   "finance_books_col_credit": "Credit",
-  "finance_books_col_date": "Date",
   "finance_books_col_debit": "Debit",
-  "finance_books_col_group": "Group",
   "finance_books_col_particulars": "Particulars",
-  "finance_books_col_type": "Type",
   "finance_books_currency_entries": [
     {
       "declarations": [
@@ -19344,7 +19197,6 @@
   "finance_books_customer_search": "Search by name or phone",
   "finance_books_customer_type": "Type at least 2 letters",
   "finance_books_day_book_caption": "Day book entries",
-  "finance_books_day_book_lead": "Every entry the books posted in this period, in order. Each one opens its sale or expense.",
   "finance_books_day_book_none": "No entries in this period.",
   "finance_books_day_book_none_type": "No entries of this type in this period.",
   "finance_books_doc_credit_note": "Credit note",
@@ -19815,7 +19667,6 @@
   "finance_gstr3b_t61": "6.1 Payment of tax",
   "finance_gstr3b_t61_head": "Tax head",
   "finance_gstr3b_t61_payable": "Payable",
-  "finance_gstr3b_t61_itc": "Paid from credit",
   "finance_gstr3b_t61_cash": "Paid in cash",
   "finance_gstr3b_t61_left": "Credit carried forward",
   "finance_gstr3b_taxable": "Taxable value",
@@ -20667,7 +20518,6 @@
   "finance_gstr2b_import_done": "{rows} documents imported for {month}.",
   "finance_gstr2b_import_skipped": "{count} documents couldn’t be read and were left out.",
   "finance_gstr2b_imported_at": "Imported {date} at {outlet}",
-  "finance_gstr2b_generated": "generated on the portal {date}",
   "finance_gstr2b_download": "Download CSV",
   "finance_gstr2b_downloading": "Preparing…",
   "finance_gstr2b_empty": "No GSTR-2B imported for {month}",
@@ -20707,7 +20557,6 @@
   "finance_gstr2b_kind_debit_note": "Debit note {ref}",
   "finance_gstr2b_kind_transfer_invoice": "Transfer invoice {ref}",
   "finance_gstr2b_kind_transfer_credit_note": "Transfer credit note {ref}",
-  "finance_gstr2b_at_outlet": "at {outlet}",
   "finance_gstr2b_doc_inv": "Invoice",
   "finance_gstr2b_doc_cn": "Credit note",
   "finance_gstr2b_doc_dn": "Debit note",
@@ -20716,7 +20565,6 @@
   "finance_gstr2b_no_rows": "No documents match this filter.",
   "finance_gstr2b_statement_itc": "ITC available in the statement’s documents: IGST {igst} · CGST {cgst} · SGST/UTGST {sgst} · Cess {cess}",
   "finance_gstr2b_footnote": "Documents match on the supplier’s GSTIN, the financial year and the invoice number (letters and digits only, leading zeros ignored). The portal’s own ITC summary is the final word, and your CA files the return; Luna files nothing.",
-  "finance_gstr2b_open_doc": "Open {ref}",
   "err_gstr_2b_import_unreadable": "This isn’t a GSTR-2B JSON file Luna can read. Download it again from the GST portal (Returns › GSTR-2B › Download › Generate JSON file).",
   "err_gstr_2b_import_too_large": "Upload up to 10 GSTR-2B JSON files of at most 20 MB each.",
   "err_gstr_2b_gstin_mismatch": "This GSTR-2B is for another GSTIN. Download the one for this business’s GSTIN (Settings › Tax).",
@@ -20730,14 +20578,12 @@
   "finance_books_pl_other_income": "Other income",
   "finance_books_pl_total_other_income": "Total other income",
   "finance_books_pl_gross_profit": "Gross profit",
-  "finance_books_pl_gross_margin": "Gross margin",
   "finance_books_pl_margin_hint": "{margin} of revenue",
   "finance_books_pl_compare_label": "Compare",
   "finance_books_pl_compare_none": "None",
   "finance_books_pl_compare_previous": "Previous period",
   "finance_books_pl_compare_last_year": "Last year",
   "finance_books_pl_caption": "Profit and loss, {period}",
-  "finance_books_pl_col_change": "Change",
   "finance_books_pl_open_ledger": "Open the {account} ledger for this period",
   "finance_books_pl_locked_final": "These figures are final",
   "finance_books_pl_locked_partly": "Part of this period is closed",
@@ -20874,12 +20720,10 @@
   "finance_books_doc_wallet_entry": "Store credit top-up",
   "finance_books_doc_gift_voucher": "Gift voucher",
   "finance_sv_title": "Gift vouchers & store credit",
-  "finance_sv_lead": "Vouchers you sold and customers’ store credit. Both are money you owe until it is spent; GST is charged on the goods when they are used, not when they are sold.",
   "finance_sv_forbidden": "Gift vouchers and store credit at {business} are for managers and the accountant.",
   "finance_sv_total_liability": "Owed in stored value",
   "finance_sv_voucher_liability": "Unspent vouchers",
   "finance_sv_wallet_liability": "Store credit",
-  "finance_sv_vouchers_outstanding": "Vouchers with a balance",
   "finance_sv_liability_note": "Held as liabilities in your books until spent. An expired voucher’s balance becomes income (no GST).",
   "finance_sv_issue_button": "Sell gift voucher",
   "finance_sv_issue_title": "Sell a gift voucher",
@@ -20904,27 +20748,22 @@
   "finance_sv_code_copy": "Copy code",
   "finance_sv_tab_vouchers": "Vouchers",
   "finance_sv_tab_wallets": "Store credit",
-  "finance_sv_search": "Voucher number (GV-0012)",
   "finance_sv_filter_status": "Status",
   "finance_sv_awaiting_expiry": "{amount} on vouchers past their expiry is being closed as unclaimed.",
-  "finance_sv_vouchers_noun": "gift vouchers",
   "finance_sv_vouchers_empty_title": "No gift vouchers yet",
   "finance_sv_vouchers_empty_desc": "Sell one here or from the till; its balance can be spent over several visits.",
   "finance_sv_no_match": "No voucher matches.",
   "finance_sv_vouchers_caption": "Gift vouchers, newest first",
   "finance_sv_col_voucher": "Voucher",
-  "finance_sv_col_status": "Status",
   "finance_sv_col_value": "Value",
   "finance_sv_col_balance": "Left",
   "finance_sv_col_expires": "Valid until",
-  "finance_sv_col_sold": "Sold",
   "finance_sv_no_expiry": "No expiry",
   "finance_sv_status_active": "Active",
   "finance_sv_status_used": "Used up",
   "finance_sv_status_expired": "Expired",
   "finance_sv_status_voided": "Cancelled",
   "finance_sv_status_replaced": "Replaced",
-  "finance_sv_wallets_noun": "store credit",
   "finance_sv_wallets_empty_title": "No store credit yet",
   "finance_sv_wallets_empty_desc": "Top up a customer from their profile, or settle a return to their store credit.",
   "finance_sv_customer_unnamed": "Customer",
@@ -20976,18 +20815,18 @@
   "dash_rr_size_curve_desc": "Units sold by size against stock on hand by size.",
   "dash_rr_ageing": "Stock ageing",
   "dash_rr_ageing_desc": "Stock on hand by how long ago it came in.",
-  "dash_rr_abc": "ABC analysis",
+  "dash_rr_abc": "Best sellers (A, B, C)",
   "dash_rr_abc_desc": "Styles ranked into A, B and C by sales or margin.",
   "dash_rr_valuation": "Stock valuation",
   "dash_rr_valuation_desc": "Stock at weighted average cost, checked against the books.",
-  "dash_rr_gmroi": "GMROI",
+  "dash_rr_gmroi": "Return on stock",
   "dash_rr_gmroi_desc": "Gross margin earned for each unit of stock held at cost.",
   "dash_rr_lead_sell_through": "Sold ÷ (stock at the start + received in the period). Pick a collection to see one season.",
   "dash_rr_lead_size_curve": "How each size sells compared with how much of it you hold. Pick a style or a category.",
   "dash_rr_lead_ageing": "Today's stock split by when it came in, oldest stock last.",
   "dash_rr_lead_abc": "A is the few lines that make most of your sales, C the long tail.",
   "dash_rr_lead_valuation": "What your stock is worth today at weighted average cost.",
-  "dash_rr_lead_gmroi": "Gross margin ÷ average stock at cost for the period. Above 1 means the stock earned more than it cost to hold.",
+  "dash_rr_lead_gmroi": "Gross margin earned for each 1 of stock held at cost over the period (GMROI). Above 1 means the stock earned more than it cost to hold.",
   "dash_rr_by": "Group by",
   "dash_rr_by_category": "Category",
   "dash_rr_by_style": "Style",
@@ -21065,6 +20904,33 @@
   "dash_rr_open_report": "Open {report}",
   "dash_rr_unmatched": "{amount} of sales is left out: those lines have no stock item of their own (services, kits), so there is no cost to set against them.",
   "dash_rr_parity_off_ledger": "{count} stock items hold stock with no stock movement behind it (typed in or imported, or below zero and valued at 0): {amount} of the difference.",
+  "dash_ui_rr_locked_title": "Retail reports are on Growth",
+  "dash_ui_rr_none_received": "Nothing was received in this period, so there is no Received column.",
+  "dash_ui_sp_after_discounts": "After {amount} line discounts",
+  "dash_ui_sp_commission_sub": "After returns",
+  "dash_ui_sp_discount_sub": "Given on {amount} before discounts",
+  "dash_ui_sp_error": "Couldn't load the salespeople figures.",
+  "dash_ui_sp_locked_title": "Salespeople reports are on Growth",
+  "dash_ui_sp_net": "Net sales by salespeople",
+  "dash_ui_sp_no_commission": "No commission in this period",
+  "dash_ui_sp_none_title": "No sales with a salesperson, {period}",
+  "dash_ui_sp_people": "By salesperson",
+  "dash_ui_sp_ranking": "Net sales by person",
+  "dash_ui_sp_units": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 piece sold",
+        "countPlural=other": "{count} pieces sold"
+      }
+    }
+  ],
   "finance_books_acct_capital": "Capital account",
   "finance_books_acct_retained_earnings": "Retained earnings (profit brought forward)",
   "finance_books_bs_assets": "Assets",
@@ -21167,7 +21033,6 @@
   "finance_books_opening_creditors": "What the business owes suppliers",
   "finance_books_opening_creditors_hint": "Kept on each supplier (opening balance) and posted on its own. Change them on the supplier.",
   "finance_books_opening_supplier": "Supplier",
-  "finance_books_opening_as_on": "As on",
   "finance_books_opening_owed": "Owed",
   "finance_books_opening_other_date": "not the go-live date",
   "finance_books_opening_balancing": "Balancing figure goes to",
@@ -21181,7 +21046,6 @@
   "finance_books_opening_balancing_amount": "Balancing figure (credit)",
   "finance_books_opening_totals": "Debits = credits",
   "finance_books_opening_totals_note": "Shown as last saved. Save or post to update.",
-  "finance_books_opening_save": "Save draft",
   "finance_books_opening_saved": "Draft saved",
   "finance_books_opening_save_failed": "Couldn’t save the opening balances",
   "finance_books_opening_post": "Post opening balances",
@@ -21254,8 +21118,6 @@
   "orders_alt_due_today": "Due today",
   "orders_alt_due_on": "Due {date}",
   "orders_alt_filter_all": "All",
-  "orders_alt_filter_today": "Due today ({count})",
-  "orders_alt_filter_overdue": "Overdue ({count})",
   "orders_alt_filter_label": "Show",
   "orders_alt_filter_tailor": "Tailor",
   "orders_alt_tailor_any": "Any tailor",
@@ -21357,6 +21219,35 @@
   "orders_alt_charge_void_body": "Its line or bill was cancelled or refunded. A manager can hand the garment back without it.",
   "orders_alt_waive": "Hand back without the charge",
   "orders_alt_bill_left_open": "The charge bill is still open. Settle or refund it from the bill.",
+  "orders_alt_ui_does": "Take garments in for tailoring after a sale, give the customer a slip, and track them until they're handed back.",
+  "orders_alt_ui_error": "The tickets are safe. Try again in a moment.",
+  "orders_alt_ui_error_title": "Couldn't load the alteration board",
+  "orders_alt_ui_gantt_lead": "Each garment from the day it came in to the end of its due day, by tailor. Tap one to open it.",
+  "orders_alt_ui_gantt_ready": "Ready, waiting for the customer",
+  "orders_alt_ui_loading": "Loading the alteration board",
+  "orders_alt_ui_meta": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 garment in the shop",
+        "countPlural=other": "{count} garments in the shop"
+      }
+    }
+  ],
+  "orders_alt_ui_no_match": "No tickets match these filters",
+  "orders_alt_ui_off_ask": "Ask an owner to turn it on.",
+  "orders_alt_ui_off_owner": "Turn it on in Settings › Features.",
+  "orders_alt_ui_off_title": "Alterations is turned off",
+  "orders_alt_ui_open_orders": "Open orders",
+  "orders_alt_ui_open_till": "Open the till",
+  "orders_alt_ui_restricted_title": "Alterations are shown to the outlet's team",
+  "orders_alt_ui_workload": "Each tailor's work",
   "inv_supplier_brand_managed": "Head office manages this supplier’s details (HQ › Suppliers). You can change the notes and the opening balance here; its bills and payments stay this outlet’s.",
   "inv_supplier_brand_badge": "Brand",
   "hq_nav_suppliers": "Suppliers",
@@ -21865,6 +21756,191 @@
   ],
   "inv_ui_ro_needing_body": "No reorder rules are set, so nothing is reordered on its own. Add a rule: a fixed reorder point, or levels from recent sales.",
   "inv_ui_ro_see_items": "See what’s out",
+  "inv_u4_age_older": "Older",
+  "inv_u4_age_week": "This week",
+  "inv_u4_age_weeks": "1–4 weeks",
+  "inv_u4_bill_cgst_sgst_sub": "CGST {cgst} + SGST {sgst}",
+  "inv_u4_bill_days_late": "{days} days late",
+  "inv_u4_bill_error": "Bills couldn’t load. Nothing you entered is lost.",
+  "inv_u4_bill_facts": "About this bill",
+  "inv_u4_bill_first_run_waiting": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} receipt worth {amount} is waiting for its bill. Enter it to see what you owe and when.",
+        "countPlural=other": "{count} receipts worth {amount} are waiting for their bills. Enter them to see what you owe and when."
+      }
+    }
+  ],
+  "inv_u4_bill_forbidden_title": "Bills are for managers and accountants",
+  "inv_u4_bill_gst_rate": "GST {rate}%",
+  "inv_u4_bill_igst_sub": "IGST {amount}",
+  "inv_u4_bill_itc_blocked_sub": "{amount} can’t be claimed",
+  "inv_u4_bill_no_match": "No bill matches these filters",
+  "inv_u4_bill_no_match_q": "No bill matches “{q}”",
+  "inv_u4_bill_paid": "Paid",
+  "inv_u4_bill_ref_sub": "Received at {price}",
+  "inv_u4_bill_settled_sub": "{paid} paid · {returned} returned",
+  "inv_u4_bill_taxable_sub": "{taxable} before GST · {gst}",
+  "inv_u4_bill_waiting": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} receipt worth {amount} is waiting for its bill",
+        "countPlural=other": "{count} receipts worth {amount} are waiting for their bills"
+      }
+    }
+  ],
+  "inv_u4_bill_waiting_detail": "Oldest received {date}. Enter the supplier’s bill so it counts as owed.",
+  "inv_u4_editor_forbidden_title": "This isn’t part of your role",
+  "inv_u4_enter_bill": "Enter a bill",
+  "inv_u4_enter_bills": "Enter bills",
+  "inv_u4_grn_against": "Against {po}",
+  "inv_u4_grn_billed": "Billed",
+  "inv_u4_grn_charges_sub": "Includes {charges} freight and charges, split {basis}",
+  "inv_u4_grn_col_billing": "Billing",
+  "inv_u4_grn_error": "Goods received couldn’t load. Stock is safe.",
+  "inv_u4_grn_facts": "About this receipt",
+  "inv_u4_grn_forbidden_title": "Goods received isn’t part of your role",
+  "inv_u4_grn_load_error": "This receipt couldn’t load",
+  "inv_u4_grn_no_match": "No receipt matches these filters",
+  "inv_u4_grn_no_match_q": "No receipt matches “{q}”",
+  "inv_u4_grn_no_po": "No purchase order",
+  "inv_u4_grn_not_billed": "Not billed yet",
+  "inv_u4_grn_part_billed": "Partly billed",
+  "inv_u4_grn_to_bill": "{amount} to bill",
+  "inv_u4_pay_age_aria": "What {supplier} is owed, by days past due",
+  "inv_u4_pay_ageing_label": "What you owe, by days past the due date",
+  "inv_u4_pay_by_supplier": "By supplier",
+  "inv_u4_pay_by_supplier_desc": "Most past due first. Open a supplier for their bills and statement.",
+  "inv_u4_pay_col_age": "By age",
+  "inv_u4_pay_col_credit": "Credits",
+  "inv_u4_pay_col_owed": "Owed",
+  "inv_u4_pay_col_past_due": "Past due",
+  "inv_u4_pay_credit_sub": "Advances and debit notes to use against bills",
+  "inv_u4_pay_error": "Payables couldn’t load. Bills and payments are safe.",
+  "inv_u4_pay_first_run": "When you enter a supplier’s bill, what you owe them shows here, with how late each bill is.",
+  "inv_u4_pay_forbidden_title": "Payables are for managers and accountants",
+  "inv_u4_pay_meta": "As of {date}",
+  "inv_u4_pay_no_match_filter": "No supplier in “{filter}”",
+  "inv_u4_pay_no_match_q": "No supplier matches “{q}”",
+  "inv_u4_pay_no_suppliers_owed": "No supplier is owed anything yet.",
+  "inv_u4_pay_nothing_owed_unbilled": "Nothing owed yet: no bill is entered for these goods",
+  "inv_u4_pay_nothing_past_due": "Nothing past due",
+  "inv_u4_pay_oldest_due": "Past due since {date}",
+  "inv_u4_pay_open_statement": "Open statement",
+  "inv_u4_pay_past_due_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} past due · {count} supplier",
+        "countPlural=other": "{amount} past due · {count} suppliers"
+      }
+    }
+  ],
+  "inv_u4_pay_see_credits": "See credits",
+  "inv_u4_pay_see_past_due": "See what’s past due",
+  "inv_u4_pay_to_bill": "Received, not billed yet",
+  "inv_u4_pay_to_bill_by_age": "Goods not billed yet, by when they arrived",
+  "inv_u4_pay_to_bill_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} receipt · since {date}",
+        "countPlural=other": "{count} receipts · oldest {date}"
+      }
+    }
+  ],
+  "inv_u4_pay_to_bill_sub_old": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} receipt · since {date}, {days} days",
+        "countPlural=other": "{count} receipts · oldest {date}, {days} days"
+      }
+    }
+  ],
+  "inv_u4_paym_error": "Payments couldn’t load. Nothing you recorded is lost.",
+  "inv_u4_paym_facts": "About this payment",
+  "inv_u4_paym_from_ref": "{from} · {reference}",
+  "inv_u4_paym_no_match": "No payment matches these filters",
+  "inv_u4_paym_no_match_q": "No payment matches “{q}”",
+  "inv_u4_paym_search": "Payment number, reference or supplier",
+  "inv_u4_po_cant_edit": "{number} can’t be edited",
+  "inv_u4_po_days_late": "{days} days late",
+  "inv_u4_po_each": "{price} / {unit}",
+  "inv_u4_po_error": "Purchase orders couldn’t load. Your orders are safe.",
+  "inv_u4_po_facts": "About this order",
+  "inv_u4_po_late_sub": "Late",
+  "inv_u4_po_load_error": "This purchase order couldn’t load",
+  "inv_u4_po_no_match": "No order matches these filters",
+  "inv_u4_po_no_match_q": "No order matches “{q}”",
+  "inv_u4_po_none_open": "No order is open",
+  "inv_u4_po_open": "Open {number}",
+  "inv_u4_po_ordered": "Ordered {date}",
+  "inv_u4_po_ordered_auto": "Reordered on its own {date}",
+  "inv_u4_po_tab_approve": "To approve",
+  "inv_u4_po_tax_sub": "{taxable} before GST · {kind}",
+  "inv_u4_ret_against": "Against {bill} · {invoice}",
+  "inv_u4_ret_col_note": "Debit note",
+  "inv_u4_ret_error": "Returns couldn’t load. Debit notes are safe.",
+  "inv_u4_ret_facts": "About this return",
+  "inv_u4_ret_forbidden_title": "Returns are for managers and accountants",
+  "inv_u4_ret_from_stock": "From stock, no bill",
+  "inv_u4_ret_load_error": "This return couldn’t load",
+  "inv_u4_ret_no_match": "No return matches these filters",
+  "inv_u4_ret_no_match_q": "No return matches “{q}”",
+  "inv_u4_ret_variance_sub": "{amount} to the price difference account",
+  "inv_u4_sup_brought_forward": "Brought forward: {amount}",
+  "inv_u4_sup_by_age": "By days past the due date",
+  "inv_u4_sup_closing": "Closing balance: {amount}.",
+  "inv_u4_sup_col_terms": "Terms",
+  "inv_u4_sup_error": "Suppliers couldn’t load.",
+  "inv_u4_sup_flow_billed": "Billed",
+  "inv_u4_sup_flow_desc": "Bars are what they billed; the line is what you paid or returned. A line under the bars means the balance is growing.",
+  "inv_u4_sup_flow_settled": "Paid or returned",
+  "inv_u4_sup_flow_title": "Billed and paid by month",
+  "inv_u4_sup_in_favour": "In your favour",
+  "inv_u4_sup_load_error": "This supplier’s account couldn’t load",
+  "inv_u4_sup_no_terms": "No credit terms",
+  "inv_u4_sup_nothing_billed": "Nothing billed by {supplier} yet",
+  "inv_u4_sup_nothing_billed_desc": "Their bills, payments and debit notes show here once you enter them.",
+  "inv_u4_sup_open": "Open details",
+  "inv_u4_sup_paid_so_far": "Paid so far",
+  "inv_u4_sup_returned_sub": "{amount} returned on debit notes",
+  "inv_u4_sup_settled_sub": "{amount} paid or returned",
+  "inv_u4_sup_statement_empty": "Nothing in these dates.",
+  "inv_u4_sup_statement_error": "The statement couldn’t load.",
   "hq_sup_unlink_title": "Unlink {name}?",
   "hq_sup_unlink_body": "The outlet keeps this supplier as its own, with its bills and payments, but your later changes no longer reach it.",
   "hq_sup_skipped_row": "{name}: {reason}",
@@ -21881,8 +21957,6 @@
   "err_customer_receipt_void_reason_required": "Say why this receipt is being voided.",
   "err_customer_receipt_void_drawer_closed": "This cash went into a drawer session that has since closed, so the receipt can’t be voided. Record the cash going back instead.",
   "finance_recv_receipts_title": "Receipts",
-  "finance_recv_receipts_lead": "Every payment customers made against their account, newest first.",
-  "finance_recv_receipts_noun": "receipts",
   "finance_recv_receipts_link": "Receipts",
   "finance_recv_receipts_empty_title": "No receipts yet",
   "finance_recv_receipts_empty_desc": "When a customer pays against their account, record it from their account page and it shows here.",
@@ -21924,6 +21998,337 @@
   "finance_recv_received_on_future": "A receipt can’t be dated in the future.",
   "finance_recv_keep_advance": "Keep as an advance",
   "finance_recv_keep_advance_help": "Don’t apply it to bills now; apply it from the account later.",
+  "finance_ui_books_bs_funded": "How it is funded",
+  "finance_ui_books_bs_on": "At the end of {date}",
+  "finance_ui_books_bs_owns": "What the business owns",
+  "finance_ui_books_bs_summary": "Balance sheet summary",
+  "finance_ui_books_close_progress": "{done} of {count} checks done",
+  "finance_ui_books_close_progress_label": "Checks done for {month}",
+  "finance_ui_books_day_lead": "Every entry posted in this period, in order. Open one to see its sale, bill or expense.",
+  "finance_ui_books_entries": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 entry",
+        "countPlural=other": "{count} entries"
+      }
+    }
+  ],
+  "finance_ui_books_nil": "Nil",
+  "finance_ui_books_open_statement": "Open the statement of {account}",
+  "finance_ui_books_opening_as_on": "As on {date}",
+  "finance_ui_books_opening_creditors_none": "No supplier has an opening balance.",
+  "finance_ui_books_opening_money_title": "Cash and bank",
+  "finance_ui_books_opening_no_date": "No date set",
+  "finance_ui_books_opening_start_title": "When you start on Luna",
+  "finance_ui_books_opening_stock_hint_none": "A check only: there's no stock on hand at average cost on that day yet. Opening stock already in the books: {suspense}.",
+  "finance_ui_books_opening_stock_title": "Stock",
+  "finance_ui_books_pl_how_lead": "What returns, the cost of goods and expenses took from the period's sales.",
+  "finance_ui_books_pl_how_title": "From sales to profit",
+  "finance_ui_books_pl_no_expenses": "No expenses posted in this period",
+  "finance_ui_books_pl_statement_lead": "Open an account to see its entries in this period.",
+  "finance_ui_books_pl_summary": "Profit and loss summary",
+  "finance_ui_books_pl_where_went": "Where the revenue went",
+  "finance_ui_books_reopen_month_named": "Reopen {month}",
+  "finance_ui_books_tab_close": "Month close",
+  "finance_ui_books_tab_opening": "Opening",
+  "finance_ui_books_tab_tally": "Tally",
+  "finance_ui_books_tb_folded": [
+    {
+      "declarations": [
+        "input count",
+        "input names",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "No balance on 1 account: {names}.",
+        "countPlural=other": "No balance on {count} accounts: {names}."
+      }
+    }
+  ],
+  "finance_ui_books_vs": "vs {period}",
+  "finance_ui_books_wf_returns": "Returns",
+  "finance_ui_books_wf_sales": "Sales",
+  "finance_ui_exp_add_category": "Add a category",
+  "finance_ui_exp_by_category_lead": "What the money went on. Rejected spend isn't counted.",
+  "finance_ui_exp_by_month_lead": "Waiting for approval is hatched on top.",
+  "finance_ui_exp_by_status": "By status",
+  "finance_ui_exp_counted": "Waiting, approved and paid",
+  "finance_ui_exp_decide": "Approve or reject",
+  "finance_ui_exp_no_categories_body": "Every expense goes under a category, such as Rent, Electricity or Wages. Add the ones you use, then add expenses.",
+  "finance_ui_exp_no_categories_title": "Add a category to start",
+  "finance_ui_exp_none_in": "No spend in {period}",
+  "finance_ui_exp_none_in_range_desc": "Nothing was added for these days. Pick a longer period, or add an expense.",
+  "finance_ui_exp_rejected_apart": "Rejected {amount} isn't counted",
+  "finance_ui_exp_review": "Review",
+  "finance_ui_exp_to_pay": "Approved, not paid",
+  "finance_ui_exp_unpaid_sub": "{amount} approved, not paid",
+  "finance_ui_exp_vs": "vs {period}",
+  "finance_ui_exp_waiting_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} waiting for approval (1)",
+        "countPlural=other": "{amount} waiting for approval ({count})"
+      }
+    }
+  ],
+  "finance_ui_export_acc_file": "It takes a minute or two. It appears in Recent files below.",
+  "finance_ui_export_accounting_body": "A file your accounting software imports. The same Tally file is also in Books › Export to Tally.",
+  "finance_ui_export_col_file": "File",
+  "finance_ui_export_dates": "Dates",
+  "finance_ui_export_file": "File",
+  "finance_ui_export_gst_body": "Your sales, returns and tax for a period, grouped the way the GST return asks for them.",
+  "finance_ui_export_gst_file": "See it first, or download it as a spreadsheet.",
+  "finance_ui_export_gst_off": "GST is off",
+  "finance_ui_export_lead": "Every file your accountant needs, in one place.",
+  "finance_ui_gst_before_filing": "Before you file",
+  "finance_ui_gst_blocks_filing": "Fix this before you file.",
+  "finance_ui_gst_by_head": "By tax head",
+  "finance_ui_gst_col_cancelled": "Cancelled",
+  "finance_ui_gst_col_document": "Document",
+  "finance_ui_gst_col_invoices": "Invoices",
+  "finance_ui_gst_col_issued": "Issued",
+  "finance_ui_gst_col_line": "Line",
+  "finance_ui_gst_col_net": "Net issued",
+  "finance_ui_gst_col_outlet": "Outlet",
+  "finance_ui_gst_col_pos": "Place of supply",
+  "finance_ui_gst_col_recipient": "Who it went to",
+  "finance_ui_gst_col_section": "Section",
+  "finance_ui_gst_col_series": "Number series",
+  "finance_ui_gst_col_state": "State",
+  "finance_ui_gst_einv_blocked_sub": "Fix the details on these invoices first",
+  "finance_ui_gst_einv_by_state": "Documents by state",
+  "finance_ui_gst_einv_exported_sub": "In a file, waiting for the portal's IRN",
+  "finance_ui_gst_einv_how": "How it works",
+  "finance_ui_gst_einv_none_yet": "No IRN in this range yet",
+  "finance_ui_gst_einv_ready_sub": "Go in the next file you download",
+  "finance_ui_gst_einv_ready_sub_many": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Across the outlet on this GSTIN",
+        "countPlural=other": "Across all {count} outlets on this GSTIN"
+      }
+    }
+  ],
+  "finance_ui_gst_eway_exported_sub": "In a file, waiting for the e-way bill number",
+  "finance_ui_gst_eway_irp": "This GSTIN is on e-invoicing, so e-way bills for business buyers come back with the IRN. Send those from E-invoices; this page has the rest.",
+  "finance_ui_gst_eway_none_yet": "No e-way bill in this range yet",
+  "finance_ui_gst_eway_partb_lead": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 vehicle change waits for the Part-B file. Download it and upload it on the e-way bill portal.",
+        "countPlural=other": "{count} vehicle changes wait for the Part-B file. Download it and upload it on the e-way bill portal."
+      }
+    }
+  ],
+  "finance_ui_gst_examples": "For example {examples}",
+  "finance_ui_gst_from_credit": "From credit · {head}",
+  "finance_ui_gst_gstr1_detail": "Sales by section, for the portal's offline tool",
+  "finance_ui_gst_gstr2b_detail": "Match the supplier statement with your bills",
+  "finance_ui_gst_gstr3b_detail": "Tax on sales, credit and what to pay in cash",
+  "finance_ui_gst_net_sub": "Tax on invoices less credit notes",
+  "finance_ui_gst_nothing_in": "Nothing in {names}.",
+  "finance_ui_gst_open_order": "Open the order",
+  "finance_ui_gst_r1_eco": "Includes {amount} sold through apps",
+  "finance_ui_gst_r1_net": "Net of the return: taxable value {taxable}, tax {tax}.",
+  "finance_ui_gst_r1_summary": "GSTR-1 summary",
+  "finance_ui_gst_r1_tax": "Tax on this return",
+  "finance_ui_gst_r1_tax_sub": "For {month}",
+  "finance_ui_gst_r2b_flow_lead": "The tax on each side, and where it lands: matched, different, or missing on one side.",
+  "finance_ui_gst_r2b_flow_title": "Where your input tax credit stands",
+  "finance_ui_gst_r2b_in_2b": "In GSTR-2B",
+  "finance_ui_gst_r2b_in_books": "In your bills",
+  "finance_ui_gst_r2b_itc": "Input tax credit in GSTR-2B",
+  "finance_ui_gst_r2b_itc_sub": "IGST {igst} · CGST {cgst} · SGST {sgst}",
+  "finance_ui_gst_r2b_look": "Need a look",
+  "finance_ui_gst_r2b_look_none": "Every document matches or is waiting",
+  "finance_ui_gst_r2b_look_sub": "{mismatch} differ · {missing} not in your bills",
+  "finance_ui_gst_r2b_review": "Review",
+  "finance_ui_gst_r2b_summary": "GSTR-2B summary",
+  "finance_ui_gst_r2b_tax_of": "Tax {amount}",
+  "finance_ui_gst_r3b_cash_by_head": "Cash by tax head",
+  "finance_ui_gst_r3b_itc": "Input tax credit this month",
+  "finance_ui_gst_r3b_no_itc": "No input tax credit this month",
+  "finance_ui_gst_r3b_summary": "GSTR-3B summary",
+  "finance_ui_gst_refunds": "Refunds",
+  "finance_ui_gst_return_for": "{form} for {month}",
+  "finance_ui_gst_returns_title": "This month's returns",
+  "finance_ui_gst_wf_cash": "GST to pay in cash",
+  "finance_ui_gst_wf_credit": "Paid from credit",
+  "finance_ui_gst_wf_lead": "The tax on sales, less the input tax credit set off against it, is what you pay in cash.",
+  "finance_ui_gst_wf_payable": "Tax on sales",
+  "finance_ui_gst_wf_title": "From tax on sales to cash",
+  "finance_ui_recv_account": "Customer account",
+  "finance_ui_recv_account_error": "Nothing has changed on it. Try again in a moment.",
+  "finance_ui_recv_account_error_title": "Couldn't load this account",
+  "finance_ui_recv_advance_note": "An advance is money received that no bill has used yet. Apply it from the customer's account.",
+  "finance_ui_recv_ageing": "By days past the due date",
+  "finance_ui_recv_all_used": "All used on bills",
+  "finance_ui_recv_as_of": "Ageing as of {date}",
+  "finance_ui_recv_col_advance": "Advance left",
+  "finance_ui_recv_col_age": "Past due",
+  "finance_ui_recv_col_credit_left": "Credit left",
+  "finance_ui_recv_col_paid": "Paid",
+  "finance_ui_recv_collected": "Received",
+  "finance_ui_recv_credits_sub": "Advances and returns the customer can still use",
+  "finance_ui_recv_customers_owe": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 customer owes on account",
+        "countPlural=other": "{count} customers owe on account"
+      }
+    }
+  ],
+  "finance_ui_recv_due_on": "Due {date}",
+  "finance_ui_recv_edit_terms": "Credit terms",
+  "finance_ui_recv_empty_desc": "Give a customer a credit limit on their account, then put bills on it at the till. What they owe shows here.",
+  "finance_ui_recv_error": "Couldn't load what customers owe. Nothing has changed on their accounts.",
+  "finance_ui_recv_facts": "Account summary",
+  "finance_ui_recv_how_paid": "How customers paid",
+  "finance_ui_recv_how_paid_lead": "Receipts that stand, {period}, by method.",
+  "finance_ui_recv_lead": "What customers owe on account, most overdue first.",
+  "finance_ui_recv_list_title": "All receipts",
+  "finance_ui_recv_mix_note": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Voided receipts aren't counted. 1 receipt in all.",
+        "countPlural=other": "Voided receipts aren't counted. {count} receipts in all."
+      }
+    }
+  ],
+  "finance_ui_recv_mix_other_currency": "Receipts in {currencies} are listed below but not in the chart.",
+  "finance_ui_recv_more": "More for {number}",
+  "finance_ui_recv_next_due": "Next due {date}",
+  "finance_ui_recv_no_credits": "No advances or credits",
+  "finance_ui_recv_no_match_filter": "No customers in “{filter}”",
+  "finance_ui_recv_no_match_q": "No customers match “{q}”",
+  "finance_ui_recv_not_counted": "Voided, not counted",
+  "finance_ui_recv_not_due": "Not due yet",
+  "finance_ui_recv_nothing_late": "Nothing past due",
+  "finance_ui_recv_of_limit": "of {amount} limit",
+  "finance_ui_recv_oldest_due": "Past due since {date}",
+  "finance_ui_recv_open_account": "Open account",
+  "finance_ui_recv_open_customers": "Open customers",
+  "finance_ui_recv_open_receipt": "Open receipt",
+  "finance_ui_recv_open_receivables": "Open receivables",
+  "finance_ui_recv_past_due_sub": "{amount} past due",
+  "finance_ui_recv_period_all": "all time",
+  "finance_ui_recv_period_from": "since {from}",
+  "finance_ui_recv_period_range": "{from} to {to}",
+  "finance_ui_recv_period_to": "up to {to}",
+  "finance_ui_recv_receipt": "Receipt",
+  "finance_ui_recv_receipt_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 receipt",
+        "countPlural=other": "{count} receipts"
+      }
+    }
+  ],
+  "finance_ui_recv_receipt_error_title": "Couldn't load this receipt",
+  "finance_ui_recv_receipt_facts": "Receipt details",
+  "finance_ui_recv_receipts_error": "Couldn't load the receipts. Nothing has changed on the accounts.",
+  "finance_ui_recv_receipts_lead": "Payments customers made against their account, newest first.",
+  "finance_ui_recv_restricted_title": "Receivables are shown to managers and the accountant",
+  "finance_ui_recv_show_credits": "Show customers in credit",
+  "finance_ui_recv_show_late": "Show late customers",
+  "finance_ui_recv_statement_empty": "Nothing on this account in this period.",
+  "finance_ui_recv_statement_error": "Couldn't load the statement.",
+  "finance_ui_recv_summary": "What customers owe",
+  "finance_ui_recv_terms_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Due 1 day after the sale",
+        "countPlural=other": "Due {count} days after the sale"
+      }
+    }
+  ],
+  "finance_ui_recv_terms_desc": "How much {name} may owe, and how long they have to pay.",
+  "finance_ui_recv_terms_off": "No credit",
+  "finance_ui_recv_terms_off_sub": "Bills can't go on this account",
+  "finance_ui_sv_col_customer": "Customer",
+  "finance_ui_sv_error": "Couldn't load what you owe in stored value.",
+  "finance_ui_sv_lead": "Vouchers you sold and customers' store credit: money you owe until it's spent.",
+  "finance_ui_sv_list_error": "Couldn't load the list. Nothing has changed.",
+  "finance_ui_sv_open_customers": "Open customers",
+  "finance_ui_sv_restricted_title": "Gift vouchers are shown to managers and the accountant",
+  "finance_ui_sv_search": "Search voucher number",
+  "finance_ui_sv_sold_on": "Sold {date}",
+  "finance_ui_sv_split": "Vouchers and store credit",
+  "finance_ui_sv_updated": "Last changed {date}",
+  "finance_ui_sv_vouchers_open": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 voucher still has a balance",
+        "countPlural=other": "{count} vouchers still have a balance"
+      }
+    }
+  ],
   "ui_page_names_more": "{names} and {count} more",
   "ui_kpi_retry": "Retry {label}",
   "ui_kpi_loading": "Loading {label}",

@@ -108,8 +108,9 @@ test('staff add on a past day; the filter and the day survive a reload; a manage
   await expect(page.getByRole('dialog').getByText('Waiting for a manager or owner')).toBeVisible();
   await page.keyboard.press('Escape');
 
+  // UI-4c: the status filter is a segmented control (radios) on the shared table.
   await page
-    .getByRole('link', { name: /Pending/ })
+    .getByRole('radio', { name: /Pending/ })
     .first()
     .click();
   await expect(page).toHaveURL(
@@ -118,7 +119,7 @@ test('staff add on a past day; the filter and the day survive a reload; a manage
   await page.reload();
   await settle(page);
   await expect(
-    page.getByRole('table').getByRole('button', { name: 'Vegetables from the market' }),
+    page.getByRole('table').getByRole('link', { name: 'Vegetables from the market' }),
   ).toBeVisible();
   // STAFF have no approvals tab.
   await expect(page.getByRole('link', { name: /Approvals/ })).toHaveCount(0);
@@ -127,7 +128,7 @@ test('staff add on a past day; the filter and the day survive a reload; a manage
   await login(page, ravi.email);
   await page.goto(`${host.business.base}/expenses/approvals`);
   await settle(page);
-  const row = page.getByRole('listitem').filter({ hasText: 'Vegetables from the market' });
+  const row = page.getByRole('row').filter({ hasText: 'Vegetables from the market' });
   await row.getByRole('button', { name: 'Approve' }).click();
   await expect(row).toHaveCount(0);
 });
@@ -145,7 +146,7 @@ test('a manager’s expense waits for an owner; the manager can’t approve thei
   await login(page, ravi.email);
   await page.goto(`${host.business.base}/expenses/approvals`);
   await settle(page);
-  const row = page.getByRole('listitem').filter({ hasText: 'Staff lunch, double shift' });
+  const row = page.getByRole('row').filter({ hasText: 'Staff lunch, double shift' });
   await expect(row.getByText('Yours')).toBeVisible();
   await expect(row.getByRole('button', { name: 'Approve' })).toHaveCount(0);
   await expectNoA11yViolations(page);
@@ -176,13 +177,13 @@ test('a manager’s expense waits for an owner; the manager can’t approve thei
   await page.goto(`${host.business.base}/expenses/approvals`);
   await settle(page);
   await page
-    .getByRole('listitem')
+    .getByRole('row')
     .filter({ hasText: 'Staff lunch, double shift' })
     .getByRole('button', { name: 'Approve' })
     .click();
-  await expect(
-    page.getByRole('listitem').filter({ hasText: 'Staff lunch, double shift' }),
-  ).toHaveCount(0);
+  await expect(page.getByRole('row').filter({ hasText: 'Staff lunch, double shift' })).toHaveCount(
+    0,
+  );
 });
 
 test('reject needs a reason, and the reason is in the timeline', async ({ page }) => {
@@ -225,7 +226,17 @@ test('accountant reads and exports, and adds nothing', async ({ page }) => {
   await settle(page);
   await expect(page.getByRole('heading', { name: 'By category' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add expense' })).toHaveCount(0);
-  const href = await page.getByRole('link', { name: 'Export', exact: true }).getAttribute('href');
+  // UI-4c: Export sits in the page's overflow menu and downloads the server's file.
+  const exported = page.waitForEvent('download', { timeout: 60_000 });
+  // A click before hydration does nothing; try until the menu opens.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'More expense actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Export CSV' })).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 20_000 });
+  await page.getByRole('menuitem', { name: 'Export CSV' }).click();
+  const href = (await exported).url();
   expect(href).toContain('/expenses/export?');
   expect(href).toContain('status=approved%2Cpaid');
 });

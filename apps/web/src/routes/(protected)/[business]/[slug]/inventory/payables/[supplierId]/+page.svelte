@@ -8,6 +8,7 @@
     fetchSupplierStatementPdf,
     formatDateKey,
     formatMoney,
+    formatMonthYear,
     invalidatePurchasing,
     purchasingKeys,
     toPresentedError,
@@ -16,44 +17,58 @@
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Alert,
-    Badge,
+    BucketBar,
     Button,
+    Cell,
     ConfirmDialog,
+    DataTable,
     Dialog,
+    FactList,
     Field,
     Icon,
     Input,
-    Skeleton,
-    StatStrip,
-    Table,
+    PageEmpty,
+    PageHeader,
+    Section,
     Textarea,
-    cn,
+    actionsColumn,
+    createDataTable,
+    moneyColumn,
+    cellMoneyText,
+    moneyText,
+    renderSnippet,
+    textColumn,
     toast,
-    type Stat,
+    type ColumnDef,
+    type Fact,
   } from '@ocopus/ui';
+  import { ComboChart } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import {
-    AGEING_BUCKETS,
     absMoney,
     ageingBucketLabel,
     isNegative,
     isZero,
     statementKindLabel,
   } from '$lib/inventory/payables';
+  import { ageingBuckets, daysAgo, statementMonths } from '$lib/inventory/purchasing-figures';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import { saveFile } from '$lib/files/save';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   /**
-   * One supplier's payable (RX-07): the balance and how it splits (opening,
-   * bills, debit notes, payments), the ageing, what each open bill still
-   * owes, advances waiting to be applied, and the statement with its running
-   * balance (PDF, share, email). Every figure is the server's.
+   * One supplier's account (RX-07; UI-4c Detail): what is owed with its
+   * ageing as one bar, goods from them not billed yet, what each open bill
+   * still owes, advances waiting to be applied, billed and paid by month
+   * (ComboChart: "are we keeping up with this supplier?"), and the
+   * statement with its running balance (PDF, share, email only when it has
+   * rows). A supplier with nothing billed is a first run that names the
+   * receipts waiting for bills, never a wall of zeros. Every figure is the
+   * server's.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -81,8 +96,6 @@
   const stSection = $derived(toSectionState(statement, { isEmpty: () => false }));
   const currency = $derived(detail.data?.payable.currency ?? p?.currency ?? 'INR');
   const money = (v: string | null | undefined) => (v == null ? '—' : formatMoney(v, currency));
-  const balanceText = (v: string) =>
-    isNegative(v) ? m.inv_pay_credit_of({ amount: money(absMoney(v)) }) : money(v);
   /** Statement balances: Cr = we owe, Dr = they owe us. */
   const ledgerBalance = (v: string) =>
     isZero(v)
@@ -91,19 +104,263 @@
         ? m.inv_pay_dr({ amount: money(absMoney(v)) })
         : m.inv_pay_cr({ amount: money(v) });
 
-  const stats = $derived<Stat[]>(
-    detail.data
+  const d = $derived(detail.data);
+  const pay = $derived(d?.payable ?? null);
+  const short = (v: string | null | undefined) => moneyText(v ?? '0', currency)?.short ?? '';
+  const exact = (v: string | null | undefined) => moneyText(v ?? '0', currency)?.exact;
+  const owes = $derived(!!pay && !isZero(pay.balance) && !isNegative(pay.balance));
+  const late = $derived(!!pay && !isZero(pay.overdue));
+  /** Nothing ever billed, paid or opened with this supplier. */
+  const untouched = $derived(
+    !!pay &&
+      isZero(pay.opening) &&
+      isZero(pay.billed) &&
+      isZero(pay.paid) &&
+      isZero(pay.returned) &&
+      isZero(pay.balance),
+  );
+  const toBill = $derived(d?.toBill ?? null);
+  const facts = $derived<Fact[]>(
+    pay
       ? [
           {
-            id: 'balance',
-            label: m.inv_pay_col_balance(),
-            value: balanceText(detail.data.payable.balance),
+            id: 'owed',
+            label: isNegative(pay.balance) ? m.inv_u4_sup_in_favour() : m.inv_pay_total_owed(),
+            value: short(isNegative(pay.balance) ? absMoney(pay.balance) : pay.balance),
+            exact: exact(isNegative(pay.balance) ? absMoney(pay.balance) : pay.balance),
+            sub: late
+              ? m.inv_pay_overdue_amount({ amount: short(pay.overdue) })
+              : owes
+                ? m.inv_u4_pay_nothing_past_due()
+                : null,
+            tone: late ? 'warning' : 'default',
           },
-          { id: 'overdue', label: m.inv_pay_overdue(), value: money(detail.data.payable.overdue) },
-          { id: 'open', label: m.inv_pay_open(), value: money(detail.data.payable.open) },
-          { id: 'credit', label: m.inv_pay_credits(), value: money(detail.data.payable.credit) },
+          ...(toBill
+            ? [
+                {
+                  id: 'to-bill',
+                  label: m.inv_u4_pay_to_bill(),
+                  value: short(toBill.value),
+                  exact: exact(toBill.value),
+                  sub: m.inv_u4_pay_to_bill_sub({
+                    count: toBill.receipts,
+                    date: toBill.oldest ? formatDateKey(toBill.oldest) : '',
+                  }),
+                  tone:
+                    daysAgo(d?.asOf, toBill.oldest) > 30
+                      ? ('warning' as const)
+                      : ('default' as const),
+                },
+              ]
+            : []),
+          {
+            id: 'paid',
+            label: m.inv_u4_sup_paid_so_far(),
+            value: short(pay.paid),
+            exact: exact(pay.paid),
+            sub: isZero(pay.returned)
+              ? null
+              : m.inv_u4_sup_returned_sub({ amount: short(pay.returned) }),
+          },
+          ...(!isZero(pay.credit)
+            ? [
+                {
+                  id: 'credit',
+                  label: m.inv_pay_credits(),
+                  value: short(pay.credit),
+                  exact: exact(pay.credit),
+                },
+              ]
+            : []),
+          {
+            id: 'terms',
+            label: m.inv_u4_sup_col_terms(),
+            value:
+              pay.supplier.creditDays != null
+                ? m.inv_pay_credit_days({ days: pay.supplier.creditDays })
+                : m.inv_u4_sup_no_terms(),
+            sub: d?.bankAccountLast4 ? m.inv_pay_bank_last4({ last4: d.bankAccountLast4 }) : null,
+          },
         ]
       : [],
+  );
+
+  // ── Still owed: each open bill (and the opening balance) ──
+  type OpenItem = NonNullable<typeof d>['openItems'][number];
+  const openColumns: ColumnDef<OpenItem>[] = [
+    textColumn<OpenItem>({
+      id: 'doc',
+      header: m.inv_pay_col_document(),
+      primary: true,
+      value: (it) => (it.billId ? (it.billNumber ?? '') : m.inv_pay_kind_opening()),
+      sub: (it) => it.supplierInvoiceNo,
+      def: { size: 220, enableSorting: false },
+    }),
+    {
+      id: 'due',
+      header: () => m.inv_pay_col_due(),
+      enableSorting: false,
+      meta: { label: m.inv_pay_col_due() },
+      cell: ({ row }) => renderSnippet(dueCell, row.original),
+    },
+    moneyColumn<OpenItem>({
+      id: 'total',
+      header: m.inv_pay_col_total(),
+      amount: (it) => it.total,
+      currency: () => currency,
+      sub: (it) =>
+        isZero(it.paid) && isZero(it.returned)
+          ? null
+          : m.inv_u4_sup_settled_sub({
+              amount: short(String(Number(it.paid) + Number(it.returned))),
+            }),
+      def: { enableSorting: false },
+    }),
+    moneyColumn<OpenItem>({
+      id: 'outstanding',
+      header: m.inv_pay_col_outstanding(),
+      amount: (it) => (isNegative(it.outstanding) ? null : it.outstanding),
+      currency: () => currency,
+      sub: (it) =>
+        isNegative(it.outstanding)
+          ? m.inv_pay_credit_of({ amount: short(absMoney(it.outstanding)) })
+          : null,
+      tone: (it) =>
+        it.bucket !== 'not_due' && !isNegative(it.outstanding) ? 'warning' : 'default',
+      def: { enableSorting: false },
+    }),
+  ];
+  const openModel = createDataTable<OpenItem>({
+    get data() {
+      return d?.openItems ?? [];
+    },
+    columns: openColumns,
+    getRowId: (it) => it.billId ?? 'opening',
+  });
+
+  // ── Advances to apply ──
+  type Advance = NonNullable<typeof d>['advances'][number];
+  const advanceColumns = $derived<ColumnDef<Advance>[]>([
+    textColumn<Advance>({
+      id: 'payment',
+      header: m.inv_pay_col_payment(),
+      primary: true,
+      value: (a) => a.paymentNumber,
+      sub: (a) => formatDateKey(a.paidOn),
+      def: { enableSorting: false },
+    }),
+    moneyColumn<Advance>({
+      id: 'amount',
+      header: m.inv_pay_col_amount(),
+      amount: (a) => a.amount,
+      currency: () => currency,
+      def: { enableSorting: false },
+    }),
+    moneyColumn<Advance>({
+      id: 'left',
+      header: m.inv_pay_col_left(),
+      amount: (a) => a.unallocated,
+      currency: () => currency,
+      def: { enableSorting: false },
+    }),
+    ...(access?.recordPayment && pay && !isZero(pay.open)
+      ? [
+          actionsColumn<Advance>({
+            label: (a) => a.paymentNumber,
+            actions: (a) => [
+              {
+                label: m.inv_pay_apply(),
+                icon: 'payments',
+                onSelect: () => {
+                  actionError = null;
+                  applying = { id: a.paymentId, number: a.paymentNumber, amount: a.unallocated };
+                  applyOpen = true;
+                },
+              },
+            ],
+          }),
+        ]
+      : []),
+  ]);
+  const advanceModel = createDataTable<Advance>({
+    get data() {
+      return d?.advances ?? [];
+    },
+    get columns() {
+      return advanceColumns;
+    },
+    getRowId: (a) => a.paymentId,
+  });
+
+  // ── Billed and paid by month (from the statement's rows) ──
+  const months = $derived(statementMonths(statement.data?.rows ?? []));
+  const flowData = $derived(
+    months.map((f) => ({
+      id: f.month,
+      label: formatMonthYear(`${f.month}-15T00:00:00Z`),
+      values: { billed: f.billed, settled: f.settled },
+      display: { billed: short(String(f.billed)), settled: short(String(f.settled)) },
+    })),
+  );
+
+  // ── Statement rows ──
+  type StRow = NonNullable<typeof statement.data>['rows'][number];
+  const stColumns: ColumnDef<StRow>[] = [
+    textColumn<StRow>({
+      id: 'date',
+      header: m.inv_pay_col_date(),
+      primary: true,
+      value: (r) => formatDateKey(r.date),
+      def: { size: 130, enableSorting: false },
+    }),
+    textColumn<StRow>({
+      id: 'what',
+      header: m.inv_pay_col_particulars(),
+      value: (r) => statementKindLabel(r.kind),
+      sub: (r) => r.reference,
+      def: { enableSorting: false },
+    }),
+    moneyColumn<StRow>({
+      id: 'debit',
+      header: m.inv_pay_col_debit(),
+      amount: (r) => r.debit,
+      currency: () => currency,
+      def: { enableSorting: false },
+    }),
+    moneyColumn<StRow>({
+      id: 'credit',
+      header: m.inv_pay_col_credit(),
+      amount: (r) => r.credit,
+      currency: () => currency,
+      def: { enableSorting: false },
+    }),
+    {
+      id: 'balance',
+      header: () => m.inv_pay_col_running(),
+      enableSorting: false,
+      meta: { label: m.inv_pay_col_running(), numeric: true },
+      cell: ({ row }) => wholeBalance(row.original.balance),
+    },
+  ];
+  const stModel = createDataTable<StRow>({
+    get data() {
+      return statement.data?.rows ?? [];
+    },
+    columns: stColumns,
+    getRowId: (r) => `${r.kind}-${r.id ?? 'opening'}-${r.date}`,
+  });
+  /** Tables show whole rupees (archetypes, decisions 2). */
+  function wholeBalance(v: string): string {
+    const amount = cellMoneyText(absMoney(v), currency)?.short ?? '';
+    return isZero(v)
+      ? (cellMoneyText('0', currency)?.short ?? '')
+      : isNegative(v)
+        ? m.inv_pay_dr({ amount })
+        : m.inv_pay_cr({ amount });
+  }
+  const stHasRows = $derived((statement.data?.rows.length ?? 0) > 0);
+  const stStatus = $derived(
+    stSection.status === 'loading' ? 'loading' : stSection.status === 'error' ? 'error' : 'data',
   );
 
   function setRange(key: 'from' | 'to', value: string) {
@@ -235,380 +492,204 @@
   ></svelte:head
 >
 
+{#snippet dueCell(it: OpenItem)}
+  <Cell
+    value={formatDateKey(it.dueDate)}
+    sub={ageingBucketLabel(it.bucket)}
+    tone={it.bucket === 'not_due' ? 'default' : 'warning'}
+  />
+{/snippet}
+
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.payables}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-    body={access.reason === 'feature_disabled'
-      ? m.inv_po_off_body()
-      : m.inv_pay_forbidden({ business: p.businessName })}
-    href={access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-    action={m.inv_open_features()}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.inv_tab_payables()}
+      back={{ href: backHref, label: m.inv_tab_payables() }}
+    />
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      feature="purchasing"
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_u4_pay_forbidden_title()}
+      forbiddenBody={m.inv_pay_forbidden({ business: p.businessName })}
+    />
+  </div>
 {:else}
-  <div class="flex flex-col gap-10 pb-24 sm:pb-8">
-    <div class="flex flex-col gap-1.5">
-      <Button
-        variant="ghost"
-        size="sm"
-        href={backHref}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{m.inv_tab_payables()}</Button
-      >
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div class="flex flex-col gap-1">
-          {#if detail.data}
-            <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-              {detail.data.payable.supplier.name}
-            </h1>
-          {:else}
-            <Skeleton class="h-9 w-56" aria-hidden="true" />
-          {/if}
-          {#if detail.data}
-            <p class="text-sm text-muted-foreground tabular-nums">
-              {[
-                detail.data.payable.supplier.code,
-                detail.data.payable.supplier.creditDays != null
-                  ? m.inv_pay_credit_days({ days: detail.data.payable.supplier.creditDays })
-                  : null,
-                detail.data.bankAccountLast4
-                  ? m.inv_pay_bank_last4({ last4: detail.data.bankAccountLast4 })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          {/if}
-        </div>
-        {#if access.recordPayment}
-          <Button href={payHref} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />{m.inv_pay_record()}</Button
-          >
-        {/if}
-      </div>
-    </div>
-
-    <SectionView
-      state={section}
-      noun={m.inv_pay_noun_one()}
-      featureLabel={m.inv_title()}
-      onRetry={() => detail.refetch()}
-      retrying={detail.isFetching}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <PageHeader
+      title={pay?.supplier.name ?? m.inv_supplier()}
+      back={{ href: backHref, label: m.inv_tab_payables() }}
     >
-      {#snippet loading()}
-        <div class="flex flex-col gap-4">
-          <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-14" />{/each}
-          </div>
-          <div class="divide-y border-y">
-            {#each [0, 1, 2] as i (i)}
-              <div class="flex gap-4 py-4">
-                <Skeleton class="h-4 w-32" /><Skeleton class="ml-auto h-4 w-20" />
-              </div>
-            {/each}
-          </div>
-        </div>
+      {#snippet meta()}{#if pay?.supplier.code}{pay.supplier.code}{/if}{/snippet}
+      {#snippet actions()}
+        {#if access.recordPayment && owes}
+          <Button href={payHref}><Icon name="plus" size={16} />{m.inv_pay_record()}</Button>
+        {/if}
       {/snippet}
-      {#snippet empty()}{/snippet}
-      {#snippet data(d)}
-        <div class="flex flex-col gap-10">
-          <section class="flex flex-col gap-4" aria-labelledby="sp-summary">
-            <h2 id="sp-summary" class="sr-only">{m.inv_pay_totals_heading()}</h2>
-            <StatStrip {stats} />
-            <dl class="grid gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-4">
-              {#each [[m.inv_pay_opening(), d.payable.opening], [m.inv_pay_billed(), d.payable.billed], [m.inv_pay_returned(), d.payable.returned], [m.inv_pay_paid(), d.payable.paid]] as [label, value] (label)}
-                <div class="flex justify-between gap-4 border-b py-2">
-                  <dt class="text-muted-foreground">{label}</dt>
-                  <dd class="tabular-nums">{money(value)}</dd>
-                </div>
-              {/each}
-            </dl>
-            <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-5">
-              {#each AGEING_BUCKETS as b (b)}
-                <div class="flex flex-col gap-0.5 border-b pb-2">
-                  <dt class="text-xs text-muted-foreground">{ageingBucketLabel(b)}</dt>
-                  <dd class="tabular-nums">{money(d.payable.ageing[b])}</dd>
-                </div>
-              {/each}
-            </dl>
-            <p class="text-xs text-muted-foreground">
-              {m.inv_pay_as_of({ date: formatDateKey(d.asOf) })}
-            </p>
-          </section>
+    </PageHeader>
 
-          <section class="flex flex-col gap-4" aria-labelledby="sp-open">
-            <h2 id="sp-open" class="text-base font-semibold text-foreground">
-              {m.inv_pay_open_items()}
-            </h2>
-            {#if d.openItems.length === 0}
-              <p class="border-y py-8 text-sm text-muted-foreground">{m.inv_pay_nothing_open()}</p>
-            {:else}
-              <Table.Root caption={m.inv_pay_open_items()}>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head>{m.inv_pay_col_document()}</Table.Head>
-                    <Table.Head class="max-md:hidden">{m.inv_pay_col_due()}</Table.Head>
-                    <Table.Head numeric class="max-lg:hidden">{m.inv_pay_col_total()}</Table.Head>
-                    <Table.Head numeric class="max-lg:hidden">{m.inv_pay_returned()}</Table.Head>
-                    <Table.Head numeric class="max-lg:hidden">{m.inv_pay_paid()}</Table.Head>
-                    <Table.Head numeric>{m.inv_pay_col_outstanding()}</Table.Head>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {#each d.openItems as it (it.billId ?? 'opening')}
-                    <Table.Row>
-                      <Table.Cell>
-                        {#if it.billId}
-                          <Button
-                            variant="link"
-                            href={billHref(it.billId)}
-                            class="h-auto min-h-11 p-0 font-medium text-foreground tabular-nums"
-                            >{it.billNumber} · {it.supplierInvoiceNo}</Button
-                          >
-                        {:else}
-                          <span class="font-medium text-foreground">{m.inv_pay_kind_opening()}</span
-                          >
-                        {/if}
-                        <span class="block text-xs text-muted-foreground md:hidden"
-                          >{m.inv_pay_due_on({ date: formatDateKey(it.dueDate) })}</span
-                        >
-                      </Table.Cell>
-                      <Table.Cell class="tabular-nums max-md:hidden">
-                        {formatDateKey(it.dueDate)}
-                        <Badge
-                          tone={it.bucket === 'not_due'
-                            ? 'outline'
-                            : it.bucket === 'd0_30'
-                              ? 'warning'
-                              : 'destructive'}
-                          class="ml-2">{ageingBucketLabel(it.bucket)}</Badge
-                        >
-                      </Table.Cell>
-                      <Table.Cell numeric class="max-lg:hidden">{money(it.total)}</Table.Cell>
-                      <Table.Cell numeric class="text-muted-foreground max-lg:hidden"
-                        >{money(it.returned)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="text-muted-foreground max-lg:hidden"
-                        >{money(it.paid)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="font-medium">
-                        {isNegative(it.outstanding)
-                          ? m.inv_pay_credit_of({ amount: money(absMoney(it.outstanding)) })
-                          : money(it.outstanding)}
-                      </Table.Cell>
-                    </Table.Row>
-                  {/each}
-                </Table.Body>
-              </Table.Root>
-              <p class="text-xs text-muted-foreground">{m.inv_pay_round_off_note()}</p>
-            {/if}
-          </section>
+    {#if detail.isError && !d}
+      <PageEmpty
+        kind="restricted"
+        title={m.inv_u4_sup_load_error()}
+        description={section.status === 'error' ? section.error.message : undefined}
+        action={{ label: m.common_retry(), onclick: () => detail.refetch() }}
+      />
+    {:else if pay && untouched}
+      <PageEmpty
+        kind="first-run"
+        icon="receipts"
+        title={m.inv_u4_sup_nothing_billed({ supplier: pay.supplier.name })}
+        description={toBill
+          ? m.inv_u4_bill_first_run_waiting({ count: toBill.receipts, amount: short(toBill.value) })
+          : m.inv_u4_sup_nothing_billed_desc()}
+        action={access.enterBill && toBill
+          ? {
+              label: m.inv_u4_enter_bill(),
+              href: `${p.tenant}/inventory/bills/new?supplier=${supplierId}`,
+              icon: 'plus',
+            }
+          : null}
+      />
+    {:else}
+      <FactList label={m.inv_pay_totals_heading()} {facts} loading={detail.isPending} />
 
-          {#if d.advances.length}
-            <section class="flex flex-col gap-4" aria-labelledby="sp-adv">
-              <h2 id="sp-adv" class="text-base font-semibold text-foreground">
-                {m.inv_pay_advances()}
-              </h2>
-              <Table.Root caption={m.inv_pay_advances()}>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.Head>{m.inv_pay_col_payment()}</Table.Head>
-                    <Table.Head class="max-sm:hidden">{m.inv_pay_col_date()}</Table.Head>
-                    <Table.Head numeric class="max-sm:hidden">{m.inv_pay_col_amount()}</Table.Head>
-                    <Table.Head numeric>{m.inv_pay_col_left()}</Table.Head>
-                    {#if access.recordPayment}<Table.Head
-                        ><span class="sr-only">{m.inv_pay_apply()}</span></Table.Head
-                      >{/if}
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {#each d.advances as a (a.paymentId)}
-                    <Table.Row>
-                      <Table.Cell class="font-medium tabular-nums">{a.paymentNumber}</Table.Cell>
-                      <Table.Cell class="tabular-nums max-sm:hidden"
-                        >{formatDateKey(a.paidOn)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="max-sm:hidden">{money(a.amount)}</Table.Cell>
-                      <Table.Cell numeric class="font-medium">{money(a.unallocated)}</Table.Cell>
-                      {#if access.recordPayment}
-                        <Table.Cell class="text-right">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={isZero(d.payable.open)}
-                            onclick={() => {
-                              actionError = null;
-                              applying = {
-                                id: a.paymentId,
-                                number: a.paymentNumber,
-                                amount: a.unallocated,
-                              };
-                              applyOpen = true;
-                            }}>{m.inv_pay_apply()}</Button
-                          >
-                        </Table.Cell>
-                      {/if}
-                    </Table.Row>
-                  {/each}
-                </Table.Body>
-              </Table.Root>
-              {#if isZero(d.payable.open)}
-                <p class="text-xs text-muted-foreground">{m.inv_pay_apply_nothing()}</p>
-              {/if}
-            </section>
-          {/if}
-        </div>
-      {/snippet}
-    </SectionView>
+      {#if pay && owes}
+        <Section
+          title={m.inv_u4_sup_by_age()}
+          description={m.inv_u4_pay_meta({ date: formatDateKey(d?.asOf ?? '') })}
+        >
+          <BucketBar
+            label={m.inv_u4_pay_ageing_label()}
+            buckets={ageingBuckets({ ageing: pay.ageing, currency })}
+            total={Number(pay.balance)}
+          />
+        </Section>
+      {/if}
 
-    <section class="flex flex-col gap-4" aria-labelledby="sp-statement">
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="sp-statement" class="text-base font-semibold text-foreground">
-          {m.inv_pay_statement()}
-        </h2>
-        <div class="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="touch"
-            loading={pdfBusy}
-            disabled={!detail.data}
-            onclick={() => downloadPdf(detail.data?.payable.supplier.name ?? '')}
-            >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_pay_pdf()}</Button
-          >
-          <Button
-            variant="outline"
-            size="touch"
-            disabled={pdfBusy || !detail.data}
-            onclick={() => share(detail.data?.payable.supplier.name ?? '')}
-            ><Icon name="share" size={16} />{m.inv_pay_share()}</Button
-          >
-          {#if access.recordPayment}
+      {#if d && d.openItems.length}
+        <Section title={m.inv_pay_open_items()} count={d.openItems.length}>
+          <DataTable
+            model={openModel}
+            label={m.inv_pay_open_items()}
+            rowHref={(it) => (it.billId ? billHref(it.billId) : '')}
+            rowLabel={(it) => it.billNumber ?? m.inv_pay_kind_opening()}
+            stickyFirstColumn
+          />
+          {#snippet footnote()}{m.inv_pay_round_off_note()}{/snippet}
+        </Section>
+      {/if}
+
+      {#if d && d.advances.length}
+        <Section
+          title={m.inv_pay_advances()}
+          count={d.advances.length}
+          description={isZero(pay?.open) ? m.inv_pay_apply_nothing() : undefined}
+        >
+          <DataTable model={advanceModel} label={m.inv_pay_advances()} stickyFirstColumn />
+        </Section>
+      {/if}
+
+      {#if months.length > 1}
+        <Section
+          id="supplier-billed-paid"
+          title={m.inv_u4_sup_flow_title()}
+          description={m.inv_u4_sup_flow_desc()}
+        >
+          <ComboChart
+            label={m.inv_u4_sup_flow_title()}
+            data={flowData}
+            bars={[{ key: 'billed', label: m.inv_u4_sup_flow_billed(), tone: 1 }]}
+            lines={[{ key: 'settled', label: m.inv_u4_sup_flow_settled(), tone: 3 }]}
+            scale={{ kind: 'money', currency }}
+          />
+        </Section>
+      {/if}
+
+      <Section
+        title={m.inv_pay_statement()}
+        description={statement.data
+          ? m.inv_u4_sup_brought_forward({ amount: ledgerBalance(statement.data.broughtForward) })
+          : undefined}
+      >
+        {#snippet actions()}
+          {#if stHasRows}
             <Button
               variant="outline"
-              size="touch"
-              onclick={() => {
-                actionError = null;
-                emailing = true;
-              }}><Icon name="mail" size={16} />{m.inv_pay_email()}</Button
+              loading={pdfBusy}
+              onclick={() => downloadPdf(pay?.supplier.name ?? '')}
+              >{#if !pdfBusy}<Icon name="download" size={16} />{/if}{m.inv_pay_pdf()}</Button
             >
+            <Button
+              variant="outline"
+              disabled={pdfBusy}
+              onclick={() => share(pay?.supplier.name ?? '')}
+              ><Icon name="share" size={16} />{m.inv_pay_share()}</Button
+            >
+            {#if access.recordPayment}
+              <Button
+                variant="outline"
+                onclick={() => {
+                  actionError = null;
+                  emailing = true;
+                }}><Icon name="mail" size={16} />{m.inv_pay_email()}</Button
+              >
+            {/if}
           {/if}
-        </div>
-      </div>
-      <div class="flex flex-wrap items-end gap-3">
-        <Field.Root class="w-[calc(50%-0.375rem)] sm:w-44">
-          <Field.Label>{m.inv_pay_from()}</Field.Label>
-          <Input
-            type="date"
-            value={from}
-            max={to || undefined}
-            onchange={(e) => setRange('from', e.currentTarget.value)}
-          />
-        </Field.Root>
-        <Field.Root class="w-[calc(50%-0.375rem)] sm:w-44">
-          <Field.Label>{m.inv_pay_to()}</Field.Label>
-          <Input
-            type="date"
-            value={to}
-            min={from || undefined}
-            onchange={(e) => setRange('to', e.currentTarget.value)}
-          />
-        </Field.Root>
-      </div>
-      {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
-      <SectionView
-        state={stSection}
-        noun={m.inv_pay_statement()}
-        featureLabel={m.inv_title()}
-        onRetry={() => statement.refetch()}
-        retrying={statement.isFetching}
-      >
-        {#snippet loading()}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2, 3] as i (i)}
-              <div class="flex gap-4 py-3">
-                <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-40" /><Skeleton
-                  class="ml-auto h-4 w-24"
-                />
-              </div>
-            {/each}
+        {/snippet}
+        <div class="flex flex-col gap-4">
+          <div class="flex flex-wrap items-end gap-3">
+            <Field.Root class="w-44">
+              <Field.Label>{m.inv_pay_from()}</Field.Label>
+              <Input
+                type="date"
+                value={from}
+                max={to || undefined}
+                onchange={(e) => setRange('from', e.currentTarget.value)}
+              />
+            </Field.Root>
+            <Field.Root class="w-44">
+              <Field.Label>{m.inv_pay_to()}</Field.Label>
+              <Input
+                type="date"
+                value={to}
+                min={from || undefined}
+                onchange={(e) => setRange('to', e.currentTarget.value)}
+              />
+            </Field.Root>
           </div>
-        {/snippet}
-        {#snippet empty()}{/snippet}
-        {#snippet data(st)}
-          <Table.Root
-            caption={m.inv_pay_statement()}
-            class={cn(statement.isFetching && 'opacity-70')}
+          {#if pdfError}<Alert tone="destructive">{pdfError}</Alert>{/if}
+          <DataTable
+            model={stModel}
+            label={m.inv_pay_statement()}
+            status={stStatus}
+            errorMessage={m.inv_u4_sup_statement_error()}
+            onRetry={() => statement.refetch()}
+            retrying={statement.isFetching}
+            stickyFirstColumn
           >
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>{m.inv_pay_col_date()}</Table.Head>
-                <Table.Head>{m.inv_pay_col_particulars()}</Table.Head>
-                <Table.Head numeric class="max-sm:hidden">{m.inv_pay_col_debit()}</Table.Head>
-                <Table.Head numeric class="max-sm:hidden">{m.inv_pay_col_credit()}</Table.Head>
-                <Table.Head numeric>{m.inv_pay_col_running()}</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              <Table.Row>
-                <Table.Cell class="tabular-nums">{st.from ? formatDateKey(st.from) : ''}</Table.Cell
-                >
-                <Table.Cell class="text-muted-foreground">{m.inv_pay_brought_forward()}</Table.Cell>
-                <Table.Cell class="max-sm:hidden"></Table.Cell>
-                <Table.Cell class="max-sm:hidden"></Table.Cell>
-                <Table.Cell numeric>{ledgerBalance(st.broughtForward)}</Table.Cell>
-              </Table.Row>
-              {#each st.rows as r, i (`${r.kind}-${r.id ?? 'opening'}-${i}`)}
-                <Table.Row>
-                  <Table.Cell class="tabular-nums">{formatDateKey(r.date)}</Table.Cell>
-                  <Table.Cell>
-                    <span class="font-medium text-foreground">{statementKindLabel(r.kind)}</span>
-                    <span class="block text-xs text-muted-foreground tabular-nums"
-                      >{r.reference}</span
-                    >
-                    <span class="block text-xs tabular-nums sm:hidden">
-                      <span class="sr-only"
-                        >{isZero(r.debit) ? m.inv_pay_col_credit() : m.inv_pay_col_debit()}</span
-                      >
-                      {isZero(r.debit) ? `+ ${money(r.credit)}` : `− ${money(r.debit)}`}
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell numeric class="max-sm:hidden"
-                    >{isZero(r.debit) ? '' : money(r.debit)}</Table.Cell
-                  >
-                  <Table.Cell numeric class="max-sm:hidden"
-                    >{isZero(r.credit) ? '' : money(r.credit)}</Table.Cell
-                  >
-                  <Table.Cell numeric>{ledgerBalance(r.balance)}</Table.Cell>
-                </Table.Row>
-              {/each}
-              <Table.Row>
-                <Table.Cell></Table.Cell>
-                <Table.Cell class="font-medium text-foreground">{m.inv_pay_closing()}</Table.Cell>
-                <Table.Cell numeric class="font-medium max-sm:hidden"
-                  >{money(st.totalDebit)}</Table.Cell
-                >
-                <Table.Cell numeric class="font-medium max-sm:hidden"
-                  >{money(st.totalCredit)}</Table.Cell
-                >
-                <Table.Cell numeric class="font-semibold">{ledgerBalance(st.closing)}</Table.Cell>
-              </Table.Row>
-            </Table.Body>
-          </Table.Root>
-          <p class="text-xs text-muted-foreground">{m.inv_pay_cr_dr_note()}</p>
+            {#snippet noResults()}
+              <p class="py-6 text-sm text-muted-foreground">{m.inv_u4_sup_statement_empty()}</p>
+            {/snippet}
+            {#snippet empty()}
+              <p class="py-6 text-sm text-muted-foreground">{m.inv_u4_sup_statement_empty()}</p>
+            {/snippet}
+          </DataTable>
+        </div>
+        {#snippet footnote()}
+          {#if statement.data}
+            {m.inv_u4_sup_closing({ amount: ledgerBalance(statement.data.closing) })}
+            {m.inv_pay_cr_dr_note()}
+          {/if}
         {/snippet}
-      </SectionView>
-    </section>
+      </Section>
+    {/if}
   </div>
 
   {#if access.recordPayment}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="touch" href={payHref}
-        ><Icon name="plus" size={16} />{m.inv_pay_record()}</Button
-      >
-    </div>
-
     <ConfirmDialog
       bind:open={applyOpen}
       title={m.inv_pay_apply_title({ number: applying?.number ?? '' })}

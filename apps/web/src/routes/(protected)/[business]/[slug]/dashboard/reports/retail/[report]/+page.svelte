@@ -39,17 +39,17 @@
     Button,
     Field,
     Icon,
+    PageEmpty,
+    PageHeader,
     PageTabs,
     PeriodStepper,
     SegmentedControl,
     Select,
-    Skeleton,
     Table,
+    TableSkeleton,
   } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
   import {
@@ -144,7 +144,7 @@
       .join('&');
     return `${base}/dashboard/reports/retail/${id}${s ? `?${s}` : ''}`;
   }
-  const tabs = $derived(
+  const reportTabs = $derived(
     RETAIL_REPORTS.map((id) => ({
       href: tabHref(id),
       label: reportTitle(id),
@@ -258,18 +258,11 @@
 </script>
 
 {#snippet tableSkeleton(rows: number, cols: number)}
-  <div class="flex flex-col divide-y border-y">
-    {#each Array.from({ length: rows }, (_, i) => i) as i (i)}
-      <div class="flex items-center justify-between gap-4 py-3">
-        <Skeleton class="h-4 w-40" />
-        <div class="flex gap-6">
-          {#each Array.from({ length: cols }, (_, j) => j) as j (j)}
-            <Skeleton class="h-4 w-16 {j >= 2 ? 'hidden sm:block' : ''}" />
-          {/each}
-        </div>
-      </div>
-    {/each}
-  </div>
+  <TableSkeleton
+    columns={[{}, ...Array.from({ length: cols }, () => ({ numeric: true }))]}
+    {rows}
+    label={reportTitle(report)}
+  />
 {/snippet}
 
 {#snippet quiet(text: string)}
@@ -305,43 +298,46 @@
 {/snippet}
 
 {#if business && access && !access.allowed}
-  <StateNotice
-    icon="forbidden"
-    title={m.dash_rr_forbidden_title()}
-    body={m.dash_rr_forbidden_body()}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={reportTitle(report)}
+      back={{ href: `${base}/dashboard/reports`, label: m.dash_rep_title() }}
+    />
+    <PageEmpty
+      kind="restricted"
+      title={m.dash_rr_forbidden_title()}
+      description={m.dash_rr_forbidden_body()}
+    />
+  </div>
 {:else if business && access}
-  <div
-    class="mx-auto flex w-full max-w-6xl flex-col gap-8 pb-24 sm:pb-8"
-    data-retail-report={report}
-  >
-    <header class="flex flex-col gap-4">
-      <div class="flex min-w-0 flex-col gap-1">
-        <Button
-          href="{base}/dashboard/reports?from={period.from}&to={period.to}"
-          variant="ghost"
-          size="sm"
-          class="-ml-2 self-start"><Icon name="arrow-left" size={16} />{m.dash_rep_title()}</Button
-        >
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {reportTitle(report)}
-        </h1>
-        <p class="max-w-2xl text-[0.875rem] leading-6 text-muted-foreground">
-          {reportLead(report)}
-        </p>
-      </div>
-      <PageTabs label={m.dash_rr_tabs_label()} {tabs} />
-    </header>
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8" data-retail-report={report}>
+    <PageHeader
+      title={reportTitle(report)}
+      description={reportLead(report)}
+      back={{
+        href: `${base}/dashboard/reports?from=${period.from}&to=${period.to}`,
+        label: m.dash_rep_title(),
+      }}
+    >
+      {#snippet actions()}
+        {#if !access.planLocked}
+          <Button href={csvHref} download variant="outline" data-export
+            ><Icon name="download" size={16} />{m.dash_rep_download_csv()}</Button
+          >
+        {/if}
+      {/snippet}
+      {#snippet tabs()}<PageTabs label={m.dash_rr_tabs_label()} tabs={reportTabs} />{/snippet}
+    </PageHeader>
 
     {#if access.planLocked}
-      <section class="border-t pt-2" data-section="plan-locked">
-        <PlanLockedNotice
-          feature="full-analytics"
-          tenant={base}
-          owner={access.owner}
-          body={m.dash_rr_locked_body()}
-        />
-      </section>
+      <PageEmpty
+        kind="locked"
+        title={m.dash_ui_rr_locked_title()}
+        description={m.dash_rr_locked_body()}
+        action={access.owner
+          ? { label: m.billing_see_plans(), href: `${base}/settings/billing` }
+          : null}
+      />
     {:else}
       <div class="flex flex-wrap items-end gap-3" data-filters>
         {#if withPeriod}
@@ -374,6 +370,7 @@
           <Field.Root>
             <Field.Label>{m.dash_rr_by()}</Field.Label>
             <SegmentedControl
+              size="touch"
               value={by ?? groupings[0]}
               options={groupings.map((g) => ({ value: g, label: groupingLabel(g) }))}
               onValueChange={(v) => setParams({ by: v === groupings[0] ? null : v })}
@@ -384,6 +381,7 @@
           <Field.Root>
             <Field.Label>{m.dash_rr_measure()}</Field.Label>
             <SegmentedControl
+              size="touch"
               value={query.measure ?? 'revenue'}
               options={[
                 { value: 'revenue', label: m.dash_rr_measure_revenue() },
@@ -449,11 +447,6 @@
             />
           </Field.Root>
         {/if}
-        <div class="flex items-end">
-          <Button href={csvHref} download variant="outline" data-export
-            ><Icon name="download" size={16} />{m.dash_rep_download_csv()}</Button
-          >
-        </div>
       </div>
 
       <section aria-labelledby="report-title" class="flex flex-col gap-4" data-section="report">
@@ -477,9 +470,9 @@
                     <Table.Head numeric class="hidden md:table-cell"
                       >{m.dash_rr_col_opening()}</Table.Head
                     >
-                    <Table.Head numeric class="hidden md:table-cell"
-                      >{m.dash_rr_col_received()}</Table.Head
-                    >
+                    {#if d.total.received !== 0}<Table.Head numeric class="hidden md:table-cell"
+                        >{m.dash_rr_col_received()}</Table.Head
+                      >{/if}
                     <Table.Head numeric>{m.dash_rr_col_sold()}</Table.Head>
                     <Table.Head numeric class="hidden sm:table-cell"
                       >{m.dash_rr_col_closing()}</Table.Head
@@ -494,9 +487,10 @@
                       <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
                         >{n(r.opening)}</Table.Cell
                       >
-                      <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                        >{n(r.received)}</Table.Cell
-                      >
+                      {#if d.total.received !== 0}<Table.Cell
+                          numeric
+                          class="hidden h-11 py-1.5 md:table-cell">{n(r.received)}</Table.Cell
+                        >{/if}
                       <Table.Cell numeric class="h-11 py-1.5">{n(r.sold)}</Table.Cell>
                       <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
                         >{n(r.closing)}</Table.Cell
@@ -511,9 +505,10 @@
                     <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
                       >{n(d.total.opening)}</Table.Cell
                     >
-                    <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                      >{n(d.total.received)}</Table.Cell
-                    >
+                    {#if d.total.received !== 0}<Table.Cell
+                        numeric
+                        class="hidden h-11 py-1.5 md:table-cell">{n(d.total.received)}</Table.Cell
+                      >{/if}
                     <Table.Cell numeric class="h-11 py-1.5">{n(d.total.sold)}</Table.Cell>
                     <Table.Cell numeric class="hidden h-11 py-1.5 sm:table-cell"
                       >{n(d.total.closing)}</Table.Cell
@@ -523,7 +518,11 @@
                 </Table.Body>
               </Table.Root>
               {@render more(d.rows.length, d.count)}
-              {@render note(m.dash_rr_st_note())}
+              {@render note(
+                d.total.received === 0
+                  ? `${m.dash_rr_st_note()} ${m.dash_ui_rr_none_received()}`
+                  : m.dash_rr_st_note(),
+              )}
             {/snippet}
           </SectionView>
         {:else if report === 'size-curve'}

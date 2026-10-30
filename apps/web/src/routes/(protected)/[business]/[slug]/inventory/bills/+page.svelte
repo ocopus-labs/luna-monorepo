@@ -2,10 +2,10 @@
   import {
     dateKey,
     exportPurchaseRegisterCsv,
+    fetchPayables,
     fetchPurchaseBills,
     fetchSuppliers,
     formatDateKey,
-    formatMoney,
     purchasingKeys,
     toPresentedError,
     toSectionState,
@@ -13,38 +13,48 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
-    Badge,
+    ActionList,
     Button,
-    cn,
+    Cell,
+    DataTable,
     Dialog,
-    EmptyState,
     Field,
     Icon,
     Input,
+    PageEmpty,
     PageHeader,
+    SegmentedControl,
     Select,
-    Skeleton,
-    Table,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    renderSnippet,
+    searchParamsToTableState,
+    textColumn,
     toast,
+    type ColumnDef,
   } from '@ocopus/ui';
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
-  import { BILL_STATUS_TONE, BILL_TABS, billStatusLabel } from '$lib/inventory/bills';
+  import { BILL_TABS, billStatusLabel } from '$lib/inventory/bills';
+  import { isNegative, isZero } from '$lib/inventory/payables';
+  import { clearListParams, setListParam, tableUrlSync } from '$lib/inventory/list-url';
+  import { daysAgo } from '$lib/inventory/purchasing-figures';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import InventoryTabs from '$lib/inventory/InventoryTabs.svelte';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { saveFile } from '$lib/files/save';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   /**
-   * Purchase bills (RX-05): suppliers' invoices entered against goods
-   * receipts, newest first, with the 3-way match (held bills wait for an
-   * owner), the total owed and when it falls due. Status, supplier and
-   * search live in the URL. The purchase register downloads as CSV.
+   * Purchase bills (RX-05; UI-4c List): suppliers' invoices entered against
+   * goods receipts, newest first, on the shared `DataTable`. Each row says
+   * when it falls due and what it still owes (the server's figure: total −
+   * debit notes − payments); held and cancelled bills carry a tag. Goods
+   * received but not billed yet are said once above the list with the one
+   * next step. Status, supplier and search live in the URL; the purchase
+   * register downloads as CSV.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -52,18 +62,19 @@
   const client = browserStaffClient();
   const params = $derived(page.url.searchParams);
   const PAGE_SIZE = 25;
+  const URL_STATE = { defaultPageSize: PAGE_SIZE };
+  const view = $derived(searchParamsToTableState(params, URL_STATE));
   const status = $derived<'' | 'held' | 'posted' | 'cancelled'>(
     (['held', 'posted', 'cancelled'] as const).find((s) => s === params.get('status')) ?? '',
   );
   const supplierId = $derived(params.get('supplier') ?? '');
-  const q = $derived(params.get('q') ?? '');
-  const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
+  const q = $derived(view.globalFilter);
   const filters = $derived({
     ...(status ? { status } : {}),
     ...(supplierId ? { supplierId } : {}),
     ...(q ? { q } : {}),
-    limit: PAGE_SIZE,
-    offset: (pageNo - 1) * PAGE_SIZE,
+    limit: view.pagination.pageSize,
+    offset: view.pagination.pageIndex * view.pagination.pageSize,
   });
 
   const bills = createQuery(() => ({
@@ -72,6 +83,13 @@
     enabled: !!p && !!access?.purchaseBills,
     placeholderData: (prev: Awaited<ReturnType<typeof fetchPurchaseBills>> | undefined) => prev,
     refetchOnWindowFocus: true,
+  }));
+  // Goods received but not billed yet: the Payables summary's figure.
+  const SUMMARY = { filter: 'all' as const, limit: 1, offset: 0 };
+  const owed = createQuery(() => ({
+    queryKey: purchasingKeys.payables(p?.businessId ?? '', SUMMARY),
+    queryFn: () => fetchPayables(client, p!.businessId, SUMMARY),
+    enabled: !!p && !!access?.payables,
   }));
   const suppliers = createQuery(() => ({
     queryKey: purchasingKeys.suppliers(p?.businessId ?? '', { limit: 100 }),
@@ -82,9 +100,32 @@
   const section = $derived(
     toSectionState(bills, { isEmpty: (d) => d.bills.length === 0 && !filtered }),
   );
-  const featureHref = $derived(
-    p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
+  const firstRun = $derived(bills.isSuccess && bills.data.total === 0 && !filtered);
+  const newHref = $derived(p ? `${p.tenant}/inventory/bills/new` : '');
+  const detail = (b: PurchaseBill) => `${p!.tenant}/inventory/bills/${b.id}`;
+  const cur = $derived(p?.currency ?? 'INR');
+
+  const toBill = $derived(owed.data?.toBill ?? null);
+  const toBillShort = $derived(
+    toBill ? (moneyText(toBill.value, toBill.currency)?.short ?? '') : '',
   );
+  const waiting = $derived(
+    toBill && access?.enterBill
+      ? [
+          {
+            id: 'to-bill',
+            icon: 'receipts' as const,
+            tone: daysAgo(owed.data?.asOf, toBill.oldest) > 30 ? ('attention' as const) : undefined,
+            title: m.inv_u4_bill_waiting({ count: toBill.receipts, amount: toBillShort }),
+            detail: m.inv_u4_bill_waiting_detail({
+              date: toBill.oldest ? formatDateKey(toBill.oldest) : '',
+            }),
+            href: newHref,
+          },
+        ]
+      : [],
+  );
+
   const statusOptions = $derived(BILL_TABS.map((t) => ({ value: t.id, label: t.label() })));
   const supplierOptions = $derived([
     { value: '', label: m.inv_every_supplier() },
@@ -93,34 +134,89 @@
       label: s.status === 'inactive' ? m.inv_name_archived({ name: s.name }) : s.name,
     })),
   ]);
+  const owes = (b: PurchaseBill) =>
+    b.status === 'posted' &&
+    !!b.outstanding &&
+    !isZero(b.outstanding) &&
+    !isNegative(b.outstanding);
+  const late = (b: PurchaseBill) => owes(b) && b.dueDate < today;
 
-  function setParam(key: string, value: string) {
-    const url = new URL(page.url);
-    if (value) url.searchParams.set(key, value);
-    else url.searchParams.delete(key);
-    url.searchParams.delete('page');
-    void goto(`${url.pathname}${url.search}`, {
-      replaceState: true,
-      keepFocus: true,
-      noScroll: true,
-    });
-  }
-  let search = $derived(q);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(v: string) {
-    search = v;
-    clearTimeout(timer);
-    timer = setTimeout(() => setParam('q', v.trim()), 300);
-  }
-
-  const detail = (b: PurchaseBill) => `${p!.tenant}/inventory/bills/${b.id}`;
-  const pageHref = (n: number) => {
-    const url = new URL(page.url);
-    url.searchParams.set('page', String(n));
-    return `${url.pathname}${url.search}`;
-  };
-  const total = $derived(bills.data?.total ?? 0);
-  const newHref = $derived(p ? `${p.tenant}/inventory/bills/new` : '');
+  const columns: ColumnDef<PurchaseBill>[] = [
+    textColumn<PurchaseBill>({
+      id: 'bill',
+      header: m.inv_bill_col_number(),
+      primary: true,
+      value: (b) => b.billNumber,
+      sub: (b) =>
+        m.inv_grn_invoice_dated({
+          number: b.supplierInvoiceNo,
+          date: formatDateKey(b.supplierInvoiceDate),
+        }),
+      tag: (b) => (b.status === 'posted' ? null : billStatusLabel(b.status)),
+      def: { size: 240, enableSorting: false },
+    }),
+    textColumn<PurchaseBill>({
+      id: 'supplier',
+      header: m.inv_supplier(),
+      value: (b) => b.supplier.name,
+      def: { enableSorting: false },
+    }),
+    {
+      id: 'due',
+      header: () => m.inv_bill_col_due(),
+      enableSorting: false,
+      meta: { label: m.inv_bill_col_due() },
+      cell: ({ row }) => renderSnippet(dueCell, row.original),
+    },
+    moneyColumn<PurchaseBill>({
+      id: 'owed',
+      header: m.inv_pay_col_outstanding(),
+      amount: (b) => (owes(b) ? b.outstanding : null),
+      currency: () => cur,
+      tone: (b) => (late(b) ? 'warning' : 'default'),
+      def: { enableSorting: false },
+    }),
+    moneyColumn<PurchaseBill>({
+      id: 'total',
+      header: m.inv_bill_col_total(),
+      amount: (b) => b.totalAmount,
+      currency: () => cur,
+      def: { enableSorting: false },
+    }),
+  ];
+  const model = createDataTable<PurchaseBill>({
+    get data() {
+      return bills.data?.bills ?? [];
+    },
+    get rowCount() {
+      return bills.data?.total ?? 0;
+    },
+    columns,
+    getRowId: (b) => b.id,
+    mode: 'server',
+    features: {
+      globalFilter: { placeholder: m.inv_bill_search_placeholder() },
+      pagination: { pageSizes: [25, 50, 100] },
+    },
+    state: {
+      get globalFilter() {
+        return view.globalFilter;
+      },
+      get pagination() {
+        return view.pagination;
+      },
+    },
+    onStateChange: tableUrlSync(URL_STATE),
+  });
+  const tableStatus = $derived(
+    section.status === 'loading'
+      ? 'loading'
+      : section.status === 'error'
+        ? 'error'
+        : section.status === 'empty'
+          ? 'empty'
+          : 'data',
+  );
 
   // Purchase register: supplier invoice dates from..to, as CSV.
   let registerOpen = $state(false);
@@ -159,241 +255,113 @@
   }
 </script>
 
+{#snippet dueCell(b: PurchaseBill)}
+  {#if b.status === 'posted'}
+    <Cell
+      value={formatDateKey(b.dueDate)}
+      sub={!owes(b)
+        ? m.inv_u4_bill_paid()
+        : late(b)
+          ? m.inv_u4_bill_days_late({ days: String(daysAgo(today, b.dueDate)) })
+          : null}
+      tone={late(b) ? 'warning' : 'default'}
+    />
+  {/if}
+{/snippet}
+
 <svelte:head
   ><title>{m.inv_tab_bills()} · {m.inv_title()}{p ? ` · ${p.businessName}` : ''}</title
   ></svelte:head
 >
 
-{#snippet statusBadge(b: PurchaseBill)}
-  <Badge tone={BILL_STATUS_TONE[b.status]}>{billStatusLabel(b.status)}</Badge>
-{/snippet}
-
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.purchaseBills}
-  <PageHeader title={m.inv_tab_bills()} description={m.inv_bill_lead()}>
-    {#snippet tabs()}<InventoryTabs page={p} {access} current="bills" />{/snippet}
-  </PageHeader>
-  {#if access.reason === 'plan'}
-    <PlanLockedNotice feature="purchasing" tenant={p.tenant} owner={access.canEnableFeature} />
-  {:else}
-    <StateNotice
-      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-      body={access.reason === 'feature_disabled'
-        ? m.inv_po_off_body()
-        : m.inv_bill_forbidden({ business: p.businessName })}
-      href={featureHref}
-      action={m.inv_open_features()}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.inv_tab_bills()} description={m.inv_bill_lead()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="bills" />{/snippet}
+    </PageHeader>
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      feature="purchasing"
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_u4_bill_forbidden_title()}
+      forbiddenBody={m.inv_bill_forbidden({ business: p.businessName })}
     />
-  {/if}
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <PageHeader title={m.inv_tab_bills()} description={m.inv_bill_lead()}>
       {#snippet tabs()}<InventoryTabs page={p} {access} current="bills" />{/snippet}
       {#snippet actions()}
-        {#if access.purchaseRegister}
+        {#if access.purchaseRegister && !firstRun}
           <Button variant="outline" onclick={openRegister}
             ><Icon name="download" size={16} />{m.inv_bill_register()}</Button
           >
         {/if}
-        {#if access.enterBill}
-          <Button href={newHref} class="max-sm:hidden"
-            ><Icon name="plus" size={16} />{m.inv_bill_new()}</Button
-          >
+        {#if access.enterBill && !firstRun}
+          <Button href={newHref}><Icon name="plus" size={16} />{m.inv_bill_new()}</Button>
         {/if}
       {/snippet}
     </PageHeader>
 
-    <div class="flex flex-wrap items-end gap-3">
-      <Field.Root class="w-full sm:w-64">
-        <Field.Label class="sr-only">{m.inv_bill_search()}</Field.Label>
-        <Input
-          type="search"
-          value={search}
-          oninput={(e) => onSearch(e.currentTarget.value)}
-          placeholder={m.inv_bill_search_placeholder()}
-        />
-      </Field.Root>
-      <Select
-        aria-label={m.inv_bill_col_status()}
-        value={status}
-        options={statusOptions}
-        onValueChange={(v) => setParam('status', v)}
-        class="w-[calc(50%-0.375rem)] sm:w-44"
-      />
-      {#if access.suppliers}
-        <Select
-          aria-label={m.inv_supplier()}
-          value={supplierId}
-          options={supplierOptions}
-          onValueChange={(v) => setParam('supplier', v)}
-          class="w-[calc(50%-0.375rem)] sm:w-56"
-        />
-      {/if}
-    </div>
+    {#if waiting.length && !firstRun}
+      <ActionList label={m.inv_u4_pay_to_bill()} items={waiting} />
+    {/if}
 
-    <SectionView
-      state={section}
-      noun={m.inv_bill_noun()}
-      featureLabel={m.inv_title()}
-      {featureHref}
+    <DataTable
+      {model}
+      label={m.inv_bill_caption()}
+      status={tableStatus}
+      errorMessage={m.inv_u4_bill_error()}
       onRetry={() => bills.refetch()}
       retrying={bills.isFetching}
+      rowHref={detail}
+      rowLabel={(b) => b.billNumber}
+      stickyFirstColumn
+      skeletonRows={6}
     >
-      {#snippet loading()}
-        <div class="divide-y border-y">
-          {#each [0, 1, 2, 3, 4] as i (i)}
-            <div class="flex items-center gap-4 py-4">
-              <Skeleton class="h-4 w-20" /><Skeleton class="h-4 w-40" /><Skeleton
-                class="h-4 w-24 max-md:hidden"
-              /><Skeleton class="ml-auto h-4 w-20" />
-            </div>
-          {/each}
-        </div>
+      {#snippet toolbarEnd()}
+        {#if access.suppliers}
+          <Select
+            aria-label={m.inv_supplier()}
+            value={supplierId}
+            options={supplierOptions}
+            onValueChange={(v) => setListParam('supplier', v)}
+            class="w-48"
+          />
+        {/if}
+        <SegmentedControl
+          size="touch"
+          aria-label={m.inv_bill_col_status()}
+          value={status}
+          onValueChange={(v) => setListParam('status', v)}
+          options={statusOptions}
+        />
       {/snippet}
       {#snippet empty()}
-        <EmptyState
+        <PageEmpty
+          kind="first-run"
           icon="receipts"
-          align="start"
           title={m.inv_bill_empty_title()}
-          description={m.inv_bill_empty_desc()}
-        >
-          {#snippet actions()}
-            {#if access.enterBill}
-              <Button href={newHref}><Icon name="plus" size={16} />{m.inv_bill_new()}</Button>
-            {/if}
-          {/snippet}
-        </EmptyState>
+          description={toBill
+            ? m.inv_u4_bill_first_run_waiting({ count: toBill.receipts, amount: toBillShort })
+            : m.inv_bill_empty_desc()}
+          action={access.enterBill
+            ? { label: m.inv_bill_new(), href: newHref, icon: 'plus' }
+            : null}
+        />
       {/snippet}
-      {#snippet data(d)}
-        {#if d.bills.length === 0}
-          <p class="border-y py-10 text-center text-sm text-muted-foreground">
-            {m.inv_bill_no_match()}
-            <Button variant="link" class="px-1" href={`${p.tenant}/inventory/bills`}
-              >{m.inv_show_all()}</Button
-            >
-          </p>
-        {:else}
-          <Table.Root
-            caption={m.inv_bill_caption()}
-            rowNavigation
-            class={cn('max-md:hidden', bills.isFetching && 'opacity-70')}
-          >
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>{m.inv_bill_col_number()}</Table.Head>
-                <Table.Head>{m.inv_supplier()}</Table.Head>
-                <Table.Head>{m.inv_bill_col_invoice()}</Table.Head>
-                <Table.Head class="max-lg:hidden">{m.inv_bill_col_grns()}</Table.Head>
-                <Table.Head>{m.inv_bill_col_status()}</Table.Head>
-                <Table.Head class="max-lg:hidden">{m.inv_bill_col_due()}</Table.Head>
-                <Table.Head numeric>{m.inv_bill_col_total()}</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {#each d.bills as b (b.id)}
-                <Table.Row>
-                  <Table.Cell>
-                    <Button
-                      variant="link"
-                      href={detail(b)}
-                      data-row-primary
-                      class="h-auto min-h-11 p-0 font-medium text-foreground tabular-nums"
-                      >{b.billNumber}</Button
-                    >
-                  </Table.Cell>
-                  <Table.Cell>{b.supplier.name}</Table.Cell>
-                  <Table.Cell class="text-muted-foreground tabular-nums"
-                    >{m.inv_grn_invoice_dated({
-                      number: b.supplierInvoiceNo,
-                      date: formatDateKey(b.supplierInvoiceDate),
-                    })}</Table.Cell
-                  >
-                  <Table.Cell class="text-muted-foreground tabular-nums max-lg:hidden"
-                    >{b.grnNumbers.join(', ')}</Table.Cell
-                  >
-                  <Table.Cell>{@render statusBadge(b)}</Table.Cell>
-                  <Table.Cell class="text-muted-foreground tabular-nums max-lg:hidden"
-                    >{formatDateKey(b.dueDate)}</Table.Cell
-                  >
-                  <Table.Cell numeric class="font-medium"
-                    >{formatMoney(b.totalAmount, p.currency)}</Table.Cell
-                  >
-                </Table.Row>
-              {/each}
-            </Table.Body>
-          </Table.Root>
-          <ul
-            class={cn('divide-y border-y md:hidden', bills.isFetching && 'opacity-70')}
-            aria-label={m.inv_tab_bills()}
-          >
-            {#each d.bills as b (b.id)}
-              <li>
-                <Button
-                  variant="ghost"
-                  href={detail(b)}
-                  class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                >
-                  <span class="flex min-w-0 flex-col gap-1">
-                    <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                      >{b.billNumber} · {b.supplier.name}</span
-                    >
-                    <span class="truncate text-xs text-muted-foreground tabular-nums">
-                      {b.supplierInvoiceNo} · {billStatusLabel(b.status)} · {m.inv_bill_due_on({
-                        date: formatDateKey(b.dueDate),
-                      })}
-                    </span>
-                  </span>
-                  <span class="shrink-0 text-sm text-foreground tabular-nums"
-                    >{formatMoney(b.totalAmount, p.currency)}</span
-                  >
-                </Button>
-              </li>
-            {/each}
-          </ul>
-          {#if total > PAGE_SIZE}
-            <nav
-              class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-              aria-label={m.inv_pages()}
-            >
-              <span class="tabular-nums" role="status"
-                >{m.inv_range_of({
-                  first: (pageNo - 1) * PAGE_SIZE + 1,
-                  last: Math.min(total, pageNo * PAGE_SIZE),
-                  total,
-                })}</span
-              >
-              <span class="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNo <= 1}
-                  href={pageHref(pageNo - 1)}
-                  ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
-                >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNo * PAGE_SIZE >= total}
-                  href={pageHref(pageNo + 1)}
-                  >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
-                >
-              </span>
-            </nav>
-          {/if}
-        {/if}
+      {#snippet noResults()}
+        <PageEmpty
+          kind="filtered"
+          title={q ? m.inv_u4_bill_no_match_q({ q }) : m.inv_u4_bill_no_match()}
+          onClear={() => clearListParams(['status', 'supplier'])}
+        />
       {/snippet}
-    </SectionView>
+    </DataTable>
   </div>
-
-  {#if access.enterBill}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="touch" href={newHref}
-        ><Icon name="plus" size={16} />{m.inv_bill_new()}</Button
-      >
-    </div>
-  {/if}
 
   <Dialog.Root bind:open={registerOpen}>
     <Dialog.Content class="max-w-md">

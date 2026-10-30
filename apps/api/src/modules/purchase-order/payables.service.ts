@@ -26,6 +26,12 @@ import { PrismaService } from 'src/modules/prisma';
 import { addressLinesOf } from './purchase-order-pdf';
 import { supplierStatementPdfDoc } from './supplier-statement-pdf';
 import {
+  foldToBill,
+  toBillSql,
+  type ToBillContext,
+  type ToBillRow,
+} from './payables-to-bill';
+import {
   billOutstanding,
   buildStatement,
   daysBetween,
@@ -136,7 +142,11 @@ export class PayablesService {
       select: SUPPLIER_SELECT,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
-    const agg = await this.aggregates(businessId, null);
+    const ctx = { businessId, supplierId: null, today, timeZone, currency };
+    const [agg, toBill] = await Promise.all([
+      this.aggregates(businessId, null),
+      this.toBill(ctx),
+    ]);
     const filter = options.filter ?? 'all';
     const rows: Array<{ row: SupplierRow; s: PayableSummary }> = [];
     for (const row of suppliers) {
@@ -160,28 +170,14 @@ export class PayablesService {
         b.s.balance.cmp(a.s.balance) ||
         a.row.name.localeCompare(b.row.name),
     );
-    const totals: PayableTotalsDto = {
-      currency,
-      suppliers: rows.length,
-      balance: money(rows.reduce((t, r) => t.add(r.s.balance), ZERO)),
-      open: money(rows.reduce((t, r) => t.add(r.s.open), ZERO)),
-      credit: money(rows.reduce((t, r) => t.add(r.s.credit), ZERO)),
-      overdue: money(rows.reduce((t, r) => t.add(r.s.overdue), ZERO)),
-      ageing: ageingDto(
-        rows.reduce((t, r) => {
-          for (const b of PAYABLE_AGEING_BUCKETS)
-            t[b] = t[b].add(r.s.buckets[b]);
-          return t;
-        }, emptyBuckets()),
-      ),
-    };
     return {
       suppliers: rows
         .slice(options.offset, options.offset + options.limit)
         .map((r) => this.payableDto(r.row, r.s, currency)),
       total: rows.length,
-      totals: rows.length ? [totals] : [],
+      totals: rows.length ? [totalsOf(rows, currency)] : [],
       asOf: today,
+      toBill,
     };
   }
 
@@ -198,55 +194,13 @@ export class PayablesService {
       where: { id: supplierId, businessId },
       select: { bankAccountLast4: true },
     });
-    const agg = await this.aggregates(businessId, supplierId);
+    const ctx = { businessId, supplierId, today, timeZone, currency };
+    const [agg, toBill] = await Promise.all([
+      this.aggregates(businessId, supplierId),
+      this.toBill(ctx),
+    ]);
     const s = this.summaryOf(row, agg, today, timeZone);
-    const openItems: PayableOpenItemDto[] = [];
-    const opening = openingOutstanding(
-      dec(row.openingBalance),
-      dec(row.openingPaid),
-    );
-    const openingOn = this.openingOn(row, timeZone);
-    if (opening.gt(0)) {
-      const days = daysBetween(openingOn, today);
-      openItems.push({
-        target: 'opening',
-        billId: null,
-        billNumber: null,
-        supplierInvoiceNo: null,
-        docDate: openingOn,
-        dueDate: openingOn,
-        total: money(dec(row.openingBalance)),
-        returned: '0.00',
-        paid: money(dec(row.openingPaid)),
-        outstanding: money(opening),
-        daysPastDue: days,
-        bucket: payableAgeingBucket(days),
-      });
-    }
-    for (const b of agg.openBills.get(supplierId) ?? []) {
-      const days = daysBetween(b.dueDate, today);
-      openItems.push({
-        target: 'bill',
-        billId: b.billId,
-        billNumber: formatPurchaseBillNumber(b.number),
-        supplierInvoiceNo:
-          agg.billMeta.get(b.billId)?.supplierInvoiceNo ?? null,
-        docDate: b.docDate,
-        dueDate: b.dueDate,
-        total: money(b.total),
-        returned: money(b.returned),
-        paid: money(b.paid),
-        outstanding: money(billOutstanding(b.total, b.returned, b.paid)),
-        daysPastDue: days,
-        bucket: payableAgeingBucket(days),
-      });
-    }
-    openItems.sort(
-      (a, b) =>
-        a.dueDate.localeCompare(b.dueDate) ||
-        a.docDate.localeCompare(b.docDate) ||
-        (a.billNumber ?? '').localeCompare(b.billNumber ?? ''),
-    );
+    const openItems = this.openItemsOf(row, agg, today, timeZone);
     const advances = await this.prisma.$queryRaw<
       Array<{
         id: string;
@@ -272,6 +226,7 @@ export class PayablesService {
         unallocated: money(dec(a.amount).sub(dec(a.allocated_amount))),
       })),
       asOf: today,
+      toBill,
     };
   }
 
@@ -560,6 +515,71 @@ export class PayablesService {
     });
   }
 
+  /** The opening balance (while it owes) and each posted bill that still owes, oldest due first. */
+  private openItemsOf(
+    row: SupplierRow,
+    agg: Aggregates,
+    today: string,
+    timeZone: string,
+  ): PayableOpenItemDto[] {
+    const openItems: PayableOpenItemDto[] = [];
+    const opening = openingOutstanding(
+      dec(row.openingBalance),
+      dec(row.openingPaid),
+    );
+    const openingOn = this.openingOn(row, timeZone);
+    if (opening.gt(0)) {
+      const days = daysBetween(openingOn, today);
+      openItems.push({
+        target: 'opening',
+        billId: null,
+        billNumber: null,
+        supplierInvoiceNo: null,
+        docDate: openingOn,
+        dueDate: openingOn,
+        total: money(dec(row.openingBalance)),
+        returned: '0.00',
+        paid: money(dec(row.openingPaid)),
+        outstanding: money(opening),
+        daysPastDue: days,
+        bucket: payableAgeingBucket(days),
+      });
+    }
+    for (const b of agg.openBills.get(row.id) ?? []) {
+      const days = daysBetween(b.dueDate, today);
+      openItems.push({
+        target: 'bill',
+        billId: b.billId,
+        billNumber: formatPurchaseBillNumber(b.number),
+        supplierInvoiceNo:
+          agg.billMeta.get(b.billId)?.supplierInvoiceNo ?? null,
+        docDate: b.docDate,
+        dueDate: b.dueDate,
+        total: money(b.total),
+        returned: money(b.returned),
+        paid: money(b.paid),
+        outstanding: money(billOutstanding(b.total, b.returned, b.paid)),
+        daysPastDue: days,
+        bucket: payableAgeingBucket(days),
+      });
+    }
+    openItems.sort(
+      (a, b) =>
+        a.dueDate.localeCompare(b.dueDate) ||
+        a.docDate.localeCompare(b.docDate) ||
+        (a.billNumber ?? '').localeCompare(b.billNumber ?? ''),
+    );
+    return openItems;
+  }
+
+  /** UI-4c: receipts still to bill (`payables-to-bill.ts`), one statement. */
+  private async toBill(ctx: ToBillContext) {
+    const rows = await this.prisma.$queryRaw<ToBillRow[]>(
+      toBillSql(ctx.businessId, ctx.today, ctx.timeZone, ctx.supplierId),
+    );
+    return foldToBill(rows, ctx.currency, ctx.timeZone);
+  }
+
   private openingOn(row: SupplierRow, timeZone: string): string {
     return row.openingBalanceOn
       ? dateKey(row.openingBalanceOn)
@@ -751,4 +771,27 @@ function checkRange(from: string | null, to: string): void {
       details: { maxDays: SUPPLIER_STATEMENT_MAX_DAYS },
     });
   }
+}
+
+/** The list's totals over every matching supplier (one currency: the business's). */
+function totalsOf(
+  rows: Array<{ s: PayableSummary }>,
+  currency: string,
+): PayableTotalsDto {
+  const sum = (pick: (s: PayableSummary) => Decimal) =>
+    money(rows.reduce((t, r) => t.add(pick(r.s)), ZERO));
+  const buckets = emptyBuckets();
+  for (const r of rows)
+    for (const b of PAYABLE_AGEING_BUCKETS)
+      buckets[b] = buckets[b].add(r.s.buckets[b]);
+  return {
+    currency,
+    suppliers: rows.length,
+    suppliersOverdue: rows.filter((r) => r.s.overdue.gt(0)).length,
+    balance: sum((s) => s.balance),
+    open: sum((s) => s.open),
+    credit: sum((s) => s.credit),
+    overdue: sum((s) => s.overdue),
+    ageing: ageingDto(buckets),
+  };
 }
