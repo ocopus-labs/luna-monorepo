@@ -39,7 +39,7 @@
   import { guestFieldError, localisePaymentOptions } from '$lib/store/field-error';
   import BillRows from '$lib/store/BillRows.svelte';
   import CartLines from '$lib/store/CartLines.svelte';
-  import GuestNotice from '$lib/store/GuestNotice.svelte';
+  import GuestPrivacyLine from '$lib/store/GuestPrivacyLine.svelte';
   import { guestTrack } from '$lib/store/guest-analytics.svelte';
   import DeliveryCheckLine from '$lib/store/DeliveryCheckLine.svelte';
   import PhoneVerifySheet from '$lib/store/PhoneVerifySheet.svelte';
@@ -600,7 +600,7 @@
                 />
                 {#if errors.email}<Field.Error message={errors.email} />{/if}
               </Field.Root>
-              <GuestNotice restaurantName={config.business.name} {slug} surface="online" />
+              <GuestPrivacyLine restaurantName={config.business.name} {slug} surface="online" />
             </div>
           </section>
 

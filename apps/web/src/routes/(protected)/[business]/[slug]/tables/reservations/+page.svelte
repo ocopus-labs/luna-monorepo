@@ -489,7 +489,10 @@
       return { b, start, end: start + b.durationMin };
     });
     const first = Math.min(17 * 60, ...spans.map((x) => Math.floor(x.start / 60) * 60));
-    const last = Math.min(24 * 60, Math.max(23 * 60, ...spans.map((x) => Math.ceil(x.end / 60) * 60)));
+    const last = Math.min(
+      24 * 60,
+      Math.max(23 * 60, ...spans.map((x) => Math.ceil(x.end / 60) * 60)),
+    );
     const out: BarDatum[] = [];
     for (let h = first; h < last; h += 60) {
       const here = spans.filter((x) => x.start < h + 60 && x.end > h);
@@ -573,7 +576,9 @@
             >
           </span>
           <div class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate text-[0.9375rem] font-semibold text-foreground">{nextUp.name}</span>
+            <span class="truncate text-[0.9375rem] font-semibold text-foreground"
+              >{nextUp.name}</span
+            >
             <span class="truncate text-[0.8125rem] text-muted-foreground">
               {m.tables_guests_count({ count: String(nextUp.partySize) })} · {nextUp.tableName ??
                 m.tables_no_table()} · {reservationStatusLabel(nextUp.status)}{#if nextUp.notes}
@@ -610,7 +615,6 @@
         {/if}
       </p>
     {/if}
-
 
     <!-- Filters -->
     <div class="flex flex-wrap items-center gap-3">

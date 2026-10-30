@@ -956,7 +956,8 @@
             >
               {seatShowAll ? m.tables_layout_only_fit() : m.tables_show_all()}
             </Button>
-            <Button variant="outline" size="touch" onclick={stopSeating}>{m.common_cancel()}</Button>
+            <Button variant="outline" size="touch" onclick={stopSeating}>{m.common_cancel()}</Button
+            >
             {#if seatTarget}
               <Button size="touch" disabled={seatBusy} aria-busy={seatBusy} onclick={confirmSeat}
                 >{seatBusy ? m.tables_seating() : m.tables_seat()}</Button
