@@ -39,14 +39,14 @@ export const methodLabel = (method: string) => (METHOD_LABELS[method] ?? m.finan
  * how it came in (Table QR, Online, Delivery apps), else the order type.
  */
 const CHANNEL_LABELS: Record<string, () => string> = {
-  table_qr: m.fin_u4_channel_table_qr,
-  online: m.fin_u4_channel_online,
-  apps: m.fin_u4_channel_apps,
-  appointment: m.fin_u4_channel_appointment,
-  other: m.fin_u4_channel_other,
+  table_qr: m.finance_u4_channel_table_qr,
+  online: m.finance_u4_channel_online,
+  apps: m.finance_u4_channel_apps,
+  appointment: m.finance_u4_channel_appointment,
+  other: m.finance_u4_channel_other,
 };
 export const channelLabel = (channel: string) =>
-  CHANNEL_LABELS[channel]?.() ?? (orderTypeLabel(channel) || m.fin_u4_channel_other());
+  CHANNEL_LABELS[channel]?.() ?? (orderTypeLabel(channel) || m.finance_u4_channel_other());
 
 /** "card, wallet and net banking" (proper nouns keep their capitals). */
 export function listInWords(labels: readonly string[]): string {

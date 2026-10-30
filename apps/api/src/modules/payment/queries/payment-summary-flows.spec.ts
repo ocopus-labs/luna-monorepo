@@ -1,5 +1,10 @@
 import { Prisma } from '@prisma/client';
 import {
+  NON_MONEY_PAYMENT_METHODS,
+  RECEIVED_PAYMENT_STATUSES,
+} from '@ocopus/domain';
+import { foldPaymentSummary } from '../payment-summary';
+import {
   channelOf,
   foldPaymentFlows,
   paymentFlowSql,
@@ -229,5 +234,135 @@ describe('paymentFlows / getPaymentSummary wiring', () => {
     const q = (prisma.$queryRaw.mock.calls as Prisma.Sql[][])[0][0];
     expect(q.values[0]).toBe('biz-1');
     expect(q.values[3]).toBe('INR');
+  });
+});
+
+describe('the channel split adds up to gross (one rule, two queries)', () => {
+  // The flow statement's WHERE (paymentFlowSql), in code: received statuses,
+  // money methods only, disputed UPI out. Same window and currency as gross.
+  const flowFilter = (p: Pay) =>
+    (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status) &&
+    !(NON_MONEY_PAYMENT_METHODS as readonly string[]).includes(p.method) &&
+    p.verification !== 'disputed';
+  type Pay = {
+    method: string;
+    status: string;
+    verification: string | null;
+    amount: number;
+  };
+  const mix: Pay[] = [
+    { method: 'cash', status: 'completed', verification: null, amount: 120.5 },
+    {
+      method: 'upi',
+      status: 'completed',
+      verification: 'unverified',
+      amount: 80,
+    },
+    {
+      method: 'upi',
+      status: 'completed',
+      verification: 'verified',
+      amount: 40.25,
+    },
+    {
+      method: 'upi',
+      status: 'completed',
+      verification: 'disputed',
+      amount: 999,
+    },
+    { method: 'card', status: 'refunded', verification: null, amount: 60 },
+    {
+      method: 'card',
+      status: 'partially_refunded',
+      verification: null,
+      amount: 30,
+    },
+    { method: 'card', status: 'pending', verification: null, amount: 70 },
+    { method: 'cash', status: 'failed', verification: null, amount: 15 },
+    {
+      method: 'on_account',
+      status: 'completed',
+      verification: null,
+      amount: 500,
+    },
+    {
+      method: 'return_credit',
+      status: 'completed',
+      verification: null,
+      amount: 45,
+    },
+    {
+      method: 'store_credit',
+      status: 'completed',
+      verification: null,
+      amount: 25,
+    },
+  ];
+
+  it('sum(byChannel) = gross, count = settled, toVerify within gross', () => {
+    // Gross: the summary's own fold over the groups (disputed already out in SQL).
+    const groups = new Map<
+      string,
+      { method: string; status: string; count: number; minor: number }
+    >();
+    for (const p of mix.filter((x) => x.verification !== 'disputed')) {
+      const k = `${p.method}|${p.status}`;
+      const g = groups.get(k) ?? {
+        method: p.method,
+        status: p.status,
+        count: 0,
+        minor: 0,
+      };
+      g.count += 1;
+      g.minor += Math.round(p.amount * 100);
+      groups.set(k, g);
+    }
+    const summary = foldPaymentSummary({
+      from: '2026-10-30',
+      to: '2026-10-30',
+      timeZone: 'Asia/Kolkata',
+      currency: 'INR',
+      asOf: '2026-10-30T12:00:00Z',
+      payments: [...groups.values()].map((g) => ({
+        method: g.method,
+        status: g.status,
+        count: g.count,
+        amountMinor: g.minor,
+        tipsMinor: 0,
+      })),
+      refunds: [],
+      selfReport: { count: 0, amountMinor: 0 },
+      pendingRefundMinor: 0,
+    });
+    // Flows: the statement's filter, then its fold.
+    const flows = foldPaymentFlows(
+      mix.filter(flowFilter).map((p) =>
+        row({
+          method: p.method,
+          unverified: p.method === 'upi' && p.verification === 'unverified',
+          amount: p.amount.toFixed(2),
+          count: 1,
+        }),
+      ),
+    );
+    const sumAmount = flows.byChannel.reduce(
+      (a, c) => a + Math.round(c.amount * 100),
+      0,
+    );
+    const sumCount = flows.byChannel.reduce((a, c) => a + c.count, 0);
+    expect(sumAmount).toBe(Math.round(summary.grossAmount * 100));
+    expect(sumCount).toBe(summary.settledCount);
+    expect(flows.toVerify).toEqual({ count: 1, amount: 80 });
+    expect(flows.toVerify.amount).toBeLessThanOrEqual(summary.grossAmount);
+  });
+
+  it('the statement carries exactly that filter', () => {
+    const sql = paymentFlowSql(scope);
+    for (const s of RECEIVED_PAYMENT_STATUSES) expect(sql.values).toContain(s);
+    for (const m of NON_MONEY_PAYMENT_METHODS) expect(sql.values).toContain(m);
+    expect(sql.sql).toContain("p.verification IS DISTINCT FROM 'disputed'");
+    expect(sql.sql).toContain(
+      "(p.method = 'upi' AND p.verification IS NOT DISTINCT FROM 'unverified')",
+    );
   });
 });

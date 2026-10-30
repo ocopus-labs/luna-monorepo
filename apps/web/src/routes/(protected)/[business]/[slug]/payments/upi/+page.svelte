@@ -95,9 +95,9 @@
     (list.data?.ageing ?? []).filter((a) => a.currency !== cur).map((a) => a.currency),
   );
   const AGE_LABELS = {
-    recent: () => m.fin_u4_upi_age_recent(),
-    week: () => m.fin_u4_upi_age_week(),
-    older: () => m.fin_u4_upi_age_older(),
+    recent: () => m.finance_u4_upi_age_recent(),
+    week: () => m.finance_u4_upi_age_week(),
+    older: () => m.finance_u4_upi_age_older(),
   } as const;
   const AGE_TONES = { recent: 2, week: 'warning', older: 'destructive' } as const;
   const buckets = $derived<Bucket[]>(
@@ -206,21 +206,21 @@
 
     {#if status === 'unverified' && age && age.count > 0}
       <Section
-        title={m.fin_u4_upi_waiting_title({
+        title={m.finance_u4_upi_waiting_title({
           count: age.count,
           amount: moneyText(age.amount, cur)?.short ?? '',
         })}
-        description={m.fin_u4_upi_waiting_lead()}
+        description={m.finance_u4_upi_waiting_lead()}
         id="upi-ageing"
       >
-        <BucketBar label={m.fin_u4_upi_waiting_aria()} {buckets} total={age.amount} />
+        <BucketBar label={m.finance_u4_upi_waiting_aria()} {buckets} total={age.amount} />
         {#snippet footnote()}
           {[
             age.count > (list.data?.items.length ?? 0)
-              ? m.fin_u4_upi_rows_note({ shown: list.data?.items.length ?? 0, count: age.count })
+              ? m.finance_u4_upi_rows_note({ shown: list.data?.items.length ?? 0, count: age.count })
               : null,
             otherCurrencies.length
-              ? m.fin_u4_upi_other_currency({ currencies: otherCurrencies.join(', ') })
+              ? m.finance_u4_upi_other_currency({ currencies: otherCurrencies.join(', ') })
               : null,
           ]
             .filter(Boolean)

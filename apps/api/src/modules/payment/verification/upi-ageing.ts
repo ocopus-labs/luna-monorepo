@@ -28,6 +28,10 @@ export interface UpiAgeing {
   buckets: Array<{ id: UpiAgeBucket; count: number; amount: number }>;
 }
 
+/**
+ * `payments.created_at` / `client_captured_at` are UTC-naive timestamps: read
+ * as UTC first, then into the business clock (`now()` is already timestamptz).
+ */
 export function upiAgeingSql(businessId: string, timeZone: string): Prisma.Sql {
   return Prisma.sql`
     SELECT q.currency,
@@ -36,7 +40,8 @@ export function upiAgeingSql(businessId: string, timeZone: string): Prisma.Sql {
       FROM (
         SELECT p.currency, p.amount,
                ((now() AT TIME ZONE ${timeZone})::date
-                 - (COALESCE(p.client_captured_at, p.created_at) AT TIME ZONE ${timeZone})::date) AS age
+                 - ((COALESCE(p.client_captured_at, p.created_at) AT TIME ZONE 'UTC')
+                     AT TIME ZONE ${timeZone})::date) AS age
           FROM payments p
          WHERE p.business_id = ${businessId}
            AND p.deleted_at IS NULL

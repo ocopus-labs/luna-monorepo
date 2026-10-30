@@ -451,7 +451,7 @@
                       action={o.ordersWaiting
                         ? {
                             href: `${o.tenant}/orders/pending-approval`,
-                            label: m.fin_u4_owner_review(),
+                            label: m.finance_u4_owner_review(),
                           }
                         : null}
                     />

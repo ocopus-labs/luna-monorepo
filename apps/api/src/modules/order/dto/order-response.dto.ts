@@ -421,8 +421,11 @@ export class OrderActivityResponseDto {
   timeZone: string;
   /** Every day of the window, oldest first, zero days included. */
   days: OrderActivityDayDto[];
-  /** All 24 hours, summed over the window. */
-  hours: OrderActivityHourDto[];
+  /**
+   * All 24 hours, summed over the window; null when the plan doesn't include
+   * `full-analytics` (the peak-hours gate).
+   */
+  hours: OrderActivityHourDto[] | null;
 }
 
 /** `GET …/orders/stats` for a day or period (orders by created time). */

@@ -325,14 +325,17 @@ export interface OrderActivity {
   readonly timeZone: string;
   /** Every day of the window, oldest first; cancelled orders not in `orders`. */
   readonly days: ReadonlyArray<{ date: string; orders: number; cancelled: number }>;
-  /** All 24 hours of the business's clock, summed over the window. */
-  readonly hours: ReadonlyArray<{ hour: number; orders: number }>;
+  /**
+   * All 24 hours of the business's clock, summed over the window; null when
+   * the plan doesn't include full analytics (the peak-hours gate).
+   */
+  readonly hours: ReadonlyArray<{ hour: number; orders: number }> | null;
 }
 
 export function parseOrderActivity(raw: unknown): OrderActivity {
   const r = isRecord(raw) ? raw : {};
   const days = Array.isArray(r.days) ? r.days.filter(isRecord) : [];
-  const hours = Array.isArray(r.hours) ? r.hours.filter(isRecord) : [];
+  const hours = Array.isArray(r.hours) ? r.hours.filter(isRecord) : null;
   return {
     from: typeof r.from === 'string' ? r.from : '',
     to: typeof r.to === 'string' ? r.to : '',
@@ -342,7 +345,7 @@ export function parseOrderActivity(raw: unknown): OrderActivity {
       orders: n(d.orders),
       cancelled: n(d.cancelled),
     })),
-    hours: hours.map((h) => ({ hour: n(h.hour), orders: n(h.orders) })),
+    hours: hours ? hours.map((h) => ({ hour: n(h.hour), orders: n(h.orders) })) : null,
   };
 }
 

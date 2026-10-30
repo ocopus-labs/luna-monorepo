@@ -3,6 +3,7 @@ import {
   NON_MONEY_PAYMENT_METHODS,
   ORDER_PAYMENT_METHODS,
   RECEIVED_PAYMENT_STATUSES,
+  isNonMoneyMethod,
 } from '@ocopus/domain';
 import type { PaymentMethod } from '../interfaces';
 import { toMinorUnits } from '../payment-summary';
@@ -90,7 +91,7 @@ const methodOf = (method: string): PaymentMethod =>
 export function paymentFlowSql(s: PaymentFlowScope): Prisma.Sql {
   return Prisma.sql`
     SELECT o.order_source AS source, o.order_type AS type, p.method,
-           (p.verification IS NOT DISTINCT FROM 'unverified') AS unverified,
+           (p.method = 'upi' AND p.verification IS NOT DISTINCT FROM 'unverified') AS unverified,
            COUNT(*)::int AS count, COALESCE(SUM(p.amount), 0) AS amount
       FROM payments p
       JOIN orders o ON o.id = p.order_id AND o.business_id = p.business_id
@@ -121,9 +122,9 @@ export function foldPaymentFlows(
   let verifyCount = 0;
   let verifyMinor = 0;
   for (const r of rows) {
-    // Belt and braces: the SQL already filters these.
-    if ((NON_MONEY_PAYMENT_METHODS as readonly string[]).includes(r.method))
-      continue;
+    // The gross fold's own rule (it also covers the refund-only methods), so
+    // the channel split can never count a row gross leaves out.
+    if (isNonMoneyMethod(r.method)) continue;
     const channel = channelOf(r.source, r.type);
     const method = methodOf(r.method);
     const key = `${channel}|${method}`;

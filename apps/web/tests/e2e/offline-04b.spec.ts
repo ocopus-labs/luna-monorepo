@@ -122,10 +122,7 @@ async function shoot(page: Page, name: string) {
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
     // The theme follows the system at first paint; switch it in place here.
-    await page.evaluate(
-      (dark) => document.documentElement.classList.toggle('dark', dark),
-      theme === 'dark',
-    );
+    await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), theme === 'dark');
     for (const [w, h] of [
       [820, 1180],
       [1440, 900],
@@ -186,7 +183,9 @@ test.describe('OFF-04b: offline everywhere @spa', () => {
       const grant = page.waitForResponse(
         (r) => r.url().includes('/offline-grant') && r.request().method() === 'POST',
       );
-      const today = page.waitForResponse((r) => r.url().includes('/owner-home/today') && r.ok());
+      const today = page.waitForResponse(
+        (r) => r.url().includes('/owner-home/today') && r.ok(),
+      );
       await page.goto(`${base}/owner`);
       const granted = await grant;
       expect(granted.status(), 'personal grant for the owner').toBe(200);
@@ -303,10 +302,7 @@ test.describe('OFF-04b: offline everywhere @spa', () => {
       await shoot(page, 'orders-offline');
 
       await open(page, `${base}/tables/layout`);
-      const t2 = page
-        .locator('[data-table-id]')
-        .filter({ has: page.locator('text=T2') })
-        .first();
+      const t2 = page.locator('[data-table-id]').filter({ has: page.locator('text=T2') }).first();
       const t2Label = page.locator('[data-table-id][aria-label*="T2"]').first();
       await expect(t2Label.or(t2)).toBeVisible({ timeout: 20_000 });
       await expect(t2Label).toHaveAttribute('aria-label', /seated|occupied|taken|in use/i);
@@ -372,15 +368,11 @@ test.describe('OFF-04b: offline everywhere @spa', () => {
       await expectCalm(page);
       // No money anywhere on the staff dashboard, saved or not.
       await expect(page.locator('main')).not.toContainText('₹');
-      await expect(
-        page.locator('[data-offline-not-saved], [data-state-notice]').first(),
-      ).toBeVisible();
+      await expect(page.locator('[data-offline-not-saved], [data-state-notice]').first()).toBeVisible();
 
       await open(page, `${base}/pos`, null);
       await expect(tile(page, 'Paneer tikka')).toBeVisible({ timeout: 20_000 });
-      await tile(page, 'Masala chai')
-        .click()
-        .catch(() => undefined);
+      await tile(page, 'Masala chai').click().catch(() => undefined);
       for (const name of [/^Charge/, /^Send to kitchen/]) {
         const action = page.getByRole('button', { name });
         if (await action.count()) await expect(action.first()).toBeDisabled();

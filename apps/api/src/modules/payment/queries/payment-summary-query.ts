@@ -9,6 +9,7 @@ import {
 } from 'src/lib/common';
 import type { PaymentSummary } from '../interfaces';
 import { foldPaymentSummary, toMinorUnits } from '../payment-summary';
+import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
 import { paymentFlows } from './payment-summary-flows';
 import type { PaymentQueryDeps, PaymentSummaryQuery } from './queries.types';
 
@@ -163,14 +164,16 @@ export async function getPaymentSummary(
     window: { gte: range.start, lt: range.end },
     currency,
   };
+  // Five reads: through the per-request fan-out cap (throughput-tuning §5).
+  const run = limitConcurrency(dbFanoutLimit());
   const [payments, refunds, selfReports, pendingRefunds, flows] =
     await Promise.all([
-      paymentGroups(deps, scope),
-      refundGroups(deps, scope),
-      selfReportTotals(deps, scope),
-      pendingRefundTotal(deps, scope),
+      run(() => paymentGroups(deps, scope)),
+      run(() => refundGroups(deps, scope)),
+      run(() => selfReportTotals(deps, scope)),
+      run(() => pendingRefundTotal(deps, scope)),
       // UI-4d: channel × method and the UPI still to verify (same window and currency).
-      paymentFlows(deps, scope),
+      run(() => paymentFlows(deps, scope)),
     ]);
   return {
     summary: {

@@ -268,7 +268,7 @@ export async function fetchOrderActivity(
   return parseOrderActivity(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/orders/activity', {
-        params: { path: path(businessId), query: { from: range.from, to: range.to } as never },
+        params: { path: path(businessId), query: { from: range.from, to: range.to } },
         ...signalOf(init),
       }),
     ),

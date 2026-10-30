@@ -203,7 +203,7 @@
         id: r.key,
         label: r.label,
         value: r.mm.gross,
-        display: `${short(r.mm.gross)} · ${m.fin_u4_pay_n_payments({ count: r.mm.count })}`,
+        display: `${short(r.mm.gross)} · ${m.finance_u4_pay_n_payments({ count: r.mm.count })}`,
         tone: METHOD_TONES[r.key] ?? 8,
       })),
   );
@@ -218,7 +218,7 @@
         id: 'method',
         header: m.finance_payment_method(),
         value: (r) => r.label,
-        sub: (r) => m.fin_u4_pay_n_payments({ count: r.mm.count }),
+        sub: (r) => m.finance_u4_pay_n_payments({ count: r.mm.count }),
         primary: true,
         def: { enableSorting: false },
       }),
@@ -267,7 +267,7 @@
     for (const meth of [...new Set(flows.map((f) => f.method))])
       nodes.push({ id: `m-${meth}`, label: methodLabel(meth), tone: METHOD_TONES[meth] ?? 8 });
     if (flows.some((f) => f.toVerify > 0))
-      nodes.push({ id: 'm-upi-verify', label: m.fin_u4_pay_upi_to_verify_node(), tone: 'warning' });
+      nodes.push({ id: 'm-upi-verify', label: m.finance_u4_pay_upi_to_verify_node(), tone: 'warning' });
     return nodes;
   });
   const sankeyLinks = $derived.by<FlowLink[]>(() =>
@@ -341,7 +341,7 @@
       : '';
   /** The status column holds exceptions only; a completed payment is blank. */
   const exception = (r: PaymentListRow): string | null => {
-    if (r.verification === 'unverified') return m.fin_u4_pay_to_verify();
+    if (r.verification === 'unverified') return m.finance_u4_pay_to_verify();
     if (r.status === 'completed') return null;
     return paymentStatus(r.status, r.selfReport).label;
   };
@@ -389,8 +389,8 @@
     actionsColumn<PaymentListRow>({
       label: payRef,
       actions: (r) => [
-        { label: m.fin_u4_pay_open_payment(), href: sheetHref(r) },
-        ...(p ? [{ label: m.fin_u4_open_order(), href: `${p.tenant}/orders/${r.orderId}` }] : []),
+        { label: m.finance_u4_pay_open_payment(), href: sheetHref(r) },
+        ...(p ? [{ label: m.finance_u4_open_order(), href: `${p.tenant}/orders/${r.orderId}` }] : []),
       ],
     }),
   ];
@@ -428,13 +428,13 @@
   const checkSub = $derived(
     [
       toVerify.count > 0
-        ? m.fin_u4_pay_to_verify_sub({
+        ? m.finance_u4_pay_to_verify_sub({
             count: toVerify.count,
             amount: moneyText(toVerify.amount, cur)?.short ?? '',
           })
         : null,
       s && s.pendingSelfReportCount > 0
-        ? m.fin_u4_pay_self_sub({ count: s.pendingSelfReportCount })
+        ? m.finance_u4_pay_self_sub({ count: s.pendingSelfReportCount })
         : null,
     ]
       .filter(Boolean)
@@ -502,7 +502,7 @@
   </div>
 {:else}
   <div class="flex flex-col gap-10 pb-24 sm:pb-8">
-    <PageHeader title={m.finance_pay_payments()} description={m.fin_u4_pay_lead()}>
+    <PageHeader title={m.finance_pay_payments()} description={m.finance_u4_pay_lead()}>
       {#snippet meta()}{[label, asOf].filter(Boolean).join(' · ')}{/snippet}
       {#snippet actions()}
         <PeriodStepper
@@ -546,14 +546,14 @@
         <PageEmpty
           kind="first-run"
           icon="payments"
-          title={m.fin_u4_pay_none_today_title()}
-          description={m.fin_u4_pay_none_today_body()}
+          title={m.finance_u4_pay_none_today_title()}
+          description={m.finance_u4_pay_none_today_body()}
         />
       {:else}
         <PageEmpty kind="filtered" title={m.finance_pay_none_period()} description={label}>
           {#snippet actions()}
             <Button variant="outline" size="touch" onclick={() => setPeriod(today, today)}
-              >{m.fin_u4_pay_back_to_today()}</Button
+              >{m.finance_u4_pay_back_to_today()}</Button
             >
           {/snippet}
         </PageEmpty>
@@ -578,7 +578,7 @@
             currency={cur}
             tone={s && s.netAmount < 0 ? 'destructive' : 'default'}
             sub={s
-              ? m.fin_u4_pay_lead_sub({
+              ? m.finance_u4_pay_lead_sub({
                   amount: moneyText(s.grossAmount, cur)?.short ?? '',
                   count: s.settledCount,
                 })
@@ -599,24 +599,24 @@
               sub={m.finance_gst_refund_count({ count: s.refundCount })}
               action={{
                 href: filterHref({ status: 'refunded' }),
-                label: m.fin_u4_pay_see_refunds(),
+                label: m.finance_u4_pay_see_refunds(),
               }}
             />
           {/if}
           {#if checkCount > 0}
             <!-- OFF-06 UPI taken offline and customers who say they paid: both wait for staff. -->
             <Kpi
-              label={m.fin_u4_pay_needs_look()}
+              label={m.finance_u4_pay_needs_look()}
               value={countText(checkCount)}
               tone="warning"
               sub={checkSub}
               action={toVerify.count > 0 && access.upiVerify
-                ? { href: `${p.tenant}/payments/upi`, label: m.fin_u4_pay_check() }
-                : { href: filterHref({ status: 'pending' }), label: m.fin_u4_pay_review() }}
+                ? { href: `${p.tenant}/payments/upi`, label: m.finance_u4_pay_check() }
+                : { href: filterHref({ status: 'pending' }), label: m.finance_u4_pay_review() }}
             >
               {#if toVerify.count > 0 && s.pendingSelfReportCount > 0}
                 <MiniBar
-                  label={m.fin_u4_pay_needs_look()}
+                  label={m.finance_u4_pay_needs_look()}
                   segments={[
                     {
                       id: 'upi',
@@ -628,7 +628,7 @@
                     },
                     {
                       id: 'self',
-                      label: m.fin_u4_pay_self_label(),
+                      label: m.finance_u4_pay_self_label(),
                       value: s.pendingSelfReportCount,
                       display: countText(s.pendingSelfReportCount),
                       tone: 'warning',
@@ -650,10 +650,10 @@
           {#if s.receivable && s.receivable.net !== 0}
             <!-- RX-31: put on account in the period: a receivable, never money received. -->
             <Kpi
-              label={m.fin_u4_pay_on_account()}
+              label={m.finance_u4_pay_on_account()}
               amount={s.receivable.net}
               currency={cur}
-              sub={m.fin_u4_pay_on_account_sub({ count: s.receivable.count })}
+              sub={m.finance_u4_pay_on_account_sub({ count: s.receivable.count })}
             />
           {/if}
           <!-- QA P0-5: tips are reported apart (never in takings, sales or GST): on this tile's line. -->
@@ -665,7 +665,7 @@
                 ? m.finance_pay_n_failed({ count: s.failedCount })
                 : m.finance_pay_none_failed(),
               (s.tipsAmount ?? 0) > 0
-                ? m.fin_u4_pay_tips_line({ amount: moneyText(s.tipsAmount, cur)?.short ?? '' })
+                ? m.finance_u4_pay_tips_line({ amount: moneyText(s.tipsAmount, cur)?.short ?? '' })
                 : null,
             ]
               .filter(Boolean)
@@ -677,14 +677,14 @@
 
       {#if s && s.grossAmount > 0}
         <Section
-          title={m.fin_u4_pay_how_paid()}
-          description={m.fin_u4_pay_how_paid_lead({ period: label })}
+          title={m.finance_u4_pay_how_paid()}
+          description={m.finance_u4_pay_how_paid_lead({ period: label })}
           id="payments-mix"
         >
           <div class="grid gap-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-12">
             <DonutChart
-              label={m.fin_u4_pay_how_paid()}
-              description={m.fin_u4_pay_how_paid_lead({ period: label })}
+              label={m.finance_u4_pay_how_paid()}
+              description={m.finance_u4_pay_how_paid_lead({ period: label })}
               data={mix}
               scale={{ kind: 'money', currency: cur }}
               centerLabel={m.finance_pay_taken()}
@@ -699,19 +699,19 @@
 
       {#if channels.length > 1 && sankeyLinks.length > 0}
         <Section
-          title={m.fin_u4_pay_where_title()}
-          description={m.fin_u4_pay_where_lead()}
+          title={m.finance_u4_pay_where_title()}
+          description={m.finance_u4_pay_where_lead()}
           id="payments-channels"
         >
           <SankeyChart
-            label={m.fin_u4_pay_where_title()}
-            description={m.fin_u4_pay_where_lead()}
+            label={m.finance_u4_pay_where_title()}
+            description={m.finance_u4_pay_where_lead()}
             nodes={sankeyNodes}
             links={sankeyLinks}
             scale={{ kind: 'money', currency: cur }}
             valueLabel={m.finance_pay_taken()}
             linkColour="target"
-            pendingLabel={m.fin_u4_pay_upi_to_verify_node()}
+            pendingLabel={m.finance_u4_pay_upi_to_verify_node()}
             height="h-80"
           />
         </Section>

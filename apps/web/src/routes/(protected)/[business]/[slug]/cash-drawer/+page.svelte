@@ -197,7 +197,7 @@
         s.status === 'open'
           ? m.finance_drawer_still_open()
           : s.closedBy?.name
-            ? m.fin_u4_drawer_closed_by_name({ name: s.closedBy.name })
+            ? m.finance_u4_drawer_closed_by_name({ name: s.closedBy.name })
             : null,
       def: { enableSorting: false, meta: { hideOnMobile: true } },
     }),
@@ -207,7 +207,7 @@
       amount: (s) => s.expectedAmount,
       currency: (s) => s.currency,
       sub: (s) =>
-        m.fin_u4_drawer_float({ amount: cellMoneyText(s.openingAmount, s.currency)?.short ?? '' }),
+        m.finance_u4_drawer_float({ amount: cellMoneyText(s.openingAmount, s.currency)?.short ?? '' }),
       def: { enableSorting: false },
     }),
     moneyColumn<DrawerSession>({
@@ -346,8 +346,8 @@
       <PageEmpty
         kind="first-run"
         icon="cash"
-        title={m.fin_u4_drawer_first_title()}
-        description={m.fin_u4_drawer_first_body()}
+        title={m.finance_u4_drawer_first_title()}
+        description={m.finance_u4_drawer_first_body()}
         action={access.open
           ? { label: m.finance_open_submit(), onclick: () => (openDialog = true), icon: 'cash' }
           : null}
@@ -375,10 +375,10 @@
           />
           {#if cashOutCount > 0}
             <Kpi
-              label={m.fin_u4_drawer_cash_out()}
+              label={m.finance_u4_drawer_cash_out()}
               amount={cashOut}
               currency={cur}
-              sub={m.fin_u4_drawer_cash_out_sub({
+              sub={m.finance_u4_drawer_cash_out_sub({
                 refunds: totals.refundsCount,
                 payouts: totals.payoutsCount,
               })}
@@ -395,15 +395,15 @@
       {#if session && totals && session.expectedAmount !== null}
         <Section
           title={m.finance_reconciliation()}
-          description={m.fin_u4_drawer_how_lead()}
+          description={m.finance_u4_drawer_how_lead()}
           id="drawer-reconciliation"
         >
           <div class="grid gap-8 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:gap-12">
             {#if steps.length > 2}
               <!-- Only with cash that moved: a float alone has nothing to explain. -->
               <WaterfallChart
-                label={m.fin_u4_drawer_how_title()}
-                description={m.fin_u4_drawer_how_lead()}
+                label={m.finance_u4_drawer_how_title()}
+                description={m.finance_u4_drawer_how_lead()}
                 {steps}
                 scale={{ kind: 'money', currency: cur }}
                 height="h-64"
@@ -448,7 +448,7 @@
 
     {#if access.history && !(neverOpened && (history.data?.total ?? 0) === 0)}
       <Section
-        title={m.fin_u4_drawer_history()}
+        title={m.finance_u4_drawer_history()}
         count={history.data?.total ?? null}
         id="drawer-history"
       >

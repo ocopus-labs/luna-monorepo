@@ -180,8 +180,12 @@
 
   const showRail = $derived(approvals.isError || (approvals.data?.total ?? 0) > 0);
   const quietHours = $derived(
-    todayActivity.isSuccess && todayActivity.data.hours.every((h) => h.orders === 0),
+    todayActivity.isSuccess && (todayActivity.data.hours ?? []).every((h) => h.orders === 0),
   );
+
+  // The hour chart is on plans with full analytics (the peak-hours gate):
+  // the API sends `hours: null` otherwise, and the section is left out.
+  const hoursShown = $derived(!todayActivity.isSuccess || todayActivity.data.hours !== null);
 
   let expanded = $state<string | null>(null);
   const takePayment = (order: OrderView) => goto(`${o.tenant}/orders/${order.id}?pay=1`);
@@ -401,35 +405,37 @@
       {/if}
     </div>
 
-    <Section
-      title={m.orders_u4_by_hour()}
-      description={peakHour !== null
-        ? m.orders_u4_by_hour_peak({ hours: hourRange(peakHour, m.orders_u4_hour_to()) })
-        : m.orders_u4_by_hour_lead()}
-      id="orders-by-hour"
-    >
-      {#if quietHours}
-        <p class="text-sm text-muted-foreground">{m.orders_u4_no_orders_today()}</p>
-      {:else}
-        <RoseChart
-          label={m.orders_u4_by_hour()}
-          description={m.orders_u4_by_hour_lead()}
-          data={petals}
-          highlight={peak}
-          highlightLabel={m.orders_u4_busiest_hour()}
-          valueLabel={m.orders_u4_orders()}
-          categoryLabel={m.orders_u4_hour()}
-          loading={todayActivity.isPending}
-          error={todayActivity.isError && !todayActivity.data
-            ? {
-                message: toPresentedError(todayActivity.error).message,
-                onRetry: () => void todayActivity.refetch(),
-              }
-            : null}
-          emptyText={m.orders_u4_no_orders_today()}
-          class="max-w-xl"
-        />
-      {/if}
-    </Section>
+    {#if hoursShown}
+      <Section
+        title={m.orders_u4_by_hour()}
+        description={peakHour !== null
+          ? m.orders_u4_by_hour_peak({ hours: hourRange(peakHour, m.orders_u4_hour_to()) })
+          : m.orders_u4_by_hour_lead()}
+        id="orders-by-hour"
+      >
+        {#if quietHours}
+          <p class="text-sm text-muted-foreground">{m.orders_u4_no_orders_today()}</p>
+        {:else}
+          <RoseChart
+            label={m.orders_u4_by_hour()}
+            description={m.orders_u4_by_hour_lead()}
+            data={petals}
+            highlight={peak}
+            highlightLabel={m.orders_u4_busiest_hour()}
+            valueLabel={m.orders_u4_orders()}
+            categoryLabel={m.orders_u4_hour()}
+            loading={todayActivity.isPending}
+            error={todayActivity.isError && !todayActivity.data
+              ? {
+                  message: toPresentedError(todayActivity.error).message,
+                  onRetry: () => void todayActivity.refetch(),
+                }
+              : null}
+            emptyText={m.orders_u4_no_orders_today()}
+            class="max-w-xl"
+          />
+        {/if}
+      </Section>
+    {/if}
   </div>
 {/if}

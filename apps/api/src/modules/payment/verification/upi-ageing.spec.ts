@@ -49,7 +49,11 @@ describe('upiAgeingSql', () => {
   });
   it('counts days on the business calendar from when the till took it', () => {
     expect(q.sql).toContain('COALESCE(p.client_captured_at, p.created_at)');
-    expect(q.sql).toMatch(/AT TIME ZONE \?/);
+    // UTC-naive columns: read as UTC, then into the business clock.
+    expect(q.sql.replace(/\s+/g, ' ')).toContain(
+      "(COALESCE(p.client_captured_at, p.created_at) AT TIME ZONE 'UTC') AT TIME ZONE ?",
+    );
+    expect(q.sql).toContain('(now() AT TIME ZONE ?)::date');
     expect(q.values.filter((v) => v === 'Asia/Kolkata')).toHaveLength(2);
     expect(q.sql).toContain(
       "WHEN q.age <= 1 THEN 'recent' WHEN q.age <= 6 THEN 'week' ELSE 'older'",

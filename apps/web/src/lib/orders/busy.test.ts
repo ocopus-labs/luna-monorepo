@@ -64,3 +64,12 @@ describe('orders busy helpers', () => {
     expect(totalOrders(undefined)).toBe(0);
   });
 });
+
+describe('without full analytics (hours: null)', () => {
+  it('says nothing about hours', () => {
+    const a = { ...activity({ 9: 2 }), hours: null };
+    expect(ordersBy(a, 12)).toBeNull();
+    expect(rosePetals(a, { to: 'to', orders: String })).toEqual([]);
+    expect(busiestHours(a)).toEqual([]);
+  });
+});

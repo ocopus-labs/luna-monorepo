@@ -111,7 +111,12 @@ export interface PaymentSummary {
    * money received: never in gross, net or `byMethod`), less refunds back
    * onto the account made in the period.
    */
-  receivable: { count: number; onAccount: number; refunds: number; net: number };
+  receivable: {
+    count: number;
+    onAccount: number;
+    refunds: number;
+    net: number;
+  };
   /**
    * UI-4d: money received by the order's channel and the method (the
    * `gross` rule, one currency), biggest first; `toVerify` of each is UPI

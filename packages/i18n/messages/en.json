@@ -22455,25 +22455,25 @@
   "ui_section_loading": "Loading {label}",
   "ui_section_error_title": "Couldn’t load {label}",
   "ui_cell_none": "none",
-  "fin_u4_channel_table_qr": "Table QR",
-  "fin_u4_channel_online": "Online orders",
-  "fin_u4_channel_apps": "Delivery apps",
-  "fin_u4_channel_appointment": "Appointments",
-  "fin_u4_channel_other": "Other",
-  "fin_u4_drawer_cash_out": "Cash out",
-  "fin_u4_drawer_cash_out_sub": "{refunds} refunds · {payouts} paid out",
-  "fin_u4_drawer_closed_by_name": "Closed by {name}",
-  "fin_u4_drawer_first_title": "The drawer hasn’t been opened yet",
-  "fin_u4_drawer_first_body": "Count the float and open it. Cash sales, refunds and payouts then add up here, and you count the drawer when you close.",
-  "fin_u4_drawer_float": "Float {amount}",
-  "fin_u4_drawer_history": "Drawer history",
-  "fin_u4_drawer_how_title": "How the drawer got to its expected amount",
-  "fin_u4_drawer_how_lead": "From the opening float, cash in and cash out to what should be in the drawer now.",
-  "fin_u4_drawer_late": "Synced late",
-  "fin_u4_open_order": "Open order",
-  "fin_u4_owner_review": "Review",
-  "fin_u4_pay_lead": "Money taken and returned in the period, and how customers paid.",
-  "fin_u4_pay_lead_sub": [
+  "finance_u4_channel_table_qr": "Table QR",
+  "finance_u4_channel_online": "Online orders",
+  "finance_u4_channel_apps": "Delivery apps",
+  "finance_u4_channel_appointment": "Appointments",
+  "finance_u4_channel_other": "Other",
+  "finance_u4_drawer_cash_out": "Cash out",
+  "finance_u4_drawer_cash_out_sub": "{refunds} refunds · {payouts} paid out",
+  "finance_u4_drawer_closed_by_name": "Closed by {name}",
+  "finance_u4_drawer_first_title": "The drawer hasn’t been opened yet",
+  "finance_u4_drawer_first_body": "Count the float and open it. Cash sales, refunds and payouts then add up here, and you count the drawer when you close.",
+  "finance_u4_drawer_float": "Float {amount}",
+  "finance_u4_drawer_history": "Drawer history",
+  "finance_u4_drawer_how_title": "How the drawer got to its expected amount",
+  "finance_u4_drawer_how_lead": "From the opening float, cash in and cash out to what should be in the drawer now.",
+  "finance_u4_drawer_late": "Synced late",
+  "finance_u4_open_order": "Open order",
+  "finance_u4_owner_review": "Review",
+  "finance_u4_pay_lead": "Money taken and returned in the period, and how customers paid.",
+  "finance_u4_pay_lead_sub": [
     {
       "declarations": [
         "input count",
@@ -22488,7 +22488,7 @@
       }
     }
   ],
-  "fin_u4_pay_n_payments": [
+  "finance_u4_pay_n_payments": [
     {
       "declarations": [
         "input count",
@@ -22503,8 +22503,8 @@
       }
     }
   ],
-  "fin_u4_pay_needs_look": "Needs a look",
-  "fin_u4_pay_to_verify_sub": [
+  "finance_u4_pay_needs_look": "Needs a look",
+  "finance_u4_pay_to_verify_sub": [
     {
       "declarations": [
         "input count",
@@ -22519,9 +22519,9 @@
       }
     }
   ],
-  "fin_u4_pay_to_verify": "UPI to verify",
-  "fin_u4_pay_self_label": "Customer says paid",
-  "fin_u4_pay_self_sub": [
+  "finance_u4_pay_to_verify": "UPI to verify",
+  "finance_u4_pay_self_label": "Customer says paid",
+  "finance_u4_pay_self_sub": [
     {
       "declarations": [
         "input count",
@@ -22536,11 +22536,11 @@
       }
     }
   ],
-  "fin_u4_pay_check": "Check UPI",
-  "fin_u4_pay_review": "Review",
-  "fin_u4_pay_see_refunds": "See refunds",
-  "fin_u4_pay_on_account": "Put on account",
-  "fin_u4_pay_on_account_sub": [
+  "finance_u4_pay_check": "Check UPI",
+  "finance_u4_pay_review": "Review",
+  "finance_u4_pay_see_refunds": "See refunds",
+  "finance_u4_pay_on_account": "Put on account",
+  "finance_u4_pay_on_account_sub": [
     {
       "declarations": [
         "input count",
@@ -22555,20 +22555,20 @@
       }
     }
   ],
-  "fin_u4_pay_tips_line": "{amount} tips on top",
-  "fin_u4_pay_how_paid": "How customers paid",
-  "fin_u4_pay_how_paid_lead": "Money taken by method, {period}. Refunds are taken off on the day they were made.",
-  "fin_u4_pay_where_title": "Where the money came from",
-  "fin_u4_pay_where_lead": "Each sales channel and how it was paid. UPI taken offline that nobody has checked yet is hatched.",
-  "fin_u4_pay_upi_to_verify_node": "UPI, to verify",
-  "fin_u4_pay_open_payment": "Open payment",
-  "fin_u4_pay_none_today_title": "No payments yet today",
-  "fin_u4_pay_none_today_body": "Payments taken at the till show here as they happen, with how each one was paid.",
-  "fin_u4_pay_back_to_today": "Back to today",
-  "fin_u4_upi_age_recent": "Today or yesterday",
-  "fin_u4_upi_age_week": "2–6 days",
-  "fin_u4_upi_age_older": "A week or more",
-  "fin_u4_upi_waiting_title": [
+  "finance_u4_pay_tips_line": "{amount} tips on top",
+  "finance_u4_pay_how_paid": "How customers paid",
+  "finance_u4_pay_how_paid_lead": "Money taken by method, {period}. Refunds are taken off on the day they were made.",
+  "finance_u4_pay_where_title": "Where the money came from",
+  "finance_u4_pay_where_lead": "Each sales channel and how it was paid. UPI taken offline that nobody has checked yet is hatched.",
+  "finance_u4_pay_upi_to_verify_node": "UPI, to verify",
+  "finance_u4_pay_open_payment": "Open payment",
+  "finance_u4_pay_none_today_title": "No payments yet today",
+  "finance_u4_pay_none_today_body": "Payments taken at the till show here as they happen, with how each one was paid.",
+  "finance_u4_pay_back_to_today": "Back to today",
+  "finance_u4_upi_age_recent": "Today or yesterday",
+  "finance_u4_upi_age_week": "2–6 days",
+  "finance_u4_upi_age_older": "A week or more",
+  "finance_u4_upi_waiting_title": [
     {
       "declarations": [
         "input count",
@@ -22583,8 +22583,8 @@
       }
     }
   ],
-  "fin_u4_upi_waiting_lead": "How long each has waited since the till took it. The older it is, the harder it is to trace on the bank statement.",
-  "fin_u4_upi_waiting_aria": "UPI to check, by days waiting",
-  "fin_u4_upi_rows_note": "The list shows the newest {shown} of {count}.",
-  "fin_u4_upi_other_currency": "UPI in {currencies} isn’t in this bar."
+  "finance_u4_upi_waiting_lead": "How long each has waited since the till took it. The older it is, the harder it is to trace on the bank statement.",
+  "finance_u4_upi_waiting_aria": "UPI to check, by days waiting",
+  "finance_u4_upi_rows_note": "The list shows the newest {shown} of {count}.",
+  "finance_u4_upi_other_currency": "UPI in {currencies} isn’t in this bar."
 }

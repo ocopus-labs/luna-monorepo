@@ -2,7 +2,12 @@
 // UI-4d: GET …/orders/activity, counts per business day and hour.
 import { BadRequestException } from '@nestjs/common';
 import type { BusinessId } from '@ocopus/domain';
-import { dayKeys, foldActivity, orderActivity } from './order-activity';
+import {
+  activityHoursGranted,
+  dayKeys,
+  foldActivity,
+  orderActivity,
+} from './order-activity';
 
 const BIZ = 'biz-1' as BusinessId;
 
@@ -125,5 +130,28 @@ describe('orderActivity', () => {
       orderActivity(prisma, BIZ, '2024-01-01', '2026-10-01'),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('activityHoursGranted (the peak-hours plan gate)', () => {
+  it('is off on Free and without a business', () => {
+    expect(activityHoursGranted({ tier: 'FREE', enabledFeatures: [] })).toBe(
+      false,
+    );
+    expect(activityHoursGranted(null)).toBe(false);
+    expect(activityHoursGranted({})).toBe(false);
+  });
+  it('is on where the plan grants full analytics, or a grant adds it', () => {
+    expect(activityHoursGranted({ tier: 'GROWTH', enabledFeatures: [] })).toBe(
+      true,
+    );
+    expect(activityHoursGranted({ tier: 'ENTERPRISE' })).toBe(true);
+    expect(
+      activityHoursGranted({
+        tier: 'FREE',
+        enabledFeatures: [],
+        grants: ['full-analytics'],
+      }),
+    ).toBe(true);
   });
 });

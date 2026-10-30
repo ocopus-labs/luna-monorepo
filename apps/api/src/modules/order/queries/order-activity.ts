@@ -3,7 +3,11 @@
 // the business's own day and hour; no money, so no role filtering and no
 // tax point (orders are dated by when they were placed, as the history list
 // filters them).
-import type { BusinessId } from '@ocopus/domain';
+import {
+  featureGranted,
+  type BusinessId,
+  type FeatureTier,
+} from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import {
   businessFinanceContext,
@@ -109,4 +113,29 @@ export async function orderActivity(
         AND o.created_at < ${range.end}
       GROUP BY 1, 2`);
   return foldActivity(rows, range.from, range.to, timeZone);
+}
+
+/**
+ * Whether the business's plan includes `full-analytics`, which gates the
+ * hourly counts (the same counts as `analytics/peak-hours`): the
+ * `FeatureAccessGuard` grant rule for a plan-only feature (grace never opens
+ * it). The business is the guard-attached `req.businessUser.business`.
+ */
+export function activityHoursGranted(
+  business:
+    | {
+        tier?: FeatureTier | null;
+        enabledFeatures?: string[] | null;
+        grants?: string[] | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!business) return false;
+  return featureGranted(
+    business.tier ?? 'FREE',
+    'full-analytics',
+    business.enabledFeatures ?? [],
+    business.grants ?? [],
+  );
 }

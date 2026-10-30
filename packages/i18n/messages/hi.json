@@ -22371,25 +22371,25 @@
   "ui_section_loading": "{label} लोड हो रहा है",
   "ui_section_error_title": "{label} लोड नहीं हो सका",
   "ui_cell_none": "कोई नहीं",
-  "fin_u4_channel_table_qr": "टेबल QR",
-  "fin_u4_channel_online": "ऑनलाइन ऑर्डर",
-  "fin_u4_channel_apps": "डिलीवरी ऐप",
-  "fin_u4_channel_appointment": "अपॉइंटमेंट",
-  "fin_u4_channel_other": "अन्य",
-  "fin_u4_drawer_cash_out": "नकद बाहर",
-  "fin_u4_drawer_cash_out_sub": "{refunds} रिफंड · {payouts} भुगतान बाहर",
-  "fin_u4_drawer_closed_by_name": "{name} ने बंद किया",
-  "fin_u4_drawer_first_title": "ड्रॉअर अभी तक नहीं खुला",
-  "fin_u4_drawer_first_body": "फ़्लोट गिनें और खोलें। नकद बिक्री, रिफंड और भुगतान यहाँ जुड़ते जाएँगे, और बंद करते समय आप ड्रॉअर गिनेंगे।",
-  "fin_u4_drawer_float": "फ़्लोट {amount}",
-  "fin_u4_drawer_history": "ड्रॉअर इतिहास",
-  "fin_u4_drawer_how_title": "ड्रॉअर अपेक्षित राशि तक कैसे पहुँचा",
-  "fin_u4_drawer_how_lead": "शुरुआती फ़्लोट से, नकद आया और गया, अब ड्रॉअर में जितना होना चाहिए।",
-  "fin_u4_drawer_late": "देर से सिंक",
-  "fin_u4_open_order": "ऑर्डर खोलें",
-  "fin_u4_owner_review": "देखें",
-  "fin_u4_pay_lead": "इस अवधि में लिया और लौटाया गया पैसा, और ग्राहकों ने कैसे भुगतान किया।",
-  "fin_u4_pay_lead_sub": [
+  "finance_u4_channel_table_qr": "टेबल QR",
+  "finance_u4_channel_online": "ऑनलाइन ऑर्डर",
+  "finance_u4_channel_apps": "डिलीवरी ऐप",
+  "finance_u4_channel_appointment": "अपॉइंटमेंट",
+  "finance_u4_channel_other": "अन्य",
+  "finance_u4_drawer_cash_out": "नकद बाहर",
+  "finance_u4_drawer_cash_out_sub": "{refunds} रिफंड · {payouts} भुगतान बाहर",
+  "finance_u4_drawer_closed_by_name": "{name} ने बंद किया",
+  "finance_u4_drawer_first_title": "ड्रॉअर अभी तक नहीं खुला",
+  "finance_u4_drawer_first_body": "फ़्लोट गिनें और खोलें। नकद बिक्री, रिफंड और भुगतान यहाँ जुड़ते जाएँगे, और बंद करते समय आप ड्रॉअर गिनेंगे।",
+  "finance_u4_drawer_float": "फ़्लोट {amount}",
+  "finance_u4_drawer_history": "ड्रॉअर इतिहास",
+  "finance_u4_drawer_how_title": "ड्रॉअर अपेक्षित राशि तक कैसे पहुँचा",
+  "finance_u4_drawer_how_lead": "शुरुआती फ़्लोट से, नकद आया और गया, अब ड्रॉअर में जितना होना चाहिए।",
+  "finance_u4_drawer_late": "देर से सिंक",
+  "finance_u4_open_order": "ऑर्डर खोलें",
+  "finance_u4_owner_review": "देखें",
+  "finance_u4_pay_lead": "इस अवधि में लिया और लौटाया गया पैसा, और ग्राहकों ने कैसे भुगतान किया।",
+  "finance_u4_pay_lead_sub": [
     {
       "declarations": [
         "input count",
@@ -22404,7 +22404,7 @@
       }
     }
   ],
-  "fin_u4_pay_n_payments": [
+  "finance_u4_pay_n_payments": [
     {
       "declarations": [
         "input count",
@@ -22419,8 +22419,8 @@
       }
     }
   ],
-  "fin_u4_pay_needs_look": "देखना ज़रूरी",
-  "fin_u4_pay_to_verify_sub": [
+  "finance_u4_pay_needs_look": "देखना ज़रूरी",
+  "finance_u4_pay_to_verify_sub": [
     {
       "declarations": [
         "input count",
@@ -22435,9 +22435,9 @@
       }
     }
   ],
-  "fin_u4_pay_to_verify": "UPI जाँचना है",
-  "fin_u4_pay_self_label": "ग्राहक ने कहा भुगतान किया",
-  "fin_u4_pay_self_sub": [
+  "finance_u4_pay_to_verify": "UPI जाँचना है",
+  "finance_u4_pay_self_label": "ग्राहक ने कहा भुगतान किया",
+  "finance_u4_pay_self_sub": [
     {
       "declarations": [
         "input count",
@@ -22452,11 +22452,11 @@
       }
     }
   ],
-  "fin_u4_pay_check": "UPI जाँचें",
-  "fin_u4_pay_review": "देखें",
-  "fin_u4_pay_see_refunds": "रिफंड देखें",
-  "fin_u4_pay_on_account": "खाते में डाला",
-  "fin_u4_pay_on_account_sub": [
+  "finance_u4_pay_check": "UPI जाँचें",
+  "finance_u4_pay_review": "देखें",
+  "finance_u4_pay_see_refunds": "रिफंड देखें",
+  "finance_u4_pay_on_account": "खाते में डाला",
+  "finance_u4_pay_on_account_sub": [
     {
       "declarations": [
         "input count",
@@ -22471,20 +22471,20 @@
       }
     }
   ],
-  "fin_u4_pay_tips_line": "ऊपर से {amount} टिप",
-  "fin_u4_pay_how_paid": "ग्राहकों ने कैसे भुगतान किया",
-  "fin_u4_pay_how_paid_lead": "तरीके के अनुसार लिया गया पैसा, {period}। रिफंड उसी दिन घटाए जाते हैं जिस दिन किए गए।",
-  "fin_u4_pay_where_title": "पैसा कहाँ से आया",
-  "fin_u4_pay_where_lead": "हर बिक्री चैनल और उसका भुगतान कैसे हुआ। ऑफ़लाइन लिया गया UPI जो अभी जाँचा नहीं गया, धारीदार दिखता है।",
-  "fin_u4_pay_upi_to_verify_node": "UPI, जाँचना है",
-  "fin_u4_pay_open_payment": "भुगतान खोलें",
-  "fin_u4_pay_none_today_title": "आज अभी तक कोई भुगतान नहीं",
-  "fin_u4_pay_none_today_body": "टिल पर लिए गए भुगतान यहाँ तुरंत दिखेंगे, हर एक के तरीके के साथ।",
-  "fin_u4_pay_back_to_today": "आज पर लौटें",
-  "fin_u4_upi_age_recent": "आज या कल",
-  "fin_u4_upi_age_week": "2–6 दिन",
-  "fin_u4_upi_age_older": "एक हफ़्ता या ज़्यादा",
-  "fin_u4_upi_waiting_title": [
+  "finance_u4_pay_tips_line": "ऊपर से {amount} टिप",
+  "finance_u4_pay_how_paid": "ग्राहकों ने कैसे भुगतान किया",
+  "finance_u4_pay_how_paid_lead": "तरीके के अनुसार लिया गया पैसा, {period}। रिफंड उसी दिन घटाए जाते हैं जिस दिन किए गए।",
+  "finance_u4_pay_where_title": "पैसा कहाँ से आया",
+  "finance_u4_pay_where_lead": "हर बिक्री चैनल और उसका भुगतान कैसे हुआ। ऑफ़लाइन लिया गया UPI जो अभी जाँचा नहीं गया, धारीदार दिखता है।",
+  "finance_u4_pay_upi_to_verify_node": "UPI, जाँचना है",
+  "finance_u4_pay_open_payment": "भुगतान खोलें",
+  "finance_u4_pay_none_today_title": "आज अभी तक कोई भुगतान नहीं",
+  "finance_u4_pay_none_today_body": "टिल पर लिए गए भुगतान यहाँ तुरंत दिखेंगे, हर एक के तरीके के साथ।",
+  "finance_u4_pay_back_to_today": "आज पर लौटें",
+  "finance_u4_upi_age_recent": "आज या कल",
+  "finance_u4_upi_age_week": "2–6 दिन",
+  "finance_u4_upi_age_older": "एक हफ़्ता या ज़्यादा",
+  "finance_u4_upi_waiting_title": [
     {
       "declarations": [
         "input count",
@@ -22499,8 +22499,8 @@
       }
     }
   ],
-  "fin_u4_upi_waiting_lead": "टिल पर लेने के बाद हर एक कितनी देर से रुका है। जितना पुराना, बैंक स्टेटमेंट में ढूँढना उतना मुश्किल।",
-  "fin_u4_upi_waiting_aria": "जाँचने वाले UPI, इंतज़ार के दिनों के अनुसार",
-  "fin_u4_upi_rows_note": "सूची {count} में से सबसे नए {shown} दिखाती है।",
-  "fin_u4_upi_other_currency": "{currencies} वाले UPI इस बार में नहीं हैं।"
+  "finance_u4_upi_waiting_lead": "टिल पर लेने के बाद हर एक कितनी देर से रुका है। जितना पुराना, बैंक स्टेटमेंट में ढूँढना उतना मुश्किल।",
+  "finance_u4_upi_waiting_aria": "जाँचने वाले UPI, इंतज़ार के दिनों के अनुसार",
+  "finance_u4_upi_rows_note": "सूची {count} में से सबसे नए {shown} दिखाती है।",
+  "finance_u4_upi_other_currency": "{currencies} वाले UPI इस बार में नहीं हैं।"
 }

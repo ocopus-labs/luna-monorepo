@@ -40,7 +40,7 @@
       header: m.finance_col_type(),
       value: kind,
       sub: (mv) => clock(mv.performedAt, timezone),
-      tag: (mv) => (mv.late ? m.fin_u4_drawer_late() : null),
+      tag: (mv) => (mv.late ? m.finance_u4_drawer_late() : null),
       primary: true,
       def: { enableSorting: false },
     }),
@@ -63,7 +63,7 @@
       label: (mv) => `${kind(mv)} ${orderRef(mv) ?? ''}`.trim(),
       actions: (mv) =>
         mv.orderId
-          ? [{ label: m.fin_u4_open_order(), href: `${tenant}/orders/${mv.orderId}` }]
+          ? [{ label: m.finance_u4_open_order(), href: `${tenant}/orders/${mv.orderId}` }]
           : [],
     }),
   ];

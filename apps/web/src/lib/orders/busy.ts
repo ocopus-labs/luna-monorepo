@@ -30,7 +30,7 @@ export function weekdayShort(key: string, locale = 'en-IN'): string {
 
 /** Orders placed up to and including `hour` (the hours so far today). */
 export function ordersBy(activity: OrderActivity | null | undefined, hour: number): number | null {
-  if (!activity) return null;
+  if (!activity?.hours) return null;
   return activity.hours.filter((h) => h.hour <= hour).reduce((a, h) => a + h.orders, 0);
 }
 
@@ -49,7 +49,7 @@ export function rosePetals(
   activity: OrderActivity,
   words: { to: string; orders: (count: number) => string },
 ): RoseDatum[] {
-  return activity.hours.map((h) => ({
+  return (activity.hours ?? []).map((h) => ({
     id: `h-${h.hour}`,
     label: h.hour % 3 === 0 ? pad(h.hour) : '',
     longLabel: hourRange(h.hour, words.to),
@@ -60,9 +60,10 @@ export function rosePetals(
 
 /** The busiest hour(s) of the window, for the lime petals (none on a zero day). */
 export function busiestHours(activity: OrderActivity): string[] {
-  const top = Math.max(0, ...activity.hours.map((h) => h.orders));
+  const hours = activity.hours ?? [];
+  const top = Math.max(0, ...hours.map((h) => h.orders));
   if (top === 0) return [];
-  return activity.hours.filter((h) => h.orders === top).map((h) => `h-${h.hour}`);
+  return hours.filter((h) => h.orders === top).map((h) => `h-${h.hour}`);
 }
 
 /** The calendar's days: orders placed (cancelled ones left out). */

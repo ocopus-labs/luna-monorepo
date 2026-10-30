@@ -54,6 +54,7 @@ import {
   OrderPromotionResponseDto,
 } from './dto/order-response.dto';
 import { OrderService } from './order.service';
+import { activityHoursGranted } from './queries';
 import { OrderRejectionService } from './order-rejection.service';
 import {
   ORDER_INVOICE_LOOKUP,
@@ -254,17 +255,30 @@ export class OrderController {
   }
 
   /**
-   * UI-4d: orders placed per business day and per hour of the business's
-   * clock over `from`..`to` (at most a year). Counts only, so every orders
-   * reader may ask (the history list already shows these orders); no money.
+   * UI-4d: orders placed per business day (the history calendar: every
+   * orders reader, the list already shows these orders) and, on plans with
+   * `full-analytics` only, per hour of the business's clock (the same counts
+   * as `analytics/peak-hours`, so the same plan gate; else `hours: null`).
+   * Over `from`..`to`, at most a year. Counts only, no money.
    */
   @Get('activity')
   @ApiOkResponse({ type: OrderActivityResponseDto })
   async getOrderActivity(
     @Param('businessId') businessId: string,
     @Query() query: OrderActivityQueryDto,
+    @Req() req: any,
   ): Promise<OrderActivityResponseDto> {
-    return this.orderService.getOrderActivity(businessId, query.from, query.to);
+    const result = await this.orderService.getOrderActivity(
+      businessId,
+      query.from,
+      query.to,
+    );
+    return {
+      ...result,
+      hours: activityHoursGranted(req?.businessUser?.business)
+        ? result.hours
+        : null,
+    };
   }
 
   /**

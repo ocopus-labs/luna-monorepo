@@ -22371,25 +22371,25 @@
   "ui_section_loading": "{label} लोड होत आहे",
   "ui_section_error_title": "{label} लोड होऊ शकले नाही",
   "ui_cell_none": "काही नाही",
-  "fin_u4_channel_table_qr": "टेबल QR",
-  "fin_u4_channel_online": "ऑनलाइन ऑर्डर",
-  "fin_u4_channel_apps": "डिलिव्हरी ॲप",
-  "fin_u4_channel_appointment": "अपॉइंटमेंट",
-  "fin_u4_channel_other": "इतर",
-  "fin_u4_drawer_cash_out": "रोख बाहेर",
-  "fin_u4_drawer_cash_out_sub": "{refunds} परतावे · {payouts} बाहेर दिले",
-  "fin_u4_drawer_closed_by_name": "{name} यांनी बंद केले",
-  "fin_u4_drawer_first_title": "ड्रॉवर अजून उघडलेला नाही",
-  "fin_u4_drawer_first_body": "फ्लोट मोजा आणि उघडा. रोख विक्री, परतावे आणि बाहेर दिलेले पैसे इथे जमा होतील, आणि बंद करताना तुम्ही ड्रॉवर मोजाल.",
-  "fin_u4_drawer_float": "फ्लोट {amount}",
-  "fin_u4_drawer_history": "ड्रॉवर इतिहास",
-  "fin_u4_drawer_how_title": "ड्रॉवर अपेक्षित रकमेपर्यंत कसा पोहोचला",
-  "fin_u4_drawer_how_lead": "सुरुवातीच्या फ्लोटपासून, आलेली आणि गेलेली रोख, आता ड्रॉवरमध्ये किती असायला हवे.",
-  "fin_u4_drawer_late": "उशिरा सिंक",
-  "fin_u4_open_order": "ऑर्डर उघडा",
-  "fin_u4_owner_review": "पाहा",
-  "fin_u4_pay_lead": "या कालावधीत घेतलेले आणि परत केलेले पैसे, आणि ग्राहकांनी कसे पैसे दिले.",
-  "fin_u4_pay_lead_sub": [
+  "finance_u4_channel_table_qr": "टेबल QR",
+  "finance_u4_channel_online": "ऑनलाइन ऑर्डर",
+  "finance_u4_channel_apps": "डिलिव्हरी ॲप",
+  "finance_u4_channel_appointment": "अपॉइंटमेंट",
+  "finance_u4_channel_other": "इतर",
+  "finance_u4_drawer_cash_out": "रोख बाहेर",
+  "finance_u4_drawer_cash_out_sub": "{refunds} परतावे · {payouts} बाहेर दिले",
+  "finance_u4_drawer_closed_by_name": "{name} यांनी बंद केले",
+  "finance_u4_drawer_first_title": "ड्रॉवर अजून उघडलेला नाही",
+  "finance_u4_drawer_first_body": "फ्लोट मोजा आणि उघडा. रोख विक्री, परतावे आणि बाहेर दिलेले पैसे इथे जमा होतील, आणि बंद करताना तुम्ही ड्रॉवर मोजाल.",
+  "finance_u4_drawer_float": "फ्लोट {amount}",
+  "finance_u4_drawer_history": "ड्रॉवर इतिहास",
+  "finance_u4_drawer_how_title": "ड्रॉवर अपेक्षित रकमेपर्यंत कसा पोहोचला",
+  "finance_u4_drawer_how_lead": "सुरुवातीच्या फ्लोटपासून, आलेली आणि गेलेली रोख, आता ड्रॉवरमध्ये किती असायला हवे.",
+  "finance_u4_drawer_late": "उशिरा सिंक",
+  "finance_u4_open_order": "ऑर्डर उघडा",
+  "finance_u4_owner_review": "पाहा",
+  "finance_u4_pay_lead": "या कालावधीत घेतलेले आणि परत केलेले पैसे, आणि ग्राहकांनी कसे पैसे दिले.",
+  "finance_u4_pay_lead_sub": [
     {
       "declarations": [
         "input count",
@@ -22404,7 +22404,7 @@
       }
     }
   ],
-  "fin_u4_pay_n_payments": [
+  "finance_u4_pay_n_payments": [
     {
       "declarations": [
         "input count",
@@ -22419,8 +22419,8 @@
       }
     }
   ],
-  "fin_u4_pay_needs_look": "पाहणे गरजेचे",
-  "fin_u4_pay_to_verify_sub": [
+  "finance_u4_pay_needs_look": "पाहणे गरजेचे",
+  "finance_u4_pay_to_verify_sub": [
     {
       "declarations": [
         "input count",
@@ -22435,9 +22435,9 @@
       }
     }
   ],
-  "fin_u4_pay_to_verify": "UPI तपासायचे",
-  "fin_u4_pay_self_label": "ग्राहक म्हणतो पैसे दिले",
-  "fin_u4_pay_self_sub": [
+  "finance_u4_pay_to_verify": "UPI तपासायचे",
+  "finance_u4_pay_self_label": "ग्राहक म्हणतो पैसे दिले",
+  "finance_u4_pay_self_sub": [
     {
       "declarations": [
         "input count",
@@ -22452,11 +22452,11 @@
       }
     }
   ],
-  "fin_u4_pay_check": "UPI तपासा",
-  "fin_u4_pay_review": "पाहा",
-  "fin_u4_pay_see_refunds": "परतावे पाहा",
-  "fin_u4_pay_on_account": "खात्यावर टाकले",
-  "fin_u4_pay_on_account_sub": [
+  "finance_u4_pay_check": "UPI तपासा",
+  "finance_u4_pay_review": "पाहा",
+  "finance_u4_pay_see_refunds": "परतावे पाहा",
+  "finance_u4_pay_on_account": "खात्यावर टाकले",
+  "finance_u4_pay_on_account_sub": [
     {
       "declarations": [
         "input count",
@@ -22471,20 +22471,20 @@
       }
     }
   ],
-  "fin_u4_pay_tips_line": "वरून {amount} टिप",
-  "fin_u4_pay_how_paid": "ग्राहकांनी कसे पैसे दिले",
-  "fin_u4_pay_how_paid_lead": "पद्धतीनुसार घेतलेले पैसे, {period}. परतावे ज्या दिवशी केले त्या दिवशी वजा होतात.",
-  "fin_u4_pay_where_title": "पैसे कुठून आले",
-  "fin_u4_pay_where_lead": "प्रत्येक विक्री चॅनेल आणि त्याचे पैसे कसे आले. ऑफलाइन घेतलेले, अजून न तपासलेले UPI रेषांकित दिसते.",
-  "fin_u4_pay_upi_to_verify_node": "UPI, तपासायचे",
-  "fin_u4_pay_open_payment": "पेमेंट उघडा",
-  "fin_u4_pay_none_today_title": "आज अजून पेमेंट नाही",
-  "fin_u4_pay_none_today_body": "टिलवर घेतलेले पेमेंट इथे लगेच दिसतील, प्रत्येकाची पद्धत सोबत.",
-  "fin_u4_pay_back_to_today": "आजवर परत",
-  "fin_u4_upi_age_recent": "आज किंवा काल",
-  "fin_u4_upi_age_week": "2–6 दिवस",
-  "fin_u4_upi_age_older": "एक आठवडा किंवा जास्त",
-  "fin_u4_upi_waiting_title": [
+  "finance_u4_pay_tips_line": "वरून {amount} टिप",
+  "finance_u4_pay_how_paid": "ग्राहकांनी कसे पैसे दिले",
+  "finance_u4_pay_how_paid_lead": "पद्धतीनुसार घेतलेले पैसे, {period}. परतावे ज्या दिवशी केले त्या दिवशी वजा होतात.",
+  "finance_u4_pay_where_title": "पैसे कुठून आले",
+  "finance_u4_pay_where_lead": "प्रत्येक विक्री चॅनेल आणि त्याचे पैसे कसे आले. ऑफलाइन घेतलेले, अजून न तपासलेले UPI रेषांकित दिसते.",
+  "finance_u4_pay_upi_to_verify_node": "UPI, तपासायचे",
+  "finance_u4_pay_open_payment": "पेमेंट उघडा",
+  "finance_u4_pay_none_today_title": "आज अजून पेमेंट नाही",
+  "finance_u4_pay_none_today_body": "टिलवर घेतलेले पेमेंट इथे लगेच दिसतील, प्रत्येकाची पद्धत सोबत.",
+  "finance_u4_pay_back_to_today": "आजवर परत",
+  "finance_u4_upi_age_recent": "आज किंवा काल",
+  "finance_u4_upi_age_week": "2–6 दिवस",
+  "finance_u4_upi_age_older": "एक आठवडा किंवा जास्त",
+  "finance_u4_upi_waiting_title": [
     {
       "declarations": [
         "input count",
@@ -22499,8 +22499,8 @@
       }
     }
   ],
-  "fin_u4_upi_waiting_lead": "टिलवर घेतल्यापासून प्रत्येक किती काळ थांबले आहे. जितके जुने, तितके बँक स्टेटमेंटमध्ये शोधणे कठीण.",
-  "fin_u4_upi_waiting_aria": "तपासायचे UPI, थांबलेल्या दिवसांनुसार",
-  "fin_u4_upi_rows_note": "यादीत {count} पैकी सर्वात नवे {shown} दिसतात.",
-  "fin_u4_upi_other_currency": "{currencies} मधील UPI या पट्टीत नाहीत."
+  "finance_u4_upi_waiting_lead": "टिलवर घेतल्यापासून प्रत्येक किती काळ थांबले आहे. जितके जुने, तितके बँक स्टेटमेंटमध्ये शोधणे कठीण.",
+  "finance_u4_upi_waiting_aria": "तपासायचे UPI, थांबलेल्या दिवसांनुसार",
+  "finance_u4_upi_rows_note": "यादीत {count} पैकी सर्वात नवे {shown} दिसतात.",
+  "finance_u4_upi_other_currency": "{currencies} मधील UPI या पट्टीत नाहीत."
 }
