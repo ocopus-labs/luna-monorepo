@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   boxExtent,
   boxHorizontal,
@@ -570,5 +570,20 @@ describe('Kpi-slot sparks', () => {
     const marks = winLoss([3, -1, 0, null, 2], 0);
     expect(marks).toEqual(['up', 'down', 'even', 'none', 'up']);
     expect(winLossCounts(marks)).toEqual({ up: 2, down: 1, total: 4 });
+  });
+});
+
+describe('validZone (VIZ-7 perf)', () => {
+  it('checks a zone once, then answers from memory (a year calendar asks ~730 times)', () => {
+    const spy = vi.spyOn(Intl, 'DateTimeFormat');
+    try {
+      for (let i = 0; i < 50; i++) {
+        expect(validZone('America/Sao_Paulo')).toBe('America/Sao_Paulo');
+        expect(validZone('Not/A_Zone')).toBe('UTC');
+      }
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

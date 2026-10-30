@@ -30,6 +30,21 @@ import { expectAccessible } from './axe';
 
 const NBSP = String.fromCharCode(0xa0);
 
+describe('moneyText: cached formatters say exactly what toLocaleString did (VIZ-7)', () => {
+  const old = (abs: number, d: number) =>
+    abs.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const DIGITS = { INR: 2, USD: 2, AED: 2, JPY: 0, KWD: 3 } as const;
+  const VALUES = [0, 0.5, 1, 99.99, 98_450, 98_450.5, 1_841_206.5, 12_34_56_789.125, -2_500.75];
+  it.each(Object.entries(DIGITS))('%s', (currency, d) => {
+    for (const v of VALUES) {
+      const t = cellMoneyText(v, currency);
+      const abs = Math.abs(v);
+      expect(t?.exact).toContain(old(abs, d));
+      expect(moneyText(v, currency, { compactFrom: Infinity, minor: true })?.exact).toBe(t?.exact);
+    }
+  });
+});
+
 describe('moneyText: compact from one lakh in summaries', () => {
   it('compacts INR in lakh and crore and keeps the exact amount', () => {
     expect(moneyText('2112506.50', 'INR')).toMatchObject({

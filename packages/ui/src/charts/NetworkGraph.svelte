@@ -73,7 +73,7 @@
     class: className,
   }: Props = $props();
 
-  const parts = [chartParts.flow];
+  const parts = [chartParts.graph];
   // The table reads the unfolded graph: every node, whatever fits the box.
   const full = $derived(
     networkModel({ nodes, links, groups, scale, max: Number.MAX_SAFE_INTEGER }),
