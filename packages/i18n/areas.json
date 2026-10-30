@@ -125,6 +125,14 @@
       "shipped": true,
       "description": "Loyalty: tiers, points, promotions."
     },
+    "mkt": {
+      "shipped": true,
+      "description": "Loyalty, campaigns and coupons pages on the shared page parts (UI-4e)."
+    },
+    "ai": {
+      "shipped": true,
+      "description": "The assistant's page, states, conversation list and usage report (UI-4e)."
+    },
     "coupons": {
       "shipped": true,
       "description": "Coupons: list and editor."
