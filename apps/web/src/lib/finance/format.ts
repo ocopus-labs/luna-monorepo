@@ -1,6 +1,7 @@
 import { formatMoney, formatTime, signedMoney, type MoneyAmount } from '@ocopus/client-core';
 import type { BadgeTone, ChartTone } from '@ocopus/ui';
 import { m } from '@ocopus/i18n/messages';
+import { orderTypeLabel } from '$lib/i18n/labels';
 
 /**
  * Display helpers for Finance. Every amount is a server figure; these only
@@ -32,6 +33,20 @@ const METHOD_LABELS: Record<string, () => string> = {
 };
 
 export const methodLabel = (method: string) => (METHOD_LABELS[method] ?? m.finance_method_other)();
+
+/**
+ * UI-4d: an order channel from the payments summary (`byChannel`) in words:
+ * how it came in (Table QR, Online, Delivery apps), else the order type.
+ */
+const CHANNEL_LABELS: Record<string, () => string> = {
+  table_qr: m.fin_u4_channel_table_qr,
+  online: m.fin_u4_channel_online,
+  apps: m.fin_u4_channel_apps,
+  appointment: m.fin_u4_channel_appointment,
+  other: m.fin_u4_channel_other,
+};
+export const channelLabel = (channel: string) =>
+  CHANNEL_LABELS[channel]?.() ?? (orderTypeLabel(channel) || m.fin_u4_channel_other());
 
 /** "card, wallet and net banking" (proper nouns keep their capitals). */
 export function listInWords(labels: readonly string[]): string {

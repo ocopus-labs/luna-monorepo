@@ -771,7 +771,7 @@
         value={view}
         onValueChange={(v) => setView(v as 'plan' | 'cards')}
         class="shrink-0"
-        labelClass="@max-[56rem]:sr-only"
+        labelClass="@max-[48rem]:sr-only"
         options={[
           { value: 'plan', label: m.tables_layout_plan(), icon: 'floor-plan' },
           { value: 'cards', label: m.tables_layout_cards(), icon: 'columns' },
@@ -780,7 +780,7 @@
     {/if}
     {#if a.editLayout && view === 'plan' && tablet.matches}
       <Button variant="outline" class="shrink-0" disabled={a.graceReadOnly} onclick={startEditing}>
-        <Icon name="layout-edit" size={16} /><span class="@max-[64rem]:sr-only"
+        <Icon name="layout-edit" size={16} /><span class="@max-[48rem]:sr-only"
           >{m.tables_floor_edit_layout()}</span
         >
       </Button>

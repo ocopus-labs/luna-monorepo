@@ -14,6 +14,8 @@
     DataTable,
     DropdownMenu,
     IconButton,
+    PageEmpty,
+    Section,
     SegmentedControl,
     createDataTable,
     renderSnippet,
@@ -31,7 +33,6 @@
   import Readiness from '$lib/orders/Readiness.svelte';
   import { activeQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';
   import { money } from '$lib/pos/money';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { m } from '@ocopus/i18n/messages';
   import { orderTypeLabel } from '$lib/i18n/labels';
   import { businessVertical } from '$lib/i18n/vertical';
@@ -42,7 +43,9 @@
    * over that full, unpaginated result. Each row offers only its one legal
    * next step (ORD-FR-01). Below 640 px the table becomes stacked rows with
    * the action at the thumb edge. "By table" groups dine-in orders under
-   * their table (device preference).
+   * their table (device preference). UI-4d: the type tabs and "By table"
+   * show only where there are tables, the Kitchen column only where there
+   * is a kitchen; a shop sees one plain list.
    */
   const w = getWorkspace();
   const o = $derived(w.page);
@@ -62,8 +65,12 @@
     takeaway: all.filter((x) => x.orderType === 'takeaway').length,
     delivery: all.filter((x) => x.orderType === 'delivery').length,
   });
-  const rows = $derived(type === 'all' ? all : all.filter((x) => x.orderType === type));
-  let view = $state<PendingView>(readPendingView(browserStorage()));
+  const tables = $derived(o.access.tables);
+  const rows = $derived(
+    type === 'all' || !tables ? all : all.filter((x) => x.orderType === type),
+  );
+  let stored = $state<PendingView>(readPendingView(browserStorage()));
+  const view = $derived<PendingView>(tables ? stored : 'table');
   const grouped = $derived.by(() => {
     if (view !== 'by-table') return null;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
@@ -120,13 +127,18 @@
       meta: { label: m.orders_items_label(), headerClass: 'max-xl:hidden', cellClass: 'max-xl:hidden' },
       cell: ({ row }) => renderSnippet(itemsCell, row.original),
     },
-    {
-      id: 'kitchen',
-      header: m.orders_col_kitchen(),
-      accessorFn: (r) => r.status,
-      meta: { label: m.orders_col_kitchen() },
-      cell: ({ row }) => renderSnippet(kitchenCell, row.original),
-    },
+    ...(o.access.kitchen
+      ? [
+          {
+            id: 'kitchen',
+            header: m.orders_col_kitchen(),
+            accessorFn: (r: OrderView) => r.status,
+            meta: { label: m.orders_col_kitchen() },
+            cell: ({ row }: { row: { original: OrderView } }) =>
+              renderSnippet(kitchenCell, row.original),
+          } satisfies ColumnDef<OrderView>,
+        ]
+      : []),
     {
       id: 'age',
       header: m.orders_col_age(),
@@ -263,7 +275,8 @@
   ></svelte:head
 >
 
-<div class="flex flex-col gap-5">
+<div class="flex flex-col gap-6">
+  {#if tables}
   <div class="flex flex-wrap items-center justify-between gap-3">
     <SegmentedControl
       aria-label={m.orders_type_label()}
@@ -280,48 +293,46 @@
     />
     <SegmentedControl
       aria-label={m.orders_layout_label()}
-      bind:value={view}
-      onValueChange={(v) => writePendingView(browserStorage(), v as PendingView)}
+      value={view}
+      onValueChange={(v) => {
+        stored = v as PendingView;
+        writePendingView(browserStorage(), stored);
+      }}
       options={[
         { value: 'table', label: m.orders_layout_list(), icon: 'orders' },
         { value: 'by-table', label: m.orders_layout_by_table(), icon: 'tables' },
       ]}
     />
   </div>
+  {/if}
 
   {#if section.status === 'forbidden'}
-    <StateNotice
-      icon="forbidden"
+    <PageEmpty
+      kind="restricted"
       title={m.orders_open_forbidden_title()}
-      body={m.orders_open_forbidden_body()}
+      description={m.orders_open_forbidden_body()}
     />
   {:else if grouped && section.status === 'data'}
     <div class="flex flex-col gap-8">
       {#each grouped.tables as [table, orders] (table)}
         {@const due = orders.reduce((n, x) => n + x.balanceDueMinor, 0n)}
-        <section aria-label={m.orders_table_section({ table })} class="flex flex-col">
-          <h2 class="flex items-baseline gap-3 border-b pb-2 text-base font-semibold text-foreground">
-            {table}
-            <span class="text-sm font-normal text-muted-foreground"
-              >{due > 0n
-                ? m.orders_group_count_due({ count: orders.length, amount: money(due, o.currency) })
-                : m.orders_group_count({ count: orders.length })}</span
-            >
-          </h2>
+        <Section
+          title={m.orders_table_section({ table })}
+          description={due > 0n
+            ? m.orders_group_count_due({ count: orders.length, amount: money(due, o.currency) })
+            : m.orders_group_count({ count: orders.length })}
+        >
           <ul class="flex flex-col divide-y">
             {#each orders as r (r.id)}<li>{@render row(r)}</li>{/each}
           </ul>
-        </section>
+        </Section>
       {/each}
       {#if grouped.rest.length > 0}
-        <section aria-label={m.orders_takeaway_delivery()} class="flex flex-col">
-          <h2 class="border-b pb-2 text-base font-semibold text-foreground">
-            {m.orders_takeaway_delivery()}
-          </h2>
+        <Section title={m.orders_takeaway_delivery()}>
           <ul class="flex flex-col divide-y">
             {#each grouped.rest as r (r.id)}<li>{@render row(r)}</li>{/each}
           </ul>
-        </section>
+        </Section>
       {/if}
     </div>
   {:else}
@@ -339,12 +350,14 @@
     >
       {#snippet cardRow(r)}{@render row(r.original)}{/snippet}
       {#snippet empty()}
-        <StateNotice
+        <PageEmpty
+          kind="first-run"
           icon="orders"
           title={m.orders_open_empty_title()}
-          body={m.orders_open_empty_body({ vertical })}
-          href="{o.tenant}/pos"
-          action={m.orders_open_pos()}
+          description={m.orders_open_empty_body({ vertical })}
+          action={o.access.tillSale
+            ? { label: m.orders_open_pos(), href: `${o.tenant}/pos`, icon: 'arrow-right' }
+            : null}
         />
       {/snippet}
     </DataTable>

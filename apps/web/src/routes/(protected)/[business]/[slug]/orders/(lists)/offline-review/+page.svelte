@@ -17,10 +17,11 @@
   import {
     Badge,
     Button,
-    EmptyState,
     Icon,
+    ListSkeleton,
+    PageEmpty,
+    Section,
     SegmentedControl,
-    Skeleton,
     StatusBadge,
     toast,
   } from '@ocopus/ui';
@@ -28,7 +29,6 @@
   import { slot } from '$lib/i18n/rich';
   import { getWorkspace } from '$lib/orders/workspace';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
 
   /**
    * Orders › Offline review (OFF-04, offline-write-brief §4.8, §12.4,
@@ -136,20 +136,19 @@
 >
 
 {#if !p.access.offlineReview}
-  <StateNotice
-    icon="forbidden"
+  <PageEmpty
+    kind="restricted"
     title={m.offline_review_forbidden_title()}
-    body={m.offline_review_forbidden_body()}
+    description={m.offline_review_forbidden_body()}
   />
 {:else}
-  <div class="flex flex-col gap-6" data-offline-review>
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div class="max-w-2xl">
-        <h2 class="text-lg font-semibold text-foreground">{m.offline_review_title()}</h2>
-        <p class="text-sm text-muted-foreground">
-          {m.offline_review_lead()}
-        </p>
-      </div>
+  <div data-offline-review>
+  <Section
+    title={m.offline_review_title()}
+    description={m.offline_review_lead()}
+    id="offline-review"
+  >
+    {#snippet actions()}
       <SegmentedControl
         aria-label={m.offline_review_show()}
         size="touch"
@@ -164,7 +163,7 @@
           { value: 'resolved', label: m.offline_review_checked() },
         ]}
       />
-    </div>
+    {/snippet}
 
     <SectionView
       state={section.current}
@@ -173,21 +172,12 @@
       retrying={list.isFetching}
     >
       {#snippet loading()}
-        <div class="flex flex-col divide-y border-y">
-          {#each [0, 1, 2] as i (i)}
-            <div class="flex items-center gap-4 py-4">
-              <Skeleton class="h-6 w-12" /><Skeleton class="h-4 w-56" /><Skeleton
-                class="ml-auto h-10 w-28"
-              />
-            </div>
-          {/each}
-        </div>
+        <ListSkeleton rows={3} />
       {/snippet}
       {#snippet empty()}
-        <EmptyState
-          align="start"
+        <PageEmpty
+          kind={status === 'open' ? 'first-run' : 'filtered'}
           icon="check-circle"
-          level={3}
           title={status === 'open'
             ? m.offline_review_empty_open()
             : m.offline_review_empty_resolved()}
@@ -231,9 +221,8 @@
           </section>
         {/if}
         {#each groups(d) as g (g.key)}
-          <section aria-label={g.title} class="flex flex-col">
-            <h3 class="pb-2 text-sm font-medium text-muted-foreground">{g.title}</h3>
-            <ul class="flex flex-col divide-y border-y">
+          <Section title={g.title} level={3}>
+            <ul class="flex flex-col divide-y">
               {#each g.items as i (i.orderId)}
                 {@const shown = (status === 'open' ? i.openFlags : i.flags) as OfflineFlag[]}
                 <li
@@ -309,9 +298,10 @@
                 </li>
               {/each}
             </ul>
-          </section>
+          </Section>
         {/each}
       {/snippet}
     </SectionView>
+  </Section>
   </div>
 {/if}

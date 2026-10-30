@@ -21181,6 +21181,105 @@
   "orders_alt_ui_open_till": "काउंटर उघडा",
   "orders_alt_ui_restricted_title": "बदल आउटलेटच्या टीमला दिसतात",
   "orders_alt_ui_workload": "प्रत्येक शिंप्याचे काम",
+  "orders_u4_today_label": "आज आतापर्यंत",
+  "orders_u4_sales_today": "आजची विक्री",
+  "orders_u4_paid_orders": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} पैसे भरलेल्या ऑर्डरमधून",
+        "countPlural=other": "{count} पैसे भरलेल्या ऑर्डरमधून"
+      }
+    }
+  ],
+  "orders_u4_same_as": "मागील {day} याच वेळेइतके",
+  "orders_u4_more_fewer": "मागील {day} याच वेळेपेक्षा {delta}",
+  "orders_u4_open_now": "आत्ता उघडे",
+  "orders_u4_open_till": "बिलिंग उघडा",
+  "orders_u4_ready_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} तयार",
+        "countPlural=other": "{count} तयार"
+      }
+    }
+  ],
+  "orders_u4_nothing_open": "आत्ता काहीही उघडे नाही",
+  "orders_u4_nothing_waiting": "स्वीकारण्यासाठी काहीही बाकी नाही",
+  "orders_u4_see_open": "उघडे ऑर्डर पाहा",
+  "orders_u4_waiting_accept": "स्वीकारण्याच्या प्रतीक्षेत",
+  "orders_u4_first_run_body": "बिलिंगवरून घेतलेले ऑर्डर इथे दिसतात: काय उघडे आहे, काय बाकी आहे आणि प्रत्येक तास किती गर्दीचा होता.",
+  "orders_u4_hour_to": "ते",
+  "orders_u4_orders_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ऑर्डर",
+        "countPlural=other": "{count} ऑर्डर"
+      }
+    }
+  ],
+  "orders_u4_by_hour": "आज तासानुसार ऑर्डर",
+  "orders_u4_by_hour_peak": "आतापर्यंत सर्वाधिक गर्दी: {hours}.",
+  "orders_u4_by_hour_lead": "आउटलेटच्या घड्याळानुसार प्रत्येक तासात दिलेले ऑर्डर. रद्द ऑर्डर धरलेले नाहीत.",
+  "orders_u4_busiest_hour": "सर्वाधिक गर्दीचा तास",
+  "orders_u4_orders": "ऑर्डर",
+  "orders_u4_hour": "तास",
+  "orders_u4_no_orders_today": "आज अजून एकही ऑर्डर नाही.",
+  "orders_u4_no_paid_yet": "आज अजून एकही पैसे भरलेला ऑर्डर नाही",
+  "orders_u4_no_guest_orders_title": "इथे काहीही थांबत नाही",
+  "orders_u4_no_guest_orders_body": "ग्राहक QR कोड किंवा ऑनलाइन ऑर्डर करतात तेव्हाच ऑर्डर इथे थांबतात. बिलिंगचे ऑर्डर थेट पुढे जातात.",
+  "orders_u4_gross": "एकूण {amount}",
+  "orders_u4_refunds": "परतावा −{amount}",
+  "orders_u4_net": "निव्वळ {amount}",
+  "orders_u4_days_title": "ऑर्डरचे दिवस",
+  "orders_u4_days_lead": "मागील 26 आठवड्यांत दररोज दिलेले ऑर्डर. एखाद्या दिवसाचे ऑर्डर पाहण्यासाठी त्यावर टॅप करा.",
+  "orders_u4_days_picked": "{day} रोजी दिलेले ऑर्डर दिसत आहेत. सर्व दिवस पाहण्यासाठी त्याच दिवसावर पुन्हा टॅप करा.",
+  "orders_u4_days_total": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "26 आठवड्यांत {n} ऑर्डर, रद्द ऑर्डर धरलेले नाहीत.",
+        "countPlural=other": "26 आठवड्यांत {n} ऑर्डर, रद्द ऑर्डर धरलेले नाहीत."
+      }
+    }
+  ],
+  "orders_u4_all_orders": "सर्व ऑर्डर",
+  "orders_u4_none_completed_today": "आज अजून काहीही पूर्ण झाले नाही",
+  "orders_u4_none_completed_yesterday": "काल काहीही पूर्ण झाले नाही",
+  "orders_u4_show_all_completed": "सर्व पूर्ण झालेले दाखवा",
+  "orders_u4_ret_col_bill": "बिल",
+  "orders_u4_ret_col_what": "काय परत आले",
+  "orders_u4_ret_col_settled": "कसे मिटवले",
+  "orders_u4_ret_col_amount": "रक्कम",
+  "orders_u4_ret_when": "परत केले",
+  "orders_u4_ret_taxable": "करपात्र मूल्य {amount}",
   "inv_supplier_brand_managed": "या पुरवठादाराचा तपशील मुख्य कार्यालय सांभाळते (HQ › पुरवठादार). इथे तुम्ही नोंदी आणि ओपनिंग बॅलन्स बदलू शकता; त्याची बिले आणि पेमेंट याच आउटलेटची राहतात.",
   "inv_supplier_brand_badge": "ब्रँड",
   "hq_nav_suppliers": "पुरवठादार",
@@ -22268,5 +22367,137 @@
   "ui_kpi_error_title": "{label} लोड होऊ शकले नाही",
   "ui_section_loading": "{label} लोड होत आहे",
   "ui_section_error_title": "{label} लोड होऊ शकले नाही",
-  "ui_cell_none": "काही नाही"
+  "ui_cell_none": "काही नाही",
+  "fin_u4_channel_table_qr": "टेबल QR",
+  "fin_u4_channel_online": "ऑनलाइन ऑर्डर",
+  "fin_u4_channel_apps": "डिलिव्हरी ॲप",
+  "fin_u4_channel_appointment": "अपॉइंटमेंट",
+  "fin_u4_channel_other": "इतर",
+  "fin_u4_drawer_cash_out": "रोख बाहेर",
+  "fin_u4_drawer_cash_out_sub": "{refunds} परतावे · {payouts} बाहेर दिले",
+  "fin_u4_drawer_closed_by_name": "{name} यांनी बंद केले",
+  "fin_u4_drawer_first_title": "ड्रॉवर अजून उघडलेला नाही",
+  "fin_u4_drawer_first_body": "फ्लोट मोजा आणि उघडा. रोख विक्री, परतावे आणि बाहेर दिलेले पैसे इथे जमा होतील, आणि बंद करताना तुम्ही ड्रॉवर मोजाल.",
+  "fin_u4_drawer_float": "फ्लोट {amount}",
+  "fin_u4_drawer_history": "ड्रॉवर इतिहास",
+  "fin_u4_drawer_how_title": "ड्रॉवर अपेक्षित रकमेपर्यंत कसा पोहोचला",
+  "fin_u4_drawer_how_lead": "सुरुवातीच्या फ्लोटपासून, आलेली आणि गेलेली रोख, आता ड्रॉवरमध्ये किती असायला हवे.",
+  "fin_u4_drawer_late": "उशिरा सिंक",
+  "fin_u4_open_order": "ऑर्डर उघडा",
+  "fin_u4_owner_review": "पाहा",
+  "fin_u4_pay_lead": "या कालावधीत घेतलेले आणि परत केलेले पैसे, आणि ग्राहकांनी कसे पैसे दिले.",
+  "fin_u4_pay_lead_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 पेमेंटमध्ये {amount} घेतले",
+        "countPlural=other": "{count} पेमेंटमध्ये {amount} घेतले"
+      }
+    }
+  ],
+  "fin_u4_pay_n_payments": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 पेमेंट",
+        "countPlural=other": "{count} पेमेंट"
+      }
+    }
+  ],
+  "fin_u4_pay_needs_look": "पाहणे गरजेचे",
+  "fin_u4_pay_to_verify_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 UPI तपासायचे, {amount}",
+        "countPlural=other": "{count} UPI तपासायचे, {amount}"
+      }
+    }
+  ],
+  "fin_u4_pay_to_verify": "UPI तपासायचे",
+  "fin_u4_pay_self_label": "ग्राहक म्हणतो पैसे दिले",
+  "fin_u4_pay_self_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 ग्राहक म्हणतो पैसे दिले",
+        "countPlural=other": "{count} ग्राहक म्हणतात पैसे दिले"
+      }
+    }
+  ],
+  "fin_u4_pay_check": "UPI तपासा",
+  "fin_u4_pay_review": "पाहा",
+  "fin_u4_pay_see_refunds": "परतावे पाहा",
+  "fin_u4_pay_on_account": "खात्यावर टाकले",
+  "fin_u4_pay_on_account_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 बिल, अजून पैसे मिळाले नाहीत",
+        "countPlural=other": "{count} बिले, अजून पैसे मिळाले नाहीत"
+      }
+    }
+  ],
+  "fin_u4_pay_tips_line": "वरून {amount} टिप",
+  "fin_u4_pay_how_paid": "ग्राहकांनी कसे पैसे दिले",
+  "fin_u4_pay_how_paid_lead": "पद्धतीनुसार घेतलेले पैसे, {period}. परतावे ज्या दिवशी केले त्या दिवशी वजा होतात.",
+  "fin_u4_pay_where_title": "पैसे कुठून आले",
+  "fin_u4_pay_where_lead": "प्रत्येक विक्री चॅनेल आणि त्याचे पैसे कसे आले. ऑफलाइन घेतलेले, अजून न तपासलेले UPI रेषांकित दिसते.",
+  "fin_u4_pay_upi_to_verify_node": "UPI, तपासायचे",
+  "fin_u4_pay_open_payment": "पेमेंट उघडा",
+  "fin_u4_pay_none_today_title": "आज अजून पेमेंट नाही",
+  "fin_u4_pay_none_today_body": "टिलवर घेतलेले पेमेंट इथे लगेच दिसतील, प्रत्येकाची पद्धत सोबत.",
+  "fin_u4_pay_back_to_today": "आजवर परत",
+  "fin_u4_upi_age_recent": "आज किंवा काल",
+  "fin_u4_upi_age_week": "2–6 दिवस",
+  "fin_u4_upi_age_older": "एक आठवडा किंवा जास्त",
+  "fin_u4_upi_waiting_title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "तपासायचे 1 UPI पेमेंट, {amount}",
+        "countPlural=other": "तपासायचे {count} UPI पेमेंट, {amount}"
+      }
+    }
+  ],
+  "fin_u4_upi_waiting_lead": "टिलवर घेतल्यापासून प्रत्येक किती काळ थांबले आहे. जितके जुने, तितके बँक स्टेटमेंटमध्ये शोधणे कठीण.",
+  "fin_u4_upi_waiting_aria": "तपासायचे UPI, थांबलेल्या दिवसांनुसार",
+  "fin_u4_upi_rows_note": "यादीत {count} पैकी सर्वात नवे {shown} दिसतात.",
+  "fin_u4_upi_other_currency": "{currencies} मधील UPI या पट्टीत नाहीत."
 }

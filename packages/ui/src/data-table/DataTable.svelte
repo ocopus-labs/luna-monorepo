@@ -284,7 +284,7 @@
           ? m.ui_datatable_collapse_row({ name: nameOf(row) })
           : m.ui_datatable_expand_row({ name: nameOf(row) })}
         aria-expanded={row.getIsExpanded()}
-        class={cn('size-8 transition-transform', row.getIsExpanded() && 'rotate-90')}
+        class={cn('size-10 transition-transform', row.getIsExpanded() && 'rotate-90')}
         onclick={() => row.toggleExpanded()}
       />
     {/if}
@@ -297,7 +297,7 @@
           ? m.ui_datatable_collapse_group({ name: String(cell.getValue()) })
           : m.ui_datatable_expand_group({ name: String(cell.getValue()) })}
         aria-expanded={row.getIsExpanded()}
-        class={cn('size-8 transition-transform', row.getIsExpanded() && 'rotate-90')}
+        class={cn('size-10 transition-transform', row.getIsExpanded() && 'rotate-90')}
         onclick={() => row.toggleExpanded()}
       />
       <span class="font-medium"

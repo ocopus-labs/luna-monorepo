@@ -7,13 +7,22 @@
     toPresentedError,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Badge, Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    FactList,
+    Icon,
+    PageEmpty,
+    PageHeader,
+    Section,
+    Skeleton,
+  } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { ordersPage } from '$lib/orders/access';
   import { dateTimeLabel } from '$lib/orders/format';
   import { printElement } from '$lib/pos/print';
   import { browserStaffClient } from '$lib/session/staff';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import CreditPanel from '$lib/returns/CreditPanel.svelte';
   import ReturnSlip from '$lib/returns/ReturnSlip.svelte';
   import {
@@ -29,7 +38,9 @@
    * One return (ORD-4/5, MANAGER+): the bill it came from, the lines with
    * their server values, where the money went with each GST credit note,
    * and, for an exchange, the credit with what is left on it and its
-   * spends. Reprint the slip from here.
+   * spends. Reprint the slip from here. UI-4d Detail: the bill's invoice
+   * number (never the internal order id), facts first, then the items and
+   * where the money went.
    */
   let { data, params }: PageProps = $props();
   const o = $derived(ordersPage(data)!);
@@ -49,39 +60,59 @@
     staleTime: 0,
   }));
   let slipRef = $state<HTMLElement | null>(null);
+  const facts = $derived(
+    r
+      ? [
+          {
+            id: 'bill',
+            label: m.orders_u4_ret_col_bill(),
+            value: r.invoiceNumber ?? r.orderNumber ?? '—',
+          },
+          {
+            id: 'when',
+            label: m.orders_u4_ret_when(),
+            value: dateTimeLabel(r.createdAt, o.timezone),
+          },
+          { id: 'total', label: m.orders_ret_total(), value: apiMoney(r.totalValue, r.currency) },
+          {
+            id: 'tax',
+            label: m.orders_ret_tax_included(),
+            value: apiMoney(r.taxValue, r.currency),
+            sub: m.orders_u4_ret_taxable({ amount: apiMoney(r.taxableValue, r.currency) }),
+          },
+        ]
+      : [],
+  );
+  const back = $derived({ href: `${o.tenant}/orders/returns`, label: m.orders_ret_back() });
 </script>
 
 <svelte:head>
   <title>{m.orders_ret_detail_title()} · {o.businessName}</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6 pb-24 lg:pb-0" data-return-detail>
-  <a
-    href="{o.tenant}/orders/returns"
-    class="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-    ><Icon name="arrow-left" class="size-4" />{m.orders_ret_back()}</a
-  >
-
+<div class="flex flex-col gap-8 pb-24 lg:pb-0" data-return-detail>
   {#if !o.access.returnsRead}
-    <StateNotice
-      icon="forbidden"
+    <PageHeader title={m.orders_ret_detail_title()} {back} />
+    <PageEmpty
+      kind="restricted"
       title={m.orders_ret_forbidden_title()}
-      body={m.orders_ret_forbidden_body()}
+      description={m.orders_ret_forbidden_body()}
     />
   {:else if q.isPending}
-    <div class="flex flex-col gap-3" aria-busy="true">
-      <span class="sr-only">{m.common_loading()}</span>
-      <Skeleton class="h-9 w-56" /><Skeleton class="h-4 w-80" />
-      {#each [0, 1, 2] as i (i)}<Skeleton class="h-12 w-full" />{/each}
+    <PageHeader title={m.orders_ret_detail_title()} {back} />
+    <FactList label={m.orders_ret_detail_title()} facts={[]} loading />
+    <div class="flex flex-col gap-3" aria-hidden="true">
+      {#each [0, 1, 2] as i (i)}<Skeleton class="h-14 w-full" />{/each}
     </div>
   {:else if q.isError}
+    <PageHeader title={m.orders_ret_detail_title()} {back} />
     {#if q.error instanceof ApiError && q.error.status === 404}
-      <StateNotice
+      <PageEmpty
+        kind="filtered"
         icon="not-found"
         title={m.orders_ret_missing_title()}
-        body={m.orders_ret_missing_body()}
-        href="{o.tenant}/orders/returns"
-        action={m.orders_ret_back()}
+        description={m.orders_ret_missing_body()}
+        action={{ label: m.orders_ret_back(), href: `${o.tenant}/orders/returns` }}
       />
     {:else}
       <ErrorState
@@ -92,41 +123,27 @@
       />
     {/if}
   {:else if r}
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex flex-col gap-1">
-        <h1
-          class="flex flex-wrap items-center gap-3 text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-foreground"
-        >
-          {m.orders_ret_detail_title()}
-          <Badge tone={settlementTone(r.settlement)}>{settlementLabel(r.settlement)}</Badge>
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {r.invoiceNumber
-            ? m.orders_ret_bill_invoice({ invoice: r.invoiceNumber, number: r.orderNumber ?? '' })
-            : m.orders_ret_bill_order({ number: r.orderNumber ?? '' })} · {dateTimeLabel(
-            r.createdAt,
-            o.timezone,
-          )}
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <Button variant="outline" size="touch" href="{o.tenant}/orders/{r.orderId}">
+    <PageHeader title={m.orders_ret_detail_title()} {back}>
+      {#snippet status()}
+        <Badge tone={settlementTone(r.settlement)}>{settlementLabel(r.settlement)}</Badge>
+      {/snippet}
+      {#snippet actions()}
+        <Button variant="outline" href="{o.tenant}/orders/{r.orderId}">
           <Icon name="receipts" />{m.orders_open_order()}
         </Button>
-        <Button variant="outline" size="touch" onclick={() => printElement(slipRef)}>
+        <Button variant="outline" onclick={() => printElement(slipRef)}>
           <Icon name="printer" />{m.orders_ret_print_slip()}
         </Button>
-      </div>
-    </header>
+      {/snippet}
+    </PageHeader>
 
-    <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
-      <section aria-labelledby="ret-lines-h" class="flex flex-col gap-3">
-        <h2 id="ret-lines-h" class="border-b pb-3 text-base font-semibold text-foreground">
-          {m.orders_ret_items()}
-        </h2>
+    <FactList label={m.orders_ret_detail_title()} {facts} />
+
+    <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <Section title={m.orders_ret_items()} count={r.lines.length}>
         <ul class="flex flex-col divide-y text-sm">
           {#each r.lines as l (l.id)}
-            <li class="flex items-center justify-between gap-4 py-2.5">
+            <li class="flex min-h-14 items-center justify-between gap-4 py-2.5">
               <span class="min-w-0">
                 <span class="mr-2 font-semibold tabular-nums">{l.quantity}</span>{lineName(l.name)}
                 <span class="block text-[0.8125rem] text-muted-foreground">
@@ -138,35 +155,23 @@
               <span class="tabular-nums">{apiMoney(l.totalValue, r.currency)}</span>
             </li>
           {/each}
+          <li class="flex min-h-12 items-center justify-between gap-4 py-2.5 font-semibold">
+            <span>{m.orders_ret_total()}</span>
+            <span class="tabular-nums" data-return-total>{apiMoney(r.totalValue, r.currency)}</span>
+          </li>
         </ul>
-        <dl class="grid grid-cols-[1fr_auto] gap-y-1 border-t pt-3 text-sm">
-          <dt class="text-muted-foreground">{m.orders_ret_taxable()}</dt>
-          <dd class="text-right tabular-nums">{apiMoney(r.taxableValue, r.currency)}</dd>
-          <dt class="text-muted-foreground">{m.orders_ret_tax_included()}</dt>
-          <dd class="text-right tabular-nums">{apiMoney(r.taxValue, r.currency)}</dd>
-          <dt class="font-semibold text-foreground">{m.orders_ret_total()}</dt>
-          <dd class="text-right font-semibold text-foreground tabular-nums" data-return-total>
-            {apiMoney(r.totalValue, r.currency)}
-          </dd>
-        </dl>
-        {#if r.reason}
-          <p class="text-sm">
-            <span class="text-muted-foreground">{m.common_reason()}:</span>
-            {r.reason}
-          </p>
-        {/if}
-      </section>
+        {#snippet footnote()}
+          {#if r.reason}{m.common_reason()}: {r.reason}{/if}
+        {/snippet}
+      </Section>
 
-      <div class="flex flex-col gap-8">
-        <section aria-labelledby="ret-money-h" class="flex flex-col gap-3">
-          <h2 id="ret-money-h" class="border-b pb-3 text-base font-semibold text-foreground">
-            {m.orders_ret_settlement()}
-          </h2>
+      <div class="flex flex-col gap-10">
+        <Section title={m.orders_ret_settlement()}>
           <ul class="flex flex-col divide-y text-sm">
             {#each r.refunds as x (x.refundId)}
-              <li class="flex flex-col gap-0.5 py-2">
+              <li class="flex min-h-12 flex-col justify-center gap-0.5 py-2">
                 <span class="flex justify-between gap-3">
-                  <span>{m.orders_ret_back_by({ method: refundMethodLabel(x.method) })}</span>
+                  <span>{refundMethodLabel(x.method)}</span>
                   <span class="font-medium tabular-nums">{apiMoney(x.amount, r.currency)}</span>
                 </span>
                 {#if x.creditNoteNumber}
@@ -180,13 +185,10 @@
               </li>
             {/each}
           </ul>
-        </section>
+        </Section>
 
         {#if r.creditAmount}
-          <section aria-labelledby="ret-credit-h" class="flex flex-col gap-3">
-            <h2 id="ret-credit-h" class="text-base font-semibold text-foreground">
-              {m.orders_ret_credit_title()}
-            </h2>
+          <Section title={m.orders_ret_credit_title()}>
             <CreditPanel
               creditId={r.id}
               amount={creditQ.data?.creditAmount ?? r.creditAmount}
@@ -212,7 +214,7 @@
                 {/each}
               </ul>
             {/if}
-          </section>
+          </Section>
         {/if}
       </div>
     </div>

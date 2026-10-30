@@ -435,9 +435,9 @@ test('restaurant: a partial cash return, an exchange-credit return, and a new sa
 
   // 5. Orders › Returns lists both.
   await openPage(page, host, '/orders/returns');
-  await expect(page.locator('[data-return-row]')).toHaveCount(2);
+  await expect(page.locator('[data-returns-list] a[data-row-primary]')).toHaveCount(2);
   await shot('returns-list');
-  await page.locator('[data-return-row]').first().click();
+  await page.locator('[data-returns-list] a[data-row-primary]').first().click();
   await expect(page.locator('[data-return-detail]')).toContainText('Exchange credit');
   await shot('return-detail');
 

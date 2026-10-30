@@ -597,7 +597,7 @@
           {/if}
         </div>
       </Section>
-    {:else if stats.data && stats.data.total > 0}
+    {:else if (todayList.data?.length ?? 0) > 0 && stats.data}
       <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-muted-foreground">
         {m.tables_no_more_bookings()}
         {#if stats.data.upcoming > 0 && preset === 'day'}
@@ -752,6 +752,12 @@
           : m.tables_res_no_match()}
         description={m.tables_res_try_another()}
         onClear={filtered ? () => setParams({ view: null, date: null, status: null }) : undefined}
+        action={!filtered && (stats.data?.upcoming ?? 0) > 0
+          ? {
+              label: m.tables_u4_res_see_upcoming({ count: String(stats.data?.upcoming ?? 0) }),
+              onclick: () => setParams({ view: 'upcoming', date: null }),
+            }
+          : null}
       />
     {:else}
       <div class="flex flex-col gap-6">

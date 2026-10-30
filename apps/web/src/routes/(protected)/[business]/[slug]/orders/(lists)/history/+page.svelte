@@ -1,5 +1,5 @@
 <script lang="ts">
-  import OrderHistoryList from '$lib/orders/OrderHistoryList.svelte';
+  import OrderRecords from '$lib/orders/OrderRecords.svelte';
   import { getWorkspace } from '$lib/orders/workspace';
   import { m } from '@ocopus/i18n/messages';
 
@@ -16,4 +16,4 @@
   ></svelte:head
 >
 
-<OrderHistoryList {w} mode="history" />
+<OrderRecords {w} mode="history" />
