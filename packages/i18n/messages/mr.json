@@ -3530,6 +3530,57 @@
     }
   ],
   "cust_u4_facts": "त्यांच्या भेटी",
+  "cust_u4_rev_tab_products": "प्रॉडक्ट",
+  "cust_u4_rev_tab_services": "सेवा",
+  "cust_u4_rev_tab_items": "आयटम",
+  "cust_u4_rev_products_liked": "आवडलेले प्रॉडक्ट",
+  "cust_u4_rev_services_liked": "आवडलेल्या सेवा",
+  "cust_u4_rev_items_liked": "आवडलेले आयटम",
+  "cust_u4_rev_empty_title": "अजून एकही रिव्ह्यू नाही",
+  "cust_u4_rev_empty_body": "ऑर्डर पूर्ण झाल्यावर पाहुणे पावतीतून किंवा ऑर्डर ट्रॅकरमधून भेटीला रेटिंग देऊ शकतात. ते जे सांगतात ते इथे दिसतं, आणि खाजगी रिव्ह्यू फक्त तुम्ही पाहता.",
+  "cust_u4_rev_average": "भेटीचे सरासरी रेटिंग",
+  "cust_u4_rev_average_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "5 पैकी, 1 रिव्ह्यूवरून",
+        "countPlural=other": "5 पैकी, {count} रिव्ह्यूवरून"
+      }
+    }
+  ],
+  "cust_u4_rev_stars_label": "स्टारनुसार भेटीचे रिव्ह्यू",
+  "cust_u4_rev_none_30": "मागील 30 दिवसांत एकही नाही",
+  "cust_u4_rev_unreplied": "उत्तराची वाट",
+  "cust_u4_rev_replied_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input replied",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "तुम्ही 1 पैकी {replied} ला उत्तर दिलं",
+        "countPlural=other": "तुम्ही {count} पैकी {replied} ना उत्तर दिलं"
+      }
+    }
+  ],
+  "cust_u4_rev_reply_now": "उत्तर द्या",
+  "cust_u4_rev_all_replied": "प्रत्येक रिव्ह्यूला उत्तर दिलं आहे",
+  "cust_u4_rev_private": "खाजगी अभिप्राय",
+  "cust_u4_rev_private_sub": "हे फक्त तुम्ही पाहता",
+  "cust_u4_rev_read": "वाचा",
+  "cust_u4_dsr_search": "संदर्भाने विनंत्या शोधा",
+  "cust_u4_dsr_refresh": "रिफ्रेश करा",
+  "cust_u4_dsr_no_match": "या फिल्टरशी जुळणारी एकही विनंती नाही",
   "dash_a_cashier": "एक कॅशियर",
   "dash_an_and_other": "आणि {others}: {amount}",
   "dash_an_billed": "{amount} बिल",
@@ -22661,5 +22712,69 @@
   "ai_u4_ask_heading": "तुमची विक्री, स्टॉक आणि टीमबद्दल विचारा.",
   "ai_u4_suggested": "सुचवलेले प्रश्न",
   "ai_u4_checking": "असिस्टंट तपासत आहे",
-  "ai_u4_thread_failed": "हे संभाषण लोड झाले नाही"
+  "ai_u4_thread_failed": "हे संभाषण लोड झाले नाही",
+  "ai_u4_usage_messages": "उत्तर दिलेले प्रश्न, {range}",
+  "ai_u4_usage_of_limit": "या महिन्यात {limit} पैकी {used} · {date} पासून पुन्हा सुरू",
+  "ai_u4_usage_unlimited": "तुमच्या प्लॅनमध्ये मासिक मर्यादा नाही · महिना {date} पासून पुन्हा सुरू",
+  "ai_u4_usage_percent": "व्यवसायाने या महिन्याच्या मर्यादेपैकी {percent}% वापरले · {date} पासून पुन्हा सुरू",
+  "ai_u4_usage_used": "वापरले",
+  "ai_u4_usage_left": "शिल्लक",
+  "ai_u4_usage_people": "विचारणारे लोक",
+  "ai_u4_usage_busiest": "सर्वात व्यस्त दिवस",
+  "ai_u4_usage_by_day": "दिवसानुसार प्रश्न",
+  "mkt_u4_campaigns_came_back": "परत आले",
+  "mkt_u4_campaigns_came_back_open": "ईमेलनंतर {days} दिवसांत ऑर्डर केले · अजून मोजणी सुरू",
+  "mkt_u4_campaigns_came_back_sub": "ईमेलनंतर {days} दिवसांत ऑर्डर केले",
+  "mkt_u4_campaigns_counted_later": "अजून काहीही पाठवलेले नाही. पाठवले, अयशस्वी आणि परत आलेले ग्राहक पाठवणे सुरू झाल्यावर मोजले जातात.",
+  "mkt_u4_campaigns_days": "दिवस",
+  "mkt_u4_campaigns_funnel_desc": "ज्यांच्यापर्यंत ईमेल पोहोचू शकत होता, ज्यांना पाठवला, आणि ज्यांनी त्यानंतर {days} दिवसांत ऑर्डर केले.",
+  "mkt_u4_campaigns_funnel_note": "ईमेल उघडल्याची नोंद ठेवली जात नाही. ईमेलनंतरचा ऑर्डर मोजला जातो, कारण ईमेल नसला तरी.",
+  "mkt_u4_campaigns_funnel_title": "प्रेक्षकांपासून ऑर्डरपर्यंत",
+  "mkt_u4_campaigns_none_failed": "काहीही अयशस्वी झाले नाही",
+  "mkt_u4_campaigns_off_ask": "कॅम्पेन तुमच्याकडून ऐकायला संमती दिलेल्या ग्राहकांना ईमेल करतात. मालक ते सुरू करू शकतात.",
+  "mkt_u4_campaigns_off_owner": "तुमच्याकडून ऐकायला संमती दिलेल्या ग्राहकांना ईमेल करा. संमतीशिवाय कोणालाही काही पाठवले जात नाही.",
+  "mkt_u4_campaigns_set_emails": "जास्तीत जास्त",
+  "mkt_u4_campaigns_set_in_days": "कोणत्याही",
+  "mkt_u4_campaigns_set_in_days_desc": "ग्राहकाला इतक्या दिवसांच्या कोणत्याही कालावधीत यापेक्षा जास्त मिळत नाहीत ({min} ते {max}).",
+  "mkt_u4_campaigns_set_read_only": "हे फक्त मालक आणि व्यवस्थापक बदलू शकतात.",
+  "mkt_u4_campaigns_set_window_desc": "ईमेल फक्त या वेळांमध्येच जातात, {zone}. जास्तीत जास्त {earliest}–{latest}.",
+  "mkt_u4_campaigns_tab_settings": "ईमेल सेटिंग",
+  "mkt_u4_campaigns_turn_on": "कॅम्पेन सुरू करा",
+  "mkt_u4_coupons_by_week": "आठवड्यानुसार वापर",
+  "mkt_u4_coupons_by_week_desc": "मागील 26 आठवडे. परत दिलेले वापर (ऑर्डर रद्द किंवा परतावा) राखाडी रंगात आहेत.",
+  "mkt_u4_coupons_by_week_label": "{code} चा आठवड्यानुसार वापर",
+  "mkt_u4_coupons_by_week_note": "या 26 आठवड्यांत {amount} सूट, टिकून राहिलेल्या वापरांवर.",
+  "mkt_u4_coupons_given_back": "परत दिलेले",
+  "mkt_u4_coupons_given_back_on": "परत दिले: {reason}, {time}",
+  "mkt_u4_coupons_off_ask": "कूपन काउंटरवर, QR आणि ऑनलाइन ऑर्डरवर सूट देतात. मालक ते सुरू करू शकतात.",
+  "mkt_u4_coupons_off_owner": "काउंटरवर, QR आणि ऑनलाइन ऑर्डरवर सूट देणारे कोड तयार करा.",
+  "mkt_u4_coupons_open_customer": "ग्राहक उघडा",
+  "mkt_u4_coupons_open_order": "ऑर्डर उघडा",
+  "mkt_u4_coupons_plan_body": "काउंटरवर, QR आणि ऑनलाइन ऑर्डरवर सूट देणारे कोड.",
+  "mkt_u4_coupons_turn_on": "कूपन सुरू करा",
+  "mkt_u4_coupons_uses": "वापर",
+  "mkt_u4_coupons_uses_display": "{count} · {amount} सूट",
+  "mkt_u4_loyalty_by_week_desc": "बार मिळवलेले आणि वापरलेले पॉइंट आहेत; रेषा दर आठवड्याला सदस्यांच्या शिल्लकीत किती भर पडली ते दाखवते.",
+  "mkt_u4_loyalty_expiring_sub": "सदस्यांनी वापरले नाहीत तर ते जातील",
+  "mkt_u4_loyalty_in_period": "{period} मध्ये",
+  "mkt_u4_loyalty_net": "शिल्लकीत भर",
+  "mkt_u4_loyalty_nothing_expiring": "पुढील 30 दिवसांत काहीही संपत नाही",
+  "mkt_u4_loyalty_off_ask": "लॉयल्टी नियमित ग्राहकांना पॉइंट, टियर आणि बोनस पॉइंट देऊन बक्षीस देते. मालक ती सुरू करू शकतात.",
+  "mkt_u4_loyalty_off_owner": "नियमित ग्राहकांना बिलावर वापरता येणारे पॉइंट, परत येताना वाढणारे टियर आणि बोनस-पॉइंट आठवडे देऊन बक्षीस द्या.",
+  "mkt_u4_loyalty_programme_off_ask": "बंद असताना कोणतेही पॉइंट मिळत किंवा वापरले जात नाहीत. शिल्लक आणि इतिहास ठेवले जातात. मालक किंवा व्यवस्थापक ते सुरू करू शकतात.",
+  "mkt_u4_loyalty_programme_off_body": "बंद असताना कोणतेही पॉइंट मिळत किंवा वापरले जात नाहीत. शिल्लक आणि इतिहास ठेवले जातात.",
+  "mkt_u4_loyalty_rate_none": "या कालावधीत काहीही मिळवले नाही",
+  "mkt_u4_loyalty_rate_of": "मिळवलेल्याच्या {pct}%",
+  "mkt_u4_loyalty_sum_expire": "पॉइंट मिळाल्यानंतर {days} दिवसांनी संपतात, सर्वात जुने आधी.",
+  "mkt_u4_loyalty_sum_never": "पॉइंट कधीही संपत नाहीत.",
+  "mkt_u4_loyalty_sum_no_redeem": "ग्राहक पॉइंट जमा करतात पण काउंटरवर त्याने पैसे देऊ शकत नाहीत.",
+  "mkt_u4_loyalty_sum_off": "प्रोग्राम बंद आहे: कोणतेही पॉइंट मिळत किंवा वापरले जात नाहीत. शिल्लक आणि इतिहास ठेवले जातात.",
+  "mkt_u4_loyalty_sum_redeem": "{min} पॉइंटपासून, ग्राहक बिलाचे {pct}% पर्यंत त्याने भरू शकतात.",
+  "mkt_u4_loyalty_sum_title": "{business} मध्ये काय होते",
+  "mkt_u4_loyalty_tab_bonus": "बोनस पॉइंट",
+  "mkt_u4_loyalty_tiers_none_title": "अजून टियर नाहीत",
+  "mkt_u4_loyalty_top_desc": "एकूण पॉइंटनुसार. फक्त नावे, संपर्क तपशील नाहीत.",
+  "mkt_u4_loyalty_turn_on": "लॉयल्टी सुरू करा",
+  "mkt_u4_loyalty_waits_programme": "प्रोग्राम सुरू होईपर्यंत थांबलेले.",
+  "mkt_u4_loyalty_worth": "आजच्या पॉइंट मूल्यानुसार {amount} इतके"
 }

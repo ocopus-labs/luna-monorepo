@@ -3530,6 +3530,57 @@
     }
   ],
   "cust_u4_facts": "Their visits",
+  "cust_u4_rev_tab_products": "Products",
+  "cust_u4_rev_tab_services": "Services",
+  "cust_u4_rev_tab_items": "Items",
+  "cust_u4_rev_products_liked": "Products liked",
+  "cust_u4_rev_services_liked": "Services liked",
+  "cust_u4_rev_items_liked": "Items liked",
+  "cust_u4_rev_empty_title": "No reviews yet",
+  "cust_u4_rev_empty_body": "After an order is done, guests can rate their visit from their receipt or the order tracker. What they say shows here, and only you see the private ones.",
+  "cust_u4_rev_average": "Average visit rating",
+  "cust_u4_rev_average_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "out of 5, from 1 review",
+        "countPlural=other": "out of 5, from {count} reviews"
+      }
+    }
+  ],
+  "cust_u4_rev_stars_label": "Visit reviews by stars",
+  "cust_u4_rev_none_30": "None in the last 30 days",
+  "cust_u4_rev_unreplied": "Waiting for a reply",
+  "cust_u4_rev_replied_sub": [
+    {
+      "declarations": [
+        "input count",
+        "input replied",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "You replied to {replied} of 1",
+        "countPlural=other": "You replied to {replied} of {count}"
+      }
+    }
+  ],
+  "cust_u4_rev_reply_now": "Reply",
+  "cust_u4_rev_all_replied": "Every review has a reply",
+  "cust_u4_rev_private": "Private feedback",
+  "cust_u4_rev_private_sub": "Only you see these",
+  "cust_u4_rev_read": "Read",
+  "cust_u4_dsr_search": "Search requests by reference",
+  "cust_u4_dsr_refresh": "Refresh",
+  "cust_u4_dsr_no_match": "No requests match these filters",
   "dash_a_cashier": "A cashier",
   "dash_an_and_other": "And {others}: {amount}",
   "dash_an_billed": "{amount} billed",
@@ -22745,5 +22796,69 @@
   "ai_u4_ask_heading": "Ask about your sales, stock and team.",
   "ai_u4_suggested": "Suggested questions",
   "ai_u4_checking": "Checking the assistant",
-  "ai_u4_thread_failed": "Couldn't load this conversation"
+  "ai_u4_thread_failed": "Couldn't load this conversation",
+  "ai_u4_usage_messages": "Questions answered, {range}",
+  "ai_u4_usage_of_limit": "{used} of {limit} this month · starts again {date}",
+  "ai_u4_usage_unlimited": "No monthly limit on your plan · the month starts again {date}",
+  "ai_u4_usage_percent": "The business has used {percent}% of this month's allowance · starts again {date}",
+  "ai_u4_usage_used": "Used",
+  "ai_u4_usage_left": "Left",
+  "ai_u4_usage_people": "People who asked",
+  "ai_u4_usage_busiest": "Busiest day",
+  "ai_u4_usage_by_day": "Questions by day",
+  "mkt_u4_campaigns_came_back": "Came back",
+  "mkt_u4_campaigns_came_back_open": "Ordered within {days} days of the email · still counting",
+  "mkt_u4_campaigns_came_back_sub": "Ordered within {days} days of the email",
+  "mkt_u4_campaigns_counted_later": "Nothing has been sent yet. Sent, failed and who came back are counted once sending starts.",
+  "mkt_u4_campaigns_days": "days",
+  "mkt_u4_campaigns_funnel_desc": "Everyone the email could reach, those it was sent to, and those who ordered within {days} days of it.",
+  "mkt_u4_campaigns_funnel_note": "Opens aren’t tracked. An order after the email counts even if the email wasn’t the reason.",
+  "mkt_u4_campaigns_funnel_title": "From audience to orders",
+  "mkt_u4_campaigns_none_failed": "Nothing failed",
+  "mkt_u4_campaigns_off_ask": "Campaigns email customers who agreed to hear from you. An owner can turn them on.",
+  "mkt_u4_campaigns_off_owner": "Email customers who agreed to hear from you. Nothing is sent to anyone without their consent.",
+  "mkt_u4_campaigns_set_emails": "At most",
+  "mkt_u4_campaigns_set_in_days": "In any",
+  "mkt_u4_campaigns_set_in_days_desc": "A customer gets no more than that in any run of this many days ({min} to {max}).",
+  "mkt_u4_campaigns_set_read_only": "Only owners and managers can change these.",
+  "mkt_u4_campaigns_set_window_desc": "Emails go out only between these times, {zone}. At the widest {earliest}–{latest}.",
+  "mkt_u4_campaigns_tab_settings": "Email settings",
+  "mkt_u4_campaigns_turn_on": "Turn on Campaigns",
+  "mkt_u4_coupons_by_week": "Uses by week",
+  "mkt_u4_coupons_by_week_desc": "The last 26 weeks. Uses given back (order cancelled or refunded) are shown in grey.",
+  "mkt_u4_coupons_by_week_label": "Uses of {code} by week",
+  "mkt_u4_coupons_by_week_note": "{amount} off in these 26 weeks, on the uses that stand.",
+  "mkt_u4_coupons_given_back": "Given back",
+  "mkt_u4_coupons_given_back_on": "Given back: {reason}, {time}",
+  "mkt_u4_coupons_off_ask": "Coupons give a discount at the till, on QR and online orders. An owner can turn them on.",
+  "mkt_u4_coupons_off_owner": "Create codes that give a discount at the till, on QR and online orders.",
+  "mkt_u4_coupons_open_customer": "Open customer",
+  "mkt_u4_coupons_open_order": "Open order",
+  "mkt_u4_coupons_plan_body": "Codes that give a discount at the till, on QR and online orders.",
+  "mkt_u4_coupons_turn_on": "Turn on Coupons",
+  "mkt_u4_coupons_uses": "Uses",
+  "mkt_u4_coupons_uses_display": "{count} · {amount} off",
+  "mkt_u4_loyalty_by_week_desc": "Bars are points earned and redeemed; the line is what each week added to members’ balances.",
+  "mkt_u4_loyalty_expiring_sub": "Members lose them unless they spend them",
+  "mkt_u4_loyalty_in_period": "In {period}",
+  "mkt_u4_loyalty_net": "Added to balances",
+  "mkt_u4_loyalty_nothing_expiring": "Nothing expires in the next 30 days",
+  "mkt_u4_loyalty_off_ask": "Loyalty rewards repeat customers with points, tiers and bonus points. An owner can turn it on.",
+  "mkt_u4_loyalty_off_owner": "Reward repeat customers with points they spend on a bill, tiers that go up as they come back, and bonus-point weeks.",
+  "mkt_u4_loyalty_programme_off_ask": "No points are earned or redeemed while it’s off. Balances and history are kept. An owner or manager can turn it on.",
+  "mkt_u4_loyalty_programme_off_body": "No points are earned or redeemed while it’s off. Balances and history are kept.",
+  "mkt_u4_loyalty_rate_none": "Nothing earned in the period",
+  "mkt_u4_loyalty_rate_of": "{pct}% of what was earned",
+  "mkt_u4_loyalty_sum_expire": "Points expire {days} days after they are earned, oldest first.",
+  "mkt_u4_loyalty_sum_never": "Points never expire.",
+  "mkt_u4_loyalty_sum_no_redeem": "Customers collect points but can’t pay with them at the till.",
+  "mkt_u4_loyalty_sum_off": "The programme is off: no points are earned or redeemed. Balances and history are kept.",
+  "mkt_u4_loyalty_sum_redeem": "From {min} points, customers can pay up to {pct}% of a bill with them.",
+  "mkt_u4_loyalty_sum_title": "What happens at {business}",
+  "mkt_u4_loyalty_tab_bonus": "Bonus points",
+  "mkt_u4_loyalty_tiers_none_title": "No tiers yet",
+  "mkt_u4_loyalty_top_desc": "By lifetime points. Names only, no contact details.",
+  "mkt_u4_loyalty_turn_on": "Turn on Loyalty",
+  "mkt_u4_loyalty_waits_programme": "Waits until the programme is on.",
+  "mkt_u4_loyalty_worth": "Worth {amount} at today’s point value"
 }

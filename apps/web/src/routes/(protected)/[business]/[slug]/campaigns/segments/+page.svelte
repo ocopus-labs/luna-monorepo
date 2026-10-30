@@ -3,7 +3,6 @@
     campaignKeys,
     deleteSegment,
     fetchSegments,
-    formatCount,
     formatDateTime,
     formatMoney,
     invalidateCampaigns,
@@ -30,7 +29,6 @@
     toast,
     type RowAction,
   } from '@ocopus/ui';
-  import { goto } from '$app/navigation';
   import { campaignsPage, campaignsTabs } from '$lib/campaigns/access';
   import CampaignsGate from '$lib/campaigns/CampaignsGate.svelte';
   import SegmentSheet from '$lib/campaigns/SegmentSheet.svelte';

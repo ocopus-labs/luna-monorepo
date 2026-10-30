@@ -230,7 +230,7 @@
   const nothingYet = $derived(
     !!sum && sum.visits.count === 0 && sum.dishes.count === 0 && sum.delivery.count === 0,
   );
-  const STAR_TONE = { 5: 1, 4: 2, 3: 'muted', 2: 'warning', 1: 'destructive' } as const;
+  const STAR_TONE = { 5: 1, 4: 1, 3: 'muted', 2: 'warning', 1: 'destructive' } as const;
   const stars = $derived<BarListItem[]>(
     sum
       ? ([5, 4, 3, 2, 1] as const).map((n) => ({
@@ -407,84 +407,93 @@
         description={m.cust_u4_rev_empty_body()}
       />
     {:else}
-      <KpiGrid
-        label={m.reviews_summary_label()}
-        loading={summary.isPending}
-        error={summary.isError && !sum
-          ? {
-              message: m.reviews_summary_failed(),
-              onRetry: () => void summary.refetch(),
-              retrying: summary.isFetching,
-            }
-          : null}
-      >
-        {#snippet lead()}
-          <Kpi
-            emphasis="lead"
-            label={m.cust_u4_rev_average()}
-            value={sum ? (avg(sum.visits.average) ?? m.reviews_stat_none()) : null}
-            sub={sum && sum.visits.count > 0
-              ? m.cust_u4_rev_average_sub({ count: sum.visits.count })
-              : null}
-            loading={summary.isPending}
-          >
-            {#if sum && sum.visits.count > 0}
-              <BarList label={m.cust_u4_rev_stars_label()} items={stars} total={sum.visits.count} />
+      <div data-testid="reviews-summary">
+        <KpiGrid
+          label={m.reviews_summary_label()}
+          loading={summary.isPending}
+          error={summary.isError && !sum
+            ? {
+                message: m.reviews_summary_failed(),
+                onRetry: () => void summary.refetch(),
+                retrying: summary.isFetching,
+              }
+            : null}
+        >
+          {#snippet lead()}
+            <Kpi
+              emphasis="lead"
+              label={m.cust_u4_rev_average()}
+              value={sum ? (avg(sum.visits.average) ?? m.reviews_stat_none()) : null}
+              sub={sum && sum.visits.count > 0
+                ? m.cust_u4_rev_average_sub({ count: sum.visits.count })
+                : null}
+              loading={summary.isPending}
+            >
+              {#if sum && sum.visits.count > 0}
+                <BarList
+                  label={m.cust_u4_rev_stars_label()}
+                  items={stars}
+                  total={sum.visits.count}
+                />
+              {/if}
+            </Kpi>
+          {/snippet}
+          {#if sum}
+            <Kpi
+              label={m.reviews_stat_last30()}
+              value={String(sum.visits.last30Count)}
+              sub={sum.visits.last30Average != null
+                ? m.reviews_stat_last30_hint({ average: avg(sum.visits.last30Average)! })
+                : m.cust_u4_rev_none_30()}
+            />
+            {#if unreplied > 0}
+              <Kpi
+                label={m.cust_u4_rev_unreplied()}
+                value={String(unreplied)}
+                tone="warning"
+                sub={m.cust_u4_rev_replied_sub({
+                  replied: sum.visits.repliedCount,
+                  count: sum.visits.count,
+                })}
+                action={{
+                  href: href({ replied: 'no' }, 'visits'),
+                  label: m.cust_u4_rev_reply_now(),
+                }}
+              />
+            {:else if sum.visits.count > 0}
+              <Kpi label={m.cust_u4_rev_unreplied()} quietLine={m.cust_u4_rev_all_replied()} />
             {/if}
-          </Kpi>
-        {/snippet}
-        {#if sum}
-          <Kpi
-            label={m.reviews_stat_last30()}
-            value={String(sum.visits.last30Count)}
-            sub={sum.visits.last30Average != null
-              ? m.reviews_stat_last30_hint({ average: avg(sum.visits.last30Average)! })
-              : m.cust_u4_rev_none_30()}
-          />
-          {#if unreplied > 0}
-            <Kpi
-              label={m.cust_u4_rev_unreplied()}
-              value={String(unreplied)}
-              tone="warning"
-              sub={m.cust_u4_rev_replied_sub({
-                replied: sum.visits.repliedCount,
-                count: sum.visits.count,
-              })}
-              action={{ href: href({ replied: 'no' }, 'visits'), label: m.cust_u4_rev_reply_now() }}
-            />
-          {:else if sum.visits.count > 0}
-            <Kpi label={m.cust_u4_rev_unreplied()} quietLine={m.cust_u4_rev_all_replied()} />
+            {#if sum.visits.privateCount > 0}
+              <Kpi
+                label={m.cust_u4_rev_private()}
+                value={String(sum.visits.privateCount)}
+                sub={m.cust_u4_rev_private_sub()}
+                action={{ href: href({ who: 'private' }, 'visits'), label: m.cust_u4_rev_read() }}
+              />
+            {/if}
+            {#if sum.dishes.count > 0}
+              <Kpi
+                label={itemsLiked}
+                value={sum.dishes.likedPercent != null
+                  ? m.reviews_percent({ n: sum.dishes.likedPercent })
+                  : m.reviews_stat_none()}
+                sub={m.reviews_stat_dishes_hint({ count: sum.dishes.count })}
+              />
+            {/if}
+            {#if sum.delivery.count > 0}
+              <Kpi
+                label={m.reviews_stat_delivery()}
+                value={m.reviews_stat_delivery_value({
+                  up: sum.delivery.up,
+                  down: sum.delivery.down,
+                })}
+                sub={m.reviews_stat_delivery_hint({ count: sum.delivery.count })}
+                tone={sum.delivery.down > sum.delivery.up ? 'warning' : 'default'}
+              />
+            {/if}
           {/if}
-          {#if sum.visits.privateCount > 0}
-            <Kpi
-              label={m.cust_u4_rev_private()}
-              value={String(sum.visits.privateCount)}
-              sub={m.cust_u4_rev_private_sub()}
-              action={{ href: href({ who: 'private' }, 'visits'), label: m.cust_u4_rev_read() }}
-            />
-          {/if}
-          {#if sum.dishes.count > 0}
-            <Kpi
-              label={itemsLiked}
-              value={sum.dishes.likedPercent != null
-                ? m.reviews_percent({ n: sum.dishes.likedPercent })
-                : m.reviews_stat_none()}
-              sub={m.reviews_stat_dishes_hint({ count: sum.dishes.count })}
-            />
-          {/if}
-          {#if sum.delivery.count > 0}
-            <Kpi
-              label={m.reviews_stat_delivery()}
-              value={m.reviews_stat_delivery_value({
-                up: sum.delivery.up,
-                down: sum.delivery.down,
-              })}
-              sub={m.reviews_stat_delivery_hint({ count: sum.delivery.count })}
-              tone={sum.delivery.down > sum.delivery.up ? 'warning' : 'default'}
-            />
-          {/if}
-        {/if}
-      </KpiGrid>
+        </KpiGrid>
+      </div>
 
       {#if tab === 'visits'}
         <Section title={m.reviews_tab_visits()} count={visits.data ? visits.data.total : null}>
@@ -644,6 +653,7 @@
                           <Button
                             variant="ghost"
                             size="sm"
+                            class="min-h-10"
                             loading={unhiding === r.id}
                             onclick={() => unhide('dish', r.id)}
                             data-testid="review-unhide-{r.id}"
@@ -653,6 +663,7 @@
                           <Button
                             variant="ghost"
                             size="sm"
+                            class="min-h-10"
                             onclick={() => askHide('dish', r.id)}
                             data-testid="review-hide-{r.id}"
                             ><Icon name="eye-off" size={16} />{m.reviews_hide()}</Button
@@ -671,11 +682,14 @@
         <Section
           title={m.reviews_tab_delivery()}
           count={delivery.data ? delivery.data.total : null}
-          description={m.reviews_delivery_private_note()}
         >
-          <span class="sr-only" data-testid="delivery-private-note"
-            >{m.reviews_delivery_private_note()}</span
+          <p
+            class="flex items-start gap-2 text-sm text-muted-foreground"
+            data-testid="delivery-private-note"
           >
+            <Icon name="lock" size={16} class="mt-0.5 shrink-0" />
+            <span>{m.reviews_delivery_private_note()}</span>
+          </p>
           <FilterBar>
             {#snippet filters()}
               {@render filter(m.reviews_filter_thumbs(), 'thumbs', thumbs ?? '', thumbsOptions)}
@@ -742,7 +756,7 @@
                       {/if}
                       <p class="text-[0.8125rem] text-muted-foreground">
                         {r.driverName ?? m.reviews_delivery_no_rider()} · {m.reviews_order_short({
-                          number: r.orderNumber,
+                          number: r.dailyNumber != null ? `#${r.dailyNumber}` : r.orderNumber,
                         })}
                       </p>
                     </li>

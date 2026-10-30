@@ -70,6 +70,7 @@
   let toggling = $state<string | null>(null);
 
   async function toggle(promo: LoyaltyPromotion) {
+    if (toggling) return;
     toggling = promo.id;
     try {
       const saved = await updateLoyaltyPromotion(client, p!.businessId, promo.id, {

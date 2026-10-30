@@ -172,6 +172,7 @@
       return detail.data?.redemptions ?? [];
     },
     getRowId: (r) => r.id,
+    features: { pagination: { pageSizes: [25] } },
     columns: [
       textColumn<CouponRedemptionRow>({
         id: 'order',
@@ -300,6 +301,7 @@
                     { key: 'released', label: m.mkt_u4_coupons_given_back(), tone: 'muted' },
                   ]}
                   stacked
+                  categories="ordered"
                   scale={{ kind: 'count' }}
                 />
                 {#snippet footnote()}{m.mkt_u4_coupons_by_week_note({

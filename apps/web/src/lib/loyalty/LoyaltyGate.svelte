@@ -88,10 +88,5 @@
     {/snippet}
   </PageEmpty>
 {:else}
-  <PageEmpty
-    kind="restricted"
-    level={2}
-    title={restrictedTitle}
-    description={restrictedBody}
-  />
+  <PageEmpty kind="restricted" level={2} title={restrictedTitle} description={restrictedBody} />
 {/if}

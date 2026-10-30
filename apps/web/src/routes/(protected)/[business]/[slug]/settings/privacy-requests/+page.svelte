@@ -2,9 +2,12 @@
   import {
     fetchBusinessPrivacyRequest,
     fetchBusinessPrivacyRequests,
+    formatCount,
+    formatDate,
     privacyRequestKeys,
     updateBusinessPrivacyRequest,
     type BusinessPrivacyRequestListParams,
+    type PrivacyRequestRow,
     type UpdatePrivacyRequestBody,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
@@ -12,34 +15,48 @@
   import { m } from '@ocopus/i18n/messages';
   import RichText from '$lib/i18n/RichText.svelte';
   import { slot } from '$lib/i18n/rich';
-  import { kindLabel } from '$lib/privacy/labels';
   import {
-    Badge,
+    clockLabel,
+    daysRemainingLabel,
+    kindLabel,
+    statusLabel,
+    subjectKindLabel,
+  } from '$lib/privacy/labels';
+  import {
+    Button,
+    Cell,
+    DataTable,
     ErrorState,
-    Field,
+    FilterBar,
+    Icon,
+    Input,
+    PageEmpty,
     PageHeader,
+    Section,
     Select,
     Sheet,
     Skeleton,
-    TableSkeleton,
+    createDataTable,
+    renderComponent,
+    renderSnippet,
+    textColumn,
+    type ColumnDef,
   } from '@ocopus/ui';
-  import Pager from '$lib/admin/Pager.svelte';
-  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
-  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
+  import { onMount } from 'svelte';
   import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
   import PrivacyRequestPanel from '$lib/privacy/PrivacyRequestPanel.svelte';
   import { customersHrefForRequest } from '$lib/customers/privacy-handoff';
-  import PrivacyRequestTable from '$lib/privacy/PrivacyRequestTable.svelte';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
 
   /**
-   * Settings › Privacy requests (compliance PR-4). Your business is the data
-   * fiduciary for its guests: when one asks (through the request form Luna
-   * runs, or by writing to us) the request lands here with the days left to
-   * answer. Owners and managers answer it with the customer export or erase
-   * and close it with the outcome. Newest first; filters and search in the
-   * URL (the email links search by reference).
+   * Settings › Privacy requests (compliance PR-4; UI-4e List). Your business
+   * is the data fiduciary for its guests: when one asks (through the request
+   * form Luna runs, or by writing to us) the request lands here with the days
+   * left to answer. Owners and managers answer it with the customer export
+   * or erase and close it with the outcome. Newest first; filters, search
+   * and sort in the URL (the email links search by reference). A row holds
+   * what is asked and its clock, never the guest's contact details.
    */
   const ws = settingsWorkspace();
   const canEdit = $derived(ws.access.sections['privacy-requests'].write);
@@ -64,7 +81,7 @@
   });
   const section = sectionState(
     () => result,
-    () => ({ isEmpty: (r) => r.data.length === 0 }),
+    () => ({ isEmpty: (r) => r.data.length === 0 && list.view.activeFilters === 0 }),
   );
 
   const ALL = '';
@@ -73,6 +90,29 @@
     { value: 'active', label: m.privacy_settings_state_open() },
     { value: 'closed', label: m.privacy_settings_state_closed() },
   ]);
+
+  // ── search, debounced into the URL ──
+  let searchText = $state('');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const fromUrl = list.view.search ?? '';
+    if (timer === undefined && fromUrl !== searchText.trim()) searchText = fromUrl;
+  });
+  onMount(() => () => clearTimeout(timer));
+  function onSearch(value: string) {
+    searchText = value;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      list.set({ q: value.trim() || null });
+    }, 300);
+  }
+  function clearFilters() {
+    clearTimeout(timer);
+    timer = undefined;
+    searchText = '';
+    list.reset();
+  }
 
   let openId = $state<string | null>(null);
   const detail = createQuery(() => ({
@@ -107,92 +147,211 @@
     });
     return next;
   }
+
+  const clockTone = (state: string) =>
+    state === 'overdue' ? 'destructive' : state === 'alert' ? 'warning' : 'default';
+  const quietClock = (r: PrivacyRequestRow) =>
+    r.clock.state === 'not_started' || r.clock.state === 'closed';
+
+  const columns: ColumnDef<PrivacyRequestRow>[] = [
+    {
+      id: 'request',
+      header: m.privacy_head_request(),
+      accessorFn: (r) => kindLabel(r.kind),
+      enableSorting: false,
+      size: 260,
+      meta: { label: m.privacy_head_request(), primary: true },
+      cell: ({ row }) => renderSnippet(requestCell, row.original),
+    },
+    textColumn<PrivacyRequestRow>({
+      id: 'receivedAt',
+      header: m.privacy_head_received(),
+      value: (r) => (r.receivedAt ? formatDate(r.receivedAt) : m.privacy_not_verified()),
+      def: { size: 150 },
+    }),
+    {
+      id: 'dueAt',
+      header: m.privacy_head_days_left(),
+      accessorFn: (r) => r.clock.daysRemaining ?? Number.MAX_SAFE_INTEGER,
+      size: 150,
+      meta: { label: m.privacy_head_days_left() },
+      cell: ({ row }) =>
+        renderComponent(Cell, {
+          value: quietClock(row.original)
+            ? clockLabel(row.original.clock.state)
+            : daysRemainingLabel(row.original.clock.daysRemaining),
+          tone: clockTone(row.original.clock.state),
+          quiet: quietClock(row.original),
+        }),
+    },
+    textColumn<PrivacyRequestRow>({
+      id: 'status',
+      header: m.privacy_head_status(),
+      value: (r) => statusLabel(r.status),
+      def: { enableSorting: false, size: 150 },
+    }),
+  ];
+
+  const model = createDataTable<PrivacyRequestRow>({
+    get data() {
+      return result.data?.data ?? [];
+    },
+    get rowCount() {
+      return result.data?.total ?? 0;
+    },
+    columns,
+    getRowId: (r) => r.id,
+    mode: 'server',
+    features: { sorting: true, pagination: { pageSizes: [result.data?.limit ?? 25] } },
+    state: {
+      get sorting() {
+        const v = list.view;
+        return v.sortBy === 'receivedAt' || v.sortBy === 'dueAt'
+          ? [{ id: v.sortBy, desc: v.sortOrder === 'desc' }]
+          : [];
+      },
+      get pagination() {
+        return { pageIndex: list.view.page - 1, pageSize: result.data?.limit ?? 25 };
+      },
+    },
+    onStateChange: (next, previous) => {
+      if (JSON.stringify(next.sorting) !== JSON.stringify(previous.sorting)) {
+        const s = next.sorting[0];
+        list.set(s ? { sort: s.id, order: s.desc ? 'desc' : 'asc' } : { sort: null, order: null });
+        return;
+      }
+      const idx = next.pagination.pageIndex;
+      if (idx !== list.view.page - 1) list.setPage(idx + 1);
+    },
+  });
+  const tableStatus = $derived(
+    section.current.status === 'loading'
+      ? 'loading'
+      : section.current.status === 'error'
+        ? 'error'
+        : 'data',
+  );
+  const metaLine = $derived(
+    result.data
+      ? [
+          result.data.openCount > 0
+            ? m.privacy_settings_open({ count: result.data.openCount })
+            : null,
+          result.data.overdueCount > 0
+            ? m.privacy_settings_overdue({ count: result.data.overdueCount })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '',
+  );
+  const countText = $derived(
+    result.data && list.view.activeFilters > 0
+      ? m.cust_u4_count({ count: result.data.total, shown: formatCount(result.data.total) })
+      : null,
+  );
 </script>
 
 <svelte:head><title>{m.privacy_settings_head_title({ business: ws.name })}</title></svelte:head>
 
-<div class="flex flex-col">
-  <PageHeader
-    class="pb-8 sm:pb-10"
-    title={m.privacy_settings_title()}
-    description={m.privacy_settings_lead()}
-  />
-
-  <p class="mb-4 max-w-2xl text-sm leading-6 text-muted-foreground">
-    <RichText text={m.privacy_settings_how({ path: slot('path') })}
-      >{#snippet part()}<span class="font-mono text-xs">{guestNoticePath(ws.slug)}</span
-        >{/snippet}</RichText
+{#snippet requestCell(r: PrivacyRequestRow)}
+  <div class="flex min-w-0 flex-col items-start">
+    <Button
+      variant="link"
+      class="h-auto min-h-10 px-0 font-medium text-foreground"
+      data-row-primary
+      href={`${ws.base}/privacy-requests?q=${r.id}`}
+      onclick={(e: MouseEvent) => {
+        e.preventDefault();
+        openId = r.id;
+      }}>{kindLabel(r.kind)}</Button
     >
-  </p>
+    <span class="text-xs text-muted-foreground">
+      <span class="tabular-nums">{r.reference}</span> · {subjectKindLabel(r.subjectKind)}
+    </span>
+  </div>
+{/snippet}
 
-  <ListToolbar
-    {list}
-    label={m.privacy_settings_filter()}
-    searchPlaceholder={m.privacy_settings_search()}
-    total={result.data?.total}
-    noun={[m.privacy_noun_request(), m.privacy_noun_requests()]}
-    updatedAt={result.dataUpdatedAt}
-    fetching={result.isFetching}
-    onRefresh={() => {
-      list.release();
-      void result.refetch();
-    }}
+{#snippet how()}
+  <RichText text={m.privacy_settings_how({ path: slot('path') })}
+    >{#snippet part()}<span class="font-mono text-xs">{guestNoticePath(ws.slug)}</span
+      >{/snippet}</RichText
   >
-    {#snippet filters()}
-      <Field.Root class="w-44">
-        <Field.Label>{m.privacy_settings_state()}</Field.Label>
-        <Select
-          options={stateOptions}
-          value={list.view.facets.state ?? ALL}
-          onValueChange={(v) => list.set({ state: v || null })}
-        />
-      </Field.Root>
-    {/snippet}
-    {#snippet meta()}
-      {#if result.data && result.data.overdueCount > 0}
-        <Badge tone="destructive"
-          >{m.privacy_settings_overdue({ count: result.data.overdueCount })}</Badge
-        >
-      {/if}
-      {#if result.data && result.data.openCount > 0}
-        <Badge tone="warning">{m.privacy_settings_open({ count: result.data.openCount })}</Badge>
-      {/if}
-    {/snippet}
-  </ListToolbar>
+{/snippet}
 
-  {#if section.current.status === 'loading'}
-    <TableSkeleton
-      label={m.privacy_settings_loading()}
-      headers={[
-        m.privacy_head_request(),
-        m.privacy_head_received(),
-        m.privacy_head_days_left(),
-        m.privacy_head_status(),
-      ]}
-    />
-  {:else if section.current.status === 'error'}
-    <ErrorState
-      level={2}
-      title={m.privacy_settings_load_failed()}
-      message={section.current.error.message}
-      onRetry={() => result.refetch()}
-      retrying={result.isFetching}
-    />
-  {:else if section.current.status === 'empty'}
-    <ListEmpty {list} icon="privacy" title={m.privacy_settings_empty()} />
-  {:else if result.data}
-    <PrivacyRequestTable
-      data={result.data}
-      {list}
-      fetching={result.isFetching && !result.isRefetching}
-      hrefOf={(id) => `${ws.base}/privacy-requests?q=${id}`}
-      onOpen={(id) => (openId = id)}
-    />
-    <Pager
-      page={result.data.page}
-      totalPages={result.data.totalPages}
-      onPage={(p) => list.setPage(p)}
-    />
+<div class="flex flex-col gap-8">
+  <PageHeader title={m.privacy_settings_title()} description={m.privacy_settings_lead()}>
+    {#snippet meta()}{metaLine}{/snippet}
+  </PageHeader>
+
+  {#if section.current.status === 'empty'}
+    <PageEmpty kind="first-run" icon="privacy" title={m.privacy_settings_empty()}>
+      {#snippet actions()}<p class="max-w-prose text-sm text-muted-foreground">
+          {@render how()}
+        </p>{/snippet}
+    </PageEmpty>
+  {:else}
+    <Section title={m.privacy_settings_title()} count={result.data?.total ?? null}>
+      <div class="flex flex-col gap-4" role="search" aria-label={m.privacy_settings_filter()}>
+        <FilterBar count={countText}>
+          {#snippet search()}
+            <div class="relative min-w-0 flex-1">
+              <Icon
+                name="search"
+                size={16}
+                class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                value={searchText}
+                placeholder={m.privacy_settings_search()}
+                aria-label={m.cust_u4_dsr_search()}
+                oninput={(e) => onSearch((e.currentTarget as HTMLInputElement).value)}
+                class="h-11 pl-9"
+              />
+            </div>
+          {/snippet}
+          {#snippet filters()}
+            <Select
+              options={stateOptions}
+              value={list.view.facets.state ?? ALL}
+              aria-label={`${m.privacy_settings_state()}: ${
+                stateOptions.find((o) => o.value === (list.view.facets.state ?? ALL))?.label ?? ''
+              }`}
+              onValueChange={(v) => list.set({ state: v || null })}
+              class="w-44"
+            />
+          {/snippet}
+          {#snippet end()}
+            <Button
+              variant="ghost"
+              class="min-h-11"
+              loading={result.isFetching}
+              onclick={() => {
+                list.release();
+                void result.refetch();
+              }}><Icon name="refresh" size={16} />{m.cust_u4_dsr_refresh()}</Button
+            >
+          {/snippet}
+        </FilterBar>
+        <DataTable
+          {model}
+          label={m.privacy_settings_title()}
+          status={tableStatus}
+          errorMessage={m.privacy_settings_load_failed()}
+          onRetry={() => result.refetch()}
+          retrying={result.isFetching}
+          rowLabel={(r) => kindLabel(r.kind)}
+          stickyFirstColumn
+          skeletonRows={5}
+        >
+          {#snippet empty()}
+            <PageEmpty kind="filtered" title={m.cust_u4_dsr_no_match()} onClear={clearFilters} />
+          {/snippet}
+        </DataTable>
+      </div>
+      {#snippet footnote()}{@render how()}{/snippet}
+    </Section>
   {/if}
 </div>
 

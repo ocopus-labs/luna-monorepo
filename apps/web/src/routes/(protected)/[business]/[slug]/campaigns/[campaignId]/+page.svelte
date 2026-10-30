@@ -23,8 +23,6 @@
     ErrorState,
     FactList,
     Icon,
-    Kpi,
-    KpiGrid,
     PageEmpty,
     PageHeader,
     RowActions,
@@ -62,8 +60,8 @@
    *
    * UI-4e (Detail archetype): `PageHeader` (back, status badge, the status
    * detail and audience as its meta line, Stop / Resume as actions, Delete
-   * in the overflow menu), a `KpiGrid` once sending started (sent leads;
-   * came back, failed, excluded and waiting only when they aren't zero), a
+   * in the overflow menu), a `FactList` once sending started (sent and
+   * came back; failed, excluded and waiting only when they aren't zero), a
    * `FunnelChart` from the audience through sent to customers who ordered
    * within 14 days of the email (a return rate, not attribution: opens aren't
    * tracked), then the history, the reasons, the audience and the message on
@@ -187,8 +185,7 @@
     c.status === 'draft' ||
     c.status === 'scheduled' ||
     (c.figures.recipients === 0 && !c.sendStartedAt);
-  const waitingOf = (c: CampaignView) =>
-    c.figures.pending + c.figures.sending + c.figures.deferred;
+  const waitingOf = (c: CampaignView) => c.figures.pending + c.figures.sending + c.figures.deferred;
   const audienceOf = (c: CampaignView) =>
     c.segmentDeleted
       ? m.campaigns_seg_deleted()
@@ -222,6 +219,69 @@
         display: formatCount(back.customers),
       },
     ];
+  }
+
+  /**
+   * The send in figures (Detail archetype: a `FactList`, not a summary
+   * grid): sent and came back always; failed, excluded at send and waiting
+   * only when they aren't zero, coloured as the exception they are.
+   */
+  function figureFacts(
+    c: CampaignView,
+    back: { customers: number; days: number; open: boolean } | null,
+  ): Fact[] {
+    const f = c.figures;
+    const out: Fact[] = [
+      {
+        id: 'sent',
+        label: m.campaigns_status_sent(),
+        value: formatCount(f.sent),
+        sub: f.recipients
+          ? m.campaigns_fig_of_recipients({ count: formatCount(f.recipients) })
+          : undefined,
+      },
+    ];
+    if (back)
+      out.push({
+        id: 'back',
+        label: m.mkt_u4_campaigns_came_back(),
+        value: formatCount(back.customers),
+        sub: back.open
+          ? m.mkt_u4_campaigns_came_back_open({ days: back.days })
+          : m.mkt_u4_campaigns_came_back_sub({ days: back.days }),
+      });
+    out.push(
+      f.failed > 0
+        ? {
+            id: 'failed',
+            label: m.campaigns_status_failed(),
+            value: formatCount(f.failed),
+            tone: 'destructive',
+            sub: m.campaigns_fig_not_delivered_provider(),
+          }
+        : {
+            id: 'failed',
+            label: m.campaigns_status_failed(),
+            value: m.mkt_u4_campaigns_none_failed(),
+          },
+    );
+    if (f.excludedAtSend > 0)
+      out.push({
+        id: 'excluded',
+        label: m.campaigns_fig_excluded_send(),
+        value: formatCount(f.excludedAtSend),
+        sub: m.campaigns_fig_consent_changed(),
+      });
+    const waiting = waitingOf(c);
+    if (waiting > 0)
+      out.push({
+        id: 'waiting',
+        label: m.campaigns_fig_waiting(),
+        value: formatCount(waiting),
+        tone: 'warning',
+        sub: f.deferred > 0 ? m.campaigns_fig_held({ count: formatCount(f.deferred) }) : undefined,
+      });
+    return out;
   }
 
   function audienceFacts(snap: NonNullable<CampaignView['audienceSnapshot']>): Fact[] {
@@ -397,15 +457,7 @@
             title={m.campaigns_campaign()}
             back={{ href: `${p.tenant}/campaigns`, label: m.campaigns_title() }}
           />
-          <KpiGrid label={m.campaigns_campaign()} loading>
-            {#snippet lead()}<Kpi
-                emphasis="lead"
-                label={m.campaigns_status_sent()}
-                loading
-              />{/snippet}
-            <Kpi label={m.campaigns_status_failed()} loading />
-            <Kpi label={m.campaigns_fig_waiting()} loading />
-          </KpiGrid>
+          <FactList label={m.campaigns_campaign()} facts={[]} loading skeleton={3} />
           <Section title={m.campaigns_seg_rule_status()} loading>
             <Skeleton class="h-40 w-full max-w-xl" />
           </Section>
@@ -466,54 +518,10 @@
           {#if before}
             <p class="text-sm text-muted-foreground">{m.mkt_u4_campaigns_counted_later()}</p>
           {:else}
-            <KpiGrid label={m.campaigns_fig_label({ name: c.name })}>
-              {#snippet lead()}
-                <Kpi
-                  emphasis="lead"
-                  label={m.campaigns_status_sent()}
-                  value={formatCount(f.sent)}
-                  sub={f.recipients
-                    ? m.campaigns_fig_of_recipients({ count: formatCount(f.recipients) })
-                    : null}
-                />
-              {/snippet}
-              {#if d.cameBack}
-                <Kpi
-                  label={m.mkt_u4_campaigns_came_back()}
-                  value={formatCount(d.cameBack.customers)}
-                  sub={d.cameBack.open
-                    ? m.mkt_u4_campaigns_came_back_open({ days: d.cameBack.days })
-                    : m.mkt_u4_campaigns_came_back_sub({ days: d.cameBack.days })}
-                />
-              {/if}
-              {#if f.failed > 0}
-                <Kpi
-                  label={m.campaigns_status_failed()}
-                  value={formatCount(f.failed)}
-                  tone="destructive"
-                  sub={m.campaigns_fig_not_delivered_provider()}
-                />
-              {:else}
-                <Kpi label={m.campaigns_status_failed()} quietLine={m.mkt_u4_campaigns_none_failed()} />
-              {/if}
-              {#if f.excludedAtSend > 0}
-                <Kpi
-                  label={m.campaigns_fig_excluded_send()}
-                  value={formatCount(f.excludedAtSend)}
-                  sub={m.campaigns_fig_consent_changed()}
-                />
-              {/if}
-              {#if waitingOf(c) > 0}
-                <Kpi
-                  label={m.campaigns_fig_waiting()}
-                  value={formatCount(waitingOf(c))}
-                  tone="warning"
-                  sub={f.deferred > 0
-                    ? m.campaigns_fig_held({ count: formatCount(f.deferred) })
-                    : null}
-                />
-              {/if}
-            </KpiGrid>
+            <FactList
+              label={m.campaigns_fig_label({ name: c.name })}
+              facts={figureFacts(c, d.cameBack)}
+            />
           {/if}
 
           {#if funnel}
@@ -585,7 +593,7 @@
       description={cfg.body}
       confirmLabel={cfg.label}
       tone={cfg.tone}
-      busy={busy}
+      {busy}
       onConfirm={() => run(confirm!)}
       onCancel={() => (confirm = null)}
     />

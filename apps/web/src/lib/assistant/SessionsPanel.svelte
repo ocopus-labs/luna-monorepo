@@ -212,7 +212,9 @@
       data-assistant-search
     />
     <Field.Root orientation="horizontal" class="min-h-10 justify-between">
-      <Field.Label class="text-sm font-normal text-muted-foreground">{m.ai_u4_archived()}</Field.Label>
+      <Field.Label class="text-sm font-normal text-muted-foreground"
+        >{m.ai_u4_archived()}</Field.Label
+      >
       <Switch bind:checked={archived} />
     </Field.Root>
   </div>
@@ -272,11 +274,8 @@
         {/each}
       </ul>
       {#if moreCursor}
-        <Button
-          variant="ghost"
-          class="mt-2 w-full"
-          loading={loadingMore}
-          onclick={loadMore}>{m.ai_u4_load_more()}</Button
+        <Button variant="ghost" class="mt-2 w-full" loading={loadingMore} onclick={loadMore}
+          >{m.ai_u4_load_more()}</Button
         >
       {/if}
     {/if}

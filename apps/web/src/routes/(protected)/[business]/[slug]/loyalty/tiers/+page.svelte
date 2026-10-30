@@ -3,7 +3,6 @@
     ApiError,
     fetchLoyaltyTiers,
     formatCount,
-    formatPoints,
     invalidateLoyalty,
     loyaltyKeys,
     saveLoyaltyTiers,
@@ -25,7 +24,6 @@
     PageEmpty,
     PageHeader,
     PageTabs,
-    Section,
     TableSkeleton,
     countColumn,
     createDataTable,
@@ -472,7 +470,8 @@
               <FormFooter
                 {changes}
                 {saving}
-                error={error ?? (touched && (orderError || duplicateName) ? m.settings_save_unsaved() : null)}
+                error={error ??
+                  (touched && (orderError || duplicateName) ? m.settings_save_unsaved() : null)}
                 onSave={() => void save()}
                 onDiscard={discard}
               />

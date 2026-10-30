@@ -80,7 +80,12 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
   });
 
   it('whole-page blocks: switched off, not set up, plan and role; not grace or transient', () => {
-    for (const code of ['ASSISTANT_NOT_AVAILABLE', 'NO_APPROVAL_SECRET', 'NO_TOOLS', 'FEATURE_NOT_IN_PLAN'])
+    for (const code of [
+      'ASSISTANT_NOT_AVAILABLE',
+      'NO_APPROVAL_SECRET',
+      'NO_TOOLS',
+      'FEATURE_NOT_IN_PLAN',
+    ])
       expect(blocksWholePage(code)).toBe(true);
     for (const code of ['FEATURE_GRACE_READONLY', 'NO_PROVIDER', 'NETWORK', 'RATE_LIMITED', null])
       expect(blocksWholePage(code)).toBe(false);

@@ -282,11 +282,7 @@
                   sub={m.mkt_u4_loyalty_worth({ amount: formatMoney(f.liability, cur) })}
                 />
               {/snippet}
-              <Kpi
-                label={m.loyalty_row_earned()}
-                value={formatPoints(f.earned)}
-                sub={m.mkt_u4_loyalty_in_period({ period: label })}
-              >
+              <Kpi label={m.loyalty_row_earned()} value={formatPoints(f.earned)} sub={label}>
                 {#if anyMovement}
                   <SparkBar
                     values={weeks.map((w) => w.values.earned)}
@@ -307,11 +303,6 @@
                   value={formatPoints(f.expiringIn30Days)}
                   tone="warning"
                   sub={m.mkt_u4_loyalty_expiring_sub()}
-                />
-              {:else}
-                <Kpi
-                  label={m.loyalty_expiring_30()}
-                  quietLine={m.mkt_u4_loyalty_nothing_expiring()}
                 />
               {/if}
               <Kpi
@@ -346,10 +337,7 @@
             </Section>
 
             {#if access.topMembers && o.topMembers}
-              <Section
-                title={m.loyalty_top_members()}
-                description={m.mkt_u4_loyalty_top_desc()}
-              >
+              <Section title={m.loyalty_top_members()} description={m.mkt_u4_loyalty_top_desc()}>
                 {#if o.topMembers.length}
                   <DataTable
                     model={topModel}

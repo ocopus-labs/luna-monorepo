@@ -3,7 +3,6 @@
     couponKeys,
     dateKey,
     fetchCoupons,
-    formatMoney,
     toSectionState,
     type CouponList,
     type CouponStatusFilter,
@@ -86,9 +85,6 @@
   );
   const todayKey = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
 
-  const detail = (c: CouponView) => `${p!.tenant}/coupons/${c.id}`;
-  const minOrder = (c: CouponView) =>
-    c.minOrderValue > 0 ? formatMoney(c.minOrderValue, p!.currency) : m.common_none();
   const perCustomer = (c: CouponView) =>
     c.perCustomerLimit
       ? c.firstOrderOnly

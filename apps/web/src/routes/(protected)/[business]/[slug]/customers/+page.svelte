@@ -146,7 +146,7 @@
 
   /** The figures in words, on the header's meta line (a List has no summary grid). */
   const metaLine = $derived(
-    s
+    s && s.total > 0
       ? [
           m.cust_u4_meta_total({ count: s.total, shown: formatCount(s.total) }),
           s.inactive ? m.cust_list_inactive_count({ count: formatCount(s.inactive) }) : null,
@@ -277,9 +277,12 @@
         return { pageIndex: pageNo - 1, pageSize: PAGE_SIZE };
       },
       // STAFF never get money (the API sends null): the column isn't drawn.
-      // Points only where the business runs loyalty.
+      // Points only where the business runs loyalty and someone on the page has some.
       get columnVisibility() {
-        return { spend: !!access?.money, points: loyaltyOn };
+        return {
+          spend: !!access?.money,
+          points: loyaltyOn && rows.some((r) => (r.points ?? 0) !== 0),
+        };
       },
     },
     onStateChange: (next) => {
@@ -305,7 +308,7 @@
 >
 
 {#snippet header(withActions: boolean)}
-  <PageHeader title={noun} description={withActions ? m.cust_list_lead() : undefined}>
+  <PageHeader title={noun} description={m.cust_list_lead()}>
     {#snippet meta()}{#if metaLine}{metaLine}{/if}{/snippet}
     {#snippet actions()}
       {#if withActions && access}
@@ -367,7 +370,8 @@
   </div>
 {:else}
   <div class="flex flex-col gap-10 pb-24 sm:pb-8">
-    {@render header(true)}
+    <!-- First run: the empty state carries the one next step, not the header. -->
+    {@render header(listSection.status !== 'empty')}
 
     {#if privacyRequest}
       <Alert tone="info">

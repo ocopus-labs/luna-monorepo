@@ -96,7 +96,6 @@
       postalAddress: s.settings.postalAddress ?? '',
     };
   }
-  const dirty = $derived(!!d && JSON.stringify(d) !== initial);
   const tabsList = $derived(p && access ? campaignsTabs(p, access, 'settings') : []);
   /** Fields that differ from the saved settings (FormFooter, in words). */
   const changes = $derived.by(() => {

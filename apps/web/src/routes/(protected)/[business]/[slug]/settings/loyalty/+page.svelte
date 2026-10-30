@@ -299,7 +299,9 @@
             <Icon
               name={form.baseline?.enabled ? 'check-circle' : 'info'}
               size={16}
-              class="mt-0.5 shrink-0 {form.baseline?.enabled ? 'text-success' : 'text-muted-foreground'}"
+              class="mt-0.5 shrink-0 {form.baseline?.enabled
+                ? 'text-success'
+                : 'text-muted-foreground'}"
             />
             <span class="text-pretty">{line}</span>
           </li>
