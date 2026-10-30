@@ -6,7 +6,6 @@
     fetchLedgerOpening,
     formatDateKey,
     formatDateTime,
-    formatMoney,
     postLedgerOpening,
     saveLedgerOpening,
     searchKey,
@@ -16,24 +15,37 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    Alert,
     Button,
     Checkbox,
     Combobox,
     ConfirmDialog,
+    DataTable,
     ErrorState,
+    FactList,
     Field,
+    FormFooter,
+    FormSkeleton,
+    Icon,
     IconButton,
     Input,
     MoneyInput,
+    PageHeader,
     Select,
-    Skeleton,
-    Table,
+    SettingRow,
+    SettingsGroup,
+    createDataTable,
+    moneyText,
+    renderSnippet,
+    type ColumnDef,
+    type Fact,
     toast,
   } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
-  import BooksShell from '$lib/finance/books/BooksShell.svelte';
+  import BooksBody from '$lib/finance/books/BooksBody.svelte';
+  import BooksGate from '$lib/finance/books/BooksGate.svelte';
+  import BooksTabs from '$lib/finance/books/BooksTabs.svelte';
   import { useBooks } from '$lib/finance/books/books.svelte';
+  import { booksMoneyColumn } from '$lib/finance/books/columns';
   import type { PageProps } from './$types';
 
   /**
@@ -44,6 +56,9 @@
    * capital, with retained earnings (or capital) as the balancing figure.
    * Posted as one journal entry by the owner; editable until a closed month
    * covers the go-live date. Every figure shown is the server's.
+   * UI-4c Settings form: one group per part of the entry, the entry's
+   * figures as facts with Post beside them, and the draft's Save in the
+   * shared sticky footer with the unsaved count in words.
    */
   let { data }: PageProps = $props();
   const books = useBooks(() => data);
@@ -58,7 +73,8 @@
   }));
   const o = $derived(opening.data ?? null);
   const cur = $derived(o?.currency ?? p?.currency ?? 'INR');
-  const money = (n: number | null | undefined) => (n == null ? '—' : formatMoney(n, cur));
+  const money = (n: number | null | undefined) =>
+    n == null ? '—' : (moneyText(n, cur, { compactFrom: Infinity, minor: true })?.short ?? '—');
 
   interface DebtorRow {
     key: number;
@@ -201,289 +217,427 @@
     { value: 'retained_earnings', label: m.finance_books_opening_to_retained() },
     { value: 'capital', label: m.finance_books_opening_to_capital() },
   ]);
+
+  // ── Unsaved changes (the draft's footer) ─────────────────────────────
+  const savedDebtors = (x: LedgerOpening) =>
+    JSON.stringify(x.debtors.map((d) => [d.customerId, Number(d.amount)]));
+  const changes = $derived.by(() => {
+    if (!o) return 0;
+    const same = (a: string, b: number | null | undefined) =>
+      (a.trim() === '' ? 0 : Number(a)) === Number(b ?? 0);
+    return [
+      goLiveDate !== (o.goLiveDate ?? o.today),
+      !same(cash, o.cash),
+      !same(bank, o.bank),
+      (stockDeclared.trim() === '' ? null : Number(stockDeclared)) !==
+        (o.stockDeclared == null ? null : Number(o.stockDeclared)),
+      !same(capital, o.capital),
+      balancingTo !== o.balancingTo,
+      JSON.stringify(
+        debtors.filter((d) => d.customerId).map((d) => [d.customerId, Number(d.amount || 0)]),
+      ) !== savedDebtors(o),
+    ].filter(Boolean).length;
+  });
+  function discard() {
+    loadedFrom = null;
+    const x = o;
+    if (x) {
+      loadedFrom = x;
+      goLiveDate = x.goLiveDate ?? x.today;
+      cash = x.cash ? String(x.cash) : '';
+      bank = x.bank ? String(x.bank) : '';
+      stockDeclared = x.stockDeclared == null ? '' : String(x.stockDeclared);
+      capital = x.capital ? String(x.capital) : '';
+      balancingTo = x.balancingTo;
+      debtors = x.debtors.map((d) => ({
+        key: seq++,
+        customerId: d.customerId,
+        name: d.name,
+        amount: String(d.amount),
+      }));
+    }
+  }
+
+  // ── Suppliers' openings (kept on each supplier) ──────────────────────
+  type Creditor = LedgerOpening['creditors'][number];
+  const creditorColumns: ColumnDef<Creditor>[] = [
+    {
+      id: 'supplier',
+      header: m.finance_books_opening_supplier(),
+      enableSorting: false,
+      meta: { primary: true, label: m.finance_books_opening_supplier() },
+      cell: ({ row }) => renderSnippet(creditorCell, row.original),
+    },
+    booksMoneyColumn<Creditor>({
+      id: 'owed',
+      header: m.finance_books_opening_owed(),
+      amount: (c) => c.amount,
+      currency: () => cur,
+      def: { size: 170 },
+    }),
+  ];
+  const creditors = createDataTable<Creditor>({
+    get data() {
+      return o?.creditors ?? [];
+    },
+    columns: creditorColumns,
+    getRowId: (c) => c.supplierId,
+  });
+
+  // ── The opening entry, as last saved ─────────────────────────────────
+  const entryFacts = $derived<Fact[]>(
+    o
+      ? [
+          {
+            id: 'suspense',
+            label: m.finance_books_opening_suspense(),
+            value: money(o.stockSuspense),
+          },
+          {
+            id: 'adjustment',
+            label: m.finance_books_opening_adjustment(),
+            value: money(o.openingAdjustment),
+          },
+          {
+            id: 'balancing',
+            label: m.finance_books_opening_balancing_amount(),
+            value: money(o.balancingAmount),
+          },
+          {
+            id: 'totals',
+            label: m.finance_books_opening_totals(),
+            value: `${money(o.totalDebit)} = ${money(o.totalCredit)}`,
+            tone: o.totalDebit === o.totalCredit ? 'default' : 'destructive',
+          },
+        ]
+      : [],
+  );
 </script>
 
-<BooksShell
-  page={p}
-  access={books.access}
-  overview={books.overview}
-  current="opening"
-  title={m.finance_books_tab_opening()}
-  lead={m.finance_books_opening_lead()}
-  currency={books.currency}
-  showWhenEmpty
->
-  {#if opening.isError && !opening.data}
-    <ErrorState
-      title={m.finance_books_error()}
-      message={toPresentedError(opening.error).message}
-      onRetry={() => opening.refetch()}
-      class="items-start text-left"
-    />
-  {:else if opening.isPending}
-    <div aria-busy="true" class="flex max-w-3xl flex-col gap-4">
-      <span class="sr-only">{m.finance_books_loading()}</span>
-      {#each [0, 1, 2, 3, 4] as i (i)}
-        <div class="flex gap-4"><Skeleton class="h-4 w-40" /><Skeleton class="h-10 w-56" /></div>
-      {/each}
-    </div>
-  {:else if o}
-    <div data-opening-status={o.status}>
-      {#if posted}
-        <Alert tone={editable ? 'success' : 'info'} title={m.finance_books_opening_posted_title()}>
-          {editable
-            ? m.finance_books_opening_posted_body({
-                date: o.postedAt ? formatDateTime(o.postedAt, { timeZone: p?.timezone }) : '',
-                who: o.postedByName ?? m.finance_books_lock_by_unknown(),
-              })
-            : m.finance_books_opening_locked_body({ date: formatDateKey(o.lockedThrough ?? '') })}
-        </Alert>
-      {:else if o.status === 'draft'}
-        <Alert tone="info">{m.finance_books_opening_draft_body()}</Alert>
-      {/if}
-    </div>
-    {#if o.pending > 0}
-      <p class="text-sm text-muted-foreground">
-        {m.finance_books_bs_pending({ count: o.pending })}
-      </p>
-    {/if}
-    {#if o.entriesBeforeGoLive > 0}
-      <Alert tone="warning"
-        >{m.finance_books_opening_entries_before({ count: o.entriesBeforeGoLive })}</Alert
-      >
-    {/if}
-
-    <form
-      class="flex max-w-3xl flex-col divide-y border-y"
-      onsubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-      novalidate
+{#snippet creditorCell(c: Creditor)}
+  <div class="flex min-w-0 flex-col gap-0.5">
+    <a
+      href={`${p?.tenant}/inventory/payables/${c.supplierId}`}
+      class="-my-2 inline-flex min-h-10 items-center py-2 text-sm font-medium whitespace-normal text-foreground underline-offset-4 hover:underline"
+      >{c.name}</a
     >
-      <div class="grid gap-4 py-5 sm:grid-cols-2">
-        <Field.Root invalid={!!dateError}>
-          <Field.Label>{m.finance_books_opening_go_live()}</Field.Label>
-          <Input
-            type="date"
-            bind:value={goLiveDate}
-            max={o.today}
-            disabled={!canEdit}
-            class="h-11"
+    <span class="text-xs text-muted-foreground"
+      >{c.openingOn
+        ? m.finance_ui_books_opening_as_on({ date: formatDateKey(c.openingOn) })
+        : m.finance_ui_books_opening_no_date()}{c.openingOn && c.openingOn !== goLiveDate
+        ? ` · ${m.finance_books_opening_other_date()}`
+        : ''}</span
+    >
+  </div>
+{/snippet}
+
+<svelte:head
+  ><title
+    >{m.finance_books_tab_opening()} · {m.finance_books_title()}{p
+      ? ` · ${p.businessName}`
+      : ''}</title
+  ></svelte:head
+>
+
+{#if p && access}
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
+    <PageHeader title={m.finance_books_tab_opening()} description={m.finance_books_opening_lead()}>
+      {#snippet tabs()}
+        {#if access?.read}<BooksTabs page={p} {access} current="opening" />{/if}
+      {/snippet}
+    </PageHeader>
+
+    {#if !access.read}
+      <BooksGate page={p} {access} />
+    {:else}
+      <BooksBody overview={books.overview} current="opening" showWhenEmpty>
+        {#if opening.isError && !opening.data}
+          <ErrorState
+            title={m.finance_books_error()}
+            message={toPresentedError(opening.error).message}
+            onRetry={() => opening.refetch()}
+            class="items-start text-left"
           />
-          <Field.Description>{m.finance_books_opening_go_live_hint()}</Field.Description>
-          <Field.Error message={dateError ?? undefined} />
-        </Field.Root>
-      </div>
+        {:else if opening.isPending}
+          <FormSkeleton rows={6} />
+        {:else if o}
+          <div class="flex max-w-[56rem] flex-col gap-8">
+            <div class="flex flex-col gap-1.5 text-sm" data-opening-status={o.status}>
+              {#if posted}
+                <p class="font-medium text-foreground">{m.finance_books_opening_posted_title()}</p>
+                <p class="text-muted-foreground">
+                  {editable
+                    ? m.finance_books_opening_posted_body({
+                        date: o.postedAt
+                          ? formatDateTime(o.postedAt, { timeZone: p?.timezone })
+                          : '',
+                        who: o.postedByName ?? m.finance_books_lock_by_unknown(),
+                      })
+                    : m.finance_books_opening_locked_body({
+                        date: formatDateKey(o.lockedThrough ?? ''),
+                      })}
+                </p>
+              {:else if o.status === 'draft'}
+                <p class="text-muted-foreground">{m.finance_books_opening_draft_body()}</p>
+              {/if}
+              {#if o.pending > 0}
+                <p class="text-muted-foreground">
+                  {m.finance_books_bs_pending({ count: o.pending })}
+                </p>
+              {/if}
+              {#if o.entriesBeforeGoLive > 0}
+                <p class="text-warning-ink">
+                  {m.finance_books_opening_entries_before({ count: o.entriesBeforeGoLive })}
+                </p>
+              {/if}
+            </div>
 
-      <div class="grid gap-4 py-5 sm:grid-cols-2">
-        <Field.Root>
-          <Field.Label>{m.finance_books_opening_cash()}</Field.Label>
-          <MoneyInput bind:value={cash} currency={cur} disabled={!canEdit} />
-        </Field.Root>
-        <Field.Root>
-          <Field.Label>{m.finance_books_opening_bank()}</Field.Label>
-          <MoneyInput bind:value={bank} currency={cur} allowNegative disabled={!canEdit} />
-          <Field.Description>{m.finance_books_opening_bank_hint()}</Field.Description>
-        </Field.Root>
-      </div>
-
-      <div class="grid gap-4 py-5 sm:grid-cols-2">
-        <Field.Root>
-          <Field.Label>{m.finance_books_opening_stock()}</Field.Label>
-          <MoneyInput bind:value={stockDeclared} currency={cur} disabled={!canEdit} />
-          <Field.Description
-            >{m.finance_books_opening_stock_hint({
-              onHand: money(o.stockOnHand),
-              suspense: money(o.stockSuspense),
-            })}</Field.Description
-          >
-        </Field.Root>
-        {#if stockMismatch}
-          <div class="flex flex-col gap-2" data-stock-mismatch>
-            <Alert tone="warning">
-              {m.finance_books_opening_stock_mismatch({
-                declared: money(stockMismatch.declared),
-                onHand: money(stockMismatch.onHand),
-                difference: money(stockMismatch.difference),
-              })}
-            </Alert>
-            <Field.Root orientation="horizontal">
-              <Checkbox bind:checked={acceptStock} />
-              <Field.Label>{m.finance_books_opening_stock_accept()}</Field.Label>
-            </Field.Root>
-          </div>
-        {/if}
-      </div>
-
-      <section class="flex flex-col gap-3 py-5" aria-labelledby="opening-debtors">
-        <div class="flex items-center justify-between gap-3">
-          <h2 id="opening-debtors" class="text-base font-semibold text-foreground">
-            {m.finance_books_opening_debtors()}
-          </h2>
-          {#if canEdit && access?.customers}
-            <Button
-              variant="outline"
-              size="sm"
-              onclick={() =>
-                (debtors = [...debtors, { key: seq++, customerId: '', name: '', amount: '' }])}
-              >{m.finance_books_opening_add_debtor()}</Button
+            <form
+              class="flex flex-col gap-8"
+              onsubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
+              novalidate
             >
-          {/if}
-        </div>
-        {#if debtors.length === 0}
-          <p class="text-sm text-muted-foreground">{m.finance_books_opening_debtors_none()}</p>
-        {:else}
-          <ul class="divide-y" data-opening-debtors>
-            {#each debtors as row (row.key)}
-              <li class="flex flex-wrap items-end gap-3 py-3">
-                {#if canEdit && access?.customers}
-                  <Field.Root class="min-w-0 flex-1 sm:w-72">
-                    <Field.Label>{m.finance_books_customer()}</Field.Label>
-                    <Combobox
-                      value={row.customerId}
-                      options={optionsFor(row)}
-                      placeholder={m.finance_books_customer_search()}
-                      emptyText={term.trim().length < 2
-                        ? m.finance_books_customer_type()
-                        : m.finance_books_customer_none()}
-                      onSearch={(q) => (term = q)}
-                      onValueChange={(id) => {
-                        row.customerId = id;
-                        row.name = optionsFor(row).find((x) => x.value === id)?.label ?? '';
-                      }}
+              <SettingsGroup
+                title={m.finance_ui_books_opening_start_title()}
+                description={m.finance_books_opening_go_live_hint()}
+              >
+                <SettingRow label={m.finance_books_opening_go_live()} error={dateError}>
+                  {#snippet control()}
+                    <Input
+                      type="date"
+                      bind:value={goLiveDate}
+                      max={o.today}
+                      disabled={!canEdit}
+                      aria-label={m.finance_books_opening_go_live()}
+                      class="h-11 w-48"
                     />
-                  </Field.Root>
-                {:else}
-                  <div class="flex min-w-0 flex-1 flex-col gap-1.5 sm:w-72">
-                    <span class="text-sm font-medium text-foreground"
-                      >{m.finance_books_customer()}</span
-                    >
-                    <span class="py-2 text-foreground">{row.name}</span>
+                  {/snippet}
+                </SettingRow>
+              </SettingsGroup>
+
+              <SettingsGroup title={m.finance_ui_books_opening_money_title()}>
+                <SettingRow label={m.finance_books_opening_cash()}>
+                  {#snippet control()}
+                    <MoneyInput
+                      bind:value={cash}
+                      currency={cur}
+                      disabled={!canEdit}
+                      aria-label={m.finance_books_opening_cash()}
+                      class="w-48"
+                    />
+                  {/snippet}
+                </SettingRow>
+                <SettingRow
+                  label={m.finance_books_opening_bank()}
+                  description={m.finance_books_opening_bank_hint()}
+                >
+                  {#snippet control()}
+                    <MoneyInput
+                      bind:value={bank}
+                      currency={cur}
+                      allowNegative
+                      disabled={!canEdit}
+                      aria-label={m.finance_books_opening_bank()}
+                      class="w-48"
+                    />
+                  {/snippet}
+                </SettingRow>
+              </SettingsGroup>
+
+              <SettingsGroup title={m.finance_ui_books_opening_stock_title()}>
+                <SettingRow
+                  label={m.finance_books_opening_stock()}
+                  description={o.stockOnHand == null
+                    ? m.finance_ui_books_opening_stock_hint_none({
+                        suspense: money(o.stockSuspense),
+                      })
+                    : m.finance_books_opening_stock_hint({
+                        onHand: money(o.stockOnHand),
+                        suspense: money(o.stockSuspense),
+                      })}
+                >
+                  {#snippet control()}
+                    <MoneyInput
+                      bind:value={stockDeclared}
+                      currency={cur}
+                      disabled={!canEdit}
+                      aria-label={m.finance_books_opening_stock()}
+                      class="w-48"
+                    />
+                  {/snippet}
+                </SettingRow>
+                {#if stockMismatch}
+                  <div class="flex flex-col gap-3 py-4" data-stock-mismatch>
+                    <p class="text-sm text-warning-ink">
+                      {m.finance_books_opening_stock_mismatch({
+                        declared: money(stockMismatch.declared),
+                        onHand: money(stockMismatch.onHand),
+                        difference: money(stockMismatch.difference),
+                      })}
+                    </p>
+                    <Field.Root orientation="horizontal" class="min-h-11 items-center">
+                      <Checkbox bind:checked={acceptStock} />
+                      <Field.Label>{m.finance_books_opening_stock_accept()}</Field.Label>
+                    </Field.Root>
                   </div>
                 {/if}
-                <Field.Root class="w-40">
-                  <Field.Label>{m.finance_books_opening_owes()}</Field.Label>
-                  <MoneyInput bind:value={row.amount} currency={cur} disabled={!canEdit} />
-                </Field.Root>
-                {#if canEdit}
-                  <IconButton
-                    icon="trash"
-                    label={m.finance_books_opening_remove_debtor()}
-                    variant="ghost"
-                    onclick={() => (debtors = debtors.filter((d) => d.key !== row.key))}
-                  />
+              </SettingsGroup>
+
+              <SettingsGroup title={m.finance_books_opening_debtors()}>
+                {#if debtors.length === 0}
+                  <p class="py-4 text-sm text-muted-foreground">
+                    {m.finance_books_opening_debtors_none()}
+                  </p>
+                {:else}
+                  <ul class="divide-y" data-opening-debtors>
+                    {#each debtors as row (row.key)}
+                      <li class="flex flex-wrap items-end gap-3 py-3">
+                        {#if canEdit && access?.customers}
+                          <Field.Root class="min-w-0 flex-1 sm:w-72">
+                            <Field.Label>{m.finance_books_customer()}</Field.Label>
+                            <Combobox
+                              value={row.customerId}
+                              options={optionsFor(row)}
+                              placeholder={m.finance_books_customer_search()}
+                              emptyText={term.trim().length < 2
+                                ? m.finance_books_customer_type()
+                                : m.finance_books_customer_none()}
+                              onSearch={(q) => (term = q)}
+                              onValueChange={(id) => {
+                                row.customerId = id;
+                                row.name = optionsFor(row).find((x) => x.value === id)?.label ?? '';
+                              }}
+                            />
+                          </Field.Root>
+                        {:else}
+                          <div class="flex min-w-0 flex-1 flex-col gap-1.5 sm:w-72">
+                            <span class="text-sm font-medium text-foreground"
+                              >{m.finance_books_customer()}</span
+                            >
+                            <span class="py-2 text-foreground">{row.name}</span>
+                          </div>
+                        {/if}
+                        <Field.Root class="w-40">
+                          <Field.Label>{m.finance_books_opening_owes()}</Field.Label>
+                          <MoneyInput bind:value={row.amount} currency={cur} disabled={!canEdit} />
+                        </Field.Root>
+                        {#if canEdit}
+                          <IconButton
+                            icon="trash"
+                            label={m.finance_books_opening_remove_debtor()}
+                            variant="ghost"
+                            class="size-11"
+                            onclick={() => (debtors = debtors.filter((d) => d.key !== row.key))}
+                          />
+                        {/if}
+                      </li>
+                    {/each}
+                  </ul>
                 {/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-
-      <section class="flex flex-col gap-3 py-5" aria-labelledby="opening-creditors">
-        <h2 id="opening-creditors" class="text-base font-semibold text-foreground">
-          {m.finance_books_opening_creditors()}
-        </h2>
-        <p class="text-sm text-muted-foreground">{m.finance_books_opening_creditors_hint()}</p>
-        {#if o.creditors.length}
-          <Table.Root caption={m.finance_books_opening_creditors()} data-opening-creditors>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>{m.finance_books_opening_supplier()}</Table.Head>
-                <Table.Head class="max-sm:hidden">{m.finance_books_opening_as_on()}</Table.Head>
-                <Table.Head numeric>{m.finance_books_opening_owed()}</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {#each o.creditors as s (s.supplierId)}
-                <Table.Row>
-                  <Table.Cell>
+                {#if canEdit && access?.customers}
+                  <div class="py-3">
                     <Button
-                      variant="link"
-                      href={`${p?.tenant}/inventory/payables/${s.supplierId}`}
-                      class="h-auto min-h-11 justify-start p-0 text-left whitespace-normal text-foreground"
-                      >{s.name}</Button
+                      variant="outline"
+                      onclick={() =>
+                        (debtors = [
+                          ...debtors,
+                          { key: seq++, customerId: '', name: '', amount: '' },
+                        ])}
+                      ><Icon name="plus" size={16} />{m.finance_books_opening_add_debtor()}</Button
                     >
-                  </Table.Cell>
-                  <Table.Cell class="text-muted-foreground max-sm:hidden"
-                    >{s.openingOn
-                      ? formatDateKey(s.openingOn)
-                      : '—'}{#if s.openingOn && s.openingOn !== goLiveDate}
-                      · {m.finance_books_opening_other_date()}{/if}</Table.Cell
-                  >
-                  <Table.Cell numeric>{money(s.amount)}</Table.Cell>
-                </Table.Row>
-              {/each}
-            </Table.Body>
-          </Table.Root>
+                  </div>
+                {/if}
+              </SettingsGroup>
+
+              <SettingsGroup
+                title={m.finance_books_opening_creditors()}
+                description={m.finance_books_opening_creditors_hint()}
+              >
+                {#if o.creditors.length}
+                  <div data-opening-creditors class="py-2">
+                    <DataTable
+                      model={creditors}
+                      label={m.finance_books_opening_creditors()}
+                      stickyFirstColumn
+                      exportFilename={null}
+                    />
+                  </div>
+                {:else}
+                  <p class="py-4 text-sm text-muted-foreground">
+                    {m.finance_ui_books_opening_creditors_none()}
+                  </p>
+                {/if}
+              </SettingsGroup>
+
+              <SettingsGroup
+                title={m.finance_books_opening_balancing()}
+                description={m.finance_books_opening_balancing_hint()}
+              >
+                <SettingRow label={m.finance_books_opening_balancing()}>
+                  {#snippet control()}
+                    <Select
+                      value={balancingTo}
+                      options={balancingOptions}
+                      disabled={!canEdit}
+                      aria-label={m.finance_books_opening_balancing()}
+                      onValueChange={(v) =>
+                        (balancingTo = v === 'capital' ? 'capital' : 'retained_earnings')}
+                      class="w-48"
+                    />
+                  {/snippet}
+                </SettingRow>
+                {#if balancingTo === 'retained_earnings'}
+                  <SettingRow indent label={m.finance_books_opening_capital()}>
+                    {#snippet control()}
+                      <MoneyInput
+                        bind:value={capital}
+                        currency={cur}
+                        disabled={!canEdit}
+                        aria-label={m.finance_books_opening_capital()}
+                        class="w-48"
+                      />
+                    {/snippet}
+                  </SettingRow>
+                {/if}
+              </SettingsGroup>
+
+              <SettingsGroup title={m.finance_books_opening_entry()}>
+                <div class="py-4" data-opening-totals>
+                  <FactList label={m.finance_books_opening_entry()} facts={entryFacts} />
+                </div>
+                {#snippet footnote()}
+                  <p>{m.finance_books_opening_totals_note()}</p>
+                  {#if canEdit}
+                    {#if access?.openingPost}
+                      <div class="pt-3">
+                        <Button
+                          disabled={saving || !!dateError || (!!stockMismatch && !acceptStock)}
+                          onclick={() => (postOpen = true)}
+                          >{posted
+                            ? m.finance_books_opening_repost()
+                            : m.finance_books_opening_post()}</Button
+                        >
+                      </div>
+                    {:else}
+                      <p>{m.finance_books_opening_owner_posts()}</p>
+                    {/if}
+                  {/if}
+                {/snippet}
+              </SettingsGroup>
+
+              {#if canEdit && !posted && access?.openingSave}
+                <FormFooter {changes} {saving} onSave={() => void save()} onDiscard={discard} />
+              {/if}
+            </form>
+          </div>
         {/if}
-      </section>
-
-      <div class="grid gap-4 py-5 sm:grid-cols-2">
-        <Field.Root>
-          <Field.Label>{m.finance_books_opening_balancing()}</Field.Label>
-          <Select
-            value={balancingTo}
-            options={balancingOptions}
-            disabled={!canEdit}
-            onValueChange={(v) => (balancingTo = v === 'capital' ? 'capital' : 'retained_earnings')}
-          />
-          <Field.Description>{m.finance_books_opening_balancing_hint()}</Field.Description>
-        </Field.Root>
-        {#if balancingTo === 'retained_earnings'}
-          <Field.Root>
-            <Field.Label>{m.finance_books_opening_capital()}</Field.Label>
-            <MoneyInput bind:value={capital} currency={cur} disabled={!canEdit} />
-          </Field.Root>
-        {/if}
-      </div>
-
-      <section
-        class="flex flex-col gap-2 py-5"
-        aria-labelledby="opening-totals"
-        data-opening-totals
-      >
-        <h2 id="opening-totals" class="text-base font-semibold text-foreground">
-          {m.finance_books_opening_entry()}
-        </h2>
-        <dl class="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-sm">
-          <dt class="text-muted-foreground">{m.finance_books_opening_suspense()}</dt>
-          <dd class="text-right tabular-nums">{money(o.stockSuspense)}</dd>
-          <dt class="text-muted-foreground">{m.finance_books_opening_adjustment()}</dt>
-          <dd class="text-right tabular-nums">{money(o.openingAdjustment)}</dd>
-          <dt class="text-muted-foreground">{m.finance_books_opening_balancing_amount()}</dt>
-          <dd class="text-right tabular-nums" data-balancing>{money(o.balancingAmount)}</dd>
-          <dt class="font-medium text-foreground">{m.finance_books_opening_totals()}</dt>
-          <dd class="text-right font-medium tabular-nums" data-entry-totals>
-            {money(o.totalDebit)} = {money(o.totalCredit)}
-          </dd>
-        </dl>
-        <p class="text-xs text-muted-foreground">{m.finance_books_opening_totals_note()}</p>
-      </section>
-
-      {#if canEdit}
-        <div class="flex flex-wrap gap-3 py-5">
-          {#if !posted && access?.openingSave}
-            <Button type="submit" variant="outline" disabled={saving || !!dateError}
-              >{m.finance_books_opening_save()}</Button
-            >
-          {/if}
-          {#if access?.openingPost}
-            <Button
-              disabled={saving || !!dateError || (!!stockMismatch && !acceptStock)}
-              onclick={() => (postOpen = true)}
-              >{posted ? m.finance_books_opening_repost() : m.finance_books_opening_post()}</Button
-            >
-          {:else}
-            <p class="self-center text-sm text-muted-foreground">
-              {m.finance_books_opening_owner_posts()}
-            </p>
-          {/if}
-        </div>
-      {/if}
-    </form>
-  {/if}
-</BooksShell>
+      </BooksBody>
+    {/if}
+  </div>
+{/if}
 
 <ConfirmDialog
   bind:open={postOpen}

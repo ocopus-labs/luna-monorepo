@@ -57,8 +57,43 @@ async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
 
 const key = () => `golden-books-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const text = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
-const inr = (n: number) =>
-  `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// UI-4c: Books tables show paise only where an amount has them.
+const inr = (n: number) => {
+  const d = Number.isInteger(n) ? 0 : 2;
+  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+};
+
+/** Step 3: the trial balance balances, its totals row carries the sale, the CSV is audited. */
+async function checkTrialBalance(page: Page, total: number) {
+  await page.getByRole('link', { name: 'Trial balance' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+  await expect(page.locator('[data-balanced="yes"]')).toContainText('Balanced');
+  // UI-4c: the totals row (debit and credit) carries the same figure twice.
+  const totals = text(
+    await page.locator('tr', { has: page.locator('[data-tb-total]') }).textContent(),
+  );
+  // UPI clearing (Dr) = sales + output tax (Cr)
+  expect(totals.split(inr(total)).length - 1).toBe(2);
+  await expectNoA11yViolations(page);
+  await shots(page, 'trial-balance');
+  // The CSV downloads and the export is audited (who, as of when; never rows).
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(
+    /^trial-balance-INR-\d{4}-\d{2}-\d{2}\.csv$/,
+  );
+  await expect
+    .poll(() =>
+      db(async (c) => {
+        const r = await c.query<{ details: { rows: number; filters?: { currency?: string } } }>(
+          `select details from audit_logs where business_id = $1 and action = 'finance.ledger_trial_balance.export'`,
+          [host.business.id],
+        );
+        return r.rows.map((x) => x.details.filters?.currency ?? null);
+      }),
+    )
+    .toEqual(['INR']);
+}
 
 async function shots(page: Page, name: string) {
   if (!SHOTS) return;
@@ -187,33 +222,8 @@ test('books: the sale is in the day book, the trial balance balances, P&L shows 
   await expectNoA11yViolations(page);
   await shots(page, 'day-book');
 
-  // 3. Trial balance: balanced, totals equal.
-  await page.getByRole('link', { name: 'Trial balance' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
-  await expect(page.locator('[data-balanced="yes"]')).toContainText('Balanced');
-  const debit = text(await page.locator('[data-total-debit]').textContent());
-  const credit = text(await page.locator('[data-total-credit]').textContent());
-  expect(debit).toBe(credit);
-  expect(debit).toBe(inr(total)); // UPI clearing (Dr) = sales + output tax (Cr)
-  await expectNoA11yViolations(page);
-  await shots(page, 'trial-balance');
-  // The CSV downloads and the export is audited (who, as of when; never rows).
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
-  expect((await download).suggestedFilename()).toMatch(
-    /^trial-balance-INR-\d{4}-\d{2}-\d{2}\.csv$/,
-  );
-  await expect
-    .poll(() =>
-      db(async (c) => {
-        const r = await c.query<{ details: { rows: number; filters?: { currency?: string } } }>(
-          `select details from audit_logs where business_id = $1 and action = 'finance.ledger_trial_balance.export'`,
-          [host.business.id],
-        );
-        return r.rows.map((x) => x.details.filters?.currency ?? null);
-      }),
-    )
-    .toEqual(['INR']);
+  // 3. Trial balance: balanced, totals equal; the CSV is audited.
+  await checkTrialBalance(page, total);
 
   // 4. Profit and loss: the sale's taxable value, and the net equals it.
   await page.getByRole('link', { name: 'Profit and loss' }).click();
@@ -221,7 +231,9 @@ test('books: the sale is in the day book, the trial balance balances, P&L shows 
   const pl = page.locator('[data-pl]');
   await expect(pl).toContainText('Sales @ 5%');
   await expect(pl).toContainText(inr(taxable));
-  await expect(page.locator('[data-net-profit]')).toContainText(inr(taxable));
+  await expect(page.locator('tr', { has: page.locator('[data-total="net"]') })).toContainText(
+    inr(taxable),
+  );
   await expectNoA11yViolations(page);
   await shots(page, 'profit-and-loss');
 
@@ -233,29 +245,36 @@ test('books: the sale is in the day book, the trial balance balances, P&L shows 
     .locator('[data-accounts="asset"]')
     .getByRole('link', { name: 'UPI settlements (clearing)' })
     .click();
-  await expect(page.locator('[data-closing]')).toContainText(`${inr(total)} Dr`);
+  await expect(page.locator('main dl').filter({ hasText: 'Closing balance' })).toContainText(
+    `${inr(total)} Dr`,
+  );
   await expectNoA11yViolations(page);
   await shots(page, 'statement');
   // RX-45: the balance sheet balances; opening balances and the month close
   // open from their tabs.
+  // UI-4c: a statement is a Detail page (back link, no tabs); go back to the tabs.
+  await page.getByRole('link', { name: 'Accounts', exact: true }).first().click();
   await page.getByRole('link', { name: 'Balance sheet', exact: true }).click();
   await expect(page.locator('[data-balanced]')).toHaveAttribute('data-balanced', 'yes');
   await expect(page.locator('[data-check="stock"]')).toHaveAttribute('data-matches', 'yes');
   await expectNoA11yViolations(page);
   await shots(page, 'balance-sheet');
-  await page.getByRole('link', { name: 'Opening balances', exact: true }).click();
-  await expect(page.locator('[data-opening-status]')).toHaveAttribute('data-opening-status', 'none');
+  await page.getByRole('link', { name: 'Opening', exact: true }).click();
+  await expect(page.locator('[data-opening-status]')).toHaveAttribute(
+    'data-opening-status',
+    'none',
+  );
   await expectNoA11yViolations(page);
   await shots(page, 'opening');
-  await page.getByRole('link', { name: 'Close period', exact: true }).click();
+  await page.getByRole('link', { name: 'Month close', exact: true }).click();
   await expect(page.locator('[data-locked-through]')).toContainText('The books are open');
   await expect(page.locator('[data-close-checks]')).toBeVisible();
   await expectNoA11yViolations(page);
   await shots(page, 'close-period');
 
   // 5. Export to Tally: create, download, history, audit.
-  await page.getByRole('link', { name: 'Export to Tally' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Export to Tally' })).toBeVisible();
+  await page.getByRole('link', { name: 'Tally', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText('No Tally files yet')).toBeVisible();
   await expectNoA11yViolations(page);
   const tallyDownload = page.waitForEvent('download');

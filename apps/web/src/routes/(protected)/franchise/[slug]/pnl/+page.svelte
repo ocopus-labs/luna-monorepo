@@ -21,6 +21,7 @@
     KpiGrid,
     PageEmpty,
     PageHeader,
+    PeriodStepper,
     Section,
     SegmentedControl,
     TableSkeleton,
@@ -31,7 +32,7 @@
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import { saveFile } from '$lib/files/save';
-  import BooksRange from '$lib/finance/books/BooksRange.svelte';
+  import { booksPeriod } from '$lib/finance/books/period';
   import { pnlCompareLabel } from '$lib/finance/books/pnl';
   import { setQuery } from '$lib/finance/expenses/url';
   import HqPnlBlock from '$lib/hq/HqPnlBlock.svelte';
@@ -119,38 +120,36 @@
 </script>
 
 {#snippet plNotes(d: HqPnl)}
-          {#if noFigures(d).length || d.consoleOnly.length || d.notCovered.length}
-  <div class="flex flex-col gap-1" data-testid="hq-pl-notes">
-    {#if noFigures(d).length}
-      <p>
-        {m.hq_pl_no_figures({
-          count: noFigures(d).length,
-          names: namesText(noFigures(d).map((o) => o.name)),
-        })}
-      </p>
-    {/if}
-    {#if d.consoleOnly.length}
-      <p data-testid="hq-console-only">
-        {m.hq_pl_console_note({
-          count: d.consoleOnly.length,
-          names: namesText(d.consoleOnly.map((o) => o.name)),
-        })}
-      </p>
-    {/if}
-    {#if d.notCovered.length}
-      <p data-testid="hq-not-covered">
-        {notIncludedText(d.notCovered)}
-        {#if owner}
-          <a
-            href={PLANS_HREF}
-            class="font-medium text-primary underline-offset-4 hover:underline"
-            >{m.hq_compare_plans()}</a
-          >
-        {/if}
-      </p>
-    {/if}
-  </div>
-{/if}
+  {#if noFigures(d).length || d.consoleOnly.length || d.notCovered.length}
+    <div class="flex flex-col gap-1" data-testid="hq-pl-notes">
+      {#if noFigures(d).length}
+        <p>
+          {m.hq_pl_no_figures({
+            count: noFigures(d).length,
+            names: namesText(noFigures(d).map((o) => o.name)),
+          })}
+        </p>
+      {/if}
+      {#if d.consoleOnly.length}
+        <p data-testid="hq-console-only">
+          {m.hq_pl_console_note({
+            count: d.consoleOnly.length,
+            names: namesText(d.consoleOnly.map((o) => o.name)),
+          })}
+        </p>
+      {/if}
+      {#if d.notCovered.length}
+        <p data-testid="hq-not-covered">
+          {notIncludedText(d.notCovered)}
+          {#if owner}
+            <a href={PLANS_HREF} class="font-medium text-primary underline-offset-4 hover:underline"
+              >{m.hq_compare_plans()}</a
+            >
+          {/if}
+        </p>
+      {/if}
+    </div>
+  {/if}
 {/snippet}
 
 <svelte:head
@@ -186,11 +185,13 @@
       {#snippet tabs()}
         <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
           {#if query.data}
-            <BooksRange
-              from={query.data.from}
-              to={query.data.to}
-              today={query.data.today}
-              fyStartMonth={FY_START_MONTH}
+            <PeriodStepper
+              {...booksPeriod(
+                () => page.url,
+                { from: query.data.from, to: query.data.to },
+                query.data.today,
+                FY_START_MONTH,
+              )}
             />
           {/if}
           <div class="flex max-w-full flex-wrap items-center gap-2">

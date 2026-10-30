@@ -60,6 +60,12 @@ const PAGES: { name: string; path: () => string }[] = [
   { name: 'books', path: () => `${STORE}/books` },
   { name: 'team', path: () => `${STORE}/team` },
   { name: 'reports', path: () => `${STORE}/dashboard/reports` },
+  // UI-4c: the Retail/ERP report pages and their widest statements.
+  { name: 'payables', path: () => `${DC}/inventory/payables` },
+  { name: 'bills', path: () => `${DC}/inventory/bills` },
+  { name: 'trial-balance', path: () => `${STORE}/books/trial-balance` },
+  { name: 'gstr3b', path: () => `${STORE}/gst/gstr3b` },
+  { name: 'receivables', path: () => `${STORE}/receivables` },
 ];
 
 interface PageBaseline {

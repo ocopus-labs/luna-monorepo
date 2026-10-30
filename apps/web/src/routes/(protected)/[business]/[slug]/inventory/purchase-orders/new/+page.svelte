@@ -1,17 +1,18 @@
 <script lang="ts">
-  import { Button, Icon } from '@ocopus/ui';
+  import { PageHeader } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
   import PoForm from '$lib/inventory/PoForm.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   /**
-   * New purchase order (PRD 09 INV-FR-22). `?items=a,b` prefills lines (the
-   * stock list's "Add to PO"); `?supplier=` the supplier.
+   * New purchase order (PRD 09 INV-FR-22; UI-4c editor): `PageHeader` with
+   * the way back, then the form (its own sticky Save as draft / Save and
+   * send). `?items=a,b` prefills lines (the stock list's "Add to PO");
+   * `?supplier=` the supplier.
    */
   let { data }: PageProps = $props();
   const p = $derived(inventoryPage(data));
@@ -36,37 +37,21 @@
   <!-- the tenant layout renders the outcome -->
 {:else}
   <div class="flex flex-col gap-8">
-    <header class="flex flex-col gap-3">
-      <Button
-        variant="ghost"
-        size="sm"
-        href={`${p.tenant}/inventory/purchase-orders`}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{m.inv_purchase_orders_back()}</Button
-      >
-      <div class="flex flex-col gap-1">
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {m.inv_new_po_title()}
-        </h1>
-        <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          {m.inv_new_po_lead()}
-        </p>
-      </div>
-    </header>
+    <PageHeader
+      title={m.inv_new_po_title()}
+      description={m.inv_new_po_lead()}
+      back={{ href: `${p.tenant}/inventory/purchase-orders`, label: m.inv_purchase_orders_back() }}
+    />
     {#if !access.managePurchasing}
-      {#if access.reason === 'plan'}
-        <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
-      {:else}
-        <StateNotice
-          icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-          title={access.reason === 'feature_disabled'
-            ? m.inv_off_title()
-            : m.inv_new_po_forbidden()}
-          body={access.reason === 'feature_disabled'
-            ? m.inv_po_off_body()
-            : m.inv_new_po_forbidden_body()}
-        />
-      {/if}
+      <InventoryGate
+        page={p}
+        reason={access.reason === 'plan' || access.reason === 'feature_disabled'
+          ? access.reason
+          : 'role'}
+        owner={access.canEnableFeature}
+        forbiddenTitle={m.inv_new_po_forbidden()}
+        forbiddenBody={m.inv_new_po_forbidden_body()}
+      />
     {:else}
       <PoForm page={p} {access} {client} prefillItemIds={items} prefillSupplierId={supplier} />
     {/if}

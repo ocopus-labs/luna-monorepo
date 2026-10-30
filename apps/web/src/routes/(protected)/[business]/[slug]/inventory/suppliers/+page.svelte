@@ -27,15 +27,20 @@
     Button,
     cn,
     ConfirmDialog,
-    EmptyState,
-    Field,
     Icon,
-    Input,
+    DataTable,
+    PageEmpty,
     PageHeader,
-    PageTabs,
+    SegmentedControl,
     Sheet,
     Skeleton,
+    actionsColumn,
+    countColumn,
+    createDataTable,
+    searchParamsToTableState,
+    textColumn,
     toast,
+    type ColumnDef,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -47,8 +52,9 @@
   import { PO_STATUS_TONE, poStatusLabel } from '$lib/inventory/purchasing';
   import SupplierFormDialog from '$lib/inventory/SupplierFormDialog.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
+  import { clearListParams, setListParam, tableUrlSync } from '$lib/inventory/list-url';
+  import { phoneText } from '$lib/inventory/purchasing-figures';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -67,14 +73,15 @@
   const status = $derived<'active' | 'inactive'>(
     params.get('status') === 'archived' ? 'inactive' : 'active',
   );
-  const q = $derived(params.get('q') ?? '');
   const PAGE_SIZE = 50;
-  const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
+  const URL_STATE = { defaultPageSize: PAGE_SIZE };
+  const view = $derived(searchParamsToTableState(params, URL_STATE));
+  const q = $derived(view.globalFilter);
   const filters = $derived({
     status,
     ...(q ? { q } : {}),
-    limit: PAGE_SIZE,
-    offset: (pageNo - 1) * PAGE_SIZE,
+    limit: view.pagination.pageSize,
+    offset: view.pagination.pageIndex * view.pagination.pageSize,
   });
   const openId = $derived(params.get('supplier'));
 
@@ -90,9 +97,7 @@
       isEmpty: (d) => d.suppliers.length === 0 && status === 'active' && !q,
     }),
   );
-  const featureHref = $derived(
-    p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
-  );
+  const firstRun = $derived(section.status === 'empty');
 
   const one = createQuery(() => ({
     queryKey: purchasingKeys.supplier(p?.businessId ?? '', openId ?? ''),
@@ -118,14 +123,6 @@
       keepFocus: true,
       noScroll: true,
     });
-  }
-  // Follows the URL; typing overrides it until the debounce writes it back.
-  let search = $derived(q);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(v: string) {
-    search = v;
-    clearTimeout(timer);
-    timer = setTimeout(() => setParams({ q: v.trim() || null, page: null }), 300);
   }
 
   let formOpen = $state(false);
@@ -186,18 +183,6 @@
     offerArchive = false;
   });
 
-  const tabs = $derived([
-    {
-      href: `?status=active${q ? `&q=${encodeURIComponent(q)}` : ''}`,
-      label: m.inv_active(),
-      current: status === 'active',
-    },
-    {
-      href: `?status=archived${q ? `&q=${encodeURIComponent(q)}` : ''}`,
-      label: m.inv_archived(),
-      current: status === 'inactive',
-    },
-  ]);
   let exporting = $state(false);
   async function exportCsv() {
     if (!p || exporting) return;
@@ -252,7 +237,98 @@
 
   const cats = (s: Supplier) =>
     s.categories.length ? s.categories.map(categoryLabel).join(', ') : '—';
-  const total = $derived(list.data?.total ?? 0);
+
+  // ── The list (UI-4c: DataTable; a row opens the supplier's sheet) ──────
+  const sheetHref = (s: Supplier) => {
+    const url = new URL(page.url);
+    url.searchParams.set('supplier', s.id);
+    return `${url.pathname}${url.search}`;
+  };
+  const rows = $derived(list.data?.suppliers ?? []);
+  const anyCredit = $derived(rows.some((s) => !!s.creditDays || !!s.taxId));
+  const anyContact = $derived(rows.some((s) => !!s.contactPerson || !!s.phone));
+  const columns: ColumnDef<Supplier>[] = [
+    textColumn<Supplier>({
+      id: 'name',
+      header: m.common_name(),
+      primary: true,
+      value: (s) => s.name,
+      sub: (s) => [s.code, s.city].filter(Boolean).join(' · ') || null,
+      tag: (s) => (s.brandSupplierId ? m.inv_supplier_brand_badge() : null),
+      def: { size: 260, enableSorting: false },
+    }),
+    textColumn<Supplier>({
+      id: 'contact',
+      header: m.inv_contact(),
+      value: (s) => s.contactPerson ?? (s.phone ? phoneText(s.phone) : null),
+      sub: (s) => (s.contactPerson && s.phone ? phoneText(s.phone) : null),
+      def: { enableSorting: false },
+    }),
+    textColumn<Supplier>({
+      id: 'credit',
+      header: m.inv_u4_sup_col_terms(),
+      value: (s) => (s.creditDays ? m.inv_pay_credit_days({ days: s.creditDays }) : null),
+      sub: (s) => s.taxId ?? null,
+      def: { enableSorting: false },
+    }),
+    countColumn<Supplier>({
+      id: 'pos',
+      header: m.inv_pos_header(),
+      count: (s) => s.purchaseOrderCount,
+      def: { enableSorting: false },
+    }),
+    actionsColumn<Supplier>({
+      label: (s) => s.name,
+      actions: (s) => [
+        { label: m.inv_u4_sup_open(), href: sheetHref(s), icon: 'note' },
+        ...(access?.payables
+          ? [
+              {
+                label: m.inv_u4_pay_open_statement(),
+                href: `${p!.tenant}/inventory/payables/${s.id}`,
+                icon: 'receipts' as const,
+              },
+            ]
+          : []),
+      ],
+    }),
+  ];
+  const model = createDataTable<Supplier>({
+    get data() {
+      return rows;
+    },
+    get rowCount() {
+      return list.data?.total ?? 0;
+    },
+    columns,
+    getRowId: (s) => s.id,
+    mode: 'server',
+    features: {
+      globalFilter: { placeholder: m.inv_suppliers_search_placeholder() },
+      pagination: { pageSizes: [50, 100] },
+    },
+    state: {
+      get globalFilter() {
+        return view.globalFilter;
+      },
+      get pagination() {
+        return view.pagination;
+      },
+      get columnVisibility() {
+        return { credit: anyCredit, contact: anyContact };
+      },
+    },
+    onStateChange: tableUrlSync(URL_STATE),
+  });
+  const tableStatus = $derived(
+    section.status === 'loading'
+      ? 'loading'
+      : section.status === 'error'
+        ? 'error'
+        : section.status === 'empty'
+          ? 'empty'
+          : 'data',
+  );
 </script>
 
 <svelte:head
@@ -272,37 +348,30 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.suppliers}
-  <PageHeader title={m.inv_tab_suppliers()} description={m.inv_suppliers_lead_short()}>
-    {#snippet tabs()}<InventoryTabs page={p} {access} current="suppliers" />{/snippet}
-  </PageHeader>
-  {#if access.reason === 'plan'}
-    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
-  {:else}
-    <StateNotice
-      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-      title={access.reason === 'feature_disabled'
-        ? m.inv_off_title()
-        : m.inv_suppliers_forbidden_title()}
-      body={access.reason === 'feature_disabled'
-        ? m.inv_off_body_short()
-        : m.inv_po_forbidden_body({ business: p.businessName })}
-      href={featureHref}
-      action={m.inv_open_features()}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.inv_tab_suppliers()} description={m.inv_suppliers_lead_short()}>
+      {#snippet tabs()}<InventoryTabs page={p} {access} current="suppliers" />{/snippet}
+    </PageHeader>
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_suppliers_forbidden_title()}
+      forbiddenBody={m.inv_po_forbidden_body({ business: p.businessName })}
     />
-  {/if}
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <PageHeader title={m.inv_tab_suppliers()} description={m.inv_supplier_form_lead()}>
       {#snippet tabs()}<InventoryTabs page={p} {access} current="suppliers" />{/snippet}
       {#snippet actions()}
-        {#if access.exportSuppliers}
+        {#if access.exportSuppliers && !firstRun}
           <Button variant="outline" loading={exporting} onclick={exportCsv}
             ><Icon name="download" size={16} />{m.inv_export()}</Button
           >
         {/if}
-        {#if access.manageSuppliers}
+        {#if access.manageSuppliers && !firstRun}
           <Button
-            class="max-sm:hidden"
             onclick={() => {
               editing = null;
               formOpen = true;
@@ -312,171 +381,60 @@
       {/snippet}
     </PageHeader>
 
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <PageTabs label={m.inv_supplier_status()} {tabs} />
-      <Field.Root class="w-full sm:w-72">
-        <Field.Label class="sr-only">{m.inv_search_suppliers()}</Field.Label>
-        <Input
-          type="search"
-          value={search}
-          oninput={(e) => onSearch(e.currentTarget.value)}
-          placeholder={m.inv_suppliers_search_placeholder()}
-        />
-      </Field.Root>
-    </div>
-
-    <SectionView
-      state={section}
-      noun={m.inv_noun_suppliers()}
-      featureLabel={m.inv_title()}
-      {featureHref}
+    <DataTable
+      {model}
+      label={m.inv_tab_suppliers()}
+      status={tableStatus}
+      errorMessage={m.inv_u4_sup_error()}
       onRetry={() => list.refetch()}
       retrying={list.isFetching}
+      rowHref={sheetHref}
+      rowLabel={(s) => s.name}
+      stickyFirstColumn
+      skeletonRows={6}
     >
-      {#snippet loading()}
-        <div class="divide-y border-y">
-          {#each [0, 1, 2, 3, 4] as i (i)}
-            <div class="flex items-center gap-4 py-4">
-              <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-28 max-md:hidden" /><Skeleton
-                class="ml-auto h-4 w-24"
-              />
-            </div>
-          {/each}
-        </div>
+      {#snippet toolbarEnd()}
+        <SegmentedControl
+          size="touch"
+          aria-label={m.inv_supplier_status()}
+          value={status === 'inactive' ? 'archived' : 'active'}
+          onValueChange={(v) => setListParam('status', v, 'active')}
+          options={[
+            { value: 'active', label: m.inv_active() },
+            { value: 'archived', label: m.inv_archived() },
+          ]}
+        />
       {/snippet}
       {#snippet empty()}
-        <EmptyState
+        <PageEmpty
+          kind="first-run"
           icon="store"
-          align="start"
           title={m.inv_no_suppliers_yet()}
           description={m.inv_suppliers_empty_desc({ vertical: businessVertical() })}
-        >
-          {#snippet actions()}
-            {#if access.manageSuppliers}
-              <Button
-                onclick={() => {
+          action={access.manageSuppliers
+            ? {
+                label: m.inv_add_supplier(),
+                icon: 'plus',
+                onclick: () => {
                   editing = null;
                   formOpen = true;
-                }}><Icon name="plus" size={16} />{m.inv_add_supplier()}</Button
-              >
-            {/if}
-          {/snippet}
-        </EmptyState>
+                },
+              }
+            : null}
+        />
       {/snippet}
-      {#snippet data(d)}
-        {#if d.suppliers.length === 0}
-          <p class="border-y py-10 text-center text-sm text-muted-foreground">
-            {q
-              ? m.inv_suppliers_no_match({ q })
-              : status === 'inactive'
-                ? m.inv_suppliers_none_archived()
-                : m.inv_suppliers_none()}
-          </p>
-        {:else}
-          <div class="overflow-x-auto max-md:hidden">
-            <table
-              class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-70')}
-            >
-              <caption class="sr-only">{m.inv_tab_suppliers()}</caption>
-              <thead>
-                <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.inv_contact()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_phone()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">{m.inv_supplies()}</th
-                  >
-                  <th scope="col" class="py-2 text-right font-medium">{m.inv_pos_header()}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y">
-                {#each d.suppliers as s (s.id)}
-                  <tr class="transition-colors hover:bg-muted/50">
-                    <td class="py-1.5 pr-3">
-                      <Button
-                        variant="ghost"
-                        class="h-auto min-h-11 justify-start px-2 py-1.5 text-left font-medium text-foreground"
-                        onclick={() => setParams({ supplier: s.id })}
-                        ><span class="flex flex-col items-start"
-                          ><span class="flex items-center gap-2"
-                            >{s.name}{#if s.brandSupplierId}<Badge tone="info"
-                                >{m.inv_supplier_brand_badge()}</Badge
-                              >{/if}</span
-                          >{#if s.code}<span
-                              class="font-mono text-xs font-normal text-muted-foreground"
-                              >{s.code}</span
-                            >{/if}</span
-                        ></Button
-                      >
-                    </td>
-                    <td class="py-3 pr-3 text-muted-foreground">{s.contactPerson ?? '—'}</td>
-                    <td class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums"
-                      >{s.phone ?? '—'}</td
-                    >
-                    <td class="max-w-72 py-3 pr-3 text-muted-foreground max-lg:hidden">
-                      <span class="line-clamp-1">{cats(s)}</span>
-                    </td>
-                    <td class="py-3 text-right text-foreground tabular-nums"
-                      >{s.purchaseOrderCount}</td
-                    >
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <ul class="divide-y border-y md:hidden" aria-label={m.inv_tab_suppliers()}>
-            {#each d.suppliers as s (s.id)}
-              <li>
-                <Button
-                  variant="ghost"
-                  class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                  onclick={() => setParams({ supplier: s.id })}
-                >
-                  <span class="flex min-w-0 flex-col gap-1">
-                    <span
-                      class="flex min-w-0 items-center gap-2 text-[0.9375rem] font-medium text-foreground"
-                      ><span class="truncate">{s.name}</span>{#if s.brandSupplierId}<Badge
-                          tone="info"
-                          class="shrink-0">{m.inv_supplier_brand_badge()}</Badge
-                        >{/if}</span
-                    >
-                    <span class="truncate text-xs text-muted-foreground"
-                      >{[s.contactPerson, s.phone].filter(Boolean).join(' · ') || cats(s)}</span
-                    >
-                  </span>
-                  <span class="shrink-0 text-xs text-muted-foreground tabular-nums"
-                    >{m.inv_po_count({ count: s.purchaseOrderCount })}</span
-                  >
-                </Button>
-              </li>
-            {/each}
-          </ul>
-          {#if total > PAGE_SIZE}
-            <nav
-              class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-              aria-label={m.inv_pages()}
-            >
-              <span class="tabular-nums" role="status">{m.inv_page_n({ page: pageNo })}</span>
-              <span class="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNo <= 1}
-                  onclick={() => setParams({ page: String(pageNo - 1) })}
-                  ><Icon name="chevron-left" size={16} />{m.inv_previous()}</Button
-                >
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNo * PAGE_SIZE >= total}
-                  onclick={() => setParams({ page: String(pageNo + 1) })}
-                  >{m.inv_next()}<Icon name="chevron-right" size={16} /></Button
-                >
-              </span>
-            </nav>
-          {/if}
-        {/if}
+      {#snippet noResults()}
+        <PageEmpty
+          kind="filtered"
+          title={q
+            ? m.inv_suppliers_no_match({ q })
+            : status === 'inactive'
+              ? m.inv_suppliers_none_archived()
+              : m.inv_suppliers_none()}
+          onClear={() => clearListParams(['status'])}
+        />
       {/snippet}
-    </SectionView>
+    </DataTable>
   </div>
 
   {#if access.manageSuppliers}

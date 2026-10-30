@@ -58,7 +58,7 @@
     {m.finance_einvoice_lead({ days: deadlines.reportingDeadlineDays })}
   </p>
   {#if filesHref}
-    <Button href={filesHref} variant="outline" size="sm" class="w-fit"
+    <Button href={filesHref} variant="outline" class="w-fit"
       >{m.finance_einvoice_open_files()}</Button
     >
   {/if}
@@ -77,7 +77,7 @@
               : 'text-xs text-muted-foreground'}>{when(invoice)}</span
           >
         </div>
-        <Button variant="outline" size="sm" onclick={() => open(invoice)}
+        <Button variant="outline" onclick={() => open(invoice)}
           >{m.finance_einvoice_record()}</Button
         >
       </li>

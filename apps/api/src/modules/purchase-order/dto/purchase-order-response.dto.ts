@@ -133,6 +133,14 @@ export class PurchaseReceiptDto {
   damagedValue: string | null;
   /** An owner accepted a price above the approved PO price. */
   costOverride: { by: string; note: string | null } | null;
+  /**
+   * UI-4c: how much of the receipt is on supplier bills (held or posted):
+   * `none`, `part` (some goods or the charges still to bill) or `billed`.
+   * A quantity, not money, so every role gets it.
+   */
+  billing: 'none' | 'part' | 'billed';
+  /** UI-4c: goods at the receipt price plus charges not on a bill yet; null for STAFF. */
+  unbilledValue: string | null;
 }
 
 /** RX-04: one goods receipt (PO or direct). */

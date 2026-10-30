@@ -27,8 +27,11 @@ let host: Owner;
 let kurtaId = '';
 const customerName = `Asha Retail ${run}`;
 const key = () => `golden-sv-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const inr = (n: number) =>
-  `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// UI-4c: tables show whole rupees, paise only where an amount has them.
+const inr = (n: number) => {
+  const d = Number.isInteger(n) ? 0 : 2;
+  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+};
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
@@ -125,7 +128,8 @@ test('store credit: a top-up from the customer profile', async ({ page }) => {
 
   await openPage(page, host, '/stored-value?tab=wallets');
   await expect(page.getByRole('link', { name: 'Store credit', exact: true })).toBeVisible();
-  await expect(page.getByRole('link').filter({ hasText: customerName })).toContainText(inr(1000));
+  // UI-4c: a shared DataTable row: the name is the link, the balance its own cell.
+  await expect(page.getByRole('row').filter({ hasText: customerName })).toContainText(inr(1000));
 
   expect(problems).toEqual([]);
 });

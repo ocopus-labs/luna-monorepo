@@ -404,7 +404,8 @@ describe('HQ purchasing payables = the outlet’s own Payables totals', () => {
   it('outletPayables equals PayablesService.list totals', async () => {
     jest.useFakeTimers({ now: NOW });
     try {
-      const raws = [BILLED, NOTES, PAID, OPEN];
+      // UI-4c: the list also reads receipts still to bill (none here).
+      const raws = [BILLED, NOTES, PAID, OPEN, []];
       const prisma: any = {
         business: {
           findUnique: jest.fn(async () => ({ timezone: IST, currency: 'INR' })),

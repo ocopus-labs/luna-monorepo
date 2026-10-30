@@ -8,20 +8,20 @@
   } from '@ocopus/client-core';
   import { FINANCE_RANGE_MAX_DAYS } from '@ocopus/domain/browser';
   import { m } from '@ocopus/i18n/messages';
-  import { Field, Input, Select } from '@ocopus/ui';
+  import { Input, Select, SettingRow } from '@ocopus/ui';
   import { rangeLabel } from '../gst/format';
   import { filingPresetLabel } from './labels';
 
   /**
-   * The date range of one export (finance-brief §5.5): filing presets (last
-   * month, this and last quarter, this financial year) or two custom dates,
-   * `from ≤ to`, at most 366 days, never past today. All business-timezone
-   * date keys; the server resolves them the same way. A preset select, not
-   * the ‹ › PeriodStepper: an export is a form you fill in once, and its
-   * presets are filing periods (quarters, the financial year).
+   * The period of one export as settings rows (finance-brief §5.5; UI-4c:
+   * rebuilt on the shared `SettingRow`, replacing the private
+   * `ExportRange`): a filing preset (last month, this and last quarter, this
+   * financial year) or two custom dates, `from ≤ to`, at most 366 days,
+   * never past today. All business-timezone date keys; the server resolves
+   * them the same way.
    */
   interface Props {
-    /** Field name prefix, unique per section. */
+    /** Field name prefix, unique per group. */
     id: string;
     from: string;
     to: string;
@@ -83,45 +83,43 @@
   }
 </script>
 
-<div class="flex flex-col gap-3">
-  <Field.Root>
-    <Field.Label>{m.finance_export_period()}</Field.Label>
-    <Select value={choice} {options} onValueChange={pick} class="w-full sm:w-64" />
-    {#if choice !== 'custom'}
-      <Field.Description>{rangeLabel(from, to)}</Field.Description>
-    {/if}
-  </Field.Root>
-  {#if choice === 'custom'}
-    <div class="grid grid-cols-2 gap-3 sm:max-w-md">
-      <Field.Root invalid={!!error}>
-        <Field.Label>{m.finance_export_from()}</Field.Label>
+<SettingRow
+  label={m.finance_export_period()}
+  description={choice === 'custom' ? undefined : rangeLabel(from, to)}
+>
+  {#snippet control()}
+    <Select value={choice} {options} onValueChange={pick} class="w-56" />
+  {/snippet}
+</SettingRow>
+{#if choice === 'custom'}
+  <SettingRow
+    indent
+    label={m.finance_ui_export_dates()}
+    description={error ? undefined : rangeLabel(draftFrom, draftTo)}
+    {error}
+    invalid={!!error}
+  >
+    {#snippet control()}
+      <span class="flex flex-wrap items-center gap-2">
         <Input
           type="date"
           name="{id}-from"
           bind:value={draftFrom}
           max={today}
-          aria-describedby="{id}-range-msg"
+          aria-label={m.finance_export_from()}
           onchange={commit}
+          class="h-11 w-40"
         />
-      </Field.Root>
-      <Field.Root invalid={!!error}>
-        <Field.Label>{m.finance_export_to()}</Field.Label>
         <Input
           type="date"
           name="{id}-to"
           bind:value={draftTo}
           max={today}
-          aria-describedby="{id}-range-msg"
+          aria-label={m.finance_export_to()}
           onchange={commit}
+          class="h-11 w-40"
         />
-      </Field.Root>
-    </div>
-    <p
-      id="{id}-range-msg"
-      class="text-[0.8125rem] {error ? 'text-destructive' : 'text-muted-foreground'}"
-      aria-live="polite"
-    >
-      {error ?? rangeLabel(draftFrom, draftTo)}
-    </p>
-  {/if}
-</div>
+      </span>
+    {/snippet}
+  </SettingRow>
+{/if}

@@ -8,6 +8,7 @@ import { USER_ROLES } from '@ocopus/domain';
 import { loadReceiptTotals, loadReceivableInvoices } from 'src/lib/receivables';
 import { receiptReleaseOf } from './receipt-void';
 import { ReceivablesService } from './receivables.service';
+import { receiptMethodMix } from './receipt-list-query';
 import { customerReceiptPdfDoc } from './customer-receipt-pdf';
 
 /**
@@ -707,6 +708,7 @@ describe('RX-31b reads and books skip a voided receipt', () => {
     const env = setup();
     env.prisma.customerReceipt.findMany = jest.fn().mockResolvedValue([]);
     env.prisma.customerReceipt.count = jest.fn().mockResolvedValue(0);
+    env.prisma.customerReceipt.groupBy = jest.fn().mockResolvedValue([]);
     env.prisma.customerReceipt.fields = { amount: 'amount-ref' };
     env.prisma.$transaction = jest.fn((ops: any[]) => Promise.all(ops));
     await env.service.listReceipts(B, {
@@ -831,5 +833,103 @@ describe('RX-31b receipt PDF', () => {
       renderedAt: new Date('2026-10-10T06:00:00Z'),
     });
     expect(JSON.stringify(doc)).toMatchSnapshot();
+  });
+});
+
+describe('UI-4c receipts method mix', () => {
+  const B2 = 'biz-1';
+  function env(groups: unknown[]) {
+    const e = setup();
+    e.prisma.customerReceipt.findMany = jest.fn().mockResolvedValue([]);
+    e.prisma.customerReceipt.count = jest.fn().mockResolvedValue(4);
+    e.prisma.customerReceipt.groupBy = jest.fn().mockResolvedValue(groups);
+    e.prisma.customerReceipt.fields = { amount: 'amount-ref' };
+    e.prisma.$transaction = jest.fn((ops: any[]) => Promise.all(ops));
+    return e;
+  }
+
+  it('groups the matching receipts that stand by method and currency, scoped to the business', async () => {
+    const e = env([
+      {
+        method: 'cash',
+        currency: 'INR',
+        _sum: { amount: new Prisma.Decimal('1500.00') },
+        _count: { _all: 1 },
+      },
+      {
+        method: 'bank_transfer',
+        currency: 'INR',
+        _sum: { amount: new Prisma.Decimal('12000.50') },
+        _count: { _all: 2 },
+      },
+    ]);
+    const res = await e.service.listReceipts(B2, {
+      from: '2026-10-01',
+      to: '2026-10-31',
+      customerId: 'c-1',
+      limit: 25,
+      offset: 0,
+    });
+    const args = e.prisma.customerReceipt.groupBy.mock.calls[0][0];
+    expect(args.by).toEqual(['method', 'currency']);
+    expect(args.where).toEqual({
+      businessId: B2,
+      customerId: 'c-1',
+      receivedOn: {
+        gte: new Date('2026-10-01T00:00:00.000Z'),
+        lte: new Date('2026-10-31T00:00:00.000Z'),
+      },
+      voidedAt: null,
+    });
+    expect(res.byMethod).toEqual([
+      {
+        method: 'bank_transfer',
+        currency: 'INR',
+        count: 2,
+        amount: '12000.50',
+      },
+      { method: 'cash', currency: 'INR', count: 1, amount: '1500.00' },
+    ]);
+  });
+
+  it('a voided-only filter has no mix (a voided receipt took no money)', async () => {
+    const e = env([]);
+    await e.service.listReceipts(B2, {
+      status: 'voided',
+      limit: 25,
+      offset: 0,
+    });
+    const where = e.prisma.customerReceipt.groupBy.mock.calls[0][0].where;
+    expect(where.businessId).toBe(B2);
+    expect(where.id).toEqual({ in: [] });
+  });
+
+  it('never sums across currencies and drops empty groups', () => {
+    expect(
+      receiptMethodMix([
+        {
+          method: 'upi',
+          currency: 'AED',
+          _sum: { amount: new Prisma.Decimal('10') },
+          _count: { _all: 1 },
+        },
+        {
+          method: 'upi',
+          currency: 'INR',
+          _sum: { amount: new Prisma.Decimal('900') },
+          _count: { _all: 3 },
+        },
+        {
+          method: 'cheque',
+          currency: 'INR',
+          _sum: { amount: null },
+          _count: { _all: 0 },
+        },
+      ]),
+    ).toEqual([
+      // Grouped by currency (never ranked across them), biggest first within each.
+      { method: 'upi', currency: 'AED', count: 1, amount: '10.00' },
+      { method: 'upi', currency: 'INR', count: 3, amount: '900.00' },
+    ]);
   });
 });

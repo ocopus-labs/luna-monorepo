@@ -57,6 +57,7 @@ import {
   purchaseTaxContextOf,
   rateOf,
 } from './purchase-tax';
+import { billOutstanding } from './vendor-payment-core';
 import type {
   CreatePurchaseBillDto,
   PurchaseBillBillableResponseDto,
@@ -74,6 +75,8 @@ const BILL_INCLUDE = {
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
     include: { receipt: { select: { number: true } } },
   },
+  // UI-4c: what it still owes (the business is the bill's, so its returns are too).
+  returns: { select: { totalAmount: true } },
 } satisfies Prisma.PurchaseBillInclude;
 
 type LoadedBill = Prisma.PurchaseBillGetPayload<{
@@ -1283,10 +1286,32 @@ export class PurchaseBillService {
       release: r.releasedBy ? { by: r.releasedBy, note: r.releaseNote } : null,
       cancelledAt: r.cancelledAt ? r.cancelledAt.toISOString() : null,
       cancelReason: r.cancelReason,
-      grnNumbers: [...new Set(r.lines.map((l) => l.receipt.number))]
-        .sort((a, b) => a - b)
-        .map(formatGoodsReceiptNumber),
+      ...billSettlement(r),
+      grnNumbers: grnNumbersOf(r.lines),
       lines,
     };
   }
+}
+
+/** UI-4c: paid, returned and still owed on a bill (RX-07 rules; owed only while posted). */
+export function billSettlement(
+  r: Pick<LoadedBill, 'status' | 'totalAmount' | 'paidAmount' | 'returns'>,
+): Pick<PurchaseBillDto, 'paidAmount' | 'returnedAmount' | 'outstanding'> {
+  const returned = r.returns.reduce((t, x) => t.add(dec(x.totalAmount)), ZERO);
+  const paid = dec(r.paidAmount);
+  return {
+    paidAmount: money(paid),
+    returnedAmount: money(returned),
+    outstanding:
+      r.status === 'posted'
+        ? money(billOutstanding(dec(r.totalAmount), returned, paid))
+        : null,
+  };
+}
+
+/** The bill's receipts, `GRN-0001`, in order, once each. */
+function grnNumbersOf(lines: Array<{ receipt: { number: number } }>): string[] {
+  return [...new Set(lines.map((l) => l.receipt.number))]
+    .sort((a, b) => a - b)
+    .map(formatGoodsReceiptNumber);
 }

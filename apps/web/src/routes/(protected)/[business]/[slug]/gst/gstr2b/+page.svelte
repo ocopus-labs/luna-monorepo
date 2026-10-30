@@ -4,7 +4,6 @@
     dateKey,
     fetchGstr2bSummary,
     filterGstr2bRows,
-    financialYearLabel,
     formatCount,
     formatDate,
     formatDayKey,
@@ -23,30 +22,38 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
-    Alert,
     Button,
-    EmptyState,
+    DataTable,
     ErrorState,
     FileButton,
     Icon,
-    IconButton,
     Input,
+    Kpi,
+    KpiGrid,
+    PageEmpty,
+    PageHeader,
+    Section,
     Select,
-    Skeleton,
-    StatStrip,
     StatusBadge,
-    Table,
+    TableSkeleton,
+    actionsColumn,
+    countText,
+    createDataTable,
+    moneyText,
+    renderSnippet,
+    type ColumnDef,
     toast,
     type BadgeTone,
-    type Stat,
   } from '@ocopus/ui';
+  import { SankeyChart, type FlowLink, type FlowNode } from '@ocopus/ui/charts';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
+  import GstGate from '$lib/finance/gst/GstGate.svelte';
+  import GstMonth from '$lib/finance/gst/GstMonth.svelte';
   import GstNav from '$lib/finance/gst/GstNav.svelte';
   import GstinMissing from '$lib/finance/gst/GstinMissing.svelte';
   import { isNoGstinError } from '$lib/finance/gst/gstin';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
   import { setQuery } from '$lib/finance/expenses/url';
@@ -60,6 +67,11 @@
    * outlets as GSTR-1/3B) and returns each document with its verdict and
    * both sides' figures. The screen filters and shows them; it never sums
    * money. Suppliers' GSTINs and names are business data.
+   * UI-4c Report: the ITC in the statement as the lead, the verdict counts
+   * that need a look as tiles, a sankey of where the tax on each side
+   * lands (GSTR-2B and your books → matched, differs, missing on either
+   * side), then the documents on the shared table with the link to each
+   * document in its row menu.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -96,7 +108,10 @@
   }));
   const s = $derived(summary.data ?? null);
   const rows = $derived(s ? filterGstr2bRows(s.rows, statusFilter, search) : []);
-  const amt = (n: number) => signedMoney(n, 'INR');
+  const TITLE = 'GSTR-2B';
+  const CUR = 'INR';
+  const amt = (n: number) => signedMoney(n, CUR);
+  const short = (n: number) => moneyText(n, CUR)?.short ?? '';
 
   const statusLabel = (st: Gstr2bReconStatus): string =>
     ({
@@ -157,18 +172,6 @@
   const docHref = (r: Gstr2bReconRow) =>
     p ? gstr2bDocumentPath(p.tenant, r.document, p.businessId) : null;
 
-  const stats = $derived.by((): Stat[] =>
-    s
-      ? GSTR2B_STATUS_ORDER.map((st) => {
-          const t = s.totals.find((x) => x.status === st);
-          return {
-            id: st,
-            label: statusLabel(st),
-            value: formatCount(t?.count ?? 0),
-          };
-        })
-      : [],
-  );
   const statusOptions = $derived([
     { value: 'all', label: m.finance_gstr2b_filter_all() },
     ...GSTR2B_STATUS_ORDER.map((st) => ({
@@ -216,8 +219,112 @@
       downloading = false;
     }
   }
-  const gstHref = $derived(p ? `${p.tenant}/gst` : null);
+  const gstHref = $derived(p && access?.read ? `${p.tenant}/gst` : null);
   const settingsHref = $derived(p && access?.settings ? `${p.tenant}/settings/tax` : null);
+
+  // ── Summary: the statement's ITC, and the verdicts that need a look ───
+  const total = (st: Gstr2bReconStatus) => s?.totals.find((x) => x.status === st) ?? null;
+  const countOf = (st: Gstr2bReconStatus) => total(st)?.count ?? 0;
+  const lookCount = $derived(countOf('mismatch') + countOf('missing_in_books'));
+
+  // ── Where the tax on each side lands (sankey) ─────────────────────────
+  const flowNodes = $derived<FlowNode[]>([
+    { id: 'gstr2b', label: m.finance_ui_gst_r2b_in_2b(), tone: 1 },
+    { id: 'books', label: m.finance_ui_gst_r2b_in_books(), tone: 3 },
+    ...GSTR2B_STATUS_ORDER.map((st) => ({ id: st, label: statusLabel(st) })),
+  ]);
+  const flowLinks = $derived.by<FlowLink[]>(() => {
+    if (!s) return [];
+    const out: FlowLink[] = [];
+    for (const t of s.totals) {
+      if (t.gstr2b.tax > 0)
+        out.push({
+          source: 'gstr2b',
+          target: t.status,
+          value: t.gstr2b.tax,
+          display: short(t.gstr2b.tax),
+        });
+      if (t.books.tax > 0)
+        out.push({
+          source: 'books',
+          target: t.status,
+          value: t.books.tax,
+          display: short(t.books.tax),
+          pending: t.status === 'missing_in_2b',
+        });
+    }
+    return out;
+  });
+
+  // ── The documents ─────────────────────────────────────────────────────
+  type Row = Gstr2bReconRow & { key: string };
+  const keyedRows = $derived<Row[]>(
+    rows.map((r, i) => ({
+      ...r,
+      key: `${r.source}-${r.section ?? ''}-${r.supplierGstin ?? ''}-${r.docNumber}-${r.document?.id ?? ''}-${i}`,
+    })),
+  );
+  const statusSub = (r: Gstr2bReconRow): string | null => {
+    if (r.differences.length)
+      return `${m.finance_gstr2b_differs({ fields: diffLabel(r) })}${r.difference ? ` · ${m.finance_gstr2b_col_difference()} ${amt(r.difference.tax)}` : ''}`;
+    if (r.status === 'itc_not_available') return reasonLabel(r.itcReason);
+    if (r.otherPeriod) return m.finance_gstr2b_other_period({ month: monthName(r.otherPeriod) });
+    if (r.document?.claimPeriod && r.document.claimPeriod !== s?.period)
+      return m.finance_gstr2b_counted_in({ month: monthName(r.document.claimPeriod) });
+    if (r.matchedBy === 'amount') return m.finance_gstr2b_matched_by_amount();
+    return null;
+  };
+  const docColumns: ColumnDef<Row>[] = [
+    {
+      id: 'document',
+      header: m.finance_gstr2b_col_document(),
+      enableSorting: false,
+      meta: { primary: true, label: m.finance_gstr2b_col_document() },
+      cell: ({ row }) => renderSnippet(docCell, row.original),
+    },
+    {
+      id: 'supplier',
+      header: m.finance_gstr2b_col_supplier(),
+      enableSorting: false,
+      meta: { label: m.finance_gstr2b_col_supplier(), hideOnMobile: true },
+      cell: ({ row }) => renderSnippet(supplierCell, row.original),
+    },
+    {
+      id: 'gstr2b',
+      header: m.finance_gstr2b_col_gstr2b_tax(),
+      enableSorting: false,
+      meta: { label: m.finance_gstr2b_col_gstr2b_tax(), numeric: true },
+      cell: ({ row }) => renderSnippet(side, row.original.gstr2b),
+    },
+    {
+      id: 'books',
+      header: m.finance_gstr2b_col_luna_tax(),
+      enableSorting: false,
+      meta: { label: m.finance_gstr2b_col_luna_tax(), numeric: true },
+      cell: ({ row }) => renderSnippet(side, row.original.books),
+    },
+    {
+      id: 'status',
+      header: m.finance_gstr2b_col_status(),
+      enableSorting: false,
+      meta: { label: m.finance_gstr2b_col_status() },
+      cell: ({ row }) => renderSnippet(statusCell, row.original),
+    },
+    actionsColumn<Row>({
+      label: (r) => r.docNumber,
+      actions: (r) => {
+        const href = docHref(r);
+        return r.document && href ? [{ label: docLabel(r.document), href }] : [];
+      },
+    }),
+  ];
+  const docs = createDataTable<Row>({
+    get data() {
+      return keyedRows;
+    },
+    columns: docColumns,
+    getRowId: (r) => r.key,
+  });
 </script>
 
 <!-- i18n-ignore-start -->
@@ -243,93 +350,62 @@
 {#snippet side(h: Gstr2bReconRow['gstr2b'])}
   {#if h}
     <span class="flex flex-col items-end">
-      <span class="text-foreground">{amt(h.tax)}</span>
-      <span class="text-xs text-muted-foreground"
+      <span class="text-sm font-medium text-foreground tabular-nums">{amt(h.tax)}</span>
+      <span class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
         >{m.finance_gstr2b_taxable({ amount: amt(h.taxable) })}</span
       >
     </span>
   {:else}
-    <span class="text-muted-foreground">—</span>
+    <span class="text-sm text-muted-foreground"
+      ><span aria-hidden="true">—</span><span class="sr-only">{m.common_none()}</span></span
+    >
   {/if}
 {/snippet}
 
-{#if !p || !access}
-  <!-- the tenant layout renders the outcome -->
-{:else if !access.gstr2b}
-  <StateNotice
-    icon="forbidden"
-    title={m.finance_gst_forbidden()}
-    body={m.finance_gst_forbidden_body()}
-    href={gstHref}
-    action={m.finance_einvoice_back_to_gst()}
-  />
-{:else if !access.registered}
-  <StateNotice
-    icon="tax"
-    title={m.finance_gst_unregistered()}
-    body={m.finance_gst_unregistered_body()}
-  />
-{:else}
+{#snippet docCell(r: Row)}
+  <span class="flex flex-col gap-0.5">
+    <span class="text-sm font-medium text-foreground tabular-nums">{r.docNumber}</span>
+    <span class="text-xs text-muted-foreground tabular-nums"
+      >{docTypeLabel(r.docType)} · {formatDayKey(r.docDate)}{r.section
+        ? ` · ${r.section.toUpperCase()}`
+        : ''}{r.originalDocNumber
+        ? ` · ${m.finance_gstr2b_amends({ number: r.originalDocNumber })}`
+        : ''}</span
+    >
+  </span>
+{/snippet}
+
+{#snippet supplierCell(r: Row)}
+  <span class="flex flex-col gap-0.5">
+    <span class="text-sm whitespace-normal text-foreground"
+      >{r.supplierName ?? r.document?.outletName ?? '—'}</span
+    >
+    {#if r.supplierGstin}
+      <span class="text-xs text-muted-foreground tabular-nums">{r.supplierGstin}</span>
+    {/if}
+  </span>
+{/snippet}
+
+{#snippet statusCell(r: Row)}
+  {@const sub = statusSub(r)}
+  <span class="flex flex-col items-start gap-1 py-1">
+    <StatusBadge tone={statusTone(r.status)} label={statusLabel(r.status)} />
+    {#if sub}<span class="text-xs whitespace-normal text-muted-foreground">{sub}</span>{/if}
+  </span>
+{/snippet}
+
+{#if p && access}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="flex min-w-0 flex-col gap-1">
-        {#if gstHref}
-          <a
-            href={gstHref}
-            class="-my-2 inline-flex min-h-11 w-fit items-center gap-1 py-2 text-sm text-muted-foreground hover:text-foreground"
-            ><Icon name="chevron-left" size={16} />{m.finance_einvoice_back_to_gst()}</a
-          >
-        {/if}
-        <!-- i18n-ignore-start -->
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          GSTR-2B
-        </h1>
-        <!-- i18n-ignore-end -->
-        <p class="max-w-2xl text-[0.875rem] leading-6 text-muted-foreground">
-          {m.finance_gstr2b_lead()}
-        </p>
-        {#if s}
-          <p class="text-sm text-foreground tabular-nums">
-            {m.finance_einvoice_gstin({ gstin: s.gstin })} · {m.finance_gstr1_outlets({
-              count: s.outlets.length,
-            })}
-          </p>
-          {#if s.imported}
-            <p class="text-xs text-muted-foreground tabular-nums">
-              {m.finance_gstr2b_imported_at({
-                date: formatDate(s.imported.importedAt, { timeZone: p.timezone }),
-                outlet: s.imported.outletName,
-              })}{#if s.imported.generatedOn}
-                · {m.finance_gstr2b_generated({ date: formatDayKey(s.imported.generatedOn) })}{/if}
-            </p>
-          {/if}
-        {/if}
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1" role="group" aria-label={m.finance_month()}>
-          <IconButton
-            icon="chevron-left"
-            label={m.finance_prev_month()}
-            variant="ghost"
-            onclick={() => setQuery(page.url, { month: shiftMonth(month, -1) })}
-          />
-          <span class="flex min-w-36 flex-col items-center text-center" aria-live="polite">
-            <span class="text-[0.9375rem] font-medium text-foreground tabular-nums"
-              >{monthName(month)}</span
-            >
-            <span class="text-xs text-muted-foreground"
-              >{financialYearLabel(`${month}-01`, p.fyStartMonth)}</span
-            >
-          </span>
-          <IconButton
-            icon="chevron-right"
-            label={m.finance_next_month()}
-            variant="ghost"
-            disabled={month >= thisMonth}
-            onclick={() => setQuery(page.url, { month: shiftMonth(month, 1) })}
-          />
-        </div>
-        {#if s?.imported}
+    <PageHeader title={TITLE} description={m.finance_gstr2b_lead()}>
+      {#snippet meta()}
+        {#if s}{m.finance_einvoice_gstin({ gstin: s.gstin })} · {m.finance_gstr1_outlets({
+            count: s.outlets.length,
+          })}{s.imported
+            ? ` · ${m.finance_gstr2b_imported_at({ date: formatDate(s.imported.importedAt, { timeZone: p.timezone }), outlet: s.imported.outletName })}`
+            : ''}{/if}
+      {/snippet}
+      {#snippet actions()}
+        {#if access?.gstr2b && access.registered && s?.imported}
           {@render importButton('outline')}
           <Button onclick={download} disabled={downloading}>
             <Icon name="download" size={16} />{downloading
@@ -337,225 +413,240 @@
               : m.finance_gstr2b_download()}
           </Button>
         {/if}
-      </div>
-    </header>
-    <GstNav tenant={p.tenant} {access} current="gstr2b" {month} class="-mt-4" />
+      {/snippet}
+      {#snippet tabs()}
+        <GstNav tenant={p.tenant} {access} current="gstr2b" {month} />
+      {/snippet}
+    </PageHeader>
 
-    {#if imported}
-      <Alert tone={imported.skippedCount > 0 ? 'warning' : 'success'}>
-        {imported.unchanged
-          ? m.finance_gstr2b_import_unchanged()
-          : m.finance_gstr2b_import_done({
-              rows: formatCount(imported.rowCount),
-              month: monthName(imported.period),
-            })}
-        {#if imported.skippedCount > 0}
-          {m.finance_gstr2b_import_skipped({ count: formatCount(imported.skippedCount) })}
-        {/if}
-      </Alert>
-    {/if}
-
-    {#if summary.isError && !summary.data && isNoGstinError(summary.error)}
-      <GstinMissing {settingsHref} />
-    {:else if summary.isError && !summary.data}
-      <ErrorState
-        title={m.finance_gstr2b_error()}
-        message={summary.error.message}
-        onRetry={() => summary.refetch()}
-        class="items-start text-left"
+    {#if !access.gstr2b}
+      <GstGate reason="forbidden" {gstHref} />
+    {:else if !access.registered}
+      <GstGate reason="unregistered" />
+    {:else}
+      <GstMonth
+        {month}
+        {thisMonth}
+        fyStartMonth={p.fyStartMonth}
+        onchange={(next) => setQuery(page.url, { month: next })}
       />
-    {:else if summary.isPending}
-      <div class="flex flex-col gap-8" aria-busy="true">
-        <span class="sr-only">{m.finance_gstr2b_loading()}</span>
-        <div class="flex flex-wrap gap-8 border-b py-5">
-          {#each [0, 1, 2, 3, 4, 5] as i (i)}
-            <div class="flex flex-col gap-2">
-              <Skeleton class="h-7 w-12" /><Skeleton class="h-3 w-28" />
-            </div>
-          {/each}
-        </div>
-        <div class="divide-y border-y">
-          {#each [0, 1, 2, 3, 4, 5, 6] as i (i)}
-            <div class="flex items-center justify-between gap-4 py-3.5">
-              <div class="flex flex-col gap-2">
-                <Skeleton class="h-4 w-48" /><Skeleton class="h-3 w-32" />
-              </div>
-              <div class="flex gap-6">
-                <Skeleton class="h-4 w-20 max-md:hidden" /><Skeleton class="h-4 w-24" />
-              </div>
-            </div>
-          {/each}
-        </div>
-      </div>
-    {:else if s && !s.imported}
-      {#if s.outletsNotIncluded > 0}
-        <Alert tone="warning">
-          {m.finance_gstr1_outlets_missing({ count: s.outletsNotIncluded })}
-        </Alert>
-      {/if}
-      <EmptyState
-        icon="tax"
-        align="start"
-        title={m.finance_gstr2b_empty({ month: monthName(month, false) })}
-        description={m.finance_gstr2b_empty_desc()}
-      >
-        {#snippet actions()}
-          {@render importButton('primary')}
-        {/snippet}
-      </EmptyState>
-    {:else if s}
-      {#if s.outletsNotIncluded > 0}
-        <Alert tone="warning">
-          {m.finance_gstr1_outlets_missing({ count: s.outletsNotIncluded })}
-        </Alert>
-      {/if}
-      {#if s.booksTruncated}
-        <Alert tone="warning">{m.finance_gstr2b_truncated()}</Alert>
+
+      {#if imported}
+        <p
+          class={['text-sm', imported.skippedCount > 0 ? 'text-warning-ink' : 'text-success']}
+          role="status"
+        >
+          {imported.unchanged
+            ? m.finance_gstr2b_import_unchanged()
+            : m.finance_gstr2b_import_done({
+                rows: formatCount(imported.rowCount),
+                month: monthName(imported.period),
+              })}
+          {#if imported.skippedCount > 0}
+            {m.finance_gstr2b_import_skipped({ count: formatCount(imported.skippedCount) })}
+          {/if}
+        </p>
       {/if}
 
-      <StatStrip {stats} class="border-b py-5" />
-
-      <section class="flex flex-col gap-4" aria-labelledby="gstr2b-rows-h">
-        <h2 id="gstr2b-rows-h" class="sr-only">{m.finance_gstr2b_open()}</h2>
-        <div class="flex flex-wrap items-center gap-2">
-          <Select
-            aria-label={m.finance_gstr2b_filter_status()}
-            options={statusOptions}
-            value={statusFilter}
-            onValueChange={(v) => setQuery(page.url, { status: v === 'all' ? null : v })}
-            class="w-full sm:w-64"
-          />
-          <Select
-            aria-label={m.finance_gstr2b_tolerance()}
-            options={toleranceOptions}
-            value={String(tolerance)}
-            onValueChange={(v) => setQuery(page.url, { tolerance: v === '1' ? null : v })}
-            class="w-full sm:w-48"
-          />
-          <Input
-            type="search"
-            aria-label={m.finance_gstr2b_search()}
-            placeholder={m.finance_gstr2b_search()}
-            bind:value={search}
-            class="w-full sm:w-72"
+      {#if summary.isError && !summary.data && isNoGstinError(summary.error)}
+        <GstinMissing {settingsHref} />
+      {:else if summary.isError && !summary.data}
+        <ErrorState
+          title={m.finance_gstr2b_error()}
+          message={summary.error.message}
+          onRetry={() => summary.refetch()}
+          class="items-start text-left"
+        />
+      {:else if summary.isPending}
+        <div class="flex flex-col gap-10">
+          <KpiGrid label={m.finance_ui_gst_r2b_summary()} loading>
+            {#snippet lead()}
+              <Kpi emphasis="lead" label={m.finance_ui_gst_r2b_itc()} value="" loading />
+            {/snippet}
+            <Kpi label={m.finance_gstr2b_status_matched()} value="" loading />
+            <Kpi label={m.finance_ui_gst_r2b_look()} value="" loading />
+          </KpiGrid>
+          <TableSkeleton
+            label={m.finance_gstr2b_loading()}
+            columns={[
+              { label: m.finance_gstr2b_col_document() },
+              { label: m.finance_gstr2b_col_supplier() },
+              { label: m.finance_gstr2b_col_gstr2b_tax(), numeric: true },
+              { label: m.finance_gstr2b_col_luna_tax(), numeric: true },
+              { label: m.finance_gstr2b_col_status() },
+            ]}
+            rows={6}
           />
         </div>
-
-        {#if rows.length === 0}
-          <p class="border-y py-6 text-sm text-muted-foreground">{m.finance_gstr2b_no_rows()}</p>
-        {:else}
-          <Table.Root label={m.finance_gstr2b_open()}>
-            <Table.Header>
-              <tr class="border-b">
-                <Table.Head>{m.finance_gstr2b_col_document()}</Table.Head>
-                <Table.Head class="max-lg:hidden">{m.finance_gstr2b_col_supplier()}</Table.Head>
-                <Table.Head numeric>{m.finance_gstr2b_col_gstr2b_tax()}</Table.Head>
-                <Table.Head numeric class="max-md:hidden"
-                  >{m.finance_gstr2b_col_luna_tax()}</Table.Head
-                >
-                <Table.Head>{m.finance_gstr2b_col_status()}</Table.Head>
-              </tr>
-            </Table.Header>
-            <Table.Body>
-              {#each rows as r, i (`${r.source}-${r.section ?? ''}-${r.supplierGstin ?? ''}-${r.docNumber}-${r.document?.id ?? ''}-${i}`)}
-                {@const href = docHref(r)}
-                <Table.Row>
-                  <Table.Cell>
-                    <span class="flex flex-col gap-0.5">
-                      <span class="font-medium text-foreground tabular-nums">{r.docNumber}</span>
-                      <span class="text-xs text-muted-foreground tabular-nums"
-                        >{docTypeLabel(r.docType)} · {formatDayKey(r.docDate)}{#if r.section}
-                          · {r.section.toUpperCase()}{/if}</span
-                      >
-                      {#if r.originalDocNumber}
-                        <span class="text-xs text-muted-foreground"
-                          >{m.finance_gstr2b_amends({ number: r.originalDocNumber })}</span
-                        >
-                      {/if}
-                      <span class="text-xs text-muted-foreground lg:hidden"
-                        >{r.supplierName ?? r.supplierGstin ?? ''}</span
-                      >
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell class="max-lg:hidden">
-                    <span class="flex flex-col gap-0.5">
-                      <span class="text-foreground">{r.supplierName ?? '—'}</span>
-                      {#if r.supplierGstin}
-                        <span class="text-xs text-muted-foreground tabular-nums"
-                          >{r.supplierGstin}</span
-                        >
-                      {/if}
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell numeric>{@render side(r.gstr2b)}</Table.Cell>
-                  <Table.Cell numeric class="max-md:hidden">{@render side(r.books)}</Table.Cell>
-                  <Table.Cell>
-                    <span class="flex flex-col items-start gap-1">
-                      <StatusBadge tone={statusTone(r.status)} label={statusLabel(r.status)} />
-                      {#if r.differences.length}
-                        <span class="text-xs text-muted-foreground"
-                          >{m.finance_gstr2b_differs({ fields: diffLabel(r) })}{#if r.difference}
-                            · {m.finance_gstr2b_col_difference()} {amt(r.difference.tax)}{/if}</span
-                        >
-                      {/if}
-                      {#if r.status === 'itc_not_available' && reasonLabel(r.itcReason)}
-                        <span class="text-xs text-muted-foreground">{reasonLabel(r.itcReason)}</span
-                        >
-                      {/if}
-                      {#if r.matchedBy === 'amount'}
-                        <span class="text-xs text-muted-foreground"
-                          >{m.finance_gstr2b_matched_by_amount()}</span
-                        >
-                      {/if}
-                      {#if r.otherPeriod}
-                        <span class="text-xs text-muted-foreground"
-                          >{m.finance_gstr2b_other_period({
-                            month: monthName(r.otherPeriod),
-                          })}</span
-                        >
-                      {/if}
-                      {#if r.document}
-                        {#if href}
-                          <a
-                            {href}
-                            class="inline-flex min-h-11 items-center text-xs text-primary underline-offset-4 hover:underline"
-                            aria-label={m.finance_gstr2b_open_doc({ ref: r.document.reference })}
-                            >{docLabel(r.document)}</a
-                          >
-                        {:else}
-                          <span class="text-xs text-muted-foreground"
-                            >{docLabel(r.document)}
-                            {m.finance_gstr2b_at_outlet({ outlet: r.document.outletName })}</span
-                          >
-                        {/if}
-                        {#if r.document.claimPeriod && r.document.claimPeriod !== s.period}
-                          <span class="text-xs text-muted-foreground"
-                            >{m.finance_gstr2b_counted_in({
-                              month: monthName(r.document.claimPeriod),
-                            })}</span
-                          >
-                        {/if}
-                      {/if}
-                    </span>
-                  </Table.Cell>
-                </Table.Row>
-              {/each}
-            </Table.Body>
-          </Table.Root>
+      {:else if s && !s.imported}
+        {#if s.outletsNotIncluded > 0}
+          <p class="text-sm text-warning-ink">
+            {m.finance_gstr1_outlets_missing({ count: s.outletsNotIncluded })}
+          </p>
         {/if}
-      </section>
+        <PageEmpty
+          kind="first-run"
+          level={2}
+          icon="tax"
+          title={m.finance_gstr2b_empty({ month: monthName(month, false) })}
+          description={m.finance_gstr2b_empty_desc()}
+        >
+          {#snippet actions()}
+            {@render importButton('primary')}
+          {/snippet}
+        </PageEmpty>
+      {:else if s}
+        <div class={['flex flex-col gap-10', summary.isFetching && 'opacity-70']}>
+          {#if s.outletsNotIncluded > 0 || s.booksTruncated}
+            <div class="flex flex-col gap-1 text-sm text-warning-ink">
+              {#if s.outletsNotIncluded > 0}
+                <p>{m.finance_gstr1_outlets_missing({ count: s.outletsNotIncluded })}</p>
+              {/if}
+              {#if s.booksTruncated}<p>{m.finance_gstr2b_truncated()}</p>{/if}
+            </div>
+          {/if}
 
-      <p class="text-sm text-muted-foreground tabular-nums">
-        {m.finance_gstr2b_statement_itc({
-          igst: amt(s.statementItc.igst),
-          cgst: amt(s.statementItc.cgst),
-          sgst: amt(s.statementItc.sgst),
-          cess: amt(s.statementItc.cess),
-        })}
-      </p>
-      <p class="max-w-2xl text-xs leading-5 text-muted-foreground">
-        {m.finance_gstr2b_footnote()}
-      </p>
+          <KpiGrid label={m.finance_ui_gst_r2b_summary()}>
+            {#snippet lead()}
+              <Kpi
+                emphasis="lead"
+                label={m.finance_ui_gst_r2b_itc()}
+                amount={s.statementItc.tax}
+                currency={CUR}
+                sub={m.finance_ui_gst_r2b_itc_sub({
+                  igst: short(s.statementItc.igst),
+                  cgst: short(s.statementItc.cgst),
+                  sgst: short(s.statementItc.sgst),
+                })}
+              />
+            {/snippet}
+            <Kpi
+              label={m.finance_gstr2b_status_matched()}
+              value={countText(countOf('matched'))}
+              sub={total('matched')
+                ? m.finance_ui_gst_r2b_tax_of({ amount: short(total('matched')!.gstr2b.tax) })
+                : null}
+            />
+            {#if lookCount > 0}
+              <Kpi
+                label={m.finance_ui_gst_r2b_look()}
+                value={countText(lookCount)}
+                tone="warning"
+                sub={m.finance_ui_gst_r2b_look_sub({
+                  mismatch: countOf('mismatch'),
+                  missing: countOf('missing_in_books'),
+                })}
+                action={{
+                  href: `${page.url.pathname}?${new URLSearchParams({ month, status: countOf('mismatch') ? 'mismatch' : 'missing_in_books' }).toString()}`,
+                  label: m.finance_ui_gst_r2b_review(),
+                }}
+              />
+            {:else}
+              <Kpi
+                label={m.finance_ui_gst_r2b_look()}
+                value="0"
+                quietLine={m.finance_ui_gst_r2b_look_none()}
+              />
+            {/if}
+            {#if countOf('missing_in_2b') > 0}
+              <Kpi
+                label={m.finance_gstr2b_status_missing_in_2b()}
+                value={countText(countOf('missing_in_2b'))}
+                sub={m.finance_ui_gst_r2b_tax_of({
+                  amount: short(total('missing_in_2b')!.books.tax),
+                })}
+              />
+            {/if}
+            {#if countOf('itc_not_available') > 0}
+              <Kpi
+                label={m.finance_gstr2b_status_itc_not_available()}
+                value={countText(countOf('itc_not_available'))}
+                tone="destructive"
+                sub={m.finance_ui_gst_r2b_tax_of({
+                  amount: short(total('itc_not_available')!.gstr2b.tax),
+                })}
+              />
+            {/if}
+          </KpiGrid>
+
+          {#if flowLinks.length}
+            <Section
+              title={m.finance_ui_gst_r2b_flow_title()}
+              description={m.finance_ui_gst_r2b_flow_lead()}
+            >
+              <SankeyChart
+                label={m.finance_ui_gst_r2b_flow_title()}
+                description={m.finance_ui_gst_r2b_flow_lead()}
+                nodes={flowNodes}
+                links={flowLinks}
+                scale={{ kind: 'money', currency: CUR }}
+                valueLabel={m.finance_gstr1_tax()}
+                pendingLabel={m.finance_gstr2b_status_missing_in_2b()}
+                height="h-72"
+              />
+            </Section>
+          {/if}
+
+          <Section title={m.finance_gstr2b_open()} count={rows.length}>
+            {#snippet actions()}
+              <div class="flex flex-wrap items-center gap-2">
+                <Select
+                  aria-label={m.finance_gstr2b_filter_status()}
+                  options={statusOptions}
+                  value={statusFilter}
+                  onValueChange={(v) => setQuery(page.url, { status: v === 'all' ? null : v })}
+                  class="w-full sm:w-60"
+                />
+                <Select
+                  aria-label={m.finance_gstr2b_tolerance()}
+                  options={toleranceOptions}
+                  value={String(tolerance)}
+                  onValueChange={(v) => setQuery(page.url, { tolerance: v === '1' ? null : v })}
+                  class="w-full sm:w-44"
+                />
+              </div>
+            {/snippet}
+            <div class="flex flex-col gap-4">
+              <Input
+                type="search"
+                aria-label={m.finance_gstr2b_search()}
+                placeholder={m.finance_gstr2b_search()}
+                bind:value={search}
+                class="w-full sm:w-80"
+              />
+              {#if rows.length === 0}
+                <PageEmpty
+                  kind="filtered"
+                  level={3}
+                  title={m.finance_gstr2b_no_rows()}
+                  onClear={() => {
+                    search = '';
+                    setQuery(page.url, { status: null });
+                  }}
+                />
+              {:else}
+                <DataTable
+                  model={docs}
+                  label={m.finance_gstr2b_open()}
+                  stickyFirstColumn
+                  exportFilename={null}
+                />
+              {/if}
+            </div>
+            {#snippet footnote()}
+              <p class="tabular-nums">
+                {m.finance_gstr2b_statement_itc({
+                  igst: amt(s.statementItc.igst),
+                  cgst: amt(s.statementItc.cgst),
+                  sgst: amt(s.statementItc.sgst),
+                  cess: amt(s.statementItc.cess),
+                })}
+              </p>
+              <p>{m.finance_gstr2b_footnote()}</p>
+            {/snippet}
+          </Section>
+        </div>
+      {/if}
     {/if}
   </div>
 {/if}

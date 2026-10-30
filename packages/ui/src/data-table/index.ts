@@ -2,6 +2,8 @@ import './types';
 
 export { default as DataTable } from './DataTable.svelte';
 export { default as FlexRender } from './FlexRender.svelte';
+/** UI-4c: the row menu, also a Detail page header's overflow menu (archetypes §1). */
+export { default as RowActions } from './RowActions.svelte';
 export {
   DEFAULT_PAGE_SIZES,
   EXPAND_COLUMN_ID,

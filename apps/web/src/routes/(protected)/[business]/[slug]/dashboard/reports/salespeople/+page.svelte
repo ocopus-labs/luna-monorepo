@@ -10,7 +10,6 @@
     dateKey,
     fetchSalespersonSales,
     fetchSalesVariants,
-    formatMoney,
     periodLabel,
     stepAnalyticsPeriod,
     toSectionState,
@@ -21,18 +20,24 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { m } from '@ocopus/i18n/messages';
   import {
-    Button,
-    Field,
-    Icon,
+    DataTable,
+    Kpi,
+    KpiGrid,
+    PageEmpty,
+    PageHeader,
     PeriodStepper,
+    Section,
     SegmentedControl,
     Select,
-    Skeleton,
-    Table,
+    cellMoneyText,
+    countColumn,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    textColumn,
+    type ColumnDef,
   } from '@ocopus/ui';
-  import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
+  import { BarList } from '@ocopus/ui/charts';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
@@ -43,7 +48,10 @@
    * is the server's, one currency at a time (a switch when the period holds
    * several); nothing is summed here. Ranges are business-zone keys in the
    * URL (`?from&to`, `?currency`, `?person`). STAFF get the forbidden state
-   * and no request is made.
+   * and no request is made. UI-4c Report: net sales by salespeople as the
+   * lead with each person's share as a ranked bar list (there are no sales
+   * targets to measure against yet), commission and line discounts as tiles,
+   * then the people and the variants on the shared `DataTable`.
    */
   let { data }: PageProps = $props();
   const ctx = $derived(data.outcome === 'ok' ? data.context : null);
@@ -106,15 +114,10 @@
   const variantBucket = $derived(
     variants.data?.currencies.find((c) => c.currency === currency) ?? null,
   );
-  const fm = (v: number) => formatMoney(v, currency);
+  const fm = (v: number) => cellMoneyText(v, currency)?.short ?? '';
 
   const peopleState = $derived(
     toSectionState<SalespersonSalesData>(people, { isEmpty: (d) => d.currencies.length === 0 }),
-  );
-  const variantsState = $derived(
-    toSectionState<SalesVariantsData>(variants, {
-      isEmpty: (d) => !d.currencies.some((c) => c.currency === currency && c.rows.length > 0),
-    }),
   );
 
   const nameOf = (r: SalespersonRow) => (r.staffId === null ? m.dash_sp_no_person() : r.name);
@@ -124,52 +127,134 @@
       .filter((r) => r.netValue !== 0 || r.quantity !== 0)
       .map((r) => ({ value: r.staffId ?? 'none', label: nameOf(r) })),
   ]);
+
+  type VariantRow = SalesVariantsData['currencies'][number]['rows'][number];
+  const reversedTotal = $derived(
+    (bucket?.rows ?? []).reduce((a, r) => a + (r.commission.reversed ?? 0), 0),
+  );
+  const ranked = $derived(
+    (bucket?.rows ?? [])
+      .filter((r) => r.netValue > 0)
+      .slice()
+      .sort((a, b) => b.netValue - a.netValue)
+      .slice(0, 8)
+      .map((r, i) => ({
+        id: r.staffId ?? 'none',
+        label: nameOf(r),
+        value: r.netValue,
+        display: moneyText(r.netValue, currency)?.short ?? '',
+        tone: (r.staffId === null ? 8 : i === 0 ? 1 : 2) as 1 | 2 | 8,
+      })),
+  );
+  const peopleColumns: ColumnDef<SalespersonRow>[] = [
+    textColumn<SalespersonRow>({
+      id: 'person',
+      header: m.dash_sp_col_person(),
+      value: nameOf,
+      primary: true,
+      def: { size: 240 },
+    }),
+    countColumn<SalespersonRow>({
+      id: 'units',
+      header: m.dash_sp_col_units(),
+      count: (r) => r.quantity,
+    }),
+    moneyColumn<SalespersonRow>({
+      id: 'net',
+      header: m.dash_sp_col_net(),
+      amount: (r) => r.netValue,
+      currency: () => currency,
+      sub: (r) =>
+        r.lineDiscounts > 0 ? m.dash_ui_sp_after_discounts({ amount: fm(r.lineDiscounts) }) : null,
+    }),
+    moneyColumn<SalespersonRow>({
+      id: 'commission',
+      header: m.dash_sp_col_commission(),
+      amount: (r) => (r.commission.lines || r.commission.reversed ? r.commission.net : null),
+      currency: () => currency,
+      sub: (r) =>
+        r.commission.reversed > 0
+          ? m.dash_sp_commission_reversed({ amount: fm(r.commission.reversed) })
+          : null,
+    }),
+  ];
+  const peopleModel = createDataTable<SalespersonRow>({
+    get data() {
+      return bucket?.rows ?? [];
+    },
+    columns: peopleColumns,
+    getRowId: (r) => r.staffId ?? 'none',
+    features: { sorting: true },
+    initialState: { sorting: [{ id: 'net', desc: true }] },
+  });
+  const variantColumns: ColumnDef<VariantRow>[] = [
+    textColumn<VariantRow>({
+      id: 'item',
+      header: m.dash_sp_col_item(),
+      value: (v) => v.itemName ?? m.dash_sp_unnamed_item(),
+      sub: (v) =>
+        [
+          // The item name already carries the size and colour ("Gown · S / Wine").
+          v.variantLabel && v.itemName?.includes(v.variantLabel)
+            ? null
+            : (v.variantLabel ?? m.dash_sp_no_variant()),
+          v.sku,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      primary: true,
+      def: { size: 320 },
+    }),
+    countColumn<VariantRow>({
+      id: 'units',
+      header: m.dash_sp_col_units(),
+      count: (v) => v.quantity,
+    }),
+    moneyColumn<VariantRow>({
+      id: 'net',
+      header: m.dash_sp_col_net(),
+      amount: (v) => v.netValue,
+      currency: () => currency,
+    }),
+  ];
+  const variantModel = createDataTable<VariantRow>({
+    get data() {
+      return variantBucket?.rows ?? [];
+    },
+    columns: variantColumns,
+    getRowId: (v) => `${v.itemKey}|${v.variantId ?? ''}`,
+    features: { sorting: true },
+  });
 </script>
 
-{#snippet tableSkeleton(rows: number, cols: number)}
-  <div class="flex flex-col divide-y border-y" aria-busy="true">
-    {#each Array.from({ length: rows }, (_, i) => i) as i (i)}
-      <div class="flex items-center justify-between gap-4 py-3">
-        <Skeleton class="h-4 w-40" />
-        <div class="flex gap-6">
-          {#each Array.from({ length: cols }, (_, j) => j) as j (j)}
-            <Skeleton class="h-4 w-16" />
-          {/each}
-        </div>
-      </div>
-    {/each}
-  </div>
-{/snippet}
-
-{#snippet quiet(text: string)}
-  <p class="border-y py-8 text-center text-sm text-muted-foreground">{text}</p>
-{/snippet}
+<svelte:head><title>{m.dash_sp_title()}{business ? ` · ${business.name}` : ''}</title></svelte:head>
 
 {#if business && access && !access.allowed}
-  <StateNotice
-    icon="forbidden"
-    title={m.dash_sp_forbidden_title()}
-    body={m.dash_sp_forbidden_body()}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.dash_sp_title()}
+      back={{ href: `${base}/dashboard/reports`, label: m.dash_rep_title() }}
+    />
+    <PageEmpty
+      kind="restricted"
+      title={m.dash_sp_forbidden_title()}
+      description={m.dash_sp_forbidden_body()}
+    />
+  </div>
 {:else if business && access}
-  <div class="mx-auto flex w-full max-w-6xl flex-col gap-10 pb-24 sm:pb-8" data-salespeople>
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-      <div class="flex min-w-0 flex-col gap-1">
-        <Button
-          href="{base}/dashboard/reports?from={period.from}&to={period.to}"
-          variant="ghost"
-          size="sm"
-          class="-ml-2 self-start"
-          ><Icon name="arrow-left" size={16} />{m.dash_rep_title()}</Button
-        >
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {m.dash_sp_title()}
-        </h1>
-        <p class="max-w-2xl text-[0.875rem] leading-6 text-muted-foreground">{m.dash_sp_lead()}</p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
+  <div class="flex flex-col gap-10 pb-24 sm:pb-8" data-salespeople>
+    <PageHeader
+      title={m.dash_sp_title()}
+      description={m.dash_sp_lead()}
+      back={{
+        href: `${base}/dashboard/reports?from=${period.from}&to=${period.to}`,
+        label: m.dash_rep_title(),
+      }}
+    >
+      {#snippet actions()}
         {#if currencies.length > 1}
           <SegmentedControl
+            size="touch"
             aria-label={m.dash_sp_currency()}
             value={currency}
             options={currencies.map((c) => ({ value: c, label: c }))}
@@ -200,186 +285,130 @@
           }}
           onCustom={(from, to) => setPeriod(from, to)}
         />
-      </div>
-    </header>
+      {/snippet}
+    </PageHeader>
 
     {#if access.planLocked}
-      <section class="border-t pt-2" data-section="plan-locked">
-        <PlanLockedNotice
-          feature="full-analytics"
-          tenant={base}
-          owner={access.owner}
-          body={m.dash_sp_locked_body()}
-        />
-      </section>
+      <PageEmpty
+        kind="locked"
+        title={m.dash_ui_sp_locked_title()}
+        description={m.dash_sp_locked_body()}
+        action={access.owner
+          ? { label: m.billing_see_plans(), href: `${base}/settings/billing` }
+          : null}
+      />
+    {:else if peopleState.status === 'empty' || (people.data && !bucket)}
+      <PageEmpty
+        kind="filtered"
+        icon="team"
+        title={m.dash_ui_sp_none_title({ period: rangeLabel })}
+        description={m.dash_sp_none()}
+      />
     {:else}
-      <section aria-labelledby="people-title" class="flex flex-col gap-4" data-section="people">
-        <h2 id="people-title" class="sr-only">{m.dash_sp_title()}</h2>
-        <SectionView
-          state={peopleState}
-          noun={m.dash_sp_noun()}
-          onRetry={() => void people.refetch()}
-        >
-          {#snippet loading()}{@render tableSkeleton(5, 4)}{/snippet}
-          {#snippet empty()}{@render quiet(m.dash_sp_none())}{/snippet}
-          {#snippet data()}
-            {#if bucket}
-              <Table.Root caption={m.dash_sp_caption({ range: rangeLabel })}>
-                <Table.Header>
-                  <tr class="border-b">
-                    <Table.Head>{m.dash_sp_col_person()}</Table.Head>
-                    <Table.Head numeric>{m.dash_sp_col_units()}</Table.Head>
-                    <Table.Head numeric class="hidden md:table-cell"
-                      >{m.dash_sp_col_gross()}</Table.Head
-                    >
-                    <Table.Head numeric class="hidden md:table-cell"
-                      >{m.dash_sp_col_line_discounts()}</Table.Head
-                    >
-                    <Table.Head numeric>{m.dash_sp_col_net()}</Table.Head>
-                    <Table.Head numeric>{m.dash_sp_col_commission()}</Table.Head>
-                  </tr>
-                </Table.Header>
-                <Table.Body>
-                  {#each bucket.rows as r (r.staffId ?? 'none')}
-                    <Table.Row data-person={r.staffId ?? 'none'}>
-                      <Table.Cell class="h-11 py-1.5">
-                        <span class={r.staffId === null ? 'text-muted-foreground' : ''}
-                          >{nameOf(r)}</span
-                        >
-                      </Table.Cell>
-                      <Table.Cell numeric class="h-11 py-1.5">{r.quantity}</Table.Cell>
-                      <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                        >{fm(r.grossValue)}</Table.Cell
-                      >
-                      <Table.Cell
-                        numeric
-                        class="hidden h-11 py-1.5 text-muted-foreground md:table-cell"
-                        >{r.lineDiscounts > 0 ? fm(-r.lineDiscounts) : '—'}</Table.Cell
-                      >
-                      <Table.Cell numeric class="h-11 py-1.5 font-medium"
-                        >{fm(r.netValue)}</Table.Cell
-                      >
-                      <Table.Cell numeric class="h-11 py-1.5">
-                        <span class="flex flex-col items-end">
-                          <span>{r.commission.lines || r.commission.reversed ? fm(r.commission.net) : '—'}</span>
-                          {#if r.commission.reversed > 0}
-                            <span class="text-[0.75rem] text-muted-foreground"
-                              >{m.dash_sp_commission_reversed({
-                                amount: fm(r.commission.reversed),
-                              })}</span
-                            >
-                          {/if}
-                        </span>
-                      </Table.Cell>
-                    </Table.Row>
-                  {/each}
-                  <Table.Row class="border-t font-medium" data-total>
-                    <Table.Cell class="h-11 py-1.5">{m.dash_sp_total()}</Table.Cell>
-                    <Table.Cell numeric class="h-11 py-1.5">{bucket.totalQuantity}</Table.Cell>
-                    <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                      >{fm(bucket.totalGrossValue)}</Table.Cell
-                    >
-                    <Table.Cell numeric class="hidden h-11 py-1.5 md:table-cell"
-                      >{bucket.totalLineDiscounts > 0
-                        ? fm(-bucket.totalLineDiscounts)
-                        : '—'}</Table.Cell
-                    >
-                    <Table.Cell numeric class="h-11 py-1.5">{fm(bucket.totalNetValue)}</Table.Cell>
-                    <Table.Cell numeric class="h-11 py-1.5"
-                      >{fm(bucket.totalCommission)}</Table.Cell
-                    >
-                  </Table.Row>
-                </Table.Body>
-              </Table.Root>
-            {:else}
-              {@render quiet(m.dash_sp_none())}
-            {/if}
-            <p class="max-w-3xl text-[0.8125rem] leading-6 text-muted-foreground">
-              {m.dash_sp_note()}
-            </p>
-          {/snippet}
-        </SectionView>
-      </section>
-
-      <section
-        aria-labelledby="variants-title"
-        class="flex flex-col gap-4 border-t pt-8"
-        data-section="variants"
+      <KpiGrid
+        label={m.dash_sp_caption({ range: rangeLabel })}
+        loading={people.isPending}
+        error={people.isError && !people.data
+          ? {
+              message: m.dash_ui_sp_error(),
+              onRetry: () => void people.refetch(),
+              retrying: people.isFetching,
+            }
+          : null}
       >
-        <div class="flex flex-wrap items-end justify-between gap-4">
-          <div class="flex min-w-0 flex-col gap-1">
-            <h2 id="variants-title" class="text-lg font-semibold text-foreground">
-              {m.dash_sp_variants_title()}
-            </h2>
-            <p class="text-[0.875rem] leading-6 text-muted-foreground">
-              {m.dash_sp_variants_lead()}
-            </p>
-          </div>
-          <Field.Root class="w-56">
-            <Field.Label>{m.dash_sp_filter_person()}</Field.Label>
-            <Select
-              value={person}
-              options={personOptions}
-              onValueChange={(v) => setParams({ person: v || null })}
-            />
-          </Field.Root>
-        </div>
-        <SectionView
-          state={variantsState}
-          noun={m.dash_sp_noun_variants()}
-          onRetry={() => void variants.refetch()}
-        >
-          {#snippet loading()}{@render tableSkeleton(6, 3)}{/snippet}
-          {#snippet empty()}{@render quiet(m.dash_sp_variants_none())}{/snippet}
-          {#snippet data()}
-            {#if variantBucket}
-              <Table.Root caption={m.dash_sp_variants_caption({ range: rangeLabel })}>
-                <Table.Header>
-                  <tr class="border-b">
-                    <Table.Head>{m.dash_sp_col_item()}</Table.Head>
-                    <Table.Head>{m.dash_sp_col_variant()}</Table.Head>
-                    <Table.Head class="hidden md:table-cell">{m.dash_sp_col_sku()}</Table.Head>
-                    <Table.Head numeric>{m.dash_sp_col_units()}</Table.Head>
-                    <Table.Head numeric>{m.dash_sp_col_net()}</Table.Head>
-                  </tr>
-                </Table.Header>
-                <Table.Body>
-                  {#each variantBucket.rows as v (`${v.itemKey}|${v.variantId ?? ''}`)}
-                    <Table.Row>
-                      <Table.Cell class="h-11 py-1.5"
-                        >{v.itemName ?? m.dash_sp_unnamed_item()}</Table.Cell
-                      >
-                      <Table.Cell class="h-11 py-1.5">
-                        <span class={v.variantId ? '' : 'text-muted-foreground'}
-                          >{v.variantLabel ?? m.dash_sp_no_variant()}</span
-                        >
-                      </Table.Cell>
-                      <Table.Cell
-                        class="hidden h-11 py-1.5 font-mono text-[0.8125rem] text-muted-foreground md:table-cell"
-                        >{v.sku ?? '—'}</Table.Cell
-                      >
-                      <Table.Cell numeric class="h-11 py-1.5">{v.quantity}</Table.Cell>
-                      <Table.Cell numeric class="h-11 py-1.5 font-medium"
-                        >{fm(v.netValue)}</Table.Cell
-                      >
-                    </Table.Row>
-                  {/each}
-                </Table.Body>
-              </Table.Root>
-              {#if variantBucket.count > variantBucket.rows.length}
-                <p class="text-[0.8125rem] text-muted-foreground">
-                  {m.dash_sp_variants_more({
-                    shown: String(variantBucket.rows.length),
-                    count: String(variantBucket.count),
-                  })}
-                </p>
-              {/if}
-            {:else}
-              {@render quiet(m.dash_sp_variants_none())}
+        {#snippet lead()}
+          <Kpi
+            emphasis="lead"
+            label={m.dash_ui_sp_net()}
+            amount={bucket?.totalNetValue ?? null}
+            {currency}
+            sub={bucket ? m.dash_ui_sp_units({ count: bucket.totalQuantity }) : null}
+            loading={people.isPending}
+          >
+            {#if ranked.length > 1}
+              <BarList
+                label={m.dash_ui_sp_ranking()}
+                items={ranked}
+                total={bucket?.totalNetValue}
+              />
             {/if}
+          </Kpi>
+        {/snippet}
+        {#if bucket && bucket.totalCommission !== 0}
+          <Kpi
+            label={m.dash_sp_col_commission()}
+            amount={bucket.totalCommission}
+            {currency}
+            sub={reversedTotal > 0
+              ? m.dash_sp_commission_reversed({ amount: fm(reversedTotal) })
+              : m.dash_ui_sp_commission_sub()}
+          />
+        {:else}
+          <Kpi
+            label={m.dash_sp_col_commission()}
+            value="0"
+            quietLine={m.dash_ui_sp_no_commission()}
+            loading={people.isPending}
+          />
+        {/if}
+        {#if bucket && bucket.totalLineDiscounts > 0}
+          <Kpi
+            label={m.dash_sp_col_line_discounts()}
+            amount={bucket.totalLineDiscounts}
+            {currency}
+            sub={m.dash_ui_sp_discount_sub({ amount: fm(bucket.totalGrossValue) })}
+          />
+        {/if}
+      </KpiGrid>
+
+      <Section title={m.dash_ui_sp_people()} count={bucket?.rows.length ?? null}>
+        <DataTable
+          model={peopleModel}
+          label={m.dash_sp_caption({ range: rangeLabel })}
+          status={people.isPending ? 'loading' : 'data'}
+          stickyFirstColumn
+          skeletonRows={5}
+        />
+        {#snippet footnote()}{m.dash_sp_note()}{/snippet}
+      </Section>
+
+      <Section
+        title={m.dash_sp_variants_title()}
+        description={m.dash_sp_variants_lead()}
+        error={variants.isError && !variants.data
+          ? { message: m.dash_ui_sp_error(), onRetry: () => void variants.refetch() }
+          : null}
+      >
+        {#snippet actions()}
+          <Select
+            aria-label={`${m.dash_sp_filter_person()}: ${personOptions.find((o) => o.value === person)?.label ?? ''}`}
+            value={person}
+            placeholder={m.dash_sp_filter_everyone()}
+            options={personOptions}
+            onValueChange={(v) => setParams({ person: v || null })}
+            class="w-56"
+          />
+        {/snippet}
+        <DataTable
+          model={variantModel}
+          label={m.dash_sp_variants_caption({ range: rangeLabel })}
+          status={variants.isPending ? 'loading' : 'data'}
+          stickyFirstColumn
+          skeletonRows={6}
+        >
+          {#snippet empty()}
+            <p class="border-y py-6 text-sm text-muted-foreground">{m.dash_sp_variants_none()}</p>
           {/snippet}
-        </SectionView>
-      </section>
+        </DataTable>
+        {#snippet footnote()}
+          {#if variantBucket && variantBucket.count > variantBucket.rows.length}
+            {m.dash_sp_variants_more({
+              shown: String(variantBucket.rows.length),
+              count: String(variantBucket.count),
+            })}
+          {/if}
+        {/snippet}
+      </Section>
     {/if}
   </div>
 {/if}

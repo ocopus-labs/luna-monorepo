@@ -69,6 +69,11 @@ import { addressLinesOf } from 'src/modules/purchase-order';
 import { customerStatementPdfDoc } from './customer-statement-pdf';
 import { customerReceiptPdfDoc } from './customer-receipt-pdf';
 import {
+  receiptListWhere,
+  receiptMethodMix,
+  receiptMixWhere,
+} from './receipt-list-query';
+import {
   alreadyVoided,
   assertCanVoidReceipt,
   assertVoidDrawerOpen,
@@ -96,6 +101,7 @@ import type {
   ReceivableStatementDto,
   ReceivablesResponseDto,
   UpdateCustomerCreditDto,
+  CustomerReceiptMethodTotalDto,
 } from './dto/receivables.dto';
 
 type Tx = Prisma.TransactionClient;
@@ -707,35 +713,20 @@ export class ReceivablesService {
       limit: number;
       offset: number;
     },
-  ): Promise<{ receipts: CustomerReceiptDto[]; total: number }> {
+  ): Promise<{
+    receipts: CustomerReceiptDto[];
+    total: number;
+    byMethod: CustomerReceiptMethodTotalDto[];
+  }> {
     if (options.from || options.to) {
       checkRange(options.from ?? null, options.to ?? options.from ?? '');
     }
-    const where: Prisma.CustomerReceiptWhereInput = {
+    const where = receiptListWhere(
       businessId,
-      ...(options.customerId && { customerId: options.customerId }),
-      ...(options.method && { method: options.method }),
-      ...((options.from || options.to) && {
-        receivedOn: {
-          ...(options.from && {
-            gte: new Date(`${options.from}T00:00:00.000Z`),
-          }),
-          ...(options.to && { lte: new Date(`${options.to}T00:00:00.000Z`) }),
-        },
-      }),
-      // "Advance left" wins over a status: a voided receipt has no advance.
-      ...(!options.advance &&
-        options.status === 'active' && { voidedAt: null }),
-      ...(!options.advance &&
-        options.status === 'voided' && { voidedAt: { not: null } }),
-      ...(options.advance && {
-        voidedAt: null,
-        allocatedAmount: {
-          lt: this.prisma.customerReceipt.fields.amount,
-        },
-      }),
-    };
-    const [rows, total] = await this.prisma.$transaction([
+      options,
+      this.prisma.customerReceipt.fields.amount,
+    );
+    const [rows, total, mix] = await this.prisma.$transaction([
       this.prisma.customerReceipt.findMany({
         where,
         include: RECEIPT_INCLUDE,
@@ -744,9 +735,20 @@ export class ReceivablesService {
         skip: options.offset,
       }),
       this.prisma.customerReceipt.count({ where }),
+      this.prisma.customerReceipt.groupBy({
+        by: ['method', 'currency'],
+        where: receiptMixWhere(businessId, options, where),
+        _sum: { amount: true },
+        _count: { _all: true },
+        orderBy: { method: 'asc' },
+      }),
     ]);
     const names = await this.voiderNames(rows);
-    return { receipts: rows.map((r) => this.receiptView(r, names)), total };
+    return {
+      receipts: rows.map((r) => this.receiptView(r, names)),
+      total,
+      byMethod: receiptMethodMix(mix),
+    };
   }
 
   async findReceipt(

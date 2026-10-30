@@ -10,33 +10,48 @@
     releasePurchaseBill,
     toPresentedError,
     toSectionState,
+    dateKey,
+    unitLabel,
+    type PurchaseBill,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Alert,
-    Badge,
     Button,
+    DataTable,
     Dialog,
+    FactList,
     Field,
     Icon,
-    Skeleton,
-    Table,
+    PageHeader,
+    RowActions,
+    Section,
+    StatusBadge,
+    TableSkeleton,
     Textarea,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    textColumn,
     toast,
+    type ColumnDef,
+    type Fact,
+    type RowAction,
   } from '@ocopus/ui';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import { inventoryPage } from '$lib/inventory/access';
   import {
     BILL_STATUS_TONE,
-    MATCH_TONE,
     billStatusLabel,
     itcReasonLabel,
     matchLabel,
   } from '$lib/inventory/bills';
   import { trimQty } from '$lib/inventory/purchasing';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import InventoryGate from '$lib/inventory/InventoryGate.svelte';
+  import { absMoney, isNegative, isZero, sumPaise } from '$lib/inventory/payables';
+  import { daysAgo } from '$lib/inventory/purchasing-figures';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -62,6 +77,148 @@
   const section = $derived(toSectionState(bill, { isEmpty: () => false }));
   const money = (v: string | null | undefined) => (v ? formatMoney(v, p!.currency) : '—');
   const when = (iso: string) => formatDateTime(iso, { timeZone: p?.timezone });
+
+  // ── UI-4c: facts, lines and the overflow menu ──
+  const today = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
+  const short = (v: string | null | undefined) =>
+    v ? (moneyText(v, p!.currency)?.short ?? '') : '';
+  const owes = (b: PurchaseBill) =>
+    b.status === 'posted' &&
+    !!b.outstanding &&
+    !isZero(b.outstanding) &&
+    !isNegative(b.outstanding);
+  function billFacts(b: PurchaseBill): Fact[] {
+    const itc = sumPaise([b.itcCgst, b.itcSgst, b.itcIgst]);
+    const gst =
+      b.supplyType === 'inter'
+        ? m.inv_u4_bill_igst_sub({ amount: short(b.igstAmount) })
+        : m.inv_u4_bill_cgst_sgst_sub({ cgst: short(b.cgstAmount), sgst: short(b.sgstAmount) });
+    const late = owes(b) && b.dueDate < today;
+    const out: Fact[] = [
+      {
+        id: 'total',
+        label: m.inv_bill_col_total(),
+        value: short(b.totalAmount),
+        exact: moneyText(b.totalAmount, p!.currency)?.exact,
+        sub: m.inv_u4_bill_taxable_sub({ taxable: short(b.taxableAmount), gst }),
+      },
+      {
+        id: 'due',
+        label: m.inv_bill_col_due(),
+        value: formatDateKey(b.dueDate),
+        sub: late
+          ? m.inv_u4_bill_days_late({ days: String(daysAgo(today, b.dueDate)) })
+          : m.inv_bill_credit_days({ days: b.creditDays }),
+        tone: late ? 'warning' : 'default',
+      },
+    ];
+    if (b.status === 'posted')
+      out.push({
+        id: 'owed',
+        label: m.inv_pay_col_outstanding(),
+        value: owes(b)
+          ? short(b.outstanding)
+          : b.outstanding && isNegative(b.outstanding)
+            ? m.inv_pay_credit_of({ amount: short(absMoney(b.outstanding)) })
+            : m.inv_u4_bill_paid(),
+        sub:
+          isZero(b.paidAmount) && isZero(b.returnedAmount)
+            ? null
+            : m.inv_u4_bill_settled_sub({
+                paid: short(b.paidAmount),
+                returned: short(b.returnedAmount),
+              }),
+        tone: late ? 'warning' : 'default',
+      });
+    out.push({
+      id: 'itc',
+      label: m.inv_bill_itc_claimable(),
+      value: short(itc),
+      sub: isZero(b.itcBlocked)
+        ? null
+        : m.inv_u4_bill_itc_blocked_sub({ amount: short(b.itcBlocked) }),
+    });
+    if (!isZero(b.varianceAmount))
+      out.push({
+        id: 'variance',
+        label: m.inv_bill_variance(),
+        value: short(b.varianceAmount),
+        sub:
+          b.status === 'posted'
+            ? m.inv_bill_variance_split_value({
+                stock: short(b.revaluedAmount),
+                account: short(b.varianceAccountAmount),
+              })
+            : null,
+      });
+    return out;
+  }
+  function billOverflow(b: PurchaseBill): RowAction[] {
+    const items: RowAction[] = [];
+    if (b.status === 'posted' && access?.enterReturn)
+      items.push({
+        label: m.inv_ret_this_bill(),
+        icon: 'undo',
+        href: `${p!.tenant}/inventory/purchase-returns/new?bill=${b.id}`,
+      });
+    if (b.status === 'held' && access?.enterBill)
+      items.push({
+        label: m.inv_bill_cancel(),
+        icon: 'close',
+        variant: 'destructive',
+        separatorBefore: items.length > 0,
+        onSelect: () => ((cancelOpen = true), (error = null)),
+      });
+    return items;
+  }
+  type BillLine = PurchaseBill['lines'][number];
+  const lineColumns: ColumnDef<BillLine>[] = [
+    textColumn<BillLine>({
+      id: 'item',
+      header: m.inv_grn_col_item(),
+      primary: true,
+      value: (l) => l.description,
+      sub: (l) =>
+        !l.itcEligible && l.itcBlockReason
+          ? `${l.grnNumber} · ${m.inv_bill_itc_blocked_because({ reason: itcReasonLabel(l.itcBlockReason) })}`
+          : l.grnNumber,
+      tag: (l) => (l.matchStatus === 'matched' ? null : matchLabel(l.matchStatus)),
+      def: { size: 300, enableSorting: false },
+    }),
+    textColumn<BillLine>({
+      id: 'qty',
+      header: m.inv_grn_col_qty(),
+      value: (l) =>
+        l.kind === 'goods' ? `${trimQty(l.qty)} ${l.unit ? unitLabel(l.unit) : ''}` : null,
+      def: { enableSorting: false, meta: { numeric: true } },
+    }),
+    moneyColumn<BillLine>({
+      id: 'price',
+      header: m.inv_bill_col_price(),
+      amount: (l) => l.unitPrice,
+      currency: () => p!.currency,
+      sub: (l) =>
+        l.kind === 'goods' && Number(l.refUnitPrice) !== Number(l.unitPrice)
+          ? m.inv_u4_bill_ref_sub({ price: money(l.refUnitPrice) })
+          : null,
+      def: { enableSorting: false },
+    }),
+    moneyColumn<BillLine>({
+      id: 'taxable',
+      header: m.inv_bill_taxable(),
+      amount: (l) => l.taxableValue,
+      currency: () => p!.currency,
+      sub: (l) => m.inv_u4_bill_gst_rate({ rate: trimQty(l.gstRate) }),
+      def: { enableSorting: false },
+    }),
+  ];
+  const linesModel = createDataTable<BillLine>({
+    get data() {
+      return bill.data?.lines ?? [];
+    },
+    columns: lineColumns,
+    getRowId: (l, i) => l.id ?? String(i),
+  });
 
   let releaseOpen = $state(false);
   let cancelOpen = $state(false);
@@ -119,22 +276,22 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.purchaseBills}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? m.inv_off_title() : m.inv_po_forbidden_title()}
-    body={access.reason === 'feature_disabled'
-      ? m.inv_po_off_body()
-      : m.inv_bill_forbidden({ business: p.businessName })}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.inv_tab_bills()}
+      back={{ href: `${p.tenant}/inventory/bills`, label: m.inv_tab_bills() }}
+    />
+    <InventoryGate
+      page={p}
+      reason={access.reason}
+      feature="purchasing"
+      owner={access.canEnableFeature}
+      forbiddenTitle={m.inv_u4_bill_forbidden_title()}
+      forbiddenBody={m.inv_bill_forbidden({ business: p.businessName })}
+    />
+  </div>
 {:else}
   <div class="flex flex-col gap-8 pb-8">
-    <Button
-      variant="ghost"
-      size="sm"
-      href={`${p.tenant}/inventory/bills`}
-      class="-mb-4 -ml-3 self-start text-muted-foreground"
-      ><Icon name="arrow-left" size={16} />{m.inv_tab_bills()}</Button
-    >
     <SectionView
       state={section}
       noun={m.inv_bill_noun_one()}
@@ -144,82 +301,66 @@
     >
       {#snippet loading()}
         <div class="flex flex-col gap-8">
-          <div class="flex flex-col gap-2">
-            <Skeleton class="h-9 w-40" /><Skeleton class="h-4 w-72" />
-          </div>
-          <div class="grid gap-4 sm:grid-cols-4">
-            {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-10" />{/each}
-          </div>
-          <div class="divide-y border-y">
-            {#each [0, 1, 2] as i (i)}
-              <div class="flex items-center gap-4 py-4">
-                <Skeleton class="h-4 w-48" /><Skeleton class="ml-auto h-4 w-24" />
-              </div>
-            {/each}
-          </div>
+          <PageHeader
+            title={m.inv_tab_bills()}
+            back={{ href: `${p.tenant}/inventory/bills`, label: m.inv_tab_bills() }}
+          />
+          <FactList label={m.inv_u4_bill_facts()} facts={[]} loading />
+          <TableSkeleton
+            columns={[
+              { label: m.inv_grn_col_item() },
+              { numeric: true },
+              { numeric: true },
+              { numeric: true },
+            ]}
+            rows={4}
+          />
         </div>
       {/snippet}
       {#snippet empty()}{/snippet}
       {#snippet data(b)}
-        <div class="flex flex-col gap-10">
-          <header class="flex flex-wrap items-end justify-between gap-4">
-            <div class="flex flex-col gap-1.5">
-              <div class="flex flex-wrap items-center gap-3">
-                <h1
-                  class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground tabular-nums"
+        <div class="flex flex-col gap-8">
+          <PageHeader
+            title={b.billNumber}
+            back={{ href: `${p.tenant}/inventory/bills`, label: m.inv_tab_bills() }}
+          >
+            {#snippet status()}
+              {#if b.status !== 'posted'}
+                {@const tone = BILL_STATUS_TONE[b.status]}
+                <StatusBadge
+                  tone={tone === 'outline' ? 'neutral' : tone}
+                  label={billStatusLabel(b.status)}
+                />
+              {/if}
+              {#if b.matchStatus === 'mismatch'}
+                <StatusBadge tone="warning" label={m.inv_bill_mismatch()} />
+              {/if}
+            {/snippet}
+            {#snippet meta()}
+              {m.inv_bill_detail_lead({
+                supplier: b.supplier.name,
+                number: b.supplierInvoiceNo,
+                date: formatDateKey(b.supplierInvoiceDate),
+                by: b.createdBy,
+              })}
+            {/snippet}
+            {#snippet actions()}
+              {#if billOverflow(b).length}
+                <RowActions actions={billOverflow(b)} label={b.billNumber} />
+              {/if}
+              {#if b.status === 'held' && access.releaseBill}
+                <Button onclick={() => ((releaseOpen = true), (error = null), (touched = false))}
+                  ><Icon name="approval" size={16} />{m.inv_bill_release()}</Button
                 >
-                  {b.billNumber}
-                </h1>
-                <Badge tone={BILL_STATUS_TONE[b.status]}>{billStatusLabel(b.status)}</Badge>
-                {#if b.matchStatus === 'mismatch'}
-                  <Badge tone="warning">{m.inv_bill_mismatch()}</Badge>
-                {/if}
-              </div>
-              <p class="text-sm text-muted-foreground">
-                {m.inv_bill_detail_lead({
-                  supplier: b.supplier.name,
-                  number: b.supplierInvoiceNo,
-                  date: formatDateKey(b.supplierInvoiceDate),
-                  by: b.createdBy,
-                })}
-              </p>
-            </div>
-            {#if b.status === 'posted' && access.enterReturn}
-              <Button
-                variant="outline"
-                size="touch"
-                href={`${p.tenant}/inventory/purchase-returns/new?bill=${b.id}`}
-                ><Icon name="undo" size={16} />{m.inv_ret_this_bill()}</Button
-              >
-            {/if}
-            {#if b.status === 'posted' && access.recordPayment}
-              <Button
-                variant="outline"
-                size="touch"
-                href={`${p.tenant}/inventory/payables/pay?supplier=${b.supplier.id}&bill=${b.id}`}
-                ><Icon name="payments" size={16} />{m.inv_pay_this_bill()}</Button
-              >
-            {/if}
-            {#if b.status === 'held' && (access.releaseBill || access.enterBill)}
-              <div class="flex gap-2">
-                {#if access.enterBill}
-                  <Button
-                    variant="outline"
-                    size="touch"
-                    onclick={() => ((cancelOpen = true), (error = null))}
-                    >{m.inv_bill_cancel()}</Button
-                  >
-                {/if}
-                {#if access.releaseBill}
-                  <Button
-                    size="touch"
-                    onclick={() => ((releaseOpen = true), (error = null), (touched = false))}
-                    ><Icon name="approval" size={16} />{m.inv_bill_release()}</Button
-                  >
-                {/if}
-              </div>
-            {/if}
-          </header>
+              {/if}
+              {#if b.status === 'posted' && access.recordPayment && owes(b)}
+                <Button
+                  href={`${p.tenant}/inventory/payables/pay?supplier=${b.supplier.id}&bill=${b.id}`}
+                  ><Icon name="payments" size={16} />{m.inv_pay_this_bill()}</Button
+                >
+              {/if}
+            {/snippet}
+          </PageHeader>
 
           {#if b.status === 'held'}
             <Alert tone="warning">
@@ -239,137 +380,20 @@
             </p>
           {/if}
 
-          <dl class="grid gap-x-8 gap-y-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_bill_col_total()}</dt>
-              <dd class="text-lg font-semibold text-foreground tabular-nums">
-                {money(b.totalAmount)}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_bill_col_due()}</dt>
-              <dd class="text-foreground tabular-nums">
-                {formatDateKey(b.dueDate)} · {m.inv_bill_credit_days({ days: b.creditDays })}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_bill_taxable()}</dt>
-              <dd class="text-foreground tabular-nums">{money(b.taxableAmount)}</dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">
-                {b.supplyType === 'inter' ? m.inv_bill_igst() : m.inv_bill_cgst_sgst()}
-              </dt>
-              <dd class="text-foreground tabular-nums">
-                {b.supplyType === 'inter'
-                  ? money(b.igstAmount)
-                  : `${money(b.cgstAmount)} + ${money(b.sgstAmount)}`}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_bill_itc_claimable()}</dt>
-              <dd class="text-foreground tabular-nums">
-                {money((Number(b.itcCgst) + Number(b.itcSgst) + Number(b.itcIgst)).toFixed(2))}
-              </dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_bill_itc_blocked()}</dt>
-              <dd class="text-foreground tabular-nums">{money(b.itcBlocked)}</dd>
-            </div>
-            <div class="flex flex-col gap-1">
-              <dt class="text-muted-foreground">{m.inv_bill_variance()}</dt>
-              <dd class="text-foreground tabular-nums">{money(b.varianceAmount)}</dd>
-            </div>
-            {#if b.status === 'posted'}
-              <div class="flex flex-col gap-1">
-                <dt class="text-muted-foreground">{m.inv_bill_variance_split()}</dt>
-                <dd class="text-foreground tabular-nums">
-                  {m.inv_bill_variance_split_value({
-                    stock: money(b.revaluedAmount),
-                    account: money(b.varianceAccountAmount),
-                  })}
-                </dd>
-              </div>
-            {/if}
-          </dl>
-
-          {#if b.supplierGstin}
-            <p class="text-sm text-muted-foreground tabular-nums">
-              {m.inv_bill_gstin_line({ gstin: b.supplierGstin, fy: b.financialYear })}
+          <FactList label={m.inv_u4_bill_facts()} facts={billFacts(b)} />
+          {#if b.supplierGstin || b.note}
+            <p class="-mt-4 text-sm text-muted-foreground tabular-nums">
+              {#if b.supplierGstin}{m.inv_bill_gstin_line({
+                  gstin: b.supplierGstin,
+                  fy: b.financialYear,
+                })}{/if}
+              {#if b.note}<span class="block">{b.note}</span>{/if}
             </p>
           {/if}
-          {#if b.note}<p class="text-sm text-muted-foreground">{b.note}</p>{/if}
 
-          <section aria-labelledby="bill-lines" class="flex flex-col gap-3">
-            <h2 id="bill-lines" class="text-base font-semibold text-foreground">
-              {m.inv_bill_lines()}
-            </h2>
-            <Table.Root caption={m.inv_bill_lines()} class="max-md:hidden">
-              <Table.Header>
-                <Table.Row>
-                  <Table.Head>{m.inv_grn_col_item()}</Table.Head>
-                  <Table.Head numeric>{m.inv_grn_col_qty()}</Table.Head>
-                  <Table.Head numeric>{m.inv_bill_col_price()}</Table.Head>
-                  <Table.Head numeric class="max-lg:hidden">{m.inv_bill_col_ref_price()}</Table.Head
-                  >
-                  <Table.Head numeric>{m.inv_bill_taxable()}</Table.Head>
-                  <Table.Head numeric class="max-lg:hidden">{m.inv_bill_col_gst()}</Table.Head>
-                  <Table.Head>{m.inv_bill_col_match()}</Table.Head>
-                </Table.Row>
-              </Table.Header>
-              <Table.Body>
-                {#each b.lines as l (l.id)}
-                  <Table.Row>
-                    <Table.Cell>
-                      <span class="flex flex-col gap-0.5">
-                        <span>{l.description}</span>
-                        <span class="text-xs text-muted-foreground tabular-nums"
-                          >{l.grnNumber}{#if !l.itcEligible && l.itcBlockReason}
-                            · {m.inv_bill_itc_blocked_because({
-                              reason: itcReasonLabel(l.itcBlockReason),
-                            })}{/if}</span
-                        >
-                      </span>
-                    </Table.Cell>
-                    <Table.Cell numeric
-                      >{l.kind === 'goods' ? `${trimQty(l.qty)} ${l.unit ?? ''}` : '—'}</Table.Cell
-                    >
-                    <Table.Cell numeric>{money(l.unitPrice)}</Table.Cell>
-                    <Table.Cell numeric class="text-muted-foreground max-lg:hidden"
-                      >{money(l.refUnitPrice)}</Table.Cell
-                    >
-                    <Table.Cell numeric class="font-medium">{money(l.taxableValue)}</Table.Cell>
-                    <Table.Cell numeric class="text-muted-foreground max-lg:hidden"
-                      >{trimQty(l.gstRate)} %</Table.Cell
-                    >
-                    <Table.Cell
-                      ><Badge tone={MATCH_TONE[l.matchStatus]}>{matchLabel(l.matchStatus)}</Badge
-                      ></Table.Cell
-                    >
-                  </Table.Row>
-                {/each}
-              </Table.Body>
-            </Table.Root>
-            <ul class="divide-y border-y md:hidden" aria-label={m.inv_bill_lines()}>
-              {#each b.lines as l (l.id)}
-                <li class="flex flex-col gap-1.5 py-3">
-                  <div class="flex items-start justify-between gap-3">
-                    <span class="font-medium text-foreground">{l.description}</span>
-                    <span class="shrink-0 tabular-nums">{money(l.taxableValue)}</span>
-                  </div>
-                  <span class="text-xs text-muted-foreground tabular-nums">
-                    {l.grnNumber} · {l.kind === 'goods'
-                      ? `${trimQty(l.qty)} ${l.unit ?? ''} × ${money(l.unitPrice)}`
-                      : money(l.unitPrice)} · {trimQty(l.gstRate)} %
-                  </span>
-                  <span
-                    ><Badge tone={MATCH_TONE[l.matchStatus]}>{matchLabel(l.matchStatus)}</Badge
-                    ></span
-                  >
-                </li>
-              {/each}
-            </ul>
-          </section>
+          <Section title={m.inv_bill_lines()} count={b.lines.length}>
+            <DataTable model={linesModel} label={m.inv_bill_lines()} stickyFirstColumn />
+          </Section>
         </div>
 
         <Dialog.Root bind:open={releaseOpen}>

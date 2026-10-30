@@ -432,7 +432,21 @@ export class CustomerReceiptResponseDto {
   idempotentReplay?: boolean;
 }
 
+/**
+ * UI-4c: what the receipts matching the filters add up to per method and
+ * currency (the "How customers paid" mix). Voided receipts are left out;
+ * never summed across currencies; biggest first.
+ */
+export class CustomerReceiptMethodTotalDto {
+  method: CustomerReceiptMethod;
+  currency: string;
+  count: number;
+  amount: string;
+}
+
 export class CustomerReceiptListResponseDto {
   receipts: CustomerReceiptDto[];
   total: number;
+  /** UI-4c: the matching receipts (all pages, not voided) per method and currency. */
+  byMethod: CustomerReceiptMethodTotalDto[];
 }

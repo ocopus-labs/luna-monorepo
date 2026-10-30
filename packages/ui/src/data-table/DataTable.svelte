@@ -319,7 +319,7 @@
       href={rowHref(row.original)}
       data-row-primary
       tabindex="-1"
-      class="font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+      class="inline-flex min-h-10 flex-col justify-center font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
       style={row.depth ? `padding-left:${row.depth * 1.25}rem` : undefined}
       ><FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} /></a
     >

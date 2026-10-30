@@ -4,12 +4,11 @@ import {
   allZero,
   countText,
   moneyText,
-  type Bucket,
   type IconName,
   type MiniSegment,
   type RowAction,
 } from '@ocopus/ui';
-import { AGEING_BUCKETS, ageingBucketLabel } from '$lib/inventory/payables';
+import { ageingBuckets } from '$lib/inventory/purchasing-figures';
 import { outletHref } from './oversight';
 
 /**
@@ -132,33 +131,11 @@ function countPart(
 }
 
 /** What is owed by days past due; not-yet-due hatched, late from warning to destructive. */
-export function ageingBuckets(c: HqPurchasingCurrency): Bucket[] {
-  const tone: Record<(typeof AGEING_BUCKETS)[number], Bucket['tone']> = {
-    not_due: 1,
-    d0_30: 'warning',
-    d31_60: 6,
-    d61_90: 'destructive',
-    d90_plus: 4,
-  };
-  return AGEING_BUCKETS.map((b) => {
-    const t = moneyText(c.ageing[b], c.currency);
-    return {
-      id: b,
-      label: ageingBucketLabel(b),
-      value: num(c.ageing[b]),
-      display: t?.short ?? '',
-      exact: t?.exact,
-      tone: tone[b],
-      hatched: b === 'not_due',
-    };
-  });
-}
+/** The ageing as one bar (moved to `$lib/inventory/payables`, UI-4c: outlets use it too). */
+export { ageingBuckets };
 
 /** Unbilled receipts by age: money for a currency, or counts. */
-export function receiptSegments(
-  c: HqPurchasingCurrency | null,
-  counts: PuCounts,
-): MiniSegment[] {
+export function receiptSegments(c: HqPurchasingCurrency | null, counts: PuCounts): MiniSegment[] {
   const labels = [m.hq_pu_age_week(), m.hq_pu_age_weeks(), m.hq_pu_age_older()] as const;
   if (c) {
     const r = c.receiptsByAge;
@@ -240,10 +217,24 @@ export function actionHref(
 /** The outlet's own screens the caller may open, as row-menu items. */
 export function outletActions(o: HqPurchasingOutlet): RowAction[] {
   const items: { label: string; href: string | null; icon: IconName }[] = [
-    { label: m.hq_pu_open_pos(), href: outletHref(o.link, '/inventory/purchase-orders'), icon: 'receipts' },
-    { label: m.hq_pu_open_payables(), href: outletHref(o.link, '/inventory/payables'), icon: 'payments' },
+    {
+      label: m.hq_pu_open_pos(),
+      href: outletHref(o.link, '/inventory/purchase-orders'),
+      icon: 'receipts',
+    },
+    {
+      label: m.hq_pu_open_payables(),
+      href: outletHref(o.link, '/inventory/payables'),
+      icon: 'payments',
+    },
     ...(o.receiptsToBill > 0
-      ? [{ label: m.hq_pu_open_bills(), href: outletHref(o.link, '/inventory/bills'), icon: 'books' as const }]
+      ? [
+          {
+            label: m.hq_pu_open_bills(),
+            href: outletHref(o.link, '/inventory/bills'),
+            icon: 'books' as const,
+          },
+        ]
       : []),
   ];
   return items.flatMap((i) => (i.href ? [{ label: i.label, href: i.href, icon: i.icon }] : []));

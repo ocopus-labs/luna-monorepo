@@ -10,7 +10,7 @@
   import { Alert, Button, Dialog, Field, Input, MoneyInput, SegmentedControl } from '@ocopus/ui';
   import { m } from '@ocopus/i18n/messages';
   import { FUNDING_METHODS, fundingMethodLabel } from './format';
-  import VoucherCodePanel from './VoucherCodePanel.svelte';
+  import VoucherCodeShown from './VoucherCodeShown.svelte';
 
   /**
    * Sell a gift voucher (RX-48): its value, how it was paid (cash into the
@@ -105,7 +105,7 @@
           >
         </Dialog.Header>
         {#if issued.code}
-          <VoucherCodePanel voucher={issued.voucher} code={issued.code} {businessName} {timezone} />
+          <VoucherCodeShown voucher={issued.voucher} code={issued.code} {businessName} {timezone} />
         {:else}
           <Alert tone="warning" role="status">{m.finance_sv_issued_no_code()}</Alert>
         {/if}
