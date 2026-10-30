@@ -114,6 +114,7 @@
         label={m.tables_up_next_fold()}
         icon="rail-fold"
         size="sm"
+        class="size-10"
         onclick={() => onFold(true)}
       />
     </div>

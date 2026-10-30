@@ -103,10 +103,11 @@
           <Button
             variant="ghost"
             href={`${tenant}/alterations?ticket=${encodeURIComponent(t.id)}`}
-            class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
+            class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal whitespace-normal"
           >
             <span class="flex min-w-0 flex-col gap-0.5">
-              <span class="truncate font-medium text-foreground tabular-nums"
+              <!-- UI-4d: wraps, never cut: the ticket number is a figure. -->
+              <span class="font-medium break-words text-foreground tabular-nums"
                 >{t.number} · {t.itemName}</span
               >
               <span class="truncate text-xs text-muted-foreground"

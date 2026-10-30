@@ -66,6 +66,11 @@ const PAGES: { name: string; path: () => string }[] = [
   { name: 'trial-balance', path: () => `${STORE}/books/trial-balance` },
   { name: 'gstr3b', path: () => `${STORE}/gst/gstr3b` },
   { name: 'receivables', path: () => `${STORE}/receivables` },
+  // UI-4d: the Orders and Finance pages a shop opens all day.
+  { name: 'orders-overview', path: () => `${STORE}/orders` },
+  { name: 'orders-open', path: () => `${STORE}/orders/pending` },
+  { name: 'cash-drawer', path: () => `${STORE}/cash-drawer` },
+  { name: 'upi-to-verify', path: () => `${STORE}/payments/upi` },
 ];
 
 interface PageBaseline {

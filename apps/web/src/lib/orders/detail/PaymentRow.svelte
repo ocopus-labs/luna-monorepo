@@ -95,6 +95,7 @@
             <IconButton
               {...props}
               size="sm"
+              class="size-10"
               label={m.orders_payment_more_for({ method: tenderLabel(payment.method) })}
               icon="more"
             />

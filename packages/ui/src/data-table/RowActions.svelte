@@ -50,6 +50,7 @@
           {...props}
           icon="more"
           size="sm"
+          class="size-10"
           label={m.ui_datatable_actions_for({ label })}
         />
       {/snippet}
