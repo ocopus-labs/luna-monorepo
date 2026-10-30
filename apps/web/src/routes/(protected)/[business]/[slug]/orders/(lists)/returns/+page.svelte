@@ -28,7 +28,6 @@
     apiMoney,
     lineName,
     settlementLabel,
-    settlementTone,
     shortCreditId,
   } from '$lib/returns/format';
 
