@@ -497,29 +497,39 @@
       </div>
 
       {#if tab === 'visits'}
-        <Section title={m.reviews_tab_visits()} count={visits.data ? visits.data.total : null}>
-          <FilterBar
-            count={visits.data?.average != null
-              ? m.reviews_average({ average: visits.data.average.toFixed(1) })
-              : null}
-          >
-            {#snippet filters()}
-              {@render filter(
-                m.reviews_filter_stars(),
-                'stars',
-                rating ? String(rating) : '',
-                starOptions,
-              )}
-              {@render filter(
-                m.reviews_filter_visibility(),
-                'who',
-                visibility ?? '',
-                visibilityOptions,
-              )}
-              {@render filter(m.reviews_filter_replied(), 'replied', replied ?? '', repliedOptions)}
-              {@render filter(m.reviews_filter_hidden(), 'hidden', hidden ?? '', hiddenOptions)}
-            {/snippet}
-          </FilterBar>
+        <Section
+          title={m.reviews_tab_visits()}
+          count={visits.data && visitState.status !== 'empty' ? visits.data.total : null}
+        >
+          {#if visitState.status !== 'empty'}
+            <FilterBar
+              count={visits.data?.average != null
+                ? m.reviews_average({ average: visits.data.average.toFixed(1) })
+                : null}
+            >
+              {#snippet filters()}
+                {@render filter(
+                  m.reviews_filter_stars(),
+                  'stars',
+                  rating ? String(rating) : '',
+                  starOptions,
+                )}
+                {@render filter(
+                  m.reviews_filter_visibility(),
+                  'who',
+                  visibility ?? '',
+                  visibilityOptions,
+                )}
+                {@render filter(
+                  m.reviews_filter_replied(),
+                  'replied',
+                  replied ?? '',
+                  repliedOptions,
+                )}
+                {@render filter(m.reviews_filter_hidden(), 'hidden', hidden ?? '', hiddenOptions)}
+              {/snippet}
+            </FilterBar>
+          {/if}
           <SectionView
             state={visitState}
             noun={m.reviews_noun()}
@@ -568,18 +578,23 @@
           </SectionView>
         </Section>
       {:else if tab === 'dishes'}
-        <Section title={itemsTab} count={dishes.data ? dishes.data.total : null}>
-          <FilterBar>
-            {#snippet filters()}
-              {@render filter(
-                m.reviews_filter_stars(),
-                'stars',
-                rating ? String(rating) : '',
-                starOptions,
-              )}
-              {@render filter(m.reviews_filter_hidden(), 'hidden', hidden ?? '', hiddenOptions)}
-            {/snippet}
-          </FilterBar>
+        <Section
+          title={itemsTab}
+          count={dishes.data && dishState.status !== 'empty' ? dishes.data.total : null}
+        >
+          {#if dishState.status !== 'empty'}
+            <FilterBar>
+              {#snippet filters()}
+                {@render filter(
+                  m.reviews_filter_stars(),
+                  'stars',
+                  rating ? String(rating) : '',
+                  starOptions,
+                )}
+                {@render filter(m.reviews_filter_hidden(), 'hidden', hidden ?? '', hiddenOptions)}
+              {/snippet}
+            </FilterBar>
+          {/if}
 
           <SectionView
             state={dishState}
@@ -682,7 +697,7 @@
       {:else}
         <Section
           title={m.reviews_tab_delivery()}
-          count={delivery.data ? delivery.data.total : null}
+          count={delivery.data && deliveryState.status !== 'empty' ? delivery.data.total : null}
         >
           <p
             class="flex items-start gap-2 text-sm text-muted-foreground"
@@ -691,12 +706,14 @@
             <Icon name="lock" size={16} class="mt-0.5 shrink-0" />
             <span>{m.reviews_delivery_private_note()}</span>
           </p>
-          <FilterBar>
-            {#snippet filters()}
-              {@render filter(m.reviews_filter_thumbs(), 'thumbs', thumbs ?? '', thumbsOptions)}
-              {@render filter(m.reviews_filter_driver(), 'rider', driverId ?? '', riderOptions)}
-            {/snippet}
-          </FilterBar>
+          {#if deliveryState.status !== 'empty'}
+            <FilterBar>
+              {#snippet filters()}
+                {@render filter(m.reviews_filter_thumbs(), 'thumbs', thumbs ?? '', thumbsOptions)}
+                {@render filter(m.reviews_filter_driver(), 'rider', driverId ?? '', riderOptions)}
+              {/snippet}
+            </FilterBar>
+          {/if}
           <SectionView
             state={deliveryState}
             noun={m.reviews_noun()}

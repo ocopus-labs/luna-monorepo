@@ -49,7 +49,6 @@
     contactText,
     day,
     formatPhone,
-    money,
     orderStatusLabel,
     orderTypeLabel,
     paymentLabel,
@@ -350,7 +349,12 @@
             </div>
           {/if}
         </div>
-        <FactList label={m.cust_u4_facts()} {facts} class="border-b-0 pb-0" />
+        <!-- Three to a row in the 480 px sheet; each row starts flush, without a rule. -->
+        <FactList
+          label={m.cust_u4_facts()}
+          {facts}
+          class="grid-cols-3 border-b-0 pb-0 [&>div:nth-child(3n+1)]:border-l-0 [&>div:nth-child(3n+1)]:pl-0"
+        />
       </header>
 
       <div class="flex-1 divide-y overflow-y-auto">
@@ -506,7 +510,8 @@
                           >{/if}
                         {#if access.money && row.total !== null}
                           <span class="font-medium text-foreground tabular-nums"
-                            >{money(row.total, p.currency)}</span
+                            >{moneyText(row.total, p.currency, { compactFrom: Infinity })?.short ??
+                              ''}</span
                           >
                         {/if}
                       </span>

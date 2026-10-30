@@ -96,29 +96,27 @@ export function activityMonthsSql(
   // Columns are UTC-naive: read them as UTC before the business zone.
   const localMonth = (col: Prisma.Sql) =>
     Prisma.sql`date_trunc('month', (${col} AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone})`;
+  // One pass over the business's completed orders: each customer's first
+  // order (over all time, a window) beside every month they came in. No
+  // correlated subquery, so a generic plan can't turn it into a loop.
   return Prisma.sql`
-    WITH m AS (
-      SELECT DISTINCT o.customer_id, ${localMonth(Prisma.sql`o.created_at`)} AS mon
+    SELECT to_char(x.mon, 'YYYY-MM') AS month,
+           COUNT(*) AS visitors,
+           COUNT(*) FILTER (WHERE x.mon = x.first_mon) AS new_visitors
+    FROM (
+      SELECT DISTINCT o.customer_id,
+             ${localMonth(Prisma.sql`o.created_at`)} AS mon,
+             ${localMonth(Prisma.sql`MIN(o.created_at) OVER (PARTITION BY o.customer_id)`)} AS first_mon,
+             o.created_at >= ${since} AS in_window
       FROM orders o
       JOIN customers c
         ON c.id = o.customer_id AND c.business_id = o.business_id
        AND c.status IN ('active', 'inactive')
       WHERE ${completedOrders(businessId)}
-        AND o.created_at >= ${since}
-    ),
-    f AS (
-      SELECT o.customer_id, MIN(o.created_at) AS first_at
-      FROM orders o
-      WHERE ${completedOrders(businessId)}
-        AND o.customer_id IN (SELECT customer_id FROM m)
-      GROUP BY o.customer_id
-    )
-    SELECT to_char(m.mon, 'YYYY-MM') AS month,
-           COUNT(*) AS visitors,
-           COUNT(*) FILTER (WHERE ${localMonth(Prisma.sql`f.first_at`)} = m.mon) AS new_visitors
-    FROM m JOIN f ON f.customer_id = m.customer_id
-    GROUP BY m.mon
-    ORDER BY m.mon`;
+    ) x
+    WHERE x.in_window
+    GROUP BY x.mon
+    ORDER BY x.mon`;
 }
 
 export function activityRecencySql(businessId: string, now: Date): Prisma.Sql {
