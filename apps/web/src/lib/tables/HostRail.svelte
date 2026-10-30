@@ -81,7 +81,7 @@
     <IconButton label={m.tables_up_next_show()} icon="rail-fold" onclick={() => onFold(false)} />
     <Button
       variant="ghost"
-      class="h-auto flex-col gap-0.5 px-1 py-2"
+      class="h-auto min-w-10 flex-col gap-0.5 px-1 py-2"
       onclick={() => {
         onFold(false);
         onTab('bookings');
@@ -94,7 +94,7 @@
     {#if showWaitlist}
       <Button
         variant="ghost"
-        class="h-auto flex-col gap-0.5 px-1 py-2"
+        class="h-auto min-w-10 flex-col gap-0.5 px-1 py-2"
         onclick={() => {
           onFold(false);
           onTab('waitlist');

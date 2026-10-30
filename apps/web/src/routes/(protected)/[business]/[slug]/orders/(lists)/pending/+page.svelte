@@ -256,6 +256,7 @@
   <span class="flex items-center justify-end gap-1">
     {#if o.access.changeStatus}
       <OrderVerb
+        size="md"
         order={r}
         businessId={o.businessId}
         client={w.client}

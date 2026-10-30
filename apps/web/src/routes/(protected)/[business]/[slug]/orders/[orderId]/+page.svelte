@@ -920,8 +920,7 @@
                     <p>{m.orders_confirm_report_first()}</p>
                     <Button
                       variant="link"
-                      size="sm"
-                      class="h-auto w-fit px-0"
+                      class="min-h-10 w-fit px-0"
                       onclick={() => (overrideOpen = true)}>{m.orders_collect_different()}</Button
                     >
                   </div>
@@ -1048,7 +1047,6 @@
                     <!-- RX-24: an IRN comes only from the e-invoice portal (bulk file). -->
                     {#if access.einvoiceFiles && !ei.irn && ei.status && ei.status !== 'not_required'}<Button
                         variant="outline"
-                        size="sm"
                         href={`${o.tenant}/gst/einvoice`}>{m.orders_einvoice_open_files()}</Button
                       >{/if}
                   </div>
@@ -1097,12 +1095,10 @@
                   <div class="flex flex-wrap gap-2">
                     {#if access.ewayBillFiles}<Button
                         variant="outline"
-                        size="sm"
                         href={`${o.tenant}/gst/eway-bill`}>{m.orders_eway_open_files()}</Button
                       >{/if}
                     {#if access.ewayBillWrite && !ew.ewayBillNumber && ew.document?.status !== 'cancel_requested'}<Button
                         variant="outline"
-                        size="sm"
                         onclick={() => (ewayRecordOpen = true)}>{m.orders_eway_record()}</Button
                       >{/if}
                   </div>

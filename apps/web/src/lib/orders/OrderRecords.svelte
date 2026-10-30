@@ -685,8 +685,13 @@
               title={range === 'today'
                 ? m.orders_u4_none_completed_today()
                 : m.orders_u4_none_completed_yesterday()}
-              action={{ label: m.orders_u4_show_all_completed(), onclick: () => setRange('all') }}
-            />
+            >
+              {#snippet actions()}
+                <Button variant="outline" onclick={() => setRange('all')}
+                  >{m.orders_u4_show_all_completed()}</Button
+                >
+              {/snippet}
+            </PageEmpty>
           {:else}
             <PageEmpty kind="filtered" title={m.orders_no_match_title()} onClear={clearFilters} />
           {/if}

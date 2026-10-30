@@ -229,7 +229,7 @@
       <div class="flex items-start gap-3 py-3 pr-1 pl-3">
         <Button
           variant="ghost"
-          class="h-auto min-w-0 flex-1 items-start justify-start gap-3 rounded-md px-0 py-0 text-left font-normal whitespace-normal hover:bg-transparent disabled:opacity-100"
+          class="h-auto min-h-10 min-w-0 flex-1 items-start justify-start gap-3 rounded-md px-0 py-0 text-left font-normal whitespace-normal hover:bg-transparent disabled:opacity-100"
           aria-expanded={isSel}
           disabled={cancelled}
           onclick={() => (selected = isSel ? null : line.id)}

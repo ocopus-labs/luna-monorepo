@@ -69,7 +69,7 @@
       {m.orders_alt_order_section()}
     </h2>
     {#if addable}
-      <Button variant="ghost" size="sm" onclick={() => (addOpen = true)} data-order-add-alteration
+      <Button variant="ghost" onclick={() => (addOpen = true)} data-order-add-alteration
         ><Icon name="plus" />{m.orders_alt_add()}</Button
       >
     {/if}
