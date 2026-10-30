@@ -10,6 +10,10 @@
  */
 import { v5 as uuidv5 } from 'uuid';
 import { gstinCheckCharacter } from '@ocopus/domain';
+import type { DemoOutlet, DemoSpec, DemoStyle, DemoUser } from './spec';
+
+export type { DemoOutlet, DemoStyle, DemoUser } from './spec';
+export { axesOf, styleVariantCount } from './spec';
 
 /** Bumped when the shape of the seed changes: an older seed is re-seeded. */
 export const DEMO_SEED_VERSION = 4;
@@ -54,23 +58,6 @@ export const FRANCHISE = {
   name: DEMO_NS ? `Trendz Fashion (${DEMO_NS})` : 'Trendz Fashion',
   slug: `${DEMO_PREFIX}-fashion`,
 };
-
-export interface DemoOutlet {
-  key: string;
-  name: string;
-  kind: 'warehouse' | 'store';
-  /** Invoice / challan series prefix (distinct per outlet on one GSTIN). */
-  prefix: string;
-  gstin: string;
-  state: string;
-  city: string;
-  street: string;
-  postalCode: string;
-  /** Relative footfall (bills per day ≈ 7 × weight × weekday factor). */
-  weight: number;
-  /** The area manager's key (`AREA_MANAGERS`). */
-  area: 'mumbai' | 'west';
-}
 
 const mh = { gstin: GSTIN_MH, state: 'Maharashtra' };
 export const OUTLETS: DemoOutlet[] = [
@@ -189,11 +176,6 @@ export const outletId = (key: string) => demoId(`outlet:${key}`);
 export const outletSlug = (key: string) => `${DEMO_PREFIX}-${key}`;
 
 /** Demo team. Emails are `@example.test`; names are made up. */
-export interface DemoUser {
-  key: string;
-  name: string;
-  email: string;
-}
 export const OWNER: DemoUser = {
   key: 'owner',
   name: 'Rohan Mehta',
@@ -204,7 +186,7 @@ export const ACCOUNTANT: DemoUser = {
   name: 'Kavita Joshi',
   email: `${DEMO_PREFIX}.accounts@example.test`,
 };
-export const AREA_MANAGERS: Record<DemoOutlet['area'], DemoUser> = {
+export const AREA_MANAGERS: Record<'mumbai' | 'west', DemoUser> = {
   mumbai: {
     key: 'area-mumbai',
     name: 'Sameer Khan',
@@ -252,6 +234,7 @@ const LAST = ['Patil', 'Shah', 'Desai', 'Iyer', 'Pawar', 'Rao', 'Jain'];
 export function outletTeam(o: DemoOutlet): {
   manager: DemoUser;
   cashiers: DemoUser[];
+  accountants: DemoUser[];
 } {
   const i = OUTLETS.indexOf(o);
   const person = (n: number, role: string): DemoUser => ({
@@ -263,6 +246,7 @@ export function outletTeam(o: DemoOutlet): {
     manager: person(0, 'manager'),
     cashiers:
       o.kind === 'store' ? [person(1, 'cashier1'), person(2, 'cashier2')] : [],
+    accountants: [],
   };
 }
 
@@ -298,26 +282,9 @@ const BELT = ['32', '34', '36', '38'];
 /** Which supplier the warehouse buys a style from (`SUPPLIERS` key). */
 type SupplierKey = 'tiruppur' | 'mumbai' | 'surat';
 
-export interface DemoStyle {
-  id: string;
-  category: (typeof CATEGORIES)[number]['id'];
-  name: string;
-  /** Style code: the `{style}` token of the SKU pattern. */
-  style: string;
-  hsn: string;
-  /** The item's configured rate (apparel/footwear slabs override it). */
-  rate: number;
-  /** The tag price (GST inside); ≤ MRP. */
-  price: number;
-  mrp: number;
-  sizes: string[] | null;
-  colours: string[];
-  supplier: SupplierKey;
-}
-
 const s = (
   id: string,
-  category: DemoStyle['category'],
+  category: (typeof CATEGORIES)[number]['id'],
   name: string,
   style: string,
   hsn: string,
@@ -923,20 +890,8 @@ export function loadStyles(target: number, existing: number): DemoStyle[] {
     mrp: LOAD_PRICES[i % LOAD_PRICES.length],
     sizes: LOAD_SIZES,
     colours: LOAD_COLOURS,
-    supplier: 'mumbai' as const,
+    supplier: 'mumbai',
   }));
-}
-
-/** Variants a style generates (its size × colour matrix). */
-export const styleVariantCount = (st: DemoStyle) =>
-  (st.sizes?.length ?? 1) * st.colours.length;
-
-/** The generator axes of a style (size × colour, or colour only). */
-export function axesOf(st: DemoStyle) {
-  return [
-    ...(st.sizes ? [{ key: 'size', label: 'Size', values: st.sizes }] : []),
-    { key: 'colour', label: 'Colour', values: st.colours },
-  ];
 }
 
 /** Size curve: how many of a size sell relative to the middle sizes. */
@@ -1084,3 +1039,153 @@ export function rng(seed: number) {
   };
 }
 export type Rng = ReturnType<typeof rng>;
+
+// ── The RX-15 demo as a seed spec ───────────────────────────────────────
+
+const CUSTOMER_FIRST = [
+  'Aditi',
+  'Rohit',
+  'Sana',
+  'Varun',
+  'Nisha',
+  'Kunal',
+  'Ishita',
+  'Aman',
+  'Tanvi',
+  'Gaurav',
+  'Riya',
+  'Sahil',
+  'Pallavi',
+  'Dev',
+  'Naina',
+  'Kabir',
+  'Mitali',
+  'Akash',
+  'Shreya',
+  'Vivek',
+];
+const CUSTOMER_LAST = [
+  'Sharma',
+  'Kapoor',
+  'Naik',
+  'Bhatt',
+  'Gupta',
+  'Menon',
+  'Sawant',
+  'Trivedi',
+];
+
+/** RX-15 features of an outlet (a warehouse never sells: no Promotions). */
+function trendzFeatures(o: DemoOutlet): string[] {
+  return [
+    'pos',
+    'orders',
+    'customers',
+    'analytics',
+    'menu',
+    'inventory',
+    'team',
+    'expenses',
+    'purchasing',
+    'stock-transfers',
+    'einvoice',
+    // QA ACC-1 / HQ-1: Books for the accountant, and brand offers that
+    // actually apply at the till (Enterprise coverage allows both).
+    'accounting-ledgers',
+    ...(o.kind === 'store' ? ['promotions'] : []),
+  ];
+}
+
+/** The RX-15 "Trendz Fashion" demo (pos_test only). */
+export const TRENDZ: DemoSpec = {
+  label: 'Trendz demo',
+  prefix: DEMO_PREFIX,
+  version: DEMO_SEED_VERSION,
+  marker: 'retail-demo',
+  tz: TZ,
+  historyDays: HISTORY_DAYS,
+  rngSeed: 20261031,
+  id: demoId,
+  franchise: {
+    ...FRANCHISE,
+    description: 'Demo clothing chain (pos_test seed, RX-15)',
+  },
+  legalName: 'Trendz Fashion Retail Pvt Ltd',
+  tradeName: 'Trendz Fashion',
+  pan: PAN,
+  outlets: OUTLETS,
+  owner: { seeded: OWNER },
+  chainUsers: [{ user: ACCOUNTANT, role: 'accountant' }],
+  areaManagers: (['mumbai', 'west'] as const).map((area) => ({
+    user: AREA_MANAGERS[area],
+    area,
+  })),
+  outletTeam,
+  contact: (o, i) => ({
+    phone: `+9190000${String(20000 + i).padStart(5, '0')}`,
+    email: `${DEMO_PREFIX}.${o.key.replace(/-/g, '')}@example.test`,
+  }),
+  categories: CATEGORIES,
+  styles: STYLES,
+  suppliers: SUPPLIERS,
+  buyers: B2B_BUYERS,
+  customers: {
+    perStore: 24,
+    first: CUSTOMER_FIRST,
+    last: CUSTOMER_LAST,
+    // +91 90000 0xxxx: a made-up test range, unique per outlet.
+    phone: (si, i) => `+9190000${String(si * 100 + i).padStart(5, '0')}`,
+  },
+  catalog: 'outlet',
+  features: trendzFeatures,
+  directBuy: ['ahmedabad'],
+  laterTransfers: [
+    {
+      key: 'trendz-later-bandra',
+      from: 'dc',
+      to: 'bandra',
+      styleId: 'tz-anarkali',
+      qty: 2,
+      stage: 'discrepancy',
+      note: 'Anarkali top-up',
+      at: { daysAgo: 6, hh: 9, mm: 30 },
+    },
+    {
+      key: 'trendz-later-pune',
+      from: 'pune-fc',
+      to: 'pune-phoenix',
+      styleId: 'tz-kurta',
+      sizes: ['M', 'L'],
+      qty: 1,
+      stage: 'received',
+      note: 'Weekend demand at Phoenix',
+      at: { daysAgo: 10, hh: 18 },
+    },
+    {
+      key: 'trendz-later-andheri',
+      from: 'dc',
+      to: 'andheri',
+      styleId: 'tz-oxford',
+      qty: 2,
+      stage: 'in_transit',
+      note: 'Oxford shirts for the weekend',
+    },
+    {
+      key: 'trendz-later-thane',
+      from: 'dc',
+      to: 'thane',
+      styleId: 'tz-jeans',
+      qty: 2,
+      stage: 'requested',
+      note: 'Jeans running low',
+    },
+  ],
+  topUpStyle: 'tz-oxford',
+  directGrnStyle: 'tz-socks',
+  b2bStyles: ['tz-polo', 'tz-tee', 'tz-oxford'],
+  billsPerDay: 7,
+  dayFactor: (_day, weekday) =>
+    weekday === 0 || weekday === 6 ? 1.5 : weekday === 5 ? 1.15 : 1,
+  scheme: { code: 'FESTIVE10', reason: 'Festive sale scheme' },
+  extras: false,
+};
