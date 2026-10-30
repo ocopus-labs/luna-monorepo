@@ -104,6 +104,42 @@ const summary = (xs: number[]) => {
   };
 };
 
+/** What to time: the store dashboard, one chart per family, and `GALLERY_EXTRA=family:Chart,…`. */
+function tapTargets(base: string): [string, string, string][] {
+  const extra = (process.env.GALLERY_EXTRA ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map((x) => x.split(':') as [string, string]);
+  const chart = ([f, c]: readonly [string, string]): [string, string, string] => [
+    `${f} · ${c}`,
+    '/admin',
+    `/admin/dev/charts?family=${f}&chart=${c}&view=light`,
+  ];
+  return [
+    ['store dashboard', `${base}/orders`, `${base}/dashboard`],
+    ...ONE_PER_FAMILY.map(chart),
+    ...extra.map(chart),
+  ];
+}
+
+/** Tap → chart at 4× CPU throttle (charts plan §5 proxy), RUNS times each. */
+async function tapTimings(page: Page, base: string) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const result: Record<string, ReturnType<typeof summary>> = {};
+  for (const [name, from, to] of tapTargets(base)) {
+    const times: number[] = [];
+    for (let i = 0; i < RUNS; i++) {
+      await page.goto(from);
+      await page.waitForLoadState('networkidle');
+      times.push(await tapToChart(page, to));
+    }
+    result[name] = summary(times);
+  }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  return result;
+}
+
 test('chart gallery: super admin only, every family drawn, dark screenshots, tap → chart', async ({
   browser,
 }) => {
@@ -147,40 +183,9 @@ test('chart gallery: super admin only, every family drawn, dark screenshots, tap
     await allDrawn(page);
     await page.screenshot({ path: `${OUT}cartesian-light-and-dark.png`, fullPage: true });
 
-    // Tap → chart at 4× CPU throttle (charts plan §5 proxy).
     const out = process.env.GALLERY_TIMINGS;
-    if (out) {
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-      const result: Record<string, ReturnType<typeof summary>> = {};
-      // One chart per family (its first component), the plan's §5 set;
-      // `GALLERY_EXTRA=family:Chart,…` adds more (diagnosis).
-      const extra = (process.env.GALLERY_EXTRA ?? '')
-        .split(',')
-        .filter(Boolean)
-        .map((x) => x.split(':') as [string, string]);
-      const chart = ([f, c]: readonly [string, string]): [string, string, string] => [
-        `${f} · ${c}`,
-        '/admin',
-        `/admin/dev/charts?family=${f}&chart=${c}&view=light`,
-      ];
-      const targets: [string, string, string][] = [
-        ['store dashboard', `${admin.business.base}/orders`, `${admin.business.base}/dashboard`],
-        ...ONE_PER_FAMILY.map(chart),
-        ...extra.map(chart),
-      ];
-      for (const [name, from, to] of targets) {
-        const times: number[] = [];
-        for (let i = 0; i < RUNS; i++) {
-          await page.goto(from);
-          await page.waitForLoadState('networkidle');
-          times.push(await tapToChart(page, to));
-        }
-        result[name] = summary(times);
-      }
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-      writeFileSync(out, JSON.stringify(result, null, 2));
-    }
+    if (out)
+      writeFileSync(out, JSON.stringify(await tapTimings(page, admin.business.base), null, 2));
     await page.close();
   } finally {
     await demote(admin.email);
