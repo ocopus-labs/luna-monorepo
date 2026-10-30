@@ -368,9 +368,11 @@
                 copyLabel: string | null = null,
               )}
                 <div class="flex min-h-11 items-center justify-between gap-4 py-1.5">
-                  <dt class="text-muted-foreground">{label}</dt>
+                  <dt class="shrink-0 text-muted-foreground">{label}</dt>
                   <dd class="flex min-w-0 items-center gap-1 text-right text-foreground">
-                    <span class="truncate tabular-nums">{shownContact(value) ?? '—'}</span>
+                    <span class="min-w-0 break-words tabular-nums"
+                      >{shownContact(value) ?? '—'}</span
+                    >
                     {#if copyLabel && value && value !== 'Unavailable'}
                       <CopyButton
                         {value}
@@ -488,7 +490,10 @@
                     >
                       <span class="flex min-w-0 flex-col">
                         <span class="text-[0.9375rem] font-medium text-foreground tabular-nums"
-                          >{row.orderNumber}</span
+                          >{row.invoiceNumber ??
+                            (row.dailyNumber != null
+                              ? `#${row.dailyNumber}`
+                              : row.orderNumber)}</span
                         >
                         <span class="text-xs text-muted-foreground"
                           >{formatDateTime(row.createdAt, { timeZone: p.timezone })} · {orderTypeLabel(

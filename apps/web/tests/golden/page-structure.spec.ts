@@ -71,6 +71,12 @@ const PAGES: { name: string; path: () => string }[] = [
   { name: 'orders-open', path: () => `${STORE}/orders/pending` },
   { name: 'cash-drawer', path: () => `${STORE}/cash-drawer` },
   { name: 'upi-to-verify', path: () => `${STORE}/payments/upi` },
+  // UI-4e: the customer side and the assistant.
+  { name: 'customers', path: () => `${STORE}/customers` },
+  { name: 'loyalty', path: () => `${STORE}/loyalty` },
+  { name: 'campaigns', path: () => `${STORE}/campaigns` },
+  { name: 'coupons', path: () => `${STORE}/coupons` },
+  { name: 'assistant', path: () => `${STORE}/assistant` },
 ];
 
 interface PageBaseline {

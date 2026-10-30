@@ -446,22 +446,23 @@
                 ? m.reviews_stat_last30_hint({ average: avg(sum.visits.last30Average)! })
                 : m.cust_u4_rev_none_30()}
             />
-            {#if unreplied > 0}
+            {#if sum.visits.count > 0}
+              <!-- Unreplied reviews; none left folds to one quiet line. -->
               <Kpi
                 label={m.cust_u4_rev_unreplied()}
                 value={String(unreplied)}
-                tone="warning"
-                sub={m.cust_u4_rev_replied_sub({
-                  replied: sum.visits.repliedCount,
-                  count: sum.visits.count,
-                })}
-                action={{
-                  href: href({ replied: 'no' }, 'visits'),
-                  label: m.cust_u4_rev_reply_now(),
-                }}
+                quietLine={unreplied === 0 ? m.cust_u4_rev_all_replied() : null}
+                tone={unreplied > 0 ? 'warning' : 'default'}
+                sub={unreplied > 0
+                  ? m.cust_u4_rev_replied_sub({
+                      replied: sum.visits.repliedCount,
+                      count: sum.visits.count,
+                    })
+                  : null}
+                action={unreplied > 0
+                  ? { href: href({ replied: 'no' }, 'visits'), label: m.cust_u4_rev_reply_now() }
+                  : null}
               />
-            {:else if sum.visits.count > 0}
-              <Kpi label={m.cust_u4_rev_unreplied()} quietLine={m.cust_u4_rev_all_replied()} />
             {/if}
             {#if sum.visits.privateCount > 0}
               <Kpi

@@ -85,14 +85,16 @@
   );
   const todayKey = $derived(p ? dateKey(Date.now(), { timeZone: p.timezone }) : '');
 
-  const perCustomer = (c: CouponView) =>
-    c.perCustomerLimit
-      ? c.firstOrderOnly
-        ? m.coupons_per_customer_first({ limit: c.perCustomerLimit })
-        : `${c.perCustomerLimit}`
-      : c.firstOrderOnly
-        ? m.coupons_first_order()
-        : m.coupons_no_limit();
+  /** The per-customer rule in words, for the rule's sub-line (null when there is none). */
+  const perCustomer = (c: CouponView) => {
+    const limit = c.perCustomerLimit
+      ? c.perCustomerLimit === 1
+        ? m.coupons_sum_once_per()
+        : m.coupons_sum_per({ count: c.perCustomerLimit })
+      : null;
+    const first = c.firstOrderOnly ? m.coupons_first_order() : null;
+    return [limit, first].filter(Boolean).join(' · ') || null;
+  };
   const none = $derived(section.status === 'empty');
 
   const model = createDataTable<CouponView>({
@@ -114,7 +116,7 @@
         id: 'rule',
         header: m.coupons_col_rule(),
         value: (c) => ruleInWords(c, p!.currency),
-        sub: (c) => (c.perCustomerLimit || c.firstOrderOnly ? perCustomer(c) : null),
+        sub: perCustomer,
         def: { enableSorting: false },
       }),
       moneyColumn<CouponView>({
@@ -127,7 +129,8 @@
       textColumn<CouponView>({
         id: 'uses',
         header: m.coupons_col_uses(),
-        value: usesLabel,
+        // Zero uses with no cap is quiet ("—"), like every zero in a table.
+        value: (c) => (c.totalRedemptionLimit || c.redemptionCount ? usesLabel(c) : null),
         def: { enableSorting: false, meta: { numeric: true } },
       }),
       textColumn<CouponView>({

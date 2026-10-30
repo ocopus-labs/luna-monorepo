@@ -12425,6 +12425,10 @@
           "currency": {
             "type": "string"
           },
+          "discount": {
+            "description": "Discount given over the 26 weeks on the uses that stand, a decimal string.",
+            "type": "string"
+          },
           "timeZone": {
             "type": "string"
           },
@@ -12438,7 +12442,8 @@
         "required": [
           "timeZone",
           "currency",
-          "weeks"
+          "weeks",
+          "discount"
         ],
         "type": "object"
       },
@@ -17224,7 +17229,17 @@
           "createdAt": {
             "type": "string"
           },
+          "dailyNumber": {
+            "description": "The day's bill number (\"#23\"); null before one is given.",
+            "nullable": true,
+            "type": "number"
+          },
           "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "description": "The invoice number once the order is invoiced.",
+            "nullable": true,
             "type": "string"
           },
           "orderNumber": {
@@ -17246,6 +17261,8 @@
           }
         },
         "required": [
+          "dailyNumber",
+          "invoiceNumber",
           "id",
           "orderNumber",
           "orderType",

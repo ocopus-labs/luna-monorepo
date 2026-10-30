@@ -173,6 +173,12 @@ export class CustomerProfileResponseDto {
 export class CustomerOrderRowDto {
   id: string;
   orderNumber: string;
+  /** The day's bill number ("#23"); null before one is given. */
+  @ApiProperty({ type: Number, nullable: true })
+  dailyNumber: number | null;
+  /** The invoice number once the order is invoiced. */
+  @ApiProperty({ type: String, nullable: true })
+  invoiceNumber: string | null;
   orderType: string;
   status: string;
   paymentStatus: string;

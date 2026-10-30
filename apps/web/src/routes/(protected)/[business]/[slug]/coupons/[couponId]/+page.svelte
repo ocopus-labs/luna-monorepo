@@ -152,10 +152,7 @@
     })),
   );
   const usedLately = $derived(usageWeeks.some((w) => w.values.uses > 0 || w.values.released > 0));
-  /** Discount given over the 26 weeks: one currency (the business's), summed from the server's weeks. */
-  const usageDiscount = $derived(
-    (detail.data?.usage.weeks ?? []).reduce((sum, w) => sum + Number(w.discount), 0).toFixed(2),
-  );
+  const usageDiscount = $derived(detail.data?.usage.discount ?? '0');
 
   const customerLabel = (r: CouponRedemptionRow) =>
     !r.customerId ? m.coupons_guest() : (r.customerName ?? m.coupons_erased_customer());

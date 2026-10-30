@@ -34,7 +34,9 @@ async function as(page: Page, email: string, path: string) {
   await page.waitForLoadState('networkidle').catch(() => {});
 }
 
-test('manager: the profile shows points, tier progress and the ledger; Adjust adds a row', async ({ page }) => {
+test('manager: the profile shows points, tier progress and the ledger; Adjust adds a row', async ({
+  page,
+}) => {
   await as(page, f.manager.email, `${biz()}/customers?customer=${f.asha.id}`);
   const sheet = page.getByRole('dialog', { name: 'Asha Rao' });
   await expect(sheet.getByRole('heading', { name: 'Loyalty' })).toBeVisible();
@@ -42,11 +44,17 @@ test('manager: the profile shows points, tier progress and the ledger; Adjust ad
   await expect(sheet.getByText(/Earned · Order/).first()).toBeVisible();
   await expect(sheet.getByText(/Adjusted by/).first()).toBeVisible();
 
-  await sheet.getByRole('button', { name: /^Adjust/ }).first().click();
+  await sheet
+    .getByRole('button', { name: /^Adjust/ })
+    .first()
+    .click();
   const dialog = page.getByRole('dialog', { name: /Adjust points/ });
   await dialog.getByRole('textbox', { name: /Points/ }).fill('25');
   await dialog.getByRole('textbox', { name: /Reason/ }).fill('Birthday treat');
-  await dialog.getByRole('button', { name: /^Adjust|Save|Add/ }).last().click();
+  await dialog
+    .getByRole('button', { name: /^Adjust|Save|Add/ })
+    .last()
+    .click();
   await expect(dialog).toBeHidden();
   await expect(sheet.getByText(/\+25/).first()).toBeVisible();
   await expectNoA11yViolations(page);
@@ -87,12 +95,20 @@ test('tiers: a threshold out of order is refused inline', async ({ page }) => {
 test('promotions: the seeded ones show with their status words', async ({ page }) => {
   await as(page, f.manager.email, `${biz()}/loyalty/promotions`);
   await expect(page.getByText('Double points week').first()).toBeVisible();
-  await expect(page.getByText('Active').first()).toBeVisible();
+  // UI-4e: the status is a tag only when it isn't Active (exceptions only).
+  await expect(
+    page
+      .getByRole('tab', { name: 'Bonus points' })
+      .or(page.getByRole('link', { name: 'Bonus points' }))
+      .first(),
+  ).toBeVisible();
   await expect(page.getByText('Diwali bonus').first()).toBeVisible();
   await expect(page.getByText('Scheduled').first()).toBeVisible();
 });
 
-test('coupons: list with uses, builder summary rail, a used coupon archives instead of deleting', async ({ page }) => {
+test('coupons: list with uses, builder summary rail, a used coupon archives instead of deleting', async ({
+  page,
+}) => {
   await as(page, f.manager.email, `${biz()}/coupons`);
   await expect(page.getByText('WELCOME10').first()).toBeVisible();
   await expect(page.getByText('FLAT50').first()).toBeVisible();
@@ -100,7 +116,12 @@ test('coupons: list with uses, builder summary rail, a used coupon archives inst
   await page.goto(`${biz()}/coupons/new`);
   await settle(page);
   await page.getByRole('textbox', { name: /^Code/ }).fill('TEAM15');
-  await expect(page.getByText(/combined with a manual/).locator('visible=true').first()).toBeVisible();
+  await expect(
+    page
+      .getByText(/combined with a manual/)
+      .locator('visible=true')
+      .first(),
+  ).toBeVisible();
   await expectNoA11yViolations(page);
 
   // WELCOME10 has uses (the fixture's orders): delete isn't offered, archive is.

@@ -73,6 +73,8 @@ export class CouponUsageDto {
   timeZone: string;
   currency: string;
   weeks: CouponUsageWeekDto[];
+  /** Discount given over the 26 weeks on the uses that stand, a decimal string. */
+  discount: string;
 }
 
 export class CouponDetailResponseDto {

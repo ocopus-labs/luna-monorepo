@@ -624,6 +624,9 @@ export class CustomerService {
         select: {
           id: true,
           orderNumber: true,
+          // UI-4e: the bill's own number ("#23", the invoice) instead of the internal id.
+          dailyNumber: true,
+          invoiceNumber: true,
           orderType: true,
           status: true,
           paymentStatus: true,
@@ -637,6 +640,8 @@ export class CustomerService {
       orders: orders.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,
+        dailyNumber: o.dailyNumber ?? null,
+        invoiceNumber: o.invoiceNumber ?? null,
         orderType: o.orderType,
         status: o.status,
         paymentStatus: o.paymentStatus,

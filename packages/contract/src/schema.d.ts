@@ -19320,6 +19320,8 @@ export interface components {
         };
         CouponUsageDto: {
             currency: string;
+            /** @description Discount given over the 26 weeks on the uses that stand, a decimal string. */
+            discount: string;
             timeZone: string;
             weeks: components["schemas"]["CouponUsageWeekDto"][];
         };
@@ -20973,7 +20975,11 @@ export interface components {
         };
         CustomerOrderRowDto: {
             createdAt: string;
+            /** @description The day's bill number ("#23"); null before one is given. */
+            dailyNumber: number | null;
             id: string;
+            /** @description The invoice number once the order is invoiced. */
+            invoiceNumber: string | null;
             orderNumber: string;
             orderType: string;
             paymentStatus: string;

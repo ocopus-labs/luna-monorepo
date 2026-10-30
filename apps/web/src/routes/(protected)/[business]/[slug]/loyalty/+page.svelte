@@ -201,7 +201,7 @@
   <!-- the tenant layout renders the outcome -->
 {:else if block}
   <div class="flex flex-col gap-8">
-    {@render header(m.loyalty_lead_short())}
+    {@render header(m.mkt_u4_loyalty_lead_short())}
     <LoyaltyGate page={p} {access} {block} section="overview" />
   </div>
 {:else}

@@ -37,6 +37,8 @@ export interface CouponUsage {
   currency: string;
   /** Every week of the window, oldest first (zero weeks included). */
   weeks: CouponUsageWeek[];
+  /** Discount given over the window on the uses that stand (decimal string). */
+  discount: string;
 }
 
 /** `YYYY-MM-DD` plus `days` calendar days. */
@@ -71,9 +73,14 @@ export function foldUsage(
   currency: string,
 ): CouponUsage {
   const byWeek = new Map(rows.map((r) => [r.week, r]));
+  const total = rows.reduce(
+    (sum, r) => sum.plus(new Prisma.Decimal(r.discount ?? 0)),
+    new Prisma.Decimal(0),
+  );
   return {
     timeZone,
     currency,
+    discount: total.toFixed(2),
     weeks: mondays.map((weekStart) => {
       const r = byWeek.get(weekStart);
       return {

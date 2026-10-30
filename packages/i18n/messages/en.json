@@ -22840,9 +22840,7 @@
   "mkt_u4_coupons_uses_display": "{count} · {amount} off",
   "mkt_u4_loyalty_by_week_desc": "Bars are points earned and redeemed; the line is what each week added to members’ balances.",
   "mkt_u4_loyalty_expiring_sub": "Members lose them unless they spend them",
-  "mkt_u4_loyalty_in_period": "In {period}",
   "mkt_u4_loyalty_net": "Added to balances",
-  "mkt_u4_loyalty_nothing_expiring": "Nothing expires in the next 30 days",
   "mkt_u4_loyalty_off_ask": "Loyalty rewards repeat customers with points, tiers and bonus points. An owner can turn it on.",
   "mkt_u4_loyalty_off_owner": "Reward repeat customers with points they spend on a bill, tiers that go up as they come back, and bonus-point weeks.",
   "mkt_u4_loyalty_programme_off_ask": "No points are earned or redeemed while it’s off. Balances and history are kept. An owner or manager can turn it on.",
@@ -22860,5 +22858,7 @@
   "mkt_u4_loyalty_top_desc": "By lifetime points. Names only, no contact details.",
   "mkt_u4_loyalty_turn_on": "Turn on Loyalty",
   "mkt_u4_loyalty_waits_programme": "Waits until the programme is on.",
-  "mkt_u4_loyalty_worth": "Worth {amount} at today’s point value"
+  "mkt_u4_loyalty_worth": "Worth {amount} at today’s point value",
+  "mkt_u4_loyalty_lead_short": "Points, tiers and bonus points.",
+  "mkt_u4_loyalty_plan_body": "Reward repeat customers with points, tiers and bonus points."
 }

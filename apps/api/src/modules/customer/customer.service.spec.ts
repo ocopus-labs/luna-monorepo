@@ -714,6 +714,8 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       const order = {
         id: 'o-1',
         orderNumber: '101',
+        dailyNumber: 23,
+        invoiceNumber: 'INV2627/000123',
         orderType: 'dine_in',
         status: 'completed',
         paymentStatus: 'paid',
@@ -729,6 +731,8 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       };
       expect((await run(false)).orders[0]).toMatchObject({
         orderNumber: '101',
+        dailyNumber: 23,
+        invoiceNumber: 'INV2627/000123',
         total: null,
       });
       expect((await run(true)).orders[0].total).toBe(640);

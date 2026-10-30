@@ -51,7 +51,7 @@
       ? m.billing_locked_on_tier({ feature: m.loyalty_title(), tier })
       : m.billing_locked_not_on_plan({ feature: m.loyalty_title() })}
     description={[
-      m.loyalty_plan_body(),
+      m.mkt_u4_loyalty_plan_body(),
       owner
         ? m.billing_locked_compare()
         : tier

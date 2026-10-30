@@ -470,7 +470,6 @@
         {@const c = d.campaign}
         {@const s = campaignStatus(c.status)}
         {@const detail = statusDetail(c, tz)}
-        {@const f = c.figures}
         {@const before = beforeSend(c)}
         {@const why = reasons(c)}
         {@const funnel = funnelSteps(c, d.cameBack)}

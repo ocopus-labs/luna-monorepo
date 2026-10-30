@@ -55,6 +55,7 @@ describe('coupon usage (UI-4e)', () => {
       discount: '0.00',
     });
     expect(out.currency).toBe('INR');
+    expect(out.discount).toBe('150.50');
   });
 
   it('reads one tenant-scoped aggregate, in the business zone, with no customer column', async () => {

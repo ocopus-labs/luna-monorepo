@@ -122,11 +122,12 @@
         primary: true,
         def: { enableSorting: false, size: 320 },
       }),
-      countColumn<LoyaltyTier>({
+      // A tier that starts at 0 says so: here zero is the rule, not "none".
+      textColumn<LoyaltyTier>({
         id: 'from',
         header: m.loyalty_from_lifetime(),
-        count: (t) => t.minPoints,
-        def: { enableSorting: false },
+        value: (t) => formatCount(t.minPoints),
+        def: { enableSorting: false, meta: { numeric: true } },
       }),
       textColumn<LoyaltyTier>({
         id: 'mult',

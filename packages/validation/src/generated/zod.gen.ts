@@ -2760,6 +2760,7 @@ export const zCouponUsageWeekDto = z.object({
 
 export const zCouponUsageDto = z.object({
     currency: z.string(),
+    discount: z.string(),
     timeZone: z.string(),
     weeks: z.array(zCouponUsageWeekDto)
 });
@@ -3606,7 +3607,9 @@ export const zCustomerOrderItemDto = z.object({
 
 export const zCustomerOrderRowDto = z.object({
     createdAt: z.string(),
+    dailyNumber: z.number().nullable(),
     id: z.string(),
+    invoiceNumber: z.string().nullable(),
     orderNumber: z.string(),
     orderType: z.string(),
     paymentStatus: z.string(),

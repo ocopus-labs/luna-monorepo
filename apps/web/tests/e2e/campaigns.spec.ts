@@ -189,7 +189,7 @@ test('the unsubscribe page works anonymously and the next audience excludes that
 
 test('the segment builder shows a live count and masked rows only', async ({ page }) => {
   await as(page, f.manager.email, `${biz()}/campaigns/segments`);
-  await expect(page.getByRole('cell', { name: 'Regulars', exact: true })).toBeVisible();
+  await expect(page.getByText('Regulars', { exact: true })).toBeVisible();
   await page
     .getByRole('button', { name: /New segment/ })
     .filter({ visible: true })
@@ -206,7 +206,7 @@ test('the segment builder shows a live count and masked rows only', async ({ pag
   await expect(sheet.getByText(/asha\./)).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Save segment' }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('cell', { name: 'Tagged regulars', exact: true })).toBeVisible();
+  await expect(page.getByText('Tagged regulars', { exact: true })).toBeVisible();
 });
 
 test('staff can’t open campaigns', async ({ page }) => {
