@@ -16,16 +16,16 @@
     ConfirmDialog,
     CopyButton,
     DropdownMenu,
-    EmptyState,
     ErrorState,
     Icon,
     IconButton,
+    ListSkeleton,
+    PageEmpty,
     QrCode,
-    Skeleton,
+    Section,
     toast,
   } from '@ocopus/ui';
   import QrDialog from '$lib/tables/QrDialog.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { writeMessage } from '$lib/tables/errors';
   import { standPalette } from '$lib/tables/stand-palettes';
   import { getTablesWorkspace, refreshFloor, tablesQuery } from '$lib/tables/workspace';
@@ -175,222 +175,229 @@
 <svelte:head><title>{m.tables_qr_codes()} · {t.businessName}</title></svelte:head>
 
 {#if !a.qrView}
-  <StateNotice icon="lock" title={m.tables_qr_off_title()} body={m.tables_qr_off_body()} />
+  <PageEmpty kind="locked" title={m.tables_qr_off_title()} description={m.tables_qr_off_body()} />
 {:else}
-  <div class="flex flex-col gap-6 pb-10">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex flex-col gap-1">
-        <Button
-          variant="ghost"
-          href="{t.tenant}/tables/layout"
-          class="-ml-3 self-start text-muted-foreground"
-          ><Icon name="arrow-left" size={16} /> {m.tables_tab_floor()}</Button
-        >
-        <h2 class="text-[1.25rem] font-semibold text-foreground">{m.tables_qr_codes()}</h2>
-        <p class="text-[0.875rem] text-muted-foreground tabular-nums">
-          {m.tables_qr_have_code({
+  <div class="flex flex-col gap-4 pb-10">
+    <Button
+      variant="ghost"
+      href="{t.tenant}/tables/layout"
+      class="-ml-3 self-start text-muted-foreground"
+      ><Icon name="arrow-left" size={16} /> {m.tables_tab_floor()}</Button
+    >
+    <Section
+      title={m.tables_qr_codes()}
+      description={tables.isSuccess && all.length
+        ? m.tables_qr_have_code({
             done: String(all.length - missing.length),
             total: String(all.length),
-          })}
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        {#if a.qrManage && missing.length}
-          <Button
-            variant="outline"
-            disabled={generating}
-            aria-busy={generating}
-            onclick={createMissing}
+          })
+        : undefined}
+    >
+      {#snippet actions()}
+        <div class="flex flex-wrap gap-2">
+          {#if a.qrManage && missing.length}
+            <Button
+              variant="outline"
+              disabled={generating}
+              aria-busy={generating}
+              onclick={createMissing}
+            >
+              {generating
+                ? m.tables_qr_creating()
+                : m.tables_qr_create_missing({ count: String(missing.length) })}
+            </Button>
+          {/if}
+          <Button variant="outline" onclick={csv} disabled={all.length === missing.length}
+            ><Icon name="download" size={16} /> {m.tables_qr_links_csv()}</Button
           >
-            {generating
-              ? m.tables_qr_creating()
-              : m.tables_qr_create_missing({ count: String(missing.length) })}
-          </Button>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  variant="outline"
+                  disabled={all.length === missing.length || standsBusy}
+                  aria-busy={standsBusy}
+                >
+                  <Icon name="download" size={16} />
+                  {standsBusy ? m.tables_qr_stands_preparing() : m.tables_qr_stands_download()}
+                </Button>
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              <DropdownMenu.Item onSelect={() => downloadStands(0)}
+                >{m.tables_qr_stands_own()}</DropdownMenu.Item
+              >
+              <DropdownMenu.Item onSelect={() => downloadStands(3)}
+                >{m.tables_qr_stands_shop()}</DropdownMenu.Item
+              >
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <Button {...props} disabled={all.length === missing.length}
+                  ><Icon name="printer" size={16} /> {m.common_print()}</Button
+                >
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              <DropdownMenu.Item
+                onSelect={() =>
+                  window.open(`${t.tenant}/tables/qr/print?layout=tent`, '_blank', 'noopener')}
+                >{m.tables_qr_print_tents()}</DropdownMenu.Item
+              >
+              <DropdownMenu.Item
+                onSelect={() =>
+                  window.open(`${t.tenant}/tables/qr/print?layout=sticker`, '_blank', 'noopener')}
+                >{m.tables_qr_print_stickers()}</DropdownMenu.Item
+              >
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        </div>
+      {/snippet}
+      {#snippet footnote()}
+        {#if tables.isSuccess && all.length > 0 && all.length === missing.length}
+          {a.qrManage ? m.tables_u4_qr_print_needs_codes() : m.tables_u4_qr_print_needs_manager()}
         {/if}
-        <Button variant="outline" onclick={csv} disabled={all.length === missing.length}
-          ><Icon name="download" size={16} /> {m.tables_qr_links_csv()}</Button
-        >
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger>
-            {#snippet child({ props })}
-              <Button
-                {...props}
-                variant="outline"
-                disabled={all.length === missing.length || standsBusy}
-                aria-busy={standsBusy}
-              >
-                <Icon name="download" size={16} />
-                {standsBusy ? m.tables_qr_stands_preparing() : m.tables_qr_stands_download()}
-              </Button>
-            {/snippet}
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content align="end">
-            <DropdownMenu.Item onSelect={() => downloadStands(0)}
-              >{m.tables_qr_stands_own()}</DropdownMenu.Item
-            >
-            <DropdownMenu.Item onSelect={() => downloadStands(3)}
-              >{m.tables_qr_stands_shop()}</DropdownMenu.Item
-            >
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger>
-            {#snippet child({ props })}
-              <Button {...props} disabled={all.length === missing.length}
-                ><Icon name="printer" size={16} /> {m.common_print()}</Button
-              >
-            {/snippet}
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content align="end">
-            <DropdownMenu.Item
-              onSelect={() =>
-                window.open(`${t.tenant}/tables/qr/print?layout=tent`, '_blank', 'noopener')}
-              >{m.tables_qr_print_tents()}</DropdownMenu.Item
-            >
-            <DropdownMenu.Item
-              onSelect={() =>
-                window.open(`${t.tenant}/tables/qr/print?layout=sticker`, '_blank', 'noopener')}
-              >{m.tables_qr_print_stickers()}</DropdownMenu.Item
-            >
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      </div>
-    </div>
+      {/snippet}
 
-    {#if tables.isPending}
-      <div class="flex flex-col divide-y">
-        {#each [0, 1, 2, 3] as i (i)}<div class="flex items-center gap-4 py-3">
-            <Skeleton class="size-10" /><Skeleton class="h-5 w-40" />
-          </div>{/each}
-      </div>
-    {:else if tables.isError}
-      <ErrorState
-        title={m.tables_load_tables_failed()}
-        message={m.tables_check_connection()}
-        onRetry={() => tables.refetch()}
-        class="items-start text-left"
-      />
-    {:else if all.length === 0}
-      <EmptyState
-        icon="qr"
-        align="start"
-        title={m.tables_qr_empty_title()}
-        description={m.tables_qr_empty_body()}
-      />
-    {:else}
-      {#each sections as s (s)}
-        <section class="flex flex-col" aria-label={s}>
-          {#if sections.length > 1}<h3
-              class="border-b pb-2 text-[0.8125rem] font-semibold text-muted-foreground"
-            >
-              {s}
-            </h3>{/if}
-          <ul class="divide-y">
-            {#each all.filter((x) => x.section === s) as x (x.id)}
-              <li class="flex min-h-16 flex-wrap items-center gap-4 py-2.5 sm:flex-nowrap">
-                {#if x.qr}
-                  <Button
-                    variant="ghost"
-                    class="size-12 shrink-0 rounded-lg bg-scan-paper p-1 hover:bg-scan-paper"
-                    aria-label={m.tables_qr_view_code({ table: x.name })}
-                    onclick={() => {
-                      viewFor = x;
-                      viewOpen = true;
-                    }}
-                  >
-                    <QrCode value={x.qr.url} label="" size={40} />
-                  </Button>
-                {:else}
-                  <span
-                    class="flex size-12 shrink-0 items-center justify-center rounded-lg border border-dashed text-muted-foreground"
-                    ><Icon name="qr" size={20} /></span
-                  >
-                {/if}
-                <span class="flex min-w-0 flex-1 flex-col">
-                  <span class="text-[0.9375rem] font-semibold text-foreground">{x.name}</span>
+      {#if tables.isPending}
+        <div aria-busy="true"><ListSkeleton rows={4} /></div>
+      {:else if tables.isError}
+        <ErrorState
+          title={m.tables_load_tables_failed()}
+          message={m.tables_check_connection()}
+          onRetry={() => tables.refetch()}
+          class="items-start text-left"
+        />
+      {:else if all.length === 0}
+        <PageEmpty
+          kind="first-run"
+          icon="qr"
+          title={m.tables_qr_empty_title()}
+          description={m.tables_qr_empty_body()}
+          action={{
+            label: m.tables_tab_floor(),
+            href: `${t.tenant}/tables/layout`,
+            icon: 'arrow-left',
+          }}
+        />
+      {:else}
+        {#each sections as s (s)}
+          <section class="flex flex-col" aria-label={s}>
+            {#if sections.length > 1}<h3
+                class="border-b pb-2 text-[0.8125rem] font-semibold text-muted-foreground"
+              >
+                {s}
+              </h3>{/if}
+            <ul class="divide-y">
+              {#each all.filter((x) => x.section === s) as x (x.id)}
+                <li class="flex min-h-16 flex-wrap items-center gap-4 py-2.5 sm:flex-nowrap">
                   {#if x.qr}
-                    <span class="truncate font-mono text-[0.75rem] text-muted-foreground"
-                      >{x.qr.url}</span
+                    <Button
+                      variant="ghost"
+                      class="size-12 shrink-0 rounded-lg bg-scan-paper p-1 hover:bg-scan-paper"
+                      aria-label={m.tables_qr_view_code({ table: x.name })}
+                      onclick={() => {
+                        viewFor = x;
+                        viewOpen = true;
+                      }}
                     >
+                      <QrCode value={x.qr.url} label="" size={40} />
+                    </Button>
                   {:else}
-                    <span class="text-[0.8125rem] text-muted-foreground"
-                      >{m.tables_qr_no_code()}</span
+                    <span
+                      class="flex size-12 shrink-0 items-center justify-center rounded-lg border border-dashed text-muted-foreground"
+                      ><Icon name="qr" size={20} /></span
                     >
                   {/if}
-                </span>
-                {#if x.qr?.generatedAt}<span
-                    class="text-[0.8125rem] text-muted-foreground tabular-nums max-md:hidden"
-                    >{m.tables_qr_created_at({
-                      when: formatDateTime(x.qr.generatedAt, { timeZone: t.timezone }),
-                    })}</span
-                  >{/if}
-                {#if x.qr}
-                  <CopyButton
-                    value={x.qr.url}
-                    label={m.common_copy()}
-                    aria-label={m.tables_qr_copy_link({ table: x.name })}
-                    variant="ghost"
-                    size="sm"
-                  />
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger>
-                      {#snippet child({ props })}
-                        <IconButton
-                          {...props}
-                          label={m.tables_details_more_for({ table: x.name })}
-                          icon="more"
-                        />
-                      {/snippet}
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Content align="end">
-                      <DropdownMenu.Item
-                        onSelect={() => {
-                          viewFor = x;
-                          viewOpen = true;
-                        }}>{m.common_view()}</DropdownMenu.Item
+                  <span class="flex min-w-0 flex-1 flex-col">
+                    <span class="text-[0.9375rem] font-semibold text-foreground">{x.name}</span>
+                    {#if x.qr}
+                      <span class="truncate font-mono text-[0.75rem] text-muted-foreground"
+                        >{x.qr.url}</span
                       >
-                      <DropdownMenu.Item
-                        onSelect={() =>
-                          window.open(
-                            `${t.tenant}/tables/qr/print?ids=${x.id}`,
-                            '_blank',
-                            'noopener',
-                          )}>{m.tables_qr_print_this()}</DropdownMenu.Item
+                    {:else}
+                      <span class="text-[0.8125rem] text-muted-foreground"
+                        >{m.tables_qr_no_code()}</span
                       >
-                      {#if a.qrRotate}
-                        <DropdownMenu.Separator />
+                    {/if}
+                  </span>
+                  {#if x.qr?.generatedAt}<span
+                      class="text-[0.8125rem] text-muted-foreground tabular-nums max-md:hidden"
+                      >{m.tables_qr_created_at({
+                        when: formatDateTime(x.qr.generatedAt, { timeZone: t.timezone }),
+                      })}</span
+                    >{/if}
+                  {#if x.qr}
+                    <CopyButton
+                      value={x.qr.url}
+                      label={m.common_copy()}
+                      aria-label={m.tables_qr_copy_link({ table: x.name })}
+                      variant="ghost"
+                      size="sm"
+                    />
+                    <DropdownMenu.Root>
+                      <DropdownMenu.Trigger>
+                        {#snippet child({ props })}
+                          <IconButton
+                            {...props}
+                            label={m.tables_details_more_for({ table: x.name })}
+                            icon="more"
+                          />
+                        {/snippet}
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Content align="end">
                         <DropdownMenu.Item
-                          class="text-destructive"
                           onSelect={() => {
-                            rotateFor = x;
-                            rotateOpen = true;
-                          }}
-                          ><Icon name="rotate" size={16} />
-                          {m.tables_qr_reset_links_menu()}</DropdownMenu.Item
+                            viewFor = x;
+                            viewOpen = true;
+                          }}>{m.common_view()}</DropdownMenu.Item
                         >
                         <DropdownMenu.Item
-                          class="text-destructive"
-                          onSelect={() => {
-                            reissueFor = x;
-                            reissueOpen = true;
-                          }}
-                          ><Icon name="qr" size={16} />
-                          {m.tables_qr_replace_menu()}</DropdownMenu.Item
+                          onSelect={() =>
+                            window.open(
+                              `${t.tenant}/tables/qr/print?ids=${x.id}`,
+                              '_blank',
+                              'noopener',
+                            )}>{m.tables_qr_print_this()}</DropdownMenu.Item
                         >
-                      {/if}
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Root>
-                {:else if a.qrManage}
-                  <Button variant="outline" size="sm" class="h-10" onclick={() => createOne(x)}
-                    >{m.tables_qr_create_one()}</Button
-                  >
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/each}
-    {/if}
+                        {#if a.qrRotate}
+                          <DropdownMenu.Separator />
+                          <DropdownMenu.Item
+                            class="text-destructive"
+                            onSelect={() => {
+                              rotateFor = x;
+                              rotateOpen = true;
+                            }}
+                            ><Icon name="rotate" size={16} />
+                            {m.tables_qr_reset_links_menu()}</DropdownMenu.Item
+                          >
+                          <DropdownMenu.Item
+                            class="text-destructive"
+                            onSelect={() => {
+                              reissueFor = x;
+                              reissueOpen = true;
+                            }}
+                            ><Icon name="qr" size={16} />
+                            {m.tables_qr_replace_menu()}</DropdownMenu.Item
+                          >
+                        {/if}
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Root>
+                  {:else if a.qrManage}
+                    <Button variant="outline" onclick={() => createOne(x)}
+                      >{m.tables_qr_create_one()}</Button
+                    >
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/each}
+      {/if}
+    </Section>
   </div>
 {/if}
 

@@ -12,7 +12,7 @@
     type WaitlistTracker,
   } from '@ocopus/client-core';
   import { publicTrackerClient } from '$lib/display/public-client';
-  import GuestNotice from '$lib/store/GuestNotice.svelte';
+  import GuestPrivacyLine from '$lib/store/GuestPrivacyLine.svelte';
   import { m } from '@ocopus/i18n/messages';
   import { waitlistDetailText, waitlistHeadlineText, waitlistTitle } from './words';
   import type { PageProps } from './$types';
@@ -300,7 +300,7 @@
 
             {/if}
           </p>
-          <GuestNotice
+          <GuestPrivacyLine
             restaurantName={t.business.name}
             slug={t.business.slug}
             surface="waitlist"

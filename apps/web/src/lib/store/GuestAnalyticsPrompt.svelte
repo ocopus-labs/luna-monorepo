@@ -8,7 +8,7 @@
 
   /**
    * The usage statistics question on guest pages (PostHog plan §1.12, PR 5):
-   * one calm line in the GuestNotice style, two equal buttons and a link to
+   * one calm line in the GuestPrivacyLine style, two equal buttons and a link to
    * what it means. No card, no modal; it sits in the page flow (the footer,
    * the order-placed screen), never over the cart bar.
    *

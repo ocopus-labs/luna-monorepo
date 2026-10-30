@@ -8,29 +8,36 @@
     formatDate,
     formatDateTime,
     formatTime,
+    type DrawerSession,
     type DrawerSessionDetail,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Alert,
-    Badge,
     Button,
-    EmptyState,
+    DataTable,
     ErrorState,
-    FigureStrip,
     Icon,
+    Kpi,
+    KpiGrid,
     LedgerTable,
-    Skeleton,
-    cn,
-    type Figure,
+    PageEmpty,
+    PageHeader,
+    Section,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    cellMoneyText,
+    textColumn,
+    type ColumnDef,
   } from '@ocopus/ui';
+  import { WaterfallChart } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { financePage } from '$lib/finance/access';
-  import { ledgerRows } from '$lib/finance/drawer';
-  import { differenceView, minus, money, signed } from '$lib/finance/format';
+  import { drawerSteps, ledgerRows } from '$lib/finance/drawer';
+  import { differenceView, money } from '$lib/finance/format';
   import CloseDrawerSheet from '$lib/finance/CloseDrawerSheet.svelte';
   import Movements from '$lib/finance/Movements.svelte';
   import OpenDrawerDialog from '$lib/finance/OpenDrawerDialog.svelte';
@@ -39,14 +46,16 @@
   import { m } from '@ocopus/i18n/messages';
 
   /**
-   * The cash drawer (finance-brief §5.2, PRD 13 FIN-FR-21..27). Everyone sees
-   * the current session; OWN/FO/MGR/STAFF open and close it; MANAGER+ read
-   * history. The expected amount, the ledger and the movements are the
-   * server's (BE-FIN-01); the page polls every 30 s while visible. A failed
-   * load hides Open: it never says "Drawer closed" after an error. A blind
-   * count (STAFF, D7) is the server's call too: the response says `blind`
-   * and carries no expected amount, difference, totals or movements, so the
-   * page shows only the float and what the caller counted.
+   * The cash drawer (finance-brief §5.2, PRD 13 FIN-FR-21..27; UI-4d
+   * Overview). Everyone sees the current session; OWN/FO/MGR/STAFF open and
+   * close it; MANAGER+ read history. The expected amount, the totals and the
+   * movements are the server's (BE-FIN-01); the page polls every 30 s. The
+   * lead answers "how much cash should be in the drawer"; the waterfall shows
+   * how it got there (opening float → cash in → cash out → expected), with the
+   * exact ledger beside it. A failed load hides Open: it never says "Drawer
+   * closed" after an error. A blind count (STAFF, D7) is the server's call:
+   * the response says `blind` and carries no expected amount, difference,
+   * totals or movements, so the page shows only the float and the count.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -70,11 +79,13 @@
     queryKey: financeKeys.drawerHistory(p?.businessId ?? '', historyOffset),
     queryFn: () => fetchDrawerHistory(client, p!.businessId, historyOffset, HISTORY_PAGE),
     enabled: !!p && !!access?.history,
+    placeholderData: (prev: Awaited<ReturnType<typeof fetchDrawerHistory>> | undefined) => prev,
   }));
 
   const session = $derived(current.data?.session ?? null);
   const cur = $derived(current.data?.currency ?? p?.currency ?? 'INR');
   const blind = $derived(!!current.data?.blind);
+  const totals = $derived(blind ? null : (session?.totals ?? null));
   let openDialog = $state(false);
   let closeSheet = $state(false);
   /** Which notice to show; the words are picked at render time (they follow the UI language). */
@@ -93,7 +104,6 @@
       noScroll: true,
     });
   }
-
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: financeKeys.drawer(p!.businessId) });
   }
@@ -111,72 +121,142 @@
 
   const lastClose = $derived(current.data?.lastClosed ?? null);
   const lastDiff = $derived(lastClose && !blind ? differenceView(lastClose.difference, cur) : null);
-
-  const lead = $derived<Figure>(
-    session
-      ? blind
-        ? {
-            id: 'open',
-            label: m.finance_ledger_opening(),
-            value: money(session.openingAmount, cur),
-            hint: m.finance_drawer_blind_hint(),
-          }
-        : {
-            id: 'expected',
-            label: m.finance_expected_in_drawer(),
-            value: session.expectedAmount === null ? null : money(session.expectedAmount, cur),
-            hint: m.finance_drawer_opened_with({ amount: money(session.openingAmount, cur) }),
-            title: m.finance_drawer_expected_title(),
-          }
-      : {
-          id: 'closed',
-          label: m.finance_drawer(),
-          value: m.finance_drawer_closed_value(),
-          tone: 'muted',
-          hint: lastClose
-            ? lastDiff
-              ? m.finance_drawer_closed_by_diff({
-                  when: when(lastClose.closedAt),
-                  name: lastClose.closedBy?.name ?? m.finance_someone(),
-                  difference: lastDiff.label.toLowerCase(),
-                })
-              : m.finance_drawer_closed_by({
-                  when: when(lastClose.closedAt),
-                  name: lastClose.closedBy?.name ?? m.finance_someone(),
-                })
-            : m.finance_drawer_not_opened(),
-        },
+  const closedLine = $derived(
+    lastClose
+      ? lastDiff
+        ? m.finance_drawer_closed_by_diff({
+            when: when(lastClose.closedAt),
+            name: lastClose.closedBy?.name ?? m.finance_someone(),
+            difference: lastDiff.label.toLowerCase(),
+          })
+        : m.finance_drawer_closed_by({
+            when: when(lastClose.closedAt),
+            name: lastClose.closedBy?.name ?? m.finance_someone(),
+          })
+      : m.finance_drawer_not_opened(),
   );
-  const totals = $derived(blind ? null : (session?.totals ?? null));
-  const figures = $derived<Figure[]>(
-    session && totals
-      ? [
-          {
-            id: 'sales',
-            label: m.finance_ledger_cash_sales(),
-            value: signed(totals.salesTotal, cur),
-            hint: m.finance_drawer_sale_count({ count: totals.salesCount }),
-          },
-          {
-            id: 'refunds',
-            label: m.finance_ledger_cash_refunds(),
-            value: totals.refundsTotal > 0 ? minus(totals.refundsTotal, cur) : money(0, cur),
-            hint: m.finance_gst_refund_count({ count: totals.refundsCount }),
-          },
-          {
-            id: 'opened',
-            label: m.finance_drawer_open_since(),
-            value: time(session.openedAt),
-            hint: m.finance_by_name({ name: session.openedBy?.name ?? m.finance_someone() }),
-          },
-        ]
-      : [],
-  );
+  /** Never opened: the page is one first-run step (the header doesn't repeat it). */
+  const neverOpened = $derived(current.isSuccess && !session && !lastClose && !justClosed);
+  const openedBy = $derived(session?.openedBy?.name ?? m.finance_someone());
+  /** The lead: the expected cash; a blind count sees the float; closed says when and how it closed. */
+  const leadKpi = $derived.by(() => {
+    if (session && blind)
+      return {
+        label: m.finance_ledger_opening(),
+        amount: session.openingAmount as number | null,
+        value: undefined,
+        sub: m.finance_drawer_blind_hint(),
+        subTone: 'default' as const,
+      };
+    if (session)
+      return {
+        label: m.finance_expected_in_drawer(),
+        amount: session.expectedAmount,
+        value: undefined,
+        sub: m.finance_drawer_opened_with({
+          amount: moneyText(session.openingAmount, cur)?.short ?? '',
+        }),
+        subTone: 'default' as const,
+      };
+    return {
+      label: m.finance_drawer(),
+      amount: undefined,
+      value: current.isPending ? null : m.finance_drawer_closed_value(),
+      sub: current.isPending ? null : closedLine,
+      subTone: lastDiff?.tone === 'destructive' ? ('warning' as const) : ('default' as const),
+    };
+  });
+  const steps = $derived(totals ? drawerSteps(totals, cur) : []);
+  const cashOut = $derived(totals ? totals.refundsTotal + totals.payoutsTotal : 0);
+  const cashOutCount = $derived(totals ? totals.refundsCount + totals.payoutsCount : 0);
   const updated = $derived(
     current.dataUpdatedAt
       ? m.finance_drawer_updated({ time: time(new Date(current.dataUpdatedAt).toISOString()) })
       : null,
   );
+
+  // ── History (MANAGER+) on the shared table ─────────────────────────────
+  const columns: ColumnDef<DrawerSession>[] = [
+    textColumn<DrawerSession>({
+      id: 'date',
+      header: m.finance_col_date(),
+      value: (s) => (p ? formatDate(s.openedAt, { timeZone: p.timezone }) : ''),
+      sub: (s) =>
+        s.closedAt
+          ? `${time(s.openedAt)} – ${time(s.closedAt)}`
+          : m.finance_drawer_range_open({ start: time(s.openedAt) }),
+      tag: (s) => (s.notes ? m.finance_drawer_has_note_sr() : null),
+      primary: true,
+      def: { enableSorting: false, size: 200 },
+    }),
+    textColumn<DrawerSession>({
+      id: 'people',
+      header: m.finance_drawer_opened_by(),
+      value: (s) => s.openedBy?.name ?? '',
+      sub: (s) =>
+        s.status === 'open'
+          ? m.finance_drawer_still_open()
+          : s.closedBy?.name
+            ? m.finance_u4_drawer_closed_by_name({ name: s.closedBy.name })
+            : null,
+      def: { enableSorting: false, meta: { hideOnMobile: true } },
+    }),
+    moneyColumn<DrawerSession>({
+      id: 'expected',
+      header: m.finance_close_expected(),
+      amount: (s) => s.expectedAmount,
+      currency: (s) => s.currency,
+      sub: (s) =>
+        m.finance_u4_drawer_float({ amount: cellMoneyText(s.openingAmount, s.currency)?.short ?? '' }),
+      def: { enableSorting: false },
+    }),
+    moneyColumn<DrawerSession>({
+      id: 'counted',
+      header: m.finance_counted(),
+      amount: (s) => s.actualAmount,
+      currency: (s) => s.currency,
+      def: { enableSorting: false },
+    }),
+    textColumn<DrawerSession>({
+      id: 'difference',
+      header: m.finance_difference(),
+      value: (s) =>
+        s.status === 'open' ? m.common_open() : differenceView(s.difference, s.currency).label,
+      def: {
+        enableSorting: false,
+        meta: { numeric: true, cellClass: '' },
+      },
+    }),
+  ];
+  const model = createDataTable<DrawerSession>({
+    get data() {
+      return history.data?.sessions ?? [];
+    },
+    get rowCount() {
+      return history.data?.total ?? 0;
+    },
+    columns,
+    getRowId: (s) => s.id,
+    mode: 'server',
+    features: { pagination: { pageSizes: [HISTORY_PAGE] } },
+    state: {
+      get pagination() {
+        return { pageIndex: Math.floor(historyOffset / HISTORY_PAGE), pageSize: HISTORY_PAGE };
+      },
+    },
+    onStateChange: (next) => {
+      const off = next.pagination.pageIndex * HISTORY_PAGE;
+      setParams({ offset: off > 0 ? String(off) : null });
+    },
+  });
+  const historyStatus = $derived(
+    history.isPending ? 'loading' : history.isError && !history.data ? 'error' : 'data',
+  );
+  const sessionHref = (s: DrawerSession) => {
+    const url = new URL(page.url);
+    url.searchParams.set('session', s.id);
+    return `${url.pathname}${url.search}`;
+  };
 </script>
 
 <svelte:head><title>{m.finance_drawer_title()}{p ? ` · ${p.businessName}` : ''}</title></svelte:head
@@ -185,41 +265,41 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.read}
-  <StateNotice
-    icon="forbidden"
-    title={m.finance_drawer_forbidden()}
-    body={m.finance_ask_owner_need()}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.finance_drawer_title()} />
+    <PageEmpty
+      kind="restricted"
+      title={m.finance_drawer_forbidden()}
+      description={m.finance_ask_owner_need()}
+    />
+  </div>
 {:else}
-  <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="flex min-w-0 flex-col gap-1">
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {m.finance_drawer_title()}
-        </h1>
-        <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          {#if session}
-            {m.finance_drawer_open_since_by({
-              time: time(session.openedAt),
-              name: session.openedBy?.name ?? m.finance_someone(),
-            })}{updated ? ` · ${updated}` : ''}
-          {:else}
-            {m.finance_drawer_lead()}
-          {/if}
-        </p>
-      </div>
-      {#if current.isSuccess}
-        {#if session && access.close}
-          <Button size="touch" onclick={() => (closeSheet = true)}
-            ><Icon name="cash" size={20} />{m.finance_close_title()}</Button
-          >
-        {:else if !session && access.open}
-          <Button size="touch" onclick={() => (openDialog = true)}
-            ><Icon name="cash" size={20} />{m.finance_open_submit()}</Button
-          >
+  <div class="flex flex-col gap-10 pb-24 sm:pb-8">
+    <PageHeader
+      title={m.finance_drawer_title()}
+      description={session ? undefined : m.finance_drawer_lead()}
+    >
+      {#snippet meta()}
+        {#if session}
+          {m.finance_drawer_open_since_by({ time: time(session.openedAt), name: openedBy })}{updated
+            ? ` · ${updated}`
+            : ''}
         {/if}
-      {/if}
-    </header>
+      {/snippet}
+      {#snippet actions()}
+        {#if current.isSuccess}
+          {#if session && access.close}
+            <Button size="touch" onclick={() => (closeSheet = true)}
+              ><Icon name="cash" size={20} />{m.finance_close_title()}</Button
+            >
+          {:else if !session && access.open && !neverOpened}
+            <Button size="touch" onclick={() => (openDialog = true)}
+              ><Icon name="cash" size={20} />{m.finance_open_submit()}</Button
+            >
+          {/if}
+        {/if}
+      {/snippet}
+    </PageHeader>
 
     {#if notice}
       <Alert tone={notice.tone}
@@ -254,45 +334,83 @@
       </Alert>
     {/if}
 
-    {#if current.isPending}
-      <div aria-busy="true" class="flex flex-col gap-6">
-        <span class="sr-only">{m.finance_drawer_loading()}</span>
-        <FigureStrip
-          label={m.finance_drawer_title()}
-          loading
-          lead={{ id: 'x', label: m.finance_drawer(), value: null }}
-          figures={access.history
-            ? [
-                { id: 'a', label: m.finance_ledger_cash_sales(), value: null },
-                { id: 'b', label: m.finance_ledger_cash_refunds(), value: null },
-                { id: 'c', label: m.finance_drawer_open_since(), value: null },
-              ]
-            : []}
-        />
-        {#if access.history}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-3">
-                <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-24" />
-              </div>{/each}
-          </div>
-        {/if}
-      </div>
-    {:else if current.isError && !current.data}
+    {#if current.isError && !current.data}
       <ErrorState
         title={m.finance_drawer_error()}
         message={current.error.message}
         onRetry={() => current.refetch()}
         class="items-start text-left"
       />
+    {:else if neverOpened}
+      <!-- Never opened: one next step, not a wall of zeros. -->
+      <PageEmpty
+        kind="first-run"
+        icon="cash"
+        title={m.finance_u4_drawer_first_title()}
+        description={m.finance_u4_drawer_first_body()}
+        action={access.open
+          ? { label: m.finance_open_submit(), onclick: () => (openDialog = true), icon: 'cash' }
+          : null}
+      />
     {:else}
-      <FigureStrip label={m.finance_drawer_title()} {lead} {figures} />
+      <KpiGrid label={m.finance_drawer_title()} loading={current.isPending}>
+        {#snippet lead()}
+          <Kpi
+            emphasis="lead"
+            label={leadKpi.label}
+            amount={leadKpi.amount}
+            currency={cur}
+            value={leadKpi.value}
+            sub={leadKpi.sub}
+            subTone={leadKpi.subTone}
+            loading={current.isPending}
+          />
+        {/snippet}
+        {#if session && totals}
+          <Kpi
+            label={m.finance_ledger_cash_sales()}
+            amount={totals.salesTotal}
+            currency={cur}
+            sub={m.finance_drawer_sale_count({ count: totals.salesCount })}
+          />
+          {#if cashOutCount > 0}
+            <Kpi
+              label={m.finance_u4_drawer_cash_out()}
+              amount={cashOut}
+              currency={cur}
+              sub={m.finance_u4_drawer_cash_out_sub({
+                refunds: totals.refundsCount,
+                payouts: totals.payoutsCount,
+              })}
+            />
+          {/if}
+          <Kpi
+            label={m.finance_drawer_open_since()}
+            value={time(session.openedAt)}
+            sub={m.finance_by_name({ name: openedBy })}
+          />
+        {/if}
+      </KpiGrid>
 
-      {#if session && !blind && totals && session.expectedAmount !== null}
-        <div class="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
-          <section aria-labelledby="ledger-h" class="flex flex-col gap-2">
-            <h2 id="ledger-h" class="text-[0.9375rem] font-semibold text-foreground">
-              {m.finance_reconciliation()}
-            </h2>
+      {#if session && totals && session.expectedAmount !== null}
+        <Section
+          title={m.finance_reconciliation()}
+          description={m.finance_u4_drawer_how_lead()}
+          id="drawer-reconciliation"
+        >
+          <div class="grid gap-8 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:gap-12">
+            {#if steps.length > 2}
+              <!-- Only with cash that moved: a float alone has nothing to explain. -->
+              <WaterfallChart
+                label={m.finance_u4_drawer_how_title()}
+                description={m.finance_u4_drawer_how_lead()}
+                {steps}
+                scale={{ kind: 'money', currency: cur }}
+                height="h-64"
+              />
+            {:else}
+              <p class="text-sm text-muted-foreground">{m.finance_movements_empty()}</p>
+            {/if}
             <LedgerTable
               caption={m.finance_reconciliation()}
               hideCaption
@@ -303,171 +421,59 @@
                 amount: money(session.expectedAmount, cur),
               }}
             />
-          </section>
-          <section aria-labelledby="mov-h" class="flex flex-col gap-2">
-            <h2 id="mov-h" class="text-[0.9375rem] font-semibold text-foreground">
-              {m.finance_movements_caption()}
-            </h2>
+          </div>
+        </Section>
+        {#if session.movements.length > 0}
+          <Section
+            title={m.finance_movements_caption()}
+            count={session.movements.length}
+            id="drawer-movements"
+          >
             <Movements
               movements={session.movements}
               currency={cur}
               timezone={p.timezone}
               tenant={p.tenant}
             />
-          </section>
-        </div>
+          </Section>
+        {/if}
       {:else if session && blind}
-        <section aria-labelledby="blind-h" class="flex max-w-prose flex-col gap-2">
-          <h2 id="blind-h" class="text-[0.9375rem] font-semibold text-foreground">
-            {m.finance_drawer_counting()}
-          </h2>
-          <p class="text-[0.875rem] leading-6 text-muted-foreground">
+        <Section title={m.finance_drawer_counting()} id="drawer-blind">
+          <p class="max-w-prose text-[0.875rem] leading-6 text-muted-foreground">
             {m.finance_drawer_counting_body()}
           </p>
-        </section>
+        </Section>
       {/if}
     {/if}
 
-    {#if access.history}
-      <section aria-labelledby="hist-h" class="flex flex-col gap-3">
-        <h2 id="hist-h" class="text-[0.9375rem] font-semibold text-foreground">
-          {m.finance_drawer_history()}
-        </h2>
-        {#if history.isPending}
-          <div aria-busy="true" class="divide-y border-y">
-            {#each [0, 1, 2, 3] as i (i)}<div class="flex gap-6 py-3.5">
-                <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-28" /><Skeleton
-                  class="ml-auto h-4 w-20"
-                />
-              </div>{/each}
-          </div>
-        {:else if history.isError && !history.data}
-          <ErrorState
-            level={3}
-            title={m.finance_drawer_history_error()}
-            message={history.error.message}
-            onRetry={() => history.refetch()}
-            class="items-start text-left"
-          />
-        {:else if (history.data?.sessions.length ?? 0) === 0}
-          <EmptyState
-            icon="history"
-            align="start"
-            title={m.finance_drawer_history_empty()}
-            description={m.finance_drawer_history_empty_desc()}
-          />
-        {:else if history.data}
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <div
-            class="overflow-x-auto"
-            tabindex="0"
-            role="region"
-            aria-label={m.finance_drawer_history_aria()}
-          >
-            <table class="w-full min-w-[46rem] border-collapse text-[0.875rem] tabular-nums">
-              <caption class="sr-only">{m.finance_drawer_history_aria()}</caption>
-              <thead>
-                <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.finance_col_date()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.finance_drawer_opened_by()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium"
-                    >{m.finance_drawer_closed_by_col()}</th
-                  >
-                  <th scope="col" class="py-2 pr-3 text-right font-medium"
-                    >{m.finance_drawer_opening()}</th
-                  >
-                  <th scope="col" class="py-2 pr-3 text-right font-medium"
-                    >{m.finance_close_expected()}</th
-                  >
-                  <th scope="col" class="py-2 pr-3 text-right font-medium">{m.finance_counted()}</th
-                  >
-                  <th scope="col" class="py-2 text-right font-medium">{m.finance_difference()}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y">
-                {#each history.data.sessions as s (s.id)}
-                  {@const d = differenceView(s.difference, s.currency)}
-                  <tr class={cn('hover:bg-muted/50', sessionId === s.id && 'bg-muted/60')}>
-                    <td class="py-2 pr-3">
-                      <Button
-                        variant="link"
-                        class="min-h-11 px-0 font-medium text-foreground"
-                        onclick={() => setParams({ session: s.id })}
-                      >
-                        {formatDate(s.openedAt, { timeZone: p.timezone })}
-                      </Button>
-                      <span class="block text-xs text-muted-foreground"
-                        >{s.closedAt
-                          ? `${time(s.openedAt)} – ${time(s.closedAt)}`
-                          : m.finance_drawer_range_open({ start: time(s.openedAt) })}</span
-                      >
-                    </td>
-                    <td class="py-2 pr-3 text-foreground">{s.openedBy?.name ?? '—'}</td>
-                    <td class="py-2 pr-3 text-foreground"
-                      >{s.status === 'open'
-                        ? m.finance_drawer_still_open()
-                        : (s.closedBy?.name ?? '—')}</td
-                    >
-                    <td class="py-2 pr-3 text-right text-muted-foreground"
-                      >{money(s.openingAmount, s.currency)}</td
-                    >
-                    <td class="py-2 pr-3 text-right text-foreground"
-                      >{s.expectedAmount === null ? '—' : money(s.expectedAmount, s.currency)}</td
-                    >
-                    <td class="py-2 pr-3 text-right text-foreground"
-                      >{s.actualAmount === null ? '—' : money(s.actualAmount, s.currency)}</td
-                    >
-                    <td class="py-2 text-right">
-                      <span class="inline-flex items-center gap-1.5">
-                        {#if s.notes}<span title={m.finance_drawer_has_note()}
-                            ><Icon name="note" size={16} class="text-muted-foreground" /><span
-                              class="sr-only">{m.finance_drawer_has_note_sr()}</span
-                            ></span
-                          >{/if}
-                        {#if s.status === 'open'}<Badge tone="info">{m.common_open()}</Badge
-                          >{:else}<Badge tone={d.tone}>{d.label}</Badge>{/if}
-                      </span>
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <nav
-            class="flex items-center justify-between gap-3 text-[0.8125rem] text-muted-foreground"
-            aria-label={m.finance_drawer_history_pages()}
-          >
-            <span class="tabular-nums" role="status"
-              >{m.finance_rows_of({
-                first: historyOffset + 1,
-                last: Math.min(history.data.total, historyOffset + HISTORY_PAGE),
-                total: history.data.total,
-              })}</span
-            >
-            <span class="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={historyOffset === 0}
-                onclick={() =>
-                  setParams({
-                    offset:
-                      historyOffset - HISTORY_PAGE > 0
-                        ? String(historyOffset - HISTORY_PAGE)
-                        : null,
-                  })}>{m.finance_previous()}</Button
-              >
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={historyOffset + HISTORY_PAGE >= history.data.total}
-                onclick={() => setParams({ offset: String(historyOffset + HISTORY_PAGE) })}
-                >{m.finance_next()}</Button
-              >
-            </span>
-          </nav>
-        {/if}
-      </section>
+    {#if access.history && !(neverOpened && (history.data?.total ?? 0) === 0)}
+      <Section
+        title={m.finance_u4_drawer_history()}
+        count={history.data?.total ?? null}
+        id="drawer-history"
+      >
+        <DataTable
+          {model}
+          label={m.finance_drawer_history_aria()}
+          status={historyStatus}
+          errorMessage={m.finance_drawer_history_error()}
+          onRetry={() => history.refetch()}
+          retrying={history.isFetching}
+          rowHref={sessionHref}
+          rowLabel={(s) => (p ? formatDate(s.openedAt, { timeZone: p.timezone }) : s.id)}
+          stickyFirstColumn
+          skeletonRows={4}
+        >
+          {#snippet empty()}
+            <PageEmpty
+              kind="first-run"
+              level={3}
+              title={m.finance_drawer_history_empty()}
+              description={m.finance_drawer_history_empty_desc()}
+            />
+          {/snippet}
+        </DataTable>
+      </Section>
     {/if}
   </div>
 

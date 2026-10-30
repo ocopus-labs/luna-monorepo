@@ -985,6 +985,17 @@ export class ActiveOrdersQueryDto {
   excludePendingApproval?: boolean;
 }
 
+/** UI-4d `GET …/orders/activity`: inclusive business days, at most a year. */
+export class OrderActivityQueryDto {
+  /** `YYYY-MM-DD`, business timezone. */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  from: string;
+
+  /** `YYYY-MM-DD`, business timezone; on or after `from`. */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  to: string;
+}
+
 /** `GET …/orders/stats`. */
 export class OrderStatsQueryDto {
   /** A `YYYY-MM-DD` business day (business timezone); wins over `period`. */

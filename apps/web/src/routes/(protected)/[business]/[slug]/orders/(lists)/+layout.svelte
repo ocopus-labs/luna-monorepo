@@ -8,7 +8,7 @@
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { POLL_INTERVALS, getFeatureLabel } from '@ocopus/domain/browser';
-  import { ConnectionIndicator, Icon, Input, PageTabs, cn } from '@ocopus/ui';
+  import { ConnectionIndicator, Icon, Input, PageHeader, PageTabs, cn } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { ordersPage } from '$lib/orders/access';
@@ -75,7 +75,7 @@
   }));
   const base = $derived(`${orders.tenant}/orders`);
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
-  const tabs = $derived([
+  const tabList = $derived([
     { href: base, label: m.orders_tab_overview(), current: path === base },
     {
       href: `${base}/pending`,
@@ -83,13 +83,21 @@
       count: active.data ? openOrders(active.data).length : null,
       current: path === `${base}/pending`,
     },
-    {
-      href: `${base}/pending-approval`,
-      label: m.orders_tab_approval(),
-      count: counts.data?.pendingApproval ?? null,
-      attention: true,
-      current: path === `${base}/pending-approval`,
-    },
+    // UI-4d: Approval only where orders can wait for an accept (QR/online),
+    // or something is waiting anyway; the route stays reachable.
+    ...(orders.guestOrdering ||
+    (counts.data?.pendingApproval ?? 0) > 0 ||
+    path === `${base}/pending-approval`
+      ? [
+          {
+            href: `${base}/pending-approval`,
+            label: m.orders_tab_approval(),
+            count: counts.data?.pendingApproval ?? null,
+            attention: true,
+            current: path === `${base}/pending-approval`,
+          },
+        ]
+      : []),
     { href: `${base}/history`, label: m.orders_tab_history(), current: path === `${base}/history` },
     {
       href: `${base}/completed`,
@@ -107,7 +115,9 @@
         ]
       : []),
     // OFF-04: orders the tills took offline that need a manager's look.
-    ...(orders.access.offlineReview
+    // UI-4d: shown while something waits there (or it is open), not as "0".
+    ...(orders.access.offlineReview &&
+    ((counts.data?.offlineReview ?? 0) > 0 || path === `${base}/offline-review`)
       ? [
           {
             href: `${base}/offline-review`,
@@ -150,65 +160,55 @@
 </script>
 
 <div class="flex flex-col">
-  <header class="flex flex-col gap-4 pb-2">
-    <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="flex min-w-0 flex-1 items-start justify-between gap-3 sm:flex-none">
-        <div class="flex min-w-0 flex-col gap-1">
-          <h1
-            class="text-[1.75rem] leading-[1.15] font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]"
-          >
-            {label}
-          </h1>
-          <p class="text-[0.8125rem] leading-5 text-muted-foreground">
-            {today} · {timeZoneLabel(orders.timezone)}
-          </p>
+  <PageHeader title={label} class="gap-4">
+    {#snippet meta()}
+      <span>{today} · {timeZoneLabel(orders.timezone)}</span>
+      <ConnectionIndicator state={indicator} pollSeconds={15} />
+    {/snippet}
+    {#snippet actions()}
+      {#if orders.access.kitchen}
+        <span class="max-sm:hidden">
+          <KitchenEntry
+            kitchen={orders.access.kitchen}
+            businessId={orders.businessId}
+            tenant={orders.tenant}
+          />
+        </span>
+      {/if}
+      <form
+        class="flex w-full flex-col gap-1 sm:w-auto"
+        onsubmit={jump}
+        role="search"
+        aria-label={m.orders_jump_label()}
+      >
+        <div class="relative">
+          <Icon
+            name="hash"
+            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            bind:value={number}
+            aria-label={m.orders_jump_number()}
+            aria-describedby={jumpError ? 'jump-error' : undefined}
+            aria-invalid={jumpError ? 'true' : undefined}
+            placeholder={m.orders_jump_placeholder()}
+            autocomplete="off"
+            spellcheck={false}
+            disabled={jumping}
+            class={cn('h-11 w-full pl-9 uppercase placeholder:normal-case sm:w-56')}
+          />
         </div>
-        <ConnectionIndicator state={indicator} pollSeconds={15} class="mt-1 sm:hidden" />
+        {#if jumpError}<p id="jump-error" class="text-[0.8125rem] text-destructive">
+            {jumpError}
+          </p>{/if}
+      </form>
+    {/snippet}
+    {#snippet tabs()}
+      <div class="min-w-0 border-b">
+        <PageTabs label={m.orders_views({ label })} tabs={tabList} />
       </div>
-      <div class="flex w-full flex-wrap items-start gap-2 sm:w-auto">
-        {#if orders.access.kitchen}
-          <span class="max-sm:hidden">
-            <KitchenEntry
-              kitchen={orders.access.kitchen}
-              businessId={orders.businessId}
-              tenant={orders.tenant}
-            />
-          </span>
-        {/if}
-        <ConnectionIndicator state={indicator} pollSeconds={15} class="mt-2 max-sm:hidden" />
-        <form
-          class="flex flex-1 flex-col gap-1 sm:flex-none"
-          onsubmit={jump}
-          role="search"
-          aria-label={m.orders_jump_label()}
-        >
-          <div class="relative">
-            <Icon
-              name="hash"
-              class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              bind:value={number}
-              aria-label={m.orders_jump_number()}
-              aria-describedby={jumpError ? 'jump-error' : undefined}
-              aria-invalid={jumpError ? 'true' : undefined}
-              placeholder={m.orders_jump_placeholder()}
-              autocomplete="off"
-              spellcheck={false}
-              disabled={jumping}
-              class={cn('h-11 w-full pl-9 uppercase placeholder:normal-case sm:w-56')}
-            />
-          </div>
-          {#if jumpError}<p id="jump-error" class="text-[0.8125rem] text-destructive">
-              {jumpError}
-            </p>{/if}
-        </form>
-      </div>
-    </div>
-    <div class="border-b">
-      <PageTabs label={m.orders_views({ label })} {tabs} />
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
   <div class="pt-6">
     {#if path === base}
       <!-- One-time install hint on the Orders home (pwa-brief §5.1). -->

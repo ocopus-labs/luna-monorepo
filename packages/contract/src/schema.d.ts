@@ -7534,6 +7534,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/orders/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * UI-4d: orders placed per business day (the history calendar: every
+         *     orders reader, the list already shows these orders) and, on plans with
+         *     `full-analytics` only, per hour of the business's clock (the same counts
+         *     as `analytics/peak-hours`, so the same plan gate; else `hours: null`).
+         *     Over `from`..`to`, at most a year. Counts only, no money.
+         */
+        get: operations["OrderController_getOrderActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/orders/analytics/peak-hours": {
         parameters: {
             query?: never;
@@ -26792,6 +26815,32 @@ export interface components {
             analytics: boolean;
             marketing: boolean;
         };
+        OrderActivityDayDto: {
+            /** @description Orders placed that day and cancelled since. */
+            cancelled: number;
+            /** @description `YYYY-MM-DD` in the business time zone. */
+            date: string;
+            /** @description Orders placed that day, cancelled ones left out. */
+            orders: number;
+        };
+        OrderActivityHourDto: {
+            /** @description 0–23. */
+            hour: number;
+            /** @description Orders placed in that hour over the window, cancelled ones left out. */
+            orders: number;
+        };
+        OrderActivityResponseDto: {
+            /** @description Every day of the window, oldest first, zero days included. */
+            days: components["schemas"]["OrderActivityDayDto"][];
+            from: string;
+            /**
+             * @description All 24 hours, summed over the window; null when the plan doesn't include
+             *     `full-analytics` (the peak-hours gate).
+             */
+            hours: components["schemas"]["OrderActivityHourDto"][] | null;
+            timeZone: string;
+            to: string;
+        };
         OrderAuditEntryDto: {
             action: string;
             details?: {
@@ -27909,6 +27958,16 @@ export interface components {
             id: string;
             name: string | null;
         };
+        PaymentChannelFlowDto: {
+            /** @description Money received (the `gross` rule), major units of `currency`. */
+            amount: number;
+            /** @description `counter`, `dine_in`, `takeaway`, `delivery`, `table_qr`, `online`, `apps`, `appointment`, `service` or `other`. */
+            channel: string;
+            count: number;
+            method: string;
+            /** @description Of `amount`: UPI taken offline that nobody has checked yet. */
+            toVerify: number;
+        };
         PaymentCustomerInfoDto: {
             email?: string;
             name?: string;
@@ -27959,9 +28018,13 @@ export interface components {
             currency: string;
             /** @description Masked (initials) in the `own_shift` scope. */
             customerName: string | null;
+            /** @description UI-4d: the order's number for the day ("23"), what staff call it; null on older orders. */
+            dailyNumber: number | null;
             gateway: string | null;
             gatewayPaymentId: string | null;
             id: string;
+            /** @description UI-4d: the order's tax invoice (`INV2627/000123`), once invoiced. */
+            invoiceNumber: string | null;
             method: string;
             orderId: string;
             orderNumber: string;
@@ -27982,6 +28045,8 @@ export interface components {
             /** @description QA P0-5: the tip on top of `amount` (0 when none). */
             tipAmount: number;
             transactionReference: string | null;
+            /** @description UI-4d: OFF-06 check state (`unverified`, `verified`, `disputed`, `manual`); null for an online payment. */
+            verification: string | null;
         };
         PaymentListWindowDto: {
             /**
@@ -28061,6 +28126,8 @@ export interface components {
         };
         PaymentSummaryDto: {
             asOf: string;
+            /** @description UI-4d: money received by order channel × method, biggest first (never disputed UPI). */
+            byChannel: components["schemas"]["PaymentChannelFlowDto"][];
             byMethod: components["schemas"]["PaymentSummaryByMethodDto"];
             currency: string;
             failedCount: number;
@@ -28088,6 +28155,8 @@ export interface components {
              */
             tipsAmount: number;
             to: string;
+            /** @description UI-4d: of `grossAmount`, UPI taken offline still to verify. */
+            toVerify: components["schemas"]["PaymentToVerifyDto"];
             /** @description Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount. */
             totalAmount: number;
             totalPayments: number;
@@ -28104,6 +28173,10 @@ export interface components {
         };
         PaymentSummaryResponseDto: {
             summary: components["schemas"]["PaymentSummaryDto"];
+        };
+        PaymentToVerifyDto: {
+            amount: number;
+            count: number;
         };
         PaymentsReadinessDto: {
             /**
@@ -35080,6 +35153,21 @@ export interface components {
             sku?: string | null;
             sortOrder?: number;
         };
+        UpiAgeBucketDto: {
+            amount: number;
+            count: number;
+            /**
+             * @description `recent` (today or yesterday), `week` (2–6 days), `older` (7+ days), on the business calendar.
+             * @enum {string}
+             */
+            id: "recent" | "week" | "older";
+        };
+        UpiAgeingDto: {
+            amount: number;
+            buckets: components["schemas"]["UpiAgeBucketDto"][];
+            count: number;
+            currency: string;
+        };
         UpiReadinessDto: {
             enabled: boolean;
             /** @description A VPA is saved. */
@@ -35121,6 +35209,8 @@ export interface components {
             verification: "unverified" | "verified" | "disputed";
         };
         UpiVerificationListResponseDto: {
+            /** @description UI-4d: all of those (not only the rows listed) by days waiting, per currency. */
+            ageing: components["schemas"]["UpiAgeingDto"][];
             items: components["schemas"]["UpiVerificationItemDto"][];
             /** @description Unverified UPI payments open now (the tab's count). */
             openCount: number;
@@ -40175,7 +40265,7 @@ export interface operations {
                 a?: string;
                 /** @description ABC: the next % that is class B (default 15). */
                 b?: string;
-                report: "valuation" | "size-curve" | "sell-through" | "ageing" | "abc" | "gmroi";
+                report: "valuation" | "ageing" | "size-curve" | "sell-through" | "abc" | "gmroi";
             };
             header?: never;
             path: {
@@ -48974,6 +49064,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OrderController_getOrderActivity: {
+        parameters: {
+            query: {
+                /** @description `YYYY-MM-DD`, business timezone. */
+                from: string;
+                /** @description `YYYY-MM-DD`, business timezone; on or after `from`. */
+                to: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderActivityResponseDto"];
+                };
             };
         };
     };

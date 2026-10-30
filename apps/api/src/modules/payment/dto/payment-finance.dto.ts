@@ -167,6 +167,12 @@ export class PaymentListRowDto {
   processedBy: PaymentActorDto | null;
   processedAt: Date | null;
   createdAt: Date;
+  /** UI-4d: the order's number for the day ("23"), what staff call it; null on older orders. */
+  dailyNumber: number | null;
+  /** UI-4d: the order's tax invoice (`INV2627/000123`), once invoiced. */
+  invoiceNumber: string | null;
+  /** UI-4d: OFF-06 check state (`unverified`, `verified`, `disputed`, `manual`); null for an online payment. */
+  verification: string | null;
   /** Completed refunds. */
   refundedAmount: number;
   /** Gateway refunds still pending; while > 0 nothing else may be refunded (D4). */
@@ -243,6 +249,24 @@ export class PaymentSummaryReceivableDto {
   net: number;
 }
 
+/** UI-4d: money received through one order channel by one method. */
+export class PaymentChannelFlowDto {
+  /** `counter`, `dine_in`, `takeaway`, `delivery`, `table_qr`, `online`, `apps`, `appointment`, `service` or `other`. */
+  channel: string;
+  method: string;
+  count: number;
+  /** Money received (the `gross` rule), major units of `currency`. */
+  amount: number;
+  /** Of `amount`: UPI taken offline that nobody has checked yet. */
+  toVerify: number;
+}
+
+/** UI-4d: UPI taken offline in the period, still to check (part of gross). */
+export class PaymentToVerifyDto {
+  count: number;
+  amount: number;
+}
+
 /**
  * Cash-basis summary (BE-FIN-10, D2): sales taken in the period, refunds made
  * in the period (on the day they were made), net = gross − refunds, which can
@@ -276,6 +300,10 @@ export class PaymentSummaryDto {
   byMethod: PaymentSummaryByMethodDto;
   /** RX-31: on account in the period; never in gross, net or `byMethod`. */
   receivable: PaymentSummaryReceivableDto;
+  /** UI-4d: money received by order channel × method, biggest first (never disputed UPI). */
+  byChannel: PaymentChannelFlowDto[];
+  /** UI-4d: of `grossAmount`, UPI taken offline still to verify. */
+  toVerify: PaymentToVerifyDto;
   /** Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount. */
   totalAmount: number;
   totalPayments: number;

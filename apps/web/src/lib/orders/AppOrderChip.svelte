@@ -48,7 +48,7 @@
 >
   <span aria-hidden="true" class={cn('size-2 shrink-0 rounded-full', appDotClass(channel))}></span>
   <span class="truncate"
-    >{label}{#if externalOrderId}<span class="font-mono tabular-nums text-muted-foreground"
+    >{label}{#if externalOrderId}<span class="font-mono text-muted-foreground tabular-nums"
         >&nbsp;#{externalOrderId}</span
       >{/if}</span
   >

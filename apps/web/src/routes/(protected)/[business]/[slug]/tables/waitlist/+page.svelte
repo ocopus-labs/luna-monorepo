@@ -17,12 +17,12 @@
     Badge,
     Button,
     DropdownMenu,
-    EmptyState,
     ErrorState,
     Icon,
     IconButton,
+    ListSkeleton,
+    PageEmpty,
     Sheet,
-    Skeleton,
     Spinner,
     cn,
     toast,
@@ -32,9 +32,6 @@
   import { writeMessage } from '$lib/tables/errors';
   import { inField, useMedia } from '$lib/tables/media.svelte';
   import SeatPicker from '$lib/tables/SeatPicker.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import RichText from '$lib/i18n/RichText.svelte';
-  import { slot } from '$lib/i18n/rich';
   import {
     getTablesWorkspace,
     refreshWaitlist,
@@ -73,6 +70,16 @@
   const waiting = $derived(rows.filter((e) => e.status === 'waiting').length);
   const notified = $derived(rows.filter((e) => e.status === 'notified').length);
   const nextQuote = $derived(rows.find((e) => e.status === 'waiting')?.quotedMin ?? null);
+  /** One plain sentence: who is waiting, who was told, the next quote (only what exists). */
+  const summary = $derived(
+    [
+      waiting > 0 ? m.tables_u4_wait_waiting({ count: String(waiting) }) : null,
+      notified > 0 ? m.tables_u4_wait_notified({ count: String(notified) }) : null,
+      nextQuote !== null ? m.tables_u4_wait_next_quote({ minutes: String(nextQuote) }) : null,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
 
   let busy = $state<Record<string, string>>({});
   async function run(
@@ -269,36 +276,27 @@
 <svelte:window onkeydown={onKey} />
 
 {#if !a.waitlist.read}
-  {#if a.waitlist.reason === 'feature_disabled' || a.waitlist.reason === 'feature_unavailable_for_type'}
-    <StateNotice icon="lock" title={m.tables_wait_off_title()} body={m.tables_wait_off_body()} />
-  {:else}
-    <StateNotice
-      icon="forbidden"
-      title={m.tables_wait_role_title()}
-      body={m.tables_wait_role_body()}
-    />
-  {/if}
+  <PageEmpty
+    kind={a.waitlist.reason === 'feature_disabled' ||
+    a.waitlist.reason === 'feature_unavailable_for_type'
+      ? 'locked'
+      : 'restricted'}
+    title={a.waitlist.reason === 'feature_disabled' ||
+    a.waitlist.reason === 'feature_unavailable_for_type'
+      ? m.tables_wait_off_title()
+      : m.tables_wait_role_title()}
+    description={a.waitlist.reason === 'feature_disabled' ||
+    a.waitlist.reason === 'feature_unavailable_for_type'
+      ? m.tables_wait_off_body()
+      : m.tables_wait_role_body()}
+  />
 {:else}
   <div class="flex flex-col gap-5 pb-24 lg:pb-8">
-    <p class="text-[0.9375rem] text-muted-foreground tabular-nums">
-      <RichText
-        text={m.tables_wait_summary({
-          waiting: slot('waiting'),
-          notified: slot('notified'),
-          quote: slot('quote'),
-        })}
-      >
-        {#snippet part(name)}<span class="font-semibold text-foreground"
-            >{name === 'waiting'
-              ? waiting
-              : name === 'notified'
-                ? notified
-                : nextQuote !== null
-                  ? m.tables_wait_about({ minutes: String(nextQuote) })
-                  : '—'}</span
-          >{/snippet}
-      </RichText>
-    </p>
+    {#if summary}
+      <p class="text-[0.9375rem] text-muted-foreground tabular-nums" data-testid="wait-summary">
+        {summary}
+      </p>
+    {/if}
 
     {#if writes && desk.matches}
       <div class="rounded-2xl bg-muted/50 px-5 py-4">
@@ -307,15 +305,9 @@
     {/if}
 
     {#if queue.isPending}
-      <div class="flex flex-col divide-y" aria-busy="true">
+      <div aria-busy="true">
         <span class="sr-only">{m.tables_wait_loading()}</span>
-        {#each [0, 1, 2, 3, 4] as i (i)}
-          <div class="flex items-center gap-4 py-4">
-            <Skeleton class="h-5 w-8" /><Skeleton class="h-5 w-48" /><Skeleton
-              class="h-5 w-40"
-            /><Skeleton class="ml-auto h-10 w-40" />
-          </div>
-        {/each}
+        <ListSkeleton rows={5} />
       </div>
     {:else if queue.isError && !queue.data}
       <ErrorState
@@ -325,9 +317,9 @@
         class="items-start text-left"
       />
     {:else if rows.length === 0}
-      <EmptyState
+      <PageEmpty
+        kind="first-run"
         icon="waiting"
-        align="start"
         title={m.tables_wait_empty_title()}
         description={m.tables_wait_empty_body()}
       />
@@ -368,7 +360,7 @@
                   <span
                     class={cn(
                       sinceNotified >= TABLE_THRESHOLDS.notifiedWarnMin
-                        ? 'font-medium text-warning-soft-foreground'
+                        ? 'font-medium text-warning-ink'
                         : 'text-foreground',
                     )}>{m.tables_wait_notified_ago({ minutes: String(sinceNotified) })}</span
                   >
@@ -381,7 +373,7 @@
                       tone === 'critical'
                         ? 'font-medium text-destructive'
                         : tone === 'warning'
-                          ? 'font-medium text-warning-soft-foreground'
+                          ? 'font-medium text-warning-ink'
                           : 'text-foreground',
                     )}>{m.tables_wait_waiting_for({ minutes: String(waited) })}</span
                   >
@@ -468,7 +460,7 @@
         {/each}
       </ul>
       {#if queue.isError}
-        <p class="text-[0.8125rem] text-warning-soft-foreground">
+        <p class="text-[0.8125rem] text-warning-ink">
           {m.tables_wait_refresh_failed()}
         </p>
       {/if}

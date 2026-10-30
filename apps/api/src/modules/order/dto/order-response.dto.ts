@@ -393,6 +393,41 @@ export class OrderSummaryResponseDto {
   summary: OrderSummaryDto;
 }
 
+/** UI-4d: one business day of `GET …/orders/activity`. */
+export class OrderActivityDayDto {
+  /** `YYYY-MM-DD` in the business time zone. */
+  date: string;
+  /** Orders placed that day, cancelled ones left out. */
+  orders: number;
+  /** Orders placed that day and cancelled since. */
+  cancelled: number;
+}
+
+/** UI-4d: one hour of the business's clock in `GET …/orders/activity`. */
+export class OrderActivityHourDto {
+  /** 0–23. */
+  hour: number;
+  /** Orders placed in that hour over the window, cancelled ones left out. */
+  orders: number;
+}
+
+/**
+ * UI-4d `GET …/orders/activity`: how busy the outlet was. Counts only (every
+ * orders reader), by when an order was placed, in the business time zone.
+ */
+export class OrderActivityResponseDto {
+  from: string;
+  to: string;
+  timeZone: string;
+  /** Every day of the window, oldest first, zero days included. */
+  days: OrderActivityDayDto[];
+  /**
+   * All 24 hours, summed over the window; null when the plan doesn't include
+   * `full-analytics` (the peak-hours gate).
+   */
+  hours: OrderActivityHourDto[] | null;
+}
+
 /** `GET …/orders/stats` for a day or period (orders by created time). */
 export class OrderStatsDto {
   totalOrders: number;

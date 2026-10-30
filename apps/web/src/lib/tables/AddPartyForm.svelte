@@ -3,7 +3,7 @@
   import { addToWaitlist } from '@ocopus/client-core';
   import { TABLE_LIMITS } from '@ocopus/domain/browser';
   import { Button, Field, Input, OptionGroup, QuantityStepper, cn, toast } from '@ocopus/ui';
-  import GuestNotice from '$lib/store/GuestNotice.svelte';
+  import GuestPrivacyLine from '$lib/store/GuestPrivacyLine.svelte';
   import { writeMessage } from './errors';
   import type { TablesWorkspace } from './workspace';
 
@@ -103,7 +103,7 @@
           onValueChange={(v) => (party = v)}
         />
       {:else}
-        <Button type="button" variant="ghost" size="sm" onclick={() => (party = 9)}>8+</Button>
+        <Button type="button" variant="ghost" class="h-11" onclick={() => (party = 9)}>8+</Button>
       {/if}
     </div>
   </Field.Root>
@@ -167,7 +167,7 @@
   {#if errors.form}<p role="alert" class="w-full text-[0.8125rem] text-destructive">
       {errors.form}
     </p>{/if}
-  <GuestNotice
+  <GuestPrivacyLine
     restaurantName={w.page.businessName}
     slug={w.page.slug}
     surface="waitlist"

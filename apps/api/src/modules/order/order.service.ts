@@ -1302,6 +1302,14 @@ export class OrderService {
     return queries.ordersSummary(this.prisma, businessId, filters);
   }
 
+  /**
+   * UI-4d: orders placed per business day and per hour over `from`..`to`
+   * (counts only; `queries/order-activity.ts`).
+   */
+  async getOrderActivity(businessId: BusinessId, from: string, to: string) {
+    return queries.orderActivity(this.prisma, businessId, from, to);
+  }
+
   /** One order, its audit actors named (CH-10: `queries/order-detail.ts`). */
   async getOrderById(businessId: BusinessId, orderId: OrderId) {
     return queries.orderDetail(this.prisma, businessId, { id: orderId });

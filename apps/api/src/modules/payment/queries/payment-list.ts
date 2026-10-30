@@ -49,6 +49,8 @@ interface ListedPayment {
   processedAt: Date | null;
   createdAt: Date;
   processor: { id: string; name: string | null } | null;
+  verification?: string | null;
+  order?: { dailyNumber: number | null; invoiceNumber: string | null } | null;
 }
 
 /** The filter spec and, for STAFF, the own-shift window it came from. */
@@ -206,6 +208,11 @@ function toListRow(
       : null,
     processedAt: p.processedAt ?? null,
     createdAt: p.createdAt,
+    // UI-4d: what staff call the order ("#23") and its tax invoice, and an
+    // offline UPI's check state (`unverified` = still to verify).
+    dailyNumber: p.order?.dailyNumber ?? null,
+    invoiceNumber: p.order?.invoiceNumber ?? null,
+    verification: p.verification ?? null,
     ...(figures ?? NO_REFUNDS),
   };
 }
@@ -253,6 +260,8 @@ export async function getPayments(
         processedAt: true,
         createdAt: true,
         processor: { select: { id: true, name: true } },
+        verification: true,
+        order: { select: { dailyNumber: true, invoiceNumber: true } },
       },
     }),
     deps.prisma.payment.count({ where }),

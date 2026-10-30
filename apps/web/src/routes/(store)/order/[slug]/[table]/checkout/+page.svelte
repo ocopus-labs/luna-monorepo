@@ -19,7 +19,7 @@
   import { checkoutContactSchema } from '@ocopus/validation';
   import BillRows from '$lib/store/BillRows.svelte';
   import CartLines from '$lib/store/CartLines.svelte';
-  import GuestNotice from '$lib/store/GuestNotice.svelte';
+  import GuestPrivacyLine from '$lib/store/GuestPrivacyLine.svelte';
   import { guestTrack } from '$lib/store/guest-analytics.svelte';
   import StoreHeader from '$lib/store/StoreHeader.svelte';
   import { tableStore } from '$lib/store/context.svelte';
@@ -263,7 +263,7 @@
             </div>
             {#if errors.phone}<Field.Error message={errors.phone} />{/if}
           </Field.Root>
-          <GuestNotice restaurantName={info.business.name} {slug} surface="qr" />
+          <GuestPrivacyLine restaurantName={info.business.name} {slug} surface="qr" />
           {#if askPin}
             <Field.Root invalid={!!errors.pin} required>
               <Field.Label>{m.store_call_pin_label()}</Field.Label>

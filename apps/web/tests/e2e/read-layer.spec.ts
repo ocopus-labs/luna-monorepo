@@ -104,7 +104,9 @@ test('a price edited in one browser updates a second open till without a reload'
     });
     const menuReads: string[] = [];
     till.on('request', (r) => {
-      if (/\/api\/v1\/business\/[^/]+\/menu$/.test(new URL(r.url()).pathname))
+      // RX-17b: the till catches up through the delta (`menu/changes`) when its
+      // book is current, else reads the full menu; either is a refetch.
+      if (/\/api\/v1\/business\/[^/]+\/menu(\/changes)?$/.test(new URL(r.url()).pathname))
         menuReads.push(r.url());
     });
 

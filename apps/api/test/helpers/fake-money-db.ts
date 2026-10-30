@@ -329,6 +329,10 @@ export function createFakeMoneyDb(seed: {
     });
   };
   const client = {
+    // UI-4d: the summary's channel flows and the UPI ageing are tagged raw
+    // reads (unit-tested on their own: payment-summary-flows.spec.ts,
+    // upi-ageing.spec.ts); here they read as no rows.
+    $queryRaw: () => Promise.resolve([]),
     // Only the rollup marker uses tagged raw SQL here (SAVEPOINT / INSERT /
     // RELEASE): record the inserts, accept the rest.
     $executeRaw: (q: { text?: string; values?: unknown[] }) => {

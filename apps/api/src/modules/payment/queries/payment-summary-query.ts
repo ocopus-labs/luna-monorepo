@@ -9,6 +9,8 @@ import {
 } from 'src/lib/common';
 import type { PaymentSummary } from '../interfaces';
 import { foldPaymentSummary, toMinorUnits } from '../payment-summary';
+import { dbFanoutLimit, limitConcurrency } from 'src/lib/db';
+import { paymentFlows } from './payment-summary-flows';
 import type { PaymentQueryDeps, PaymentSummaryQuery } from './queries.types';
 
 /** A resolved summary window: the dates shown and the instants queried. */
@@ -162,36 +164,45 @@ export async function getPaymentSummary(
     window: { gte: range.start, lt: range.end },
     currency,
   };
-  const [payments, refunds, selfReports, pendingRefunds] = await Promise.all([
-    paymentGroups(deps, scope),
-    refundGroups(deps, scope),
-    selfReportTotals(deps, scope),
-    pendingRefundTotal(deps, scope),
-  ]);
+  // Five reads: through the per-request fan-out cap (throughput-tuning §5).
+  const run = limitConcurrency(dbFanoutLimit());
+  const [payments, refunds, selfReports, pendingRefunds, flows] =
+    await Promise.all([
+      run(() => paymentGroups(deps, scope)),
+      run(() => refundGroups(deps, scope)),
+      run(() => selfReportTotals(deps, scope)),
+      run(() => pendingRefundTotal(deps, scope)),
+      // UI-4d: channel × method and the UPI still to verify (same window and currency).
+      run(() => paymentFlows(deps, scope)),
+    ]);
   return {
-    summary: foldPaymentSummary({
-      from: range.from,
-      to: range.to,
-      timeZone,
-      currency,
-      asOf: new Date().toISOString(),
-      payments: payments.map((g) => ({
-        method: g.method,
-        status: g.status,
-        count: g._count._all,
-        amountMinor: toMinorUnits(g._sum.amount),
-        tipsMinor: toMinorUnits(g._sum.tipAmount),
-      })),
-      refunds: refunds.map((g) => ({
-        method: g.method,
-        count: g._count._all,
-        amountMinor: toMinorUnits(g._sum.amount),
-      })),
-      selfReport: {
-        count: selfReports._count._all,
-        amountMinor: toMinorUnits(selfReports._sum.amount),
-      },
-      pendingRefundMinor: toMinorUnits(pendingRefunds._sum.amount),
-    }),
+    summary: {
+      ...foldPaymentSummary({
+        from: range.from,
+        to: range.to,
+        timeZone,
+        currency,
+        asOf: new Date().toISOString(),
+        payments: payments.map((g) => ({
+          method: g.method,
+          status: g.status,
+          count: g._count._all,
+          amountMinor: toMinorUnits(g._sum.amount),
+          tipsMinor: toMinorUnits(g._sum.tipAmount),
+        })),
+        refunds: refunds.map((g) => ({
+          method: g.method,
+          count: g._count._all,
+          amountMinor: toMinorUnits(g._sum.amount),
+        })),
+        selfReport: {
+          count: selfReports._count._all,
+          amountMinor: toMinorUnits(selfReports._sum.amount),
+        },
+        pendingRefundMinor: toMinorUnits(pendingRefunds._sum.amount),
+      }),
+      byChannel: flows.byChannel,
+      toVerify: flows.toVerify,
+    },
   };
 }

@@ -34,17 +34,23 @@
   } from '@ocopus/domain/browser';
   import {
     Alert,
-    OFFLINE_NOT_SAVED,
     Button,
     ConnectionIndicator,
-    FigureStrip,
+    ErrorState,
     Icon,
+    Kpi,
+    KpiGrid,
+    ListSkeleton,
+    PageEmpty,
+    PageHeader,
+    Section,
     SegmentedControl,
     Skeleton,
+    countText,
     toast,
-    type Figure,
+    type Delta,
   } from '@ocopus/ui';
-  import { ComparisonBars, DeltaText, type ComparisonDatum } from '@ocopus/ui/charts';
+  import { ComparisonBars, type ComparisonDatum } from '@ocopus/ui/charts';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -58,7 +64,6 @@
   import { offlineState } from '$lib/offline/status.svelte';
   import ApprovalSheet from '$lib/owner/ApprovalSheet.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -144,41 +149,25 @@
   const asOf = $derived(t ? formatTime(t.asOf, { timeZone: tz }) : null);
   const netDelta = $derived(t ? deltaView(t.netSales.compare) : null);
 
-  const lead = $derived<Figure>({
-    id: 'net',
-    label: m.dash_net_sales(),
-    title: m.dash_owner_net_sales_title(),
-    value: t ? money(t.netSales.value) : null,
-    tone: t && t.netSales.value < 0 ? 'destructive' : 'default',
+  /** "↑ 12% vs last Tuesday": only with a basis (never "New"). */
+  const netKpiDelta = $derived.by<Delta | null>(() => {
+    const c = t?.netSales.compare;
+    if (!netDelta || !c || c.changePct === null || netDelta.direction === 'new') return null;
+    return {
+      text: cmpWords ? `${netDelta.amount} ${cmpWords}` : netDelta.amount,
+      tone:
+        netDelta.tone === 'success'
+          ? 'success'
+          : netDelta.tone === 'destructive'
+            ? 'destructive'
+            : 'neutral',
+      direction:
+        netDelta.direction === 'up' ? 'up' : netDelta.direction === 'down' ? 'down' : 'flat',
+    };
   });
-  const figures = $derived<Figure[]>([
-    {
-      id: 'orders',
-      label: m.dash_orders_label({ count: t?.orders ?? 0 }),
-      value: t ? String(t.orders) : null,
-      hint: t && t.openOrders > 0 ? m.dash_open_now({ count: t.openOrders }) : null,
-    },
-    {
-      id: 'avg',
-      label: m.dash_avg_bill(),
-      title: m.dash_owner_avg_bill_title(),
-      value: t ? (t.averageBill.value === null ? '—' : money(t.averageBill.value)) : null,
-      hint: t ? m.dash_bills_count({ count: t.bills.value }) : null,
-    },
-    t?.tables
-      ? {
-          id: 'tables',
-          label: m.dash_tables_in_use(),
-          value: m.dash_of_total({ value: t.tables.occupied, total: t.tables.total }),
-          hint: t.pendingOrders > 0 ? m.dash_waiting_hint({ count: t.pendingOrders }) : null,
-        }
-      : {
-          id: 'waiting',
-          label: m.dash_waiting_to_accept(),
-          value: t ? String(t.pendingOrders) : null,
-          pending: !!t && t.pendingOrders > 0,
-        },
-  ]);
+  const stamp = $derived(
+    savedAt ? m.dash_saved_at({ time: savedAt }) : asOf ? m.dash_as_of({ time: asOf }) : null,
+  );
 
   const hourData = $derived.by<ComparisonDatum[]>(() => {
     if (!t) return [];
@@ -347,13 +336,16 @@
 {#if !o}
   <!-- The tenant layout renders the business state. -->
 {:else if !o.allowed}
-  <StateNotice
-    icon="home"
-    title={m.dash_owner_not_allowed_title()}
-    body={m.dash_owner_not_allowed_body({ business: o.businessName })}
-    href="/dashboard/device"
-    action={m.dash_owner_open_device()}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.common_home()} />
+    <PageEmpty
+      kind="locked"
+      icon="home"
+      title={m.dash_owner_not_allowed_title()}
+      description={m.dash_owner_not_allowed_body({ business: o.businessName })}
+      action={{ label: m.dash_owner_open_device(), href: '/dashboard/device' }}
+    />
+  </div>
 {:else if locked}
   <!-- Nothing below renders while locked: no figure is on screen or in the DOM. -->
   <section
@@ -382,263 +374,259 @@
     {/if}
   </section>
 {:else}
-  <div class="flex max-w-2xl flex-col gap-10 pb-24 sm:pb-8" data-owner-home>
-    <header class="flex items-end justify-between gap-4">
-      <div class="flex min-w-0 flex-col gap-1">
-        <h1
-          class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-balance text-foreground"
-        >
-          {greeting}
-        </h1>
-        <p class="text-sm leading-6 text-muted-foreground">
-          {todayKey ? `${weekdayOf(todayKey)}, ${shortDay(todayKey)}` : ''} · {o.businessName}
-        </p>
-      </div>
-      {#if o.today}
-        <ConnectionIndicator
-          state={offline ? 'offline' : live.indicator}
-          pollSeconds={60}
-          updated={asOf ? m.dash_updated_at({ time: asOf }) : null}
-          saved={savedAt ? m.dash_offline_saved({ time: savedAt }) : null}
-          compact
-          class="shrink-0"
-        />
-      {/if}
-    </header>
-
-    {#if o.today}
-      <section aria-labelledby="today-title" class="flex flex-col gap-6" data-owner-today>
-        <h2 id="today-title" class="sr-only">{m.common_today()}</h2>
-        {#if today.isError && !t && offline}
-          <!-- OFF-04b: offline with nothing saved: calm, not an error. -->
-          <StateNotice
-            level={3}
-            icon="wifi-off"
-            title={OFFLINE_NOT_SAVED.title}
-            body={OFFLINE_NOT_SAVED.message}
+  <div class="flex flex-col gap-10 pb-24 sm:pb-8" data-owner-home>
+    <PageHeader title={greeting}>
+      {#snippet meta()}
+        {todayKey ? `${weekdayOf(todayKey)}, ${shortDay(todayKey)}` : ''} · {o.businessName}
+      {/snippet}
+      {#snippet actions()}
+        {#if o.today}
+          <ConnectionIndicator
+            state={offline ? 'offline' : live.indicator}
+            pollSeconds={60}
+            updated={asOf ? m.dash_updated_at({ time: asOf }) : null}
+            saved={savedAt ? m.dash_offline_saved({ time: savedAt }) : null}
+            class="shrink-0"
           />
-        {:else if today.isError && !t}
-          <p class="text-sm text-muted-foreground">
-            {m.dash_owner_today_failed()}
-            <Button
-              variant="link"
-              size="sm"
-              class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
-              onclick={() => void today.refetch()}>{m.common_retry()}</Button
-            >
-          </p>
-        {:else}
-          <div class="flex flex-col gap-3">
-            <FigureStrip
-              label={m.common_today()}
-              caption={savedAt
-                ? m.dash_saved_at({ time: savedAt })
-                : asOf
-                  ? m.dash_as_of({ time: asOf })
-                  : null}
-              {lead}
-              figures={t ? figures : figures.map((f) => ({ ...f, value: null }))}
-              loading={today.isPending}
-              onRetry={today.isError && !offline ? () => void today.refetch() : null}
-            >
-              {#snippet delta()}
-                {#if netDelta}
-                  <DeltaText
-                    direction={netDelta.direction}
-                    amount={netDelta.amount}
-                    tone={netDelta.tone}
-                    context={cmpWords}
-                  />
-                {/if}
-              {/snippet}
-            </FigureStrip>
-            {#if t && notSent > 0}
-              <p class="text-xs text-muted-foreground" data-owner-not-sent>
-                {m.dash_owner_not_sent({ count: notSent })}
-              </p>
-            {/if}
-            {#if t && t.excluded.count > 0}
-              <p class="text-xs text-muted-foreground">
-                {m.dash_excluded_sales({
-                  count: t.excluded.count,
-                  currencies: t.excluded.currencies.join(', '),
-                  currency: t.currency,
-                })}
-              </p>
-            {/if}
-          </div>
+        {/if}
+      {/snippet}
+    </PageHeader>
 
-          <div class="flex flex-col gap-3" data-owner-hours>
-            <div class="flex flex-col gap-0.5">
-              <h3 class="text-base font-semibold tracking-tight">{m.dash_owner_sales_by_hour()}</h3>
-              <p class="text-[0.8125rem] leading-5 text-muted-foreground">
-                {cmpWords
+    <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <div class="flex min-w-0 flex-col gap-10">
+        {#if o.today}
+          <section aria-labelledby="today-title" class="flex flex-col gap-10" data-owner-today>
+            <h2 id="today-title" class="sr-only">{m.common_today()}</h2>
+            {#if today.isError && !t}
+              <!-- Offline with nothing saved, the layout words this as "Not saved on this device yet". -->
+              <ErrorState
+                level={3}
+                title={m.dash_owner_today_failed()}
+                message={today.error?.message ?? ''}
+                onRetry={offline ? undefined : () => void today.refetch()}
+                class="items-start text-left"
+              />
+            {:else}
+              <KpiGrid label={m.common_today()} stack loading={today.isPending}>
+                {#snippet lead()}
+                  <Kpi
+                    emphasis="lead"
+                    label={m.dash_net_sales()}
+                    amount={t ? t.netSales.value : null}
+                    currency={t?.currency ?? cur}
+                    tone={t && t.netSales.value < 0 ? 'destructive' : 'default'}
+                    delta={netKpiDelta}
+                    sub={stamp}
+                    loading={today.isPending}
+                  />
+                {/snippet}
+                {#if t}
+                  <Kpi
+                    label={m.dash_orders_label({ count: t.orders })}
+                    value={countText(t.orders)}
+                    sub={t.openOrders > 0 ? m.dash_open_now({ count: t.openOrders }) : null}
+                  />
+                  {#if t.bills.value > 0 && t.averageBill.value !== null}
+                    <Kpi
+                      label={m.dash_avg_bill()}
+                      amount={t.averageBill.value}
+                      currency={t.currency}
+                      sub={m.dash_bills_count({ count: t.bills.value })}
+                    />
+                  {/if}
+                  {#if t.tables}
+                    <Kpi
+                      label={m.dash_tables_in_use()}
+                      value={m.dash_of_total({ value: t.tables.occupied, total: t.tables.total })}
+                      sub={t.pendingOrders > 0
+                        ? m.dash_waiting_hint({ count: t.pendingOrders })
+                        : null}
+                      subTone={t.pendingOrders > 0 ? 'warning' : 'default'}
+                    />
+                  {:else if t.pendingOrders > 0}
+                    <Kpi
+                      label={m.dash_waiting_to_accept()}
+                      value={countText(t.pendingOrders)}
+                      tone="warning"
+                      action={o.ordersWaiting
+                        ? {
+                            href: `${o.tenant}/orders/pending-approval`,
+                            label: m.finance_u4_owner_review(),
+                          }
+                        : null}
+                    />
+                  {/if}
+                {/if}
+              </KpiGrid>
+              {#if t && (notSent > 0 || t.excluded.count > 0)}
+                <p class="-mt-6 text-xs text-muted-foreground" data-owner-not-sent>
+                  {[
+                    notSent > 0 ? m.dash_owner_not_sent({ count: notSent }) : null,
+                    t.excluded.count > 0
+                      ? m.dash_excluded_sales({
+                          count: t.excluded.count,
+                          currencies: t.excluded.currencies.join(', '),
+                          currency: t.currency,
+                        })
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                </p>
+              {/if}
+
+              <Section
+                title={m.dash_owner_sales_by_hour()}
+                description={cmpWords
                   ? m.dash_owner_by_time_ordered_cmp({ comparison: cmpWords })
                   : m.dash_owner_by_time_ordered()}
-              </p>
-            </div>
-            {#if today.isPending}
-              <Skeleton class="h-44 w-full rounded-xl" />
-            {:else if quiet}
-              <p class="border-y py-8 text-center text-sm text-muted-foreground">
-                {m.dash_owner_no_sales_today()}
-              </p>
-            {:else if t}
-              <ComparisonBars
-                label={m.dash_owner_hours_chart({ comparison: cmpWords })}
-                categoryLabel={m.dash_hour()}
-                valueLabel={m.common_today()}
-                ghostLabel={ghostName}
-                data={hourData}
-                formatTick={(v) => formatMoneyCompact(v, t?.currency ?? cur)}
-              />
-            {/if}
-          </div>
-        {/if}
-      </section>
-    {/if}
-
-    {#if o.approvals}
-      <section aria-labelledby="approvals-title" class="flex flex-col gap-2" data-owner-approvals>
-        <div class="flex items-baseline justify-between gap-3">
-          <h2 id="approvals-title" class="text-base font-semibold tracking-tight">
-            {waiting.length
-              ? m.dash_owner_approvals_count({ count: waiting.length })
-              : m.dash_owner_approvals()}
-          </h2>
-          <span class="text-xs text-muted-foreground">{m.dash_owner_from_till()}</span>
-        </div>
-        <SectionView
-          state={approvalsState}
-          noun={m.dash_noun_approvals()}
-          onRetry={() => void approvals.refetch()}
-          retrying={approvals.isRefetching}
-        >
-          {#snippet loading()}
-            <ul class="flex flex-col divide-y border-y">
-              {#each [0, 1] as i (i)}
-                <li class="flex min-h-16 items-center gap-3 py-3">
-                  <Skeleton class="size-10 rounded-xl" />
-                  <div class="flex flex-1 flex-col gap-1.5">
-                    <Skeleton class="h-4 w-28" /><Skeleton class="h-3.5 w-40" />
-                  </div>
-                </li>
-              {/each}
-            </ul>
-          {/snippet}
-          {#snippet empty()}
-            <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
-              {m.dash_owner_approvals_empty()}
-            </p>
-          {/snippet}
-          {#snippet data()}
-            {#if o.decide && offline}
-              <p class="text-xs text-muted-foreground">
-                {m.dash_owner_approve_offline()}
-              </p>
-            {/if}
-            <ul class="flex flex-col divide-y border-y">
-              {#each waiting as r (r.id)}
-                {@const left = secondsUntil(r.expiresAt, now)}
-                <li>
-                  {#if o.decide && !offline}
-                    <Button
-                      variant="ghost"
-                      class="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-0 py-3 text-left whitespace-normal hover:bg-transparent"
-                      onclick={() => (openId = r.id)}
-                      data-approval-row
-                    >
-                      {@render approvalRow(r, left)}
-                    </Button>
-                  {:else}
-                    <div class="flex min-h-16 items-center gap-3 py-3" data-approval-row>
-                      {@render approvalRow(r, left)}
-                    </div>
+                id="owner-hours"
+              >
+                <div data-owner-hours>
+                  {#if today.isPending}
+                    <Skeleton class="h-44 w-full rounded-xl" />
+                  {:else if quiet}
+                    <p class="py-6 text-sm text-muted-foreground">
+                      {m.dash_owner_no_sales_today()}
+                    </p>
+                  {:else if t}
+                    <ComparisonBars
+                      label={m.dash_owner_hours_chart({ comparison: cmpWords })}
+                      categoryLabel={m.dash_hour()}
+                      valueLabel={m.common_today()}
+                      ghostLabel={ghostName}
+                      data={hourData}
+                      formatTick={(v) => formatMoneyCompact(v, t?.currency ?? cur)}
+                    />
                   {/if}
-                </li>
-              {/each}
-            </ul>
-          {/snippet}
-        </SectionView>
-        {#if o.ordersWaiting && t && t.pendingOrders > 0}
-          <a
-            href="{o.tenant}/orders/pending-approval"
-            class="flex min-h-12 items-center justify-between gap-3 border-b py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span>
-              {m.dash_owner_pending_orders({ count: t.pendingOrders })}
-            </span>
-            <Icon name="chevron-right" size={20} class="text-muted-foreground" />
-          </a>
+                </div>
+              </Section>
+            {/if}
+          </section>
         {/if}
-      </section>
-    {/if}
+      </div>
 
-    {#if o.alerts}
-      <section aria-labelledby="alerts-list-title" class="flex flex-col gap-2" data-owner-alerts>
-        <div class="flex items-baseline justify-between gap-3">
-          <h2 id="alerts-list-title" class="text-base font-semibold tracking-tight">
-            {m.dash_owner_alerts()}
-          </h2>
-          <span class="text-xs text-muted-foreground">{m.dash_owner_last_7_days()}</span>
-        </div>
-        <SectionView
-          state={alertsState}
-          noun={m.dash_noun_alerts()}
-          onRetry={() => void alertsList.refetch()}
-          retrying={alertsList.isRefetching}
-        >
-          {#snippet loading()}
-            <ul class="flex flex-col divide-y border-y">
-              {#each [0, 1, 2] as i (i)}
-                <li class="flex min-h-14 items-center gap-3 py-2.5">
-                  <Skeleton class="size-8 rounded-lg" />
-                  <div class="flex flex-1 flex-col gap-1.5">
-                    <Skeleton class="h-3.5 w-32" /><Skeleton class="h-3.5 w-48" />
-                  </div>
-                </li>
-              {/each}
-            </ul>
-          {/snippet}
-          {#snippet empty()}
-            <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
-              {m.dash_owner_alerts_empty()}
-            </p>
-          {/snippet}
-          {#snippet data(list)}
-            <ul class="flex flex-col divide-y border-y">
-              {#each list as a (a.id)}
-                {@const href = safeAlertPath(a.path)}
-                <li>
-                  <svelte:element
-                    this={href ? 'a' : 'div'}
-                    {href}
-                    class="flex min-h-14 items-start gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <span
-                      class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                    >
-                      <Icon name={alertIcon(a.event)} size={16} />
-                    </span>
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span class="text-sm font-medium text-foreground">{a.title}</span>
-                      <span class="text-sm text-pretty text-muted-foreground">{a.body}</span>
-                    </span>
-                    <time
-                      datetime={a.createdAt}
-                      class="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums"
-                      title={formatTime(a.createdAt, { timeZone: tz })}
-                    >
-                      {formatRelative(a.createdAt, now)}
-                    </time>
-                  </svelte:element>
-                </li>
-              {/each}
-            </ul>
-          {/snippet}
-        </SectionView>
-      </section>
-    {/if}
+      <div class="flex min-w-0 flex-col gap-10">
+        {#if o.approvals}
+          <Section
+            title={m.dash_owner_approvals()}
+            count={waiting.length || null}
+            description={m.dash_owner_from_till()}
+            id="owner-approvals"
+          >
+            <div class="flex flex-col gap-2" data-owner-approvals>
+              <SectionView
+                state={approvalsState}
+                noun={m.dash_noun_approvals()}
+                onRetry={() => void approvals.refetch()}
+                retrying={approvals.isRefetching}
+              >
+                {#snippet loading()}<ListSkeleton rows={2} />{/snippet}
+                {#snippet empty()}
+                  <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
+                    {m.dash_owner_approvals_empty()}
+                  </p>
+                {/snippet}
+                {#snippet data()}
+                  {#if o.decide && offline}
+                    <p class="text-xs text-muted-foreground">
+                      {m.dash_owner_approve_offline()}
+                    </p>
+                  {/if}
+                  <ul class="flex flex-col divide-y border-y">
+                    {#each waiting as r (r.id)}
+                      {@const left = secondsUntil(r.expiresAt, now)}
+                      <li>
+                        {#if o.decide && !offline}
+                          <Button
+                            variant="ghost"
+                            class="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-0 py-3 text-left whitespace-normal hover:bg-transparent"
+                            onclick={() => (openId = r.id)}
+                            data-approval-row
+                          >
+                            {@render approvalRow(r, left)}
+                          </Button>
+                        {:else}
+                          <div class="flex min-h-16 items-center gap-3 py-3" data-approval-row>
+                            {@render approvalRow(r, left)}
+                          </div>
+                        {/if}
+                      </li>
+                    {/each}
+                  </ul>
+                {/snippet}
+              </SectionView>
+              {#if o.ordersWaiting && t && t.pendingOrders > 0 && t.tables}
+                <a
+                  href="{o.tenant}/orders/pending-approval"
+                  class="flex min-h-12 items-center justify-between gap-3 border-b py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span>
+                    {m.dash_owner_pending_orders({ count: t.pendingOrders })}
+                  </span>
+                  <Icon name="chevron-right" size={20} class="text-muted-foreground" />
+                </a>
+              {/if}
+            </div>
+          </Section>
+        {/if}
+
+        {#if o.alerts}
+          <Section
+            title={m.dash_owner_alerts()}
+            description={m.dash_owner_last_7_days()}
+            id="owner-alerts"
+          >
+            <div class="flex flex-col gap-2" data-owner-alerts>
+              <SectionView
+                state={alertsState}
+                noun={m.dash_noun_alerts()}
+                onRetry={() => void alertsList.refetch()}
+                retrying={alertsList.isRefetching}
+              >
+                {#snippet loading()}<ListSkeleton rows={2} />{/snippet}
+                {#snippet empty()}
+                  <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
+                    {m.dash_owner_alerts_empty()}
+                  </p>
+                {/snippet}
+                {#snippet data(list)}
+                  <ul class="flex flex-col divide-y border-y">
+                    {#each list as a (a.id)}
+                      {@const href = safeAlertPath(a.path)}
+                      <li>
+                        <svelte:element
+                          this={href ? 'a' : 'div'}
+                          {href}
+                          class="flex min-h-14 items-start gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span
+                            class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                          >
+                            <Icon name={alertIcon(a.event)} size={16} />
+                          </span>
+                          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span class="text-sm font-medium text-foreground">{a.title}</span>
+                            <span class="text-sm text-pretty text-muted-foreground">{a.body}</span>
+                          </span>
+                          <time
+                            datetime={a.createdAt}
+                            class="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums"
+                            title={formatTime(a.createdAt, { timeZone: tz })}
+                          >
+                            {formatRelative(a.createdAt, now)}
+                          </time>
+                        </svelte:element>
+                      </li>
+                    {/each}
+                  </ul>
+                {/snippet}
+              </SectionView>
+            </div>
+          </Section>
+        {/if}
+      </div>
+    </div>
 
     {#if o.dashboard || o.reports}
       <nav aria-label={m.dash_owner_more_figures()} class="flex flex-wrap gap-2">

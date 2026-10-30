@@ -99,8 +99,15 @@ export interface OrdersPage {
   readonly timezone: string;
   /** The business type (RX-20: the shop till's salesperson filter). */
   readonly businessType: string;
+  /**
+   * UI-4d: the business takes QR or online orders, so orders can wait for a
+   * staff accept (the Approval tab and tile mean something).
+   */
+  readonly guestOrdering: boolean;
   readonly access: OrdersAccess;
 }
+
+const GUEST_ORDER_FEATURES = new Set(['qr-ordering', 'online-ordering']);
 
 export function ordersPage(data: {
   outcome: string;
@@ -120,6 +127,7 @@ export function ordersPage(data: {
     currency: b.currency,
     timezone: b.timezone,
     businessType: b.type,
+    guestOrdering: b.enabledFeatures.some((f) => GUEST_ORDER_FEATURES.has(f)),
     access: data.orders,
   };
 }

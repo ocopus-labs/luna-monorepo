@@ -104,7 +104,7 @@ const ORDERS = /^\s*Orders?\s*$/;
 function figure(page: Page, scope: string, label: RegExp) {
   return page
     .locator(scope)
-    .locator('[data-figure-strip] dl > div')
+    .locator('dl[data-slot="kpi"]')
     .filter({ has: page.locator('dt').getByText(label) })
     .locator('dd > span')
     .first();

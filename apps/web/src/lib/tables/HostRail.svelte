@@ -81,7 +81,7 @@
     <IconButton label={m.tables_up_next_show()} icon="rail-fold" onclick={() => onFold(false)} />
     <Button
       variant="ghost"
-      class="h-auto flex-col gap-0.5 px-1 py-2"
+      class="h-auto min-w-10 flex-col gap-0.5 px-1 py-2"
       onclick={() => {
         onFold(false);
         onTab('bookings');
@@ -94,7 +94,7 @@
     {#if showWaitlist}
       <Button
         variant="ghost"
-        class="h-auto flex-col gap-0.5 px-1 py-2"
+        class="h-auto min-w-10 flex-col gap-0.5 px-1 py-2"
         onclick={() => {
           onFold(false);
           onTab('waitlist');
@@ -114,6 +114,7 @@
         label={m.tables_up_next_fold()}
         icon="rail-fold"
         size="sm"
+        class="size-10"
         onclick={() => onFold(true)}
       />
     </div>
@@ -166,16 +167,16 @@
                   <span class="truncate text-[0.8125rem] text-muted-foreground tabular-nums">
                     {m.tables_guests_count({ count: String(b.partySize) })} · {b.tableName ??
                       m.tables_no_table()}
-                    {#if late !== null}<span class="font-medium text-warning-soft-foreground">
+                    {#if late !== null}<span class="font-medium text-warning-ink">
                         · {m.tables_late_min({ minutes: String(late) })}</span
                       >{/if}
                   </span>
                 </span>
                 {#if canSeat}
                   <Button
-                    size="sm"
+                    size="touch"
                     variant={seatingId === b.id ? 'secondary' : 'outline'}
-                    class="h-10"
+                    class="shrink-0"
                     onclick={() => onSeat({ kind: 'booking', booking: b })}
                   >
                     {m.tables_seat()}
@@ -230,7 +231,7 @@
                       tone === 'critical'
                         ? 'font-medium text-destructive'
                         : tone === 'warning'
-                          ? 'font-medium text-warning-soft-foreground'
+                          ? 'font-medium text-warning-ink'
                           : 'text-muted-foreground',
                     )}
                   >
@@ -242,9 +243,9 @@
                 </span>
                 {#if canWaitlist}
                   <Button
-                    size="sm"
+                    size="touch"
                     variant={seatingId === e.id ? 'secondary' : 'outline'}
-                    class="h-10"
+                    class="shrink-0"
                     onclick={() => onSeat({ kind: 'waitlist', entry: e })}
                   >
                     {m.tables_seat()}

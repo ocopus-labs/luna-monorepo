@@ -4037,7 +4037,6 @@
   "dash_owner_alerts_empty": "No alerts in the last 7 days. The ones sent to your phone are listed here.",
   "dash_owner_alerts_on": "Alerts are on. Choose which ones in Account › Notifications.",
   "dash_owner_approvals": "Approvals",
-  "dash_owner_approvals_count": "Approvals · {count}",
   "dash_owner_approvals_empty": "Nothing is waiting. When a till asks for a discount, it shows up here and on your lock screen.",
   "dash_owner_approve_offline": "You can approve or decline once the internet is back.",
   "dash_owner_approved_toast": "Approved. The till can apply it now.",
@@ -5602,7 +5601,6 @@
   "finance_cc_preset_this_month": "This month",
   "finance_cc_preset_this_week": "This week",
   "finance_cc_preset_yesterday": "Yesterday",
-  "finance_clear_filters": "Clear filters",
   "finance_close_blind_desc": "Count what’s in the drawer. A manager reviews the count.",
   "finance_close_busy": "Closing…",
   "finance_close_check_count": "Check your count. Closing can’t be undone.",
@@ -5632,7 +5630,6 @@
   "finance_close_title": "Close drawer",
   "finance_close_total_error": "Enter the total you counted.",
   "finance_col_amount": "Amount",
-  "finance_col_by": "By",
   "finance_col_category": "Category",
   "finance_col_date": "Date",
   "finance_col_expense": "Expense",
@@ -5658,7 +5655,6 @@
   "finance_drawer_blind_hint": "You count the cash when you close.",
   "finance_drawer_closed_alert": "Drawer closed",
   "finance_drawer_closed_by": "Closed {when} by {name}",
-  "finance_drawer_closed_by_col": "Closed by",
   "finance_drawer_closed_by_diff": "Closed {when} by {name} · {difference}",
   "finance_drawer_closed_summary": "Expected {expected}, counted {counted}: {difference}.",
   "finance_drawer_closed_value": "Closed",
@@ -5666,24 +5662,18 @@
   "finance_drawer_counting": "Counting at close",
   "finance_drawer_counting_body": "Count what’s in the drawer when you close it. The expected amount and the takings stay with your manager, who reviews the count.",
   "finance_drawer_error": "Couldn’t load the drawer",
-  "finance_drawer_expected_title": "Opening float plus cash sales, minus cash refunds, from the server.",
   "finance_drawer_forbidden": "Your role can’t see the cash drawer",
-  "finance_drawer_has_note": "Has a close note",
   "finance_drawer_has_note_sr": "Has a close note.",
-  "finance_drawer_history": "History",
   "finance_drawer_history_aria": "Drawer history",
   "finance_drawer_history_empty": "No drawer sessions yet",
   "finance_drawer_history_empty_desc": "Every open and close is kept here with its count.",
   "finance_drawer_history_error": "Couldn’t load the history",
-  "finance_drawer_history_pages": "History pages",
   "finance_drawer_lead": "Cash in the till: the float, cash sales and refunds, counted at close.",
-  "finance_drawer_loading": "Loading the drawer…",
   "finance_drawer_not_opened": "Not opened yet. Count the float to start.",
   "finance_drawer_open_since": "Open since",
   "finance_drawer_open_since_by": "Open since {time} · by {name}",
   "finance_drawer_opened_by": "Opened by",
   "finance_drawer_opened_with": "Opened with {amount}",
-  "finance_drawer_opening": "Opening",
   "finance_drawer_range_open": "{start} – open",
   "finance_drawer_sale_count": [
     {
@@ -6203,7 +6193,6 @@
   "finance_method_on_account": "On account",
   "finance_movement_receipt": "Payment on account",
   "finance_ledger_account_receipts": "Payments on account",
-  "finance_pay_on_account_note": "{amount} put on customers' accounts (not received yet)",
   "finance_recv_title": "Receivables",
   "finance_recv_total_owed": "Owed to you",
   "finance_recv_overdue": "Overdue",
@@ -6285,7 +6274,6 @@
   "finance_movement_split_sale": "Split sale",
   "finance_movements_caption": "Movements",
   "finance_movements_empty": "No cash in or out yet. Cash sales and refunds show here as they happen.",
-  "finance_next": "Next",
   "finance_next_month": "Next month",
   "finance_notes_coins": "Notes and coins counted",
   "finance_open_busy": "Opening…",
@@ -6295,43 +6283,28 @@
   "finance_open_submit": "Open drawer",
   "finance_open_title": "Open the drawer",
   "finance_open_your_expenses": "Open your expenses",
-  "finance_pages": "Pages",
   "finance_pay_all_methods": "All methods",
   "finance_pay_amount_refund_pending": "{amount} refund pending",
   "finance_pay_amount_refunded": "{amount} refunded",
-  "finance_pay_awaiting": "{count} awaiting confirmation",
   "finance_pay_by_method": "By method",
   "finance_pay_by_method_aria": "Payments by method",
-  "finance_pay_by_method_period": "Payments by method, {period}",
   "finance_pay_col_payment": "Payment",
   "finance_pay_error": "Couldn’t load payments",
-  "finance_pay_export_aria": "Export payments as CSV",
   "finance_pay_forbidden": "Your role can’t see payments",
   "finance_pay_forbidden_body": "Payments and takings are for managers, owners and accountants. Ask an owner if you need them.",
-  "finance_pay_lead": "Money taken and returned, by method.",
-  "finance_pay_loading": "Loading payments…",
   "finance_pay_method_aria": "Method: {method}",
   "finance_pay_n_failed": "{count} failed",
   "finance_pay_net_takings": "Net takings",
-  "finance_pay_net_title": "Completed payments minus refunds made in this period.",
   "finance_pay_no_match": "No payments match these filters",
-  "finance_pay_no_match_desc": "Try another period or clear the filters.",
-  "finance_pay_no_methods": "No {methods} payments.",
   "finance_pay_none_failed": "None failed",
   "finance_pay_none_period": "No payments in this period",
   "finance_pay_none_shift": "No payments yet this shift",
   "finance_pay_none_shift_desc": "Payments you take at the till appear here.",
-  "finance_pay_none_waiting": "none waiting",
-  "finance_pay_open": "Open payment {number}",
-  "finance_pay_order_line": "Order {number} · {method} · {time}",
-  "finance_pay_other_incl": "Other (incl. unrecognised methods)",
   "finance_pay_payments": "Payments",
-  "finance_pay_pending_self": "Pending self-reports",
   "finance_pay_period": "Payments, {period}",
   "finance_pay_refunded": "Refunded",
   "finance_pay_refunds_gateway": "Refunds at gateway",
   "finance_pay_refunds_gateway_hint": "pending, outcome unknown",
-  "finance_pay_self_title": "Customer says they paid. Confirm on the order before it counts.",
   "finance_pay_since": "Payments you took since {time}.",
   "finance_pay_status_cancelled": "Cancelled",
   "finance_pay_status_completed": "Completed",
@@ -6343,25 +6316,8 @@
   "finance_pay_status_tabs": "Payment status",
   "finance_pay_summary_error": "Couldn’t load the summary",
   "finance_pay_taken": "Taken",
-  "finance_pay_taken_in": [
-    {
-      "declarations": [
-        "input count",
-        "input amount",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{amount} taken in {count} payment",
-        "countPlural=other": "{amount} taken in {count} payments"
-      }
-    }
-  ],
   "finance_pay_this_shift": "Payments you took this shift.",
   "finance_pay_tips": "Tips",
-  "finance_pay_tips_hint": "Not in takings, sales or GST",
   "finance_pay_today": "Payments you took today.",
   "finance_pay_upi_verify": "UPI to verify",
   "finance_pay_your_shift": "Your shift",
@@ -6387,7 +6343,6 @@
   "finance_preset_7d": "Last 7 days",
   "finance_preset_90d": "Last 90 days",
   "finance_prev_month": "Previous month",
-  "finance_previous": "Previous",
   "finance_queue_empty": "Nothing waiting for approval",
   "finance_queue_empty_desc": "New expenses land here until a manager or owner decides on them.",
   "finance_queue_error": "Couldn’t load the queue",
@@ -6410,7 +6365,6 @@
   "finance_repeat_until": "{repeat} · until {date}",
   "finance_repeat_weekly": "Repeats weekly",
   "finance_repeat_yearly": "Repeats yearly",
-  "finance_rows_of": "{first}–{last} of {total}",
   "finance_session_error": "Couldn’t load this session",
   "finance_session_loading": "Loading the session…",
   "finance_session_opened_closed": "Opened by {opened} · closed {at} by {closed}",
@@ -9826,22 +9780,6 @@
   "orders_complete_unpaid": "Close unpaid",
   "orders_completed_orders": "Completed orders",
   "orders_confirm_report_first": "Confirm or reject the customer's report first.",
-  "orders_count_rich": [
-    {
-      "declarations": [
-        "input count",
-        "input n",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{n} order",
-        "countPlural=other": "{n} orders"
-      }
-    }
-  ],
   "orders_credit_note": "Credit note",
   "orders_delete_blocked_body": "It has payments or an invoice. Cancel it instead if it shouldn't count.",
   "orders_delete_blocked_title": "This order stays in your records",
@@ -9899,7 +9837,6 @@
   "orders_gate_plan_title": "Not on your plan",
   "orders_gate_role_body": "Your role in {business} doesn't include orders. Ask an owner if you need it.",
   "orders_gate_role_title": "You can't open {label}",
-  "orders_gross_rich": "Gross {amount}",
   "orders_group_count": [
     {
       "declarations": [
@@ -10042,10 +9979,8 @@
   "orders_move_to": "Move to {table}",
   "orders_needs_approval": "Needs approval",
   "orders_net_paid": "Net paid after refunds",
-  "orders_net_rich": "Net {amount}",
   "orders_next": "Next",
   "orders_no_items": "No items",
-  "orders_no_match_body": "Try another day or clear a filter.",
   "orders_no_match_title": "No orders match",
   "orders_no_payments": "No payments yet.",
   "orders_noun_offline_review": "offline review",
@@ -10076,7 +10011,6 @@
   "orders_order_number": "Order {number}",
   "orders_override_body": "The customer says they already paid {amount}. Collecting again may charge them twice.",
   "orders_override_title": "Collect a different payment?",
-  "orders_page_of": "Page {page} of {pages}",
   "orders_page_title": "{label} · {business}",
   "orders_page_title_approval": "Approval · {label} · {business}",
   "orders_page_title_completed": "Completed · {label} · {business}",
@@ -10206,7 +10140,6 @@
   "orders_refunded_cash": "Refunded {amount} in cash",
   "orders_refunded_other": "Refunded {amount} another way",
   "orders_refunding": "Refunding…",
-  "orders_refunds_rich": "Refunds {amount}",
   "orders_reprint_kot": "Reprint KOT",
   "orders_ret_all_returned": "All returned",
   "orders_ret_back": "Back to returns",
@@ -10332,7 +10265,6 @@
   "orders_ret_spent_on": "Spent {time}",
   "orders_ret_start_exchange": "Start exchange sale",
   "orders_ret_tax_included": "GST included",
-  "orders_ret_taxable": "Taxable value",
   "orders_ret_title": "Return items",
   "orders_ret_title_cash": "Return {amount} in cash",
   "orders_ret_title_credit": "Give {amount} as return credit",
@@ -10405,26 +10337,8 @@
   "orders_source_aggregator": "Online app",
   "orders_source_appointment": "Appointment",
   "orders_source_online": "Online",
-  "orders_stat_kitchen": [
-    {
-      "declarations": [
-        "input vertical"
-      ],
-      "selectors": [
-        "vertical"
-      ],
-      "match": {
-        "vertical=restaurant": "In the kitchen",
-        "vertical=services": "In progress",
-        "vertical=retail": "In progress",
-        "vertical=*": "In progress"
-      }
-    }
-  ],
-  "orders_stat_revenue": "Net revenue · completed orders",
   "orders_stat_review": "Review",
   "orders_stat_today": "Orders today",
-  "orders_stat_waiting": "Waiting approval",
   "orders_status_active": "Sent",
   "orders_status_cancelled": "Cancelled",
   "orders_status_completed": "Completed",
@@ -10475,7 +10389,6 @@
   "orders_void_body": "Use this for a payment recorded by mistake. The balance goes back up.",
   "orders_void_payment": "Void payment",
   "orders_void_title": "Void {amount} payment?",
-  "orders_vs_yesterday": "{delta} vs yesterday",
   "orders_waiting_manager": "This order is waiting for a manager.",
   "orders_waiting_qr": "This QR order is waiting to be accepted.",
   "pay_add_part": "Add part",
@@ -15898,7 +15811,6 @@
   "tables_up_next_fold": "Fold up next",
   "tables_up_next_list": "Up next list",
   "tables_up_next_show": "Show up next",
-  "tables_wait_about": "about {minutes} min",
   "tables_wait_copy_failed": "Couldn't copy the link",
   "tables_wait_copy_tracking": "Copy tracking link",
   "tables_wait_empty_body": "Add a party when the floor is full. They show up here on every device.",
@@ -15933,12 +15845,28 @@
   "tables_wait_share_title": "Your place at {business}",
   "tables_wait_status_notified": "Notified",
   "tables_wait_status_waiting": "Waiting",
-  "tables_wait_summary": "{waiting} waiting · {notified} notified · next quote {quote}",
   "tables_wait_update_failed": "Couldn't update the waitlist",
   "tables_wait_waited": "waited {minutes} min",
   "tables_wait_waiting_for": "Waiting {minutes} min",
   "tables_waiting_count": "{count} waiting",
   "tables_waitlist": "Waitlist",
+  "tables_u4_res_see_upcoming": "See {count} upcoming",
+  "tables_u4_res_by_hour_title": "Guests by hour",
+  "tables_u4_res_by_hour_lead": "Guests booked (hatched, not here yet) and seated in each hour, against your {seats} seats.",
+  "tables_u4_res_by_hour_label": "Guests by hour, {day}",
+  "tables_u4_res_series_seated": "Seated",
+  "tables_u4_res_series_booked": "Booked",
+  "tables_u4_res_seats": "{count} seats",
+  "tables_u4_res_hour": "Hour",
+  "tables_u4_wait_waiting": "{count} waiting",
+  "tables_u4_wait_notified": "{count} told their table is ready",
+  "tables_u4_wait_next_quote": "next party was quoted about {minutes} min",
+  "tables_u4_qr_print_needs_codes": "Print, stands and the links file open once a table has a code. Create the codes first.",
+  "tables_u4_qr_print_needs_manager": "Print, stands and the links file open once a table has a code. A manager can create the codes.",
+  "tables_u4_status_reserved": "Reserved",
+  "tables_u4_days_short": "{days}d {hours}h",
+  "tables_u4_details_held": "Reserved, with no booking today",
+  "tables_u4_details_held_hint": "No booking for today holds this table. Set it free if nobody is coming.",
   "team_actions": "Actions",
   "team_actions_for": "Actions for {name}",
   "team_apply_add": [
@@ -21249,6 +21177,108 @@
   "orders_alt_ui_open_till": "Open the till",
   "orders_alt_ui_restricted_title": "Alterations are shown to the outlet's team",
   "orders_alt_ui_workload": "Each tailor's work",
+  "orders_u4_today_label": "Today so far",
+  "orders_u4_sales_today": "Sales today",
+  "orders_u4_paid_orders": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "From {count} paid order",
+        "countPlural=other": "From {count} paid orders"
+      }
+    }
+  ],
+  "orders_u4_same_as": "Same as last {day} by now",
+  "orders_u4_more_fewer": "{delta} vs last {day} by now",
+  "orders_u4_open_now": "Open now",
+  "orders_u4_open_till": "Open the till",
+  "orders_u4_ready_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ready",
+        "countPlural=other": "{count} ready"
+      }
+    }
+  ],
+  "orders_u4_nothing_open": "Nothing open right now",
+  "orders_u4_nothing_waiting": "Nothing waiting to be accepted",
+  "orders_u4_see_open": "See open orders",
+  "orders_u4_waiting_accept": "Waiting to be accepted",
+  "orders_u4_first_run_body": "Orders from the till show up here as they're placed: what's open, what's waiting and how busy each hour is.",
+  "orders_u4_hour_to": "to",
+  "orders_u4_orders_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} order",
+        "countPlural=other": "{count} orders"
+      }
+    }
+  ],
+  "orders_u4_by_hour": "Orders by hour today",
+  "orders_u4_by_hour_peak": "Busiest so far: {hours}.",
+  "orders_u4_by_hour_lead": "Orders placed in each hour on the outlet's clock. Cancelled orders are left out.",
+  "orders_u4_busiest_hour": "Busiest hour",
+  "orders_u4_orders": "Orders",
+  "orders_u4_hour": "Hour",
+  "orders_u4_no_orders_today": "No orders yet today.",
+  "orders_u4_no_paid_yet": "No paid orders yet today",
+  "orders_u4_no_guest_orders_title": "Nothing waits here",
+  "orders_u4_no_guest_orders_body": "Orders wait here only when customers order by QR code or online. Orders from your till go straight through.",
+  "orders_u4_gross": "Gross {amount}",
+  "orders_u4_refunds": "Refunds −{amount}",
+  "orders_u4_net": "Net {amount}",
+  "orders_u4_days_title": "Order days",
+  "orders_u4_days_lead": "Orders placed each day over the last 26 weeks. Tap a day to see its orders.",
+  "orders_u4_days_picked": "Showing orders placed on {day}. Tap the day again to see every day.",
+  "orders_u4_days_total": [
+    {
+      "declarations": [
+        "input count",
+        "input n",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{n} order in 26 weeks, cancelled ones left out.",
+        "countPlural=other": "{n} orders in 26 weeks, cancelled ones left out."
+      }
+    }
+  ],
+  "orders_u4_all_orders": "All orders",
+  "orders_u4_none_completed_today": "Nothing completed today yet",
+  "orders_u4_none_completed_yesterday": "Nothing was completed yesterday",
+  "orders_u4_show_all_completed": "Show all completed",
+  "orders_u4_ret_col_bill": "Bill",
+  "orders_u4_ret_col_what": "What came back",
+  "orders_u4_ret_col_settled": "Settled as",
+  "orders_u4_ret_col_amount": "Amount",
+  "orders_u4_ret_when": "Returned",
+  "orders_u4_ret_taxable": "Taxable value {amount}",
+  "orders_u4_tax_included_line": "{label} (included)",
+  "orders_u4_tax_included_note": "Prices include GST, so the tax is part of the total, not added to it.",
+  "orders_u4_invoice": "Invoice {number}",
   "inv_supplier_brand_managed": "Head office manages this supplier’s details (HQ › Suppliers). You can change the notes and the opening balance here; its bills and payments stay this outlet’s.",
   "inv_supplier_brand_badge": "Brand",
   "hq_nav_suppliers": "Suppliers",
@@ -22336,5 +22366,137 @@
   "ui_kpi_error_title": "Couldn’t load {label}",
   "ui_section_loading": "Loading {label}",
   "ui_section_error_title": "Couldn’t load {label}",
-  "ui_cell_none": "none"
+  "ui_cell_none": "none",
+  "finance_u4_channel_table_qr": "Table QR",
+  "finance_u4_channel_online": "Online orders",
+  "finance_u4_channel_apps": "Delivery apps",
+  "finance_u4_channel_appointment": "Appointments",
+  "finance_u4_channel_other": "Other",
+  "finance_u4_drawer_cash_out": "Cash out",
+  "finance_u4_drawer_cash_out_sub": "{refunds} refunds · {payouts} paid out",
+  "finance_u4_drawer_closed_by_name": "Closed by {name}",
+  "finance_u4_drawer_first_title": "The drawer hasn’t been opened yet",
+  "finance_u4_drawer_first_body": "Count the float and open it. Cash sales, refunds and payouts then add up here, and you count the drawer when you close.",
+  "finance_u4_drawer_float": "Float {amount}",
+  "finance_u4_drawer_history": "Drawer history",
+  "finance_u4_drawer_how_title": "How the drawer got to its expected amount",
+  "finance_u4_drawer_how_lead": "From the opening float, cash in and cash out to what should be in the drawer now.",
+  "finance_u4_drawer_late": "Synced late",
+  "finance_u4_open_order": "Open order",
+  "finance_u4_owner_review": "Review",
+  "finance_u4_pay_lead": "Money taken and returned in the period, and how customers paid.",
+  "finance_u4_pay_lead_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{amount} taken in 1 payment",
+        "countPlural=other": "{amount} taken in {count} payments"
+      }
+    }
+  ],
+  "finance_u4_pay_n_payments": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 payment",
+        "countPlural=other": "{count} payments"
+      }
+    }
+  ],
+  "finance_u4_pay_needs_look": "Needs a look",
+  "finance_u4_pay_to_verify_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 UPI to verify, {amount}",
+        "countPlural=other": "{count} UPI to verify, {amount}"
+      }
+    }
+  ],
+  "finance_u4_pay_to_verify": "UPI to verify",
+  "finance_u4_pay_self_label": "Customer says paid",
+  "finance_u4_pay_self_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 customer says they paid",
+        "countPlural=other": "{count} customers say they paid"
+      }
+    }
+  ],
+  "finance_u4_pay_check": "Check UPI",
+  "finance_u4_pay_review": "Review",
+  "finance_u4_pay_see_refunds": "See refunds",
+  "finance_u4_pay_on_account": "Put on account",
+  "finance_u4_pay_on_account_sub": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 bill, not money received yet",
+        "countPlural=other": "{count} bills, not money received yet"
+      }
+    }
+  ],
+  "finance_u4_pay_tips_line": "{amount} tips on top",
+  "finance_u4_pay_how_paid": "How customers paid",
+  "finance_u4_pay_how_paid_lead": "Money taken by method, {period}. Refunds are taken off on the day they were made.",
+  "finance_u4_pay_where_title": "Where the money came from",
+  "finance_u4_pay_where_lead": "Each sales channel and how it was paid. UPI taken offline that nobody has checked yet is hatched.",
+  "finance_u4_pay_upi_to_verify_node": "UPI, to verify",
+  "finance_u4_pay_open_payment": "Open payment",
+  "finance_u4_pay_none_today_title": "No payments yet today",
+  "finance_u4_pay_none_today_body": "Payments taken at the till show here as they happen, with how each one was paid.",
+  "finance_u4_pay_back_to_today": "Back to today",
+  "finance_u4_upi_age_recent": "Today or yesterday",
+  "finance_u4_upi_age_week": "2–6 days",
+  "finance_u4_upi_age_older": "A week or more",
+  "finance_u4_upi_waiting_title": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 UPI payment to check, {amount}",
+        "countPlural=other": "{count} UPI payments to check, {amount}"
+      }
+    }
+  ],
+  "finance_u4_upi_waiting_lead": "How long each has waited since the till took it. The older it is, the harder it is to trace on the bank statement.",
+  "finance_u4_upi_waiting_aria": "UPI to check, by days waiting",
+  "finance_u4_upi_rows_note": "The list shows the newest {shown} of {count}.",
+  "finance_u4_upi_other_currency": "UPI in {currencies} isn’t in this bar."
 }

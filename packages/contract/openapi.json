@@ -37692,6 +37692,81 @@
         ],
         "type": "object"
       },
+      "OrderActivityDayDto": {
+        "properties": {
+          "cancelled": {
+            "description": "Orders placed that day and cancelled since.",
+            "type": "number"
+          },
+          "date": {
+            "description": "`YYYY-MM-DD` in the business time zone.",
+            "type": "string"
+          },
+          "orders": {
+            "description": "Orders placed that day, cancelled ones left out.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "orders",
+          "cancelled"
+        ],
+        "type": "object"
+      },
+      "OrderActivityHourDto": {
+        "properties": {
+          "hour": {
+            "description": "0–23.",
+            "type": "number"
+          },
+          "orders": {
+            "description": "Orders placed in that hour over the window, cancelled ones left out.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hour",
+          "orders"
+        ],
+        "type": "object"
+      },
+      "OrderActivityResponseDto": {
+        "properties": {
+          "days": {
+            "description": "Every day of the window, oldest first, zero days included.",
+            "items": {
+              "$ref": "#/components/schemas/OrderActivityDayDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "hours": {
+            "description": "All 24 hours, summed over the window; null when the plan doesn't include\n`full-analytics` (the peak-hours gate).",
+            "items": {
+              "$ref": "#/components/schemas/OrderActivityHourDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timeZone",
+          "days",
+          "hours"
+        ],
+        "type": "object"
+      },
       "OrderAuditEntryDto": {
         "properties": {
           "action": {
@@ -41127,6 +41202,36 @@
         ],
         "type": "object"
       },
+      "PaymentChannelFlowDto": {
+        "properties": {
+          "amount": {
+            "description": "Money received (the `gross` rule), major units of `currency`.",
+            "type": "number"
+          },
+          "channel": {
+            "description": "`counter`, `dine_in`, `takeaway`, `delivery`, `table_qr`, `online`, `apps`, `appointment`, `service` or `other`.",
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string"
+          },
+          "toVerify": {
+            "description": "Of `amount`: UPI taken offline that nobody has checked yet.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "channel",
+          "method",
+          "count",
+          "amount",
+          "toVerify"
+        ],
+        "type": "object"
+      },
       "PaymentCustomerInfoDto": {
         "properties": {
           "email": {
@@ -41313,6 +41418,11 @@
             "nullable": true,
             "type": "string"
           },
+          "dailyNumber": {
+            "description": "UI-4d: the order's number for the day (\"23\"), what staff call it; null on older orders.",
+            "nullable": true,
+            "type": "number"
+          },
           "gateway": {
             "nullable": true,
             "type": "string"
@@ -41322,6 +41432,11 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "description": "UI-4d: the order's tax invoice (`INV2627/000123`), once invoiced.",
+            "nullable": true,
             "type": "string"
           },
           "method": {
@@ -41384,6 +41499,11 @@
           "transactionReference": {
             "nullable": true,
             "type": "string"
+          },
+          "verification": {
+            "description": "UI-4d: OFF-06 check state (`unverified`, `verified`, `disputed`, `manual`); null for an online payment.",
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -41404,6 +41524,9 @@
           "processedBy",
           "processedAt",
           "createdAt",
+          "dailyNumber",
+          "invoiceNumber",
+          "verification",
           "refundedAmount",
           "pendingRefundAmount",
           "refundableAmount"
@@ -41656,6 +41779,13 @@
           "asOf": {
             "type": "string"
           },
+          "byChannel": {
+            "description": "UI-4d: money received by order channel × method, biggest first (never disputed UPI).",
+            "items": {
+              "$ref": "#/components/schemas/PaymentChannelFlowDto"
+            },
+            "type": "array"
+          },
           "byMethod": {
             "$ref": "#/components/schemas/PaymentSummaryByMethodDto"
           },
@@ -41717,6 +41847,14 @@
           "to": {
             "type": "string"
           },
+          "toVerify": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentToVerifyDto"
+              }
+            ],
+            "description": "UI-4d: of `grossAmount`, UPI taken offline still to verify."
+          },
           "totalAmount": {
             "description": "Aliases kept for one release: `totalAmount` = net, `totalPayments` = settledCount, `pendingAmount` = pendingSelfReportAmount.",
             "type": "number"
@@ -41743,6 +41881,8 @@
           "failedCount",
           "byMethod",
           "receivable",
+          "byChannel",
+          "toVerify",
           "totalAmount",
           "totalPayments",
           "pendingAmount"
@@ -41784,6 +41924,21 @@
         },
         "required": [
           "summary"
+        ],
+        "type": "object"
+      },
+      "PaymentToVerifyDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "amount"
         ],
         "type": "object"
       },
@@ -65102,6 +65257,57 @@
         },
         "type": "object"
       },
+      "UpiAgeBucketDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          },
+          "id": {
+            "description": "`recent` (today or yesterday), `week` (2–6 days), `older` (7+ days), on the business calendar.",
+            "enum": [
+              "recent",
+              "week",
+              "older"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "count",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "UpiAgeingDto": {
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/UpiAgeBucketDto"
+            },
+            "type": "array"
+          },
+          "count": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "buckets",
+          "currency",
+          "count",
+          "amount"
+        ],
+        "type": "object"
+      },
       "UpiReadinessDto": {
         "properties": {
           "enabled": {
@@ -65226,6 +65432,13 @@
       },
       "UpiVerificationListResponseDto": {
         "properties": {
+          "ageing": {
+            "description": "UI-4d: all of those (not only the rows listed) by days waiting, per currency.",
+            "items": {
+              "$ref": "#/components/schemas/UpiAgeingDto"
+            },
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/UpiVerificationItemDto"
@@ -65239,6 +65452,7 @@
         },
         "required": [
           "items",
+          "ageing",
           "openCount"
         ],
         "type": "object"
@@ -75892,9 +76106,9 @@
             "schema": {
               "enum": [
                 "valuation",
+                "ageing",
                 "size-curve",
                 "sell-through",
-                "ageing",
                 "abc",
                 "gmroi"
               ],
@@ -91927,6 +92141,57 @@
           }
         },
         "summary": "Open orders. Kitchen screens pass `excludePendingApproval=true` (or a\n`stationId`, which implies it) so unaccepted orders never reach the\nkitchen (BE-ORD-05); the POS and approval prompt omit it.",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/activity": {
+      "get": {
+        "operationId": "OrderController_getOrderActivity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`YYYY-MM-DD`, business timezone.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "`YYYY-MM-DD`, business timezone; on or after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderActivityResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "UI-4d: orders placed per business day (the history calendar: every\norders reader, the list already shows these orders) and, on plans with\n`full-analytics` only, per hour of the business's clock (the same counts\nas `analytics/peak-hours`, so the same plan gate; else `hours: null`).\nOver `from`..`to`, at most a year. Counts only, no money.",
         "tags": [
           "Order"
         ]

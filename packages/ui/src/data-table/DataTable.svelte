@@ -284,7 +284,7 @@
           ? m.ui_datatable_collapse_row({ name: nameOf(row) })
           : m.ui_datatable_expand_row({ name: nameOf(row) })}
         aria-expanded={row.getIsExpanded()}
-        class={cn('size-8 transition-transform', row.getIsExpanded() && 'rotate-90')}
+        class={cn('size-10 transition-transform', row.getIsExpanded() && 'rotate-90')}
         onclick={() => row.toggleExpanded()}
       />
     {/if}
@@ -297,7 +297,7 @@
           ? m.ui_datatable_collapse_group({ name: String(cell.getValue()) })
           : m.ui_datatable_expand_group({ name: String(cell.getValue()) })}
         aria-expanded={row.getIsExpanded()}
-        class={cn('size-8 transition-transform', row.getIsExpanded() && 'rotate-90')}
+        class={cn('size-10 transition-transform', row.getIsExpanded() && 'rotate-90')}
         onclick={() => row.toggleExpanded()}
       />
       <span class="font-medium"
@@ -319,7 +319,7 @@
       href={rowHref(row.original)}
       data-row-primary
       tabindex="-1"
-      class="inline-flex min-h-10 flex-col justify-center font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+      class="inline-flex min-h-10 min-w-10 flex-col justify-center font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
       style={row.depth ? `padding-left:${row.depth * 1.25}rem` : undefined}
       ><FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} /></a
     >

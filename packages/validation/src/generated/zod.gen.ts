@@ -9283,6 +9283,25 @@ export const zNoticeStatusResponseDto = z.object({
     required: z.boolean()
 });
 
+export const zOrderActivityDayDto = z.object({
+    cancelled: z.number(),
+    date: z.string(),
+    orders: z.number()
+});
+
+export const zOrderActivityHourDto = z.object({
+    hour: z.number(),
+    orders: z.number()
+});
+
+export const zOrderActivityResponseDto = z.object({
+    days: z.array(zOrderActivityDayDto),
+    from: z.string(),
+    hours: z.array(zOrderActivityHourDto).nullable(),
+    timeZone: z.string(),
+    to: z.string()
+});
+
 export const zOrderAuditEntryDto = z.object({
     action: z.string(),
     details: z.record(z.string(), z.unknown()).optional(),
@@ -10104,6 +10123,14 @@ export const zPaymentActorDto = z.object({
     name: z.string().nullable()
 });
 
+export const zPaymentChannelFlowDto = z.object({
+    amount: z.number(),
+    channel: z.string(),
+    count: z.number(),
+    method: z.string(),
+    toVerify: z.number()
+});
+
 export const zPaymentCustomerInfoDto = z.object({
     email: z.string().max(255).optional(),
     name: z.string().max(255).optional(),
@@ -10240,9 +10267,11 @@ export const zPaymentListRowDto = z.object({
     createdAt: z.iso.datetime(),
     currency: z.string(),
     customerName: z.string().nullable(),
+    dailyNumber: z.number().nullable(),
     gateway: z.string().nullable(),
     gatewayPaymentId: z.string().nullable(),
     id: z.string(),
+    invoiceNumber: z.string().nullable(),
     method: z.string(),
     orderId: z.string(),
     orderNumber: z.string(),
@@ -10262,7 +10291,8 @@ export const zPaymentListRowDto = z.object({
         'refunded'
     ]),
     tipAmount: z.number(),
-    transactionReference: z.string().nullable()
+    transactionReference: z.string().nullable(),
+    verification: z.string().nullable()
 });
 
 export const zPaymentListWindowDto = z.object({
@@ -10344,8 +10374,14 @@ export const zPaymentSummaryReceivableDto = z.object({
     refunds: z.number()
 });
 
+export const zPaymentToVerifyDto = z.object({
+    amount: z.number(),
+    count: z.number()
+});
+
 export const zPaymentSummaryDto = z.object({
     asOf: z.string(),
+    byChannel: z.array(zPaymentChannelFlowDto),
     byMethod: zPaymentSummaryByMethodDto,
     currency: z.string(),
     failedCount: z.number(),
@@ -10363,6 +10399,7 @@ export const zPaymentSummaryDto = z.object({
     timeZone: z.string(),
     tipsAmount: z.number(),
     to: z.string(),
+    toVerify: zPaymentToVerifyDto,
     totalAmount: z.number(),
     totalPayments: z.number()
 });
@@ -17813,6 +17850,23 @@ export const zUpdateVariantDto = z.object({
     sortOrder: z.number().gte(0).lte(1000000).optional()
 });
 
+export const zUpiAgeBucketDto = z.object({
+    amount: z.number(),
+    count: z.number(),
+    id: z.enum([
+        'recent',
+        'week',
+        'older'
+    ])
+});
+
+export const zUpiAgeingDto = z.object({
+    amount: z.number(),
+    buckets: z.array(zUpiAgeBucketDto),
+    count: z.number(),
+    currency: z.string()
+});
+
 export const zUpiReadinessDto = z.object({
     enabled: z.boolean(),
     hasVpa: z.boolean(),
@@ -17867,6 +17921,7 @@ export const zUpiVerificationItemDto = z.object({
 });
 
 export const zUpiVerificationListResponseDto = z.object({
+    ageing: z.array(zUpiAgeingDto),
     items: z.array(zUpiVerificationItemDto),
     openCount: z.number()
 });
@@ -20142,9 +20197,9 @@ export const zRetailReportsControllerExportQuery = z.object({
     b: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/).optional(),
     report: z.enum([
         'valuation',
+        'ageing',
         'size-curve',
         'sell-through',
-        'ageing',
         'abc',
         'gmroi'
     ])
@@ -23391,6 +23446,17 @@ export const zOrderControllerGetActiveOrdersQuery = z.object({
     stationId: z.string().max(100).optional(),
     excludePendingApproval: z.boolean().optional()
 });
+
+export const zOrderControllerGetOrderActivityPath = z.object({
+    businessId: z.string()
+});
+
+export const zOrderControllerGetOrderActivityQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+});
+
+export const zOrderControllerGetOrderActivityResponse = zOrderActivityResponseDto;
 
 export const zOrderControllerGetPeakHoursPath = z.object({
     businessId: z.string()

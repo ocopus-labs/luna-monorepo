@@ -14,7 +14,10 @@ export interface MoneyChangeRef {
 
 /** What the verification code needs from the facade. */
 export interface VerificationDeps {
-  prisma: Pick<PrismaService, 'payment' | 'device' | '$transaction'>;
+  prisma: Pick<
+    PrismaService,
+    'payment' | 'device' | 'business' | '$transaction' | '$queryRaw'
+  >;
   /** The invoice number and the loyalty earn of a settling payment. */
   tx: PaymentTxDeps;
   /** BE-ORD-03: tell open order screens, after the write committed. */

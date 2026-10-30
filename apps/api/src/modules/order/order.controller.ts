@@ -46,6 +46,7 @@ import {
   OrderCountsResponseDto,
   OrderListResponseDto,
   OrderSummaryResponseDto,
+  OrderActivityResponseDto,
   OrderStatsResponseDto,
   RejectOrderResponseDto,
   OrderQuoteResponseDto,
@@ -53,6 +54,7 @@ import {
   OrderPromotionResponseDto,
 } from './dto/order-response.dto';
 import { OrderService } from './order.service';
+import { activityHoursGranted } from './queries';
 import { OrderRejectionService } from './order-rejection.service';
 import {
   ORDER_INVOICE_LOOKUP,
@@ -81,6 +83,7 @@ import {
   OrderByInvoiceQueryDto,
   ActiveOrdersQueryDto,
   OrderStatsQueryDto,
+  OrderActivityQueryDto,
 } from './dto';
 import {
   ActorThrottle,
@@ -249,6 +252,33 @@ export class OrderController {
     if (canSeeRevenue(actorOf(req).role)) return result;
     const { gross: _g, refunds: _r, net: _n, ...counts } = result.summary;
     return { summary: counts };
+  }
+
+  /**
+   * UI-4d: orders placed per business day (the history calendar: every
+   * orders reader, the list already shows these orders) and, on plans with
+   * `full-analytics` only, per hour of the business's clock (the same counts
+   * as `analytics/peak-hours`, so the same plan gate; else `hours: null`).
+   * Over `from`..`to`, at most a year. Counts only, no money.
+   */
+  @Get('activity')
+  @ApiOkResponse({ type: OrderActivityResponseDto })
+  async getOrderActivity(
+    @Param('businessId') businessId: string,
+    @Query() query: OrderActivityQueryDto,
+    @Req() req: any,
+  ): Promise<OrderActivityResponseDto> {
+    const result = await this.orderService.getOrderActivity(
+      businessId,
+      query.from,
+      query.to,
+    );
+    return {
+      ...result,
+      hours: activityHoursGranted(req?.businessUser?.business)
+        ? result.hours
+        : null,
+    };
   }
 
   /**

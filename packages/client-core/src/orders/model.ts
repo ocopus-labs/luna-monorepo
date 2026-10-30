@@ -318,6 +318,40 @@ export function parseOrderSummary(raw: unknown, currency: string): OrderSummary 
   };
 }
 
+/** UI-4d `GET …/orders/activity`: how busy the outlet was (counts only). */
+export interface OrderActivity {
+  readonly from: string;
+  readonly to: string;
+  readonly timeZone: string;
+  /** Every day of the window, oldest first; cancelled orders not in `orders`. */
+  readonly days: ReadonlyArray<{ date: string; orders: number; cancelled: number }>;
+  /**
+   * All 24 hours of the business's clock, summed over the window; null when
+   * the plan doesn't include full analytics (the peak-hours gate).
+   */
+  readonly hours: ReadonlyArray<{ hour: number; orders: number }> | null;
+}
+
+const textOr = (v: unknown, fallback: string): string => (typeof v === 'string' ? v : fallback);
+const recordsOf = (v: unknown): Record<string, unknown>[] | null =>
+  Array.isArray(v) ? v.filter(isRecord) : null;
+
+export function parseOrderActivity(raw: unknown): OrderActivity {
+  const r = isRecord(raw) ? raw : {};
+  const hours = recordsOf(r.hours);
+  return {
+    from: textOr(r.from, ''),
+    to: textOr(r.to, ''),
+    timeZone: textOr(r.timeZone, 'UTC'),
+    days: (recordsOf(r.days) ?? []).map((d) => ({
+      date: textOr(d.date, ''),
+      orders: n(d.orders),
+      cancelled: n(d.cancelled),
+    })),
+    hours: hours?.map((h) => ({ hour: n(h.hour), orders: n(h.orders) })) ?? null,
+  };
+}
+
 /** `GET …/orders/counts`: the Orders badges (perf PR 2). */
 export interface OrderCounts {
   readonly pendingApproval: number;

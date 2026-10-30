@@ -126,7 +126,7 @@
       <p
         class={cn(
           'text-[0.8125rem] leading-5 tabular-nums',
-          facts.over ? 'font-medium text-warning-soft-foreground' : 'text-muted-foreground',
+          facts.over ? 'font-medium text-warning-ink' : 'text-muted-foreground',
         )}
       >
         {m.tables_desc_seats({ capacity: String(table.capacity) })} · {headline}{#if table.session?.guests}
@@ -299,6 +299,11 @@
               : m.tables_details_from_walk_in()}
         </p>
       </section>
+    {:else if table.status === 'reserved' && holding.length === 0}
+      <section class="flex flex-col gap-1 border-b px-5 py-4">
+        <p class="text-[0.9375rem] font-medium text-foreground">{m.tables_u4_details_held()}</p>
+        <p class="text-[0.8125rem] text-muted-foreground">{m.tables_u4_details_held_hint()}</p>
+      </section>
     {:else if isTableOut(table.status)}
       <section class="flex flex-col gap-1 border-b px-5 py-4">
         <p class="text-[0.9375rem] font-medium text-foreground">{headline}</p>
@@ -317,7 +322,7 @@
 
     {#if turnWarn}
       <p
-        class="flex items-start gap-2 border-b px-5 py-3 text-[0.8125rem] font-medium text-warning-soft-foreground"
+        class="flex items-start gap-2 border-b px-5 py-3 text-[0.8125rem] font-medium text-warning-ink"
       >
         <Icon name="warning" size={16} class="mt-0.5 shrink-0" />{turnWarn}
       </p>
@@ -351,7 +356,7 @@
               />
               {#if table.status === 'reserved' && (b.status === 'pending' || b.status === 'confirmed') && holding.length > 1 && a.reservations.write && writes}
                 <Button
-                  size="sm"
+                  size="touch"
                   variant="outline"
                   disabled={busy !== null}
                   onclick={() => onSeatBooking(table, b.id)}>{m.tables_seat()}</Button

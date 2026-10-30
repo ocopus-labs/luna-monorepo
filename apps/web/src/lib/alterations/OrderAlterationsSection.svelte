@@ -69,7 +69,7 @@
       {m.orders_alt_order_section()}
     </h2>
     {#if addable}
-      <Button variant="ghost" size="sm" onclick={() => (addOpen = true)} data-order-add-alteration
+      <Button variant="ghost" onclick={() => (addOpen = true)} data-order-add-alteration
         ><Icon name="plus" />{m.orders_alt_add()}</Button
       >
     {/if}
@@ -103,10 +103,11 @@
           <Button
             variant="ghost"
             href={`${tenant}/alterations?ticket=${encodeURIComponent(t.id)}`}
-            class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
+            class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal whitespace-normal"
           >
             <span class="flex min-w-0 flex-col gap-0.5">
-              <span class="truncate font-medium text-foreground tabular-nums"
+              <!-- UI-4d: wraps, never cut: the ticket number is a figure. -->
+              <span class="font-medium break-words text-foreground tabular-nums"
                 >{t.number} · {t.itemName}</span
               >
               <span class="truncate text-xs text-muted-foreground"

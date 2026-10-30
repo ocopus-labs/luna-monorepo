@@ -2,21 +2,46 @@
   import { businessVertical } from '$lib/i18n/vertical';
   import {
     dateKey,
+    fetchOrderActivity,
     fetchOrderSummary,
+    fetchOrders,
+    formatTime,
+    fromMinorUnits,
+    localOrderLabel,
     ordersKeys,
     toPresentedError,
-    type OrderSummary,
     type OrderView,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
-  import { ErrorState, Icon, Skeleton, StatStrip, type Stat } from '@ocopus/ui';
+  import {
+    Button,
+    ErrorState,
+    Kpi,
+    KpiGrid,
+    ListSkeleton,
+    PageEmpty,
+    Section,
+    StatusBadge,
+    countText,
+    type KpiDelta,
+  } from '@ocopus/ui';
+  import { RoseChart } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { canDecidePendingOrder } from '@ocopus/domain/browser';
   import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
-  import LocalOrdersSection from '$lib/orders/LocalOrdersSection.svelte';
   import { useLocalFigures } from '$lib/offline/local-figures.svelte';
   import { offlineState } from '$lib/offline/status.svelte';
   import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
+  import {
+    addDays,
+    busiestHours,
+    hourInZone,
+    hourRange,
+    ordersBy,
+    rosePetals,
+    weekdayShort,
+  } from '$lib/orders/busy';
+  import { orderStatus, placeLabel } from '$lib/orders/format';
   import {
     activeQuery,
     approvalsQuery,
@@ -25,17 +50,19 @@
     openOrders,
     refreshLive,
   } from '$lib/orders/workspace';
-  import { money } from '$lib/pos/money';
   import { m } from '@ocopus/i18n/messages';
 
   /**
-   * Orders overview (orders-kds-brief §4; ORD-FR-05, -06, -73). A plain KPI
-   * strip, the live queue (oldest first), and the approval rail. Each figure
-   * loads on its own: a failed one shows "—" with Retry and the rest render.
-   * Counts and money come from the server aggregate for the business day
-   * (BE-ORD-01), never a sum over a loaded list; revenue renders only for
-   * MANAGER+ and ACCOUNTANT (Q33), and yesterday's delta only when
-   * yesterday's own read succeeded.
+   * Orders overview (orders-kds-brief §4; ORD-FR-05, -06, -73; UI-4d
+   * Overview). One summary surface for today: the lead is today's sales for
+   * MANAGER+ and ACCOUNTANT (the server sends money only to them, Q33), else
+   * today's orders; then the orders count against the same weekday last week
+   * *by this hour* (never a whole day against a half one), what is open now,
+   * and what waits for an accept where orders can wait (QR/online). Below:
+   * the live queue (oldest first), the approval rail, and today's orders by
+   * hour on the outlet's clock (`GET …/orders/activity`, counts only). Each
+   * part loads, fails and retries on its own; offline, saved figures stay and
+   * unsent work on this device is listed first.
    */
   const w = getWorkspace();
   const o = $derived(w.page);
@@ -44,12 +71,8 @@
   const refresh = () => refreshLive(queryClient, o.businessId);
 
   const today = $derived(dateKey(now.current, { timeZone: o.timezone }));
-  const yesterday = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
-    const d = new Date(`${today}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - 1);
-    return d.toISOString().slice(0, 10);
-  });
+  const lastWeek = $derived(addDays(today, -7));
+  const hourNow = $derived(hourInZone(now.current, o.timezone));
 
   const dayFilter = (key: string) => ({ from: key, to: key, limit: 1, offset: 0 });
   const todaySummary = createQuery(() => ({
@@ -60,14 +83,18 @@
       }),
     refetchInterval: () => w.live.poll(15_000),
   }));
-  // A closed day: `'past'` keeps it out of the live refresh (perf-plan §2.3).
-  const yesterdaySummary = createQuery(() => ({
-    queryKey: [...ordersKeys.summary(o.businessId, dayFilter(yesterday)), 'past'],
+  const todayActivity = createQuery(() => ({
+    queryKey: ordersKeys.activity(o.businessId, today, today),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
-      fetchOrderSummary(w.client, o.businessId, dayFilter(yesterday), o.timezone, o.currency, {
-        signal,
-      }),
-    staleTime: 5 * 60_000,
+      fetchOrderActivity(w.client, o.businessId, { from: today, to: today }, { signal }),
+    refetchInterval: () => w.live.poll(60_000),
+  }));
+  // A closed day: kept out of the live refresh (perf-plan §2.3).
+  const lastWeekActivity = createQuery(() => ({
+    queryKey: ordersKeys.activity(o.businessId, lastWeek, lastWeek),
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      fetchOrderActivity(w.client, o.businessId, { from: lastWeek, to: lastWeek }, { signal }),
+    staleTime: 30 * 60_000,
   }));
   const active = createQuery(() => activeQuery(w));
   const approvals = createQuery(() => approvalsQuery(w, 0, 5));
@@ -80,89 +107,85 @@
     () => o.businessId,
     () => o.timezone,
   );
+  const unsent = $derived(
+    local.views
+      // Only work the server doesn't have yet (a synced order closed online
+      // keeps an open local copy; its close never went through the outbox).
+      .filter((v) => v.pendingCount > 0)
+      .toSorted((a, b) => b.order.createdAt.localeCompare(a.order.createdAt)),
+  );
   const offline = $derived(offlineState.active);
-  const retry = (fn: () => unknown) => (offline ? undefined : () => void fn());
+  const retry = (fn: () => unknown) => (offline ? null : () => void fn());
 
   const open = $derived(
     openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
   );
-  const inKitchen = $derived(
-    open.filter((x) => x.status === 'active' || x.status === 'preparing').length,
+
+  // ── Today's figures ──────────────────────────────────────────────────
+  const t = $derived(todaySummary.data);
+  const ordersToday = $derived(
+    todaySummary.isError || !t ? null : t.count + local.current.newOrders,
+  );
+  const salesToday = $derived(t?.netMinor != null ? fromMinorUnits(t.netMinor, o.currency) : null);
+  // Revenue renders only when the server sends it (BE-ORD-09: STAFF never
+  // receive it). The role hint keeps the skeleton/error tile stable.
+  const showSales = $derived(
+    (todaySummary.isSuccess && t?.netMinor != null) ||
+      (o.access.revenue && !todaySummary.isSuccess),
+  );
+  const lastWeekDay = $derived(weekdayShort(lastWeek));
+  const soFar = $derived(ordersBy(todayActivity.data, hourNow));
+  const soFarLastWeek = $derived(ordersBy(lastWeekActivity.data, hourNow));
+  /** Orders so far against the same weekday last week by this hour, in words. */
+  const ordersDelta = $derived.by((): KpiDelta | null => {
+    if (soFar === null || soFarLastWeek === null) return null;
+    const day = lastWeekDay;
+    const d = soFar - soFarLastWeek;
+    if (soFarLastWeek === 0 && soFar === 0) return null;
+    if (d === 0) return { text: m.orders_u4_same_as({ day }), tone: 'neutral', direction: 'flat' };
+    return {
+      text: m.orders_u4_more_fewer({
+        delta: `${d > 0 ? '+' : '−'}${Math.abs(d).toLocaleString('en-IN')}`,
+        day,
+      }),
+      tone: 'neutral',
+      direction: d > 0 ? 'up' : 'down',
+    };
+  });
+  const ready = $derived(open.filter((x) => x.status === 'ready' || x.status === 'serving').length);
+  const showWaiting = $derived(o.guestOrdering || (waiting ?? 0) > 0);
+
+  // ── First run: no order ever (checked only on an empty day) ───────────
+  const quietDay = $derived(ordersToday === 0 && active.isSuccess && open.length === 0);
+  const anyOrder = createQuery(() => ({
+    queryKey: ordersKeys.list(o.businessId, { limit: 1, offset: 0, by: 'created' }),
+    queryFn: () =>
+      fetchOrders(w.client, o.businessId, { limit: 1, offset: 0, by: 'created' }, o.timezone),
+    enabled: quietDay && unsent.length === 0,
+    staleTime: 5 * 60_000,
+  }));
+  const firstRun = $derived(quietDay && unsent.length === 0 && anyOrder.data?.total === 0);
+
+  // ── Orders by hour ────────────────────────────────────────────────────
+  const petals = $derived(
+    todayActivity.data
+      ? rosePetals(todayActivity.data, {
+          to: m.orders_u4_hour_to(),
+          orders: (count) => m.orders_u4_orders_count({ count }),
+        })
+      : [],
+  );
+  const peak = $derived(todayActivity.data ? busiestHours(todayActivity.data) : []);
+  const peakHour = $derived(peak.length === 1 ? Number(peak[0]!.slice(2)) : null);
+
+  const showRail = $derived(approvals.isError || (approvals.data?.total ?? 0) > 0);
+  const quietHours = $derived(
+    todayActivity.isSuccess && (todayActivity.data.hours ?? []).every((h) => h.orders === 0),
   );
 
-  function countDelta(
-    t: OrderSummary | null | undefined,
-    y: OrderSummary | null | undefined,
-  ): Stat['delta'] {
-    if (!t || !y) return null;
-    const d = t.count - y.count;
-    return {
-      text: m.orders_vs_yesterday({ delta: `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)}` }),
-      tone: 'neutral',
-      direction: d > 0 ? 'up' : d < 0 ? 'down' : 'flat',
-    };
-  }
-  function moneyDelta(
-    t: OrderSummary | null | undefined,
-    y: OrderSummary | null | undefined,
-  ): Stat['delta'] {
-    if (!t?.netMinor || y?.netMinor === null || y?.netMinor === undefined) return null;
-    const d = t.netMinor - y.netMinor;
-    const abs = d < 0n ? -d : d;
-    return {
-      text: m.orders_vs_yesterday({
-        delta: `${d > 0n ? '+' : d < 0n ? '−' : '±'}${money(abs, o.currency)}`,
-      }),
-      tone: d > 0n ? 'success' : d < 0n ? 'destructive' : 'neutral',
-      direction: d > 0n ? 'up' : d < 0n ? 'down' : 'flat',
-    };
-  }
-
-  const stats = $derived.by((): Stat[] => {
-    const t = todaySummary.data;
-    const y = yesterdaySummary.isSuccess ? yesterdaySummary.data : null;
-    const list: Stat[] = [
-      {
-        id: 'orders',
-        label: m.orders_stat_today(),
-        loading: todaySummary.isPending,
-        value: todaySummary.isError || !t ? null : String(t.count + local.current.newOrders),
-        delta: countDelta(t, y),
-        onRetry: retry(() => todaySummary.refetch()),
-      },
-      {
-        id: 'kitchen',
-        label: m.orders_stat_kitchen({ vertical: businessVertical() }),
-        loading: active.isPending,
-        value: active.isError && !active.data ? null : String(inKitchen),
-        onRetry: retry(() => active.refetch()),
-      },
-      {
-        id: 'approval',
-        label: m.orders_stat_waiting(),
-        loading: counts.isPending && approvals.isPending,
-        value: waiting === null ? null : String(waiting),
-        href: (waiting ?? 0) > 0 ? `${o.tenant}/orders/pending-approval` : null,
-        hrefLabel: m.orders_stat_review(),
-        onRetry: retry(() => counts.refetch()),
-      },
-    ];
-    // Revenue renders only when the server sends it (BE-ORD-09: STAFF never
-    // receive it). The role hint just keeps the skeleton/error tile stable.
-    const serverRevenue = todaySummary.isSuccess && t?.netMinor != null;
-    if (serverRevenue || (o.access.revenue && !todaySummary.isSuccess)) {
-      list.push({
-        id: 'revenue',
-        label: m.orders_stat_revenue(),
-        loading: todaySummary.isPending,
-        value:
-          todaySummary.isError || !t || t.netMinor === null ? null : money(t.netMinor, o.currency),
-        delta: moneyDelta(t, y),
-        onRetry: retry(() => todaySummary.refetch()),
-      });
-    }
-    return list;
-  });
+  // The hour chart is on plans with full analytics (the peak-hours gate):
+  // the API sends `hours: null` otherwise, and the section is left out.
+  const hoursShown = $derived(!todayActivity.isSuccess || todayActivity.data.hours !== null);
 
   let expanded = $state<string | null>(null);
   const takePayment = (order: OrderView) => goto(`${o.tenant}/orders/${order.id}?pay=1`);
@@ -174,120 +197,245 @@
   ></svelte:head
 >
 
-<div class="flex flex-col gap-10">
-  <StatStrip {stats} />
-
-  <LocalOrdersSection views={local.views} timeZone={o.timezone} />
-
-  <div class="grid gap-10 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
-    <section aria-labelledby="live-queue" class="flex min-w-0 flex-col">
-      <div class="flex items-baseline justify-between gap-4 border-b pb-3">
-        <h2 id="live-queue" class="text-base font-semibold text-foreground">
-          {m.orders_live_queue()}
-        </h2>
-        {#if open.length > 0}
-          <a
-            href="{o.tenant}/orders/pending"
-            class="inline-flex items-center gap-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
-            >{m.orders_open_all({ count: open.length })}<Icon
-              name="chevron-right"
-              class="size-4"
-            /></a
-          >
+{#if firstRun}
+  <PageEmpty
+    kind="first-run"
+    icon="history"
+    title={m.orders_history_empty_title()}
+    description={m.orders_u4_first_run_body()}
+    action={o.access.tillSale
+      ? { label: m.orders_u4_open_till(), href: `${o.tenant}/pos`, icon: 'arrow-right' }
+      : null}
+  />
+{:else}
+  <div class="flex flex-col gap-10">
+    <KpiGrid label={m.orders_u4_today_label()}>
+      {#snippet lead()}
+        {#if showSales}
+          <Kpi
+            emphasis="lead"
+            label={m.orders_u4_sales_today()}
+            amount={salesToday}
+            currency={o.currency}
+            sub={t
+              ? t.revenueOrders > 0
+                ? m.orders_u4_paid_orders({ count: t.revenueOrders })
+                : m.orders_u4_no_paid_yet()
+              : null}
+            loading={todaySummary.isPending}
+            onRetry={retry(() => todaySummary.refetch())}
+          />
+        {:else}
+          <Kpi
+            emphasis="lead"
+            label={m.orders_stat_today()}
+            value={ordersToday === null ? null : countText(ordersToday)}
+            delta={ordersDelta}
+            loading={todaySummary.isPending}
+            onRetry={retry(() => todaySummary.refetch())}
+          />
         {/if}
-      </div>
-      {#if active.isPending}
-        <div class="flex flex-col divide-y" aria-busy="true">
-          <span class="sr-only">{m.orders_loading_open()}</span>
-          {#each [0, 1, 2, 3] as i (i)}
-            <div class="flex flex-col gap-2 py-3">
-              <Skeleton class="h-5 w-40" /><Skeleton class="h-4 w-64" /><Skeleton
-                class="h-9 w-full max-w-md"
-              />
-            </div>
-          {/each}
-        </div>
-      {:else if active.isError && !active.data}
-        <ErrorState
-          level={3}
-          title={m.orders_move_open_failed()}
-          message={toPresentedError(active.error).message}
-          onRetry={() => active.refetch()}
-          class="items-start py-6 text-left"
+      {/snippet}
+      {#if showSales}
+        <Kpi
+          label={m.orders_stat_today()}
+          value={ordersToday === null ? null : countText(ordersToday)}
+          delta={ordersDelta}
+          loading={todaySummary.isPending}
+          onRetry={retry(() => todaySummary.refetch())}
         />
-      {:else if open.length === 0}
-        <p class="py-6 text-sm text-muted-foreground">
-          {m.orders_queue_empty({ vertical: businessVertical() })}
-        </p>
-      {:else}
-        <ul class="flex flex-col divide-y">
-          {#each open.slice(0, 8) as order (order.id)}
-            <li>
-              <OpenOrderRow
-                {order}
-                href="{o.tenant}/orders/{order.id}"
-                now={now.current}
-                businessId={o.businessId}
-                client={w.client}
-                canAct={o.access.changeStatus}
-                onChanged={refresh}
-                onTakePayment={o.access.pay ? takePayment : undefined}
-              />
+      {/if}
+      <Kpi
+        label={m.orders_u4_open_now()}
+        value={active.isError && !active.data ? null : countText(open.length)}
+        sub={open.length > 0 && ready > 0 ? m.orders_u4_ready_count({ count: ready }) : null}
+        quietLine={active.isSuccess && open.length === 0 ? m.orders_u4_nothing_open() : null}
+        action={open.length > 0
+          ? { href: `${o.tenant}/orders/pending`, label: m.orders_u4_see_open() }
+          : null}
+        loading={active.isPending}
+        onRetry={retry(() => active.refetch())}
+      />
+      {#if showWaiting}
+        <Kpi
+          label={m.orders_u4_waiting_accept()}
+          value={waiting === null ? null : countText(waiting)}
+          tone={(waiting ?? 0) > 0 ? 'warning' : 'default'}
+          quietLine={waiting === 0 ? m.orders_u4_nothing_waiting() : null}
+          action={(waiting ?? 0) > 0
+            ? { href: `${o.tenant}/orders/pending-approval`, label: m.orders_stat_review() }
+            : null}
+          loading={counts.isPending && approvals.isPending}
+          onRetry={retry(() => counts.refetch())}
+        />
+      {/if}
+    </KpiGrid>
+
+    {#if unsent.length > 0}
+      <Section
+        title={m.offline_local_title()}
+        description={m.offline_local_not_sent({ count: unsent.length })}
+        id="on-device"
+      >
+        <ul class="flex flex-col divide-y" data-local-orders>
+          {#each unsent as v (v.order.id)}
+            {@const st = orderStatus(v.order.status)}
+            <li class="flex min-h-14 items-center gap-3 py-2.5" data-local-order={v.order.id}>
+              <span class="w-16 shrink-0 text-sm font-semibold tabular-nums">
+                {localOrderLabel(v.order)}
+              </span>
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate text-sm">
+                  {placeLabel({
+                    orderType: v.order.orderType,
+                    tableNumber: v.order.tableNumber ?? null,
+                  })}
+                </span>
+                <span class="truncate text-xs text-muted-foreground">
+                  {formatTime(v.order.createdAt, { timeZone: o.timezone })} · {m.offline_item_count(
+                    {
+                      count: v.order.items.length,
+                    },
+                  )}
+                </span>
+              </span>
+              <StatusBadge tone={st.tone} label={st.label} />
+              <StatusBadge tone="warning" label={m.offline_waiting_to_send()} />
             </li>
           {/each}
         </ul>
-      {/if}
-    </section>
+      </Section>
+    {/if}
 
-    {#if approvals.isError || (approvals.data?.total ?? 0) > 0}
-      <section aria-labelledby="needs-approval" class="flex min-w-0 flex-col">
-        <div class="flex items-baseline justify-between gap-4 border-b pb-3">
-          <h2
-            id="needs-approval"
-            class="flex items-center gap-2 text-base font-semibold text-foreground"
-          >
-            {m.orders_needs_approval()}
-            {#if approvals.data}<span
-                class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning-soft px-1.5 text-xs font-semibold text-warning-soft-foreground tabular-nums"
-                >{approvals.data.total}</span
-              >{/if}
-          </h2>
-          <a
-            href="{o.tenant}/orders/pending-approval"
-            class="inline-flex items-center gap-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
-            >{m.orders_view_all()}<Icon name="chevron-right" class="size-4" /></a
-          >
-        </div>
-        {#if approvals.isError && !approvals.data}
+    <div
+      class={showRail
+        ? 'grid gap-10 xl:grid-cols-[minmax(0,1fr)_22.5rem]'
+        : 'flex min-w-0 flex-col gap-10'}
+    >
+      <Section
+        title={m.orders_live_queue()}
+        count={active.data ? open.length : null}
+        id="live-queue"
+      >
+        {#snippet actions()}
+          {#if open.length > 8}
+            <Button variant="ghost" href="{o.tenant}/orders/pending"
+              >{m.orders_open_all({ count: open.length })}</Button
+            >
+          {/if}
+        {/snippet}
+        {#if active.isPending}
+          <div aria-busy="true">
+            <span class="sr-only">{m.orders_loading_open()}</span>
+            <ListSkeleton rows={4} />
+          </div>
+        {:else if active.isError && !active.data}
           <ErrorState
             level={3}
-            title={m.orders_approvals_failed()}
-            message={toPresentedError(approvals.error).message}
-            onRetry={() => approvals.refetch()}
+            title={m.orders_move_open_failed()}
+            message={toPresentedError(active.error).message}
+            onRetry={() => active.refetch()}
             class="items-start py-6 text-left"
           />
+        {:else if open.length === 0}
+          <p class="py-2 text-sm text-muted-foreground">
+            {m.orders_queue_empty({ vertical: businessVertical() })}
+          </p>
         {:else}
           <ul class="flex flex-col divide-y">
-            {#each approvals.data?.orders ?? [] as order (order.id)}
+            {#each open.slice(0, 8) as order (order.id)}
               <li>
-                <ApprovalRow
+                <OpenOrderRow
                   {order}
-                  compact
                   href="{o.tenant}/orders/{order.id}"
                   now={now.current}
                   businessId={o.businessId}
                   client={w.client}
-                  canDecide={o.access.approve && canDecidePendingOrder(o.access.role, order)}
-                  expanded={expanded === order.id}
-                  onToggle={() => (expanded = expanded === order.id ? null : order.id)}
-                  onDecided={() => {}}
+                  canAct={o.access.changeStatus}
                   onChanged={refresh}
+                  onTakePayment={o.access.pay ? takePayment : undefined}
                 />
               </li>
             {/each}
           </ul>
         {/if}
-      </section>
+      </Section>
+
+      {#if showRail}
+        <Section
+          title={m.orders_needs_approval()}
+          count={approvals.data?.total ?? null}
+          id="needs-approval"
+        >
+          {#snippet actions()}
+            <Button variant="ghost" href="{o.tenant}/orders/pending-approval"
+              >{m.orders_view_all()}</Button
+            >
+          {/snippet}
+          {#if approvals.isError && !approvals.data}
+            <ErrorState
+              level={3}
+              title={m.orders_approvals_failed()}
+              message={toPresentedError(approvals.error).message}
+              onRetry={() => approvals.refetch()}
+              class="items-start py-6 text-left"
+            />
+          {:else}
+            <ul class="flex flex-col divide-y">
+              {#each approvals.data?.orders ?? [] as order (order.id)}
+                <li>
+                  <ApprovalRow
+                    {order}
+                    compact
+                    href="{o.tenant}/orders/{order.id}"
+                    now={now.current}
+                    businessId={o.businessId}
+                    client={w.client}
+                    canDecide={o.access.approve && canDecidePendingOrder(o.access.role, order)}
+                    expanded={expanded === order.id}
+                    onToggle={() => (expanded = expanded === order.id ? null : order.id)}
+                    onDecided={() => {}}
+                    onChanged={refresh}
+                  />
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </Section>
+      {/if}
+    </div>
+
+    {#if hoursShown}
+      <Section
+        title={m.orders_u4_by_hour()}
+        description={peakHour !== null
+          ? m.orders_u4_by_hour_peak({ hours: hourRange(peakHour, m.orders_u4_hour_to()) })
+          : m.orders_u4_by_hour_lead()}
+        id="orders-by-hour"
+      >
+        {#if quietHours}
+          <p class="text-sm text-muted-foreground">{m.orders_u4_no_orders_today()}</p>
+        {:else}
+          <RoseChart
+            label={m.orders_u4_by_hour()}
+            description={m.orders_u4_by_hour_lead()}
+            data={petals}
+            highlight={peak}
+            highlightLabel={m.orders_u4_busiest_hour()}
+            valueLabel={m.orders_u4_orders()}
+            categoryLabel={m.orders_u4_hour()}
+            loading={todayActivity.isPending}
+            error={todayActivity.isError && !todayActivity.data
+              ? {
+                  message: toPresentedError(todayActivity.error).message,
+                  onRetry: () => void todayActivity.refetch(),
+                }
+              : null}
+            emptyText={m.orders_u4_no_orders_today()}
+            class="max-w-xl"
+          />
+        {/if}
+      </Section>
     {/if}
   </div>
-</div>
+{/if}

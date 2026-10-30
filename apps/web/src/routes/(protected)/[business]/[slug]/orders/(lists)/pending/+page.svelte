@@ -14,6 +14,8 @@
     DataTable,
     DropdownMenu,
     IconButton,
+    PageEmpty,
+    Section,
     SegmentedControl,
     createDataTable,
     renderSnippet,
@@ -23,7 +25,14 @@
   import { reprintKot } from '@ocopus/client-core';
   import { goto } from '$app/navigation';
   import AgeText from '$lib/orders/AgeText.svelte';
-  import { itemCount, itemsSummary, paymentStatus, placeLabel, shortNumber, sourceLabel } from '$lib/orders/format';
+  import {
+    itemCount,
+    itemsSummary,
+    paymentStatus,
+    placeLabel,
+    shortNumber,
+    sourceLabel,
+  } from '$lib/orders/format';
   import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
   import OrderPeek from '$lib/orders/OrderPeek.svelte';
   import { MediaQuery } from 'svelte/reactivity';
@@ -31,7 +40,6 @@
   import Readiness from '$lib/orders/Readiness.svelte';
   import { activeQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';
   import { money } from '$lib/pos/money';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { m } from '@ocopus/i18n/messages';
   import { orderTypeLabel } from '$lib/i18n/labels';
   import { businessVertical } from '$lib/i18n/vertical';
@@ -42,7 +50,9 @@
    * over that full, unpaginated result. Each row offers only its one legal
    * next step (ORD-FR-01). Below 640 px the table becomes stacked rows with
    * the action at the thumb edge. "By table" groups dine-in orders under
-   * their table (device preference).
+   * their table (device preference). UI-4d: the type tabs and "By table"
+   * show only where there are tables, the Kitchen column only where there
+   * is a kitchen; a shop sees one plain list.
    */
   const w = getWorkspace();
   const o = $derived(w.page);
@@ -52,7 +62,9 @@
 
   const vertical = $derived(businessVertical());
   const active = createQuery(() => activeQuery(w));
-  const all = $derived(openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)));
+  const all = $derived(
+    openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+  );
 
   type TypeFilter = 'all' | 'dine_in' | 'takeaway' | 'delivery';
   let type = $state<TypeFilter>('all');
@@ -62,18 +74,26 @@
     takeaway: all.filter((x) => x.orderType === 'takeaway').length,
     delivery: all.filter((x) => x.orderType === 'delivery').length,
   });
-  const rows = $derived(type === 'all' ? all : all.filter((x) => x.orderType === type));
-  let view = $state<PendingView>(readPendingView(browserStorage()));
+  const tables = $derived(o.access.tables);
+  const rows = $derived(type === 'all' || !tables ? all : all.filter((x) => x.orderType === type));
+  let stored = $state<PendingView>(readPendingView(browserStorage()));
+  const view = $derived<PendingView>(tables ? stored : 'table');
   const grouped = $derived.by(() => {
     if (view !== 'by-table') return null;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, not state
     const tables = new Map<string, OrderView[]>();
     const rest: OrderView[] = [];
     for (const r of rows) {
-      if (r.orderType === 'dine_in' && r.tableNumber) tables.set(r.tableNumber, [...(tables.get(r.tableNumber) ?? []), r]);
+      if (r.orderType === 'dine_in' && r.tableNumber)
+        tables.set(r.tableNumber, [...(tables.get(r.tableNumber) ?? []), r]);
       else rest.push(r);
     }
-    return { tables: [...tables.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })), rest };
+    return {
+      tables: [...tables.entries()].sort(([a], [b]) =>
+        a.localeCompare(b, undefined, { numeric: true }),
+      ),
+      rest,
+    };
   });
 
   const section = $derived(toSectionState(active, { isEmpty: () => all.length === 0 }));
@@ -88,7 +108,9 @@
   function peekClick(event: MouseEvent) {
     if (!wide.current || event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[data-row-primary]');
+    const link = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>(
+      'a[data-row-primary]',
+    );
     const id = link?.getAttribute('href')?.split('/orders/')[1]?.split(/[?#]/)[0];
     if (!id) return;
     event.preventDefault();
@@ -109,7 +131,8 @@
     {
       id: 'order',
       header: m.orders_col_order(),
-      accessorFn: (r) => `${r.orderNumber} ${r.tableNumber ?? ''} ${r.lines.map((l) => l.name).join(' ')}`,
+      accessorFn: (r) =>
+        `${r.orderNumber} ${r.tableNumber ?? ''} ${r.lines.map((l) => l.name).join(' ')}`,
       meta: { primary: true, label: m.orders_col_order() },
       cell: ({ row }) => renderSnippet(orderCell, row.original),
     },
@@ -117,16 +140,25 @@
       id: 'items',
       header: m.orders_items_label(),
       accessorFn: (r) => itemCount(r),
-      meta: { label: m.orders_items_label(), headerClass: 'max-xl:hidden', cellClass: 'max-xl:hidden' },
+      meta: {
+        label: m.orders_items_label(),
+        headerClass: 'max-xl:hidden',
+        cellClass: 'max-xl:hidden',
+      },
       cell: ({ row }) => renderSnippet(itemsCell, row.original),
     },
-    {
-      id: 'kitchen',
-      header: m.orders_col_kitchen(),
-      accessorFn: (r) => r.status,
-      meta: { label: m.orders_col_kitchen() },
-      cell: ({ row }) => renderSnippet(kitchenCell, row.original),
-    },
+    ...(o.access.kitchen
+      ? [
+          {
+            id: 'kitchen',
+            header: m.orders_col_kitchen(),
+            accessorFn: (r: OrderView) => r.status,
+            meta: { label: m.orders_col_kitchen() },
+            cell: ({ row }: { row: { original: OrderView } }) =>
+              renderSnippet(kitchenCell, row.original),
+          } satisfies ColumnDef<OrderView>,
+        ]
+      : []),
     {
       id: 'age',
       header: m.orders_col_age(),
@@ -138,7 +170,11 @@
       id: 'payment',
       header: m.orders_col_payment(),
       accessorFn: (r) => r.paymentStatus,
-      meta: { label: m.orders_col_payment(), headerClass: 'max-lg:hidden', cellClass: 'max-lg:hidden' },
+      meta: {
+        label: m.orders_col_payment(),
+        headerClass: 'max-lg:hidden',
+        cellClass: 'max-lg:hidden',
+      },
       cell: ({ row }) => renderSnippet(paymentCell, row.original),
     },
     {
@@ -180,7 +216,9 @@
   {@const source = sourceLabel(r)}
   <span class="flex min-w-0 flex-col">
     <span class="flex items-center gap-2">
-      <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight tabular-nums">{shortNumber(r)}</span>
+      <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight tabular-nums"
+        >{shortNumber(r)}</span
+      >
       {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
       {#if r.channel}<AppOrderChip
           channel={r.channel}
@@ -217,7 +255,14 @@
 {#snippet actionsCell(r: OrderView)}
   <span class="flex items-center justify-end gap-1">
     {#if o.access.changeStatus}
-      <OrderVerb order={r} businessId={o.businessId} client={w.client} onChanged={refresh} onTakePayment={o.access.pay ? takePayment : undefined} />
+      <OrderVerb
+        size="md"
+        order={r}
+        businessId={o.businessId}
+        client={w.client}
+        onChanged={refresh}
+        onTakePayment={o.access.pay ? takePayment : undefined}
+      />
     {/if}
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
@@ -235,7 +280,9 @@
           >{m.orders_open_order()}</DropdownMenu.Item
         >
         {#if o.access.pay && r.balanceDueMinor > 0n}
-          <DropdownMenu.Item onSelect={() => takePayment(r)}>{m.orders_take_payment()}</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => takePayment(r)}
+            >{m.orders_take_payment()}</DropdownMenu.Item
+          >
         {/if}
         {#if o.access.reprintKot}
           <DropdownMenu.Item onSelect={() => kot(r)}>{m.orders_reprint_kot()}</DropdownMenu.Item>
@@ -263,91 +310,98 @@
   ></svelte:head
 >
 
-<div class="flex flex-col gap-5">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <SegmentedControl
-      aria-label={m.orders_type_label()}
-      size="touch"
-      bind:value={type}
-      options={[
-        { value: 'all', label: m.common_all(), count: counts.all },
-        { value: 'dine_in', label: orderTypeLabel('dine_in'), count: counts.dine_in },
-        { value: 'takeaway', label: orderTypeLabel('takeaway'), count: counts.takeaway },
-        ...(counts.delivery > 0
-          ? [{ value: 'delivery', label: orderTypeLabel('delivery'), count: counts.delivery }]
-          : []),
-      ]}
-    />
-    <SegmentedControl
-      aria-label={m.orders_layout_label()}
-      bind:value={view}
-      onValueChange={(v) => writePendingView(browserStorage(), v as PendingView)}
-      options={[
-        { value: 'table', label: m.orders_layout_list(), icon: 'orders' },
-        { value: 'by-table', label: m.orders_layout_by_table(), icon: 'tables' },
-      ]}
-    />
-  </div>
+<div class="flex flex-col gap-6">
+  {#if tables}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <SegmentedControl
+        aria-label={m.orders_type_label()}
+        size="touch"
+        bind:value={type}
+        options={[
+          { value: 'all', label: m.common_all(), count: counts.all },
+          { value: 'dine_in', label: orderTypeLabel('dine_in'), count: counts.dine_in },
+          { value: 'takeaway', label: orderTypeLabel('takeaway'), count: counts.takeaway },
+          ...(counts.delivery > 0
+            ? [{ value: 'delivery', label: orderTypeLabel('delivery'), count: counts.delivery }]
+            : []),
+        ]}
+      />
+      <SegmentedControl
+        aria-label={m.orders_layout_label()}
+        value={view}
+        onValueChange={(v) => {
+          stored = v as PendingView;
+          writePendingView(browserStorage(), stored);
+        }}
+        options={[
+          { value: 'table', label: m.orders_layout_list(), icon: 'orders' },
+          { value: 'by-table', label: m.orders_layout_by_table(), icon: 'tables' },
+        ]}
+      />
+    </div>
+  {/if}
 
   {#if section.status === 'forbidden'}
-    <StateNotice
-      icon="forbidden"
+    <PageEmpty
+      kind="restricted"
       title={m.orders_open_forbidden_title()}
-      body={m.orders_open_forbidden_body()}
+      description={m.orders_open_forbidden_body()}
     />
   {:else if grouped && section.status === 'data'}
     <div class="flex flex-col gap-8">
       {#each grouped.tables as [table, orders] (table)}
         {@const due = orders.reduce((n, x) => n + x.balanceDueMinor, 0n)}
-        <section aria-label={m.orders_table_section({ table })} class="flex flex-col">
-          <h2 class="flex items-baseline gap-3 border-b pb-2 text-base font-semibold text-foreground">
-            {table}
-            <span class="text-sm font-normal text-muted-foreground"
-              >{due > 0n
-                ? m.orders_group_count_due({ count: orders.length, amount: money(due, o.currency) })
-                : m.orders_group_count({ count: orders.length })}</span
-            >
-          </h2>
+        <Section
+          title={m.orders_table_section({ table })}
+          description={due > 0n
+            ? m.orders_group_count_due({ count: orders.length, amount: money(due, o.currency) })
+            : m.orders_group_count({ count: orders.length })}
+        >
           <ul class="flex flex-col divide-y">
             {#each orders as r (r.id)}<li>{@render row(r)}</li>{/each}
           </ul>
-        </section>
+        </Section>
       {/each}
       {#if grouped.rest.length > 0}
-        <section aria-label={m.orders_takeaway_delivery()} class="flex flex-col">
-          <h2 class="border-b pb-2 text-base font-semibold text-foreground">
-            {m.orders_takeaway_delivery()}
-          </h2>
+        <Section title={m.orders_takeaway_delivery()}>
           <ul class="flex flex-col divide-y">
             {#each grouped.rest as r (r.id)}<li>{@render row(r)}</li>{/each}
           </ul>
-        </section>
+        </Section>
       {/if}
     </div>
   {:else}
     <div onclickcapture={peekClick}>
-    <DataTable
-      {model}
-      label={m.orders_open_orders()}
-      status={section.status === 'loading' ? 'loading' : section.status === 'error' ? 'error' : section.status === 'empty' ? 'empty' : 'data'}
-      errorMessage={section.status === 'error' ? section.error.message : undefined}
-      onRetry={() => active.refetch()}
-      retrying={active.isFetching}
-      rowHref={(r) => `${o.tenant}/orders/${r.id}`}
-      rowLabel={(r) => m.orders_order_number({ number: shortNumber(r) })}
-      skeletonRows={6}
-    >
-      {#snippet cardRow(r)}{@render row(r.original)}{/snippet}
-      {#snippet empty()}
-        <StateNotice
-          icon="orders"
-          title={m.orders_open_empty_title()}
-          body={m.orders_open_empty_body({ vertical })}
-          href="{o.tenant}/pos"
-          action={m.orders_open_pos()}
-        />
-      {/snippet}
-    </DataTable>
+      <DataTable
+        {model}
+        label={m.orders_open_orders()}
+        status={section.status === 'loading'
+          ? 'loading'
+          : section.status === 'error'
+            ? 'error'
+            : section.status === 'empty'
+              ? 'empty'
+              : 'data'}
+        errorMessage={section.status === 'error' ? section.error.message : undefined}
+        onRetry={() => active.refetch()}
+        retrying={active.isFetching}
+        rowHref={(r) => `${o.tenant}/orders/${r.id}`}
+        rowLabel={(r) => m.orders_order_number({ number: shortNumber(r) })}
+        skeletonRows={6}
+      >
+        {#snippet cardRow(r)}{@render row(r.original)}{/snippet}
+        {#snippet empty()}
+          <PageEmpty
+            kind="first-run"
+            icon="orders"
+            title={m.orders_open_empty_title()}
+            description={m.orders_open_empty_body({ vertical })}
+            action={o.access.tillSale
+              ? { label: m.orders_open_pos(), href: `${o.tenant}/pos`, icon: 'arrow-right' }
+              : null}
+          />
+        {/snippet}
+      </DataTable>
     </div>
   {/if}
 </div>

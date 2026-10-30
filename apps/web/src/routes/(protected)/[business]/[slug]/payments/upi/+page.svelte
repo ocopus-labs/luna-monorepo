@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    callNumber,
     confirmUpiPayment,
     disputeUpiPayment,
     fetchUpiToVerify,
@@ -12,20 +13,25 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
+    BucketBar,
     Button,
     ConfirmDialog,
-    EmptyState,
     Field,
-    Icon,
+    ListSkeleton,
+    PageEmpty,
+    PageHeader,
     SegmentedControl,
-    Skeleton,
+    Section,
     StatusBadge,
     Textarea,
+    cellMoneyText,
+    countText,
+    moneyText,
     toast,
+    type Bucket,
   } from '@ocopus/ui';
   import { financePage } from '$lib/finance/access';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
@@ -37,6 +43,9 @@
    * confirms it, or marks it not received, which makes the order's balance
    * due again (a receivable: the tax invoice stands, no credit note).
    * MANAGER+ (the rows carry amounts). Plain rows, hairline dividers.
+   * UI-4d List: above the rows, how long the UPI still to check has been
+   * waiting (the server's ageing over every unverified payment, in the
+   * business currency), as one bar; Confirm / Not received stay 48 px.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -74,6 +83,34 @@
       return '';
     }
   }
+
+  /** What staff call the order: the till's offline ref ("A-0042") or the order's number. */
+  const orderRef = (i: UpiVerificationItem) =>
+    i.offlineRef ?? `#${callNumber({ orderNumber: i.orderNumber })}`;
+
+  // ── Ageing (unverified only; the business currency, never summed across) ──
+  const cur = $derived(p?.currency ?? 'INR');
+  const age = $derived(list.data?.ageing?.find((a) => a.currency === cur) ?? null);
+  const otherCurrencies = $derived(
+    (list.data?.ageing ?? []).filter((a) => a.currency !== cur).map((a) => a.currency),
+  );
+  const AGE_LABELS = {
+    recent: () => m.finance_u4_upi_age_recent(),
+    week: () => m.finance_u4_upi_age_week(),
+    older: () => m.finance_u4_upi_age_older(),
+  } as const;
+  const AGE_TONES = { recent: 2, week: 'warning', older: 'destructive' } as const;
+  const buckets = $derived<Bucket[]>(
+    (age?.buckets ?? []).map((b) => ({
+      id: b.id,
+      label: `${AGE_LABELS[b.id]()} · ${countText(b.count)}`,
+      value: b.amount,
+      display: cellMoneyText(b.amount, cur)?.short ?? '',
+      exact: money(b.amount, cur),
+      tone: AGE_TONES[b.id],
+      hatched: b.id === 'recent',
+    })),
+  );
 
   let busy = $state<string | null>(null);
   async function refresh() {
@@ -129,44 +166,68 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.upiVerify}
-  <StateNotice
-    icon="forbidden"
-    title={m.finance_upi_forbidden()}
-    body={m.finance_upi_forbidden_body()}
-  />
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.finance_upi_title()}
+      back={{ href: `${p.tenant}/payments`, label: m.finance_pay_payments() }}
+    />
+    <PageEmpty
+      kind="restricted"
+      title={m.finance_upi_forbidden()}
+      description={m.finance_upi_forbidden_body()}
+    />
+  </div>
 {:else}
-  <div class="flex flex-col gap-6 pb-24 sm:pb-8" data-upi-to-verify>
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex max-w-2xl flex-col gap-1">
-        <a
-          href={`${p.tenant}/payments`}
-          class="inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-muted-foreground underline-offset-4 hover:underline"
-          ><Icon name="arrow-left" size={16} />{m.finance_pay_payments()}</a
-        >
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {m.finance_upi_title()}
-        </h1>
-        <p class="text-sm text-muted-foreground">
-          {m.finance_upi_lead()}
-        </p>
-      </div>
-      <SegmentedControl
-        aria-label={m.finance_upi_show()}
-        size="touch"
-        value={status}
-        onValueChange={(v) =>
-          (status = v === 'verified' ? 'verified' : v === 'disputed' ? 'disputed' : 'unverified')}
-        options={[
-          {
-            value: 'unverified',
-            label: m.finance_upi_to_check(),
-            count: list.data ? list.data.openCount : null,
-          },
-          { value: 'verified', label: m.finance_upi_confirmed() },
-          { value: 'disputed', label: m.finance_upi_not_received() },
-        ]}
-      />
-    </header>
+  <div class="flex flex-col gap-8 pb-24 sm:pb-8" data-upi-to-verify>
+    <PageHeader
+      title={m.finance_upi_title()}
+      description={m.finance_upi_lead()}
+      back={{ href: `${p.tenant}/payments`, label: m.finance_pay_payments() }}
+    >
+      {#snippet actions()}
+        <SegmentedControl
+          aria-label={m.finance_upi_show()}
+          size="touch"
+          value={status}
+          onValueChange={(v) =>
+            (status = v === 'verified' ? 'verified' : v === 'disputed' ? 'disputed' : 'unverified')}
+          options={[
+            {
+              value: 'unverified',
+              label: m.finance_upi_to_check(),
+              count: list.data ? list.data.openCount : null,
+            },
+            { value: 'verified', label: m.finance_upi_confirmed() },
+            { value: 'disputed', label: m.finance_upi_not_received() },
+          ]}
+        />
+      {/snippet}
+    </PageHeader>
+
+    {#if status === 'unverified' && age && age.count > 0}
+      <Section
+        title={m.finance_u4_upi_waiting_title({
+          count: age.count,
+          amount: moneyText(age.amount, cur)?.short ?? '',
+        })}
+        description={m.finance_u4_upi_waiting_lead()}
+        id="upi-ageing"
+      >
+        <BucketBar label={m.finance_u4_upi_waiting_aria()} {buckets} total={age.amount} />
+        {#snippet footnote()}
+          {[
+            age.count > (list.data?.items.length ?? 0)
+              ? m.finance_u4_upi_rows_note({ shown: list.data?.items.length ?? 0, count: age.count })
+              : null,
+            otherCurrencies.length
+              ? m.finance_u4_upi_other_currency({ currencies: otherCurrencies.join(', ') })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        {/snippet}
+      </Section>
+    {/if}
 
     <SectionView
       state={section.current}
@@ -175,25 +236,11 @@
       retrying={list.isFetching}
     >
       {#snippet loading()}
-        <div class="flex flex-col divide-y border-y">
-          {#each [0, 1, 2] as i (i)}
-            <div class="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
-              <div class="flex w-32 shrink-0 flex-col gap-1.5">
-                <Skeleton class="h-6 w-20" /><Skeleton class="h-3 w-16" />
-              </div>
-              <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                <Skeleton class="h-4 w-28" /><Skeleton class="h-4 w-64 max-w-full" />
-              </div>
-              <div class="flex shrink-0 gap-2">
-                <Skeleton class="h-12 w-36" /><Skeleton class="h-12 w-28" />
-              </div>
-            </div>
-          {/each}
-        </div>
+        <ListSkeleton rows={3} />
       {/snippet}
       {#snippet empty()}
-        <EmptyState
-          align="start"
+        <PageEmpty
+          kind={status === 'unverified' ? 'first-run' : 'filtered'}
           icon="check-circle"
           level={3}
           title={status === 'unverified' ? m.finance_upi_nothing() : m.finance_upi_none_yet()}
@@ -213,13 +260,13 @@
                 <span class="text-[1.0625rem] font-semibold text-foreground tabular-nums"
                   >{money(i.amount, i.currency)}</span
                 >
-                <span class="text-xs text-muted-foreground">{i.offlineRef ?? i.orderNumber}</span>
+                <span class="text-xs text-muted-foreground">{orderRef(i)}</span>
               </div>
               <div class="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
                 <a
                   class="inline-flex min-h-11 items-center self-start font-medium text-foreground underline-offset-4 hover:underline"
                   href={`${p.tenant}/orders/${i.orderId}`}
-                  >{m.finance_upi_order({ number: i.orderNumber })}</a
+                  >{m.finance_upi_order({ number: callNumber({ orderNumber: i.orderNumber }) })}</a
                 >
                 <span class="text-muted-foreground">
                   {i.deviceName

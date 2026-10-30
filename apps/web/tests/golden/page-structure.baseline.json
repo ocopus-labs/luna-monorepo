@@ -2,13 +2,13 @@
   "$comment": "UI-3 page-structure ratchet (page-structure.spec.ts, archetypes.md §10). smallTargets = targets under 40 px in the main area at 1280 x 800; known = truncated figures / sideways tables a UI-4 PR still has to fix. Entries only go down: PAGE_STRUCTURE_UPDATE=1 rewrites it from a run and never raises one.",
   "pages": {
     "hq-purchasing": {
-      "smallTargets": 5
+      "smallTargets": 0
     },
     "store-dashboard": {
-      "smallTargets": 11
+      "smallTargets": 9
     },
     "products": {
-      "smallTargets": 51
+      "smallTargets": 26
     },
     "product-detail": {
       "smallTargets": 0
@@ -23,10 +23,10 @@
       "smallTargets": 0
     },
     "orders-history": {
-      "smallTargets": 100
+      "smallTargets": 0
     },
     "orders-returns": {
-      "smallTargets": 5
+      "smallTargets": 0
     },
     "stock": {
       "smallTargets": 0
@@ -47,10 +47,10 @@
       "smallTargets": 0
     },
     "team": {
-      "smallTargets": 3
+      "smallTargets": 0
     },
     "reports": {
-      "smallTargets": 2
+      "smallTargets": 0
     },
     "payables": {
       "smallTargets": 0
@@ -65,6 +65,18 @@
       "smallTargets": 0
     },
     "receivables": {
+      "smallTargets": 0
+    },
+    "orders-overview": {
+      "smallTargets": 0
+    },
+    "orders-open": {
+      "smallTargets": 0
+    },
+    "cash-drawer": {
+      "smallTargets": 0
+    },
+    "upi-to-verify": {
       "smallTargets": 0
     }
   }

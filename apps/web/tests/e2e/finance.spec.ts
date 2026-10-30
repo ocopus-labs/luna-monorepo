@@ -63,7 +63,8 @@ test('drawer: open, a sale and a split sale move the expected amount, close shor
   await login(page, host.email);
   await page.goto(`${host.business.base}/cash-drawer`);
   await settle(page);
-  await expect(page.getByText('Closed', { exact: true })).toBeVisible();
+  // UI-4d: a drawer that was never opened is one first-run step, not a "Closed" figure.
+  await expect(page.getByText('The drawer hasn’t been opened yet')).toBeVisible();
 
   await expect(async () => {
     await page.getByRole('button', { name: 'Open drawer' }).click();

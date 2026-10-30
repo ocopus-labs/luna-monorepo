@@ -162,6 +162,11 @@ export const PAYMENT_ROW_KEPT = [
   'refundableAmount',
   'refundedAmount',
   'pendingRefundAmount',
+  // UI-4d: the order's call number, the business's own invoice number and the
+  // UPI check state (no personal data), so saved rows read as online.
+  'dailyNumber',
+  'invoiceNumber',
+  'verification',
 ] as const;
 export const PAYMENT_ROW_NULLED = [
   'customerName',

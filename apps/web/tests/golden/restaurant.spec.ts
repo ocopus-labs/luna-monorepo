@@ -54,7 +54,13 @@ test('restaurant: open the till, sell, take cash, the order is paid and listed',
 
   // 1. Open the till: the cash drawer with a float.
   await openPage(page, host, '/cash-drawer');
-  await expect(page.getByText('Closed', { exact: true })).toBeVisible();
+  // UI-4d: a drawer never opened is a first-run step; one closed before says "Closed".
+  await expect(
+    page
+      .getByText('Closed', { exact: true })
+      .or(page.getByText('The drawer hasn’t been opened yet'))
+      .first(),
+  ).toBeVisible();
   await expect(async () => {
     await page.getByRole('button', { name: 'Open drawer' }).click();
     await expect(page.getByRole('dialog', { name: 'Open the drawer' })).toBeVisible({
@@ -435,9 +441,9 @@ test('restaurant: a partial cash return, an exchange-credit return, and a new sa
 
   // 5. Orders › Returns lists both.
   await openPage(page, host, '/orders/returns');
-  await expect(page.locator('[data-return-row]')).toHaveCount(2);
+  await expect(page.locator('[data-returns-list] a[data-row-primary]')).toHaveCount(2);
   await shot('returns-list');
-  await page.locator('[data-return-row]').first().click();
+  await page.locator('[data-returns-list] a[data-row-primary]').first().click();
   await expect(page.locator('[data-return-detail]')).toContainText('Exchange credit');
   await shot('return-detail');
 

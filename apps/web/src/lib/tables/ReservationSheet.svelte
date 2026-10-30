@@ -23,7 +23,7 @@
     cn,
     toast,
   } from '@ocopus/ui';
-  import GuestNotice from '$lib/store/GuestNotice.svelte';
+  import GuestPrivacyLine from '$lib/store/GuestPrivacyLine.svelte';
   import { isTableConflict, writeMessage } from './errors';
   import type { TablesWorkspace } from './workspace';
 
@@ -257,7 +257,7 @@
             onclick={() => (d.showEmail = true)}>{m.tables_res_add_email()}</Button
           >
         {/if}
-        <GuestNotice
+        <GuestPrivacyLine
           restaurantName={w.page.businessName}
           slug={w.page.slug}
           surface="reservation"

@@ -73,6 +73,7 @@
         value={creditId}
         variant="ghost"
         size="sm"
+        class="min-h-10"
         aria-label={m.orders_ret_credit_copy()}
         label={m.common_copy()}
       />

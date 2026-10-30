@@ -34,7 +34,7 @@
 <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-3">
   <a
     {href}
-    class="flex min-w-0 items-baseline gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    class="flex min-h-10 min-w-0 items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
   >
     <span
       class="text-[1.0625rem] leading-6 font-semibold tracking-tight text-foreground tabular-nums hover:underline"
