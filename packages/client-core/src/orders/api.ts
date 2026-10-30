@@ -262,14 +262,13 @@ export async function fetchOrderSummary(
 export async function fetchOrderActivity(
   client: PolicyClient,
   businessId: string,
-  from: string,
-  to: string,
+  range: { readonly from: string; readonly to: string },
   init: FetchInit = {},
 ): Promise<OrderActivity> {
   return parseOrderActivity(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/orders/activity', {
-        params: { path: path(businessId), query: { from, to } as never },
+        params: { path: path(businessId), query: { from: range.from, to: range.to } as never },
         ...signalOf(init),
       }),
     ),

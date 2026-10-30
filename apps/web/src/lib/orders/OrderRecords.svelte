@@ -194,7 +194,7 @@
   const activity = createQuery(() => ({
     queryKey: ordersKeys.activity(o.businessId, calFrom, todayKey),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
-      fetchOrderActivity(w.client, o.businessId, calFrom, todayKey, { signal }),
+      fetchOrderActivity(w.client, o.businessId, { from: calFrom, to: todayKey }, { signal }),
     enabled: mode === 'history',
     staleTime: 5 * 60_000,
   }));

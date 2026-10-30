@@ -86,14 +86,14 @@
   const todayActivity = createQuery(() => ({
     queryKey: ordersKeys.activity(o.businessId, today, today),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
-      fetchOrderActivity(w.client, o.businessId, today, today, { signal }),
+      fetchOrderActivity(w.client, o.businessId, { from: today, to: today }, { signal }),
     refetchInterval: () => w.live.poll(60_000),
   }));
   // A closed day: kept out of the live refresh (perf-plan §2.3).
   const lastWeekActivity = createQuery(() => ({
     queryKey: ordersKeys.activity(o.businessId, lastWeek, lastWeek),
     queryFn: ({ signal }: { signal: AbortSignal }) =>
-      fetchOrderActivity(w.client, o.businessId, lastWeek, lastWeek, { signal }),
+      fetchOrderActivity(w.client, o.businessId, { from: lastWeek, to: lastWeek }, { signal }),
     staleTime: 30 * 60_000,
   }));
   const active = createQuery(() => activeQuery(w));
@@ -126,13 +126,12 @@
   const ordersToday = $derived(
     todaySummary.isError || !t ? null : t.count + local.current.newOrders,
   );
-  const salesToday = $derived(
-    t?.netMinor != null ? fromMinorUnits(t.netMinor, o.currency) : null,
-  );
+  const salesToday = $derived(t?.netMinor != null ? fromMinorUnits(t.netMinor, o.currency) : null);
   // Revenue renders only when the server sends it (BE-ORD-09: STAFF never
   // receive it). The role hint keeps the skeleton/error tile stable.
   const showSales = $derived(
-    (todaySummary.isSuccess && t?.netMinor != null) || (o.access.revenue && !todaySummary.isSuccess),
+    (todaySummary.isSuccess && t?.netMinor != null) ||
+      (o.access.revenue && !todaySummary.isSuccess),
   );
   const lastWeekDay = $derived(weekdayShort(lastWeek));
   const soFar = $derived(ordersBy(todayActivity.data, hourNow));
@@ -160,7 +159,8 @@
   const quietDay = $derived(ordersToday === 0 && active.isSuccess && open.length === 0);
   const anyOrder = createQuery(() => ({
     queryKey: ordersKeys.list(o.businessId, { limit: 1, offset: 0, by: 'created' }),
-    queryFn: () => fetchOrders(w.client, o.businessId, { limit: 1, offset: 0, by: 'created' }, o.timezone),
+    queryFn: () =>
+      fetchOrders(w.client, o.businessId, { limit: 1, offset: 0, by: 'created' }, o.timezone),
     enabled: quietDay && unsent.length === 0,
     staleTime: 5 * 60_000,
   }));
@@ -245,9 +245,7 @@
         label={m.orders_u4_open_now()}
         value={active.isError && !active.data ? null : countText(open.length)}
         sub={open.length > 0 && ready > 0 ? m.orders_u4_ready_count({ count: ready }) : null}
-        quietLine={active.isSuccess && open.length === 0
-          ? m.orders_u4_nothing_open()
-          : null}
+        quietLine={active.isSuccess && open.length === 0 ? m.orders_u4_nothing_open() : null}
         action={open.length > 0
           ? { href: `${o.tenant}/orders/pending`, label: m.orders_u4_see_open() }
           : null}
@@ -290,9 +288,11 @@
                   })}
                 </span>
                 <span class="truncate text-xs text-muted-foreground">
-                  {formatTime(v.order.createdAt, { timeZone: o.timezone })} · {m.offline_item_count({
-                    count: v.order.items.length,
-                  })}
+                  {formatTime(v.order.createdAt, { timeZone: o.timezone })} · {m.offline_item_count(
+                    {
+                      count: v.order.items.length,
+                    },
+                  )}
                 </span>
               </span>
               <StatusBadge tone={st.tone} label={st.label} />
@@ -308,7 +308,11 @@
         ? 'grid gap-10 xl:grid-cols-[minmax(0,1fr)_22.5rem]'
         : 'flex min-w-0 flex-col gap-10'}
     >
-      <Section title={m.orders_live_queue()} count={active.data ? open.length : null} id="live-queue">
+      <Section
+        title={m.orders_live_queue()}
+        count={active.data ? open.length : null}
+        id="live-queue"
+      >
         {#snippet actions()}
           {#if open.length > 8}
             <Button variant="ghost" href="{o.tenant}/orders/pending"
@@ -407,24 +411,24 @@
       {#if quietHours}
         <p class="text-sm text-muted-foreground">{m.orders_u4_no_orders_today()}</p>
       {:else}
-      <RoseChart
-        label={m.orders_u4_by_hour()}
-        description={m.orders_u4_by_hour_lead()}
-        data={petals}
-        highlight={peak}
-        highlightLabel={m.orders_u4_busiest_hour()}
-        valueLabel={m.orders_u4_orders()}
-        categoryLabel={m.orders_u4_hour()}
-        loading={todayActivity.isPending}
-        error={todayActivity.isError && !todayActivity.data
-          ? {
-              message: toPresentedError(todayActivity.error).message,
-              onRetry: () => void todayActivity.refetch(),
-            }
-          : null}
-        emptyText={m.orders_u4_no_orders_today()}
-        class="max-w-xl"
-      />
+        <RoseChart
+          label={m.orders_u4_by_hour()}
+          description={m.orders_u4_by_hour_lead()}
+          data={petals}
+          highlight={peak}
+          highlightLabel={m.orders_u4_busiest_hour()}
+          valueLabel={m.orders_u4_orders()}
+          categoryLabel={m.orders_u4_hour()}
+          loading={todayActivity.isPending}
+          error={todayActivity.isError && !todayActivity.data
+            ? {
+                message: toPresentedError(todayActivity.error).message,
+                onRetry: () => void todayActivity.refetch(),
+              }
+            : null}
+          emptyText={m.orders_u4_no_orders_today()}
+          class="max-w-xl"
+        />
       {/if}
     </Section>
   </div>

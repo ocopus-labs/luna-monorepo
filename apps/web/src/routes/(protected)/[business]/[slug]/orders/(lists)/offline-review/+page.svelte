@@ -143,165 +143,165 @@
   />
 {:else}
   <div data-offline-review>
-  <Section
-    title={m.offline_review_title()}
-    description={m.offline_review_lead()}
-    id="offline-review"
-  >
-    {#snippet actions()}
-      <SegmentedControl
-        aria-label={m.offline_review_show()}
-        size="touch"
-        value={status}
-        onValueChange={(v) => (status = v === 'resolved' ? 'resolved' : 'open')}
-        options={[
-          {
-            value: 'open',
-            label: m.offline_review_to_check(),
-            count: status === 'open' ? (list.data?.open ?? null) : null,
-          },
-          { value: 'resolved', label: m.offline_review_checked() },
-        ]}
-      />
-    {/snippet}
-
-    <SectionView
-      state={section.current}
-      noun={m.orders_noun_offline_review()}
-      onRetry={() => list.refetch()}
-      retrying={list.isFetching}
+    <Section
+      title={m.offline_review_title()}
+      description={m.offline_review_lead()}
+      id="offline-review"
     >
-      {#snippet loading()}
-        <ListSkeleton rows={3} />
-      {/snippet}
-      {#snippet empty()}
-        <PageEmpty
-          kind={status === 'open' ? 'first-run' : 'filtered'}
-          icon="check-circle"
-          title={status === 'open'
-            ? m.offline_review_empty_open()
-            : m.offline_review_empty_resolved()}
-          description={status === 'open'
-            ? m.offline_review_empty_open_body()
-            : m.offline_review_empty_resolved_body()}
+      {#snippet actions()}
+        <SegmentedControl
+          aria-label={m.offline_review_show()}
+          size="touch"
+          value={status}
+          onValueChange={(v) => (status = v === 'resolved' ? 'resolved' : 'open')}
+          options={[
+            {
+              value: 'open',
+              label: m.offline_review_to_check(),
+              count: status === 'open' ? (list.data?.open ?? null) : null,
+            },
+            { value: 'resolved', label: m.offline_review_checked() },
+          ]}
         />
       {/snippet}
-      {#snippet data(d)}
-        {#if d.devices.some((x) => x.chainBrokenAt) || d.stuck.length > 0}
-          <section aria-label={m.offline_review_tills()} class="flex flex-col divide-y border-y">
-            {#each d.devices.filter((x) => x.chainBrokenAt) as dev (dev.deviceId)}
-              <p class="flex items-start gap-3 py-3 text-sm" data-chain-broken>
-                <Icon name="warning" size={20} class="shrink-0 text-destructive" />
-                <span>
-                  <RichText
-                    text={m.offline_review_chain_broken({
-                      till: slot('till'),
-                      when: `${day(dev.chainBrokenAt)} ${time(dev.chainBrokenAt)}`,
-                    })}
-                  >
-                    {#snippet part()}<span class="font-medium text-foreground">{dev.name}</span
-                      >{/snippet}
-                  </RichText>
-                </span>
-              </p>
-            {/each}
-            {#if d.stuck.length > 0}
-              <p class="flex items-start gap-3 py-3 text-sm">
-                <Icon name="time" size={20} class="shrink-0 text-warning" />
-                <span class="text-muted-foreground">
-                  {m.offline_review_stuck({
-                    count: d.stuck.length,
-                    tills: [
-                      ...new Set(d.stuck.map((s) => s.deviceName ?? m.offline_review_a_till())),
-                    ].join(', '),
-                  })}
-                </span>
-              </p>
-            {/if}
-          </section>
-        {/if}
-        {#each groups(d) as g (g.key)}
-          <Section title={g.title} level={3}>
-            <ul class="flex flex-col divide-y">
-              {#each g.items as i (i.orderId)}
-                {@const shown = (status === 'open' ? i.openFlags : i.flags) as OfflineFlag[]}
-                <li
-                  class="flex flex-wrap items-start gap-x-6 gap-y-3 py-4"
-                  data-review-item={i.orderId}
-                >
-                  <div class="flex w-24 shrink-0 flex-col">
-                    <a
-                      class="inline-flex min-h-11 items-center font-mono text-[1.0625rem] font-semibold text-foreground underline-offset-4 hover:underline"
-                      href={`${p.tenant}/orders/${i.orderId}`}>{label(i)}</a
+
+      <SectionView
+        state={section.current}
+        noun={m.orders_noun_offline_review()}
+        onRetry={() => list.refetch()}
+        retrying={list.isFetching}
+      >
+        {#snippet loading()}
+          <ListSkeleton rows={3} />
+        {/snippet}
+        {#snippet empty()}
+          <PageEmpty
+            kind={status === 'open' ? 'first-run' : 'filtered'}
+            icon="check-circle"
+            title={status === 'open'
+              ? m.offline_review_empty_open()
+              : m.offline_review_empty_resolved()}
+            description={status === 'open'
+              ? m.offline_review_empty_open_body()
+              : m.offline_review_empty_resolved_body()}
+          />
+        {/snippet}
+        {#snippet data(d)}
+          {#if d.devices.some((x) => x.chainBrokenAt) || d.stuck.length > 0}
+            <section aria-label={m.offline_review_tills()} class="flex flex-col divide-y border-y">
+              {#each d.devices.filter((x) => x.chainBrokenAt) as dev (dev.deviceId)}
+                <p class="flex items-start gap-3 py-3 text-sm" data-chain-broken>
+                  <Icon name="warning" size={20} class="shrink-0 text-destructive" />
+                  <span>
+                    <RichText
+                      text={m.offline_review_chain_broken({
+                        till: slot('till'),
+                        when: `${day(dev.chainBrokenAt)} ${time(dev.chainBrokenAt)}`,
+                      })}
                     >
-                    <span class="text-xs text-muted-foreground">{i.offlineRef ?? ''}</span>
-                  </div>
-                  <div class="flex min-w-0 flex-1 flex-col gap-2">
-                    <p class="text-sm text-muted-foreground">
-                      {i.actorName
-                        ? m.offline_review_taken_by({
-                            time: time(i.capturedAt ?? i.createdAt),
-                            name: i.actorName,
-                          })
-                        : m.offline_review_taken({ time: time(i.capturedAt ?? i.createdAt) })} · {fmtMoney(
-                        i.total,
-                      )} · {i.balanceDue > 0
-                        ? m.offline_review_due({ amount: fmtMoney(i.balanceDue) })
-                        : m.offline_review_paid()}
-                    </p>
-                    <ul class="flex flex-col gap-1.5">
-                      {#each shown as f (f)}
-                        <li class="flex flex-wrap items-baseline gap-x-2 text-sm">
-                          <span class="font-medium text-foreground"
-                            >{OFFLINE_FLAG_TEXT[f]?.title ?? f}</span
-                          >
-                          <span class="text-muted-foreground"
-                            >{OFFLINE_FLAG_TEXT[f]?.action ?? ''}</span
-                          >
-                        </li>
-                      {/each}
-                    </ul>
-                    {#if figures(i).length > 0}
-                      <dl class="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-                        {#each figures(i) as fig (fig.label)}
-                          <div class="flex gap-2">
-                            <dt class="text-muted-foreground">{fig.label}</dt>
-                            <dd class="font-medium text-foreground tabular-nums">{fig.value}</dd>
-                          </div>
-                        {/each}
-                      </dl>
-                    {/if}
-                  </div>
-                  <div class="flex shrink-0 items-center gap-2">
-                    {#if status === 'open'}
-                      {#if p.access.offlineReviewResolve}
-                        <Button
-                          size="touch"
-                          variant="outline"
-                          aria-label={m.offline_review_ack_order({ label: label(i) })}
-                          loading={resolving === i.orderId}
-                          onclick={() => void acknowledge(i)}>{m.offline_review_ack()}</Button
-                        >
-                      {/if}
-                    {:else}
-                      <StatusBadge
-                        tone="success"
-                        label={i.reviewedByName
-                          ? m.offline_review_checked_by({ name: i.reviewedByName })
-                          : m.offline_review_checked()}
-                      />
-                    {/if}
-                    {#if i.status === 'cancelled'}<Badge tone="neutral"
-                        >{m.orders_status_cancelled()}</Badge
-                      >{/if}
-                  </div>
-                </li>
+                      {#snippet part()}<span class="font-medium text-foreground">{dev.name}</span
+                        >{/snippet}
+                    </RichText>
+                  </span>
+                </p>
               {/each}
-            </ul>
-          </Section>
-        {/each}
-      {/snippet}
-    </SectionView>
-  </Section>
+              {#if d.stuck.length > 0}
+                <p class="flex items-start gap-3 py-3 text-sm">
+                  <Icon name="time" size={20} class="shrink-0 text-warning" />
+                  <span class="text-muted-foreground">
+                    {m.offline_review_stuck({
+                      count: d.stuck.length,
+                      tills: [
+                        ...new Set(d.stuck.map((s) => s.deviceName ?? m.offline_review_a_till())),
+                      ].join(', '),
+                    })}
+                  </span>
+                </p>
+              {/if}
+            </section>
+          {/if}
+          {#each groups(d) as g (g.key)}
+            <Section title={g.title} level={3}>
+              <ul class="flex flex-col divide-y">
+                {#each g.items as i (i.orderId)}
+                  {@const shown = (status === 'open' ? i.openFlags : i.flags) as OfflineFlag[]}
+                  <li
+                    class="flex flex-wrap items-start gap-x-6 gap-y-3 py-4"
+                    data-review-item={i.orderId}
+                  >
+                    <div class="flex w-24 shrink-0 flex-col">
+                      <a
+                        class="inline-flex min-h-11 items-center font-mono text-[1.0625rem] font-semibold text-foreground underline-offset-4 hover:underline"
+                        href={`${p.tenant}/orders/${i.orderId}`}>{label(i)}</a
+                      >
+                      <span class="text-xs text-muted-foreground">{i.offlineRef ?? ''}</span>
+                    </div>
+                    <div class="flex min-w-0 flex-1 flex-col gap-2">
+                      <p class="text-sm text-muted-foreground">
+                        {i.actorName
+                          ? m.offline_review_taken_by({
+                              time: time(i.capturedAt ?? i.createdAt),
+                              name: i.actorName,
+                            })
+                          : m.offline_review_taken({ time: time(i.capturedAt ?? i.createdAt) })} · {fmtMoney(
+                          i.total,
+                        )} · {i.balanceDue > 0
+                          ? m.offline_review_due({ amount: fmtMoney(i.balanceDue) })
+                          : m.offline_review_paid()}
+                      </p>
+                      <ul class="flex flex-col gap-1.5">
+                        {#each shown as f (f)}
+                          <li class="flex flex-wrap items-baseline gap-x-2 text-sm">
+                            <span class="font-medium text-foreground"
+                              >{OFFLINE_FLAG_TEXT[f]?.title ?? f}</span
+                            >
+                            <span class="text-muted-foreground"
+                              >{OFFLINE_FLAG_TEXT[f]?.action ?? ''}</span
+                            >
+                          </li>
+                        {/each}
+                      </ul>
+                      {#if figures(i).length > 0}
+                        <dl class="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                          {#each figures(i) as fig (fig.label)}
+                            <div class="flex gap-2">
+                              <dt class="text-muted-foreground">{fig.label}</dt>
+                              <dd class="font-medium text-foreground tabular-nums">{fig.value}</dd>
+                            </div>
+                          {/each}
+                        </dl>
+                      {/if}
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                      {#if status === 'open'}
+                        {#if p.access.offlineReviewResolve}
+                          <Button
+                            size="touch"
+                            variant="outline"
+                            aria-label={m.offline_review_ack_order({ label: label(i) })}
+                            loading={resolving === i.orderId}
+                            onclick={() => void acknowledge(i)}>{m.offline_review_ack()}</Button
+                          >
+                        {/if}
+                      {:else}
+                        <StatusBadge
+                          tone="success"
+                          label={i.reviewedByName
+                            ? m.offline_review_checked_by({ name: i.reviewedByName })
+                            : m.offline_review_checked()}
+                        />
+                      {/if}
+                      {#if i.status === 'cancelled'}<Badge tone="neutral"
+                          >{m.orders_status_cancelled()}</Badge
+                        >{/if}
+                    </div>
+                  </li>
+                {/each}
+              </ul>
+            </Section>
+          {/each}
+        {/snippet}
+      </SectionView>
+    </Section>
   </div>
 {/if}

@@ -758,7 +758,7 @@
           count={liveCount}
           description={kitchenOn && !closed
             ? m.orders_detail_ready_of({ ready: readyCount, total: liveCount })
-            : null}
+            : undefined}
           id="items"
         >
           {#snippet actions()}

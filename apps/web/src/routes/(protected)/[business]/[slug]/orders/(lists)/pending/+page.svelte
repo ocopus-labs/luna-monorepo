@@ -25,7 +25,14 @@
   import { reprintKot } from '@ocopus/client-core';
   import { goto } from '$app/navigation';
   import AgeText from '$lib/orders/AgeText.svelte';
-  import { itemCount, itemsSummary, paymentStatus, placeLabel, shortNumber, sourceLabel } from '$lib/orders/format';
+  import {
+    itemCount,
+    itemsSummary,
+    paymentStatus,
+    placeLabel,
+    shortNumber,
+    sourceLabel,
+  } from '$lib/orders/format';
   import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
   import OrderPeek from '$lib/orders/OrderPeek.svelte';
   import { MediaQuery } from 'svelte/reactivity';
@@ -55,7 +62,9 @@
 
   const vertical = $derived(businessVertical());
   const active = createQuery(() => activeQuery(w));
-  const all = $derived(openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)));
+  const all = $derived(
+    openOrders(active.data).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+  );
 
   type TypeFilter = 'all' | 'dine_in' | 'takeaway' | 'delivery';
   let type = $state<TypeFilter>('all');
@@ -66,9 +75,7 @@
     delivery: all.filter((x) => x.orderType === 'delivery').length,
   });
   const tables = $derived(o.access.tables);
-  const rows = $derived(
-    type === 'all' || !tables ? all : all.filter((x) => x.orderType === type),
-  );
+  const rows = $derived(type === 'all' || !tables ? all : all.filter((x) => x.orderType === type));
   let stored = $state<PendingView>(readPendingView(browserStorage()));
   const view = $derived<PendingView>(tables ? stored : 'table');
   const grouped = $derived.by(() => {
@@ -77,10 +84,16 @@
     const tables = new Map<string, OrderView[]>();
     const rest: OrderView[] = [];
     for (const r of rows) {
-      if (r.orderType === 'dine_in' && r.tableNumber) tables.set(r.tableNumber, [...(tables.get(r.tableNumber) ?? []), r]);
+      if (r.orderType === 'dine_in' && r.tableNumber)
+        tables.set(r.tableNumber, [...(tables.get(r.tableNumber) ?? []), r]);
       else rest.push(r);
     }
-    return { tables: [...tables.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })), rest };
+    return {
+      tables: [...tables.entries()].sort(([a], [b]) =>
+        a.localeCompare(b, undefined, { numeric: true }),
+      ),
+      rest,
+    };
   });
 
   const section = $derived(toSectionState(active, { isEmpty: () => all.length === 0 }));
@@ -95,7 +108,9 @@
   function peekClick(event: MouseEvent) {
     if (!wide.current || event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[data-row-primary]');
+    const link = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>(
+      'a[data-row-primary]',
+    );
     const id = link?.getAttribute('href')?.split('/orders/')[1]?.split(/[?#]/)[0];
     if (!id) return;
     event.preventDefault();
@@ -116,7 +131,8 @@
     {
       id: 'order',
       header: m.orders_col_order(),
-      accessorFn: (r) => `${r.orderNumber} ${r.tableNumber ?? ''} ${r.lines.map((l) => l.name).join(' ')}`,
+      accessorFn: (r) =>
+        `${r.orderNumber} ${r.tableNumber ?? ''} ${r.lines.map((l) => l.name).join(' ')}`,
       meta: { primary: true, label: m.orders_col_order() },
       cell: ({ row }) => renderSnippet(orderCell, row.original),
     },
@@ -124,7 +140,11 @@
       id: 'items',
       header: m.orders_items_label(),
       accessorFn: (r) => itemCount(r),
-      meta: { label: m.orders_items_label(), headerClass: 'max-xl:hidden', cellClass: 'max-xl:hidden' },
+      meta: {
+        label: m.orders_items_label(),
+        headerClass: 'max-xl:hidden',
+        cellClass: 'max-xl:hidden',
+      },
       cell: ({ row }) => renderSnippet(itemsCell, row.original),
     },
     ...(o.access.kitchen
@@ -150,7 +170,11 @@
       id: 'payment',
       header: m.orders_col_payment(),
       accessorFn: (r) => r.paymentStatus,
-      meta: { label: m.orders_col_payment(), headerClass: 'max-lg:hidden', cellClass: 'max-lg:hidden' },
+      meta: {
+        label: m.orders_col_payment(),
+        headerClass: 'max-lg:hidden',
+        cellClass: 'max-lg:hidden',
+      },
       cell: ({ row }) => renderSnippet(paymentCell, row.original),
     },
     {
@@ -192,7 +216,9 @@
   {@const source = sourceLabel(r)}
   <span class="flex min-w-0 flex-col">
     <span class="flex items-center gap-2">
-      <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight tabular-nums">{shortNumber(r)}</span>
+      <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight tabular-nums"
+        >{shortNumber(r)}</span
+      >
       {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
       {#if r.channel}<AppOrderChip
           channel={r.channel}
@@ -229,7 +255,13 @@
 {#snippet actionsCell(r: OrderView)}
   <span class="flex items-center justify-end gap-1">
     {#if o.access.changeStatus}
-      <OrderVerb order={r} businessId={o.businessId} client={w.client} onChanged={refresh} onTakePayment={o.access.pay ? takePayment : undefined} />
+      <OrderVerb
+        order={r}
+        businessId={o.businessId}
+        client={w.client}
+        onChanged={refresh}
+        onTakePayment={o.access.pay ? takePayment : undefined}
+      />
     {/if}
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
@@ -247,7 +279,9 @@
           >{m.orders_open_order()}</DropdownMenu.Item
         >
         {#if o.access.pay && r.balanceDueMinor > 0n}
-          <DropdownMenu.Item onSelect={() => takePayment(r)}>{m.orders_take_payment()}</DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => takePayment(r)}
+            >{m.orders_take_payment()}</DropdownMenu.Item
+          >
         {/if}
         {#if o.access.reprintKot}
           <DropdownMenu.Item onSelect={() => kot(r)}>{m.orders_reprint_kot()}</DropdownMenu.Item>
@@ -277,33 +311,33 @@
 
 <div class="flex flex-col gap-6">
   {#if tables}
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <SegmentedControl
-      aria-label={m.orders_type_label()}
-      size="touch"
-      bind:value={type}
-      options={[
-        { value: 'all', label: m.common_all(), count: counts.all },
-        { value: 'dine_in', label: orderTypeLabel('dine_in'), count: counts.dine_in },
-        { value: 'takeaway', label: orderTypeLabel('takeaway'), count: counts.takeaway },
-        ...(counts.delivery > 0
-          ? [{ value: 'delivery', label: orderTypeLabel('delivery'), count: counts.delivery }]
-          : []),
-      ]}
-    />
-    <SegmentedControl
-      aria-label={m.orders_layout_label()}
-      value={view}
-      onValueChange={(v) => {
-        stored = v as PendingView;
-        writePendingView(browserStorage(), stored);
-      }}
-      options={[
-        { value: 'table', label: m.orders_layout_list(), icon: 'orders' },
-        { value: 'by-table', label: m.orders_layout_by_table(), icon: 'tables' },
-      ]}
-    />
-  </div>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <SegmentedControl
+        aria-label={m.orders_type_label()}
+        size="touch"
+        bind:value={type}
+        options={[
+          { value: 'all', label: m.common_all(), count: counts.all },
+          { value: 'dine_in', label: orderTypeLabel('dine_in'), count: counts.dine_in },
+          { value: 'takeaway', label: orderTypeLabel('takeaway'), count: counts.takeaway },
+          ...(counts.delivery > 0
+            ? [{ value: 'delivery', label: orderTypeLabel('delivery'), count: counts.delivery }]
+            : []),
+        ]}
+      />
+      <SegmentedControl
+        aria-label={m.orders_layout_label()}
+        value={view}
+        onValueChange={(v) => {
+          stored = v as PendingView;
+          writePendingView(browserStorage(), stored);
+        }}
+        options={[
+          { value: 'table', label: m.orders_layout_list(), icon: 'orders' },
+          { value: 'by-table', label: m.orders_layout_by_table(), icon: 'tables' },
+        ]}
+      />
+    </div>
   {/if}
 
   {#if section.status === 'forbidden'}
@@ -337,30 +371,36 @@
     </div>
   {:else}
     <div onclickcapture={peekClick}>
-    <DataTable
-      {model}
-      label={m.orders_open_orders()}
-      status={section.status === 'loading' ? 'loading' : section.status === 'error' ? 'error' : section.status === 'empty' ? 'empty' : 'data'}
-      errorMessage={section.status === 'error' ? section.error.message : undefined}
-      onRetry={() => active.refetch()}
-      retrying={active.isFetching}
-      rowHref={(r) => `${o.tenant}/orders/${r.id}`}
-      rowLabel={(r) => m.orders_order_number({ number: shortNumber(r) })}
-      skeletonRows={6}
-    >
-      {#snippet cardRow(r)}{@render row(r.original)}{/snippet}
-      {#snippet empty()}
-        <PageEmpty
-          kind="first-run"
-          icon="orders"
-          title={m.orders_open_empty_title()}
-          description={m.orders_open_empty_body({ vertical })}
-          action={o.access.tillSale
-            ? { label: m.orders_open_pos(), href: `${o.tenant}/pos`, icon: 'arrow-right' }
-            : null}
-        />
-      {/snippet}
-    </DataTable>
+      <DataTable
+        {model}
+        label={m.orders_open_orders()}
+        status={section.status === 'loading'
+          ? 'loading'
+          : section.status === 'error'
+            ? 'error'
+            : section.status === 'empty'
+              ? 'empty'
+              : 'data'}
+        errorMessage={section.status === 'error' ? section.error.message : undefined}
+        onRetry={() => active.refetch()}
+        retrying={active.isFetching}
+        rowHref={(r) => `${o.tenant}/orders/${r.id}`}
+        rowLabel={(r) => m.orders_order_number({ number: shortNumber(r) })}
+        skeletonRows={6}
+      >
+        {#snippet cardRow(r)}{@render row(r.original)}{/snippet}
+        {#snippet empty()}
+          <PageEmpty
+            kind="first-run"
+            icon="orders"
+            title={m.orders_open_empty_title()}
+            description={m.orders_open_empty_body({ vertical })}
+            action={o.access.tillSale
+              ? { label: m.orders_open_pos(), href: `${o.tenant}/pos`, icon: 'arrow-right' }
+              : null}
+          />
+        {/snippet}
+      </DataTable>
     </div>
   {/if}
 </div>
