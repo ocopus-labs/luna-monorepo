@@ -719,7 +719,7 @@
             <Button
               variant="ghost"
               size="sm"
-              class={cn('h-11 gap-1 px-1.5 font-normal', highlight === l.key && 'bg-muted')}
+              class={cn('h-11 min-w-11 gap-1 px-1.5 font-normal', highlight === l.key && 'bg-muted')}
               aria-pressed={highlight === l.key}
               aria-label="{l.label}: {stats.isError ? m.tables_layout_unknown() : (l.count ?? '…')}"
               onclick={() => (highlight = highlight === l.key ? null : l.key)}

@@ -103,7 +103,7 @@
           onValueChange={(v) => (party = v)}
         />
       {:else}
-        <Button type="button" variant="ghost" size="sm" onclick={() => (party = 9)}>8+</Button>
+        <Button type="button" variant="ghost" class="h-11" onclick={() => (party = 9)}>8+</Button>
       {/if}
     </div>
   </Field.Root>
