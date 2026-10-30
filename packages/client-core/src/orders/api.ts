@@ -16,6 +16,7 @@ import {
   parseOrderPayments,
   parseOrderStats,
   parseOrderSummary,
+  parseOrderActivity,
   parseRefunds,
   parseStations,
   type DisplayQueue,
@@ -25,6 +26,7 @@ import {
   type OrderPayments,
   type OrderStats,
   type OrderSummary,
+  type OrderActivity,
   type OrderView,
   type RefundView,
 } from './model';
@@ -68,6 +70,9 @@ export const ordersKeys = {
     ['biz', businessId, 'orders', 'list', filters] as const,
   summary: (businessId: string, filters: OrderListFilters) =>
     ['biz', businessId, 'orders', 'summary', filters] as const,
+  /** UI-4d `GET …/orders/activity`: orders per business day and hour (counts). */
+  activity: (businessId: string, from: string, to: string) =>
+    ['biz', businessId, 'orders', 'activity', from, to] as const,
   stats: (businessId: string, date: string | null) =>
     ['biz', businessId, 'orders', 'stats', date ?? 'today'] as const,
   approvals: (businessId: string, page: number, size: number) =>
@@ -246,6 +251,28 @@ export async function fetchOrderSummary(
       }),
     ),
     currency,
+  );
+}
+
+/**
+ * UI-4d: orders placed per business day (`YYYY-MM-DD`, business timezone)
+ * and per hour of the business's clock over `from`..`to` (inclusive, at most
+ * a year). Counts only.
+ */
+export async function fetchOrderActivity(
+  client: PolicyClient,
+  businessId: string,
+  from: string,
+  to: string,
+  init: FetchInit = {},
+): Promise<OrderActivity> {
+  return parseOrderActivity(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/orders/activity', {
+        params: { path: path(businessId), query: { from, to } },
+        ...signalOf(init),
+      }),
+    ),
   );
 }
 

@@ -318,6 +318,34 @@ export function parseOrderSummary(raw: unknown, currency: string): OrderSummary 
   };
 }
 
+/** UI-4d `GET …/orders/activity`: how busy the outlet was (counts only). */
+export interface OrderActivity {
+  readonly from: string;
+  readonly to: string;
+  readonly timeZone: string;
+  /** Every day of the window, oldest first; cancelled orders not in `orders`. */
+  readonly days: ReadonlyArray<{ date: string; orders: number; cancelled: number }>;
+  /** All 24 hours of the business's clock, summed over the window. */
+  readonly hours: ReadonlyArray<{ hour: number; orders: number }>;
+}
+
+export function parseOrderActivity(raw: unknown): OrderActivity {
+  const r = isRecord(raw) ? raw : {};
+  const days = Array.isArray(r.days) ? r.days.filter(isRecord) : [];
+  const hours = Array.isArray(r.hours) ? r.hours.filter(isRecord) : [];
+  return {
+    from: typeof r.from === 'string' ? r.from : '',
+    to: typeof r.to === 'string' ? r.to : '',
+    timeZone: typeof r.timeZone === 'string' ? r.timeZone : 'UTC',
+    days: days.map((d) => ({
+      date: typeof d.date === 'string' ? d.date : '',
+      orders: n(d.orders),
+      cancelled: n(d.cancelled),
+    })),
+    hours: hours.map((h) => ({ hour: n(h.hour), orders: n(h.orders) })),
+  };
+}
+
 /** `GET …/orders/counts`: the Orders badges (perf PR 2). */
 export interface OrderCounts {
   readonly pendingApproval: number;

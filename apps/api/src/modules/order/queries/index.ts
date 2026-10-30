@@ -1,6 +1,7 @@
 // CH-10: the order reads OrderService delegates to (lists, filters, detail,
 // badges, stats, salespeople, a table's bills).
 export { activeOrders } from './active-orders';
+export { orderActivity } from './order-activity';
 export { orderCounts, ordersSummary } from './order-aggregates';
 export { orderDetail } from './order-detail';
 export { orderFiltersSql, orderFiltersWhere } from './order-filters';

@@ -1,5 +1,7 @@
 import type { BusinessId, OrderId } from '@ocopus/domain';
+import { businessFinanceContext } from 'src/lib/common/utils/finance-range.util';
 import { roundMoney } from 'src/lib/payments';
+import { foldUpiAgeing, upiAgeingSql, type UpiAgeingRow } from './upi-ageing';
 import type {
   UpiVerificationFilter,
   UpiVerificationListResponseDto,
@@ -119,6 +121,15 @@ function toUpiItem(
   };
 }
 
+/** UI-4d: every unverified offline UPI by days waiting, per currency. */
+async function upiAgeing(deps: VerificationDeps, businessId: BusinessId) {
+  const { timeZone } = await businessFinanceContext(deps.prisma, businessId);
+  const rows = await deps.prisma.$queryRaw<UpiAgeingRow[]>(
+    upiAgeingSql(businessId, timeZone),
+  );
+  return foldUpiAgeing(rows);
+}
+
 /**
  * UPI payments a till recorded offline, newest first (200): by default
  * the unverified ones a manager still has to check against the bank or
@@ -129,10 +140,14 @@ export async function listUpiToVerify(
   businessId: BusinessId,
   status: UpiVerificationFilter,
 ): Promise<UpiVerificationListResponseDto> {
-  const [rows, openCount] = await readUpiRows(deps, businessId, status);
+  const [[rows, openCount], ageing] = await Promise.all([
+    readUpiRows(deps, businessId, status),
+    upiAgeing(deps, businessId),
+  ]);
   const names = await deviceNames(deps, businessId, rows);
   return {
     openCount,
+    ageing,
     items: rows.map((r) => toUpiItem(r, names)),
   };
 }

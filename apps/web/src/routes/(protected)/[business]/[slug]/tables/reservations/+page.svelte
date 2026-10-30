@@ -39,16 +39,17 @@
     DateStepper,
     Dialog,
     DropdownMenu,
-    EmptyState,
     ErrorState,
     Field,
     Icon,
     IconButton,
+    ListSkeleton,
     OptionGroup,
+    PageEmpty,
+    Section,
     SegmentedControl,
     Select,
     Skeleton,
-    StatStrip,
     StatusBadge,
     Textarea,
     Timeline,
@@ -57,6 +58,7 @@
     type TimelineBar,
     type TimelineRow,
   } from '@ocopus/ui';
+  import { BarChart, type BarDatum } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { writeMessage } from '$lib/tables/errors';
@@ -459,57 +461,81 @@
     writeReservationsView(storage, v);
   }
 
-  const statsView = $derived(
-    [
-      {
-        id: 'today',
-        label: m.common_today(),
-        value: stats.data ? String(stats.data.today) : stats.isError ? null : '·',
-        loading: stats.isPending,
-      },
-      {
-        id: 'upcoming',
-        label: m.tables_res_upcoming(),
-        value: stats.data ? String(stats.data.upcoming) : stats.isError ? null : '·',
-        loading: stats.isPending,
-      },
-      {
-        id: 'pending',
-        label: m.tables_res_status_pending(),
-        value: stats.data ? String(stats.data.pending) : stats.isError ? null : '·',
-        loading: stats.isPending,
-      },
-      {
-        id: 'confirmed',
-        label: m.tables_res_status_confirmed(),
-        value: stats.data ? String(stats.data.confirmed) : stats.isError ? null : '·',
-        loading: stats.isPending,
-      },
-      {
-        id: 'cancelled',
-        label: m.tables_res_status_cancelled(),
-        value: stats.data ? String(stats.data.cancelled) : stats.isError ? null : '·',
-        loading: stats.isPending,
-      },
-    ].map((s) => ({ ...s, onRetry: stats.isError ? () => stats.refetch() : null })),
-  );
   const total = $derived(list.data?.total ?? 0);
   const filtered = $derived(!!status || preset !== 'day' || date !== today);
+  /** Nothing booked ever: the page shows the first-run state instead of its toolbar. */
+  const firstRun = $derived(
+    stats.isSuccess && stats.data.total === 0 && !filtered && list.isSuccess && rows.length === 0,
+  );
+
+  // ── Guests by hour (UI-4d): booked (not yet, hatched) and seated against the seats ──
+  const dayAll = createQuery(() => ({
+    ...dayReservationsQuery(w, date),
+    enabled: r.read && preset === 'day',
+    notifyOnChangeProps: 'all' as const,
+  }));
+  const seats = $derived(
+    (tables.data ?? [])
+      .filter((x) => x.status !== 'out_of_service' && x.status !== 'maintenance')
+      .reduce((n, x) => n + x.capacity, 0),
+  );
+  const hourly = $derived.by((): BarDatum[] => {
+    const held = (dayAll.data ?? []).filter(
+      (b) => b.status !== 'cancelled' && b.status !== 'no_show',
+    );
+    if (held.length === 0) return [];
+    const spans = held.map((b) => {
+      const start = minutesOfDay(b.time);
+      return { b, start, end: start + b.durationMin };
+    });
+    const first = Math.min(17 * 60, ...spans.map((x) => Math.floor(x.start / 60) * 60));
+    const last = Math.min(24 * 60, Math.max(23 * 60, ...spans.map((x) => Math.ceil(x.end / 60) * 60)));
+    const out: BarDatum[] = [];
+    for (let h = first; h < last; h += 60) {
+      const here = spans.filter((x) => x.start < h + 60 && x.end > h);
+      const booked = here
+        .filter((x) => x.b.status === 'pending' || x.b.status === 'confirmed')
+        .reduce((n, x) => n + x.b.partySize, 0);
+      const seated = here
+        .filter((x) => x.b.status === 'seated' || x.b.status === 'completed')
+        .reduce((n, x) => n + x.b.partySize, 0);
+      const label = `${String(h / 60).padStart(2, '0')}:00`;
+      out.push({
+        id: label,
+        label,
+        values: { seated, booked },
+        display: {
+          seated: m.tables_guests_count({ count: String(seated) }),
+          booked: m.tables_guests_count({ count: String(booked) }),
+        },
+      });
+    }
+    return out;
+  });
 </script>
 
 <svelte:window onkeydown={onKey} />
 
 {#if !r.read}
-  <EmptyState
-    icon="lock"
-    align="start"
+  <PageEmpty
+    kind={r.reason === 'feature_disabled' ? 'locked' : 'restricted'}
     title={r.reason === 'feature_disabled' ? m.tables_res_off_title() : m.tables_res_role_title()}
     description={r.reason === 'feature_disabled'
       ? m.tables_res_off_body()
       : m.tables_res_role_body()}
   />
+{:else if firstRun}
+  <PageEmpty
+    kind="first-run"
+    icon="reservations"
+    title={m.tables_res_none_yet()}
+    description={m.tables_res_none_yet_body()}
+    action={r.write && !a.graceReadOnly
+      ? { label: m.tables_new_booking(), onclick: () => newBooking(), icon: 'calendar-add' }
+      : null}
+  />
 {:else}
-  <div class="flex flex-col gap-6 pb-24 lg:pb-8">
+  <div class="flex flex-col gap-8 pb-24 lg:pb-8">
     <!-- CX12: online booking requests waiting for staff (hidden when none). -->
     <OnlineRequests
       {w}
@@ -520,68 +546,71 @@
       onChanged={refresh}
     />
 
-    <!-- Next up -->
+    <!-- Next up: the one booking the host acts on next (TBL-FR-46). -->
     {#if todayList.isPending}
-      <Skeleton class="h-[4.5rem] w-full rounded-2xl" />
-    {:else if todayList.isError}
-      <div
-        class="flex items-center gap-3 rounded-2xl border px-5 py-4 text-sm text-muted-foreground"
-      >
-        {m.tables_res_today_failed()}
-        <Button variant="ghost" size="sm" onclick={() => todayList.refetch()}
-          >{m.common_retry()}</Button
-        >
-      </div>
+      <ListSkeleton rows={1} />
+    {:else if todayList.isError && !todayList.data}
+      <ErrorState
+        level={3}
+        title={m.tables_res_today_failed()}
+        message={m.tables_check_connection()}
+        onRetry={() => todayList.refetch()}
+        class="items-start text-left"
+      />
     {:else if nextUp}
       {@const rel = relative(nextUp)}
-      <section
-        class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border bg-card px-5 py-4"
-        aria-label={m.tables_res_next_up()}
-      >
-        <div class="flex flex-col">
-          <span class="text-[0.75rem] font-medium tracking-wide text-muted-foreground uppercase"
-            >{m.tables_res_next_up()}</span
-          >
+      <Section title={m.tables_res_next_up()} id="next-up">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3 border-y py-3">
           <span class="flex items-baseline gap-2">
-            <span class="text-[1.5rem] leading-8 font-semibold tabular-nums">{nextUp.time}</span>
+            <span class="text-[1.625rem] leading-8 font-semibold tracking-[-0.02em] tabular-nums"
+              >{nextUp.time}</span
+            >
             <span
               class={cn(
-                'text-[0.875rem] tabular-nums',
-                rel.late ? 'font-medium text-warning-soft-foreground' : 'text-muted-foreground',
+                'text-[0.875rem] whitespace-nowrap tabular-nums',
+                rel.late ? 'font-medium text-warning-ink' : 'text-muted-foreground',
               )}>{rel.text}</span
             >
           </span>
-        </div>
-        <div class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate text-[1rem] font-semibold text-foreground">{nextUp.name}</span>
-          <span class="truncate text-[0.875rem] text-muted-foreground">
-            {m.tables_guests_count({ count: String(nextUp.partySize) })} · {nextUp.tableName ??
-              m.tables_no_table()} · {reservationStatusLabel(nextUp.status)}{#if nextUp.notes}
-              · {nextUp.notes}{/if}
-          </span>
-        </div>
-        {#if r.write && !a.graceReadOnly}
-          <div class="flex gap-2">
-            {#if nextUp.status === 'pending'}
-              <Button
-                variant="outline"
-                size="touch"
-                disabled={busy === nextUp.id}
-                onclick={() => doAction(nextUp!, 'confirm')}>{m.common_confirm()}</Button
-              >
-            {/if}
-            <Button size="touch" onclick={() => doAction(nextUp!, 'seat')}>{m.tables_seat()}</Button
-            >
+          <div class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate text-[0.9375rem] font-semibold text-foreground">{nextUp.name}</span>
+            <span class="truncate text-[0.8125rem] text-muted-foreground">
+              {m.tables_guests_count({ count: String(nextUp.partySize) })} · {nextUp.tableName ??
+                m.tables_no_table()} · {reservationStatusLabel(nextUp.status)}{#if nextUp.notes}
+                · {nextUp.notes}{/if}
+            </span>
           </div>
-        {/if}
-      </section>
-    {:else}
-      <p class="rounded-2xl border border-dashed px-5 py-4 text-[0.9375rem] text-muted-foreground">
+          {#if r.write && !a.graceReadOnly}
+            <div class="flex gap-2">
+              {#if nextUp.status === 'pending'}
+                <Button
+                  variant="outline"
+                  size="touch"
+                  disabled={busy === nextUp.id}
+                  onclick={() => doAction(nextUp!, 'confirm')}>{m.common_confirm()}</Button
+                >
+              {/if}
+              <Button size="touch" onclick={() => doAction(nextUp!, 'seat')}
+                >{m.tables_seat()}</Button
+              >
+            </div>
+          {/if}
+        </div>
+      </Section>
+    {:else if stats.data && stats.data.total > 0}
+      <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-muted-foreground">
         {m.tables_no_more_bookings()}
+        {#if stats.data.upcoming > 0 && preset === 'day'}
+          <Button
+            variant="link"
+            class="h-10 px-0"
+            onclick={() => setParams({ view: 'upcoming', date: null })}
+            >{m.tables_u4_res_see_upcoming({ count: String(stats.data.upcoming) })}</Button
+          >
+        {/if}
       </p>
     {/if}
 
-    <StatStrip stats={statsView} />
 
     <!-- Filters -->
     <div class="flex flex-wrap items-center gap-3">
@@ -638,6 +667,32 @@
       {/if}
     </div>
 
+    {#if preset === 'day' && hourly.length > 0 && seats > 0}
+      <Section
+        title={m.tables_u4_res_by_hour_title()}
+        description={m.tables_u4_res_by_hour_lead({ seats: String(seats) })}
+        id="guests-by-hour"
+      >
+        <BarChart
+          label={m.tables_u4_res_by_hour_label({ day: formatDayKey(date) })}
+          description={m.tables_u4_res_by_hour_lead({ seats: String(seats) })}
+          data={hourly}
+          series={[
+            { key: 'seated', label: m.tables_u4_res_series_seated(), tone: 1 },
+            { key: 'booked', label: m.tables_u4_res_series_booked(), tone: 2, pending: true },
+          ]}
+          stacked
+          categories="ordered"
+          marks={[
+            { id: 'seats', value: seats, label: m.tables_u4_res_seats({ count: String(seats) }) },
+          ]}
+          scale={{ kind: 'count' }}
+          categoryLabel={m.tables_u4_res_hour()}
+          height="15rem"
+        />
+      </Section>
+    {/if}
+
     {#if timelineOn}
       {#if day.isPending || tables.isPending}
         <Skeleton class="h-96 w-full rounded-[20px]" />
@@ -676,15 +731,9 @@
           </p>{/if}
       {/if}
     {:else if list.isPending}
-      <div class="flex flex-col divide-y" aria-busy="true">
+      <div aria-busy="true">
         <span class="sr-only">{m.tables_res_loading()}</span>
-        {#each [0, 1, 2, 3, 4, 5] as i (i)}
-          <div class="flex items-center gap-4 py-4">
-            <Skeleton class="h-5 w-12" /><Skeleton class="h-5 w-48" /><Skeleton
-              class="h-5 w-10"
-            /><Skeleton class="ml-auto h-9 w-24" />
-          </div>
-        {/each}
+        <ListSkeleton rows={6} />
       </div>
     {:else if list.isError}
       <ErrorState
@@ -694,24 +743,16 @@
         class="items-start text-left"
       />
     {:else if rows.length === 0}
-      <EmptyState
-        icon="reservations"
-        align="start"
-        title={filtered
-          ? preset === 'day'
-            ? date === today
-              ? m.tables_res_nothing_today()
-              : m.tables_res_nothing_for({ day: formatDayKey(date) })
-            : m.tables_res_no_match()
-          : m.tables_res_none_yet()}
-        description={filtered ? m.tables_res_try_another() : m.tables_res_none_yet_body()}
-      >
-        {#snippet actions()}
-          {#if r.write}<Button onclick={() => newBooking()}
-              ><Icon name="calendar-add" size={16} /> {m.tables_new_booking()}</Button
-            >{/if}
-        {/snippet}
-      </EmptyState>
+      <PageEmpty
+        kind="filtered"
+        title={preset === 'day'
+          ? date === today
+            ? m.tables_res_nothing_today()
+            : m.tables_res_nothing_for({ day: formatDayKey(date) })
+          : m.tables_res_no_match()}
+        description={m.tables_res_try_another()}
+        onClear={filtered ? () => setParams({ view: null, date: null, status: null }) : undefined}
+      />
     {:else}
       <div class="flex flex-col gap-6">
         {#each groups as g (g.key)}
@@ -793,8 +834,8 @@
                         {#if verb}
                           <Button
                             variant={verb === 'seat' ? 'primary' : 'outline'}
-                            size="sm"
-                            class="h-10 min-w-24"
+                            size="touch"
+                            class="min-w-24"
                             disabled={busy === b.id}
                             aria-busy={busy === b.id}
                             onclick={() => doAction(b, verb)}>{verbLabel(verb)}</Button

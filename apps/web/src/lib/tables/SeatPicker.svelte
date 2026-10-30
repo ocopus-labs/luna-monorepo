@@ -124,7 +124,7 @@
           </div>
         {/each}
         {#if choice && !choice.fits}
-          <p class="text-[0.8125rem] font-medium text-warning-soft-foreground">
+          <p class="text-[0.8125rem] font-medium text-warning-ink">
             {unsuitableText(choice, partySize)}.
           </p>
         {/if}

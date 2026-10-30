@@ -768,7 +768,7 @@
         <IconButton
           label={m.ui_canvas_zoom_out()}
           icon="minus"
-          size="sm"
+          size="md"
           onclick={() => zoomBy(1 / 1.25)}
           disabled={zoom <= 0.5}
         />
@@ -781,14 +781,14 @@
         <IconButton
           label={m.ui_canvas_zoom_in()}
           icon="plus"
-          size="sm"
+          size="md"
           onclick={() => zoomBy(1.25)}
           disabled={zoom >= 4}
         />
         <IconButton
           label={m.ui_canvas_fit()}
           icon="fullscreen"
-          size="sm"
+          size="md"
           onclick={fitView}
           disabled={zoom === 1 && centre === null}
         />

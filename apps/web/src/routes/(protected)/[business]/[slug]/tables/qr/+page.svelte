@@ -16,16 +16,16 @@
     ConfirmDialog,
     CopyButton,
     DropdownMenu,
-    EmptyState,
     ErrorState,
     Icon,
     IconButton,
+    ListSkeleton,
+    PageEmpty,
     QrCode,
-    Skeleton,
+    Section,
     toast,
   } from '@ocopus/ui';
   import QrDialog from '$lib/tables/QrDialog.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import { writeMessage } from '$lib/tables/errors';
   import { standPalette } from '$lib/tables/stand-palettes';
   import { getTablesWorkspace, refreshFloor, tablesQuery } from '$lib/tables/workspace';
@@ -175,25 +175,25 @@
 <svelte:head><title>{m.tables_qr_codes()} · {t.businessName}</title></svelte:head>
 
 {#if !a.qrView}
-  <StateNotice icon="lock" title={m.tables_qr_off_title()} body={m.tables_qr_off_body()} />
+  <PageEmpty kind="locked" title={m.tables_qr_off_title()} description={m.tables_qr_off_body()} />
 {:else}
-  <div class="flex flex-col gap-6 pb-10">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex flex-col gap-1">
-        <Button
-          variant="ghost"
-          href="{t.tenant}/tables/layout"
-          class="-ml-3 self-start text-muted-foreground"
-          ><Icon name="arrow-left" size={16} /> {m.tables_tab_floor()}</Button
-        >
-        <h2 class="text-[1.25rem] font-semibold text-foreground">{m.tables_qr_codes()}</h2>
-        <p class="text-[0.875rem] text-muted-foreground tabular-nums">
-          {m.tables_qr_have_code({
+  <div class="flex flex-col gap-4 pb-10">
+    <Button
+      variant="ghost"
+      href="{t.tenant}/tables/layout"
+      class="-ml-3 self-start text-muted-foreground"
+      ><Icon name="arrow-left" size={16} /> {m.tables_tab_floor()}</Button
+    >
+    <Section
+      title={m.tables_qr_codes()}
+      description={tables.isSuccess && all.length
+        ? m.tables_qr_have_code({
             done: String(all.length - missing.length),
             total: String(all.length),
-          })}
-        </p>
-      </div>
+          })
+        : undefined}
+    >
+      {#snippet actions()}
       <div class="flex flex-wrap gap-2">
         {#if a.qrManage && missing.length}
           <Button
@@ -255,14 +255,15 @@
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       </div>
-    </div>
+      {/snippet}
+      {#snippet footnote()}
+        {#if tables.isSuccess && all.length > 0 && all.length === missing.length}
+          {a.qrManage ? m.tables_u4_qr_print_needs_codes() : m.tables_u4_qr_print_needs_manager()}
+        {/if}
+      {/snippet}
 
     {#if tables.isPending}
-      <div class="flex flex-col divide-y">
-        {#each [0, 1, 2, 3] as i (i)}<div class="flex items-center gap-4 py-3">
-            <Skeleton class="size-10" /><Skeleton class="h-5 w-40" />
-          </div>{/each}
-      </div>
+      <div aria-busy="true"><ListSkeleton rows={4} /></div>
     {:else if tables.isError}
       <ErrorState
         title={m.tables_load_tables_failed()}
@@ -271,11 +272,12 @@
         class="items-start text-left"
       />
     {:else if all.length === 0}
-      <EmptyState
+      <PageEmpty
+        kind="first-run"
         icon="qr"
-        align="start"
         title={m.tables_qr_empty_title()}
         description={m.tables_qr_empty_body()}
+        action={{ label: m.tables_tab_floor(), href: `${t.tenant}/tables/layout`, icon: 'arrow-left' }}
       />
     {:else}
       {#each sections as s (s)}
@@ -381,7 +383,7 @@
                     </DropdownMenu.Content>
                   </DropdownMenu.Root>
                 {:else if a.qrManage}
-                  <Button variant="outline" size="sm" class="h-10" onclick={() => createOne(x)}
+                  <Button variant="outline" onclick={() => createOne(x)}
                     >{m.tables_qr_create_one()}</Button
                   >
                 {/if}
@@ -391,6 +393,7 @@
         </section>
       {/each}
     {/if}
+    </Section>
   </div>
 {/if}
 

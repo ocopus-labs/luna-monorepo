@@ -102,7 +102,7 @@ export function floorTable(
         ? late !== null
           ? m.tables_tile_late({ time: f.next.time })
           : f.next.time
-        : m.tables_status_reserved(),
+        : m.tables_u4_status_reserved(),
     ];
     description = [
       t.name,
@@ -181,10 +181,16 @@ export function spreadStacked<T extends { x: number; y: number; width: number; h
 export const compactMinutes = (min: number): string =>
   min < 60
     ? m.tables_minutes_short({ minutes: String(min) })
-    : m.tables_hours_short({
-        hours: String(Math.floor(min / 60)),
-        minutes: String(min % 60).padStart(2, '0'),
-      });
+    : min < 24 * 60
+      ? m.tables_hours_short({
+          hours: String(Math.floor(min / 60)),
+          minutes: String(min % 60).padStart(2, '0'),
+        })
+      : // A table left seated for days (a session nobody closed): days, not "332h 13".
+        m.tables_u4_days_short({
+          days: String(Math.floor(min / 1440)),
+          hours: String(Math.floor((min % 1440) / 60)),
+        });
 
 /**
  * A floor area as the canvas draws it. The room photo is laid over the

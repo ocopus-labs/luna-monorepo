@@ -40,11 +40,32 @@ export class UpiVerificationItemDto {
   deviceName: string | null;
 }
 
+/** UI-4d: one age bucket of the UPI still to verify. */
+export class UpiAgeBucketDto {
+  /** `recent` (today or yesterday), `week` (2–6 days), `older` (7+ days), on the business calendar. */
+  @ApiProperty({ enum: ['recent', 'week', 'older'] })
+  id: 'recent' | 'week' | 'older';
+  count: number;
+  amount: number;
+}
+
+/** UI-4d: every unverified offline UPI payment in one currency, by age. */
+export class UpiAgeingDto {
+  currency: string;
+  count: number;
+  amount: number;
+  @ApiProperty({ type: [UpiAgeBucketDto] })
+  buckets: UpiAgeBucketDto[];
+}
+
 export class UpiVerificationListResponseDto {
   @ApiProperty({ type: [UpiVerificationItemDto] })
   items: UpiVerificationItemDto[];
   /** Unverified UPI payments open now (the tab's count). */
   openCount: number;
+  /** UI-4d: all of those (not only the rows listed) by days waiting, per currency. */
+  @ApiProperty({ type: [UpiAgeingDto] })
+  ageing: UpiAgeingDto[];
 }
 
 export class DisputeUpiPaymentDto {

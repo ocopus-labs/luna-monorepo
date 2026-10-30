@@ -46,6 +46,7 @@ import {
   OrderCountsResponseDto,
   OrderListResponseDto,
   OrderSummaryResponseDto,
+  OrderActivityResponseDto,
   OrderStatsResponseDto,
   RejectOrderResponseDto,
   OrderQuoteResponseDto,
@@ -81,6 +82,7 @@ import {
   OrderByInvoiceQueryDto,
   ActiveOrdersQueryDto,
   OrderStatsQueryDto,
+  OrderActivityQueryDto,
 } from './dto';
 import {
   ActorThrottle,
@@ -249,6 +251,20 @@ export class OrderController {
     if (canSeeRevenue(actorOf(req).role)) return result;
     const { gross: _g, refunds: _r, net: _n, ...counts } = result.summary;
     return { summary: counts };
+  }
+
+  /**
+   * UI-4d: orders placed per business day and per hour of the business's
+   * clock over `from`..`to` (at most a year). Counts only, so every orders
+   * reader may ask (the history list already shows these orders); no money.
+   */
+  @Get('activity')
+  @ApiOkResponse({ type: OrderActivityResponseDto })
+  async getOrderActivity(
+    @Param('businessId') businessId: string,
+    @Query() query: OrderActivityQueryDto,
+  ): Promise<OrderActivityResponseDto> {
+    return this.orderService.getOrderActivity(businessId, query.from, query.to);
   }
 
   /**

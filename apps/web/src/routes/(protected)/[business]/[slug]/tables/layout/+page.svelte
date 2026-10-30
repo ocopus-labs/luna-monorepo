@@ -45,13 +45,14 @@
     ConnectionIndicator,
     Dialog,
     DropdownMenu,
-    EmptyState,
     ErrorState,
     Field,
     FloorCanvas,
     Icon,
     IconButton,
     Input,
+    PageEmpty,
+    PageHeader,
     QuantityStepper,
     RadioGroup,
     SegmentedControl,
@@ -662,7 +663,7 @@
     },
     {
       key: 'booked' as const,
-      label: m.tables_status_reserved(),
+      label: m.tables_u4_status_reserved(),
       count: counts?.reserved,
       swatch: 'border border-info/60 bg-info-soft',
     },
@@ -686,16 +687,18 @@
 <div
   class={cn(
     'flex min-h-0 flex-col gap-3',
-    hostView ? 'h-dvh bg-background p-3' : 'h-[calc(100dvh-10.25rem)] min-h-[30rem] max-md:h-auto',
+    hostView ? 'h-dvh bg-background p-3' : 'h-[calc(100dvh-13.5rem)] min-h-[30rem] max-md:h-auto',
   )}
 >
   {#if hostView}
-    <div class="flex h-12 shrink-0 items-center gap-3">
-      <IconButton label={m.tables_layout_leave_host()} icon="arrow-left" onclick={toggleHost} />
-      <h1 class="text-[1.125rem] font-semibold text-foreground">{m.tables_tab_floor()}</h1>
-      <span class="flex-1"></span>
-      <ConnectionIndicator state={w.floor.indicator} pollSeconds={30} />
-    </div>
+    <PageHeader title={m.tables_tab_floor()} class="shrink-0">
+      {#snippet leading()}
+        <IconButton label={m.tables_layout_leave_host()} icon="arrow-left" onclick={toggleHost} />
+      {/snippet}
+      {#snippet actions()}
+        <ConnectionIndicator state={w.floor.indicator} pollSeconds={30} />
+      {/snippet}
+    </PageHeader>
   {/if}
 
   <!-- One toolbar row: area · status legend (also a filter) · find · view · edit · more -->
@@ -768,7 +771,7 @@
         value={view}
         onValueChange={(v) => setView(v as 'plan' | 'cards')}
         class="shrink-0"
-        labelClass="@max-[76rem]:sr-only"
+        labelClass="@max-[56rem]:sr-only"
         options={[
           { value: 'plan', label: m.tables_layout_plan(), icon: 'floor-plan' },
           { value: 'cards', label: m.tables_layout_cards(), icon: 'columns' },
@@ -777,7 +780,7 @@
     {/if}
     {#if a.editLayout && view === 'plan' && tablet.matches}
       <Button variant="outline" class="shrink-0" disabled={a.graceReadOnly} onclick={startEditing}>
-        <Icon name="layout-edit" size={16} /><span class="@max-[76rem]:sr-only"
+        <Icon name="layout-edit" size={16} /><span class="@max-[64rem]:sr-only"
           >{m.tables_floor_edit_layout()}</span
         >
       </Button>
@@ -900,17 +903,15 @@
         </div>
       {:else if all.length === 0}
         <div class="p-6">
-          <EmptyState
+          <PageEmpty
+            kind="first-run"
             icon="tables"
             title={m.tables_qr_empty_title()}
             description={a.manage ? m.tables_layout_empty_manage() : m.tables_layout_empty_staff()}
-          >
-            {#snippet actions()}
-              {#if a.manage}<Button onclick={() => openEditor(null)}
-                  ><Icon name="plus" size={16} /> {m.tables_editor_add()}</Button
-                >{/if}
-            {/snippet}
-          </EmptyState>
+            action={a.manage
+              ? { label: m.tables_editor_add(), onclick: () => openEditor(null), icon: 'plus' }
+              : null}
+          />
         </div>
       {:else if view === 'plan'}
         <div class="absolute inset-0">
@@ -950,15 +951,14 @@
             <span class="flex-1"></span>
             <Button
               variant="ghost"
-              size="sm"
               aria-pressed={seatShowAll}
               onclick={() => (seatShowAll = !seatShowAll)}
             >
               {seatShowAll ? m.tables_layout_only_fit() : m.tables_show_all()}
             </Button>
-            <Button variant="outline" onclick={stopSeating}>{m.common_cancel()}</Button>
+            <Button variant="outline" size="touch" onclick={stopSeating}>{m.common_cancel()}</Button>
             {#if seatTarget}
-              <Button disabled={seatBusy} aria-busy={seatBusy} onclick={confirmSeat}
+              <Button size="touch" disabled={seatBusy} aria-busy={seatBusy} onclick={confirmSeat}
                 >{seatBusy ? m.tables_seating() : m.tables_seat()}</Button
               >
             {/if}
@@ -968,7 +968,7 @@
           <p
             class="absolute bottom-3 left-3 rounded-full bg-card px-3 py-1.5 text-[0.8125rem] shadow-sm {offline
               ? 'text-muted-foreground'
-              : 'text-warning-soft-foreground'}"
+              : 'text-warning-ink'}"
             data-saved-label={offline ? '' : undefined}
           >
             {offline ? m.tables_layout_saved_offline() : m.tables_layout_stale()}
@@ -1027,7 +1027,7 @@
                         : x.status === 'reserved'
                           ? f.next
                             ? `${f.next.time} · ${f.next.name.split(' ')[0]} · ${f.next.partySize}`
-                            : m.tables_status_reserved()
+                            : m.tables_u4_status_reserved()
                           : x.status === 'available'
                             ? m.tables_desc_seats({ capacity: String(x.capacity) })
                             : x.status === 'maintenance'

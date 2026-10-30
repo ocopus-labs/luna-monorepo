@@ -112,6 +112,20 @@ export interface PaymentSummary {
    * onto the account made in the period.
    */
   receivable: { count: number; onAccount: number; refunds: number; net: number };
+  /**
+   * UI-4d: money received by the order's channel and the method (the
+   * `gross` rule, one currency), biggest first; `toVerify` of each is UPI
+   * taken offline that nobody has checked yet.
+   */
+  byChannel?: Array<{
+    channel: string;
+    method: PaymentMethod;
+    count: number;
+    amount: number;
+    toVerify: number;
+  }>;
+  /** UI-4d: of `grossAmount`, UPI taken offline still to verify. */
+  toVerify?: { count: number; amount: number };
   /** Alias of `netAmount`, kept for one release. */
   totalAmount: number;
   /** Alias of `settledCount`, kept for one release. */

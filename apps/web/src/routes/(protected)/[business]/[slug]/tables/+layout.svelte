@@ -3,9 +3,8 @@
   import { formatDateKey, timeZoneLabel, type WaitlistEntryView } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { tablesKeys } from '@ocopus/client-core';
-  import { ConnectionIndicator, PageHeader, PageTabs } from '@ocopus/ui';
+  import { ConnectionIndicator, PageEmpty, PageHeader, PageTabs } from '@ocopus/ui';
   import { page } from '$app/state';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import OfflineBanner from '$lib/offline/OfflineBanner.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tablesPage } from '$lib/tables/access';
@@ -67,7 +66,7 @@
 
   const base = $derived(t ? `${t.tenant}/tables` : '');
   const path = $derived(page.url.pathname.replace(/\/+$/, ''));
-  const tabs = $derived(
+  const views = $derived(
     t
       ? [
           {
@@ -115,59 +114,55 @@
 {#if !t || !business}
   {@render children()}
 {:else if !t.access.read}
-  <PageHeader class="pb-8 sm:pb-10" title={m.nav_tables()} />
-  {#if t.access.reason === 'feature_disabled' || t.access.reason === 'feature_unavailable_for_type'}
-    <StateNotice
-      icon="lock"
-      title={m.tables_gate_off_title()}
-      body={m.tables_gate_off_body()}
-      href="/{business.type}/{business.slug}/settings"
-      action={m.tables_gate_open_settings()}
-    />
-  {:else if t.access.reason === 'plan'}
-    <StateNotice
-      icon="lock"
-      title={m.tables_gate_plan_title()}
-      body={m.tables_gate_plan_body()}
-      href="/dashboard/billing"
-      action={m.tables_gate_see_plans()}
-    />
-  {:else}
-    <StateNotice
-      icon="forbidden"
-      title={m.tables_gate_role_title()}
-      body={m.tables_gate_role_body({ business: business.name })}
-    />
-  {/if}
+  <div class="flex flex-col gap-8">
+    <PageHeader title={m.nav_tables()} />
+    {#if t.access.reason === 'feature_disabled' || t.access.reason === 'feature_unavailable_for_type'}
+      <PageEmpty
+        kind="locked"
+        title={m.tables_gate_off_title()}
+        description={m.tables_gate_off_body()}
+        action={{
+          label: m.tables_gate_open_settings(),
+          href: `/${business.type}/${business.slug}/settings`,
+        }}
+      />
+    {:else if t.access.reason === 'plan'}
+      <PageEmpty
+        kind="locked"
+        title={m.tables_gate_plan_title()}
+        description={m.tables_gate_plan_body()}
+        action={{ label: m.tables_gate_see_plans(), href: '/dashboard/billing' }}
+      />
+    {:else}
+      <PageEmpty
+        kind="restricted"
+        title={m.tables_gate_role_title()}
+        description={m.tables_gate_role_body({ business: business.name })}
+      />
+    {/if}
+  </div>
 {:else if bare}
   <!-- The full-screen host view hides the shell's banners (READ-08). -->
   <OfflineBanner touch />
   {@render children()}
 {:else}
-  <div class="flex min-h-0 flex-col">
-    <header class="flex flex-col gap-2">
-      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 class="text-[1.5rem] leading-8 font-semibold tracking-[-0.02em] text-foreground">
-          {m.nav_tables()}
-        </h1>
-        <p class="text-[0.8125rem] leading-5 text-muted-foreground">
-          {today} · {timeZoneLabel(t.timezone)}
-        </p>
+  <div class="flex min-h-0 min-w-0 flex-col">
+    <PageHeader title={m.nav_tables()}>
+      {#snippet meta()}{today} · {timeZoneLabel(t.timezone)}{/snippet}
+      {#snippet actions()}
         {#if !onReservations}
-          <ConnectionIndicator
-            state={indicator}
-            pollSeconds={onWaitlist ? 15 : 30}
-            class="ml-auto self-center"
-          />
+          <ConnectionIndicator state={indicator} pollSeconds={onWaitlist ? 15 : 30} />
         {/if}
-      </div>
-      {#if tabs.length > 1}
-        <div class="border-b">
-          <PageTabs label={m.tables_tab_views()} {tabs} />
-        </div>
-      {/if}
-    </header>
-    <div class="min-h-0 pt-3">
+      {/snippet}
+      {#snippet tabs()}
+        {#if views.length > 1}
+          <div class="min-w-0 border-b">
+            <PageTabs label={m.tables_tab_views()} tabs={views} />
+          </div>
+        {/if}
+      {/snippet}
+    </PageHeader>
+    <div class="min-h-0 pt-4">
       {@render children()}
     </div>
   </div>
