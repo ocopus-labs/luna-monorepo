@@ -332,20 +332,23 @@ export interface OrderActivity {
   readonly hours: ReadonlyArray<{ hour: number; orders: number }> | null;
 }
 
+const textOr = (v: unknown, fallback: string): string => (typeof v === 'string' ? v : fallback);
+const recordsOf = (v: unknown): Record<string, unknown>[] | null =>
+  Array.isArray(v) ? v.filter(isRecord) : null;
+
 export function parseOrderActivity(raw: unknown): OrderActivity {
   const r = isRecord(raw) ? raw : {};
-  const days = Array.isArray(r.days) ? r.days.filter(isRecord) : [];
-  const hours = Array.isArray(r.hours) ? r.hours.filter(isRecord) : null;
+  const hours = recordsOf(r.hours);
   return {
-    from: typeof r.from === 'string' ? r.from : '',
-    to: typeof r.to === 'string' ? r.to : '',
-    timeZone: typeof r.timeZone === 'string' ? r.timeZone : 'UTC',
-    days: days.map((d) => ({
-      date: typeof d.date === 'string' ? d.date : '',
+    from: textOr(r.from, ''),
+    to: textOr(r.to, ''),
+    timeZone: textOr(r.timeZone, 'UTC'),
+    days: (recordsOf(r.days) ?? []).map((d) => ({
+      date: textOr(d.date, ''),
       orders: n(d.orders),
       cancelled: n(d.cancelled),
     })),
-    hours: hours ? hours.map((h) => ({ hour: n(h.hour), orders: n(h.orders) })) : null,
+    hours: hours?.map((h) => ({ hour: n(h.hour), orders: n(h.orders) })) ?? null,
   };
 }
 
