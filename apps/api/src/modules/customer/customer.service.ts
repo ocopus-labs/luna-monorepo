@@ -1008,24 +1008,34 @@ export class CustomerService {
     };
   }
 
+  /**
+   * The pairs as two equality joins (a hash join each), not one self-join on
+   * `email = email OR (last4 = last4 AND name = name)`: Postgres can only run
+   * that OR as a nested loop, n² comparisons (31 s at 20k customers, UI-4e).
+   * Same pairs and reasons: a pair sharing the email is `same_email` even when
+   * name and last four also match, so the second branch leaves those out.
+   */
   private duplicatePairsSql(businessId: string, limit: number | null) {
     return Prisma.sql`
-      SELECT a.id AS a_id, b.id AS b_id,
-             CASE WHEN a.email_index IS NOT NULL AND a.email_index = b.email_index
-                  THEN 'same_email' ELSE 'same_name_phone_last4' END AS reason
-      FROM customers a
-      JOIN customers b
-        ON b.business_id = a.business_id
-       AND b.id > a.id
-       AND b.status IN ('active', 'inactive')
-       AND (
-         (a.email_index IS NOT NULL AND a.email_index = b.email_index)
-         OR (a.phone_last4 IS NOT NULL AND a.phone_last4 = b.phone_last4
-             AND lower(btrim(a.name)) = lower(btrim(b.name)))
-       )
-      WHERE a.business_id = ${businessId}
-        AND a.status IN ('active', 'inactive')
-      ORDER BY a.created_at DESC
+      WITH live AS (
+        SELECT id, email_index, phone_last4, lower(btrim(name)) AS nm, created_at
+        FROM customers
+        WHERE business_id = ${businessId}
+          AND status IN ('active', 'inactive')
+      ), pairs AS (
+        SELECT a.id AS a_id, b.id AS b_id, a.created_at, 'same_email' AS reason
+        FROM live a
+        JOIN live b ON b.email_index = a.email_index AND b.id > a.id
+        WHERE a.email_index IS NOT NULL
+        UNION ALL
+        SELECT a.id, b.id, a.created_at, 'same_name_phone_last4'
+        FROM live a
+        JOIN live b ON b.phone_last4 = a.phone_last4 AND b.nm = a.nm AND b.id > a.id
+        WHERE a.phone_last4 IS NOT NULL
+          AND (a.email_index IS NULL OR a.email_index IS DISTINCT FROM b.email_index)
+      )
+      SELECT a_id, b_id, reason FROM pairs
+      ORDER BY created_at DESC
       ${limit ? Prisma.sql`LIMIT ${limit}` : Prisma.empty}`;
   }
 
