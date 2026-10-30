@@ -43,6 +43,10 @@ import {
   shapeListRow,
   type CustomerViewer,
 } from './customer-view';
+import {
+  loadCustomerActivity,
+  type CustomerActivity,
+} from './customer-activity';
 
 /** Rows the CSV export may hold before it refuses (413, never a silent cap). */
 export const CUSTOMER_EXPORT_MAX_ROWS = 10_000;
@@ -888,6 +892,12 @@ export class CustomerService {
     });
 
     return { message: 'Customer deleted successfully' };
+  }
+
+  /** Who comes back (UI-4e): counts only, so the figure strip's roles read it. */
+  async getActivity(businessId: string): Promise<CustomerActivity> {
+    const biz = await this.business(businessId);
+    return loadCustomerActivity(this.prisma, businessId, biz.timezone);
   }
 
   /** The figure strip (§5.1); no PII, so ACCOUNTANT may read it. */

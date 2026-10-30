@@ -1,4 +1,6 @@
 import type { CapabilityReason } from '@ocopus/domain/browser';
+import type { PageTab } from '@ocopus/ui';
+import { m } from '@ocopus/i18n/messages';
 import { tenantBase } from '$lib/tenant/paths';
 
 /**
@@ -53,4 +55,43 @@ export function campaignsPage(data: {
     timezone: b.timezone,
     currency: b.currency,
   };
+}
+
+/** The Campaigns area's pages (one route each). */
+export type CampaignsSection = 'campaigns' | 'segments' | 'settings';
+
+/**
+ * The route tabs of the Campaigns area (UI-4e: in the shared `PageHeader`'s
+ * `tabs` slot): Campaigns, Segments, Email settings, as the role allows.
+ * None while the area is closed or only one would show.
+ */
+export function campaignsTabs(
+  page: CampaignsPage,
+  access: CampaignsAccess,
+  current: CampaignsSection,
+): PageTab[] {
+  if (!access.read) return [];
+  const tabs = [
+    {
+      id: 'campaigns' as const,
+      href: `${page.tenant}/campaigns`,
+      label: m.campaigns_title(),
+      show: access.read,
+    },
+    {
+      id: 'segments' as const,
+      href: `${page.tenant}/campaigns/segments`,
+      label: m.campaigns_tab_segments(),
+      show: access.segments,
+    },
+    {
+      id: 'settings' as const,
+      href: `${page.tenant}/campaigns/settings`,
+      label: m.mkt_u4_campaigns_tab_settings(),
+      show: access.settings,
+    },
+  ]
+    .filter((t) => t.show || t.id === current)
+    .map((t) => ({ href: t.href, label: t.label, current: t.id === current }));
+  return tabs.length > 1 ? tabs : [];
 }

@@ -37,6 +37,7 @@ import {
   RecordCustomerConsentDto,
   SearchCustomersDto,
   UpdateCustomerDto,
+  CustomerActivityResponseDto,
   CustomerConsentListResponseDto,
   CustomerConsentNoticeDto,
   CustomerDataExportDto,
@@ -192,6 +193,17 @@ export class CustomerController {
   @ApiOkResponse({ type: CustomerStatsResponseDto })
   async getStats(@Param('businessId') businessId: string) {
     return this.customerService.getStats(businessId);
+  }
+
+  /**
+   * Who comes back (UI-4e): new vs returning customers by month and recency ×
+   * frequency buckets. Counts only, no personal data: the figure strip's roles.
+   */
+  @Get('activity')
+  @BusinessRoles(...CUSTOMER_PII_ROLES, USER_ROLES.ACCOUNTANT)
+  @ApiOkResponse({ type: CustomerActivityResponseDto })
+  async getActivity(@Param('businessId') businessId: string) {
+    return this.customerService.getActivity(businessId);
   }
 
   /**

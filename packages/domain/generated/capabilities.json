@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 1097,
+  "routeCount": 1098,
   "routes": [
     {
       "method": "GET",
@@ -6906,6 +6906,34 @@
         "restaurant_owner",
         "manager",
         "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/customers/activity",
+      "routePath": "/business/:businessId/customers/activity",
+      "controller": "CustomerController",
+      "handler": "getActivity",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,

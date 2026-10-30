@@ -12,6 +12,7 @@ import type { PolicyClient } from '../http/clients';
 export type CustomerListRow = Schema<'CustomerListRowDto'>;
 export type CustomerList = Schema<'CustomerListResponseDto'>;
 export type CustomerStats = Schema<'CustomerStatsDto'>;
+export type CustomerActivity = Schema<'CustomerActivityResponseDto'>;
 export type CustomerDetail = Schema<'CustomerProfileResponseDto'>;
 export type CustomerRecord = Schema<'CustomerRecordDto'>;
 export type CustomerOrderRow = Schema<'CustomerOrderRowDto'>;
@@ -60,6 +61,7 @@ export const customerKeys = {
   list: (businessId: string, filters: CustomerListFilters, search: string | null) =>
     ['biz', businessId, 'customers', 'list', filters, search] as const,
   stats: (businessId: string) => ['biz', businessId, 'customers', 'stats'] as const,
+  activity: (businessId: string) => ['biz', businessId, 'customers', 'activity'] as const,
   detail: (businessId: string, id: string) =>
     ['biz', businessId, 'customers', 'detail', id] as const,
   orders: (businessId: string, id: string) =>
@@ -144,6 +146,18 @@ export async function fetchCustomerStats(
     }),
   );
   return r.stats;
+}
+
+/** Who comes back (UI-4e): counts only, no names or contacts, no money. */
+export async function fetchCustomerActivity(
+  client: PolicyClient,
+  businessId: string,
+): Promise<CustomerActivity> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/customers/activity', {
+      params: { path: path(businessId) },
+    }),
+  );
 }
 
 export async function fetchCustomerDetail(

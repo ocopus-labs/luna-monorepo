@@ -5,20 +5,41 @@
     couponKeys,
     deleteCoupon,
     fetchCoupon,
+    formatCount,
     formatDateTime,
     formatMoney,
+    shortDay,
     invalidateCoupons,
     toPresentedError,
     toSectionState,
     type CouponRedemptionRow,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Alert, Badge, Button, ConfirmDialog, Icon, Skeleton, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Badge,
+    Button,
+    ConfirmDialog,
+    DataTable,
+    FormSkeleton,
+    Icon,
+    PageHeader,
+    RowActions,
+    Section,
+    actionsColumn,
+    createDataTable,
+    moneyColumn,
+    moneyText,
+    textColumn,
+    toast,
+    type RowAction,
+  } from '@ocopus/ui';
+  import { BarChart } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { couponsPage } from '$lib/coupons/access';
   import CouponForm from '$lib/coupons/CouponForm.svelte';
-  import CouponsNotice from '$lib/coupons/CouponsNotice.svelte';
+  import CouponsGate from '$lib/coupons/CouponsGate.svelte';
   import { couponStatus, releaseReason, ruleInWords, usesLabel } from '$lib/coupons/format';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -30,6 +51,13 @@
    * to new uses only), Archive / Unarchive, Delete while it has never been
    * used, and the redemptions ledger. A released use stays on the ledger with
    * the reason it was given back.
+   *
+   * UI-4e (Detail archetype): `PageHeader` (back, the code, its status, the
+   * rule and uses as its line; Archive as the action, Delete in the
+   * overflow menu while it has never been used), a `BarChart` of uses per
+   * week over 26 weeks (given back stacked in grey; the discount given in
+   * the footnote), the builder, and the ledger on the shared `DataTable`
+   * (discount in the outlet's currency, a given-back use says so under it).
    */
   let { data }: PageProps = $props();
   const p = $derived(couponsPage(data));
@@ -102,6 +130,83 @@
       ? `${p!.tenant}/customers?customer=${r.customerId}`
       : null;
   const when = (iso: string) => formatDateTime(iso, { timeZone: p!.timezone });
+
+  const neverUsed = $derived(
+    !!detail.data &&
+      detail.data.coupon.redemptionCount === 0 &&
+      detail.data.redemptions.length === 0,
+  );
+  const usageWeeks = $derived(
+    (detail.data?.usage.weeks ?? []).map((w) => ({
+      id: w.weekStart,
+      label: shortDay(w.weekStart),
+      longLabel: m.loyalty_week_of({ day: shortDay(w.weekStart) }),
+      values: { uses: w.uses, released: w.released },
+      display: {
+        uses: m.mkt_u4_coupons_uses_display({
+          count: formatCount(w.uses),
+          amount: formatMoney(w.discount, detail.data!.usage.currency),
+        }),
+        released: formatCount(w.released),
+      },
+    })),
+  );
+  const usedLately = $derived(usageWeeks.some((w) => w.values.uses > 0 || w.values.released > 0));
+  /** Discount given over the 26 weeks: one currency (the business's), summed from the server's weeks. */
+  const usageDiscount = $derived(
+    (detail.data?.usage.weeks ?? []).reduce((sum, w) => sum + Number(w.discount), 0).toFixed(2),
+  );
+
+  const customerLabel = (r: CouponRedemptionRow) =>
+    !r.customerId ? m.coupons_guest() : (r.customerName ?? m.coupons_erased_customer());
+  function redemptionActions(r: CouponRedemptionRow): RowAction[] {
+    const out: RowAction[] = [];
+    if (r.orderId && access?.orders)
+      out.push({ label: m.mkt_u4_coupons_open_order(), href: `${p!.tenant}/orders/${r.orderId}` });
+    const href = customerHref(r);
+    if (href) out.push({ label: m.mkt_u4_coupons_open_customer(), href });
+    return out;
+  }
+  const redemptionsModel = createDataTable<CouponRedemptionRow>({
+    get data() {
+      return detail.data?.redemptions ?? [];
+    },
+    getRowId: (r) => r.id,
+    columns: [
+      textColumn<CouponRedemptionRow>({
+        id: 'order',
+        header: m.coupons_order(),
+        value: (r) => r.orderNumber ?? '—',
+        sub: (r) => when(r.createdAt),
+        primary: true,
+        def: { enableSorting: false, size: 240 },
+      }),
+      textColumn<CouponRedemptionRow>({
+        id: 'customer',
+        header: m.coupons_col_customer(),
+        value: customerLabel,
+        def: { enableSorting: false },
+      }),
+      moneyColumn<CouponRedemptionRow>({
+        id: 'discount',
+        header: m.coupons_discount(),
+        amount: (r) => r.discountAmount,
+        currency: () => p!.currency,
+        sub: (r) =>
+          r.releasedAt
+            ? m.mkt_u4_coupons_given_back_on({
+                reason: releaseReason(r.releaseReason),
+                time: when(r.releasedAt),
+              })
+            : null,
+        def: { enableSorting: false },
+      }),
+      actionsColumn<CouponRedemptionRow>({
+        label: (r) => r.orderNumber ?? m.coupons_order(),
+        actions: redemptionActions,
+      }),
+    ],
+  });
 </script>
 
 <svelte:head
@@ -115,91 +220,56 @@
   ></svelte:head
 >
 
-{#snippet customer(r: CouponRedemptionRow)}
-  {@const href = customerHref(r)}
-  {#if !r.customerId}
-    <span class="text-muted-foreground">{m.coupons_guest()}</span>
-  {:else if !r.customerName}
-    <span class="text-muted-foreground">{m.coupons_erased_customer()}</span>
-  {:else if href}
-    <Button variant="link" {href} class="h-auto min-h-11 px-0 font-normal">{r.customerName}</Button>
-  {:else}
-    {r.customerName}
-  {/if}
-{/snippet}
-
-{#snippet order(r: CouponRedemptionRow)}
-  {#if r.orderId && access?.orders}
-    <Button
-      variant="link"
-      href={`${p!.tenant}/orders/${r.orderId}`}
-      class="h-auto min-h-11 px-0 font-normal tabular-nums"
-      >{r.orderNumber ?? m.coupons_order()}</Button
-    >
-  {:else if r.orderNumber}
-    <span class="tabular-nums">{r.orderNumber}</span>
-  {:else}
-    <span class="text-muted-foreground">—</span>
-  {/if}
-{/snippet}
-
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
-  <div class="flex flex-col gap-8 pb-8">
-    <header class="flex flex-col gap-3">
-      <Button
-        variant="ghost"
-        size="sm"
-        href={`${p.tenant}/coupons`}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{m.coupons_title()}</Button
-      >
-      {#if detail.data}
-        {@const c = detail.data.coupon}
-        {@const s = couponStatus(c.status)}
-        <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <div class="flex min-w-0 flex-col gap-1">
-            <div class="flex flex-wrap items-center gap-3">
-              <h1
-                class="font-mono text-[1.75rem] leading-9 font-semibold tracking-[-0.01em] break-all text-foreground"
-              >
-                {c.code}
-              </h1>
-              <Badge tone={s.tone}>{s.label}</Badge>
-            </div>
-            <p class="text-[0.875rem] leading-6 text-muted-foreground tabular-nums">
-              {ruleInWords(c, p.currency)} · {c.totalRedemptionLimit
-                ? m.coupons_used_limited({ uses: usesLabel(c) })
-                : m.coupons_used_times({ count: c.redemptionCount, uses: usesLabel(c) })}
-            </p>
-          </div>
-          {#if access.archive}
-            <Button
-              variant="outline"
-              disabled={archiving}
-              onclick={() => setArchived(!c.archivedAt)}
-              ><Icon name={c.archivedAt ? 'unarchive' : 'archive'} size={16} />{c.archivedAt
-                ? m.coupons_unarchive()
-                : m.coupons_archive()}</Button
-            >
-          {/if}
-        </div>
-      {:else}
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {#if detail.isPending && access.read}<span class="sr-only">{m.coupons_coupon()}</span
-            ><Skeleton class="h-9 w-48" />{:else}{m.coupons_coupon()}{/if}
-        </h1>
-      {/if}
-    </header>
+  {@const c = detail.data?.coupon ?? null}
+  <div class="flex flex-col gap-10 pb-8">
+    <PageHeader
+      title={c?.code ?? m.coupons_coupon()}
+      description={c
+        ? `${ruleInWords(c, p.currency)} · ${
+            c.totalRedemptionLimit
+              ? m.coupons_used_limited({ uses: usesLabel(c) })
+              : m.coupons_used_times({ count: c.redemptionCount, uses: usesLabel(c) })
+          }`
+        : undefined}
+      back={{ href: `${p.tenant}/coupons`, label: m.coupons_title() }}
+    >
+      {#snippet status()}
+        {#if c}{@const s = couponStatus(c.status)}<Badge tone={s.tone}>{s.label}</Badge>{/if}
+      {/snippet}
+      {#snippet actions()}
+        {#if c && access.read && access.archive}
+          <Button variant="outline" disabled={archiving} onclick={() => setArchived(!c.archivedAt)}
+            ><Icon name={c.archivedAt ? 'unarchive' : 'archive'} size={16} />{c.archivedAt
+              ? m.coupons_unarchive()
+              : m.coupons_archive()}</Button
+          >
+        {/if}
+        {#if c && access.read && access.remove && neverUsed}
+          <RowActions
+            label={c.code}
+            actions={[
+              {
+                label: m.coupons_delete_code({ code: c.code }),
+                icon: 'trash',
+                variant: 'destructive',
+                onSelect: () => (deleteOpen = true),
+              },
+            ]}
+          />
+        {/if}
+      {/snippet}
+    </PageHeader>
 
     {#if !access.read}
-      <CouponsNotice page={p} {access} />
+      <CouponsGate page={p} {access} />
     {:else}
       {#if actionError}
         <Alert tone="destructive" title={m.coupons_action_failed()}>{actionError}</Alert>
       {/if}
-      {#if detail.data?.coupon.archivedAt}
+      {#if c?.archivedAt}
         <Alert tone="info" role="none" title={m.coupons_status_archived()}>
           {m.coupons_archived_body()}
         </Alert>
@@ -212,163 +282,63 @@
         onRetry={() => detail.refetch()}
         retrying={detail.isFetching}
       >
-        {#snippet loading()}
-          <div class="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <div class="flex flex-col gap-8">
-              {#each [0, 1, 2] as i (i)}
-                <div class="flex flex-col gap-3 border-b pb-8">
-                  <Skeleton class="h-5 w-28" /><Skeleton class="h-11 w-full" /><Skeleton
-                    class="h-4 w-2/3"
-                  />
-                </div>
-              {/each}
-            </div>
-            <div class="flex flex-col gap-3 rounded-xl border p-5">
-              <Skeleton class="h-4 w-20" /><Skeleton class="h-6 w-32" />
-              {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-4 w-full" />{/each}
-            </div>
-          </div>
-        {/snippet}
+        {#snippet loading()}<FormSkeleton rows={6} toggles />{/snippet}
         {#snippet empty()}{/snippet}
         {#snippet data(d)}
-          {@const c = d.coupon}
+          {@const cp = d.coupon}
           <div class="flex flex-col gap-10">
-            <CouponForm page={p} {access} {client} coupon={c} />
-
-            <section aria-labelledby="cp-redemptions" class="flex flex-col gap-4 border-t pt-8">
-              <div class="flex flex-col gap-1">
-                <h2 id="cp-redemptions" class="text-base font-semibold text-foreground">
-                  {m.coupons_redemptions()}
-                </h2>
-                <p class="text-sm leading-6 text-muted-foreground">
-                  {m.coupons_redemptions_desc({ code: c.code })}{d.redemptions.length >= 200
-                    ? ` ${m.coupons_redemptions_latest()}`
-                    : ''}
-                </p>
-              </div>
-              {#if d.redemptions.length === 0}
-                <p class="border-y py-8 text-sm text-muted-foreground">{m.coupons_not_used()}</p>
-              {:else}
-                <div class="overflow-x-auto max-md:hidden">
-                  <table class="w-full border-collapse text-[0.875rem]">
-                    <caption class="sr-only"
-                      >{m.coupons_redemptions_caption({ code: c.code })}</caption
-                    >
-                    <thead>
-                      <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                        <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_col_time()}</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_order()}</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_col_customer()}</th
-                        >
-                        <th scope="col" class="py-2 pr-3 text-right font-medium"
-                          >{m.coupons_discount()}</th
-                        >
-                        <th scope="col" class="py-2 pl-6 font-medium">{m.coupons_col_released()}</th
-                        >
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                      {#each d.redemptions as r (r.id)}
-                        <tr>
-                          <td
-                            class="py-1.5 pr-3 whitespace-nowrap text-muted-foreground tabular-nums"
-                            >{when(r.createdAt)}</td
-                          >
-                          <td class="py-1.5 pr-3">{@render order(r)}</td>
-                          <td class="py-1.5 pr-3 text-foreground">{@render customer(r)}</td>
-                          <td
-                            class="py-1.5 pr-3 text-right whitespace-nowrap tabular-nums {r.releasedAt
-                              ? 'text-muted-foreground line-through'
-                              : 'text-foreground'}">{formatMoney(r.discountAmount, p.currency)}</td
-                          >
-                          <td class="py-1.5 pl-6 text-muted-foreground tabular-nums">
-                            {#if r.releasedAt}
-                              {releaseReason(r.releaseReason)} · {when(r.releasedAt)}
-                            {:else}
-                              <span class="sr-only">{m.coupons_not_released()}</span><span
-                                aria-hidden="true">—</span
-                              >
-                            {/if}
-                          </td>
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-                <ul
-                  class="divide-y border-y md:hidden"
-                  aria-label={m.coupons_redemptions_of({ code: c.code })}
-                >
-                  {#each d.redemptions as r (r.id)}
-                    <li class="flex items-start justify-between gap-3 py-2.5">
-                      <div class="flex min-w-0 flex-col">
-                        <span class="flex flex-wrap items-center gap-x-2 text-[0.9375rem]"
-                          >{@render order(r)}<span class="text-muted-foreground">·</span
-                          >{@render customer(r)}</span
-                        >
-                        <span class="text-xs text-muted-foreground tabular-nums"
-                          >{when(r.createdAt)}{#if r.releasedAt}
-                            · {releaseReason(r.releaseReason)}, {when(r.releasedAt)}{/if}</span
-                        >
-                      </div>
-                      <span
-                        class="shrink-0 pt-3 text-sm tabular-nums {r.releasedAt
-                          ? 'text-muted-foreground line-through'
-                          : 'text-foreground'}">{formatMoney(r.discountAmount, p.currency)}</span
-                      >
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </section>
-
-            {#if access.remove || access.archive}
-              <section aria-labelledby="cp-delete" class="flex flex-col gap-3 border-t pt-8">
-                <h2 id="cp-delete" class="text-base font-semibold text-foreground">
-                  {m.coupons_delete_coupon()}
-                </h2>
-                {#if c.redemptionCount === 0 && d.redemptions.length === 0}
-                  <p class="max-w-prose text-sm leading-6 text-muted-foreground">
-                    {m.coupons_never_used()}
-                  </p>
-                  {#if access.remove}
-                    <Button
-                      variant="destructive-ghost"
-                      class="self-start"
-                      onclick={() => (deleteOpen = true)}
-                      ><Icon name="trash" size={16} />{m.coupons_delete_code({
-                        code: c.code,
-                      })}</Button
-                    >
-                  {/if}
-                {:else}
-                  <p class="max-w-prose text-sm leading-6 text-muted-foreground">
-                    {m.coupons_used_cant_delete({ code: c.code })}
-                    {c.archivedAt ? m.coupons_is_archived() : m.coupons_archive_hint()}
-                  </p>
-                  {#if access.archive && !c.archivedAt}
-                    <Button
-                      variant="outline"
-                      class="self-start"
-                      disabled={archiving}
-                      onclick={() => setArchived(true)}
-                      ><Icon name="archive" size={16} />{m.coupons_archive_code({
-                        code: c.code,
-                      })}</Button
-                    >
-                  {/if}
-                {/if}
-              </section>
+            {#if usedLately}
+              <Section
+                title={m.mkt_u4_coupons_by_week()}
+                description={m.mkt_u4_coupons_by_week_desc()}
+              >
+                <BarChart
+                  label={m.mkt_u4_coupons_by_week_label({ code: cp.code })}
+                  data={usageWeeks}
+                  series={[
+                    { key: 'uses', label: m.mkt_u4_coupons_uses(), tone: 1 },
+                    { key: 'released', label: m.mkt_u4_coupons_given_back(), tone: 'muted' },
+                  ]}
+                  stacked
+                  scale={{ kind: 'count' }}
+                />
+                {#snippet footnote()}{m.mkt_u4_coupons_by_week_note({
+                    amount: moneyText(usageDiscount, d.usage.currency)?.short ?? '',
+                  })}{/snippet}
+              </Section>
             {/if}
+
+            <CouponForm page={p} {access} {client} coupon={cp} />
+
+            <Section
+              title={m.coupons_redemptions()}
+              description={`${m.coupons_redemptions_desc({ code: cp.code })}${
+                d.redemptions.length >= 200 ? ` ${m.coupons_redemptions_latest()}` : ''
+              }`}
+            >
+              {#if d.redemptions.length === 0}
+                <p class="text-sm text-muted-foreground">{m.coupons_not_used()}</p>
+              {:else}
+                <DataTable
+                  model={redemptionsModel}
+                  label={m.coupons_redemptions_caption({ code: cp.code })}
+                  folded={!neverUsed && (access.remove || access.archive)
+                    ? `${m.coupons_used_cant_delete({ code: cp.code })} ${
+                        cp.archivedAt ? m.coupons_is_archived() : m.coupons_archive_hint()
+                      }`
+                    : null}
+                />
+              {/if}
+            </Section>
 
             <ConfirmDialog
               bind:open={deleteOpen}
-              title={m.coupons_delete_title({ code: c.code })}
+              title={m.coupons_delete_title({ code: cp.code })}
               description={m.coupons_delete_body()}
               confirmLabel={m.coupons_delete_coupon()}
               tone="destructive"
               busy={deleting}
-              onConfirm={() => remove(c.code)}
+              onConfirm={() => remove(cp.code)}
             />
           </div>
         {/snippet}

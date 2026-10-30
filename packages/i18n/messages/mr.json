@@ -3351,6 +3351,185 @@
   "cust_status_active_and_inactive": "सक्रिय आणि निष्क्रिय",
   "cust_status_erased": "पुसले",
   "cust_status_inactive": "निष्क्रिय",
+  "cust_u4_rec_30": "मागील 30 दिवस",
+  "cust_u4_rec_30_long": "शेवटची भेट मागील 30 दिवसांत",
+  "cust_u4_rec_90": "1–3 महिने",
+  "cust_u4_rec_90_long": "शेवटची भेट 1 ते 3 महिन्यांपूर्वी",
+  "cust_u4_rec_180": "3–6 महिने",
+  "cust_u4_rec_180_long": "शेवटची भेट 3 ते 6 महिन्यांपूर्वी",
+  "cust_u4_rec_365": "6–12 महिने",
+  "cust_u4_rec_365_long": "शेवटची भेट 6 ते 12 महिन्यांपूर्वी",
+  "cust_u4_rec_older": "एका वर्षापेक्षा जास्त",
+  "cust_u4_rec_older_long": "शेवटची भेट एका वर्षापेक्षा जास्त पूर्वी",
+  "cust_u4_freq_1": "1 भेट",
+  "cust_u4_freq_1_long": "एकदा आले",
+  "cust_u4_freq_2": "2–3",
+  "cust_u4_freq_2_long": "2 किंवा 3 भेटी",
+  "cust_u4_freq_4": "4–9",
+  "cust_u4_freq_4_long": "4 ते 9 भेटी",
+  "cust_u4_freq_10": "10+",
+  "cust_u4_freq_10_long": "10 किंवा जास्त भेटी",
+  "cust_u4_customers_count": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 व्यक्ती",
+        "countPlural=other": "{shown} लोक"
+      }
+    }
+  ],
+  "cust_u4_activity_title": "कोण परत येतं",
+  "cust_u4_activity_lead": "महिन्यानुसार तुमचे {noun}, आणि प्रत्येकजण शेवटचे येऊन किती काळ झाला.",
+  "cust_u4_activity_failed": "कोण परत येतं हे लोड झालं नाही. खालची यादी चालते.",
+  "cust_u4_months_title": "महिन्यानुसार आलेले",
+  "cust_u4_months_lead": "दर महिन्याला पूर्ण ऑर्डर करणारे लोक: पुन्हा आलेले की पहिल्यांदा.",
+  "cust_u4_series_returning": "परत आले",
+  "cust_u4_series_new": "पहिली भेट",
+  "cust_u4_month": "महिना",
+  "cust_u4_matrix_title": "शेवटची भेट आणि आतापर्यंतच्या भेटी",
+  "cust_u4_matrix_lead": "प्रत्येक चौकटीत लोक मोजले आहेत: शेवटचे कधी आले आणि किती वेळा आले.",
+  "cust_u4_matrix_value": "लोक",
+  "cust_u4_last_visit": "शेवटची भेट",
+  "cust_u4_returning_note": "मागील 90 दिवसांत आलेल्यांपैकी {pct}% एकापेक्षा जास्त वेळा आले.",
+  "cust_u4_once_note": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 व्यक्ती मागील 3 महिन्यांत एकदा आली आणि नंतर नाही.",
+        "countPlural=other": "{shown} लोक मागील 3 महिन्यांत एकदा आले आणि नंतर नाही."
+      }
+    }
+  ],
+  "cust_u4_gone_note": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 व्यक्ती 6 महिन्यांहून जास्त काळ आलेली नाही.",
+        "countPlural=other": "{shown} लोक 6 महिन्यांहून जास्त काळ आलेले नाहीत."
+      }
+    }
+  ],
+  "cust_u4_never_note": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "यादीतील 1 व्यक्तीची अजून एकही पूर्ण ऑर्डर नाही.",
+        "countPlural=other": "यादीतील {shown} लोकांची अजून एकही पूर्ण ऑर्डर नाही."
+      }
+    }
+  ],
+  "cust_u4_meta_total": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "एकूण 1",
+        "countPlural=other": "एकूण {shown}"
+      }
+    }
+  ],
+  "cust_u4_meta_new": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "या महिन्यात 1 नवीन",
+        "countPlural=other": "या महिन्यात {shown} नवीन"
+      }
+    }
+  ],
+  "cust_u4_meta_subscribed": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 ला ईमेलने ऑफर मिळतात",
+        "countPlural=other": "{shown} ना ईमेलने ऑफर मिळतात"
+      }
+    }
+  ],
+  "cust_u4_meta_loyalty": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 लॉयल्टी सदस्य",
+        "countPlural=other": "{shown} लॉयल्टी सदस्य"
+      }
+    }
+  ],
+  "cust_u4_tags": "टॅग: {tags}",
+  "cust_u4_email_consent": "ईमेल ऑफर: {state}",
+  "cust_u4_list_failed": "तुमचे {noun} लोड झाले नाहीत. काहीही बदललं नाही; पुन्हा प्रयत्न करा.",
+  "cust_u4_count": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 सापडला",
+        "countPlural=other": "{shown} सापडले"
+      }
+    }
+  ],
+  "cust_u4_facts": "त्यांच्या भेटी",
   "dash_a_cashier": "एक कॅशियर",
   "dash_an_and_other": "आणि {others}: {amount}",
   "dash_an_billed": "{amount} बिल",
@@ -22414,5 +22593,73 @@
   "finance_u4_upi_waiting_lead": "टिलवर घेतल्यापासून प्रत्येक किती काळ थांबले आहे. जितके जुने, तितके बँक स्टेटमेंटमध्ये शोधणे कठीण.",
   "finance_u4_upi_waiting_aria": "तपासायचे UPI, थांबलेल्या दिवसांनुसार",
   "finance_u4_upi_rows_note": "यादीत {count} पैकी सर्वात नवे {shown} दिसतात.",
-  "finance_u4_upi_other_currency": "{currencies} मधील UPI या पट्टीत नाहीत."
+  "finance_u4_upi_other_currency": "{currencies} मधील UPI या पट्टीत नाहीत.",
+  "ai_u4_title": "असिस्टंट",
+  "ai_u4_lead": "विक्री, स्टॉक आणि तुमच्या टीमबद्दल साध्या शब्दांत विचारा.",
+  "ai_u4_role_title": "असिस्टंट तुमच्या भूमिकेत समाविष्ट नाही",
+  "ai_u4_role_body": "ते कोण वापरू शकेल हे मालक ठरवतात. गरज असल्यास त्यांना विचारा.",
+  "ai_u4_tools_title": "तुमच्या भूमिकेत असिस्टंट पाहू शकेल असे काही नाही",
+  "ai_u4_tools_body": "मालकाला तुमच्या परवानग्या बदलायला सांगा.",
+  "ai_u4_off_title_owner": "{business} साठी असिस्टंट बंद आहे",
+  "ai_u4_off_body_owner": "विक्री, स्टॉक आणि टीमबद्दल साध्या शब्दांत विचारण्यासाठी ते सुरू करा.",
+  "ai_u4_off_action": "फीचर्समध्ये सुरू करा",
+  "ai_u4_off_title": "असिस्टंट बंद आहे",
+  "ai_u4_off_body": "मालकाला ते सुरू करायला सांगा.",
+  "ai_u4_plan_title": "असिस्टंट {plan} प्लॅनसोबत येतो",
+  "ai_u4_plan_body_owner": "विक्री, स्टॉक आणि टीमबद्दल साध्या शब्दांत विचारा आणि तुमच्याच आकड्यांतून उत्तरे मिळवा.",
+  "ai_u4_plan_body": "प्लॅनबद्दल मालकाला विचारा.",
+  "ai_u4_see_plans": "प्लॅन पहा",
+  "ai_u4_grace_title_owner": "तुमच्या प्लॅनमध्ये आता असिस्टंट नाही",
+  "ai_u4_grace_body_owner": "सवलतीचा कालावधी संपेपर्यंत जुनी संभाषणे वाचता येतील. विचारत राहण्यासाठी प्लॅन निवडा.",
+  "ai_u4_grace_action": "बिलिंग अपडेट करा",
+  "ai_u4_grace_title": "असिस्टंट थांबला आहे",
+  "ai_u4_grace_body": "जुनी संभाषणे वाचता येतील. प्लॅनबद्दल मालकाला विचारा.",
+  "ai_u4_gone_title": "तो संदेश आता या संभाषणात नाही",
+  "ai_u4_gone_body": "संभाषण बदलले आहे. नवीन पाहण्यासाठी पुन्हा लोड करा.",
+  "ai_u4_provider_title": "असिस्टंट सध्या त्याच्या AI सेवेपर्यंत पोहोचू शकत नाही",
+  "ai_u4_provider_body": "तुमचे संभाषण जतन झाले आहे. थोड्या वेळाने पुन्हा प्रयत्न करा.",
+  "ai_u4_not_yet_title": "असिस्टंट अजून व्यवसायांसाठी खुला नाही",
+  "ai_u4_not_yet_body": "आमच्या गोपनीयता सूचनेत त्याच्या AI सेवांची नावे आली की आम्ही ते सुरू करू. तोपर्यंत तुमच्या व्यवसायाचे काहीही त्यांना पाठवले जात नाही.",
+  "ai_u4_setup_title": "असिस्टंट अजून सेट झालेला नाही",
+  "ai_u4_setup_body": "आमच्या टीमला त्याची सेटअप पूर्ण करायची आहे. असे होत राहिल्यास {email} वर संपर्क करा.",
+  "ai_u4_setup_body_plain": "आमच्या टीमला त्याची सेटअप पूर्ण करायची आहे.",
+  "ai_u4_missing_title": "हे संभाषण हटवले आहे किंवा दुसऱ्याचे आहे",
+  "ai_u4_missing_body": "तुमची इतर संभाषणे यादीत आहेत.",
+  "ai_u4_missing_action": "संभाषणांकडे परत",
+  "ai_u4_network_title": "सर्व्हरपर्यंत पोहोचता आले नाही",
+  "ai_u4_network_body": "कनेक्शन तपासा आणि पुन्हा प्रयत्न करा. तुमचे संभाषण जतन झाले आहे.",
+  "ai_u4_error_title": "काहीतरी चुकले",
+  "ai_u4_error_body": "तुमचे संभाषण जतन झाले आहे. पुन्हा प्रयत्न करा.",
+  "ai_u4_retry": "पुन्हा प्रयत्न करा",
+  "ai_u4_new": "नवीन",
+  "ai_u4_search": "संभाषणे शोधा",
+  "ai_u4_archived": "संग्रहित",
+  "ai_u4_list_label": "संभाषणे",
+  "ai_u4_list_failed": "संभाषणे लोड झाली नाहीत",
+  "ai_u4_list_none": "अजून संभाषण नाही. तुमचे प्रश्न आणि उत्तरे इथे दिसतात, फक्त तुम्हाला.",
+  "ai_u4_list_none_archived": "काहीही संग्रहित नाही.",
+  "ai_u4_list_no_match": "“{term}” शी जुळणारे संभाषण नाही",
+  "ai_u4_untitled": "नवीन संभाषण",
+  "ai_u4_actions_for": "{name} साठी क्रिया",
+  "ai_u4_rename": "नाव बदला",
+  "ai_u4_pin": "पिन करा",
+  "ai_u4_unpin": "पिन काढा",
+  "ai_u4_export": "Markdown म्हणून निर्यात करा",
+  "ai_u4_archive": "संग्रहित करा",
+  "ai_u4_restore": "परत आणा",
+  "ai_u4_delete": "हटवा",
+  "ai_u4_load_more": "आणखी लोड करा",
+  "ai_u4_rename_title": "संभाषणाचे नाव बदला",
+  "ai_u4_rename_desc": "तुमची संभाषणे फक्त तुम्ही पाहता.",
+  "ai_u4_name": "नाव",
+  "ai_u4_cancel": "रद्द करा",
+  "ai_u4_save": "जतन करा",
+  "ai_u4_delete_title": "हे संभाषण हटवायचे?",
+  "ai_u4_delete_body": "त्याने केलेल्या कृतींची नोंद ऑडिट लॉगमध्ये राहते.",
+  "ai_u4_export_failed": "हे संभाषण निर्यात झाले नाही",
+  "ai_u4_conversation": "संभाषण",
+  "ai_u4_ask_heading": "तुमची विक्री, स्टॉक आणि टीमबद्दल विचारा.",
+  "ai_u4_suggested": "सुचवलेले प्रश्न",
+  "ai_u4_checking": "असिस्टंट तपासत आहे",
+  "ai_u4_thread_failed": "हे संभाषण लोड झाले नाही"
 }

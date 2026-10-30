@@ -2,16 +2,26 @@
   import {
     campaignKeys,
     fetchCampaigns,
-    formatCount,
     formatDate,
     toSectionState,
     type CampaignView,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Badge, Button, EmptyState, Icon, Skeleton, cn } from '@ocopus/ui';
-  import { campaignsPage } from '$lib/campaigns/access';
-  import CampaignsHeader from '$lib/campaigns/CampaignsHeader.svelte';
-  import CampaignsNotice from '$lib/campaigns/CampaignsNotice.svelte';
+  import {
+    Alert,
+    Button,
+    DataTable,
+    Icon,
+    PageEmpty,
+    PageHeader,
+    PageTabs,
+    TableSkeleton,
+    countColumn,
+    createDataTable,
+    textColumn,
+  } from '@ocopus/ui';
+  import { campaignsPage, campaignsTabs } from '$lib/campaigns/access';
+  import CampaignsGate from '$lib/campaigns/CampaignsGate.svelte';
   import { campaignStatus, statusDetail } from '$lib/campaigns/format';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -19,10 +29,15 @@
   import { m } from '@ocopus/i18n/messages';
 
   /**
-   * Campaigns (customers-brief §5.7): one hairline table, newest first. The
-   * status is a word with its colour ("Scheduled · 12 Nov, 18:00", "Sending
-   * · 140 / 412"); Sent and Failed are counts from recipient rows. Opens are
+   * Campaigns (customers-brief §5.7): newest first. The status is a word
+   * ("Scheduled", "Sending") with its detail under it ("12 Nov, 18:00",
+   * "140 / 412"); Sent and Failed are counts from recipient rows. Opens are
    * not tracked at launch, so there is no Opened column.
+   *
+   * UI-4e (List archetype): `PageHeader` with the area's tabs and one New
+   * campaign (not repeated by the first run), the shared `DataTable` (a row
+   * opens the campaign; Failed only coloured when it isn't zero), and
+   * `CampaignsGate` when the area is closed.
    */
   let { data }: PageProps = $props();
   const p = $derived(campaignsPage(data));
@@ -42,8 +57,9 @@
   const featureHref = $derived(
     p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
   );
+  const tabsList = $derived(p && access ? campaignsTabs(p, access, 'campaigns') : []);
+  const none = $derived(section.status === 'empty');
 
-  const href = (c: CampaignView) => `${p!.tenant}/campaigns/${c.id}`;
   const audience = (c: CampaignView) =>
     c.segmentDeleted
       ? m.campaigns_seg_deleted()
@@ -54,8 +70,55 @@
     const at = c.sentAt ?? c.sendStartedAt ?? c.scheduledAt ?? c.createdAt;
     return formatDate(at, { timeZone: p!.timezone });
   };
-  const sent = (c: CampaignView) => (c.sendStartedAt ? formatCount(c.figures.sent) : '—');
-  const failed = (c: CampaignView) => (c.sendStartedAt ? formatCount(c.figures.failed) : '—');
+
+  const model = createDataTable<CampaignView>({
+    get data() {
+      return list.data?.campaigns ?? [];
+    },
+    getRowId: (c) => c.id,
+    columns: [
+      textColumn<CampaignView>({
+        id: 'name',
+        header: m.common_name(),
+        value: (c) => c.name,
+        sub: (c) => c.subject || null,
+        primary: true,
+        def: { enableSorting: false, size: 280 },
+      }),
+      textColumn<CampaignView>({
+        id: 'audience',
+        header: m.campaigns_audience(),
+        value: audience,
+        def: { enableSorting: false, meta: { hideOnMobile: true } },
+      }),
+      textColumn<CampaignView>({
+        id: 'status',
+        header: m.campaigns_seg_rule_status(),
+        value: (c) => campaignStatus(c.status).label,
+        sub: (c) => statusDetail(c, p!.timezone),
+        def: { enableSorting: false },
+      }),
+      countColumn<CampaignView>({
+        id: 'sent',
+        header: m.campaigns_status_sent(),
+        count: (c) => (c.sendStartedAt ? c.figures.sent : null),
+        def: { enableSorting: false },
+      }),
+      countColumn<CampaignView>({
+        id: 'failed',
+        header: m.campaigns_status_failed(),
+        count: (c) => (c.sendStartedAt ? c.figures.failed : null),
+        tone: (c) => (c.figures.failed > 0 ? 'destructive' : 'default'),
+        def: { enableSorting: false, meta: { hideOnMobile: true } },
+      }),
+      textColumn<CampaignView>({
+        id: 'date',
+        header: m.campaigns_date(),
+        value: when,
+        def: { enableSorting: false, meta: { hideOnMobile: true } },
+      }),
+    ],
+  });
 </script>
 
 <svelte:head
@@ -69,19 +132,22 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
-  <div class="flex flex-col gap-6 pb-40 sm:pb-8">
-    <CampaignsHeader page={p} {access} current="campaigns" lead={m.campaigns_list_lead()}>
+  <div class="flex flex-col gap-8 pb-8">
+    <PageHeader title={m.campaigns_title()} description={m.campaigns_list_lead()}>
       {#snippet actions()}
-        {#if access.read && access.create}
-          <Button href={`${p.tenant}/campaigns/new`} class="max-sm:hidden"
+        {#if access.read && access.create && !none}
+          <Button href={`${p.tenant}/campaigns/new`}
             ><Icon name="plus" size={16} />{m.campaigns_new()}</Button
           >
         {/if}
       {/snippet}
-    </CampaignsHeader>
+      {#snippet tabs()}
+        {#if tabsList.length}<PageTabs label={m.campaigns_title()} tabs={tabsList} />{/if}
+      {/snippet}
+    </PageHeader>
 
     {#if !access.read}
-      <CampaignsNotice page={p} {access} />
+      <CampaignsGate page={p} {access} />
     {:else}
       {#if access.graceReadOnly}
         <Alert tone="warning" title={m.campaigns_read_only_title()}>
@@ -97,134 +163,40 @@
         retrying={list.isFetching}
       >
         {#snippet loading()}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2, 3] as i (i)}
-              <div class="flex items-center gap-6 py-4">
-                <Skeleton class="h-4 w-48" /><Skeleton class="h-4 w-28 max-md:hidden" /><Skeleton
-                  class="h-6 w-24 rounded-full"
-                /><Skeleton class="ml-auto h-4 w-12 max-md:hidden" />
-              </div>
-            {/each}
-          </div>
+          <TableSkeleton
+            label={m.campaigns_list_caption()}
+            headers={[
+              m.common_name(),
+              m.campaigns_audience(),
+              m.campaigns_seg_rule_status(),
+              m.campaigns_status_sent(),
+              m.campaigns_status_failed(),
+              m.campaigns_date(),
+            ]}
+            rows={4}
+            subLine
+          />
         {/snippet}
         {#snippet empty()}
-          <EmptyState
+          <PageEmpty
+            kind="first-run"
+            level={2}
             icon="campaigns"
-            align="start"
             title={m.campaigns_empty_title()}
             description={m.campaigns_empty_body()}
-          >
-            {#snippet actions()}
-              {#if access.create}
-                <Button href={`${p.tenant}/campaigns/new`}
-                  ><Icon name="plus" size={16} />{m.campaigns_new()}</Button
-                >
-              {/if}
-            {/snippet}
-          </EmptyState>
+            action={access.create
+              ? { label: m.campaigns_new(), href: `${p.tenant}/campaigns/new`, icon: 'plus' }
+              : null}
+          />
         {/snippet}
-        {#snippet data(d)}
-          <div class="overflow-x-auto max-md:hidden">
-            <table
-              class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-90')}
-            >
-              <caption class="sr-only">{m.campaigns_list_caption()}</caption>
-              <thead>
-                <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.campaigns_audience()}</th>
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.campaigns_seg_rule_status()}</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium"
-                    >{m.campaigns_status_sent()}</th
-                  >
-                  <th scope="col" class="py-2 pr-3 text-right font-medium"
-                    >{m.campaigns_status_failed()}</th
-                  >
-                  <th scope="col" class="py-2 text-right font-medium">{m.campaigns_date()}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y">
-                {#each d.campaigns as c (c.id)}
-                  {@const s = campaignStatus(c.status)}
-                  {@const detail = statusDetail(c, p.timezone)}
-                  <tr class="transition-colors hover:bg-muted/50">
-                    <td class="py-1.5 pr-3">
-                      <Button
-                        variant="ghost"
-                        href={href(c)}
-                        class="-ml-2 h-auto min-h-11 flex-col items-start justify-center gap-0 px-2 py-1.5 text-left font-medium text-foreground"
-                      >
-                        <span class="max-w-72 truncate">{c.name}</span>
-                        {#if c.subject}
-                          <span class="max-w-72 truncate text-xs font-normal text-muted-foreground"
-                            >{c.subject}</span
-                          >
-                        {/if}
-                      </Button>
-                    </td>
-                    <td class="py-3 pr-3 text-muted-foreground">{audience(c)}</td>
-                    <td class="py-3 pr-3">
-                      <span class="flex flex-wrap items-center gap-2">
-                        <Badge tone={s.tone}>{s.label}</Badge>
-                        {#if detail}<span class="text-xs text-muted-foreground tabular-nums"
-                            >{detail}</span
-                          >{/if}
-                      </span>
-                    </td>
-                    <td class="py-3 pr-3 text-right text-foreground tabular-nums">{sent(c)}</td>
-                    <td
-                      class={cn(
-                        'py-3 pr-3 text-right tabular-nums',
-                        c.figures.failed > 0 ? 'text-foreground' : 'text-muted-foreground',
-                      )}>{failed(c)}</td
-                    >
-                    <td class="py-3 text-right whitespace-nowrap text-muted-foreground tabular-nums"
-                      >{when(c)}</td
-                    >
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <ul class="divide-y border-y md:hidden" aria-label={m.campaigns_title()}>
-            {#each d.campaigns as c (c.id)}
-              {@const s = campaignStatus(c.status)}
-              <li>
-                <Button
-                  variant="ghost"
-                  href={href(c)}
-                  class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                >
-                  <span class="flex min-w-0 flex-col gap-1">
-                    <span class="truncate text-[0.9375rem] font-medium text-foreground"
-                      >{c.name}</span
-                    >
-                    <span class="truncate text-xs text-muted-foreground"
-                      >{audience(c)} · {when(c)}</span
-                    >
-                  </span>
-                  <span class="flex shrink-0 flex-col items-end gap-1">
-                    <Badge tone={s.tone}>{s.label}</Badge>
-                    {#if c.sendStartedAt}
-                      <span class="text-xs text-muted-foreground tabular-nums"
-                        >{m.campaigns_count_sent({ count: formatCount(c.figures.sent) })}</span
-                      >
-                    {/if}
-                  </span>
-                </Button>
-              </li>
-            {/each}
-          </ul>
+        {#snippet data()}
+          <DataTable
+            {model}
+            label={m.campaigns_list_caption()}
+            rowHref={(c) => `${p.tenant}/campaigns/${c.id}`}
+          />
         {/snippet}
       </SectionView>
     {/if}
   </div>
-
-  {#if access.read && access.create}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="lg" href={`${p.tenant}/campaigns/new`}
-        ><Icon name="plus" size={16} />{m.campaigns_new()}</Button
-      >
-    </div>
-  {/if}
 {/if}

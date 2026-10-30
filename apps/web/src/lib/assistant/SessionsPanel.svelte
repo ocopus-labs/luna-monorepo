@@ -11,20 +11,23 @@
     type AgentSession,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import {
     Button,
     ConfirmDialog,
     Dialog,
-    DropdownMenu,
     ErrorState,
     Field,
     Icon,
-    IconButton,
     Input,
-    Skeleton,
+    ListSkeleton,
+    PageEmpty,
+    PageHeader,
+    RowActions,
     Switch,
     cn,
     toast,
+    type RowAction,
   } from '@ocopus/ui';
   import { conversationMarkdown, downloadText, exportFilename } from './export';
   import { assistantWorkspace } from './workspace.svelte';
@@ -147,66 +150,99 @@
   export async function exportSession(id: string) {
     try {
       const page = await fetchAgentSession(ws.client, ws.businessId, id);
-      const title = page.session.title ?? 'Conversation';
+      const title = page.session.title ?? m.ai_u4_conversation();
       downloadText(exportFilename(title), conversationMarkdown(title, page.messages, ws.timezone));
     } catch (error) {
       toast.error(toPresentedError(error).message);
     }
   }
 
-  const titleOf = (s: AgentSession) => s.title ?? 'New conversation';
+  const titleOf = (s: AgentSession) => s.title ?? m.ai_u4_untitled();
+
+  function rowActions(s: AgentSession): RowAction[] {
+    return [
+      { label: m.ai_u4_rename(), icon: 'edit', onSelect: () => startRename(s) },
+      {
+        label: s.pinned ? m.ai_u4_unpin() : m.ai_u4_pin(),
+        icon: 'pin',
+        onSelect: () => void patch(s, { pinned: !s.pinned }),
+      },
+      { label: m.ai_u4_export(), icon: 'download', onSelect: () => void exportSession(s.id) },
+      {
+        label: s.archived ? m.ai_u4_restore() : m.ai_u4_archive(),
+        icon: s.archived ? 'unarchive' : 'archive',
+        onSelect: () => void patch(s, { archived: !s.archived }),
+      },
+      {
+        label: m.ai_u4_delete(),
+        icon: 'trash',
+        variant: 'destructive',
+        separatorBefore: true,
+        onSelect: () => {
+          deleting = s;
+          deleteError = null;
+          deleteOpen = true;
+        },
+      },
+    ];
+  }
+  function clearSearch() {
+    input = '';
+    term = '';
+  }
 </script>
 
-<aside class={cn('flex min-h-0 flex-col', className)} aria-label="Conversations">
-  <div class="flex shrink-0 flex-col gap-3 px-3 pt-4 pb-3">
-    <div class="flex items-center justify-between gap-2 px-1">
-      <h2 class="text-base font-semibold text-foreground">Assistant</h2>
-      <Button size="sm" variant="outline" href={`${ws.tenant}/assistant/new`} aria-keyshortcuts="n">
-        <Icon name="plus" size={16} />New
-      </Button>
-    </div>
+<aside class={cn('flex min-h-0 flex-col', className)} aria-label={m.ai_u4_list_label()}>
+  <div class="flex shrink-0 flex-col gap-4 px-4 pt-6 pb-3">
+    <PageHeader title={m.ai_u4_title()}>
+      {#snippet actions()}
+        <Button variant="outline" href={`${ws.tenant}/assistant/new`} aria-keyshortcuts="n">
+          <Icon name="plus" size={16} />{m.ai_u4_new()}
+        </Button>
+      {/snippet}
+    </PageHeader>
     <Input
       bind:ref={searchRef}
       type="search"
       value={input}
       oninput={(e) => onSearch((e.currentTarget as HTMLInputElement).value)}
-      placeholder="Search conversations"
-      aria-label="Search conversations"
+      placeholder={m.ai_u4_search()}
+      aria-label={m.ai_u4_search()}
       aria-keyshortcuts="/"
+      data-assistant-search
     />
-    <Field.Root orientation="horizontal" class="justify-between px-1">
-      <Field.Label class="text-sm font-normal text-muted-foreground">Archived</Field.Label>
+    <Field.Root orientation="horizontal" class="min-h-10 justify-between">
+      <Field.Label class="text-sm font-normal text-muted-foreground">{m.ai_u4_archived()}</Field.Label>
       <Switch bind:checked={archived} />
     </Field.Root>
   </div>
 
   <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-    {#if list.isError}
+    {#if list.isError && !list.data}
       <div class="px-2">
         <ErrorState
-          title="Couldn't load conversations"
+          title={m.ai_u4_list_failed()}
           message={toPresentedError(list.error).message}
           onRetry={() => list.refetch()}
           retrying={list.isFetching}
         />
       </div>
     {:else if !list.data}
-      <ul class="flex flex-col" aria-busy="true">
-        <li class="sr-only">Loading conversations…</li>
-        {#each [0, 1, 2, 3, 4] as i (i)}
-          <li class="flex flex-col gap-1.5 px-3 py-3" aria-hidden="true">
-            <Skeleton class="h-4 w-4/5" /><Skeleton class="h-3 w-16" />
-          </li>
-        {/each}
-      </ul>
+      <ListSkeleton rows={5} plain class="px-2" />
     {:else if sessions.length === 0}
-      <p class="px-3 py-6 text-sm text-muted-foreground" data-testid="sessions-empty">
-        {term
-          ? `No conversations match ‘${term}’`
-          : archived
-            ? 'Nothing archived'
-            : 'No conversations yet'}
-      </p>
+      {#if term}
+        <PageEmpty
+          kind="filtered"
+          level={2}
+          class="mx-2"
+          title={m.ai_u4_list_no_match({ term })}
+          onClear={clearSearch}
+        />
+      {:else}
+        <p class="px-3 py-6 text-sm text-pretty text-muted-foreground" data-testid="sessions-empty">
+          {archived ? m.ai_u4_list_none_archived() : m.ai_u4_list_none()}
+        </p>
+      {/if}
     {:else}
       <ul class="flex flex-col gap-0.5" data-testid="sessions-list">
         {#each sessions as s (s.id)}
@@ -219,7 +255,7 @@
             <a
               href={`${ws.tenant}/assistant/${s.id}`}
               aria-current={s.id === activeId ? 'page' : undefined}
-              class="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring"
+              class="flex min-h-14 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring"
             >
               <span class="flex items-center gap-1.5">
                 {#if s.pinned}<Icon
@@ -231,54 +267,16 @@
               </span>
               <span class="text-xs text-muted-foreground">{formatRelative(s.lastMessageAt)}</span>
             </a>
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger>
-                {#snippet child({ props })}
-                  <IconButton
-                    {...props}
-                    icon="more"
-                    size="sm"
-                    label={`Actions for ${titleOf(s)}`}
-                    class="text-muted-foreground"
-                  />
-                {/snippet}
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content align="end">
-                <DropdownMenu.Item onSelect={() => startRename(s)}
-                  ><Icon name="edit" size={16} />Rename</DropdownMenu.Item
-                >
-                <DropdownMenu.Item onSelect={() => void patch(s, { pinned: !s.pinned })}
-                  ><Icon name="pin" size={16} />{s.pinned ? 'Unpin' : 'Pin'}</DropdownMenu.Item
-                >
-                <DropdownMenu.Item onSelect={() => void exportSession(s.id)}
-                  ><Icon name="download" size={16} />Export as Markdown</DropdownMenu.Item
-                >
-                <DropdownMenu.Item onSelect={() => void patch(s, { archived: !s.archived })}
-                  ><Icon name={s.archived ? 'unarchive' : 'archive'} size={16} />{s.archived
-                    ? 'Restore'
-                    : 'Archive'}</DropdownMenu.Item
-                >
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item
-                  class="text-destructive"
-                  onSelect={() => {
-                    deleting = s;
-                    deleteError = null;
-                    deleteOpen = true;
-                  }}><Icon name="trash" size={16} />Delete</DropdownMenu.Item
-                >
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
+            <RowActions label={titleOf(s)} actions={rowActions(s)} />
           </li>
         {/each}
       </ul>
       {#if moreCursor}
         <Button
           variant="ghost"
-          size="sm"
           class="mt-2 w-full"
           loading={loadingMore}
-          onclick={loadMore}>Load more</Button
+          onclick={loadMore}>{m.ai_u4_load_more()}</Button
         >
       {/if}
     {/if}
@@ -288,20 +286,20 @@
 <Dialog.Root bind:open={renameOpen}>
   <Dialog.Content class="w-[min(28rem,calc(100%-2rem))]">
     <Dialog.Header>
-      <Dialog.Title>Rename conversation</Dialog.Title>
-      <Dialog.Description>Only you see your conversations.</Dialog.Description>
+      <Dialog.Title>{m.ai_u4_rename_title()}</Dialog.Title>
+      <Dialog.Description>{m.ai_u4_rename_desc()}</Dialog.Description>
     </Dialog.Header>
     <Field.Root>
-      <Field.Label>Name</Field.Label>
+      <Field.Label>{m.ai_u4_name()}</Field.Label>
       <Input bind:value={renameValue} maxlength={120} />
     </Field.Root>
     <Dialog.Footer>
-      <Button variant="ghost" onclick={() => (renameOpen = false)}>Cancel</Button>
+      <Button variant="ghost" onclick={() => (renameOpen = false)}>{m.ai_u4_cancel()}</Button>
       <Button
         variant="secondary"
         disabled={!renameValue.trim()}
         loading={renameBusy}
-        onclick={saveRename}>Save</Button
+        onclick={saveRename}>{m.ai_u4_save()}</Button
       >
     </Dialog.Footer>
   </Dialog.Content>
@@ -309,9 +307,9 @@
 
 <ConfirmDialog
   bind:open={deleteOpen}
-  title="Delete this conversation?"
-  description="The record of actions it took stays in the audit log."
-  confirmLabel="Delete"
+  title={m.ai_u4_delete_title()}
+  description={m.ai_u4_delete_body()}
+  confirmLabel={m.ai_u4_delete()}
   tone="destructive"
   busy={deleteBusy}
   onConfirm={confirmDelete}

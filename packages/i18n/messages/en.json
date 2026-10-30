@@ -3351,6 +3351,185 @@
   "cust_status_active_and_inactive": "Active and inactive",
   "cust_status_erased": "Erased",
   "cust_status_inactive": "Inactive",
+  "cust_u4_rec_30": "Last 30 days",
+  "cust_u4_rec_30_long": "Last visit in the last 30 days",
+  "cust_u4_rec_90": "1–3 months",
+  "cust_u4_rec_90_long": "Last visit 1 to 3 months ago",
+  "cust_u4_rec_180": "3–6 months",
+  "cust_u4_rec_180_long": "Last visit 3 to 6 months ago",
+  "cust_u4_rec_365": "6–12 months",
+  "cust_u4_rec_365_long": "Last visit 6 to 12 months ago",
+  "cust_u4_rec_older": "Over a year",
+  "cust_u4_rec_older_long": "Last visit more than a year ago",
+  "cust_u4_freq_1": "1 visit",
+  "cust_u4_freq_1_long": "Came once",
+  "cust_u4_freq_2": "2–3",
+  "cust_u4_freq_2_long": "2 or 3 visits",
+  "cust_u4_freq_4": "4–9",
+  "cust_u4_freq_4_long": "4 to 9 visits",
+  "cust_u4_freq_10": "10+",
+  "cust_u4_freq_10_long": "10 visits or more",
+  "cust_u4_customers_count": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 person",
+        "countPlural=other": "{shown} people"
+      }
+    }
+  ],
+  "cust_u4_activity_title": "Who comes back",
+  "cust_u4_activity_lead": "Your {noun} by month, and how long since each one last came in.",
+  "cust_u4_activity_failed": "Couldn't load who comes back. The list below still works.",
+  "cust_u4_months_title": "Visitors by month",
+  "cust_u4_months_lead": "People with a completed order each month: back again, or there for the first time.",
+  "cust_u4_series_returning": "Came back",
+  "cust_u4_series_new": "First visit",
+  "cust_u4_month": "Month",
+  "cust_u4_matrix_title": "Last visit and visits so far",
+  "cust_u4_matrix_lead": "Each cell counts people by when they last came in and how often they have come.",
+  "cust_u4_matrix_value": "People",
+  "cust_u4_last_visit": "Last visit",
+  "cust_u4_returning_note": "{pct}% of the people who came in the last 90 days came more than once.",
+  "cust_u4_once_note": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 person came once in the last 3 months and not since.",
+        "countPlural=other": "{shown} people came once in the last 3 months and not since."
+      }
+    }
+  ],
+  "cust_u4_gone_note": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 person has not been back for over 6 months.",
+        "countPlural=other": "{shown} people have not been back for over 6 months."
+      }
+    }
+  ],
+  "cust_u4_never_note": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 person on the list has no completed order yet.",
+        "countPlural=other": "{shown} people on the list have no completed order yet."
+      }
+    }
+  ],
+  "cust_u4_meta_total": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 in total",
+        "countPlural=other": "{shown} in total"
+      }
+    }
+  ],
+  "cust_u4_meta_new": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 new this month",
+        "countPlural=other": "{shown} new this month"
+      }
+    }
+  ],
+  "cust_u4_meta_subscribed": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 gets offers by email",
+        "countPlural=other": "{shown} get offers by email"
+      }
+    }
+  ],
+  "cust_u4_meta_loyalty": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 loyalty member",
+        "countPlural=other": "{shown} loyalty members"
+      }
+    }
+  ],
+  "cust_u4_tags": "Tags: {tags}",
+  "cust_u4_email_consent": "Email offers: {state}",
+  "cust_u4_list_failed": "Couldn't load your {noun}. Nothing has changed; try again.",
+  "cust_u4_count": [
+    {
+      "declarations": [
+        "input count",
+        "input shown",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 match",
+        "countPlural=other": "{shown} matches"
+      }
+    }
+  ],
+  "cust_u4_facts": "Their visits",
   "dash_a_cashier": "A cashier",
   "dash_an_and_other": "And {others}: {amount}",
   "dash_an_billed": "{amount} billed",
@@ -22498,5 +22677,73 @@
   "finance_u4_upi_waiting_lead": "How long each has waited since the till took it. The older it is, the harder it is to trace on the bank statement.",
   "finance_u4_upi_waiting_aria": "UPI to check, by days waiting",
   "finance_u4_upi_rows_note": "The list shows the newest {shown} of {count}.",
-  "finance_u4_upi_other_currency": "UPI in {currencies} isn’t in this bar."
+  "finance_u4_upi_other_currency": "UPI in {currencies} isn’t in this bar.",
+  "ai_u4_title": "Assistant",
+  "ai_u4_lead": "Ask about sales, stock and your team in plain words.",
+  "ai_u4_role_title": "The assistant isn't part of your role",
+  "ai_u4_role_body": "The owner decides who can use it. Ask them if you need it.",
+  "ai_u4_tools_title": "Your role has nothing the assistant can look up",
+  "ai_u4_tools_body": "Ask the owner to adjust your permissions.",
+  "ai_u4_off_title_owner": "The assistant is off for {business}",
+  "ai_u4_off_body_owner": "Turn it on to ask about sales, stock and your team in plain words.",
+  "ai_u4_off_action": "Turn on in Features",
+  "ai_u4_off_title": "The assistant is off",
+  "ai_u4_off_body": "Ask the owner to turn it on.",
+  "ai_u4_plan_title": "The assistant comes with {plan}",
+  "ai_u4_plan_body_owner": "Ask about sales, stock and your team in plain words, and get answers from your own figures.",
+  "ai_u4_plan_body": "Ask the owner about the plan.",
+  "ai_u4_see_plans": "See plans",
+  "ai_u4_grace_title_owner": "Your plan no longer includes the assistant",
+  "ai_u4_grace_body_owner": "Past conversations stay readable until the grace period ends. Choose a plan to keep asking.",
+  "ai_u4_grace_action": "Update billing",
+  "ai_u4_grace_title": "The assistant is paused",
+  "ai_u4_grace_body": "Past conversations stay readable. Ask the owner about the plan.",
+  "ai_u4_gone_title": "That message is no longer in this conversation",
+  "ai_u4_gone_body": "The conversation changed. Reload it to see the latest.",
+  "ai_u4_provider_title": "The assistant can't reach its AI service right now",
+  "ai_u4_provider_body": "Your conversation is saved. Try again in a moment.",
+  "ai_u4_not_yet_title": "The assistant isn't open to businesses yet",
+  "ai_u4_not_yet_body": "We'll switch it on once our privacy notice names the AI services it uses. Until then nothing from your business is sent to them.",
+  "ai_u4_setup_title": "The assistant isn't set up yet",
+  "ai_u4_setup_body": "Our team has to finish setting it up. Contact {email} if this keeps happening.",
+  "ai_u4_setup_body_plain": "Our team has to finish setting it up.",
+  "ai_u4_missing_title": "This conversation was deleted or belongs to someone else",
+  "ai_u4_missing_body": "Your other conversations are still in the list.",
+  "ai_u4_missing_action": "Back to conversations",
+  "ai_u4_network_title": "Couldn't reach the server",
+  "ai_u4_network_body": "Check the connection and try again. Your conversation is saved.",
+  "ai_u4_error_title": "Something went wrong",
+  "ai_u4_error_body": "Your conversation is saved. Try again.",
+  "ai_u4_retry": "Retry",
+  "ai_u4_new": "New",
+  "ai_u4_search": "Search conversations",
+  "ai_u4_archived": "Archived",
+  "ai_u4_list_label": "Conversations",
+  "ai_u4_list_failed": "Couldn't load conversations",
+  "ai_u4_list_none": "No conversations yet. Your questions and their answers are listed here, and only you see them.",
+  "ai_u4_list_none_archived": "Nothing archived.",
+  "ai_u4_list_no_match": "No conversations match “{term}”",
+  "ai_u4_untitled": "New conversation",
+  "ai_u4_actions_for": "Actions for {name}",
+  "ai_u4_rename": "Rename",
+  "ai_u4_pin": "Pin",
+  "ai_u4_unpin": "Unpin",
+  "ai_u4_export": "Export as Markdown",
+  "ai_u4_archive": "Archive",
+  "ai_u4_restore": "Restore",
+  "ai_u4_delete": "Delete",
+  "ai_u4_load_more": "Load more",
+  "ai_u4_rename_title": "Rename conversation",
+  "ai_u4_rename_desc": "Only you see your conversations.",
+  "ai_u4_name": "Name",
+  "ai_u4_cancel": "Cancel",
+  "ai_u4_save": "Save",
+  "ai_u4_delete_title": "Delete this conversation?",
+  "ai_u4_delete_body": "The record of actions it took stays in the audit log.",
+  "ai_u4_export_failed": "Couldn't export this conversation",
+  "ai_u4_conversation": "Conversation",
+  "ai_u4_ask_heading": "Ask about your sales, stock and team.",
+  "ai_u4_suggested": "Suggested questions",
+  "ai_u4_checking": "Checking the assistant",
+  "ai_u4_thread_failed": "Couldn't load this conversation"
 }

@@ -82,6 +82,7 @@ const makeMocks = (features: string[] = ['coupons']) => {
       findMany: jest.fn().mockResolvedValue([]),
     },
     order: { findMany: jest.fn().mockResolvedValue([]) },
+    $queryRaw: jest.fn().mockResolvedValue([]),
   };
   const service = new CouponService(prisma as any);
   return { service, prisma };
@@ -655,6 +656,9 @@ describe('CouponService admin', () => {
       }),
     ]);
     expect(JSON.stringify(res.redemptions)).not.toContain('hash');
+    // UI-4e: the weekly use comes with it, 26 zero weeks when nothing grouped.
+    expect(res.usage.weeks).toHaveLength(26);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(prisma.couponRedemption.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { businessId: 'r-1', couponId: 'c-1' },

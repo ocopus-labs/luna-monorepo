@@ -18,18 +18,21 @@
   } from '@ocopus/domain/browser';
   import {
     Alert,
-    Button,
-    Field,
+    FormFooter,
+    FormSkeleton,
+    Icon,
     Input,
+    PageHeader,
+    PageTabs,
     Select,
-    Skeleton,
+    SettingRow,
+    SettingsGroup,
     Textarea,
     TimeInput,
     toast,
   } from '@ocopus/ui';
-  import { campaignsPage } from '$lib/campaigns/access';
-  import CampaignsHeader from '$lib/campaigns/CampaignsHeader.svelte';
-  import CampaignsNotice from '$lib/campaigns/CampaignsNotice.svelte';
+  import { campaignsPage, campaignsTabs } from '$lib/campaigns/access';
+  import CampaignsGate from '$lib/campaigns/CampaignsGate.svelte';
   import { minutesOf } from '$lib/campaigns/format';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -41,6 +44,11 @@
    * business time, the frequency cap, the daily cap and the sender details
    * the footer needs. Limits can be tightened, never removed; the server
    * enforces the same bounds.
+   *
+   * UI-4e (Settings form): called "Email settings" in the tabs (it was the
+   * vague "Sending"); label/description rows on `SettingsGroup` /
+   * `SettingRow`, the frequency cap read as one rule ("At most 1 email · in
+   * any 7 days"), one sticky `FormFooter` with the changes in words.
    */
   let { data }: PageProps = $props();
   const p = $derived(campaignsPage(data));
@@ -89,6 +97,14 @@
     };
   }
   const dirty = $derived(!!d && JSON.stringify(d) !== initial);
+  const tabsList = $derived(p && access ? campaignsTabs(p, access, 'settings') : []);
+  /** Fields that differ from the saved settings (FormFooter, in words). */
+  const changes = $derived.by(() => {
+    if (!d || !initial) return 0;
+    const before = JSON.parse(initial) as Draft;
+    return (Object.keys(d) as (keyof Draft)[]).filter((k) => d![k] !== before[k]).length;
+  });
+  let tried = $state(false);
   const F = CAMPAIGN_FREQUENCY_CAP_LIMITS;
   const W = CAMPAIGN_SEND_WINDOW_LIMITS;
 
@@ -113,8 +129,9 @@
 
   let busy = $state(false);
   let formError = $state<string | null>(null);
-  async function save(e: SubmitEvent) {
-    e.preventDefault();
+  async function save(e?: SubmitEvent) {
+    e?.preventDefault();
+    tried = true;
     if (!p || !d || busy || Object.keys(errors).length) return;
     busy = true;
     formError = null;
@@ -130,6 +147,7 @@
       queryClient.setQueryData(campaignKeys.settings(p.businessId), saved);
       await invalidateCampaigns(queryClient, p.businessId);
       initial = '';
+      tried = false;
       toast.success(m.campaigns_set_saved());
     } catch (err) {
       formError = toPresentedError(err).message;
@@ -139,34 +157,28 @@
   }
 </script>
 
-{#snippet row(title: string, description: string, body: import('svelte').Snippet)}
-  <div class="grid gap-x-10 gap-y-3 py-6 md:grid-cols-[16rem_minmax(0,1fr)]">
-    <div class="flex flex-col gap-1">
-      <h2 class="text-sm font-semibold text-foreground">{title}</h2>
-      <p class="text-sm leading-6 text-muted-foreground">{description}</p>
-    </div>
-    <div class="flex min-w-0 flex-col gap-4">{@render body()}</div>
-  </div>
-{/snippet}
-
 <svelte:head
   ><title
     >{p
       ? m.campaigns_head_sub_business({
-          page: m.campaigns_tab_sending(),
+          page: m.mkt_u4_campaigns_tab_settings(),
           business: p.businessName,
         })
-      : m.campaigns_head_sub({ page: m.campaigns_tab_sending() })}</title
+      : m.campaigns_head_sub({ page: m.mkt_u4_campaigns_tab_settings() })}</title
   ></svelte:head
 >
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
-  <div class="flex flex-col gap-6 pb-28 sm:pb-8">
-    <CampaignsHeader page={p} {access} current="settings" lead={m.campaigns_set_lead()} />
+  <div class="flex flex-col gap-10 pb-8">
+    <PageHeader title={m.campaigns_title()} description={m.campaigns_set_lead()}>
+      {#snippet tabs()}
+        {#if tabsList.length}<PageTabs label={m.campaigns_title()} tabs={tabsList} />{/if}
+      {/snippet}
+    </PageHeader>
     {#if !access.settings}
-      <CampaignsNotice page={p} {access} />
+      <CampaignsGate page={p} {access} />
     {:else}
       <SectionView
         state={section}
@@ -174,130 +186,182 @@
         onRetry={() => q.refetch()}
         retrying={q.isFetching}
       >
-        {#snippet loading()}
-          <div class="flex flex-col divide-y">
-            {#each [0, 1, 2, 3] as i (i)}
-              <div class="grid gap-6 py-6 md:grid-cols-[16rem_1fr]">
-                <Skeleton class="h-4 w-40" /><Skeleton class="h-10 w-72" />
-              </div>
-            {/each}
-          </div>
-        {/snippet}
+        {#snippet loading()}<FormSkeleton rows={6} />{/snippet}
         {#snippet empty()}<span></span>{/snippet}
         {#snippet data(s)}
           {#if d}
             {@const zone = timeZoneLabel(s.timezone)}
-            <form onsubmit={save} novalidate class="flex flex-col">
+            {@const disabled = !access.editSettings || busy}
+            <form onsubmit={save} novalidate class="flex flex-col gap-8">
               {#if !s.senderComplete}
                 <Alert tone="warning" title={m.campaigns_set_address_title()}>
                   {m.campaigns_set_address_body()}
                 </Alert>
               {/if}
-              {#if formError}<Alert tone="destructive" title={m.campaigns_save_error()}
-                  >{formError}</Alert
-                >{/if}
-              <fieldset
-                disabled={!access.editSettings || busy}
-                class="flex flex-col divide-y border-b"
+              {#if !access.editSettings}
+                <p class="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Icon name="eye" size={16} />{m.mkt_u4_campaigns_set_read_only()}
+                </p>
+              {/if}
+
+              <SettingsGroup
+                id="window"
+                title={m.campaigns_set_window_title()}
+                description={m.mkt_u4_campaigns_set_window_desc({
+                  earliest: W.earliest,
+                  latest: W.latest,
+                  zone,
+                })}
               >
-                <legend class="sr-only">{m.campaigns_set_legend()}</legend>
-                {#snippet windowBody()}
-                  <div class="flex flex-wrap items-end gap-3">
-                    <Field.Root invalid={!!errors.start} class="w-32">
-                      <Field.Label>{m.campaigns_set_from()}</Field.Label>
-                      <TimeInput bind:value={d!.start} min={W.earliest} max={W.latest} />
-                    </Field.Root>
-                    <Field.Root invalid={!!errors.start} class="w-32">
-                      <Field.Label>{m.campaigns_set_until()}</Field.Label>
-                      <TimeInput bind:value={d!.end} min={W.earliest} max={W.latest} />
-                      {#if errors.start}<Field.Error>{errors.start}</Field.Error>{/if}
-                    </Field.Root>
-                    <span class="pb-2.5 text-sm text-muted-foreground">{zone}</span>
-                  </div>
-                {/snippet}
-                {@render row(
-                  m.campaigns_set_window_title(),
-                  m.campaigns_set_window_desc({ earliest: W.earliest, latest: W.latest }),
-                  windowBody,
-                )}
-                {#snippet freqBody()}
-                  <div class="flex flex-wrap items-end gap-3">
-                    <Field.Root class="w-40">
-                      <Field.Label>{m.campaigns_set_at_most()}</Field.Label>
-                      <Select
-                        bind:value={d!.count}
-                        options={[
-                          { value: '1', label: m.campaigns_n_emails({ count: 1 }) },
-                          { value: '2', label: m.campaigns_n_emails({ count: 2 }) },
-                        ]}
+                <SettingRow label={m.campaigns_set_from()} {disabled} error={errors.start}>
+                  {#snippet control()}
+                    <TimeInput
+                      bind:value={d!.start}
+                      min={W.earliest}
+                      max={W.latest}
+                      {disabled}
+                      class="w-32"
+                    />
+                  {/snippet}
+                </SettingRow>
+                <SettingRow label={m.campaigns_set_until()} {disabled}>
+                  {#snippet control()}
+                    <TimeInput
+                      bind:value={d!.end}
+                      min={W.earliest}
+                      max={W.latest}
+                      {disabled}
+                      class="w-32"
+                    />
+                  {/snippet}
+                </SettingRow>
+              </SettingsGroup>
+
+              <SettingsGroup
+                id="frequency"
+                title={m.campaigns_set_per_customer()}
+                description={m.campaigns_set_per_customer_desc()}
+              >
+                <SettingRow label={m.mkt_u4_campaigns_set_emails()} {disabled}>
+                  {#snippet control()}
+                    <Select
+                      bind:value={d!.count}
+                      {disabled}
+                      class="w-36"
+                      options={[
+                        { value: '1', label: m.campaigns_n_emails({ count: 1 }) },
+                        { value: '2', label: m.campaigns_n_emails({ count: 2 }) },
+                      ]}
+                    />
+                  {/snippet}
+                </SettingRow>
+                <SettingRow
+                  indent
+                  label={m.mkt_u4_campaigns_set_in_days()}
+                  description={m.mkt_u4_campaigns_set_in_days_desc({
+                    min: F.minDays,
+                    max: F.maxDays,
+                  })}
+                  {disabled}
+                  error={errors.days}
+                >
+                  {#snippet control()}
+                    <span class="flex items-center gap-2">
+                      <Input
+                        bind:value={d!.days}
+                        inputmode="numeric"
+                        class="w-20 text-right tabular-nums"
+                        {disabled}
                       />
-                    </Field.Root>
-                    <Field.Root invalid={!!errors.days} class="w-32">
-                      <Field.Label>{m.campaigns_set_every_days()}</Field.Label>
-                      <Input bind:value={d!.days} inputmode="numeric" />
-                      {#if errors.days}<Field.Error>{errors.days}</Field.Error>{/if}
-                    </Field.Root>
-                  </div>
-                {/snippet}
-                {@render row(
-                  m.campaigns_set_per_customer(),
-                  m.campaigns_set_per_customer_desc(),
-                  freqBody,
-                )}
-                {#snippet capBody()}
-                  <Field.Root invalid={!!errors.dailyCap} class="w-40">
-                    <Field.Label>{m.campaigns_set_per_day()}</Field.Label>
-                    <Input bind:value={d!.dailyCap} inputmode="numeric" />
-                    {#if errors.dailyCap}<Field.Error>{errors.dailyCap}</Field.Error>{/if}
-                  </Field.Root>
-                {/snippet}
-                {@render row(m.campaigns_set_daily_title(), m.campaigns_set_daily_desc(), capBody)}
-                {#snippet senderBody()}
-                  <Field.Root>
-                    <Field.Label>{m.campaigns_set_from_name()}</Field.Label>
-                    <Input bind:value={d!.fromName} maxlength={80} placeholder={p.businessName} />
-                    <Field.Description>{m.campaigns_set_from_name_hint()}</Field.Description>
-                  </Field.Root>
-                  <Field.Root invalid={!!errors.replyTo}>
-                    <Field.Label>{m.campaigns_set_reply_to()}</Field.Label>
+                      <span class="text-sm text-muted-foreground">{m.mkt_u4_campaigns_days()}</span>
+                    </span>
+                  {/snippet}
+                </SettingRow>
+              </SettingsGroup>
+
+              <SettingsGroup
+                id="daily"
+                title={m.campaigns_set_daily_title()}
+                description={m.campaigns_set_daily_desc()}
+              >
+                <SettingRow label={m.campaigns_set_per_day()} {disabled} error={errors.dailyCap}>
+                  {#snippet control()}
+                    <Input
+                      bind:value={d!.dailyCap}
+                      inputmode="numeric"
+                      class="w-28 text-right tabular-nums"
+                      {disabled}
+                    />
+                  {/snippet}
+                </SettingRow>
+              </SettingsGroup>
+
+              <SettingsGroup
+                id="sender"
+                title={m.campaigns_set_sender()}
+                description={m.campaigns_set_sender_desc()}
+              >
+                <SettingRow
+                  layout="stacked"
+                  label={m.campaigns_set_from_name()}
+                  description={m.campaigns_set_from_name_hint()}
+                  {disabled}
+                >
+                  {#snippet control()}
+                    <Input
+                      bind:value={d!.fromName}
+                      maxlength={80}
+                      placeholder={p.businessName}
+                      {disabled}
+                    />
+                  {/snippet}
+                </SettingRow>
+                <SettingRow
+                  layout="stacked"
+                  label={m.campaigns_set_reply_to()}
+                  description={m.campaigns_set_reply_hint()}
+                  {disabled}
+                  error={errors.replyTo}
+                >
+                  {#snippet control()}
                     <Input
                       bind:value={d!.replyTo}
                       type="email"
                       maxlength={254}
                       placeholder="hello@yourcafe.in"
+                      {disabled}
                     />
-                    <Field.Description>{m.campaigns_set_reply_hint()}</Field.Description>
-                    {#if errors.replyTo}<Field.Error>{errors.replyTo}</Field.Error>{/if}
-                  </Field.Root>
-                  <Field.Root>
-                    <Field.Label>{m.campaigns_set_postal()}</Field.Label>
+                  {/snippet}
+                </SettingRow>
+                <SettingRow
+                  layout="stacked"
+                  label={m.campaigns_set_postal()}
+                  description={s.effectivePostalAddress && !d.postalAddress
+                    ? m.campaigns_set_postal_empty()
+                    : m.campaigns_set_postal_hint()}
+                  {disabled}
+                >
+                  {#snippet control()}
                     <Textarea
                       bind:value={d!.postalAddress}
                       rows={2}
                       maxlength={300}
                       placeholder={s.effectivePostalAddress ?? ''}
+                      {disabled}
                     />
-                    <Field.Description>
-                      {s.effectivePostalAddress && !d!.postalAddress
-                        ? m.campaigns_set_postal_empty()
-                        : m.campaigns_set_postal_hint()}
-                    </Field.Description>
-                  </Field.Root>
-                {/snippet}
-                {@render row(m.campaigns_set_sender(), m.campaigns_set_sender_desc(), senderBody)}
-              </fieldset>
+                  {/snippet}
+                </SettingRow>
+              </SettingsGroup>
+
               {#if access.editSettings}
-                <div class="flex justify-end gap-2 pt-5">
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    disabled={!dirty || busy}
-                    onclick={() => q.data && (d = draftOf(q.data))}>{m.common_discard()}</Button
-                  >
-                  <Button type="submit" disabled={!dirty || busy || Object.keys(errors).length > 0}
-                    >{busy ? m.common_saving() : m.common_save()}</Button
-                  >
-                </div>
+                <FormFooter
+                  {changes}
+                  saving={busy}
+                  error={formError ??
+                    (tried && Object.keys(errors).length ? m.settings_save_unsaved() : null)}
+                  onSave={() => void save()}
+                  onDiscard={() => q.data && (d = draftOf(q.data))}
+                />
               {/if}
             </form>
           {/if}

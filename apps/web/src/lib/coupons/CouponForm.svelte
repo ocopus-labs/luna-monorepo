@@ -574,8 +574,10 @@
     <div class="flex flex-col gap-1">
       <p
         class={cn(
-          'font-mono text-lg font-semibold tracking-wide break-all',
-          d.code ? 'text-foreground' : 'text-muted-foreground',
+          'text-lg break-all',
+          d.code
+            ? 'font-mono font-semibold tracking-wide text-foreground'
+            : 'font-normal text-muted-foreground',
         )}
       >
         {d.code || m.coupons_no_code()}
@@ -623,7 +625,7 @@
         type="submit"
         size="lg"
         class="w-full max-lg:hidden"
-        disabled={busy || (!!coupon && !dirty)}
+        disabled={busy || (coupon ? !dirty : !d.code.trim())}
         >{busy
           ? m.common_saving()
           : coupon
@@ -641,7 +643,7 @@
         type="submit"
         size="lg"
         class="w-full sm:w-auto"
-        disabled={busy || (!!coupon && !dirty)}
+        disabled={busy || (coupon ? !dirty : !d.code.trim())}
         >{busy
           ? m.common_saving()
           : coupon

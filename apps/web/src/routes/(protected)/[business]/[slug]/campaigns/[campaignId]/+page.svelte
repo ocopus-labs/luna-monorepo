@@ -20,19 +20,26 @@
     Badge,
     Button,
     ConfirmDialog,
-    FigureStrip,
+    ErrorState,
+    FactList,
     Icon,
+    Kpi,
+    KpiGrid,
+    PageEmpty,
+    PageHeader,
+    RowActions,
+    Section,
     Skeleton,
     StatusTimeline,
     toast,
-    type Figure,
+    type Fact,
     type StatusStep,
   } from '@ocopus/ui';
-  import { BarList, type BarListItem } from '@ocopus/ui/charts';
+  import { BarList, FunnelChart, type BarListItem, type FunnelStep } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { campaignsPage } from '$lib/campaigns/access';
-  import CampaignsNotice from '$lib/campaigns/CampaignsNotice.svelte';
+  import CampaignsGate from '$lib/campaigns/CampaignsGate.svelte';
   import EmailPreview from '$lib/campaigns/EmailPreview.svelte';
   import {
     TERMINAL,
@@ -52,6 +59,15 @@
    * consent changed, still waiting), the audience as it was when sending
    * started, and the message. While sending it polls every 5 s, uncached,
    * and stops at a terminal state. Recipients are counts only (D15).
+   *
+   * UI-4e (Detail archetype): `PageHeader` (back, status badge, the status
+   * detail and audience as its meta line, Stop / Resume as actions, Delete
+   * in the overflow menu), a `KpiGrid` once sending started (sent leads;
+   * came back, failed, excluded and waiting only when they aren't zero), a
+   * `FunnelChart` from the audience through sent to customers who ordered
+   * within 14 days of the email (a return rate, not attribution: opens aren't
+   * tracked), then the history, the reasons, the audience and the message on
+   * `Section`.
    */
   let { data }: PageProps = $props();
   const p = $derived(campaignsPage(data));
@@ -166,51 +182,72 @@
     return out;
   }
 
-  function figures(c: CampaignView): { lead: Figure; rest: Figure[] } {
+  /** Nothing counted yet: a draft, a scheduled send, or no recipients. */
+  const beforeSend = (c: CampaignView) =>
+    c.status === 'draft' ||
+    c.status === 'scheduled' ||
+    (c.figures.recipients === 0 && !c.sendStartedAt);
+  const waitingOf = (c: CampaignView) =>
+    c.figures.pending + c.figures.sending + c.figures.deferred;
+  const audienceOf = (c: CampaignView) =>
+    c.segmentDeleted
+      ? m.campaigns_seg_deleted()
+      : c.segment
+        ? c.segment.name
+        : m.campaigns_all_customers();
+
+  /**
+   * Audience → sent → came back, the stages the data really has (no opens).
+   * Drawn once something was sent and the return count is known.
+   */
+  function funnelSteps(
+    c: CampaignView,
+    back: { customers: number; days: number } | null,
+  ): FunnelStep[] | null {
     const f = c.figures;
-    const waiting = f.pending + f.sending + f.deferred;
-    const before =
-      c.status === 'draft' || c.status === 'scheduled' || (f.recipients === 0 && !c.sendStartedAt);
-    return {
-      lead: {
-        id: 'sent',
-        label: m.campaigns_status_sent(),
-        value: before ? '—' : formatCount(f.sent),
-        hint: before
-          ? m.campaigns_fig_counted_later()
-          : f.recipients
-            ? m.campaigns_fig_of_recipients({ count: formatCount(f.recipients) })
-            : null,
+    if (!back || f.sent === 0) return null;
+    const audience = c.audienceSnapshot?.willReceive ?? f.recipients;
+    return [
+      {
+        id: 'audience',
+        label: m.campaigns_will_receive(),
+        value: audience,
+        display: formatCount(audience),
       },
-      rest: [
-        {
-          id: 'failed',
-          label: m.campaigns_status_failed(),
-          value: before ? '—' : formatCount(f.failed),
-          tone: f.failed > 0 ? 'destructive' : 'default',
-          hint: f.failed > 0 ? m.campaigns_fig_not_delivered_provider() : null,
-        },
-        {
-          id: 'excluded',
-          label: m.campaigns_fig_excluded_send(),
-          value: before ? '—' : formatCount(f.excludedAtSend),
-          hint: before ? null : m.campaigns_fig_consent_changed(),
-        },
-        {
-          id: 'waiting',
-          label: m.campaigns_fig_waiting(),
-          value: before ? '—' : formatCount(waiting),
-          hint: f.deferred > 0 ? m.campaigns_fig_held({ count: formatCount(f.deferred) }) : null,
-        },
-        {
-          id: 'opened',
-          label: m.campaigns_fig_opened(),
-          value: '—',
-          hint: m.campaigns_fig_not_tracked(),
-          title: m.campaigns_fig_opens_hint(),
-        },
-      ],
-    };
+      { id: 'sent', label: m.campaigns_status_sent(), value: f.sent, display: formatCount(f.sent) },
+      {
+        id: 'back',
+        label: m.mkt_u4_campaigns_came_back(),
+        value: back.customers,
+        display: formatCount(back.customers),
+      },
+    ];
+  }
+
+  function audienceFacts(snap: NonNullable<CampaignView['audienceSnapshot']>): Fact[] {
+    return [
+      {
+        id: 'will',
+        label: m.campaigns_will_receive(),
+        value: formatCount(snap.willReceive),
+      },
+      ...exclusionRows(snap.excluded, null)
+        .filter((r) => r.value > 0)
+        .map((r) => ({ id: r.id, label: r.label, value: formatCount(r.value) })),
+    ];
+  }
+
+  function overflowActions(c: CampaignView) {
+    return c.status === 'draft' || TERMINAL.includes(c.status)
+      ? [
+          {
+            label: m.common_delete(),
+            icon: 'trash' as const,
+            variant: 'destructive' as const,
+            onSelect: () => (confirm = 'delete'),
+          },
+        ]
+      : [];
   }
 
   function reasons(c: CampaignView): BarListItem[] {
@@ -338,170 +375,206 @@
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
+{:else if !access.read}
+  <div class="flex flex-col gap-8">
+    <PageHeader
+      title={m.campaigns_campaign()}
+      back={{ href: `${p.tenant}/campaigns`, label: m.campaigns_title() }}
+    />
+    <CampaignsGate page={p} {access} />
+  </div>
 {:else}
-  <div class="flex flex-col gap-8 pb-28 sm:pb-8">
-    <Button
-      variant="ghost"
-      size="sm"
-      href={`${p.tenant}/campaigns`}
-      class="-ml-3 self-start text-muted-foreground"
-      ><Icon name="arrow-left" size={16} />{m.campaigns_title()}</Button
+  <div class="flex flex-col gap-8 pb-8">
+    <SectionView
+      state={section}
+      noun={m.campaigns_noun_campaign()}
+      onRetry={() => q.refetch()}
+      retrying={q.isFetching}
     >
-    {#if !access.read}
-      <CampaignsNotice page={p} {access} />
-    {:else}
-      <SectionView
-        state={section}
-        noun={m.campaigns_noun_campaign()}
-        onRetry={() => q.refetch()}
-        retrying={q.isFetching}
-      >
-        {#snippet loading()}
-          <div class="flex flex-col gap-6">
-            <Skeleton class="h-9 w-72" /><Skeleton class="h-12 w-full max-w-2xl" /><Skeleton
-              class="h-40 w-full max-w-xl"
-            />
-          </div>
-        {/snippet}
-        {#snippet empty()}<p class="text-sm text-muted-foreground">
-            {m.campaigns_not_found()}
-          </p>{/snippet}
-        {#snippet data(d)}
-          {@const c = d.campaign}
-          {@const s = campaignStatus(c.status)}
-          {@const detail = statusDetail(c, tz)}
-          {@const fig = figures(c)}
-          {@const why = reasons(c)}
-          <div class="flex flex-col gap-8">
-            <header class="flex flex-wrap items-start justify-between gap-4">
-              <div class="flex min-w-0 flex-col gap-2">
-                <h1
-                  class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
+      {#snippet loading()}
+        <div class="flex flex-col gap-8">
+          <PageHeader
+            title={m.campaigns_campaign()}
+            back={{ href: `${p.tenant}/campaigns`, label: m.campaigns_title() }}
+          />
+          <KpiGrid label={m.campaigns_campaign()} loading>
+            {#snippet lead()}<Kpi
+                emphasis="lead"
+                label={m.campaigns_status_sent()}
+                loading
+              />{/snippet}
+            <Kpi label={m.campaigns_status_failed()} loading />
+            <Kpi label={m.campaigns_fig_waiting()} loading />
+          </KpiGrid>
+          <Section title={m.campaigns_seg_rule_status()} loading>
+            <Skeleton class="h-40 w-full max-w-xl" />
+          </Section>
+        </div>
+      {/snippet}
+      {#snippet empty()}
+        <PageEmpty kind="filtered" title={m.campaigns_not_found()} />
+      {/snippet}
+      {#snippet data(d)}
+        {@const c = d.campaign}
+        {@const s = campaignStatus(c.status)}
+        {@const detail = statusDetail(c, tz)}
+        {@const f = c.figures}
+        {@const before = beforeSend(c)}
+        {@const why = reasons(c)}
+        {@const funnel = funnelSteps(c, d.cameBack)}
+        {@const overflow = overflowActions(c)}
+        <div class="flex flex-col gap-10">
+          <PageHeader
+            title={c.name}
+            back={{ href: `${p.tenant}/campaigns`, label: m.campaigns_title() }}
+          >
+            {#snippet status()}<Badge tone={s.tone}>{s.label}</Badge>{/snippet}
+            {#snippet meta()}
+              <span class="tabular-nums" data-testid="status-detail"
+                >{[detail, audienceOf(c), m.campaigns_email()].filter(Boolean).join(' · ')}</span
+              >
+            {/snippet}
+            {#snippet actions()}
+              {#if c.status === 'scheduled'}
+                <Button variant="outline" onclick={() => (confirm = 'unschedule')}
+                  >{m.campaigns_unschedule()}</Button
                 >
-                  {c.name}
-                </h1>
-                <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                  <Badge tone={s.tone}>{s.label}</Badge>
-                  {#if detail}<span class="tabular-nums" data-testid="status-detail">{detail}</span
-                    >{/if}
-                  <span aria-hidden="true">·</span>
-                  <span
-                    >{c.segmentDeleted
-                      ? m.campaigns_seg_deleted()
-                      : c.segment
-                        ? c.segment.name
-                        : m.campaigns_all_customers()}</span
-                  >
-                  <span aria-hidden="true">·</span><span>{m.campaigns_email()}</span>
-                </div>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                {#if c.status === 'paused'}
-                  <Button onclick={() => (confirm = 'resume')}
-                    ><Icon name="start" size={16} />{m.campaigns_resume()}</Button
-                  >
-                {/if}
-                {#if c.status === 'scheduled'}
-                  <Button variant="outline" onclick={() => (confirm = 'unschedule')}
-                    >{m.campaigns_unschedule()}</Button
-                  >
-                {/if}
-                {#if c.status === 'sending' || c.status === 'paused' || c.status === 'scheduled'}
-                  <Button variant="outline" onclick={() => (confirm = 'cancel')}
-                    ><Icon name="stop" size={16} />{m.campaigns_stop()}</Button
-                  >
-                {/if}
-                {#if c.status === 'draft' || TERMINAL.includes(c.status)}
-                  <Button variant="destructive-ghost" onclick={() => (confirm = 'delete')}
-                    ><Icon name="trash" size={16} />{m.common_delete()}</Button
-                  >
-                {/if}
-              </div>
-            </header>
+              {/if}
+              {#if c.status === 'sending' || c.status === 'paused' || c.status === 'scheduled'}
+                <Button variant="outline" onclick={() => (confirm = 'cancel')}
+                  ><Icon name="stop" size={16} />{m.campaigns_stop()}</Button
+                >
+              {/if}
+              {#if c.status === 'paused'}
+                <Button onclick={() => (confirm = 'resume')}
+                  ><Icon name="start" size={16} />{m.campaigns_resume()}</Button
+                >
+              {/if}
+              {#if overflow.length}
+                <RowActions actions={overflow} label={c.name} />
+              {/if}
+            {/snippet}
+          </PageHeader>
 
-            {#if c.status === 'paused'}
-              <Alert tone="warning" title={m.campaigns_status_paused()}>{pauseReason(c, tz)}</Alert>
-            {/if}
-            {#if actionError}<Alert tone="destructive" title={m.campaigns_action_failed()}
-                >{actionError}</Alert
-              >{/if}
+          {#if c.status === 'paused'}
+            <Alert tone="warning" title={m.campaigns_status_paused()}>{pauseReason(c, tz)}</Alert>
+          {/if}
+          {#if actionError}<Alert tone="destructive" title={m.campaigns_action_failed()}
+              >{actionError}</Alert
+            >{/if}
 
-            <FigureStrip
-              label={m.campaigns_fig_label({ name: c.name })}
-              lead={fig.lead}
-              figures={fig.rest}
-            />
+          {#if before}
+            <p class="text-sm text-muted-foreground">{m.mkt_u4_campaigns_counted_later()}</p>
+          {:else}
+            <KpiGrid label={m.campaigns_fig_label({ name: c.name })}>
+              {#snippet lead()}
+                <Kpi
+                  emphasis="lead"
+                  label={m.campaigns_status_sent()}
+                  value={formatCount(f.sent)}
+                  sub={f.recipients
+                    ? m.campaigns_fig_of_recipients({ count: formatCount(f.recipients) })
+                    : null}
+                />
+              {/snippet}
+              {#if d.cameBack}
+                <Kpi
+                  label={m.mkt_u4_campaigns_came_back()}
+                  value={formatCount(d.cameBack.customers)}
+                  sub={d.cameBack.open
+                    ? m.mkt_u4_campaigns_came_back_open({ days: d.cameBack.days })
+                    : m.mkt_u4_campaigns_came_back_sub({ days: d.cameBack.days })}
+                />
+              {/if}
+              {#if f.failed > 0}
+                <Kpi
+                  label={m.campaigns_status_failed()}
+                  value={formatCount(f.failed)}
+                  tone="destructive"
+                  sub={m.campaigns_fig_not_delivered_provider()}
+                />
+              {:else}
+                <Kpi label={m.campaigns_status_failed()} quietLine={m.mkt_u4_campaigns_none_failed()} />
+              {/if}
+              {#if f.excludedAtSend > 0}
+                <Kpi
+                  label={m.campaigns_fig_excluded_send()}
+                  value={formatCount(f.excludedAtSend)}
+                  sub={m.campaigns_fig_consent_changed()}
+                />
+              {/if}
+              {#if waitingOf(c) > 0}
+                <Kpi
+                  label={m.campaigns_fig_waiting()}
+                  value={formatCount(waitingOf(c))}
+                  tone="warning"
+                  sub={f.deferred > 0
+                    ? m.campaigns_fig_held({ count: formatCount(f.deferred) })
+                    : null}
+                />
+              {/if}
+            </KpiGrid>
+          {/if}
 
-            <div
-              class="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]"
+          {#if funnel}
+            <Section
+              title={m.mkt_u4_campaigns_funnel_title()}
+              description={m.mkt_u4_campaigns_funnel_desc({ days: d.cameBack?.days ?? 14 })}
             >
-              <div class="flex min-w-0 flex-col gap-10">
-                <section class="flex flex-col gap-4" aria-labelledby="st-h">
-                  <h2 id="st-h" class="text-base font-semibold text-foreground">
-                    {m.campaigns_seg_rule_status()}
-                  </h2>
-                  <StatusTimeline steps={steps(c)} label={m.campaigns_status_history()} />
-                </section>
-                {#if why.length > 0}
-                  <section class="flex flex-col gap-3" aria-labelledby="why-h">
-                    <h2 id="why-h" class="text-base font-semibold text-foreground">
-                      {m.campaigns_not_delivered()}
-                    </h2>
-                    <BarList
-                      label={m.campaigns_not_delivered_label()}
-                      items={why}
-                      total={c.figures.recipients}
-                    />
-                  </section>
-                {/if}
-                {#if c.audienceSnapshot}
-                  {@const snap = c.audienceSnapshot}
-                  <section class="flex flex-col gap-3" aria-labelledby="aud-h">
-                    <h2 id="aud-h" class="text-base font-semibold text-foreground">
-                      {m.campaigns_audience_started()}
-                    </h2>
-                    <dl class="divide-y border-y text-sm">
-                      <div class="flex justify-between gap-4 py-2.5">
-                        <dt class="text-foreground">{m.campaigns_will_receive()}</dt>
-                        <dd class="font-medium text-foreground tabular-nums">
-                          {formatCount(snap.willReceive)}
-                        </dd>
-                      </div>
-                      {#each exclusionRows(snap.excluded, null).filter((r) => r.value > 0) as r (r.id)}
-                        <div class="flex justify-between gap-4 py-2.5">
-                          <dt class="text-muted-foreground">{r.label}</dt>
-                          <dd class="text-muted-foreground tabular-nums">{formatCount(r.value)}</dd>
-                        </div>
-                      {/each}
-                    </dl>
-                  </section>
-                {/if}
-              </div>
-              <section class="flex flex-col gap-3" aria-labelledby="msg-h">
-                <h2 id="msg-h" class="text-base font-semibold text-foreground">
-                  {m.campaigns_message()}
-                </h2>
-                {#if preview.isError}
-                  <Alert tone="destructive" title={m.campaigns_preview_error()}>
-                    {toPresentedError(preview.error).message}
-                    <Button variant="link" class="px-1" onclick={() => preview.refetch()}
-                      >{m.common_retry()}</Button
-                    >
-                  </Alert>
-                {:else}
-                  <EmailPreview
-                    html={preview.data?.html ?? null}
-                    subject={c.subject ?? ''}
-                    fromName={c.fromName ?? p.businessName}
-                    loading={preview.isFetching}
+              <FunnelChart
+                label={m.mkt_u4_campaigns_funnel_title()}
+                steps={funnel}
+                valueLabel={m.campaigns_customers()}
+              />
+              {#snippet footnote()}{m.mkt_u4_campaigns_funnel_note()}{/snippet}
+            </Section>
+          {/if}
+
+          <div
+            class="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]"
+          >
+            <div class="flex min-w-0 flex-col gap-10">
+              <Section title={m.campaigns_seg_rule_status()}>
+                <StatusTimeline steps={steps(c)} label={m.campaigns_status_history()} />
+              </Section>
+              {#if why.length > 0}
+                <Section title={m.campaigns_not_delivered()}>
+                  <BarList
+                    label={m.campaigns_not_delivered_label()}
+                    items={why}
+                    total={c.figures.recipients}
                   />
-                {/if}
-              </section>
+                </Section>
+              {/if}
+              {#if c.audienceSnapshot}
+                <Section title={m.campaigns_audience_started()}>
+                  <FactList
+                    label={m.campaigns_audience_started()}
+                    facts={audienceFacts(c.audienceSnapshot)}
+                  />
+                </Section>
+              {/if}
             </div>
+            <Section title={m.campaigns_message()}>
+              {#if preview.isError}
+                <ErrorState
+                  message={m.campaigns_preview_error()}
+                  onRetry={() => preview.refetch()}
+                  retrying={preview.isFetching}
+                />
+              {:else}
+                <EmailPreview
+                  html={preview.data?.html ?? null}
+                  subject={c.subject ?? ''}
+                  fromName={c.fromName ?? p.businessName}
+                  loading={preview.isFetching}
+                />
+              {/if}
+            </Section>
           </div>
-        {/snippet}
-      </SectionView>
-    {/if}
+        </div>
+      {/snippet}
+    </SectionView>
   </div>
 
   {#if confirm}
@@ -512,7 +585,7 @@
       description={cfg.body}
       confirmLabel={cfg.label}
       tone={cfg.tone}
-      {busy}
+      busy={busy}
       onConfirm={() => run(confirm!)}
       onCancel={() => (confirm = null)}
     />

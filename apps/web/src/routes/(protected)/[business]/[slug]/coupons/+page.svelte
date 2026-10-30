@@ -12,18 +12,22 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
     Alert,
-    Badge,
     Button,
-    EmptyState,
+    DataTable,
     Icon,
+    PageEmpty,
+    PageHeader,
     PageTabs,
-    Skeleton,
-    cn,
+    TableSkeleton,
+    createDataTable,
+    moneyColumn,
+    textColumn,
     type PageTab,
   } from '@ocopus/ui';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { couponsPage } from '$lib/coupons/access';
-  import CouponsNotice from '$lib/coupons/CouponsNotice.svelte';
+  import CouponsGate from '$lib/coupons/CouponsGate.svelte';
   import { couponStatus, ruleInWords, usesLabel, windowLabel } from '$lib/coupons/format';
   import SectionView from '$lib/section/SectionView.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -34,6 +38,13 @@
    * Coupons (customers-brief §5.5): status tabs with the server's counts, one
    * hairline table of codes, the rule in words, uses and the window in the
    * business timezone. Inactive coupons (switched off) sit under All.
+   *
+   * UI-4e (List archetype): `PageHeader` with one New coupon (not repeated
+   * by the first run) and the status tabs in its tabs slot, only the tabs
+   * that hold a coupon (no row of "0"s; none at all before the first
+   * coupon); the shared `DataTable` (the code opens the coupon, the status is
+   * a tag only when it isn't Active, the per-customer limit is the rule's
+   * sub-line); `CouponsGate` when the area is closed.
    */
   let { data }: PageProps = $props();
   const p = $derived(couponsPage(data));
@@ -62,8 +73,8 @@
   }));
   const counts = $derived(list.data?.counts);
   const section = $derived(toSectionState(list, { isEmpty: (d) => d.counts.all === 0 }));
-  const tabs = $derived<PageTab[]>(
-    TABS.map((t) => ({
+  const tabsList = $derived<PageTab[]>(
+    TABS.filter((t) => t.id === tab || t.id === 'all' || (counts?.[t.id] ?? 0) > 0).map((t) => ({
       href: t.id === 'all' ? `${p?.tenant}/coupons` : `${p?.tenant}/coupons?status=${t.id}`,
       label: t.label(),
       count: counts ? counts[t.id] : null,
@@ -86,6 +97,51 @@
       : c.firstOrderOnly
         ? m.coupons_first_order()
         : m.coupons_no_limit();
+  const none = $derived(section.status === 'empty');
+
+  const model = createDataTable<CouponView>({
+    get data() {
+      return list.data?.coupons ?? [];
+    },
+    getRowId: (c) => c.id,
+    columns: [
+      textColumn<CouponView>({
+        id: 'code',
+        header: m.coupons_code(),
+        value: (c) => c.code,
+        sub: (c) => c.description || null,
+        tag: (c) => (c.status === 'active' ? null : couponStatus(c.status).label),
+        primary: true,
+        def: { enableSorting: false, size: 240 },
+      }),
+      textColumn<CouponView>({
+        id: 'rule',
+        header: m.coupons_col_rule(),
+        value: (c) => ruleInWords(c, p!.currency),
+        sub: (c) => (c.perCustomerLimit || c.firstOrderOnly ? perCustomer(c) : null),
+        def: { enableSorting: false },
+      }),
+      moneyColumn<CouponView>({
+        id: 'min',
+        header: m.coupons_col_min(),
+        amount: (c) => c.minOrderValue,
+        currency: () => p!.currency,
+        def: { enableSorting: false, meta: { hideOnMobile: true } },
+      }),
+      textColumn<CouponView>({
+        id: 'uses',
+        header: m.coupons_col_uses(),
+        value: usesLabel,
+        def: { enableSorting: false, meta: { numeric: true } },
+      }),
+      textColumn<CouponView>({
+        id: 'window',
+        header: m.coupons_col_window(),
+        value: (c) => windowLabel(c, p!.timezone, todayKey),
+        def: { enableSorting: false, meta: { hideOnMobile: true } },
+      }),
+    ],
+  });
   const emptyTab: Record<TabId, () => string> = {
     all: m.coupons_empty_all,
     active: m.coupons_empty_active,
@@ -106,30 +162,24 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
-  <div class="flex flex-col gap-6 pb-40 sm:pb-8">
-    <div class="flex flex-col gap-4">
-      <header class="flex items-start justify-between gap-4 sm:items-end">
-        <div class="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-            {m.coupons_title()}
-          </h1>
-          <p class="text-[0.875rem] leading-6 text-muted-foreground">
-            {m.coupons_list_lead()}
-          </p>
-        </div>
-        {#if access.read && access.create}
-          <Button href={`${p.tenant}/coupons/new`} class="max-sm:hidden"
+  <div class="flex flex-col gap-8 pb-8">
+    <PageHeader title={m.coupons_title()} description={m.coupons_list_lead()}>
+      {#snippet actions()}
+        {#if access.read && access.create && !none}
+          <Button href={`${p.tenant}/coupons/new`}
             ><Icon name="plus" size={16} />{m.coupons_new()}</Button
           >
         {/if}
-      </header>
-      {#if access.read}
-        <div class="border-b"><PageTabs label={m.coupons_status_tabs()} {tabs} /></div>
-      {/if}
-    </div>
+      {/snippet}
+      {#snippet tabs()}
+        {#if access.read && !none && tabsList.length > 1}
+          <PageTabs label={m.coupons_status_tabs()} tabs={tabsList} />
+        {/if}
+      {/snippet}
+    </PageHeader>
 
     {#if !access.read}
-      <CouponsNotice page={p} {access} />
+      <CouponsGate page={p} {access} />
     {:else}
       {#if access.graceReadOnly}
         <Alert tone="warning" title={m.coupons_read_only_title()}>
@@ -145,149 +195,47 @@
         retrying={list.isFetching}
       >
         {#snippet loading()}
-          <div class="divide-y border-y">
-            {#each [0, 1, 2, 3, 4] as i (i)}
-              <div class="flex items-center gap-6 py-4">
-                <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-40" /><Skeleton
-                  class="h-4 w-16 max-md:hidden"
-                /><Skeleton class="h-4 w-12 max-md:hidden" /><Skeleton
-                  class="ml-auto h-6 w-16 rounded-full"
-                />
-              </div>
-            {/each}
-          </div>
+          <TableSkeleton
+            label={m.coupons_list_caption()}
+            headers={[
+              m.coupons_code(),
+              m.coupons_col_rule(),
+              m.coupons_col_min(),
+              m.coupons_col_uses(),
+              m.coupons_col_window(),
+            ]}
+            rows={5}
+            subLine
+          />
         {/snippet}
         {#snippet empty()}
-          <EmptyState
+          <PageEmpty
+            kind="first-run"
+            level={2}
             icon="coupons"
-            align="start"
             title={m.coupons_empty_title()}
             description={m.coupons_empty_body()}
-          >
-            {#snippet actions()}
-              {#if access.create}
-                <Button href={`${p.tenant}/coupons/new`}
-                  ><Icon name="plus" size={16} />{m.coupons_new()}</Button
-                >
-              {/if}
-            {/snippet}
-          </EmptyState>
+            action={access.create
+              ? { label: m.coupons_new(), href: `${p.tenant}/coupons/new`, icon: 'plus' }
+              : null}
+          />
         {/snippet}
         {#snippet data(d)}
           {#if d.coupons.length === 0}
-            <p class="border-b py-10 text-sm text-muted-foreground">
-              {emptyTab[tab]()}
-              <Button variant="link" class="px-1" href={`${p.tenant}/coupons`}
-                >{m.coupons_show_all()}</Button
-              >
-            </p>
+            <PageEmpty
+              kind="filtered"
+              title={emptyTab[tab]()}
+              onClear={() => goto(`${p.tenant}/coupons`)}
+            />
           {:else}
-            <div class="overflow-x-auto max-md:hidden">
-              <table
-                class={cn(
-                  'w-full border-collapse text-[0.875rem]',
-                  list.isFetching && list.isPlaceholderData && 'opacity-70',
-                )}
-              >
-                <caption class="sr-only">{m.coupons_list_caption()}</caption>
-                <thead>
-                  <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                    <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_code()}</th>
-                    <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_col_rule()}</th>
-                    <th scope="col" class="py-2 pr-3 text-right font-medium"
-                      >{m.coupons_col_min()}</th
-                    >
-                    <th scope="col" class="py-2 pr-3 text-right font-medium"
-                      >{m.coupons_col_uses()}</th
-                    >
-                    <th scope="col" class="py-2 pr-3 pl-6 font-medium max-lg:hidden"
-                      >{m.coupons_col_per_customer()}</th
-                    >
-                    <th scope="col" class="py-2 pr-3 font-medium">{m.coupons_col_window()}</th>
-                    <th scope="col" class="py-2 font-medium">{m.coupons_status()}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y">
-                  {#each d.coupons as c (c.id)}
-                    {@const s = couponStatus(c.status)}
-                    <tr class="transition-colors hover:bg-muted/50">
-                      <td class="py-1.5 pr-3">
-                        <Button
-                          variant="ghost"
-                          href={detail(c)}
-                          class="-ml-2 h-auto min-h-11 flex-col items-start justify-center gap-0 px-2 py-1.5 text-left font-mono font-medium tracking-wide text-foreground"
-                        >
-                          <span>{c.code}</span>
-                          {#if c.description}
-                            <span
-                              class="max-w-48 truncate font-sans text-xs font-normal tracking-normal text-muted-foreground"
-                              >{c.description}</span
-                            >
-                          {/if}
-                        </Button>
-                      </td>
-                      <td class="py-3 pr-3 text-foreground tabular-nums"
-                        >{ruleInWords(c, p.currency)}</td
-                      >
-                      <td
-                        class="py-3 pr-3 text-right whitespace-nowrap text-muted-foreground tabular-nums"
-                        >{minOrder(c)}</td
-                      >
-                      <td
-                        class="py-3 pr-3 text-right whitespace-nowrap text-foreground tabular-nums"
-                        >{usesLabel(c)}</td
-                      >
-                      <td class="py-3 pr-3 pl-6 text-muted-foreground tabular-nums max-lg:hidden"
-                        >{perCustomer(c)}</td
-                      >
-                      <td class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums"
-                        >{windowLabel(c, p.timezone, todayKey)}</td
-                      >
-                      <td class="py-3"><Badge tone={s.tone}>{s.label}</Badge></td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-            <ul class="divide-y border-y md:hidden" aria-label={m.coupons_title()}>
-              {#each d.coupons as c (c.id)}
-                {@const s = couponStatus(c.status)}
-                <li>
-                  <Button
-                    variant="ghost"
-                    href={detail(c)}
-                    class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
-                  >
-                    <span class="flex min-w-0 flex-col gap-1">
-                      <span
-                        class="truncate font-mono text-[0.9375rem] font-medium tracking-wide text-foreground"
-                        >{c.code}</span
-                      >
-                      <span class="truncate text-xs text-muted-foreground tabular-nums">
-                        {ruleInWords(c, p.currency)} · {windowLabel(c, p.timezone, todayKey)}
-                      </span>
-                    </span>
-                    <span class="flex shrink-0 flex-col items-end gap-1">
-                      <Badge tone={s.tone}>{s.label}</Badge>
-                      <span class="text-xs text-muted-foreground tabular-nums"
-                        >{m.coupons_uses_used({ uses: usesLabel(c) })}</span
-                      >
-                    </span>
-                  </Button>
-                </li>
-              {/each}
-            </ul>
+            <DataTable
+              {model}
+              label={m.coupons_list_caption()}
+              rowHref={(c) => `${p.tenant}/coupons/${c.id}`}
+            />
           {/if}
         {/snippet}
       </SectionView>
     {/if}
   </div>
-
-  {#if access.read && access.create}
-    <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="lg" href={`${p.tenant}/coupons/new`}
-        ><Icon name="plus" size={16} />{m.coupons_new()}</Button
-      >
-    </div>
-  {/if}
 {/if}

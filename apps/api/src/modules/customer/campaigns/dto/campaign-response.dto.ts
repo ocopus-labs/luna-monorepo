@@ -91,10 +91,22 @@ export class CampaignListResponseDto {
   campaigns: CampaignViewDto[];
 }
 
+/** Recipients who ordered again soon after the email (UI-4e funnel). */
+export class CampaignReturnDto {
+  /** The window after each recipient's email, in days (14). */
+  days: number;
+  /** Distinct recipients sent the email who ordered within `days` of it. */
+  customers: number;
+  /** Some windows are still open, so the figure can still grow. */
+  open: boolean;
+}
+
 export class CampaignDetailResponseDto {
   campaign: CampaignViewDto;
   /** Business timezone the schedule and window are in. */
   timezone: string;
+  /** Null until sending started. */
+  cameBack: CampaignReturnDto | null;
 }
 
 export class CampaignSendResponseDto {

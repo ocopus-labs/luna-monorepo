@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { agentErrorOf, createAgentSession, type AgentError } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Icon, Skeleton } from '@ocopus/ui';
   import BlockedState from './BlockedState.svelte';
   import ComposerArea from './ComposerArea.svelte';
@@ -119,12 +120,12 @@
             <Icon name="assistant" variant="duotone" size={24} />
           </span>
           <svelte:element
-            this={embedded ? 'p' : 'h1'}
+            this={embedded ? 'p' : 'h2'}
             class={embedded
               ? 'max-w-sm text-base font-semibold tracking-tight text-balance text-foreground'
               : 'max-w-md text-xl font-semibold tracking-tight text-balance text-foreground'}
           >
-            Ask about your orders, menu, stock and team.
+            {m.ai_u4_ask_heading()}
           </svelte:element>
         </div>
         {#if checking}
@@ -135,13 +136,13 @@
               />{/each}
           </div>
         {:else if status?.ready}
-          <ul class="flex flex-wrap gap-2" aria-label="Suggested questions">
+          <ul class="flex flex-wrap gap-2" aria-label={m.ai_u4_suggested()}>
             {#each chips as chip (chip)}
               <li>
                 <Button
                   variant="outline"
                   size="sm"
-                  class="h-auto min-h-9 py-1.5 text-left whitespace-normal"
+                  class="h-auto min-h-10 py-2 text-left whitespace-normal"
                   disabled={consentNeeded || creating || !ws.online}
                   onclick={() => void start(chip)}>{chip}</Button
                 >
@@ -162,7 +163,7 @@
       <div class={embedded ? 'w-full' : 'mx-auto w-full max-w-[47.5rem]'}>
         {#if checking}
           <div class="flex flex-col gap-2" aria-busy="true">
-            <span class="sr-only">Checking the assistant…</span>
+            <span class="sr-only">{m.ai_u4_checking()}</span>
             <Skeleton class="h-[3.75rem] w-full rounded-xl" />
             <Skeleton class="h-4 w-80 max-w-full" />
           </div>

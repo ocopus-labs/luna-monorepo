@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { branchAgentSession, rateAgentMessage, toPresentedError } from '@ocopus/client-core';
   import { threadView } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, ErrorState, Icon, Skeleton, toast } from '@ocopus/ui';
   import ComposerArea from './ComposerArea.svelte';
   import ConsentBlock from './ConsentBlock.svelte';
@@ -134,11 +135,11 @@
         size="icon"
         class="lg:hidden"
         href={`${ws.tenant}/assistant`}
-        aria-label="Back to conversations"
+        aria-label={m.ai_u4_missing_action()}
       >
         <Icon name="arrow-left" size={20} />
       </Button>
-      <h1 class="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</h1>
+      <h2 class="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</h2>
     </header>{/if}
 
   {#if notFound}
@@ -148,7 +149,7 @@
   {:else if loadError && view.messages.length === 0}
     <div class="px-4 py-6 sm:px-8">
       <ErrorState
-        title="Couldn't load this conversation"
+        title={m.ai_u4_thread_failed()}
         message={stateForCode(loadError.code, ws).body}
         onRetry={() => void thread.hydrate()}
         retrying={view.status === 'loading'}

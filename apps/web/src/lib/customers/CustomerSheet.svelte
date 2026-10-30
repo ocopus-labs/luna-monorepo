@@ -26,12 +26,17 @@
     CopyButton,
     DropdownMenu,
     ErrorState,
+    FactList,
     Icon,
     IconButton,
+    ListSkeleton,
+    Section,
     Sheet,
     Skeleton,
     StatusTimeline,
+    moneyText,
     toast,
+    type Fact,
     type StatusStep,
   } from '@ocopus/ui';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -60,8 +65,9 @@
   import CustomerStoreCreditSection from '$lib/stored-value/CustomerStoreCreditSection.svelte';
 
   /**
-   * The customer profile (customers-brief §5.2): a 480 px right sheet over
-   * the list, four divided sections answering four questions. Who (contact,
+   * The customer profile (customers-brief §5.2; UI-4e Detail, read first): a
+   * 480 px right sheet over the list. The header names them, `FactList`
+   * holds the figures, then divided `Section`s answering four questions. Who (contact,
    * tax id), what they've had (orders and spend), what they're owed (points,
    * when the business runs loyalty), and what they agreed to (consent per
    * channel, with its history). Opening it is audited server-side.
@@ -202,6 +208,34 @@
     return [a.street, a.city, a.state, a.postalCode].filter(Boolean).join(', ') || null;
   });
   const hasOrders = $derived(ordersTotal > 0);
+
+  /** Money in a fact: whole units, the exact amount on hover when it is shortened. */
+  function moneyFact(id: string, label: string, v: number | string | null | undefined): Fact {
+    const t = moneyText(v, p.currency, { compactFrom: Infinity });
+    return { id, label, value: t?.short ?? '—', exact: t?.exact };
+  }
+  // Spend and average order are money: MANAGER+ only (STAFF get null and no fact).
+  const facts = $derived<Fact[]>(
+    d
+      ? [
+          ...(access.money ? [moneyFact('spend', m.cust_field_spend(), d.figures.spendNet)] : []),
+          { id: 'orders', label: m.cust_field_orders(), value: String(d.figures.orders) },
+          ...(access.money && d.figures.orders
+            ? [moneyFact('avg', m.cust_field_avg_order(), d.figures.avgOrder)]
+            : []),
+          { id: 'last', label: m.cust_field_last_visit(), value: day(d.figures.lastVisitAt, p) },
+          ...(d.figures.firstVisitAt
+            ? [
+                {
+                  id: 'first',
+                  label: m.cust_field_first_visit(),
+                  value: day(d.figures.firstVisitAt, p),
+                },
+              ]
+            : []),
+        ]
+      : [],
+  );
 </script>
 
 <Sheet.Root
@@ -215,17 +249,13 @@
     class="flex w-[min(30rem,100%)] flex-col gap-0 p-0 max-lg:w-[min(26.25rem,100%)] max-md:w-full"
   >
     {#if detail.isPending}
-      <div class="flex flex-col gap-4 p-6" aria-busy="true">
+      <div class="flex flex-col gap-5 p-6" aria-busy="true">
         <Sheet.Title class="sr-only">{m.cust_sheet_loading()}</Sheet.Title>
-        <Skeleton class="h-6 w-48" /><Skeleton class="h-4 w-36" />
-        <div class="flex gap-6 pt-2">
-          {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-10 w-16" />{/each}
+        <div class="flex flex-col gap-2" aria-hidden="true">
+          <Skeleton class="h-6 w-48" /><Skeleton class="h-4 w-36" />
         </div>
-        <div class="divide-y">
-          {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-3">
-              <Skeleton class="h-4 w-20" /><Skeleton class="h-4 w-36" />
-            </div>{/each}
-        </div>
+        <FactList label={m.cust_sheet_loading()} facts={[]} loading skeleton={3} />
+        <ListSkeleton rows={4} plain />
       </div>
     {:else if merged}
       <div class="flex flex-col gap-4 p-6">
@@ -320,36 +350,12 @@
             </div>
           {/if}
         </div>
-        <dl class="grid grid-cols-3 gap-x-4 gap-y-3 pt-1">
-          {#snippet fig(label: string, value: string)}
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <dt class="text-xs text-muted-foreground">{label}</dt>
-              <dd class="truncate text-[0.9375rem] font-semibold text-foreground tabular-nums">
-                {value}
-              </dd>
-            </div>
-          {/snippet}
-          <!-- Spend and average order are money: MANAGER+ only (STAFF get null). -->
-          {#if access.money}{@render fig(
-              m.cust_field_spend(),
-              money(d.figures.spendNet, p.currency),
-            )}{/if}
-          {@render fig(m.cust_field_orders(), String(d.figures.orders))}
-          {#if access.money}{@render fig(
-              m.cust_field_avg_order(),
-              d.figures.orders ? money(d.figures.avgOrder, p.currency) : '—',
-            )}{/if}
-          {@render fig(m.cust_field_last_visit(), day(d.figures.lastVisitAt, p))}
-          {@render fig(m.cust_field_first_visit(), day(d.figures.firstVisitAt, p))}
-        </dl>
+        <FactList label={m.cust_u4_facts()} {facts} class="border-b-0 pb-0" />
       </header>
 
       <div class="flex-1 divide-y overflow-y-auto">
         <!-- 1. Overview: who they are -->
-        <section class="flex flex-col gap-1 px-6 py-5" aria-labelledby="cus-contact-h">
-          <h3 id="cus-contact-h" class="text-sm font-semibold text-foreground">
-            {m.cust_sheet_contact()}
-          </h3>
+        <Section level={3} title={m.cust_sheet_contact()} class="gap-2 px-6 py-5">
           {#if erased}
             <p class="text-sm text-muted-foreground">
               {m.cust_sheet_erased_removed()}
@@ -417,7 +423,7 @@
               </div>
             {/if}
           {/if}
-        </section>
+        </Section>
 
         {#if access.account && !erased}
           <CustomerAccountSection
@@ -443,20 +449,22 @@
         {/if}
 
         <!-- 2. Orders: what they've had -->
-        <section class="flex flex-col gap-2 px-6 py-5" aria-labelledby="cus-orders-h">
-          <div class="flex items-baseline justify-between gap-3">
-            <h3 id="cus-orders-h" class="text-sm font-semibold text-foreground">
-              {m.cust_field_orders()}
-            </h3>
+        <Section
+          level={3}
+          title={m.cust_field_orders()}
+          count={ordersTotal > 0 ? ordersTotal : null}
+          class="gap-2 px-6 py-5"
+        >
+          {#snippet actions()}
             {#if ordersTotal > 10}
               <Button
                 variant="link"
-                href="{p.tenant}/orders?customer={c.id}"
+                href="{p.tenant}/orders?customer={c!.id}"
                 class="h-auto min-h-11 px-0 text-sm"
                 >{m.cust_sheet_view_all({ count: ordersTotal })}</Button
               >
             {/if}
-          </div>
+          {/snippet}
           <SectionView
             state={ordersSection}
             noun={m.cust_noun_orders()}
@@ -464,11 +472,7 @@
             onRetry={() => orders.refetch()}
             retrying={orders.isFetching}
           >
-            {#snippet loading()}
-              {#each [0, 1, 2] as i (i)}<div class="flex justify-between py-2">
-                  <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-16" />
-                </div>{/each}
-            {/snippet}
+            {#snippet loading()}<ListSkeleton rows={3} plain />{/snippet}
             {#snippet empty()}
               <p class="text-sm text-muted-foreground">{m.cust_sheet_no_orders()}</p>
             {/snippet}
@@ -507,7 +511,7 @@
               </ul>
             {/snippet}
           </SectionView>
-        </section>
+        </Section>
 
         <!-- 3. Loyalty: what they're owed (only when the business runs loyalty) -->
         {#if d.loyalty && access.loyalty.read}
@@ -523,10 +527,7 @@
         {/if}
 
         <!-- 4. Consent: what they agreed to -->
-        <section class="flex flex-col gap-3 px-6 py-5" aria-labelledby="cus-consent-h">
-          <h3 id="cus-consent-h" class="text-sm font-semibold text-foreground">
-            {m.cust_sheet_marketing_consent()}
-          </h3>
+        <Section level={3} title={m.cust_sheet_marketing_consent()} class="gap-3 px-6 py-5">
           <SectionView
             state={consentSection}
             noun={m.cust_noun_consent()}
@@ -577,7 +578,7 @@
               {/if}
             {/snippet}
           </SectionView>
-        </section>
+        </Section>
       </div>
     {/if}
   </Sheet.Content>

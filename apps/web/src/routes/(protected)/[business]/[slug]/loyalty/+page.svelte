@@ -22,21 +22,29 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
     Button,
-    EmptyState,
-    FigureStrip,
+    DataTable,
+    Icon,
+    Kpi,
+    KpiGrid,
+    MiniBar,
+    PageEmpty,
+    PageHeader,
+    PageTabs,
     PeriodStepper,
+    Section,
     Skeleton,
+    countColumn,
+    createDataTable,
+    textColumn,
     cn,
-    type Figure,
+    type MiniSegment,
   } from '@ocopus/ui';
-  import { BarChart, BarList, type BarListItem } from '@ocopus/ui/charts';
+  import { ComboChart, SparkBar } from '@ocopus/ui/charts';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { loyaltyPage } from '$lib/loyalty/access';
-  import LoyaltyHeader from '$lib/loyalty/LoyaltyHeader.svelte';
+  import { loyaltyBlock, loyaltyPage, loyaltyTabs } from '$lib/loyalty/access';
+  import LoyaltyGate from '$lib/loyalty/LoyaltyGate.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
@@ -49,6 +57,13 @@
    * lifetime points (name, tier and points; no contact details). The period
    * is a calendar month by default, in the business timezone. Every figure
    * is the server's.
+   *
+   * UI-4e (Overview archetype): `PageHeader` with the area's tabs, one
+   * `KpiGrid` (points outstanding leads, worth in the outlet's currency;
+   * earned with its weeks, redeemed with the rate, expiring, members by
+   * tier), a `ComboChart` of earned and redeemed points per week with the
+   * net added to balances as the line, and top members on `DataTable`.
+   * Closed pages are one `LoyaltyGate` (plan, off, role).
    */
   let { data }: PageProps = $props();
   const p = $derived(loyaltyPage(data));
@@ -91,72 +106,72 @@
   const section = $derived(toSectionState(overview, { isEmpty: () => false }));
 
   const cur = $derived(p?.currency ?? 'INR');
-  const f = $derived(overview.data?.figures);
-  const lead = $derived<Figure>({
-    id: 'outstanding',
-    label: m.loyalty_points_outstanding(),
-    title: m.loyalty_outstanding_title(),
-    value: f ? formatCount(f.pointsOutstanding) : null,
-    hint: f ? m.loyalty_liability({ amount: formatMoney(f.liability, cur) }) : null,
-  });
-  const figures = $derived<Figure[]>([
-    { id: 'earned', label: m.loyalty_row_earned(), value: f ? formatPoints(f.earned) : null },
-    {
-      id: 'redeemed',
-      label: m.loyalty_row_redeemed(),
-      title: m.loyalty_redeemed_title(),
-      value: f ? formatPoints(f.redeemed) : null,
-    },
-    {
-      id: 'rate',
-      label: m.loyalty_rate(),
-      title: m.loyalty_rate_title(),
-      value: f ? (f.redemptionRatePct == null ? '—' : `${f.redemptionRatePct} %`) : null,
-      hint: m.loyalty_rate_hint(),
-    },
-    {
-      id: 'expiring',
-      label: m.loyalty_expiring_30(),
-      value: f ? formatPoints(f.expiringIn30Days) : null,
-      tone: f && f.expiringIn30Days > 0 ? 'warning' : 'default',
-    },
-  ]);
+  const block = $derived(access ? loyaltyBlock(access, 'overview') : null);
+  const tabsList = $derived(p && access ? loyaltyTabs(p, access, 'overview') : []);
 
   // One bar pair per week of the period; a week with no movement is a zero
-  // the server didn't send a row for, not a computed figure.
+  // the server didn't send a row for, not a computed figure. The line is
+  // what the week added to members' balances (earned less redeemed).
   const weeks = $derived.by(() => {
     const byWeek = new Map((overview.data?.weekly ?? []).map((w) => [w.weekStart, w]));
     const out = [];
     for (let w = mondayOf(period.from); w <= period.to; w = addDays(w, 7)) {
       const row = byWeek.get(w);
+      const earned = row?.earned ?? 0;
+      const redeemed = row?.redeemed ?? 0;
       out.push({
         id: w,
         label: shortDay(w),
         longLabel: m.loyalty_week_of({ day: shortDay(w) }),
-        values: { earned: row?.earned ?? 0, redeemed: row?.redeemed ?? 0 },
+        values: { earned, redeemed, net: earned - redeemed },
         display: {
-          earned: formatPoints(row?.earned ?? 0),
-          redeemed: formatPoints(row?.redeemed ?? 0),
+          earned: formatPoints(earned),
+          redeemed: formatPoints(redeemed),
+          net: formatPoints(earned - redeemed, { signed: true }),
         },
       });
     }
     return out;
   });
-  const tiers = $derived<BarListItem[]>(
-    (overview.data?.byTier ?? []).map((t, i) => ({
-      id: t.tierId,
-      label: t.name,
-      value: t.members,
-      display: formatCount(t.members),
-      tone: ((i % 8) + 1) as BarListItem['tone'],
-    })),
-  );
-  const compact = (n: number) =>
-    new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
   const anyMovement = $derived(
     !!overview.data && overview.data.weekly.some((w) => w.earned > 0 || w.redeemed > 0),
   );
+  const tierSegments = $derived<MiniSegment[]>(
+    (overview.data?.byTier ?? [])
+      .filter((t) => t.members > 0)
+      .map((t, i) => ({
+        id: t.tierId,
+        label: t.name,
+        value: t.members,
+        display: formatCount(t.members),
+        tone: ((i % 8) + 1) as MiniSegment['tone'],
+      })),
+  );
   const presets = PERIOD_PRESETS.filter((x) => x.id !== 'today' && x.id !== 'yesterday');
+
+  type TopMember = NonNullable<LoyaltyOverview['topMembers']>[number];
+  const topModel = createDataTable<TopMember>({
+    get data() {
+      return overview.data?.topMembers ?? [];
+    },
+    getRowId: (r) => r.customerId,
+    columns: [
+      textColumn<TopMember>({
+        id: 'name',
+        header: m.common_name(),
+        value: (r) => r.customerName,
+        sub: (r) => r.tier,
+        primary: true,
+        def: { enableSorting: false, size: 300 },
+      }),
+      countColumn<TopMember>({
+        id: 'lifetime',
+        header: m.loyalty_lifetime_points(),
+        count: (r) => r.lifetimePoints,
+        def: { enableSorting: false },
+      }),
+    ],
+  });
 </script>
 
 <svelte:head
@@ -167,58 +182,45 @@
   ></svelte:head
 >
 
+{#snippet header(description: string)}
+  <PageHeader title={m.loyalty_title()} {description}>
+    {#snippet actions()}
+      {#if access?.settings && access.featureOn && !access.planLocked}
+        <Button variant="outline" href={`${p!.tenant}/settings/loyalty`}
+          ><Icon name="settings" size={16} />{m.loyalty_programme_rules()}</Button
+        >
+      {/if}
+    {/snippet}
+    {#snippet tabs()}
+      {#if tabsList.length}<PageTabs label={m.loyalty_title()} tabs={tabsList} />{/if}
+    {/snippet}
+  </PageHeader>
+{/snippet}
+
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
-{:else if access.planLocked}
+{:else if block}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="overview" lead={m.loyalty_lead_short()} />
-    <PlanLockedNotice
-      feature="loyalty"
-      tenant={p.tenant}
-      owner={access.canEnableFeature}
-      body={m.loyalty_plan_body()}
-    />
-  </div>
-{:else if !access.featureOn}
-  <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="overview" lead={m.loyalty_lead_short()} />
-    <StateNotice
-      icon="lock"
-      title={m.loyalty_off_title()}
-      body={access.canEnableFeature ? m.loyalty_off_owner() : m.loyalty_off_ask()}
-      href={access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-      action={m.loyalty_open_features()}
-    />
-  </div>
-{:else if !access.overview}
-  <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="overview" lead={m.loyalty_lead_short()} />
-    <StateNotice
-      icon="forbidden"
-      title={m.loyalty_overview_forbidden()}
-      body={access.tiers ? m.loyalty_overview_forbidden_tiers() : m.loyalty_ask_owner()}
-      href={access.tiers ? `${p.tenant}/loyalty/tiers` : null}
-      action={m.loyalty_see_tiers()}
-    />
+    {@render header(m.loyalty_lead_short())}
+    <LoyaltyGate page={p} {access} {block} section="overview" />
   </div>
 {:else}
-  <div class="flex flex-col gap-8 pb-8">
-    <LoyaltyHeader page={p} {access} current="overview" lead={m.loyalty_overview_lead()} />
+  <div class="flex flex-col gap-10 pb-8">
+    {@render header(m.loyalty_overview_lead())}
 
     {#if overview.data && !overview.data.programme.enabled}
-      <EmptyState
-        icon="loyalty"
-        align="start"
+      <PageEmpty
+        kind="first-run"
         level={2}
+        icon="loyalty"
         title={m.loyalty_programme_off_title()}
-        description={m.loyalty_programme_off_body()}
-      >
-        {#snippet actions()}
-          {#if access.settings}<Button href={`${p.tenant}/settings/loyalty`}
-              >{m.loyalty_open_settings()}</Button
-            >{/if}
-        {/snippet}
-      </EmptyState>
+        description={access.settings
+          ? m.mkt_u4_loyalty_programme_off_body()
+          : m.mkt_u4_loyalty_programme_off_ask()}
+        action={access.settings
+          ? { label: m.loyalty_open_settings(), href: `${p.tenant}/settings/loyalty` }
+          : null}
+      />
     {:else}
       <PeriodStepper
         {label}
@@ -253,115 +255,113 @@
       >
         {#snippet loading()}
           <div class="flex flex-col gap-10">
-            <FigureStrip label={m.loyalty_title()} loading {lead} {figures} />
-            <div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
-              <Skeleton class="h-56 w-full" />
-              <div class="divide-y border-y">
-                {#each [0, 1, 2] as i (i)}
-                  <div class="flex flex-col gap-2 py-3">
-                    <Skeleton class="h-4 w-32" /><Skeleton class="h-1.5 w-full" />
-                  </div>
-                {/each}
-              </div>
-            </div>
+            <KpiGrid label={m.loyalty_title()} loading>
+              {#snippet lead()}<Kpi
+                  emphasis="lead"
+                  label={m.loyalty_points_outstanding()}
+                  loading
+                />{/snippet}
+              <Kpi label={m.loyalty_row_earned()} loading />
+              <Kpi label={m.loyalty_row_redeemed()} loading />
+              <Kpi label={m.loyalty_expiring_30()} loading />
+              <Kpi label={m.loyalty_members()} loading />
+            </KpiGrid>
+            <Section title={m.loyalty_by_week()} loading><Skeleton class="h-64 w-full" /></Section>
           </div>
         {/snippet}
         {#snippet empty()}{/snippet}
         {#snippet data(o)}
+          {@const f = o.figures}
           <div class={cn('flex flex-col gap-10', overview.isFetching && 'opacity-70')}>
-            <FigureStrip label={m.loyalty_strip_label({ period: label })} {lead} {figures} />
-
-            <div class="grid grid-cols-1 gap-10 lg:grid-cols-2">
-              <section aria-labelledby="weeks-h" class="flex min-w-0 flex-col gap-3">
-                <h2 id="weeks-h" class="text-base font-semibold text-foreground">
-                  {m.loyalty_by_week()}
-                </h2>
+            <KpiGrid label={m.loyalty_strip_label({ period: label })}>
+              {#snippet lead()}
+                <Kpi
+                  emphasis="lead"
+                  label={m.loyalty_points_outstanding()}
+                  value={formatCount(f.pointsOutstanding)}
+                  sub={m.mkt_u4_loyalty_worth({ amount: formatMoney(f.liability, cur) })}
+                />
+              {/snippet}
+              <Kpi
+                label={m.loyalty_row_earned()}
+                value={formatPoints(f.earned)}
+                sub={m.mkt_u4_loyalty_in_period({ period: label })}
+              >
                 {#if anyMovement}
-                  <BarChart
+                  <SparkBar
+                    values={weeks.map((w) => w.values.earned)}
                     label={m.loyalty_by_week_label({ period: label })}
-                    data={weeks}
-                    series={[
-                      { key: 'earned', label: m.loyalty_row_earned(), tone: 1 },
-                      { key: 'redeemed', label: m.loyalty_row_redeemed(), tone: 2 },
-                    ]}
-                    formatTick={compact}
                   />
-                {:else}
-                  <p class="text-sm text-muted-foreground">
-                    {m.loyalty_no_movement()}
-                  </p>
                 {/if}
-              </section>
-              <section aria-labelledby="tiers-h" class="flex min-w-0 flex-col gap-3">
-                <div class="flex items-baseline justify-between gap-3">
-                  <h2 id="tiers-h" class="text-base font-semibold text-foreground">
-                    {m.loyalty_members_by_tier()}
-                  </h2>
-                  <span class="text-sm text-muted-foreground tabular-nums"
-                    >{m.loyalty_n_members({ count: formatCount(o.figures.members) })}</span
-                  >
-                </div>
-                {#if tiers.length}
-                  <BarList
-                    label={m.loyalty_members_by_tier()}
-                    items={tiers}
-                    total={o.figures.members}
-                  />
-                {:else}
-                  <p class="text-sm text-muted-foreground">
-                    {m.loyalty_no_tiers_short()}{#if access.editTiers}
-                      <Button variant="link" href={`${p.tenant}/loyalty/tiers`} class="h-auto px-1"
-                        >{m.loyalty_set_up_tiers()}</Button
-                      >{/if}
-                  </p>
+              </Kpi>
+              <Kpi
+                label={m.loyalty_row_redeemed()}
+                value={formatPoints(f.redeemed)}
+                sub={f.redemptionRatePct == null
+                  ? m.mkt_u4_loyalty_rate_none()
+                  : m.mkt_u4_loyalty_rate_of({ pct: String(f.redemptionRatePct) })}
+              />
+              {#if f.expiringIn30Days > 0}
+                <Kpi
+                  label={m.loyalty_expiring_30()}
+                  value={formatPoints(f.expiringIn30Days)}
+                  tone="warning"
+                  sub={m.mkt_u4_loyalty_expiring_sub()}
+                />
+              {:else}
+                <Kpi
+                  label={m.loyalty_expiring_30()}
+                  quietLine={m.mkt_u4_loyalty_nothing_expiring()}
+                />
+              {/if}
+              <Kpi
+                label={m.loyalty_members()}
+                value={formatCount(f.members)}
+                sub={tierSegments.length ? null : m.loyalty_no_tiers_short()}
+                action={!tierSegments.length && access.editTiers
+                  ? { href: `${p.tenant}/loyalty/tiers`, label: m.loyalty_set_up_tiers() }
+                  : null}
+              >
+                {#if tierSegments.length}
+                  <MiniBar label={m.loyalty_members_by_tier()} segments={tierSegments} />
                 {/if}
-              </section>
-            </div>
+              </Kpi>
+            </KpiGrid>
+
+            <Section title={m.loyalty_by_week()} description={m.mkt_u4_loyalty_by_week_desc()}>
+              {#if anyMovement}
+                <ComboChart
+                  label={m.loyalty_by_week_label({ period: label })}
+                  data={weeks}
+                  bars={[
+                    { key: 'earned', label: m.loyalty_row_earned(), tone: 1 },
+                    { key: 'redeemed', label: m.loyalty_row_redeemed(), tone: 2 },
+                  ]}
+                  lines={[{ key: 'net', label: m.mkt_u4_loyalty_net(), tone: 3 }]}
+                  scale={{ kind: 'count' }}
+                />
+              {:else}
+                <p class="text-sm text-muted-foreground">{m.loyalty_no_movement()}</p>
+              {/if}
+            </Section>
 
             {#if access.topMembers && o.topMembers}
-              <section aria-labelledby="top-h" class="flex flex-col gap-3">
-                <h2 id="top-h" class="text-base font-semibold text-foreground">
-                  {m.loyalty_top_members()}
-                </h2>
+              <Section
+                title={m.loyalty_top_members()}
+                description={m.mkt_u4_loyalty_top_desc()}
+              >
                 {#if o.topMembers.length}
-                  <table class="w-full border-collapse text-[0.875rem]">
-                    <caption class="sr-only">{m.loyalty_top_caption()}</caption>
-                    <thead>
-                      <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                        <th scope="col" class="w-10 py-2 pr-3 font-medium">#</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
-                        <th scope="col" class="py-2 pr-3 font-medium">{m.loyalty_tier()}</th>
-                        <th scope="col" class="py-2 text-right font-medium"
-                          >{m.loyalty_lifetime_points()}</th
-                        >
-                      </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                      {#each o.topMembers as member, i (member.customerId)}
-                        <tr>
-                          <td class="py-1 pr-3 text-muted-foreground tabular-nums">{i + 1}</td>
-                          <td class="py-1 pr-3">
-                            <Button
-                              variant="ghost"
-                              href={`${p.tenant}/customers?customer=${member.customerId}`}
-                              class="-ml-2 h-auto min-h-11 justify-start px-2 font-medium text-foreground"
-                              >{member.customerName}</Button
-                            >
-                          </td>
-                          <td class="py-1 pr-3 text-muted-foreground">{member.tier ?? '—'}</td>
-                          <td class="py-1 text-right text-foreground tabular-nums"
-                            >{formatPoints(member.lifetimePoints)}</td
-                          >
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
+                  <DataTable
+                    model={topModel}
+                    label={m.loyalty_top_caption()}
+                    rowHref={(r) => `${p.tenant}/customers?customer=${r.customerId}`}
+                  />
                 {:else}
                   <p class="text-sm text-muted-foreground">
                     {m.loyalty_no_members({ noun: p.noun })}
                   </p>
                 {/if}
-              </section>
+              </Section>
             {/if}
           </div>
         {/snippet}
