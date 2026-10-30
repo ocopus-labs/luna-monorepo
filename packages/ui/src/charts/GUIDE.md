@@ -8,8 +8,9 @@ and stats, VIZ-6 maps, VIZ-7 this guide, the gallery and the numbers).
 
 - **See them all**: the gallery at `/admin/dev/charts` (super admin only:
   every component on sample data, light beside dark, one family at a time
-  with `?family=`), and Storybook (_Charts/*_, _Analytics/Chart kit_; every
-  story is in the visual baselines).
+  with `?family=`, one component with `?chart=`), and Storybook
+  (_Charts/*_, _Analytics/Chart kit_; every story is in the visual
+  baselines).
 - **Numbers**: `docs/benchmarks/2026-10-30-charts-v2.md` (bundle per part
   and component, first render, precache, tap → chart).
 - Plan: `tmp-inv/charts-plan.md`. Visual rules: `docs/frontend/design/archetypes.md` §1.
