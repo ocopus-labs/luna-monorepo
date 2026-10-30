@@ -267,7 +267,11 @@
     for (const meth of [...new Set(flows.map((f) => f.method))])
       nodes.push({ id: `m-${meth}`, label: methodLabel(meth), tone: METHOD_TONES[meth] ?? 8 });
     if (flows.some((f) => f.toVerify > 0))
-      nodes.push({ id: 'm-upi-verify', label: m.finance_u4_pay_upi_to_verify_node(), tone: 'warning' });
+      nodes.push({
+        id: 'm-upi-verify',
+        label: m.finance_u4_pay_upi_to_verify_node(),
+        tone: 'warning',
+      });
     return nodes;
   });
   const sankeyLinks = $derived.by<FlowLink[]>(() =>
@@ -320,6 +324,10 @@
       value: o.value,
       label: o.count() === undefined ? o.label() : `${o.label()} (${o.count()})`,
     })),
+  );
+  // The select's name starts with what it shows (axe label-content-name-mismatch).
+  const statusShown = $derived(
+    statusOptions.find((o) => o.value === (status ?? ''))?.label ?? m.finance_pay_status_tabs(),
   );
   const methodOptions = $derived([
     { value: '', label: m.finance_pay_all_methods() },
@@ -390,7 +398,9 @@
       label: payRef,
       actions: (r) => [
         { label: m.finance_u4_pay_open_payment(), href: sheetHref(r) },
-        ...(p ? [{ label: m.finance_u4_open_order(), href: `${p.tenant}/orders/${r.orderId}` }] : []),
+        ...(p
+          ? [{ label: m.finance_u4_open_order(), href: `${p.tenant}/orders/${r.orderId}` }]
+          : []),
       ],
     }),
   ];
@@ -728,7 +738,7 @@
               value={status ?? ''}
               options={statusOptions}
               onValueChange={(v) => setParams({ status: v || null })}
-              aria-label={m.finance_pay_status_tabs()}
+              aria-label={`${statusShown} · ${m.finance_pay_status_tabs()}`}
               class="w-48"
             />
             <Select
