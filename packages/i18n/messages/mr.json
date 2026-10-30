@@ -4037,7 +4037,6 @@
   "dash_owner_alerts_empty": "मागील 7 दिवसांत अलर्ट नाहीत. तुमच्या फोनवर पाठवलेले अलर्ट इथे दिसतात.",
   "dash_owner_alerts_on": "अलर्ट चालू आहेत. कोणते हवे ते अकाउंट › नोटिफिकेशन मध्ये निवडा.",
   "dash_owner_approvals": "मंजुरी",
-  "dash_owner_approvals_count": "मंजुरी · {count}",
   "dash_owner_approvals_empty": "काहीही बाकी नाही. काउंटरने सूट मागितली की ती इथे आणि तुमच्या लॉक स्क्रीनवर दिसेल.",
   "dash_owner_approve_offline": "इंटरनेट परत आल्यावर तुम्ही मंजूर किंवा नाकारू शकता.",
   "dash_owner_approved_toast": "मंजूर. काउंटर आता ते लावू शकतो.",
@@ -5602,7 +5601,6 @@
   "finance_cc_preset_this_month": "या महिन्यात",
   "finance_cc_preset_this_week": "या आठवड्यात",
   "finance_cc_preset_yesterday": "काल",
-  "finance_clear_filters": "फिल्टर काढा",
   "finance_close_blind_desc": "ड्रॉवरमध्ये जे आहे ते मोजा. मॅनेजर मोजणी तपासतील.",
   "finance_close_busy": "बंद होत आहे…",
   "finance_close_check_count": "तुमची मोजणी तपासा. बंद केल्यावर बदलता येत नाही.",
@@ -5632,7 +5630,6 @@
   "finance_close_title": "ड्रॉवर बंद करा",
   "finance_close_total_error": "मोजलेली एकूण रक्कम टाका.",
   "finance_col_amount": "रक्कम",
-  "finance_col_by": "कोणी",
   "finance_col_category": "कॅटेगरी",
   "finance_col_date": "तारीख",
   "finance_col_expense": "खर्च",
@@ -5658,7 +5655,6 @@
   "finance_drawer_blind_hint": "बंद करताना तुम्ही रोख मोजाल.",
   "finance_drawer_closed_alert": "ड्रॉवर बंद झाला",
   "finance_drawer_closed_by": "{when} ला {name} यांनी बंद केले",
-  "finance_drawer_closed_by_col": "कोणी बंद केले",
   "finance_drawer_closed_by_diff": "{when} ला {name} यांनी बंद केले · {difference}",
   "finance_drawer_closed_summary": "अपेक्षित {expected}, मोजले {counted}: {difference}.",
   "finance_drawer_closed_value": "बंद",
@@ -5666,24 +5662,18 @@
   "finance_drawer_counting": "बंद करताना मोजणी",
   "finance_drawer_counting_body": "ड्रॉवर बंद करताना त्यात जे आहे ते मोजा. अपेक्षित रक्कम आणि कमाई तुमचे मॅनेजर पाहतात, तेच मोजणी तपासतील.",
   "finance_drawer_error": "ड्रॉवर लोड झाला नाही",
-  "finance_drawer_expected_title": "सुरुवातीची रोख अधिक रोख विक्री, वजा रोख रिफंड, सर्व्हरकडून.",
   "finance_drawer_forbidden": "तुमच्या भूमिकेत कॅश ड्रॉवर दिसत नाही",
-  "finance_drawer_has_note": "बंद करतानाची नोंद आहे",
   "finance_drawer_has_note_sr": "बंद करतानाची नोंद आहे.",
-  "finance_drawer_history": "इतिहास",
   "finance_drawer_history_aria": "ड्रॉवरचा इतिहास",
   "finance_drawer_history_empty": "अजून ड्रॉवर सेशन नाही",
   "finance_drawer_history_empty_desc": "प्रत्येक उघडणे आणि बंद करणे त्याच्या मोजणीसह इथे राहते.",
   "finance_drawer_history_error": "इतिहास लोड झाला नाही",
-  "finance_drawer_history_pages": "इतिहासाची पेज",
   "finance_drawer_lead": "काउंटरमधील रोख: सुरुवातीची रोख, रोख विक्री आणि रिफंड, बंद करताना मोजलेली.",
-  "finance_drawer_loading": "ड्रॉवर लोड होत आहे…",
   "finance_drawer_not_opened": "अजून उघडले नाही. सुरू करण्यासाठी सुरुवातीची रोख मोजा.",
   "finance_drawer_open_since": "कधीपासून उघडे",
   "finance_drawer_open_since_by": "{time} पासून उघडे · {name} यांनी",
   "finance_drawer_opened_by": "कोणी उघडले",
   "finance_drawer_opened_with": "{amount} ने उघडले",
-  "finance_drawer_opening": "सुरुवातीची",
   "finance_drawer_range_open": "{start} – उघडे",
   "finance_drawer_sale_count": [
     {
@@ -6203,7 +6193,6 @@
   "finance_method_on_account": "खात्यावर",
   "finance_movement_receipt": "खात्यावर पेमेंट",
   "finance_ledger_account_receipts": "खात्यावर मिळालेली पेमेंट",
-  "finance_pay_on_account_note": "{amount} ग्राहकांच्या खात्यावर टाकले (अजून मिळाले नाही)",
   "finance_recv_title": "येणे बाकी",
   "finance_recv_total_owed": "तुम्हाला येणे",
   "finance_recv_overdue": "मुदत संपलेले",
@@ -6285,7 +6274,6 @@
   "finance_movement_split_sale": "विभागलेली विक्री",
   "finance_movements_caption": "व्यवहार",
   "finance_movements_empty": "अजून रोख आली किंवा गेली नाही. रोख विक्री आणि रिफंड होताच इथे दिसतील.",
-  "finance_next": "पुढील",
   "finance_next_month": "पुढील महिना",
   "finance_notes_coins": "मोजलेल्या नोटा आणि नाणी",
   "finance_open_busy": "उघडत आहे…",
@@ -6295,43 +6283,28 @@
   "finance_open_submit": "ड्रॉवर उघडा",
   "finance_open_title": "ड्रॉवर उघडा",
   "finance_open_your_expenses": "तुमचे खर्च उघडा",
-  "finance_pages": "पेज",
   "finance_pay_all_methods": "सर्व पद्धती",
   "finance_pay_amount_refund_pending": "{amount} रिफंड बाकी",
   "finance_pay_amount_refunded": "{amount} रिफंड केले",
-  "finance_pay_awaiting": "{count} पुष्टीच्या प्रतीक्षेत",
   "finance_pay_by_method": "पद्धतीनुसार",
   "finance_pay_by_method_aria": "पद्धतीनुसार पेमेंट",
-  "finance_pay_by_method_period": "पद्धतीनुसार पेमेंट, {period}",
   "finance_pay_col_payment": "पेमेंट",
   "finance_pay_error": "पेमेंट लोड झाली नाहीत",
-  "finance_pay_export_aria": "पेमेंट CSV मध्ये एक्सपोर्ट करा",
   "finance_pay_forbidden": "तुमच्या भूमिकेत पेमेंट दिसत नाहीत",
   "finance_pay_forbidden_body": "पेमेंट आणि कमाई मॅनेजर, मालक आणि अकाउंटंटसाठी आहेत. हवे असल्यास मालकाला विचारा.",
-  "finance_pay_lead": "पद्धतीनुसार घेतलेले आणि परत केलेले पैसे.",
-  "finance_pay_loading": "पेमेंट लोड होत आहेत…",
   "finance_pay_method_aria": "पद्धत: {method}",
   "finance_pay_n_failed": "{count} अयशस्वी",
   "finance_pay_net_takings": "निव्वळ कमाई",
-  "finance_pay_net_title": "या कालावधीतील पूर्ण पेमेंट वजा रिफंड.",
   "finance_pay_no_match": "या फिल्टरनुसार पेमेंट सापडले नाही",
-  "finance_pay_no_match_desc": "दुसरा कालावधी निवडा किंवा फिल्टर काढा.",
-  "finance_pay_no_methods": "{methods} ने कोणतेही पेमेंट नाही.",
   "finance_pay_none_failed": "काहीही अयशस्वी नाही",
   "finance_pay_none_period": "या कालावधीत पेमेंट नाही",
   "finance_pay_none_shift": "या शिफ्टमध्ये अजून पेमेंट नाही",
   "finance_pay_none_shift_desc": "काउंटरवर तुम्ही घेतलेली पेमेंट इथे दिसतील.",
-  "finance_pay_none_waiting": "काहीही बाकी नाही",
-  "finance_pay_open": "पेमेंट {number} उघडा",
-  "finance_pay_order_line": "ऑर्डर {number} · {method} · {time}",
-  "finance_pay_other_incl": "इतर (अनोळखी पद्धतींसह)",
   "finance_pay_payments": "पेमेंट",
-  "finance_pay_pending_self": "बाकी ग्राहक-सूचना",
   "finance_pay_period": "पेमेंट, {period}",
   "finance_pay_refunded": "रिफंड",
   "finance_pay_refunds_gateway": "गेटवेवरील रिफंड",
   "finance_pay_refunds_gateway_hint": "बाकी, निकाल माहीत नाही",
-  "finance_pay_self_title": "ग्राहक म्हणतात त्यांनी पेमेंट केले. धरण्यापूर्वी ऑर्डरवर पुष्टी करा.",
   "finance_pay_since": "{time} पासून तुम्ही घेतलेली पेमेंट.",
   "finance_pay_status_cancelled": "रद्द",
   "finance_pay_status_completed": "पूर्ण",
@@ -6343,25 +6316,8 @@
   "finance_pay_status_tabs": "पेमेंटची स्थिती",
   "finance_pay_summary_error": "सारांश लोड झाला नाही",
   "finance_pay_taken": "घेतलेले",
-  "finance_pay_taken_in": [
-    {
-      "declarations": [
-        "input count",
-        "input amount",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} पेमेंटमध्ये {amount} मिळाले",
-        "countPlural=other": "{count} पेमेंटमध्ये {amount} मिळाले"
-      }
-    }
-  ],
   "finance_pay_this_shift": "या शिफ्टमध्ये तुम्ही घेतलेली पेमेंट.",
   "finance_pay_tips": "टिप",
-  "finance_pay_tips_hint": "कमाई, विक्री किंवा GST मध्ये नाही",
   "finance_pay_today": "आज तुम्ही घेतलेली पेमेंट.",
   "finance_pay_upi_verify": "तपासायचे UPI",
   "finance_pay_your_shift": "तुमची शिफ्ट",
@@ -6387,7 +6343,6 @@
   "finance_preset_7d": "मागील 7 दिवस",
   "finance_preset_90d": "मागील 90 दिवस",
   "finance_prev_month": "मागील महिना",
-  "finance_previous": "मागील",
   "finance_queue_empty": "मंजुरीसाठी काहीही बाकी नाही",
   "finance_queue_empty_desc": "मॅनेजर किंवा मालक निर्णय घेईपर्यंत नवीन खर्च इथे राहतात.",
   "finance_queue_error": "यादी लोड झाली नाही",
@@ -6410,7 +6365,6 @@
   "finance_repeat_until": "{repeat} · {date} पर्यंत",
   "finance_repeat_weekly": "दर आठवड्याला पुन्हा होतो",
   "finance_repeat_yearly": "दरवर्षी पुन्हा होतो",
-  "finance_rows_of": "{total} पैकी {first}–{last}",
   "finance_session_error": "हे सेशन लोड झाले नाही",
   "finance_session_loading": "सेशन लोड होत आहे…",
   "finance_session_opened_closed": "{opened} यांनी उघडले · {at} ला {closed} यांनी बंद केले",
@@ -9826,22 +9780,6 @@
   "orders_complete_unpaid": "न भरता बंद करा",
   "orders_completed_orders": "पूर्ण ऑर्डर",
   "orders_confirm_report_first": "आधी ग्राहकाचा रिपोर्ट कन्फर्म करा किंवा नाकारा.",
-  "orders_count_rich": [
-    {
-      "declarations": [
-        "input count",
-        "input n",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{n} ऑर्डर",
-        "countPlural=other": "{n} ऑर्डर"
-      }
-    }
-  ],
   "orders_credit_note": "क्रेडिट नोट",
   "orders_delete_blocked_body": "यात पेमेंट किंवा इनव्हॉइस आहे. ती मोजायची नसेल तर रद्द करा.",
   "orders_delete_blocked_title": "ही ऑर्डर तुमच्या रेकॉर्डमध्ये राहील",
@@ -9899,7 +9837,6 @@
   "orders_gate_plan_title": "तुमच्या प्लॅनमध्ये नाही",
   "orders_gate_role_body": "{business} मधील तुमच्या रोलमध्ये ऑर्डर समाविष्ट नाहीत. गरज असल्यास मालकांना विचारा.",
   "orders_gate_role_title": "तुम्ही {label} उघडू शकत नाही",
-  "orders_gross_rich": "ग्रॉस {amount}",
   "orders_group_count": [
     {
       "declarations": [
@@ -10042,10 +9979,8 @@
   "orders_move_to": "{table} वर हलवा",
   "orders_needs_approval": "मंजुरी हवी",
   "orders_net_paid": "रिफंडनंतर निव्वळ भरलेले",
-  "orders_net_rich": "नेट {amount}",
   "orders_next": "पुढील",
   "orders_no_items": "आयटम नाहीत",
-  "orders_no_match_body": "दुसरा दिवस निवडा किंवा फिल्टर काढा.",
   "orders_no_match_title": "एकही ऑर्डर जुळत नाही",
   "orders_no_payments": "अजून पेमेंट नाही.",
   "orders_noun_offline_review": "ऑफलाइन तपासणी",
@@ -10076,7 +10011,6 @@
   "orders_order_number": "ऑर्डर {number}",
   "orders_override_body": "ग्राहक म्हणतात की त्यांनी {amount} आधीच भरले आहेत. पुन्हा घेतल्यास दोनदा पैसे जाऊ शकतात.",
   "orders_override_title": "वेगळे पेमेंट घ्यायचे?",
-  "orders_page_of": "पान {page} / {pages}",
   "orders_page_title": "{label} · {business}",
   "orders_page_title_approval": "मंजुरी · {label} · {business}",
   "orders_page_title_completed": "पूर्ण · {label} · {business}",
@@ -10206,7 +10140,6 @@
   "orders_refunded_cash": "{amount} रोख रिफंड झाले",
   "orders_refunded_other": "{amount} दुसऱ्या पद्धतीने रिफंड झाले",
   "orders_refunding": "रिफंड होत आहे…",
-  "orders_refunds_rich": "रिफंड {amount}",
   "orders_reprint_kot": "KOT पुन्हा प्रिंट करा",
   "orders_ret_all_returned": "सर्व परत झाले",
   "orders_ret_back": "परताव्यांवर परत",
@@ -10332,7 +10265,6 @@
   "orders_ret_spent_on": "{time} ला खर्च",
   "orders_ret_start_exchange": "एक्सचेंज विक्री सुरू करा",
   "orders_ret_tax_included": "GST समाविष्ट",
-  "orders_ret_taxable": "करपात्र मूल्य",
   "orders_ret_title": "वस्तू परत घ्या",
   "orders_ret_title_cash": "{amount} रोख परत करा",
   "orders_ret_title_credit": "{amount} रिटर्न क्रेडिट म्हणून द्या",
@@ -10405,26 +10337,8 @@
   "orders_source_aggregator": "ऑनलाइन ॲप",
   "orders_source_appointment": "अपॉइंटमेंट",
   "orders_source_online": "ऑनलाइन",
-  "orders_stat_kitchen": [
-    {
-      "declarations": [
-        "input vertical"
-      ],
-      "selectors": [
-        "vertical"
-      ],
-      "match": {
-        "vertical=restaurant": "किचनमध्ये",
-        "vertical=services": "सुरू असलेले",
-        "vertical=retail": "सुरू असलेले",
-        "vertical=*": "सुरू असलेले"
-      }
-    }
-  ],
-  "orders_stat_revenue": "निव्वळ कमाई · पूर्ण ऑर्डर",
   "orders_stat_review": "तपासा",
   "orders_stat_today": "आजच्या ऑर्डर",
-  "orders_stat_waiting": "मंजुरी बाकी",
   "orders_status_active": "पाठवले",
   "orders_status_cancelled": "रद्द",
   "orders_status_completed": "पूर्ण",
@@ -10475,7 +10389,6 @@
   "orders_void_body": "चुकून नोंदलेल्या पेमेंटसाठी हे वापरा. बाकी रक्कम पुन्हा वाढेल.",
   "orders_void_payment": "पेमेंट व्हॉइड करा",
   "orders_void_title": "{amount} चे पेमेंट व्हॉइड करायचे?",
-  "orders_vs_yesterday": "कालच्या तुलनेत {delta}",
   "orders_waiting_manager": "ही ऑर्डर मॅनेजरची वाट पाहत आहे.",
   "orders_waiting_qr": "ही QR ऑर्डर स्वीकारली जाण्याची वाट पाहत आहे.",
   "pay_add_part": "भाग जोडा",
@@ -15828,7 +15741,6 @@
   "tables_up_next_fold": "पुढे येणारे लपवा",
   "tables_up_next_list": "पुढे येणाऱ्यांची यादी",
   "tables_up_next_show": "पुढे येणारे दाखवा",
-  "tables_wait_about": "सुमारे {minutes} मिनिटे",
   "tables_wait_copy_failed": "लिंक कॉपी झाली नाही",
   "tables_wait_copy_tracking": "ट्रॅकिंग लिंक कॉपी करा",
   "tables_wait_empty_body": "फ्लोअर भरलेला असेल तेव्हा ग्रुप जोडा. ते प्रत्येक डिव्हाइसवर इथे दिसतील.",
@@ -15863,7 +15775,6 @@
   "tables_wait_share_title": "{business} मधील तुमची जागा",
   "tables_wait_status_notified": "कळवले",
   "tables_wait_status_waiting": "वाट पाहत",
-  "tables_wait_summary": "{waiting} वाट पाहत · {notified} कळवले · पुढचा अंदाज {quote}",
   "tables_wait_update_failed": "वेटिंग लिस्ट अपडेट झाली नाही",
   "tables_wait_waited": "{minutes} मिनिटे वाट पाहिली",
   "tables_wait_waiting_for": "{minutes} मिनिटांपासून वाट पाहत",
