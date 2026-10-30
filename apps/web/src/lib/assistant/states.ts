@@ -41,139 +41,129 @@ function assistantPlan(): string {
   return tierLabel(tier);
 }
 
-export function stateForCode(code: string, ctx: StateContext): AssistantState {
-  switch (code) {
-    case 'ROLE_REQUIRED':
-    case 'FORBIDDEN':
-      return {
-        code,
-        kind: 'restricted',
-        title: m.ai_u4_role_title(),
-        body: m.ai_u4_role_body(),
-        icon: 'forbidden',
-      };
-    case 'NO_TOOLS':
-      return {
-        code,
-        kind: 'restricted',
-        title: m.ai_u4_tools_title(),
-        body: m.ai_u4_tools_body(),
-        icon: 'forbidden',
-      };
-    case 'FEATURE_DISABLED':
-      return ctx.canManage
-        ? {
-            code,
-            kind: 'locked',
-            title: m.ai_u4_off_title_owner({ business: ctx.businessName }),
-            body: m.ai_u4_off_body_owner(),
-            icon: 'assistant',
-            action: { label: m.ai_u4_off_action(), href: `${ctx.tenant}/settings/features` },
-          }
-        : {
-            code,
-            kind: 'locked',
-            title: m.ai_u4_off_title(),
-            body: m.ai_u4_off_body(),
-            icon: 'assistant',
-          };
-    case 'PLAN_FEATURE_REQUIRED':
-    case 'FEATURE_NOT_IN_PLAN':
-      return {
-        code,
+type StateBody = Omit<AssistantState, 'code'>;
+type StateBuilder = (ctx: StateContext) => StateBody;
+
+const roleRefused: StateBuilder = () => ({
+  kind: 'restricted',
+  title: m.ai_u4_role_title(),
+  body: m.ai_u4_role_body(),
+  icon: 'forbidden',
+});
+
+const planLocked: StateBuilder = (ctx) => ({
+  kind: 'locked',
+  title: m.ai_u4_plan_title({ plan: assistantPlan() }),
+  body: ctx.canManage ? m.ai_u4_plan_body_owner() : m.ai_u4_plan_body(),
+  icon: 'assistant',
+  ...(ctx.canManage
+    ? { action: { label: m.ai_u4_see_plans(), href: `${ctx.tenant}/settings/billing` } }
+    : {}),
+});
+
+const messageGone: StateBuilder = () => ({
+  kind: 'missing',
+  title: m.ai_u4_gone_title(),
+  body: m.ai_u4_gone_body(),
+  icon: 'not-found',
+});
+
+const providerDown: StateBuilder = () => ({
+  kind: 'error',
+  title: m.ai_u4_provider_title(),
+  body: m.ai_u4_provider_body(),
+  icon: 'unreachable',
+  retry: true,
+});
+
+const featureOff: StateBuilder = (ctx) =>
+  ctx.canManage
+    ? {
         kind: 'locked',
-        title: m.ai_u4_plan_title({ plan: assistantPlan() }),
-        body: ctx.canManage ? m.ai_u4_plan_body_owner() : m.ai_u4_plan_body(),
+        title: m.ai_u4_off_title_owner({ business: ctx.businessName }),
+        body: m.ai_u4_off_body_owner(),
         icon: 'assistant',
-        ...(ctx.canManage
-          ? { action: { label: m.ai_u4_see_plans(), href: `${ctx.tenant}/settings/billing` } }
-          : {}),
+        action: { label: m.ai_u4_off_action(), href: `${ctx.tenant}/settings/features` },
+      }
+    : { kind: 'locked', title: m.ai_u4_off_title(), body: m.ai_u4_off_body(), icon: 'assistant' };
+
+// The plan dropped below the assistant's tier and grace is running:
+// conversations stay readable, nothing can be sent.
+const graceReadonly: StateBuilder = (ctx) =>
+  ctx.canManage
+    ? {
+        kind: 'locked',
+        title: m.ai_u4_grace_title_owner(),
+        body: m.ai_u4_grace_body_owner(),
+        icon: 'assistant',
+        action: { label: m.ai_u4_grace_action(), href: `${ctx.tenant}/settings/billing` },
+      }
+    : {
+        kind: 'locked',
+        title: m.ai_u4_grace_title(),
+        body: m.ai_u4_grace_body(),
+        icon: 'assistant',
       };
-    case 'FEATURE_GRACE_READONLY':
-      // The plan dropped below the assistant's tier and grace is running:
-      // conversations stay readable, nothing can be sent.
-      return ctx.canManage
-        ? {
-            code,
-            kind: 'locked',
-            title: m.ai_u4_grace_title_owner(),
-            body: m.ai_u4_grace_body_owner(),
-            icon: 'assistant',
-            action: { label: m.ai_u4_grace_action(), href: `${ctx.tenant}/settings/billing` },
-          }
-        : {
-            code,
-            kind: 'locked',
-            title: m.ai_u4_grace_title(),
-            body: m.ai_u4_grace_body(),
-            icon: 'assistant',
-          };
-    case 'MESSAGE_NOT_FOUND':
-    case 'NOTHING_TO_REGENERATE':
-      return {
-        code,
-        kind: 'missing',
-        title: m.ai_u4_gone_title(),
-        body: m.ai_u4_gone_body(),
-        icon: 'not-found',
-      };
-    case 'NO_PROVIDER':
-    case 'PROVIDER_ERROR':
-      return {
-        code,
-        kind: 'error',
-        title: m.ai_u4_provider_title(),
-        body: m.ai_u4_provider_body(),
-        icon: 'unreachable',
-        retry: true,
-      };
-    case 'ASSISTANT_NOT_AVAILABLE':
-      // The server's kill switch (compliance PR-1): never name the setting.
-      return {
-        code,
-        kind: 'blocked',
-        title: m.ai_u4_not_yet_title(),
-        body: m.ai_u4_not_yet_body(),
-        icon: 'privacy',
-      };
-    case 'NO_APPROVAL_SECRET':
-      return {
-        code,
-        kind: 'blocked',
-        title: m.ai_u4_setup_title(),
-        body: ctx.supportEmail
-          ? m.ai_u4_setup_body({ email: ctx.supportEmail })
-          : m.ai_u4_setup_body_plain(),
-        icon: 'maintenance',
-      };
-    case 'SESSION_NOT_FOUND':
-      return {
-        code,
-        kind: 'missing',
-        title: m.ai_u4_missing_title(),
-        body: m.ai_u4_missing_body(),
-        icon: 'not-found',
-        action: { label: m.ai_u4_missing_action(), href: `${ctx.tenant}/assistant` },
-      };
-    case 'NETWORK':
-      return {
-        code,
-        kind: 'error',
-        title: m.ai_u4_network_title(),
-        body: m.ai_u4_network_body(),
-        icon: 'wifi-off',
-        retry: true,
-      };
-    default:
-      return {
-        code,
-        kind: 'error',
-        title: m.ai_u4_error_title(),
-        body: m.ai_u4_error_body(),
-        icon: 'error',
-        retry: true,
-      };
-  }
+
+const STATES: Readonly<Record<string, StateBuilder>> = {
+  ROLE_REQUIRED: roleRefused,
+  FORBIDDEN: roleRefused,
+  NO_TOOLS: () => ({
+    kind: 'restricted',
+    title: m.ai_u4_tools_title(),
+    body: m.ai_u4_tools_body(),
+    icon: 'forbidden',
+  }),
+  FEATURE_DISABLED: featureOff,
+  PLAN_FEATURE_REQUIRED: planLocked,
+  FEATURE_NOT_IN_PLAN: planLocked,
+  FEATURE_GRACE_READONLY: graceReadonly,
+  MESSAGE_NOT_FOUND: messageGone,
+  NOTHING_TO_REGENERATE: messageGone,
+  NO_PROVIDER: providerDown,
+  PROVIDER_ERROR: providerDown,
+  // The server's kill switch (compliance PR-1): never name the setting.
+  ASSISTANT_NOT_AVAILABLE: () => ({
+    kind: 'blocked',
+    title: m.ai_u4_not_yet_title(),
+    body: m.ai_u4_not_yet_body(),
+    icon: 'privacy',
+  }),
+  NO_APPROVAL_SECRET: (ctx) => ({
+    kind: 'blocked',
+    title: m.ai_u4_setup_title(),
+    body: ctx.supportEmail
+      ? m.ai_u4_setup_body({ email: ctx.supportEmail })
+      : m.ai_u4_setup_body_plain(),
+    icon: 'maintenance',
+  }),
+  SESSION_NOT_FOUND: (ctx) => ({
+    kind: 'missing',
+    title: m.ai_u4_missing_title(),
+    body: m.ai_u4_missing_body(),
+    icon: 'not-found',
+    action: { label: m.ai_u4_missing_action(), href: `${ctx.tenant}/assistant` },
+  }),
+  NETWORK: () => ({
+    kind: 'error',
+    title: m.ai_u4_network_title(),
+    body: m.ai_u4_network_body(),
+    icon: 'wifi-off',
+    retry: true,
+  }),
+};
+
+const somethingWrong: StateBuilder = () => ({
+  kind: 'error',
+  title: m.ai_u4_error_title(),
+  body: m.ai_u4_error_body(),
+  icon: 'error',
+  retry: true,
+});
+
+export function stateForCode(code: string, ctx: StateContext): AssistantState {
+  const build = Object.hasOwn(STATES, code) ? STATES[code] : somethingWrong;
+  return { code, ...build(ctx) };
 }
 
 /**
@@ -181,17 +171,19 @@ export function stateForCode(code: string, ctx: StateContext): AssistantState {
  * composer): the server says the assistant can't be used here at all.
  * Grace (past conversations readable) and transient failures are not.
  */
+const WHOLE_PAGE = new Set([
+  'ASSISTANT_NOT_AVAILABLE',
+  'NO_APPROVAL_SECRET',
+  'NO_TOOLS',
+  'FEATURE_DISABLED',
+  'PLAN_FEATURE_REQUIRED',
+  'FEATURE_NOT_IN_PLAN',
+  'ROLE_REQUIRED',
+  'FORBIDDEN',
+]);
+
 export function blocksWholePage(code: string | null): boolean {
-  return (
-    code === 'ASSISTANT_NOT_AVAILABLE' ||
-    code === 'NO_APPROVAL_SECRET' ||
-    code === 'NO_TOOLS' ||
-    code === 'FEATURE_DISABLED' ||
-    code === 'PLAN_FEATURE_REQUIRED' ||
-    code === 'FEATURE_NOT_IN_PLAN' ||
-    code === 'ROLE_REQUIRED' ||
-    code === 'FORBIDDEN'
-  );
+  return code !== null && WHOLE_PAGE.has(code);
 }
 
 /** The capability-map reason for a refused page, as a code. */

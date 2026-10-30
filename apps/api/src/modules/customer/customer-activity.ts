@@ -81,12 +81,9 @@ export function activitySince(keys: readonly string[], timeZone: string): Date {
 }
 
 /** The completed-order filter shared by both statements (alias `o`). */
-function completedOrders(businessId: string): Prisma.Sql {
-  return Prisma.sql`o.business_id = ${businessId}
-      AND o.customer_id IS NOT NULL
+const COMPLETED_ORDERS = Prisma.sql`o.customer_id IS NOT NULL
       AND o.deleted_at IS NULL
       AND o.status = 'completed'`;
-}
 
 export function activityMonthsSql(
   businessId: string,
@@ -112,7 +109,7 @@ export function activityMonthsSql(
       JOIN customers c
         ON c.id = o.customer_id AND c.business_id = o.business_id
        AND c.status IN ('active', 'inactive')
-      WHERE ${completedOrders(businessId)}
+      WHERE o.business_id = ${businessId} AND ${COMPLETED_ORDERS}
     ) x
     WHERE x.in_window
     GROUP BY x.mon
@@ -125,7 +122,7 @@ export function activityRecencySql(businessId: string, now: Date): Prisma.Sql {
     WITH v AS (
       SELECT o.customer_id, COUNT(*) AS visits, MAX(o.created_at) AS last_at
       FROM orders o
-      WHERE ${completedOrders(businessId)}
+      WHERE o.business_id = ${businessId} AND ${COMPLETED_ORDERS}
       GROUP BY o.customer_id
     )
     SELECT CASE
@@ -160,6 +157,22 @@ interface RecencyRow {
   customers: bigint | number;
 }
 
+/** Customers per `recency|frequency` cell; `none` (no visit) apart. */
+function tallyCells(cells: readonly RecencyRow[]): {
+  count: Map<string, number>;
+  neverVisited: number;
+} {
+  const count = new Map<string, number>();
+  let neverVisited = 0;
+  for (const r of cells) {
+    const n = Number(r.customers);
+    const key = `${r.recency}|${r.frequency}`;
+    if (r.recency === 'none') neverVisited += n;
+    else count.set(key, (count.get(key) ?? 0) + n);
+  }
+  return { count, neverVisited };
+}
+
 /** Every month key present (zeros filled), every bucket pair present (zeros filled). */
 export function foldActivity(
   keys: readonly string[],
@@ -173,26 +186,15 @@ export function foldActivity(
     const fresh = Math.min(visitors, Number(r?.new_visitors ?? 0));
     return { month, newCustomers: fresh, returningCustomers: visitors - fresh };
   });
-  const count = new Map<string, number>();
-  let neverVisited = 0;
-  for (const r of cells) {
-    const n = Number(r.customers);
-    if (r.recency === 'none') neverVisited += n;
-    else
-      count.set(
-        `${r.recency}|${r.frequency}`,
-        (count.get(`${r.recency}|${r.frequency}`) ?? 0) + n,
-      );
-  }
-  const recency: CustomerActivityCell[] = [];
-  let withVisits = 0;
-  for (const rb of RECENCY_BUCKETS) {
-    for (const fb of FREQUENCY_BUCKETS) {
-      const customers = count.get(`${rb}|${fb}`) ?? 0;
-      withVisits += customers;
-      recency.push({ recency: rb, frequency: fb, customers });
-    }
-  }
+  const { count, neverVisited } = tallyCells(cells);
+  const recency: CustomerActivityCell[] = RECENCY_BUCKETS.flatMap((rb) =>
+    FREQUENCY_BUCKETS.map((fb) => ({
+      recency: rb,
+      frequency: fb,
+      customers: count.get(`${rb}|${fb}`) ?? 0,
+    })),
+  );
+  const withVisits = recency.reduce((sum, c) => sum + c.customers, 0);
   return { months: outMonths, recency, neverVisited, withVisits };
 }
 
