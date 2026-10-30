@@ -81,10 +81,7 @@
     {m.finance_movements_empty()}
   </p>
 {:else}
-  <DataTable
-    {model}
-    label={caption ?? m.finance_movements_caption()}
-  />
+  <DataTable {model} label={caption ?? m.finance_movements_caption()} />
   {#if movements.length > LIMIT}
     <Button variant="ghost" size="touch" class="self-start" onclick={() => (all = !all)}>
       {all ? m.finance_show_fewer() : m.finance_show_all({ count: movements.length })}

@@ -314,7 +314,9 @@
             >{t.label} {money(t.amountMinor, order.currency)}</span
           >{/each}
         <span class="font-semibold text-foreground"
-          >{m.orders_total_amount({ amount: money(order.pricing.totalMinor, order.currency) })}</span
+          >{m.orders_total_amount({
+            amount: money(order.pricing.totalMinor, order.currency),
+          })}</span
         >
       </p>
       {#if canDecide}

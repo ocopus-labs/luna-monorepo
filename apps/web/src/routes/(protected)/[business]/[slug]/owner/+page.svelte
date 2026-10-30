@@ -507,125 +507,124 @@
       </div>
 
       <div class="flex min-w-0 flex-col gap-10">
-    {#if o.approvals}
-      <Section
-        title={m.dash_owner_approvals()}
-        count={waiting.length || null}
-        description={m.dash_owner_from_till()}
-        id="owner-approvals"
-      >
-        <div class="flex flex-col gap-2" data-owner-approvals>
-        <SectionView
-          state={approvalsState}
-          noun={m.dash_noun_approvals()}
-          onRetry={() => void approvals.refetch()}
-          retrying={approvals.isRefetching}
-        >
-          {#snippet loading()}<ListSkeleton rows={2} />{/snippet}
-          {#snippet empty()}
-            <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
-              {m.dash_owner_approvals_empty()}
-            </p>
-          {/snippet}
-          {#snippet data()}
-            {#if o.decide && offline}
-              <p class="text-xs text-muted-foreground">
-                {m.dash_owner_approve_offline()}
-              </p>
-            {/if}
-            <ul class="flex flex-col divide-y border-y">
-              {#each waiting as r (r.id)}
-                {@const left = secondsUntil(r.expiresAt, now)}
-                <li>
-                  {#if o.decide && !offline}
-                    <Button
-                      variant="ghost"
-                      class="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-0 py-3 text-left whitespace-normal hover:bg-transparent"
-                      onclick={() => (openId = r.id)}
-                      data-approval-row
-                    >
-                      {@render approvalRow(r, left)}
-                    </Button>
-                  {:else}
-                    <div class="flex min-h-16 items-center gap-3 py-3" data-approval-row>
-                      {@render approvalRow(r, left)}
-                    </div>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          {/snippet}
-        </SectionView>
-        {#if o.ordersWaiting && t && t.pendingOrders > 0 && t.tables}
-          <a
-            href="{o.tenant}/orders/pending-approval"
-            class="flex min-h-12 items-center justify-between gap-3 border-b py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        {#if o.approvals}
+          <Section
+            title={m.dash_owner_approvals()}
+            count={waiting.length || null}
+            description={m.dash_owner_from_till()}
+            id="owner-approvals"
           >
-            <span>
-              {m.dash_owner_pending_orders({ count: t.pendingOrders })}
-            </span>
-            <Icon name="chevron-right" size={20} class="text-muted-foreground" />
-          </a>
+            <div class="flex flex-col gap-2" data-owner-approvals>
+              <SectionView
+                state={approvalsState}
+                noun={m.dash_noun_approvals()}
+                onRetry={() => void approvals.refetch()}
+                retrying={approvals.isRefetching}
+              >
+                {#snippet loading()}<ListSkeleton rows={2} />{/snippet}
+                {#snippet empty()}
+                  <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
+                    {m.dash_owner_approvals_empty()}
+                  </p>
+                {/snippet}
+                {#snippet data()}
+                  {#if o.decide && offline}
+                    <p class="text-xs text-muted-foreground">
+                      {m.dash_owner_approve_offline()}
+                    </p>
+                  {/if}
+                  <ul class="flex flex-col divide-y border-y">
+                    {#each waiting as r (r.id)}
+                      {@const left = secondsUntil(r.expiresAt, now)}
+                      <li>
+                        {#if o.decide && !offline}
+                          <Button
+                            variant="ghost"
+                            class="h-auto min-h-16 w-full justify-start gap-3 rounded-none px-0 py-3 text-left whitespace-normal hover:bg-transparent"
+                            onclick={() => (openId = r.id)}
+                            data-approval-row
+                          >
+                            {@render approvalRow(r, left)}
+                          </Button>
+                        {:else}
+                          <div class="flex min-h-16 items-center gap-3 py-3" data-approval-row>
+                            {@render approvalRow(r, left)}
+                          </div>
+                        {/if}
+                      </li>
+                    {/each}
+                  </ul>
+                {/snippet}
+              </SectionView>
+              {#if o.ordersWaiting && t && t.pendingOrders > 0 && t.tables}
+                <a
+                  href="{o.tenant}/orders/pending-approval"
+                  class="flex min-h-12 items-center justify-between gap-3 border-b py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span>
+                    {m.dash_owner_pending_orders({ count: t.pendingOrders })}
+                  </span>
+                  <Icon name="chevron-right" size={20} class="text-muted-foreground" />
+                </a>
+              {/if}
+            </div>
+          </Section>
         {/if}
-        </div>
-      </Section>
-    {/if}
 
-    {#if o.alerts}
-      <Section
-        title={m.dash_owner_alerts()}
-        description={m.dash_owner_last_7_days()}
-        id="owner-alerts"
-      >
-        <div class="flex flex-col gap-2" data-owner-alerts>
-        <SectionView
-          state={alertsState}
-          noun={m.dash_noun_alerts()}
-          onRetry={() => void alertsList.refetch()}
-          retrying={alertsList.isRefetching}
-        >
-          {#snippet loading()}<ListSkeleton rows={2} />{/snippet}
-          {#snippet empty()}
-            <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
-              {m.dash_owner_alerts_empty()}
-            </p>
-          {/snippet}
-          {#snippet data(list)}
-            <ul class="flex flex-col divide-y border-y">
-              {#each list as a (a.id)}
-                {@const href = safeAlertPath(a.path)}
-                <li>
-                  <svelte:element
-                    this={href ? 'a' : 'div'}
-                    {href}
-                    class="flex min-h-14 items-start gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <span
-                      class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-                    >
-                      <Icon name={alertIcon(a.event)} size={16} />
-                    </span>
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span class="text-sm font-medium text-foreground">{a.title}</span>
-                      <span class="text-sm text-pretty text-muted-foreground">{a.body}</span>
-                    </span>
-                    <time
-                      datetime={a.createdAt}
-                      class="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums"
-                      title={formatTime(a.createdAt, { timeZone: tz })}
-                    >
-                      {formatRelative(a.createdAt, now)}
-                    </time>
-                  </svelte:element>
-                </li>
-              {/each}
-            </ul>
-          {/snippet}
-        </SectionView>
-        </div>
-      </Section>
-    {/if}
-
+        {#if o.alerts}
+          <Section
+            title={m.dash_owner_alerts()}
+            description={m.dash_owner_last_7_days()}
+            id="owner-alerts"
+          >
+            <div class="flex flex-col gap-2" data-owner-alerts>
+              <SectionView
+                state={alertsState}
+                noun={m.dash_noun_alerts()}
+                onRetry={() => void alertsList.refetch()}
+                retrying={alertsList.isRefetching}
+              >
+                {#snippet loading()}<ListSkeleton rows={2} />{/snippet}
+                {#snippet empty()}
+                  <p class="border-y py-4 text-sm leading-6 text-pretty text-muted-foreground">
+                    {m.dash_owner_alerts_empty()}
+                  </p>
+                {/snippet}
+                {#snippet data(list)}
+                  <ul class="flex flex-col divide-y border-y">
+                    {#each list as a (a.id)}
+                      {@const href = safeAlertPath(a.path)}
+                      <li>
+                        <svelte:element
+                          this={href ? 'a' : 'div'}
+                          {href}
+                          class="flex min-h-14 items-start gap-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <span
+                            class="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                          >
+                            <Icon name={alertIcon(a.event)} size={16} />
+                          </span>
+                          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span class="text-sm font-medium text-foreground">{a.title}</span>
+                            <span class="text-sm text-pretty text-muted-foreground">{a.body}</span>
+                          </span>
+                          <time
+                            datetime={a.createdAt}
+                            class="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums"
+                            title={formatTime(a.createdAt, { timeZone: tz })}
+                          >
+                            {formatRelative(a.createdAt, now)}
+                          </time>
+                        </svelte:element>
+                      </li>
+                    {/each}
+                  </ul>
+                {/snippet}
+              </SectionView>
+            </div>
+          </Section>
+        {/if}
       </div>
     </div>
 

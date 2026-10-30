@@ -26,6 +26,8 @@
     Section,
     createDataTable,
     moneyColumn,
+    moneyText,
+    cellMoneyText,
     textColumn,
     type ColumnDef,
   } from '@ocopus/ui';
@@ -133,6 +135,8 @@
           })
       : m.finance_drawer_not_opened(),
   );
+  /** Never opened: the page is one first-run step (the header doesn't repeat it). */
+  const neverOpened = $derived(current.isSuccess && !session && !lastClose && !justClosed);
   const openedBy = $derived(session?.openedBy?.name ?? m.finance_someone());
   /** The lead: the expected cash; a blind count sees the float; closed says when and how it closed. */
   const leadKpi = $derived.by(() => {
@@ -149,7 +153,9 @@
         label: m.finance_expected_in_drawer(),
         amount: session.expectedAmount,
         value: undefined,
-        sub: m.finance_drawer_opened_with({ amount: money(session.openingAmount, cur) }),
+        sub: m.finance_drawer_opened_with({
+          amount: moneyText(session.openingAmount, cur)?.short ?? '',
+        }),
         subTone: 'default' as const,
       };
     return {
@@ -200,7 +206,8 @@
       header: m.finance_close_expected(),
       amount: (s) => s.expectedAmount,
       currency: (s) => s.currency,
-      sub: (s) => m.fin_u4_drawer_float({ amount: money(s.openingAmount, s.currency) }),
+      sub: (s) =>
+        m.fin_u4_drawer_float({ amount: cellMoneyText(s.openingAmount, s.currency)?.short ?? '' }),
       def: { enableSorting: false },
     }),
     moneyColumn<DrawerSession>({
@@ -285,7 +292,7 @@
             <Button size="touch" onclick={() => (closeSheet = true)}
               ><Icon name="cash" size={20} />{m.finance_close_title()}</Button
             >
-          {:else if !session && access.open}
+          {:else if !session && access.open && !neverOpened}
             <Button size="touch" onclick={() => (openDialog = true)}
               ><Icon name="cash" size={20} />{m.finance_open_submit()}</Button
             >
@@ -334,7 +341,7 @@
         onRetry={() => current.refetch()}
         class="items-start text-left"
       />
-    {:else if current.isSuccess && !session && !lastClose && !justClosed}
+    {:else if neverOpened}
       <!-- Never opened: one next step, not a wall of zeros. -->
       <PageEmpty
         kind="first-run"
@@ -392,13 +399,18 @@
           id="drawer-reconciliation"
         >
           <div class="grid gap-8 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:gap-12">
-            <WaterfallChart
-              label={m.fin_u4_drawer_how_title()}
-              description={m.fin_u4_drawer_how_lead()}
-              steps={steps}
-              scale={{ kind: 'money', currency: cur }}
-              height="h-64"
-            />
+            {#if steps.length > 2}
+              <!-- Only with cash that moved: a float alone has nothing to explain. -->
+              <WaterfallChart
+                label={m.fin_u4_drawer_how_title()}
+                description={m.fin_u4_drawer_how_lead()}
+                {steps}
+                scale={{ kind: 'money', currency: cur }}
+                height="h-64"
+              />
+            {:else}
+              <p class="text-sm text-muted-foreground">{m.finance_movements_empty()}</p>
+            {/if}
             <LedgerTable
               caption={m.finance_reconciliation()}
               hideCaption
@@ -411,30 +423,30 @@
             />
           </div>
         </Section>
-        <Section
-          title={m.finance_movements_caption()}
-          count={session.movements.length}
-          id="drawer-movements"
-        >
-          <Movements
-            movements={session.movements}
-            currency={cur}
-            timezone={p.timezone}
-            tenant={p.tenant}
-          />
-        </Section>
+        {#if session.movements.length > 0}
+          <Section
+            title={m.finance_movements_caption()}
+            count={session.movements.length}
+            id="drawer-movements"
+          >
+            <Movements
+              movements={session.movements}
+              currency={cur}
+              timezone={p.timezone}
+              tenant={p.tenant}
+            />
+          </Section>
+        {/if}
       {:else if session && blind}
-        <Section
-          title={m.finance_drawer_counting()}
-          description={m.finance_drawer_counting_body()}
-          id="drawer-blind"
-        >
-          {#snippet children()}{/snippet}
+        <Section title={m.finance_drawer_counting()} id="drawer-blind">
+          <p class="max-w-prose text-[0.875rem] leading-6 text-muted-foreground">
+            {m.finance_drawer_counting_body()}
+          </p>
         </Section>
       {/if}
     {/if}
 
-    {#if access.history && !(current.isSuccess && !session && !lastClose && !justClosed && (history.data?.total ?? 0) === 0)}
+    {#if access.history && !(neverOpened && (history.data?.total ?? 0) === 0)}
       <Section
         title={m.fin_u4_drawer_history()}
         count={history.data?.total ?? null}

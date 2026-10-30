@@ -213,7 +213,7 @@
         description={m.fin_u4_upi_waiting_lead()}
         id="upi-ageing"
       >
-        <BucketBar label={m.fin_u4_upi_waiting_aria()} buckets={buckets} total={age.amount} />
+        <BucketBar label={m.fin_u4_upi_waiting_aria()} {buckets} total={age.amount} />
         {#snippet footnote()}
           {[
             age.count > (list.data?.items.length ?? 0)

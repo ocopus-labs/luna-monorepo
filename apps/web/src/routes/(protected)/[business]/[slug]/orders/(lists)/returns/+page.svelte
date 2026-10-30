@@ -132,14 +132,21 @@
   <div data-returns-list>
     <Section title={m.orders_tab_returns()} count={list.data ? rows.length : null} id="returns">
       {#snippet actions()}
-        <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        {#if o.access.returns}
+          <Button onclick={() => (sheetOpen = true)} data-new-return>
+            <Icon name="refund" />{m.orders_ret_new()}
+          </Button>
+        {/if}
+      {/snippet}
+      {#if filtered || (list.data?.length ?? 0) > 0}
+        <div class="mb-4 flex flex-wrap items-center gap-2">
           <SegmentedControl
             aria-label={m.orders_ret_filter()}
             value={settlement}
             onValueChange={(v) => (settlement = v as ReturnSettlement | 'all')}
             options={SETTLEMENT_FILTERS.map((f) => ({ value: f, label: filterLabel(f) }))}
           />
-          <div class="relative flex-1 sm:flex-none">
+          <div class="relative min-w-56 flex-1 sm:max-w-72">
             <Icon
               name="search"
               class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -150,16 +157,11 @@
               aria-label={m.orders_ret_search()}
               placeholder={m.orders_ret_search()}
               autocomplete="off"
-              class="h-11 w-full pl-9 sm:w-60"
+              class="h-11 w-full pl-9"
             />
           </div>
-          {#if o.access.returns}
-            <Button onclick={() => (sheetOpen = true)} data-new-return>
-              <Icon name="refund" />{m.orders_ret_new()}
-            </Button>
-          {/if}
         </div>
-      {/snippet}
+      {/if}
       <DataTable
         {model}
         label={m.orders_tab_returns()}

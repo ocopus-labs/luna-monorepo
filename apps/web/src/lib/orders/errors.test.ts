@@ -29,27 +29,33 @@ describe('classifyWrite', () => {
   });
 
   it('refund codes are unchanged', () => {
-    expect(classifyWrite(err(400, 'REFUND_REQUIRED', 'Refund ₹200 first.')).kind).toBe('refund-required');
+    expect(classifyWrite(err(400, 'REFUND_REQUIRED', 'Refund ₹200 first.')).kind).toBe(
+      'refund-required',
+    );
     expect(classifyWrite(err(503, 'GATEWAY_REFUND_PENDING')).kind).toBe('refund-pending');
     expect(classifyWrite(err(409, 'REFUND_IN_PROGRESS')).kind).toBe('refund-pending');
     expect(classifyWrite(err(422, 'GATEWAY_REFUND_FAILED')).kind).toBe('refund-failed');
   });
 
-  it.each(['ORDER_NOT_CANCELLABLE', 'ORDER_RECALL_NOT_ALLOWED', 'TABLE_PENDING_LIMIT', 'PREPAYMENT_PENDING'])(
-    'any other coded 409 (%s) shows the server message, never "changed"',
-    (code) => {
-      const result = classifyWrite(err(409, code, 'This order can no longer be cancelled.'));
-      expect(result.kind).toBe('other');
-      expect(result.message).toBe('This order can no longer be cancelled.');
-    },
-  );
+  it.each([
+    'ORDER_NOT_CANCELLABLE',
+    'ORDER_RECALL_NOT_ALLOWED',
+    'TABLE_PENDING_LIMIT',
+    'PREPAYMENT_PENDING',
+  ])('any other coded 409 (%s) shows the server message, never "changed"', (code) => {
+    const result = classifyWrite(err(409, code, 'This order can no longer be cancelled.'));
+    expect(result.kind).toBe('other');
+    expect(result.message).toBe('This order can no longer be cancelled.');
+  });
 
   it('the role refusal is "manager"', () => {
     expect(classifyWrite(err(403, 'ORDER_APPROVAL_REQUIRES_MANAGER')).kind).toBe('manager');
   });
 
   it('a 429 is rate-limited with its retry', () => {
-    const result = classifyWrite(new ApiError({ status: 429, message: 'Slow down', retryAfterSeconds: 5 }));
+    const result = classifyWrite(
+      new ApiError({ status: 429, message: 'Slow down', retryAfterSeconds: 5 }),
+    );
     expect(result).toMatchObject({ kind: 'rate-limited', retryAfter: 5 });
   });
 });

@@ -187,10 +187,12 @@
   const methodRows = $derived.by<MethodRow[]>(() => {
     if (!s) return [];
     const by = s.byMethod as unknown as Record<string, PaymentSummary['byMethod']['cash']>;
-    return ORDER_PAYMENT_METHODS.map((k) => ({ key: k, label: methodLabel(k), mm: by[k]! }))
-      // A method appears only when money moved through it (no "Other ₹0" row).
-      .filter((r) => r.mm.count > 0 || r.mm.refunds > 0 || (r.mm.tips ?? 0) > 0)
-      .sort((a, b) => b.mm.gross - a.mm.gross);
+    return (
+      ORDER_PAYMENT_METHODS.map((k) => ({ key: k, label: methodLabel(k), mm: by[k]! }))
+        // A method appears only when money moved through it (no "Other ₹0" row).
+        .filter((r) => r.mm.count > 0 || r.mm.refunds > 0 || (r.mm.tips ?? 0) > 0)
+        .sort((a, b) => b.mm.gross - a.mm.gross)
+    );
   });
   const anyTips = $derived(methodRows.some((r) => (r.mm.tips ?? 0) > 0));
   const anyRefunds = $derived(methodRows.some((r) => r.mm.refunds > 0));
@@ -261,15 +263,11 @@
   const flows = $derived(s?.byChannel ?? []);
   const channels = $derived([...new Set(flows.map((f) => f.channel))]);
   const sankeyNodes = $derived.by<FlowNode[]>(() => {
-    const nodes: FlowNode[] = channels.map((c, i) => ({
-      id: `c:${c}`,
-      label: channelLabel(c),
-      tone: ((i % 8) + 1) as FlowNode['tone'],
-    }));
+    const nodes: FlowNode[] = channels.map((c) => ({ id: `c-${c}`, label: channelLabel(c) }));
     for (const meth of [...new Set(flows.map((f) => f.method))])
-      nodes.push({ id: `m:${meth}`, label: methodLabel(meth), tone: METHOD_TONES[meth] ?? 8 });
+      nodes.push({ id: `m-${meth}`, label: methodLabel(meth), tone: METHOD_TONES[meth] ?? 8 });
     if (flows.some((f) => f.toVerify > 0))
-      nodes.push({ id: 'm:upi-verify', label: m.fin_u4_pay_upi_to_verify_node(), tone: 'warning' });
+      nodes.push({ id: 'm-upi-verify', label: m.fin_u4_pay_upi_to_verify_node(), tone: 'warning' });
     return nodes;
   });
   const sankeyLinks = $derived.by<FlowLink[]>(() =>
@@ -278,15 +276,15 @@
       const out: FlowLink[] = [];
       if (settled > 0)
         out.push({
-          source: `c:${f.channel}`,
-          target: `m:${f.method}`,
+          source: `c-${f.channel}`,
+          target: `m-${f.method}`,
           value: settled,
           display: short(settled),
         });
       if (f.toVerify > 0)
         out.push({
-          source: `c:${f.channel}`,
-          target: 'm:upi-verify',
+          source: `c-${f.channel}`,
+          target: 'm-upi-verify',
           value: f.toVerify,
           display: short(f.toVerify),
           pending: true,
@@ -299,13 +297,21 @@
   const counts = $derived(list.data?.counts);
   const STATUS_OPTIONS = [
     { value: '', label: () => m.common_all(), count: () => counts?.all },
-    { value: 'completed', label: () => m.finance_pay_status_completed(), count: () => counts?.completed },
+    {
+      value: 'completed',
+      label: () => m.finance_pay_status_completed(),
+      count: () => counts?.completed,
+    },
     {
       value: 'partially_refunded',
       label: () => m.finance_pay_status_partially_refunded(),
       count: () => counts?.partially_refunded,
     },
-    { value: 'refunded', label: () => m.finance_pay_status_refunded(), count: () => counts?.refunded },
+    {
+      value: 'refunded',
+      label: () => m.finance_pay_status_refunded(),
+      count: () => counts?.refunded,
+    },
     { value: 'pending', label: () => m.finance_pay_status_pending(), count: () => counts?.pending },
     { value: 'failed', label: () => m.finance_pay_status_failed(), count: () => counts?.failed },
   ] as const;
@@ -324,10 +330,7 @@
   );
   /** "#23 · Kavya S.": the number staff call, then who paid. */
   const payRef = (r: PaymentListRow) =>
-    [
-      `#${callNumber({ orderNumber: r.orderNumber, dailyNumber: r.dailyNumber })}`,
-      r.customerName,
-    ]
+    [`#${callNumber({ orderNumber: r.orderNumber, dailyNumber: r.dailyNumber })}`, r.customerName]
       .filter(Boolean)
       .join(' · ');
   const when = (r: PaymentListRow) =>
@@ -360,7 +363,6 @@
       id: 'method',
       header: m.finance_payment_method(),
       value: (r) => methodLabel(r.method),
-      sub: (r) => (r.processedBy?.name && !own ? r.processedBy.name : null),
       def: { enableSorting: false },
     }),
     textColumn<PaymentListRow>({
@@ -592,10 +594,13 @@
           {#if s.refundCount > 0}
             <Kpi
               label={m.finance_pay_refunded()}
-              value={minus(s.refundedAmount, cur)}
-              exact={money(s.refundedAmount, cur)}
+              value={`−${moneyText(s.refundedAmount, cur)?.short ?? ''}`}
+              exact={minus(s.refundedAmount, cur)}
               sub={m.finance_gst_refund_count({ count: s.refundCount })}
-              action={{ href: filterHref({ status: 'refunded' }), label: m.fin_u4_pay_see_refunds() }}
+              action={{
+                href: filterHref({ status: 'refunded' }),
+                label: m.fin_u4_pay_see_refunds(),
+              }}
             />
           {/if}
           {#if checkCount > 0}
@@ -705,6 +710,7 @@
             links={sankeyLinks}
             scale={{ kind: 'money', currency: cur }}
             valueLabel={m.finance_pay_taken()}
+            linkColour="target"
             pendingLabel={m.fin_u4_pay_upi_to_verify_node()}
             height="h-80"
           />

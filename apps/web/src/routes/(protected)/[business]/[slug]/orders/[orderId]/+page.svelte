@@ -52,6 +52,9 @@
     DropdownMenu,
     ErrorState,
     Icon,
+    PageEmpty,
+    PageHeader,
+    Section,
     Sheet,
     Skeleton,
     StatusBadge,
@@ -94,11 +97,8 @@
   import DiscountDialog from '$lib/pos/DiscountDialog.svelte';
   import { money } from '$lib/pos/money';
   import { browserStaffClient } from '$lib/session/staff';
-  import StateNotice from '$lib/section/StateNotice.svelte';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
-  import RichText from '$lib/i18n/RichText.svelte';
-  import { slot } from '$lib/i18n/rich';
   import { useTenders } from '$lib/pos/tenders-query.svelte';
 
   /**
@@ -518,6 +518,18 @@
   const readyCount = $derived(
     order ? order.lines.filter((l) => l.status === 'ready' || l.status === 'served').length : 0,
   );
+  // The header's `status` snippet shadows `status` inside PageHeader.
+  const orderState = $derived(status);
+  // UI-4d: kitchen words only where there is a kitchen (a shop's sale has none).
+  const kitchenOn = $derived(o.access.kitchen !== null);
+  // Prices that already include GST: the tax lines are not added to the total.
+  const taxIncluded = $derived.by(() => {
+    if (!order) return false;
+    const p = order.pricing;
+    const taxes = p.taxLines.reduce((a, t) => a + t.amountMinor, 0n);
+    if (taxes === 0n) return false;
+    return p.subtotalMinor - p.discountMinor + p.serviceChargeMinor + taxes !== p.totalMinor;
+  });
   const VERB_LABEL = {
     start: m.orders_verb_start,
     serve: m.orders_verb_serve,
@@ -533,18 +545,18 @@
   >
 </svelte:head>
 
-<div class="flex flex-col gap-6 pb-60 md:pb-28 lg:pb-0">
-  <a
-    href="{o.tenant}/orders"
-    class="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-    ><Icon name="arrow-left" class="size-4" />{m.orders_back_to_orders()}</a
-  >
+<div class="flex flex-col gap-8 pb-60 md:pb-28 lg:pb-0">
+  {#if !(order && status && pay)}
+    <PageHeader
+      title={m.orders_order()}
+      back={{ href: `${o.tenant}/orders`, label: m.orders_back_to_orders() }}
+    />
+  {/if}
 
   {#if orderQ.isPending}
     <div class="flex flex-col gap-3" aria-busy="true">
       <span class="sr-only">{m.orders_detail_loading()}</span>
-      <Skeleton class="h-9 w-56" /><Skeleton class="h-4 w-80" />
-      <div class="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div class="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div class="flex flex-col gap-3">
           {#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-12 w-full" />{/each}
         </div>
@@ -555,12 +567,12 @@
     </div>
   {:else if orderQ.isError}
     {#if orderQ.error instanceof ApiError && orderQ.error.status === 404}
-      <StateNotice
+      <PageEmpty
+        kind="filtered"
         icon="not-found"
         title={m.orders_detail_missing_title()}
-        body={m.orders_detail_missing_body()}
-        href="{o.tenant}/orders/history"
-        action={m.orders_history_link()}
+        description={m.orders_detail_missing_body()}
+        action={{ label: m.orders_history_link(), href: `${o.tenant}/orders/history` }}
       />
     {:else}
       <ErrorState
@@ -572,71 +584,66 @@
     {/if}
   {:else if order && status && pay}
     <!-- Header (O05): number, state, one primary, the rest in menus. -->
-    <header class="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-      <div class="flex min-w-0 flex-col gap-2">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.02em] text-foreground">
-            <RichText text={m.orders_order_number({ number: slot('number') })}>
-              {#snippet part()}<span class="tabular-nums">{shortNumber(order!)}</span>{/snippet}
-            </RichText>
-          </h1>
-          <StatusBadge
-            tone={status.tone === 'primary' ? 'info' : status.tone}
-            label={status.label}
-          />
-          <StatusBadge tone={pay.tone === 'primary' ? 'info' : pay.tone} label={pay.label} />
-          {#if late}
-            <span
-              class="inline-flex h-6 items-center gap-1 rounded-full bg-destructive-soft px-2.5 text-xs font-semibold text-destructive-soft-foreground"
-              ><Icon name="late" class="size-3.5" />{m.orders_late_by({ min: late })}</span
+    <PageHeader
+      title={m.orders_order_number({ number: shortNumber(order) })}
+      back={{ href: `${o.tenant}/orders`, label: m.orders_back_to_orders() }}
+    >
+      {#snippet status()}
+        <StatusBadge
+          tone={orderState!.tone === 'primary' ? 'info' : orderState!.tone}
+          label={orderState!.label}
+        />
+        <StatusBadge tone={pay!.tone === 'primary' ? 'info' : pay!.tone} label={pay!.label} />
+        {#if late}
+          <StatusBadge tone="destructive" label={m.orders_late_by({ min: late })} />
+        {/if}
+      {/snippet}
+      {#snippet meta()}
+        {#if order!.tableNumber || order!.orderType !== 'dine_in'}<span>{placeLabel(order!)}</span
+          ><span aria-hidden="true">·</span>{/if}
+        {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
+        {#if order!.channel}<AppOrderChip
+            channel={order!.channel}
+            externalOrderId={order!.externalOrderId}
+            size="sm"
+          />{/if}
+        <span>{m.orders_detail_placed({ when: dateTimeLabel(order!.createdAt, o.timezone) })}</span>
+        {#if order!.invoiceNumber}<span aria-hidden="true">·</span><span
+            >{m.orders_u4_invoice({ number: order!.invoiceNumber })}</span
+          >{/if}
+        {#if order!.staffName}<span aria-hidden="true">·</span><span
+            >{m.orders_detail_by({ name: order!.staffName })}</span
+          >{/if}
+        {#if name}<span aria-hidden="true">·</span><span>{name}</span>{/if}
+        {#if order!.targetAt && !closed}<span aria-hidden="true">·</span><span
+            >{m.orders_detail_target({ time: timeLabel(order!.targetAt, o.timezone) })}</span
+          >{/if}
+      {/snippet}
+      {#snippet actions()}
+        <div class="flex flex-wrap items-center gap-2 max-lg:hidden">
+          {#if access.cancelItem || access.transfer || access.merge || access.remove || access.discount || access.changeStatus}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                {#snippet child({ props })}
+                  <Button {...props} variant="outline" size="touch"
+                    >{m.common_more()}<Icon name="chevron-down" /></Button
+                  >
+                {/snippet}
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end">
+                {@render moreItems()}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          {/if}
+          {#if access.reprintKot && !closed}
+            <Button variant="outline" size="touch" onclick={kot}
+              ><Icon name="printer" />{m.orders_reprint_kot()}</Button
             >
           {/if}
+          {@render primary('touch')}
         </div>
-        <p class="flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted-foreground">
-          <span>{placeLabel(order)}</span>
-          {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
-          {#if order.channel}<AppOrderChip
-              channel={order.channel}
-              externalOrderId={order.externalOrderId}
-              size="sm"
-            />{/if}
-          <span aria-hidden="true">·</span><span
-            >{m.orders_detail_placed({ when: dateTimeLabel(order.createdAt, o.timezone) })}</span
-          >
-          {#if order.staffName}<span aria-hidden="true">·</span><span
-              >{m.orders_detail_by({ name: order.staffName })}</span
-            >{/if}
-          {#if name}<span aria-hidden="true">·</span><span>{name}</span>{/if}
-          {#if order.targetAt && !closed}<span aria-hidden="true">·</span><span
-              >{m.orders_detail_target({ time: timeLabel(order.targetAt, o.timezone) })}</span
-            >{/if}
-          <span class="font-mono text-[0.75rem]">{order.orderNumber}</span>
-        </p>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2 max-lg:hidden">
-        {#if access.cancelItem || access.transfer || access.merge || access.remove || access.discount || access.changeStatus}
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger>
-              {#snippet child({ props })}
-                <Button {...props} variant="outline"
-                  >{m.common_more()}<Icon name="chevron-down" /></Button
-                >
-              {/snippet}
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="end">
-              {@render moreItems()}
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
-        {/if}
-        {#if access.reprintKot && !closed}
-          <Button variant="outline" onclick={kot}
-            ><Icon name="printer" />{m.orders_reprint_kot()}</Button
-          >
-        {/if}
-        {@render primary('md')}
-      </div>
-    </header>
+      {/snippet}
+    </PageHeader>
 
     {#snippet moreItems()}
       {#if access.discount && !closed && !lockedForStaff}
@@ -746,20 +753,21 @@
     <div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <!-- Kitchen plane -->
       <div class="flex min-w-0 flex-col gap-10">
-        <section aria-labelledby="items-h" class="flex flex-col">
-          <div class="flex items-baseline justify-between gap-4 border-b pb-3">
-            <h2 id="items-h" class="text-base font-semibold text-foreground">
-              {m.orders_detail_items()}
-              <span class="font-normal text-muted-foreground"
-                >· {m.orders_detail_ready_of({ ready: readyCount, total: liveCount })}</span
-              >
-            </h2>
+        <Section
+          title={m.orders_detail_items()}
+          count={liveCount}
+          description={kitchenOn && !closed
+            ? m.orders_detail_ready_of({ ready: readyCount, total: liveCount })
+            : null}
+          id="items"
+        >
+          {#snippet actions()}
             {#if access.editItems && addable && !lockedForStaff}
-              <Button variant="ghost" size="sm" href="{o.tenant}/pos?addTo={order.id}"
+              <Button variant="ghost" href="{o.tenant}/pos?addTo={order!.id}"
                 ><Icon name="plus" />{m.orders_add_items()}</Button
               >
             {/if}
-          </div>
+          {/snippet}
           <OrderLines
             {order}
             images={lineImages}
@@ -769,168 +777,167 @@
             canEdit={access.cancelItem}
             canAskManager={access.managerApproval}
             {lockedForStaff}
+            showKitchen={kitchenOn}
             onChanged={refresh}
           />
-          {#if lockedForStaff}
-            <p class="pt-3 text-[0.8125rem] text-muted-foreground">
-              {m.orders_paid_locked()}
-            </p>
-          {/if}
-        </section>
+          {#snippet footnote()}
+            {#if lockedForStaff}{m.orders_paid_locked()}{/if}
+          {/snippet}
+        </Section>
 
-        <section aria-labelledby="activity-h" class="flex flex-col gap-4">
-          <h2 id="activity-h" class="border-b pb-3 text-base font-semibold text-foreground">
-            {m.orders_activity_title()}
-          </h2>
+        <Section title={m.orders_activity_title()} id="activity">
           {#if activity.length === 0}
             <p class="text-sm text-muted-foreground">{m.orders_activity_none()}</p>
           {:else}
             <ActivityList entries={activity} label={m.orders_activity_label()} />
           {/if}
-        </section>
+        </Section>
       </div>
 
       <!-- Money plane -->
       <aside aria-label={m.orders_bill_and_payments()} class="flex min-w-0 flex-col gap-8">
-        <section aria-labelledby="bill-h" class="flex flex-col gap-2 text-sm">
-          <h2 id="bill-h" class="border-b pb-3 text-base font-semibold text-foreground">
-            {m.orders_bill()}
-          </h2>
-          <p class="flex justify-between text-muted-foreground">
-            <span>{m.orders_subtotal()}</span><span class="text-foreground tabular-nums"
-              >{money(order.pricing.subtotalMinor, order.currency)}</span
-            >
-          </p>
-          {#if order.pricing.discountMinor > 0n}
+        <Section title={m.orders_bill()} id="bill">
+          <div class="flex flex-col gap-2 text-sm">
             <p class="flex justify-between text-muted-foreground">
-              <span>{m.orders_discount()}</span><span class="text-success tabular-nums"
-                >−{money(order.pricing.discountMinor, order.currency)}</span
+              <span>{m.orders_subtotal()}</span><span class="text-foreground tabular-nums"
+                >{money(order.pricing.subtotalMinor, order.currency)}</span
               >
             </p>
-          {/if}
-          {#if order.pricing.serviceChargeMinor > 0n}
-            <p class="flex justify-between text-muted-foreground">
-              <span
-                >{order.pricing.serviceChargeRate
-                  ? m.orders_service_charge_rate({ rate: order.pricing.serviceChargeRate })
-                  : m.orders_service_charge()}</span
-              ><span class="text-foreground tabular-nums"
-                >{money(order.pricing.serviceChargeMinor, order.currency)}</span
+            {#if order.pricing.discountMinor > 0n}
+              <p class="flex justify-between text-muted-foreground">
+                <span>{m.orders_discount()}</span><span class="text-success tabular-nums"
+                  >−{money(order.pricing.discountMinor, order.currency)}</span
+                >
+              </p>
+            {/if}
+            {#if order.pricing.serviceChargeMinor > 0n}
+              <p class="flex justify-between text-muted-foreground">
+                <span
+                  >{order.pricing.serviceChargeRate
+                    ? m.orders_service_charge_rate({ rate: order.pricing.serviceChargeRate })
+                    : m.orders_service_charge()}</span
+                ><span class="text-foreground tabular-nums"
+                  >{money(order.pricing.serviceChargeMinor, order.currency)}</span
+                >
+              </p>
+            {/if}
+            {#each order.pricing.taxLines as t (t.label)}
+              <p class="flex justify-between text-muted-foreground">
+                <span
+                  >{taxIncluded ? m.orders_u4_tax_included_line({ label: t.label }) : t.label}</span
+                ><span class="text-foreground tabular-nums"
+                  >{money(t.amountMinor, order.currency)}</span
+                >
+              </p>
+            {/each}
+            <p class="mt-1 flex items-baseline justify-between border-t border-dashed pt-3">
+              <span class="font-semibold text-foreground">{m.orders_total()}</span>
+              <span class="text-xl font-semibold tracking-tight text-foreground tabular-nums"
+                >{money(order.pricing.totalMinor, order.currency)}</span
               >
             </p>
-          {/if}
-          {#each order.pricing.taxLines as t (t.label)}
-            <p class="flex justify-between text-muted-foreground">
-              <span>{t.label}</span><span class="text-foreground tabular-nums"
-                >{money(t.amountMinor, order.currency)}</span
-              >
-            </p>
-          {/each}
-          <p class="mt-1 flex items-baseline justify-between border-t border-dashed pt-3">
-            <span class="font-semibold text-foreground">{m.orders_total()}</span>
-            <span class="text-xl font-semibold tracking-tight text-foreground tabular-nums"
-              >{money(order.pricing.totalMinor, order.currency)}</span
-            >
-          </p>
-        </section>
+          </div>
+          {#snippet footnote()}
+            {#if taxIncluded}{m.orders_u4_tax_included_note()}{/if}
+          {/snippet}
+        </Section>
 
-        <section aria-labelledby="payments-h" class="flex flex-col gap-3">
-          <h2 id="payments-h" class="border-b pb-3 text-base font-semibold text-foreground">
-            {m.orders_payments()}
-          </h2>
-          {#if paymentsQ.isPending}
-            <Skeleton class="h-14 w-full" />
-          {:else if paymentsQ.isError}
-            <ErrorState
-              level={3}
-              title={m.orders_payments_load_failed()}
-              message={toPresentedError(paymentsQ.error).message}
-              onRetry={() => paymentsQ.refetch()}
-              class="items-start text-left"
-            />
-          {:else}
-            {#if report}
-              <SelfReport
-                {report}
-                businessId={o.businessId}
-                {client}
-                timezone={o.timezone}
-                canDecide={access.selfReport}
-                onChanged={refresh}
+        <Section title={m.orders_payments()} id="payments">
+          <div class="flex flex-col gap-3">
+            {#if paymentsQ.isPending}
+              <Skeleton class="h-14 w-full" />
+            {:else if paymentsQ.isError}
+              <ErrorState
+                level={3}
+                title={m.orders_payments_load_failed()}
+                message={toPresentedError(paymentsQ.error).message}
+                onRetry={() => paymentsQ.refetch()}
+                class="items-start text-left"
               />
-            {/if}
-            {#if visiblePayments.length > 0}
-              <ul class="flex flex-col divide-y">
-                {#each visiblePayments as p (p.id)}
-                  <PaymentRow
-                    payment={p}
-                    businessId={o.businessId}
-                    {client}
-                    timezone={o.timezone}
-                    canRefund={access.refund}
-                    canVoid={access.voidPayment}
-                    onRefund={startRefund}
-                    onVoid={(x) => {
-                      voidTarget = x;
-                      voidOpen = true;
-                    }}
-                  />
-                {/each}
-              </ul>
-            {:else if !report}
-              <p class="text-sm text-muted-foreground">{m.orders_no_payments()}</p>
-            {/if}
-            <p class="flex items-baseline justify-between border-t pt-3 text-sm">
-              {#if order.balanceDueMinor > 0n}
-                <span class="text-muted-foreground">{m.orders_due()}</span>
-                <span class="text-lg font-semibold text-foreground tabular-nums"
-                  >{money(order.balanceDueMinor, order.currency)}</span
-                >
-              {:else if order.paymentStatus === 'partially_refunded' || order.paymentStatus === 'refunded'}
-                <span class="text-muted-foreground">{m.orders_net_paid()}</span>
-                <span class="font-semibold text-foreground tabular-nums"
-                  >{money(paymentsQ.data?.totalPaidMinor ?? 0n, order.currency)}</span
-                >
-              {:else if order.paymentStatus === 'paid'}
-                <span class="flex items-center gap-1.5 font-medium text-success"
-                  ><Icon name="check-circle" class="size-4" />{m.orders_paid_in_full()}</span
-                >
-              {/if}
-            </p>
-            {#if guard && payable}
-              <div data-gateway-guard>
-                <GatewayGuard
-                  attempt={guard}
+            {:else}
+              {#if report}
+                <SelfReport
+                  {report}
                   businessId={o.businessId}
                   {client}
                   timezone={o.timezone}
-                  canClear={access.clearGuard}
+                  canDecide={access.selfReport}
                   onChanged={refresh}
                 />
-              </div>
-            {:else if canPay}
-              {#if report}
-                <div class="flex flex-col gap-1.5 text-[0.8125rem] text-muted-foreground">
-                  <p>{m.orders_confirm_report_first()}</p>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    class="h-auto w-fit px-0"
-                    onclick={() => (overrideOpen = true)}>{m.orders_collect_different()}</Button
+              {/if}
+              {#if visiblePayments.length > 0}
+                <ul class="flex flex-col divide-y">
+                  {#each visiblePayments as p (p.id)}
+                    <PaymentRow
+                      payment={p}
+                      businessId={o.businessId}
+                      {client}
+                      timezone={o.timezone}
+                      canRefund={access.refund}
+                      canVoid={access.voidPayment}
+                      onRefund={startRefund}
+                      onVoid={(x) => {
+                        voidTarget = x;
+                        voidOpen = true;
+                      }}
+                    />
+                  {/each}
+                </ul>
+              {:else if !report}
+                <p class="text-sm text-muted-foreground">{m.orders_no_payments()}</p>
+              {/if}
+              <p class="flex items-baseline justify-between border-t pt-3 text-sm">
+                {#if order.balanceDueMinor > 0n}
+                  <span class="text-muted-foreground">{m.orders_due()}</span>
+                  <span class="text-lg font-semibold text-foreground tabular-nums"
+                    >{money(order.balanceDueMinor, order.currency)}</span
                   >
+                {:else if order.paymentStatus === 'partially_refunded' || order.paymentStatus === 'refunded'}
+                  <span class="text-muted-foreground">{m.orders_net_paid()}</span>
+                  <span class="font-semibold text-foreground tabular-nums"
+                    >{money(paymentsQ.data?.totalPaidMinor ?? 0n, order.currency)}</span
+                  >
+                {:else if order.paymentStatus === 'paid'}
+                  <span class="flex items-center gap-1.5 font-medium text-success"
+                    ><Icon name="check-circle" class="size-4" />{m.orders_paid_in_full()}</span
+                  >
+                {/if}
+              </p>
+              {#if guard && payable}
+                <div data-gateway-guard>
+                  <GatewayGuard
+                    attempt={guard}
+                    businessId={o.businessId}
+                    {client}
+                    timezone={o.timezone}
+                    canClear={access.clearGuard}
+                    onChanged={refresh}
+                  />
                 </div>
-              {:else}
-                <Button
-                  variant="outline"
-                  size="md"
-                  class="lg:hidden"
-                  disabled={payLoading}
-                  onclick={takePayment}>{m.orders_take_payment()}</Button
-                >
+              {:else if canPay}
+                {#if report}
+                  <div class="flex flex-col gap-1.5 text-[0.8125rem] text-muted-foreground">
+                    <p>{m.orders_confirm_report_first()}</p>
+                    <Button
+                      variant="link"
+                      size="sm"
+                      class="h-auto w-fit px-0"
+                      onclick={() => (overrideOpen = true)}>{m.orders_collect_different()}</Button
+                    >
+                  </div>
+                {:else}
+                  <Button
+                    variant="outline"
+                    size="touch"
+                    class="lg:hidden"
+                    disabled={payLoading}
+                    onclick={takePayment}>{m.orders_take_payment()}</Button
+                  >
+                {/if}
               {/if}
             {/if}
-          {/if}
-        </section>
+          </div>
+        </Section>
 
         {#if access.returnsRead}
           <OrderReturnsSection
@@ -991,118 +998,118 @@
         />
 
         {#if access.einvoiceRead && order.invoiceNumber}
-          <section aria-labelledby="einvoice-h" class="flex flex-col gap-3 text-sm">
-            <h2 id="einvoice-h" class="border-b pb-3 text-base font-semibold text-foreground">
-              {m.orders_einvoice()}
-            </h2>
-            {#if einvoiceQ.isPending}
-              <Skeleton class="h-10 w-full" />
-            {:else if einvoiceQ.isError}
-              <ErrorState
-                level={3}
-                title={m.orders_einvoice_load_failed()}
-                message={toPresentedError(einvoiceQ.error).message}
-                onRetry={() => einvoiceQ.refetch()}
-                class="items-start text-left"
-              />
-            {:else if einvoiceQ.data}
-              {@const ei = einvoiceQ.data}
-              <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-                <dt class="text-muted-foreground">{m.orders_einvoice_status()}</dt>
-                <dd>
-                  {#if ei.documentStatus || ei.status}<Badge
-                      tone={einvoiceStatusTone(ei.documentStatus ?? ei.status ?? '')}
-                      >{einvoiceStatusLabel(ei.documentStatus ?? ei.status ?? '')}</Badge
-                    >
-                  {:else}<span class="text-muted-foreground"
-                      >{m.orders_einvoice_not_generated()}</span
-                    >{/if}
-                </dd>
-                <dt class="text-muted-foreground">{m.orders_einvoice_invoice()}</dt>
-                <dd class="font-mono text-[0.8125rem]">{order.invoiceNumber}</dd>
-                {#if ei.irn}
-                  <!-- IRN: the GST acronym, read as is. -->
-                  <!-- i18n-ignore-start -->
-                  <dt class="text-muted-foreground">IRN</dt>
-                  <!-- i18n-ignore-end -->
-                  <dd class="flex min-w-0 items-center gap-1">
-                    <span class="truncate font-mono text-[0.8125rem]">{ei.irn}</span><CopyButton
-                      value={ei.irn}
-                      label={m.orders_einvoice_copy_irn()}
-                    />
+          <Section title={m.orders_einvoice()} id="einvoice">
+            <div class="flex flex-col gap-3 text-sm">
+              {#if einvoiceQ.isPending}
+                <Skeleton class="h-10 w-full" />
+              {:else if einvoiceQ.isError}
+                <ErrorState
+                  level={3}
+                  title={m.orders_einvoice_load_failed()}
+                  message={toPresentedError(einvoiceQ.error).message}
+                  onRetry={() => einvoiceQ.refetch()}
+                  class="items-start text-left"
+                />
+              {:else if einvoiceQ.data}
+                {@const ei = einvoiceQ.data}
+                <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
+                  <dt class="text-muted-foreground">{m.orders_einvoice_status()}</dt>
+                  <dd>
+                    {#if ei.documentStatus || ei.status}<Badge
+                        tone={einvoiceStatusTone(ei.documentStatus ?? ei.status ?? '')}
+                        >{einvoiceStatusLabel(ei.documentStatus ?? ei.status ?? '')}</Badge
+                      >
+                    {:else}<span class="text-muted-foreground"
+                        >{m.orders_einvoice_not_generated()}</span
+                      >{/if}
                   </dd>
+                  <dt class="text-muted-foreground">{m.orders_einvoice_invoice()}</dt>
+                  <dd class="font-mono text-[0.8125rem]">{order.invoiceNumber}</dd>
+                  {#if ei.irn}
+                    <!-- IRN: the GST acronym, read as is. -->
+                    <!-- i18n-ignore-start -->
+                    <dt class="text-muted-foreground">IRN</dt>
+                    <!-- i18n-ignore-end -->
+                    <dd class="flex min-w-0 items-center gap-1">
+                      <span class="truncate font-mono text-[0.8125rem]">{ei.irn}</span><CopyButton
+                        value={ei.irn}
+                        label={m.orders_einvoice_copy_irn()}
+                      />
+                    </dd>
+                  {/if}
+                  {#if ei.ackNo}<dt class="text-muted-foreground">{m.orders_einvoice_ack()}</dt>
+                    <dd class="font-mono text-[0.8125rem]">{ei.ackNo}</dd>{/if}
+                </dl>
+                {#if ei.lastError && (ei.documentStatus ?? ei.status) === 'failed'}
+                  <p class="text-xs text-destructive">{ei.lastError}</p>
                 {/if}
-                {#if ei.ackNo}<dt class="text-muted-foreground">{m.orders_einvoice_ack()}</dt>
-                  <dd class="font-mono text-[0.8125rem]">{ei.ackNo}</dd>{/if}
-              </dl>
-              {#if ei.lastError && (ei.documentStatus ?? ei.status) === 'failed'}
-                <p class="text-xs text-destructive">{ei.lastError}</p>
+                {#if access.einvoiceFiles}
+                  <div class="flex flex-wrap gap-2">
+                    <!-- RX-24: an IRN comes only from the e-invoice portal (bulk file). -->
+                    {#if access.einvoiceFiles && !ei.irn && ei.status && ei.status !== 'not_required'}<Button
+                        variant="outline"
+                        size="sm"
+                        href={`${o.tenant}/gst/einvoice`}>{m.orders_einvoice_open_files()}</Button
+                      >{/if}
+                  </div>
+                {/if}
               {/if}
-              {#if access.einvoiceFiles}
-                <div class="flex flex-wrap gap-2">
-                  <!-- RX-24: an IRN comes only from the e-invoice portal (bulk file). -->
-                  {#if access.einvoiceFiles && !ei.irn && ei.status && ei.status !== 'not_required'}<Button
-                      variant="outline"
-                      size="sm"
-                      href={`${o.tenant}/gst/einvoice`}>{m.orders_einvoice_open_files()}</Button
-                    >{/if}
-                </div>
-              {/if}
-            {/if}
-          </section>
+            </div>
+          </Section>
         {/if}
 
         {#if access.ewayBillRead && order.invoiceNumber}
-          <section aria-labelledby="eway-h" class="flex flex-col gap-3 text-sm">
-            <h2 id="eway-h" class="border-b pb-3 text-base font-semibold text-foreground">
-              {m.orders_einvoice_eway()}
-            </h2>
-            {#if ewayQ.isPending}
-              <Skeleton class="h-10 w-full" />
-            {:else if ewayQ.isError}
-              <ErrorState
-                title={m.orders_eway_load_failed()}
-                message={toPresentedError(ewayQ.error).message}
-                onRetry={() => ewayQ.refetch()}
-                class="items-start text-left"
-              />
-            {:else if ewayQ.data}
-              {@const ew = ewayQ.data}
-              <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                <dt class="text-muted-foreground">{m.orders_einvoice_status()}</dt>
-                <dd>
-                  {#if ew.document}<Badge tone={ewayStatusTone(ew.document.status)}
-                      >{ewayStatusLabel(ew.document.status)}</Badge
-                    >{:else if ew.ewayBillNumber}<Badge tone="success"
-                      >{ewayStatusLabel('generated')}</Badge
-                    >{:else}<span class="text-muted-foreground">{m.orders_eway_none()}</span>{/if}
-                </dd>
-                {#if ew.ewayBillNumber}<dt class="text-muted-foreground">{m.finance_eway_number()}</dt>
-                  <dd class="font-mono text-[0.8125rem]">{ew.ewayBillNumber}</dd>{/if}
-                {#if ew.document?.validUntil}<dt class="text-muted-foreground">
-                    {m.orders_eway_valid_until()}
-                  </dt>
-                  <dd class="tabular-nums">{fmtEwayTime(ew.document.validUntil)}</dd>{/if}
-              </dl>
-              {#if ew.document?.lastError && ew.document.status === 'failed'}
-                <p class="text-xs text-destructive">{ew.document.lastError}</p>
+          <Section title={m.orders_einvoice_eway()} id="eway-bill">
+            <div class="flex flex-col gap-3 text-sm">
+              {#if ewayQ.isPending}
+                <Skeleton class="h-10 w-full" />
+              {:else if ewayQ.isError}
+                <ErrorState
+                  title={m.orders_eway_load_failed()}
+                  message={toPresentedError(ewayQ.error).message}
+                  onRetry={() => ewayQ.refetch()}
+                  class="items-start text-left"
+                />
+              {:else if ewayQ.data}
+                {@const ew = ewayQ.data}
+                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+                  <dt class="text-muted-foreground">{m.orders_einvoice_status()}</dt>
+                  <dd>
+                    {#if ew.document}<Badge tone={ewayStatusTone(ew.document.status)}
+                        >{ewayStatusLabel(ew.document.status)}</Badge
+                      >{:else if ew.ewayBillNumber}<Badge tone="success"
+                        >{ewayStatusLabel('generated')}</Badge
+                      >{:else}<span class="text-muted-foreground">{m.orders_eway_none()}</span>{/if}
+                  </dd>
+                  {#if ew.ewayBillNumber}<dt class="text-muted-foreground">
+                      {m.finance_eway_number()}
+                    </dt>
+                    <dd class="font-mono text-[0.8125rem]">{ew.ewayBillNumber}</dd>{/if}
+                  {#if ew.document?.validUntil}<dt class="text-muted-foreground">
+                      {m.orders_eway_valid_until()}
+                    </dt>
+                    <dd class="tabular-nums">{fmtEwayTime(ew.document.validUntil)}</dd>{/if}
+                </dl>
+                {#if ew.document?.lastError && ew.document.status === 'failed'}
+                  <p class="text-xs text-destructive">{ew.document.lastError}</p>
+                {/if}
+                {#if (access.ewayBillWrite && !ew.ewayBillNumber) || access.ewayBillFiles}
+                  <div class="flex flex-wrap gap-2">
+                    {#if access.ewayBillFiles}<Button
+                        variant="outline"
+                        size="sm"
+                        href={`${o.tenant}/gst/eway-bill`}>{m.orders_eway_open_files()}</Button
+                      >{/if}
+                    {#if access.ewayBillWrite && !ew.ewayBillNumber && ew.document?.status !== 'cancel_requested'}<Button
+                        variant="outline"
+                        size="sm"
+                        onclick={() => (ewayRecordOpen = true)}>{m.orders_eway_record()}</Button
+                      >{/if}
+                  </div>
+                {/if}
               {/if}
-              {#if (access.ewayBillWrite && !ew.ewayBillNumber) || access.ewayBillFiles}
-                <div class="flex flex-wrap gap-2">
-                  {#if access.ewayBillFiles}<Button
-                      variant="outline"
-                      size="sm"
-                      href={`${o.tenant}/gst/eway-bill`}>{m.orders_eway_open_files()}</Button
-                    >{/if}
-                  {#if access.ewayBillWrite && !ew.ewayBillNumber && ew.document?.status !== 'cancel_requested'}<Button
-                      variant="outline"
-                      size="sm"
-                      onclick={() => (ewayRecordOpen = true)}>{m.orders_eway_record()}</Button
-                    >{/if}
-                </div>
-              {/if}
-            {/if}
-          </section>
+            </div>
+          </Section>
         {/if}
       </aside>
     </div>
@@ -1147,7 +1154,9 @@
     {#if access.closeUnpaid}
       <ConfirmDialog
         bind:open={completeOpen}
-        title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
+        title={m.orders_complete_due_title({
+          amount: money(order.balanceDueMinor, order.currency),
+        })}
         description={m.orders_complete_due_body()}
         confirmLabel={m.orders_complete_unpaid()}
         tone="destructive"
@@ -1160,7 +1169,9 @@
       <!-- STAFF: the bill closes when it is paid (QA P0-1). -->
       <ConfirmDialog
         bind:open={completeOpen}
-        title={m.orders_complete_due_title({ amount: money(order.balanceDueMinor, order.currency) })}
+        title={m.orders_complete_due_title({
+          amount: money(order.balanceDueMinor, order.currency),
+        })}
         description={m.orders_due_staff_body({ number: shortNumber(order) })}
         confirmLabel={m.orders_take_payment()}
         onConfirm={() => {

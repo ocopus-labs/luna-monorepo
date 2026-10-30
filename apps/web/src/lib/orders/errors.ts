@@ -31,9 +31,7 @@ export function classifyWrite(failure: unknown): WriteFailure {
         (failure.details as { rejecting?: unknown } | undefined)?.rejecting === true;
       return {
         kind: 'decided',
-        message: rejecting
-          ? m.orders_err_decided_rejecting()
-          : m.orders_err_decided(),
+        message: rejecting ? m.orders_err_decided_rejecting() : m.orders_err_decided(),
       };
     }
     if (code === 'REFUND_REQUIRED') return { kind: 'refund-required', message: presented.message };

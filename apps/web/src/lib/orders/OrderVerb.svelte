@@ -136,7 +136,9 @@
               amount: money(order.balanceDueMinor, order.currency),
             })}</Dialog.Title
           >
-          <Dialog.Description>{m.orders_due_staff_body({ number: shortNumber(order) })}</Dialog.Description>
+          <Dialog.Description
+            >{m.orders_due_staff_body({ number: shortNumber(order) })}</Dialog.Description
+          >
         </Dialog.Header>
         <Dialog.Footer>
           <Button size="touch" onclick={() => (confirmOpen = false)}>{m.common_ok()}</Button>

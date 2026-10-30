@@ -59,6 +59,8 @@
     onChanged: () => void;
     /** Menu item id → its current photo, from the cached menu (decoration only). */
     images?: ReadonlyMap<string, string | null>;
+    /** UI-4d: kitchen progress per line; off where there is no kitchen (a shop). */
+    showKitchen?: boolean;
   }
   let {
     order,
@@ -70,9 +72,11 @@
     canAskManager = false,
     onChanged,
     images = new Map(),
+    showKitchen = true,
   }: Props = $props();
 
-  const imageOf = (line: OrderLine) => (line.menuItemId ? (images.get(line.menuItemId) ?? null) : null);
+  const imageOf = (line: OrderLine) =>
+    line.menuItemId ? (images.get(line.menuItemId) ?? null) : null;
   // Thumbnails only when the menu has a photo for at least one line.
   const withImages = $derived(order.lines.some((l) => imageOf(l)));
 
@@ -129,7 +133,8 @@
     } catch (e) {
       const f = classifyWrite(e);
       if (f.kind === 'changed') toast.info(f.message);
-      else toast.error(m.orders_line_couldnt_update({ name: line.name }), { description: f.message });
+      else
+        toast.error(m.orders_line_couldnt_update({ name: line.name }), { description: f.message });
     } finally {
       busy.delete(line.id);
       onChanged();
@@ -186,7 +191,8 @@
           summary: m.pos_approval_for_void({ item: line.name }),
           lineName: line.name,
           lineId: line.id,
-          retry: (token) => cancelItem(client, businessId, order.id, line.id, reason, undefined, token),
+          retry: (token) =>
+            cancelItem(client, businessId, order.id, line.id, reason, undefined, token),
           done: () => {
             track('pos_order_voided', { stage: voidStage(line) });
             toast.success(m.orders_line_cancelled_toast({ name: line.name }));
@@ -270,7 +276,7 @@
               ? 'text-muted-foreground line-through'
               : 'text-foreground'}">{money(line.totalMinor, order.currency)}</span
           >
-          {#if !cancelled}
+          {#if !cancelled && showKitchen}
             <span class="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
               <ItemStatusGlyph
                 status={line.status}
@@ -337,8 +343,7 @@
             >
           {/if}
           {#if lockedForStaff}
-            <span class="text-[0.8125rem] text-muted-foreground"
-              >{m.orders_err_manager_paid()}</span
+            <span class="text-[0.8125rem] text-muted-foreground">{m.orders_err_manager_paid()}</span
             >
           {/if}
         </div>

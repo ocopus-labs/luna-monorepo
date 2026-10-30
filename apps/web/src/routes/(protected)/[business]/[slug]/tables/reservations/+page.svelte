@@ -688,7 +688,7 @@
           ]}
           scale={{ kind: 'count' }}
           categoryLabel={m.tables_u4_res_hour()}
-          height="15rem"
+          height="h-60"
         />
       </Section>
     {/if}

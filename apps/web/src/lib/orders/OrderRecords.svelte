@@ -211,8 +211,7 @@
     const others = view.columnFilters.filter((f) => f.id !== 'placed');
     const next = {
       ...view,
-      columnFilters:
-        pickedDay === day ? others : [...others, { id: 'placed', value: [day, day] }],
+      columnFilters: pickedDay === day ? others : [...others, { id: 'placed', value: [day, day] }],
       pagination: { ...view.pagination, pageIndex: 0 },
     };
     void goto(`?${tableStateToSearchParams(next, URL_STATE, page.url.searchParams)}`, {
@@ -408,8 +407,7 @@
       // (or a status filter is set); its filter stays in the toolbar.
       get columnVisibility() {
         return {
-          status:
-            !!filterValue('status') || rows.some((r) => r.status !== 'completed'),
+          status: !!filterValue('status') || rows.some((r) => r.status !== 'completed'),
         };
       },
     },
@@ -433,10 +431,13 @@
     void goto(`?${params}`, { keepFocus: true, noScroll: true });
   }
   function clearFilters() {
-    void goto(`?${tableStateToSearchParams({ ...view, columnFilters: [], pagination: { ...view.pagination, pageIndex: 0 } }, URL_STATE, page.url.searchParams)}`, {
-      keepFocus: true,
-      noScroll: true,
-    });
+    void goto(
+      `?${tableStateToSearchParams({ ...view, columnFilters: [], pagination: { ...view.pagination, pageIndex: 0 } }, URL_STATE, page.url.searchParams)}`,
+      {
+        keepFocus: true,
+        noScroll: true,
+      },
+    );
   }
 
   let exporting = $state(false);
@@ -468,15 +469,13 @@
       parts.push(m.orders_u4_gross({ amount: money(s.grossMinor, o.currency) }));
       if (s.refundsMinor !== null && s.refundsMinor > 0n)
         parts.push(m.orders_u4_refunds({ amount: money(s.refundsMinor, o.currency) }));
-      if (s.netMinor !== null) parts.push(m.orders_u4_net({ amount: money(s.netMinor, o.currency) }));
+      if (s.netMinor !== null)
+        parts.push(m.orders_u4_net({ amount: money(s.netMinor, o.currency) }));
     }
     return parts.join(' · ');
   });
   const firstRun = $derived(
-    section.status === 'empty' &&
-      !filtered &&
-      !badRange &&
-      (mode === 'history' || range === 'all'),
+    section.status === 'empty' && !filtered && !badRange && (mode === 'history' || range === 'all'),
   );
   const status = $derived(
     badRange
@@ -501,8 +500,7 @@
         externalOrderId={r.externalOrderId}
         size="sm"
       />{/if}
-    {#if places}<span class="text-[0.8125rem] text-muted-foreground lg:hidden"
-        >{placeLabel(r)}</span
+    {#if places}<span class="text-[0.8125rem] text-muted-foreground lg:hidden">{placeLabel(r)}</span
       >{/if}
   </span>
 {/snippet}
