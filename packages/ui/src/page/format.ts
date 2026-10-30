@@ -55,6 +55,22 @@ function currencyFormat(currency: string): Intl.NumberFormat {
   return f;
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+/**
+ * A cached en-IN number formatter for these options (VIZ-7):
+ * `toLocaleString('en-IN', options)` builds a new formatter on every call,
+ * and a table or a year of chart days formats hundreds of amounts.
+ */
+function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = JSON.stringify(options);
+  let f = numberFormats.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat('en-IN', options);
+    numberFormats.set(key, f);
+  }
+  return f;
+}
+
 /** The currency's sign as the page writes it ("₹", "$", "AED "). */
 export function currencySymbol(currency: string): string {
   if (currency === 'INR') return '₹';
@@ -108,10 +124,7 @@ export function moneyText(
   const sign = n < 0 ? '−' : '';
   const sym = currencySymbol(currency);
   const digits = minorDigits(currency);
-  const exact = `${sign}${sym}${abs.toLocaleString('en-IN', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })}`;
+  const exact = `${sign}${sym}${numberFormat({ minimumFractionDigits: digits, maximumFractionDigits: digits }).format(abs)}`;
   const short = abs >= compactFrom ? compact(abs, currency) : null;
   let text: string;
   if (short) text = `${sign}${sym}${short}`;
@@ -119,10 +132,7 @@ export function moneyText(
     const unit = 10 ** digits;
     const hasMinor = digits > 0 && Math.round(abs * unit) % unit !== 0;
     const d = minor && hasMinor ? digits : 0;
-    text = `${sign}${sym}${abs.toLocaleString('en-IN', {
-      minimumFractionDigits: d,
-      maximumFractionDigits: d,
-    })}`;
+    text = `${sign}${sym}${numberFormat({ minimumFractionDigits: d, maximumFractionDigits: d }).format(abs)}`;
   }
   return { short: text, exact, compacted: text !== exact, zero: n === 0, negative: n < 0 };
 }

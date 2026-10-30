@@ -60,15 +60,27 @@ export function monthOf(n: DayNum): string {
   return dayKey(n).slice(0, 7);
 }
 
-/** A valid IANA zone (an outlet saved with a typo falls back to UTC). */
+const zones = new Map<string, ZoneId>();
+
+/**
+ * A valid IANA zone (an outlet saved with a typo falls back to UTC). The
+ * check builds an `Intl.DateTimeFormat`, so it is memoised per zone (VIZ-7):
+ * every day label goes through here, and a year calendar built ~730 of them
+ * per mount (≈1 s on the tablet-class 4× CPU throttle).
+ */
 export function validZone(tz: ZoneId | undefined): ZoneId {
   if (!tz) return 'UTC';
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: tz });
-    return tz;
-  } catch {
-    return 'UTC';
+  let zone = zones.get(tz);
+  if (zone === undefined) {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: tz });
+      zone = tz;
+    } catch {
+      zone = 'UTC';
+    }
+    zones.set(tz, zone);
   }
+  return zone;
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();

@@ -69,6 +69,20 @@ describe('engine parts (charts-plan §3)', () => {
     }
   });
 
+  it('each flow chart loads only its own part (VIZ-7 split of `flow`)', () => {
+    const own = {
+      'SankeyChart.svelte': 'sankey',
+      'NetworkGraph.svelte': 'graph',
+      'ChordChart.svelte': 'chord',
+      'StreamChart.svelte': 'stream',
+    };
+    for (const [file, part] of Object.entries(own)) {
+      const src = readFileSync(join(CHARTS, file), 'utf8');
+      expect(src, file).toContain(`const parts = [chartParts.${part}];`);
+    }
+    expect(Object.keys(chartParts)).not.toContain('flow');
+  });
+
   it('the charts that shipped before VIZ-1 draw with the cartesian part only', () => {
     for (const file of ['ComparisonBars.svelte', 'TrendChart.svelte']) {
       const src = readFileSync(join(CHARTS, file), 'utf8');

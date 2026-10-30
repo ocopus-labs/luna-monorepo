@@ -41,7 +41,10 @@ export const chartParts = {
   /** treemap, sunburst, tree */
   hierarchy: () => import('./parts/hierarchy'),
   /** sankey, graph, chord, themeRiver + singleAxis */
-  flow: () => import('./parts/flow'),
+  sankey: () => import('./parts/sankey'),
+  graph: () => import('./parts/graph'),
+  chord: () => import('./parts/chord'),
+  stream: () => import('./parts/stream'),
   /** calendar, matrix, timeline */
   time: () => import('./parts/time'),
   /** parallel coordinates */

@@ -75,6 +75,28 @@
         <!-- i18n-ignore-end -->
       </div>
       <div class="flex flex-col gap-1 py-4">
+        <dt class="text-sm font-medium text-foreground">{m.pwa_credits_maps()}</dt>
+        <!-- i18n-ignore-start -->
+        <dd class="text-sm leading-6 text-muted-foreground">
+          India's state, union territory and district boundaries are the
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://onlinemaps.surveyofindia.gov.in">Survey of India</a
+          >'s, as republished by the
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://github.com/ramSeraph/indian_admin_boundaries">DataMeet</a
+          >
+          community under CC0 1.0. Other countries are from
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://www.naturalearthdata.com">Natural Earth</a
+          >
+          (India's point of view), in the public domain.
+        </dd>
+        <!-- i18n-ignore-end -->
+      </div>
+      <div class="flex flex-col gap-1 py-4">
         <dt class="text-sm font-medium text-foreground">{m.pwa_credits_analytics()}</dt>
         <!-- i18n-ignore-start -->
         <dd class="text-sm leading-6 text-muted-foreground">

@@ -22,6 +22,7 @@
   import { cn } from '../utils';
   import Skeleton from '../skeleton/Skeleton.svelte';
   import ErrorState from '../error-state/ErrorState.svelte';
+  import LineSwatch from './LineSwatch.svelte';
 
   /**
    * The frame every VIZ-2 chart draws in (charts-plan §4, archetypes §5):
@@ -218,13 +219,7 @@
         {#each legend as item (item.key)}
           <li class="flex items-center gap-1.5">
             {#if item.mark === 'line' || item.mark === 'dashed'}
-              <span
-                class={cn(
-                  'inline-block w-3 border-t-2 border-current',
-                  item.mark === 'dashed' && 'border-dashed',
-                )}
-                style:color={item.colour}
-              ></span>
+              <LineSwatch dashed={item.mark === 'dashed'} colour={item.colour} />
             {:else}
               <span
                 class={cn(

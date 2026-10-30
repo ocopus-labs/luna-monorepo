@@ -52,7 +52,7 @@
     class: className,
   }: Props = $props();
 
-  const parts = [chartParts.flow];
+  const parts = [chartParts.chord];
   const flow = $derived(cleanFlow({ nodes, links, scale }));
   const model = $derived(chordModel({ nodes, links, scale, max }));
   const rows = $derived(
