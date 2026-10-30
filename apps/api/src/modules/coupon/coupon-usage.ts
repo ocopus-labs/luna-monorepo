@@ -97,6 +97,9 @@ export function foldUsage(
  * Uses of one coupon per week of the business's calendar, for the last 26
  * weeks. Tenant-scoped on `business_id` and the coupon id; `created_at` is a
  * UTC-naive column, read `AT TIME ZONE 'UTC'` before the business zone.
+ * Only uses on orders in today's business currency count (a use on an order
+ * in an older currency is left out, as the promotions report does), and
+ * none on a soft-deleted order; a use with no order counts as it stands.
  */
 export async function couponUsage(
   prisma: PrismaService,
@@ -117,10 +120,13 @@ export async function couponUsage(
         COUNT(*) FILTER (WHERE r.released_at IS NOT NULL) AS released,
         COALESCE(SUM(r.discount_amount) FILTER (WHERE r.released_at IS NULL), 0) AS discount
       FROM coupon_redemptions r
+      LEFT JOIN orders o ON o.id = r.order_id AND o.business_id = ${businessId}
       WHERE r.business_id = ${businessId}
         AND r.coupon_id = ${couponId}
         AND r.created_at >= ${start}
         AND r.created_at < ${end}
+        AND o.deleted_at IS NULL
+        AND COALESCE(o.currency, ${currency}) = ${currency}
       GROUP BY 1`);
   return foldUsage(rows, window.mondays, timeZone, currency);
 }

@@ -45,7 +45,7 @@ describe('campaign return (UI-4e funnel)', () => {
     // and deleted orders left out; the window from the email onwards.
     expect(q.sql.match(/business_id = /g)).toHaveLength(2);
     expect(q.sql).toContain("r.status = 'sent'");
-    expect(q.sql).toContain("o.status <> 'cancelled'");
+    expect(q.sql).toContain("o.status NOT IN ('cancelled', 'refunded')");
     expect(q.sql).toContain('o.deleted_at IS NULL');
     expect(q.sql).toContain('o.created_at >= r.sent_at');
     expect(q.sql).not.toMatch(/phone|email_|name|address/i);

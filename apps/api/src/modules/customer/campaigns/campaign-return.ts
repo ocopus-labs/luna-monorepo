@@ -29,8 +29,8 @@ export function foldReturn(row: ReturnRow | undefined): CampaignReturn {
 }
 
 /**
- * Distinct `sent` recipients of one campaign with a non-cancelled, not
- * deleted order in this business from the moment their email went out to
+ * Distinct `sent` recipients of one campaign with a not cancelled, not
+ * refunded, not deleted order in this business from the moment their email went out to
  * `CAMPAIGN_RETURN_DAYS` later. `null` before anything was sent. Uses the
  * `(campaign_id, status)` and `(business_id, customer_id, status)` indexes.
  */
@@ -50,7 +50,7 @@ export async function campaignReturn(
           WHERE o.business_id = ${businessId}
             AND o.customer_id = r.customer_id
             AND o.deleted_at IS NULL
-            AND o.status <> 'cancelled'
+            AND o.status NOT IN ('cancelled', 'refunded')
             AND o.created_at >= r.sent_at
             AND o.created_at < r.sent_at + make_interval(days => ${days})
         )) AS customers,

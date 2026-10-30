@@ -81,7 +81,33 @@ describe('coupon usage (UI-4e)', () => {
     expect(sql).toContain('r.business_id =');
     expect(sql).toContain('r.coupon_id =');
     expect(sql).toContain("(r.created_at AT TIME ZONE 'UTC') AT TIME ZONE");
-    expect(sql).not.toMatch(/customer|end_customer|phone|name/i);
+    expect(sql).toContain("date_trunc('week'");
+    expect(sql).toContain(
+      'COUNT(*) FILTER (WHERE r.released_at IS NULL) AS uses',
+    );
+    expect(sql).toContain(
+      'COUNT(*) FILTER (WHERE r.released_at IS NOT NULL) AS released',
+    );
+    expect(sql).toContain(
+      'SUM(r.discount_amount) FILTER (WHERE r.released_at IS NULL)',
+    );
+    // Half-open window over the 26 weeks, in the business zone.
+    expect(sql).toMatch(/r\.created_at >= \?\s+AND r\.created_at < \?/);
+    expect(q.values).toEqual(
+      expect.arrayContaining([
+        new Date('2026-05-03T18:30:00Z'),
+        new Date('2026-10-30T18:30:00Z'),
+      ]),
+    );
+    // One currency only, the business's; soft-deleted orders left out.
+    expect(sql).toContain(
+      'LEFT JOIN orders o ON o.id = r.order_id AND o.business_id =',
+    );
+    expect(sql).toContain('AND o.deleted_at IS NULL');
+    expect(sql).toMatch(/COALESCE\(o\.currency, \?\) = \?/);
+    expect(q.values.filter((v) => v === 'INR')).toHaveLength(2);
+    expect(q.values.filter((v) => v === 'biz-1')).toHaveLength(2);
+    expect(sql).not.toMatch(/customer|phone|name/i);
     expect(q.values).toEqual(
       expect.arrayContaining(['biz-1', 'cp-1', 'Asia/Kolkata']),
     );
