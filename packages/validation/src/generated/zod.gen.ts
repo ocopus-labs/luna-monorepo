@@ -9297,7 +9297,7 @@ export const zOrderActivityHourDto = z.object({
 export const zOrderActivityResponseDto = z.object({
     days: z.array(zOrderActivityDayDto),
     from: z.string(),
-    hours: z.array(zOrderActivityHourDto),
+    hours: z.array(zOrderActivityHourDto).nullable(),
     timeZone: z.string(),
     to: z.string()
 });

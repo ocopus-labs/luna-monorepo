@@ -37744,10 +37744,11 @@
             "type": "string"
           },
           "hours": {
-            "description": "All 24 hours, summed over the window.",
+            "description": "All 24 hours, summed over the window; null when the plan doesn't include\n`full-analytics` (the peak-hours gate).",
             "items": {
               "$ref": "#/components/schemas/OrderActivityHourDto"
             },
+            "nullable": true,
             "type": "array"
           },
           "timeZone": {
@@ -92190,7 +92191,7 @@
             "description": ""
           }
         },
-        "summary": "UI-4d: orders placed per business day and per hour of the business's\nclock over `from`..`to` (at most a year). Counts only, so every orders\nreader may ask (the history list already shows these orders); no money.",
+        "summary": "UI-4d: orders placed per business day (the history calendar: every\norders reader, the list already shows these orders) and, on plans with\n`full-analytics` only, per hour of the business's clock (the same counts\nas `analytics/peak-hours`, so the same plan gate; else `hours: null`).\nOver `from`..`to`, at most a year. Counts only, no money.",
         "tags": [
           "Order"
         ]

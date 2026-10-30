@@ -7542,9 +7542,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * UI-4d: orders placed per business day and per hour of the business's
-         *     clock over `from`..`to` (at most a year). Counts only, so every orders
-         *     reader may ask (the history list already shows these orders); no money.
+         * UI-4d: orders placed per business day (the history calendar: every
+         *     orders reader, the list already shows these orders) and, on plans with
+         *     `full-analytics` only, per hour of the business's clock (the same counts
+         *     as `analytics/peak-hours`, so the same plan gate; else `hours: null`).
+         *     Over `from`..`to`, at most a year. Counts only, no money.
          */
         get: operations["OrderController_getOrderActivity"];
         put?: never;
@@ -26831,8 +26833,11 @@ export interface components {
             /** @description Every day of the window, oldest first, zero days included. */
             days: components["schemas"]["OrderActivityDayDto"][];
             from: string;
-            /** @description All 24 hours, summed over the window. */
-            hours: components["schemas"]["OrderActivityHourDto"][];
+            /**
+             * @description All 24 hours, summed over the window; null when the plan doesn't include
+             *     `full-analytics` (the peak-hours gate).
+             */
+            hours: components["schemas"]["OrderActivityHourDto"][] | null;
             timeZone: string;
             to: string;
         };
