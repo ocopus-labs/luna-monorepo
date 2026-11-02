@@ -174,12 +174,12 @@
             class="self-center text-muted-foreground"
             disabled={view.streaming || view.loadingEarlier}
             loading={view.loadingEarlier}
-            onclick={() => void thread.loadEarlier()}>Load earlier</Button
+            onclick={() => void thread.loadEarlier()}>{m.ai_u4_x_load_earlier()}</Button
           >
         {/if}
         {#if loading && view.messages.length === 0}
           <div class="flex flex-col gap-8" aria-busy="true">
-            <span class="sr-only">Loading the conversation…</span>
+            <span class="sr-only">{m.ai_u4_x_loading()}</span>
             {#each [0, 1] as i (i)}
               <div class="flex flex-col gap-3" aria-hidden="true">
                 <Skeleton class="h-10 w-56 self-end rounded-xl" />
@@ -211,7 +211,7 @@
         {/each}
         {#if interrupted && view.messages[view.messages.length - 1]?.role !== 'assistant'}
           <p class="text-sm text-muted-foreground" data-testid="interrupted">
-            Interrupted. The AI service stopped answering.
+            {m.ai_u4_x_interrupted()}
           </p>
         {/if}
         {#if interrupted}
@@ -222,14 +222,13 @@
             onclick={() => {
               const last = view.messages[view.messages.length - 1];
               if (last) void thread.regenerate(last.id);
-            }}>Regenerate</Button
+            }}>{m.ai_u4_x_regenerate()}</Button
           >
         {/if}
         <ConsentBlock onDone={() => composerRef?.focus()} />
         {#if otherStreamError}
           <p class="text-sm text-destructive" role="alert">
             {otherStreamError.title}. {otherStreamError.body}
-            <span class="text-xs text-muted-foreground">({otherStreamError.code})</span>
           </p>
         {/if}
       </div>
@@ -240,7 +239,7 @@
           variant="outline"
           size="sm"
           class="absolute -top-14 left-1/2 -translate-x-1/2 rounded-full shadow-sm"
-          onclick={toBottom}>Jump to latest</Button
+          onclick={toBottom}>{m.ai_u4_x_jump()}</Button
         >
       </div>
     {/if}

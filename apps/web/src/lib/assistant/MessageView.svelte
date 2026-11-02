@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import {
     approvalAnswers,
     consequences,
@@ -200,7 +201,7 @@
 
   const details$ = $derived(
     message.usage
-      ? `${(message.usage.promptTokens + message.usage.completionTokens).toLocaleString('en-IN')} tokens · ${(message.usage.latencyMs / 1000).toFixed(1)} s`
+      ? m.ai_u4_x_took({ seconds: (message.usage.latencyMs / 1000).toFixed(1) })
       : null,
   );
   const money = (amount: number, code: string) => formatMoney(amount, code);
@@ -210,16 +211,16 @@
   <div class="group flex flex-col items-end gap-1" data-role="user">
     {#if editing}
       <div class="flex w-full max-w-[80%] flex-col gap-2">
-        <Textarea bind:value={draft} rows={3} aria-label="Edit your question" />
+        <Textarea bind:value={draft} rows={3} aria-label={m.ai_u4_x_edit_your_question()} />
         <div class="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onclick={() => (editing = false)}>Cancel</Button>
+          <Button variant="ghost" size="sm" onclick={() => (editing = false)}>{m.common_cancel()}</Button>
           <Button
             size="sm"
             disabled={!draft.trim()}
             onclick={() => {
               editing = false;
               onEdit?.(draft);
-            }}>Send</Button
+            }}>{m.common_send()}</Button
           >
         </div>
       </div>
@@ -236,7 +237,7 @@
               >{/if}
             {#if onEdit && !message.id.startsWith('local-')}
               <IconButton
-                label="Edit question"
+                label={m.ai_u4_x_edit_question()}
                 icon="edit"
                 size="sm"
                 class="text-muted-foreground"
@@ -294,7 +295,7 @@
         state={approvalState(call)}
         approved={view.answers[call.toolCallId] ?? true}
         answeredAt={answered ? time(answered.answeredAt) : null}
-        error={unreadable(call) ? "This result can't be shown" : (errorOf(call) ?? null)}
+        error={unreadable(call) ? m.ai_u4_x_cant_show() : (errorOf(call) ?? null)}
         autofocus={focusApproval}
         onApprove={() => void view.thread.answer(call.toolCallId, true)}
         onDecline={() => void view.thread.answer(call.toolCallId, false)}
@@ -303,13 +304,12 @@
 
     {#if turnTooLarge}
       <p class="text-sm text-muted-foreground" data-testid="turn-too-large">
-        Stopped here. That question needed too much work in one go; try a narrower range or one item
-        at a time.
+        {m.ai_u4_x_too_large()}
       </p>
     {/if}
     {#if stopped}
       <p class="text-sm text-muted-foreground">
-        Stopped{stoppedCounts ? ' · this still counted towards the allowance' : ''}
+        {stoppedCounts ? m.ai_u4_x_stopped_counted() : m.ai_u4_x_stopped()}
       </p>
     {/if}
     {#if interrupted}
@@ -317,28 +317,27 @@
         class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
         data-testid="interrupted"
       >
-        Interrupted. The answer above is what arrived before the connection to the AI service
-        dropped.
+        {m.ai_u4_x_interrupted_partial()}
       </p>
     {/if}
 
     {#if !streaming && !message.id.startsWith('local-')}
       <div class="-ml-2 flex flex-wrap items-center gap-1" data-testid="message-actions">
-        {#if text}<CopyButton value={text} variant="ghost" aria-label="Copy answer" />{/if}
+        {#if text}<CopyButton value={text} variant="ghost" aria-label={m.ai_u4_x_copy_answer()} />{/if}
         {#if onRegenerate}<IconButton
-            label="Regenerate"
+            label={m.ai_u4_x_regenerate()}
             icon="refresh"
             size="sm"
             onclick={() => onRegenerate?.()}
           />{/if}
         {#if onBranch}<IconButton
-            label="Branch from here"
+            label={m.ai_u4_x_branch()}
             icon="branch"
             size="sm"
             onclick={() => onBranch?.()}
           />{/if}
         <IconButton
-          label="Good answer"
+          label={m.ai_u4_x_good()}
           icon="thumb-up"
           size="sm"
           aria-pressed={message.feedback === 'up'}
@@ -346,7 +345,7 @@
           onclick={() => message.feedback !== 'up' && onRate?.('up')}
         />
         <IconButton
-          label="Bad answer"
+          label={m.ai_u4_x_bad()}
           icon="thumb-down"
           size="sm"
           aria-pressed={message.feedback === 'down'}
@@ -358,14 +357,14 @@
             variant="link"
             size="sm"
             class="text-muted-foreground"
-            onclick={() => (stepsOpen = !stepsOpen)}>Used: {resources}</Button
+            onclick={() => (stepsOpen = !stepsOpen)}>{m.ai_u4_x_used({ resources })}</Button
           >
         {/if}
         {#if details$}
           <Tooltip content={details$}>
             {#snippet trigger(props)}
               <Button {...props} variant="ghost" size="sm" class="text-muted-foreground"
-                >Details</Button
+                >{m.ai_u4_x_details()}</Button
               >
             {/snippet}
           </Tooltip>

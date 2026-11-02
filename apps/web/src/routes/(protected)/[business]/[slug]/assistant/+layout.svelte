@@ -109,7 +109,7 @@
 </script>
 
 <svelte:window onkeydown={onKeydown} />
-<svelte:head><title>Assistant · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head><title>{m.ai_u4_x_head_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 {#if refused}
   <div class="flex flex-col gap-8" data-testid="assistant-refused" data-code={refused.code}>

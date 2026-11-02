@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import type { AgentError } from '@ocopus/client-core';
   import { Button, Composer, Icon } from '@ocopus/ui';
   import { composerNotice, stateForCode } from './states';
@@ -163,7 +164,7 @@
         </div>
       </div>
       {#if blockedState.retry}
-        <Button variant="outline" size="sm" loading={retrying} onclick={retryStatus}>Retry</Button>
+        <Button variant="outline" size="sm" loading={retrying} onclick={retryStatus}>{m.common_retry()}</Button>
       {:else if blockedState.action}
         <Button variant="outline" size="sm" href={blockedState.action.href}
           >{blockedState.action.label}</Button
@@ -207,19 +208,19 @@
           >
             <Icon name="warning" size={16} class="mt-0.5" />
             <p>
-              Billing is overdue, so the assistant can only read. Changes are paused.
+              {m.ai_u4_x_grace()}
               {#if ws.canManage}<Button
                   variant="link"
                   size="sm"
                   class="h-auto px-0 align-baseline text-foreground underline"
-                  href={`${ws.tenant}/settings/billing`}>Update billing</Button
+                  href={`${ws.tenant}/settings/billing`}>{m.ai_u4_x_update_billing()}</Button
                 >{/if}
             </p>
           </div>
         {/if}
         {#if waiting > 0}
           <p class="px-1 text-sm font-medium text-foreground" data-testid="waiting-line">
-            {waiting === 1 ? '1 action is' : `${waiting} actions are`} waiting for you
+            {waiting === 1 ? m.ai_u4_x_waiting_one() : m.ai_u4_x_waiting_many({ count: waiting })}
           </p>
         {/if}
         {#if allowance.line}
@@ -245,13 +246,12 @@
         {:else if otherError}
           <p class="px-1 text-sm text-destructive" role="alert" data-testid="send-error">
             {otherError.title}. {otherError.body}
-            <span class="text-xs text-muted-foreground">Code {otherError.code}</span>
           </p>
         {/if}
       {/snippet}
     </Composer>
   {/if}
   <p class="px-1 text-[0.8125rem] text-muted-foreground">
-    Assistant can make mistakes. It always asks before changing anything.
+    {m.ai_u4_x_mistakes()}
   </p>
 </div>

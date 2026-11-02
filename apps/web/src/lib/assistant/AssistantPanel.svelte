@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { threadView } from '@ocopus/client-core/svelte';
@@ -95,27 +96,27 @@
   <header class="flex h-12 shrink-0 items-center gap-1 border-b pr-1.5 pl-4">
     <div class="flex min-w-0 flex-1 items-baseline gap-2">
       <h2 class="shrink-0 text-sm font-semibold text-foreground" id="assistant-panel-title">
-        Assistant
+        {m.ai_u4_title()}
       </h2>
       <span class="truncate text-sm text-muted-foreground" data-testid="panel-session-title"
         >{title}</span
       >
     </div>
     <IconButton
-      label="New conversation"
+      label={m.ai_u4_x_new_chat()}
       icon="edit"
       variant="ghost"
       disabled={!sessionId}
       onclick={() => assistantPanel.newChat()}
     />
     <IconButton
-      label="Open full page"
+      label={m.ai_u4_x_full_page()}
       icon="fullscreen"
       variant="ghost"
       onclick={() => void openFullPage()}
     />
     <IconButton
-      label="Close assistant"
+      label={m.ai_u4_x_close()}
       icon="close"
       variant="ghost"
       onclick={() => assistantPanel.close()}
@@ -164,7 +165,7 @@
         queueMicrotask(() => target?.focus());
       }}
     >
-      <Sheet.Title class="sr-only">Assistant</Sheet.Title>
+      <Sheet.Title class="sr-only">{m.ai_u4_title()}</Sheet.Title>
       {@render header()}
       {@render body()}
     </Sheet.Content>

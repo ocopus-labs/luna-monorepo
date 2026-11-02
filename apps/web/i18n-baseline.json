@@ -6,13 +6,5 @@
     "src/lib/shell/ImpersonationBanner.svelte",
     "src/lib/privacy/LogRequestDialog.svelte"
   ],
-  "files": {
-    "src/lib/assistant/AskPrompt.svelte": 3,
-    "src/lib/assistant/AssistantPanel.svelte": 5,
-    "src/lib/assistant/ComposerArea.svelte": 6,
-    "src/lib/assistant/Disclosure.svelte": 3,
-    "src/lib/assistant/MessageView.svelte": 14,
-    "src/lib/assistant/ThreadView.svelte": 5,
-    "src/routes/(protected)/[business]/[slug]/assistant/+layout.svelte": 1
-  }
+  "files": {}
 }
