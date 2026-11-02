@@ -135,8 +135,11 @@
       {retrying}
       onRetry={async () => {
         retrying = true;
-        await workspace?.refreshStatus();
-        retrying = false;
+        try {
+          await workspace?.refreshStatus();
+        } finally {
+          retrying = false;
+        }
       }}
     />
   </div>

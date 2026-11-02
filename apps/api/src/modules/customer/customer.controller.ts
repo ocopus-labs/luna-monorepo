@@ -200,6 +200,7 @@ export class CustomerController {
    * frequency buckets. Counts only, no personal data: the figure strip's roles.
    */
   @Get('activity')
+  @Throttle({ medium: { ttl: 60_000, limit: 20 } })
   @BusinessRoles(...CUSTOMER_PII_ROLES, USER_ROLES.ACCOUNTANT)
   @ApiOkResponse({ type: CustomerActivityResponseDto })
   async getActivity(@Param('businessId') businessId: string) {

@@ -80,7 +80,11 @@ describe('coupon usage (UI-4e)', () => {
     const sql = sqlOf(q);
     expect(sql).toContain('r.business_id =');
     expect(sql).toContain('r.coupon_id =');
-    expect(sql).toContain("(r.created_at AT TIME ZONE 'UTC') AT TIME ZONE");
+    // A use is dated by its order's tax point (as the promotions report),
+    // falling back to when the coupon was applied.
+    const useTime =
+      'COALESCE(o.supplied_at, o.invoiced_at, o.created_at, r.created_at)';
+    expect(sql).toContain(`(${useTime} AT TIME ZONE 'UTC') AT TIME ZONE`);
     expect(sql).toContain("date_trunc('week'");
     expect(sql).toContain(
       'COUNT(*) FILTER (WHERE r.released_at IS NULL) AS uses',
@@ -92,7 +96,8 @@ describe('coupon usage (UI-4e)', () => {
       'SUM(r.discount_amount) FILTER (WHERE r.released_at IS NULL)',
     );
     // Half-open window over the 26 weeks, in the business zone.
-    expect(sql).toMatch(/r\.created_at >= \?\s+AND r\.created_at < \?/);
+    expect(sql).toContain(`${useTime} >= ?`);
+    expect(sql).toContain(`${useTime} < ?`);
     expect(q.values).toEqual(
       expect.arrayContaining([
         new Date('2026-05-03T18:30:00Z'),

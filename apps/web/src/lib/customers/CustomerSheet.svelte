@@ -510,7 +510,7 @@
                           >{/if}
                         {#if access.money && row.total !== null}
                           <span class="font-medium text-foreground tabular-nums"
-                            >{moneyText(row.total, p.currency, { compactFrom: Infinity })?.short ??
+                            >{moneyText(row.total, p.currency, { compactFrom: Infinity, minor: true })?.short ??
                               ''}</span
                           >
                         {/if}

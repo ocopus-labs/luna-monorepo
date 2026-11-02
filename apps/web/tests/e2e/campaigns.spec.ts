@@ -95,7 +95,7 @@ test('a schedule at 22:00 is refused', async ({ page }) => {
   await page.getByRole('textbox', { name: /^Subject/ }).fill('Late');
   await page.getByRole('textbox', { name: /^Message/ }).fill('Late');
   await page.getByRole('button', { name: /^Next/ }).click();
-  await page.getByRole('radio', { name: /Schedule/ }).click();
+  await page.getByRole('radio', { name: /^Schedule/ }).click();
   await page.getByLabel(/Time/).fill('22:30');
   await expect(
     page.getByText('Emails go out between 08:00 and 22:00.', { exact: true }),

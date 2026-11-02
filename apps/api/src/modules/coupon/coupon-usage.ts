@@ -94,9 +94,16 @@ export function foldUsage(
 }
 
 /**
+ * When a use happened: the order's tax point (as the promotions report
+ * buckets it, so an offline sale synced next day lands on its own day), else
+ * when the coupon was applied. All UTC-naive columns.
+ */
+const USE_TIME = Prisma.sql`COALESCE(o.supplied_at, o.invoiced_at, o.created_at, r.created_at)`;
+
+/**
  * Uses of one coupon per week of the business's calendar, for the last 26
- * weeks. Tenant-scoped on `business_id` and the coupon id; `created_at` is a
- * UTC-naive column, read `AT TIME ZONE 'UTC'` before the business zone.
+ * weeks. Tenant-scoped on `business_id` and the coupon id; the use time is
+ * UTC-naive, read `AT TIME ZONE 'UTC'` before the business zone.
  * Only uses on orders in today's business currency count (a use on an order
  * in an older currency is left out, as the promotions report does), and
  * none on a soft-deleted order; a use with no order counts as it stands.
@@ -115,7 +122,7 @@ export async function couponUsage(
   const { start, end } = rangeForDateStrings(window.from, window.to, timeZone);
   const rows = await prisma.$queryRaw<UsageRow[]>(Prisma.sql`
       SELECT
-        to_char(date_trunc('week', (r.created_at AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone})::date, 'YYYY-MM-DD') AS week,
+        to_char(date_trunc('week', (${USE_TIME} AT TIME ZONE 'UTC') AT TIME ZONE ${timeZone})::date, 'YYYY-MM-DD') AS week,
         COUNT(*) FILTER (WHERE r.released_at IS NULL) AS uses,
         COUNT(*) FILTER (WHERE r.released_at IS NOT NULL) AS released,
         COALESCE(SUM(r.discount_amount) FILTER (WHERE r.released_at IS NULL), 0) AS discount
@@ -123,8 +130,8 @@ export async function couponUsage(
       LEFT JOIN orders o ON o.id = r.order_id AND o.business_id = ${businessId}
       WHERE r.business_id = ${businessId}
         AND r.coupon_id = ${couponId}
-        AND r.created_at >= ${start}
-        AND r.created_at < ${end}
+        AND ${USE_TIME} >= ${start}
+        AND ${USE_TIME} < ${end}
         AND o.deleted_at IS NULL
         AND COALESCE(o.currency, ${currency}) = ${currency}
       GROUP BY 1`);

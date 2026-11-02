@@ -162,7 +162,7 @@ const somethingWrong: StateBuilder = () => ({
 });
 
 export function stateForCode(code: string, ctx: StateContext): AssistantState {
-  const build = Object.hasOwn(STATES, code) ? STATES[code] : somethingWrong;
+  const build = (Object.hasOwn(STATES, code) ? STATES[code] : undefined) ?? somethingWrong;
   return { code, ...build(ctx) };
 }
 

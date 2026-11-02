@@ -17,6 +17,7 @@ import { REVENUE_PAYMENT_STATUSES } from 'src/lib/payments';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import {
   formatDateOnlyInTz,
+  isValidTimeZone,
   zonedWallClockToUtc,
 } from 'src/lib/common/utils/date.util';
 import { PrismaService } from 'src/modules/prisma';
@@ -103,7 +104,10 @@ export class CustomerService {
     });
     return {
       name: r?.name ?? '',
-      timezone: r?.timezone || 'Asia/Kolkata',
+      timezone:
+        r?.timezone && isValidTimeZone(r.timezone)
+          ? r.timezone
+          : 'Asia/Kolkata',
       loyaltyOn: !!r?.enabledFeatures?.includes('loyalty'),
     };
   }
@@ -1035,8 +1039,7 @@ export class CustomerService {
           AND (a.email_index IS NULL OR a.email_index IS DISTINCT FROM b.email_index)
       )
       SELECT a_id, b_id, reason FROM pairs
-      ORDER BY created_at DESC
-      ${limit ? Prisma.sql`LIMIT ${limit}` : Prisma.empty}`;
+      ${limit ? Prisma.sql`ORDER BY created_at DESC LIMIT ${limit}` : Prisma.empty}`;
   }
 
   private async countDuplicatePairs(businessId: string): Promise<number> {
