@@ -378,7 +378,7 @@ async function purchaseBill(
       sourceType: 'purchase_bill_line',
       sourceId: { in: b.lines.map((l) => l.id) },
     },
-    select: { value: true },
+    select: { value: true, performedAt: true },
   });
   return projectPurchaseBill({ ...b, grni, revalueRows }, ctx);
 }

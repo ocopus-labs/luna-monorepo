@@ -244,6 +244,23 @@ d(
     let mBillLineId = '';
     let hangerId = '';
     const run = randomUUID().slice(0, 8);
+    // Dates follow the calendar (business time): the supplier invoices are
+    // dated last month and entered today, so 28/29 close a month holding
+    // bills posted after their invoice date, and nothing here goes stale.
+    const TODAY = formatDateOnlyInTz(new Date(), 'Asia/Kolkata');
+    const LAST_MONTH = shiftKey(`${TODAY.slice(0, 7)}-01`, -1).slice(0, 7);
+    const INV1 = `${LAST_MONTH}-20`;
+    const INV2 = `${LAST_MONTH}-21`;
+    const DUE1 = shiftKey(INV1, 30); // credit days 30
+    const fyOf = (key: string) => {
+      const y = Number(key.slice(0, 4));
+      const start = Number(key.slice(5, 7)) >= 4 ? y : y - 1;
+      return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+    };
+    const BILL_FY = fyOf(INV1);
+    const TODAY_FY = fyOf(TODAY);
+    // The debit notes are numbered in today's year: INV2627/D000001.
+    const DN = `INV${TODAY_FY.replace('-', '').slice(2)}`;
     const ownerId = randomUUID();
     const businessId = randomUUID();
     const MGR = { userId: ownerId, name: 'Meera', role: USER_ROLES.MANAGER };
@@ -500,7 +517,7 @@ d(
           },
         ],
         supplierInvoiceNo: `PT/${run}/118`,
-        supplierInvoiceDate: '2026-10-20',
+        supplierInvoiceDate: INV1,
         freightAmount: 600,
         otherCharges: 180,
         landedBasis: 'value' as const,
@@ -515,7 +532,7 @@ d(
         kind: 'po',
         supplier: { id: supplierId },
         supplierInvoiceNo: `PT/${run}/118`,
-        supplierInvoiceDate: '2026-10-20',
+        supplierInvoiceDate: INV1,
         value: '23400.00',
         freightAmount: '600.00',
         otherCharges: '180.00',
@@ -661,7 +678,7 @@ d(
         {
           supplierId,
           supplierInvoiceNo: `PT/${run}/118`,
-          supplierInvoiceDate: '2026-10-20',
+          supplierInvoiceDate: INV1,
           lines: [
             {
               kind: 'goods',
@@ -694,8 +711,8 @@ d(
         status: 'posted',
         matchStatus: 'matched',
         supplyType: 'intra',
-        financialYear: '2026-27',
-        dueDate: '2026-11-19',
+        financialYear: BILL_FY,
+        dueDate: DUE1,
         taxableAmount: '27980.00',
         cgstAmount: '699.50',
         sgstAmount: '699.50',
@@ -724,7 +741,7 @@ d(
         {
           supplierId,
           supplierInvoiceNo: `PT/${run}/118`,
-          supplierInvoiceDate: '2026-10-20',
+          supplierInvoiceDate: INV1,
           lines: [
             {
               kind: 'goods',
@@ -768,7 +785,7 @@ d(
           {
             supplierId,
             supplierInvoiceNo: ` pt/${run}/118 `,
-            supplierInvoiceDate: '2026-10-21',
+            supplierInvoiceDate: INV2,
             lines: [
               {
                 kind: 'goods',
@@ -797,7 +814,7 @@ d(
         {
           supplierId,
           supplierInvoiceNo: `PT/${run}/131`,
-          supplierInvoiceDate: '2026-10-21',
+          supplierInvoiceDate: INV2,
           lines: [
             {
               kind: 'goods',
@@ -912,13 +929,13 @@ d(
       };
       const { purchaseReturn: r } = await returns.create(businessId, body, MGR);
       returnIds.push(r.id);
-      expect(r.debitNoteNumber).toBe('INV2627/D000001');
+      expect(r.debitNoteNumber).toBe(`${DN}/D000001`);
       expect(r).toMatchObject({
         kind: 'bill',
-        debitNoteFinancialYear: '2026-27',
+        debitNoteFinancialYear: TODAY_FY,
         bill: { id: billIds[0], billNumber: 'PB-0001' },
         againstInvoiceNo: `PT/${run}/118`,
-        againstInvoiceDate: '2026-10-20',
+        againstInvoiceDate: INV1,
         supplyType: 'intra',
         taxableAmount: '2730.00',
         cgstAmount: '68.25',
@@ -963,7 +980,7 @@ d(
         }),
       ).toBe(1);
       const pdf = await returns.pdfFor(businessId, r.id);
-      expect(pdf.filename).toBe('INV2627-D000001.pdf');
+      expect(pdf.filename).toBe(`${DN}-D000001.pdf`);
       expect(pdf.buffer.subarray(0, 4).toString()).toBe('%PDF');
     });
 
@@ -999,7 +1016,7 @@ d(
       );
       returnIds.push(r.id);
       // The refused return used no number: the series has no gap.
-      expect(r.debitNoteNumber).toBe('INV2627/D000002');
+      expect(r.debitNoteNumber).toBe(`${DN}/D000002`);
       expect(r).toMatchObject({
         taxableAmount: '4750.00',
         cgstAmount: '118.75',
@@ -1089,7 +1106,7 @@ d(
       );
       returnIds.push(r.id);
       expect(r).toMatchObject({
-        debitNoteNumber: 'INV2627/D000003',
+        debitNoteNumber: `${DN}/D000003`,
         kind: 'stock',
         bill: null,
         supplyType: null,
@@ -1138,9 +1155,9 @@ d(
         select: { debitNoteNumber: true },
       });
       expect(notes.map((n) => n.debitNoteNumber)).toEqual([
-        'INV2627/D000001',
-        'INV2627/D000002',
-        'INV2627/D000003',
+        `${DN}/D000001`,
+        `${DN}/D000002`,
+        `${DN}/D000003`,
       ]);
       await expect(
         prisma.$executeRaw`UPDATE "purchase_returns" SET "total_amount" = "total_amount" + 1 WHERE "id" = ${returnIds[0]}`,
@@ -1358,13 +1375,12 @@ d(
         credit: '20060.00',
       });
       const days = Math.round(
-        (Date.parse(`${today}T00:00:00Z`) -
-          Date.parse('2026-11-19T00:00:00Z')) /
+        (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${DUE1}T00:00:00Z`)) /
           86_400_000,
       );
       const bucket = payableAgeingBucket(days);
       expect(row.ageing[bucket]).toBe('16512.50');
-      expect(row.oldestDue).toBe('2026-11-19');
+      expect(row.oldestDue).toBe(DUE1);
       expect(list.totals[0]).toMatchObject({
         currency: 'INR',
         suppliers: 1,
@@ -1465,15 +1481,15 @@ d(
       });
       const today = formatDateOnlyInTz(new Date(), 'Asia/Kolkata');
       const later = await payables.statement(businessId, supplierId, {
-        from: '2026-10-21',
+        from: INV2,
         to: today,
       });
       expect(later.broughtForward).toBe('29379.00');
       expect(later.closing).toBe('-3547.50');
       await expect(
         payables.statement(businessId, supplierId, {
-          from: '2026-10-21',
-          to: '2026-10-20',
+          from: INV2,
+          to: INV1,
         }),
       ).rejects.toMatchObject({ response: { code: 'PAYABLE_RANGE_INVALID' } });
       const pdf = await payables.statementPdf(businessId, supplierId, {});

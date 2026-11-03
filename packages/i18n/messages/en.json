@@ -19132,6 +19132,7 @@
   "finance_books_acct_sales_returns_at": "Sales returns @ {rate}%",
   "finance_books_acct_sales_returns_ecom": "Sales returns (s.9(5))",
   "finance_books_acct_stock_in_transit": "Stock in transit",
+  "finance_books_acct_stock_revaluation_pending": "Stock revaluation pending (bills)",
   "finance_books_acct_tax_input": "Input GST",
   "finance_books_acct_tips_payable": "Tips payable to staff",
   "finance_books_acct_upi_clearing": "UPI settlements (clearing)",

@@ -361,6 +361,27 @@ describe('RX-32 Tally export from the journal', () => {
     ]);
   });
 
+  it('a bill’s stock revaluation booked on a later day is a journal numbered apart (REVAL-), not a second purchase', () => {
+    const pending: JournalLineIn = {
+      ...line('upi_clearing', -40),
+      accountCode: 'stock_revaluation_pending',
+      accountName: 'Stock revaluation pending (bills)',
+    };
+    const base = fixture();
+    const reval = entry('purchase_bill', 'bill-1', '2026-11-02', [
+      line('inventory', 40),
+      pending,
+    ]);
+    const vouchers = buildTallyBook({
+      ...base,
+      entries: [...base.entries, reval],
+    }).vouchers.filter((v) => v.remoteId === reval.id || v.number === 'LC/778');
+    expect(vouchers.map((v) => [v.type, v.number, v.partyLedger])).toEqual([
+      ['Purchase', 'LC/778', expect.any(String)],
+      ['Journal', 'REVAL-LC/778', null],
+    ]);
+  });
+
   it('every voucher balances to the paisa (debits negative, credits positive)', () => {
     for (const v of voucherNodes(root)) {
       const rows = amountsOf(v);
