@@ -3955,6 +3955,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/customers/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who comes back (UI-4e): new vs returning customers by month and recency ×
+         *     frequency buckets. Counts only, no personal data: the figure strip's roles.
+         */
+        get: operations["CustomerController_getActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/customers/consent-notice": {
         parameters: {
             query?: never;
@@ -18589,6 +18609,8 @@ export interface components {
             message: string;
         };
         CampaignDetailResponseDto: {
+            /** @description Null until sending started. */
+            cameBack: components["schemas"]["CampaignReturnDto"] | null;
             campaign: components["schemas"]["CampaignViewDto"];
             /** @description Business timezone the schedule and window are in. */
             timezone: string;
@@ -18631,6 +18653,14 @@ export interface components {
         };
         CampaignListResponseDto: {
             campaigns: components["schemas"]["CampaignViewDto"][];
+        };
+        CampaignReturnDto: {
+            /** @description Distinct recipients sent the email who ordered within `days` of it. */
+            customers: number;
+            /** @description The window after each recipient's email, in days (14). */
+            days: number;
+            /** @description Some windows are still open, so the figure can still grow. */
+            open: boolean;
         };
         CampaignSegmentRefDto: {
             id: string;
@@ -19259,6 +19289,7 @@ export interface components {
         CouponDetailResponseDto: {
             coupon: components["schemas"]["CouponViewDto"];
             redemptions: components["schemas"]["CouponRedemptionRowDto"][];
+            usage: components["schemas"]["CouponUsageDto"];
         };
         CouponListResponseDto: {
             counts: components["schemas"]["CouponStatusCountsDto"];
@@ -19286,6 +19317,23 @@ export interface components {
             expired: number;
             inactive: number;
             scheduled: number;
+        };
+        CouponUsageDto: {
+            currency: string;
+            /** @description Discount given over the 26 weeks on the uses that stand, a decimal string. */
+            discount: string;
+            timeZone: string;
+            weeks: components["schemas"]["CouponUsageWeekDto"][];
+        };
+        CouponUsageWeekDto: {
+            /** @description Discount given on the uses that stand, a decimal string. */
+            discount: string;
+            /** @description Uses given back (order cancelled, refunded in full, coupon removed). */
+            released: number;
+            /** @description Uses that still stand. */
+            uses: number;
+            /** @description Monday of the week, `YYYY-MM-DD` in the business time zone. */
+            weekStart: string;
         };
         CouponViewDto: {
             active: boolean;
@@ -20725,6 +20773,31 @@ export interface components {
             /** @description A close at or above this difference needs a note (D6). */
             varianceNoteThreshold: number;
         };
+        CustomerActivityCellDto: {
+            customers: number;
+            /** @enum {string} */
+            frequency: "f1" | "f2" | "f4" | "f10";
+            /** @enum {string} */
+            recency: "r30" | "r90" | "r180" | "r365" | "older";
+        };
+        CustomerActivityMonthDto: {
+            /** @description `YYYY-MM` on the business calendar. */
+            month: string;
+            /** @description Customers whose first completed order was this month. */
+            newCustomers: number;
+            /** @description Customers with a completed order this month and an earlier one before it. */
+            returningCustomers: number;
+        };
+        CustomerActivityResponseDto: {
+            /** @description The last six months, oldest first, zeros filled. */
+            months: components["schemas"]["CustomerActivityMonthDto"][];
+            /** @description Listed customers with no completed order. */
+            neverVisited: number;
+            /** @description Every recency × frequency pair (5 × 4), zeros filled. */
+            recency: components["schemas"]["CustomerActivityCellDto"][];
+            /** @description Listed customers with at least one completed order. */
+            withVisits: number;
+        };
         CustomerAddressDto: {
             city?: string;
             /** @description Indian PIN code (6 digits) at launch. */
@@ -20902,7 +20975,11 @@ export interface components {
         };
         CustomerOrderRowDto: {
             createdAt: string;
+            /** @description The day's bill number ("#23"); null before one is given. */
+            dailyNumber: number | null;
             id: string;
+            /** @description The invoice number once the order is invoiced. */
+            invoiceNumber: string | null;
             orderNumber: string;
             orderType: string;
             paymentStatus: string;
@@ -42445,6 +42522,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerRecordResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_getActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerActivityResponseDto"];
                 };
             };
         };

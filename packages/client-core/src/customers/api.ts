@@ -12,6 +12,7 @@ import type { PolicyClient } from '../http/clients';
 export type CustomerListRow = Schema<'CustomerListRowDto'>;
 export type CustomerList = Schema<'CustomerListResponseDto'>;
 export type CustomerStats = Schema<'CustomerStatsDto'>;
+export type CustomerActivity = Schema<'CustomerActivityResponseDto'>;
 export type CustomerDetail = Schema<'CustomerProfileResponseDto'>;
 export type CustomerRecord = Schema<'CustomerRecordDto'>;
 export type CustomerOrderRow = Schema<'CustomerOrderRowDto'>;
@@ -60,6 +61,7 @@ export const customerKeys = {
   list: (businessId: string, filters: CustomerListFilters, search: string | null) =>
     ['biz', businessId, 'customers', 'list', filters, search] as const,
   stats: (businessId: string) => ['biz', businessId, 'customers', 'stats'] as const,
+  activity: (businessId: string) => ['biz', businessId, 'customers', 'activity'] as const,
   detail: (businessId: string, id: string) =>
     ['biz', businessId, 'customers', 'detail', id] as const,
   orders: (businessId: string, id: string) =>
@@ -134,16 +136,44 @@ export async function fetchCustomers(
   );
 }
 
+const STATS_PATH = '/api/v1/business/{businessId}/customers/stats';
+const ACTIVITY_PATH = '/api/v1/business/{businessId}/customers/activity';
+
 export async function fetchCustomerStats(
   client: PolicyClient,
   businessId: string,
 ): Promise<CustomerStats> {
-  const r = await unwrap(
-    client.api.GET('/api/v1/business/{businessId}/customers/stats', {
-      params: { path: path(businessId) },
-    }),
-  );
-  return r.stats;
+  return (await figures(client, businessId, STATS_PATH)).stats;
+}
+
+/** Who comes back (UI-4e): counts only, no names or contacts, no money. */
+export function fetchCustomerActivity(
+  client: PolicyClient,
+  businessId: string,
+): Promise<CustomerActivity> {
+  return figures(client, businessId, ACTIVITY_PATH);
+}
+
+/** The counts-only figure reads (stats, activity): one business path each. */
+function figures(
+  client: PolicyClient,
+  businessId: string,
+  route: typeof STATS_PATH,
+): Promise<{ stats: CustomerStats }>;
+function figures(
+  client: PolicyClient,
+  businessId: string,
+  route: typeof ACTIVITY_PATH,
+): Promise<CustomerActivity>;
+function figures(
+  client: PolicyClient,
+  businessId: string,
+  route: typeof STATS_PATH | typeof ACTIVITY_PATH,
+): Promise<{ stats: CustomerStats } | CustomerActivity> {
+  const init = { params: { path: path(businessId) } };
+  return route === STATS_PATH
+    ? unwrap(client.api.GET(STATS_PATH, init))
+    : unwrap(client.api.GET(ACTIVITY_PATH, init));
 }
 
 export async function fetchCustomerDetail(

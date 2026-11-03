@@ -17,6 +17,7 @@ import { REVENUE_PAYMENT_STATUSES } from 'src/lib/payments';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import {
   formatDateOnlyInTz,
+  isValidTimeZone,
   zonedWallClockToUtc,
 } from 'src/lib/common/utils/date.util';
 import { PrismaService } from 'src/modules/prisma';
@@ -43,6 +44,10 @@ import {
   shapeListRow,
   type CustomerViewer,
 } from './customer-view';
+import {
+  loadCustomerActivity,
+  type CustomerActivity,
+} from './customer-activity';
 
 /** Rows the CSV export may hold before it refuses (413, never a silent cap). */
 export const CUSTOMER_EXPORT_MAX_ROWS = 10_000;
@@ -99,7 +104,10 @@ export class CustomerService {
     });
     return {
       name: r?.name ?? '',
-      timezone: r?.timezone || 'Asia/Kolkata',
+      timezone:
+        r?.timezone && isValidTimeZone(r.timezone)
+          ? r.timezone
+          : 'Asia/Kolkata',
       loyaltyOn: !!r?.enabledFeatures?.includes('loyalty'),
     };
   }
@@ -620,6 +628,9 @@ export class CustomerService {
         select: {
           id: true,
           orderNumber: true,
+          // UI-4e: the bill's own number ("#23", the invoice) instead of the internal id.
+          dailyNumber: true,
+          invoiceNumber: true,
           orderType: true,
           status: true,
           paymentStatus: true,
@@ -633,6 +644,8 @@ export class CustomerService {
       orders: orders.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,
+        dailyNumber: o.dailyNumber ?? null,
+        invoiceNumber: o.invoiceNumber ?? null,
         orderType: o.orderType,
         status: o.status,
         paymentStatus: o.paymentStatus,
@@ -890,6 +903,12 @@ export class CustomerService {
     return { message: 'Customer deleted successfully' };
   }
 
+  /** Who comes back (UI-4e): counts only, so the figure strip's roles read it. */
+  async getActivity(businessId: string): Promise<CustomerActivity> {
+    const biz = await this.business(businessId);
+    return loadCustomerActivity(this.prisma, businessId, biz.timezone);
+  }
+
   /** The figure strip (§5.1); no PII, so ACCOUNTANT may read it. */
   async getStats(businessId: string): Promise<{ stats: CustomerStats }> {
     const biz = await this.business(businessId);
@@ -993,25 +1012,34 @@ export class CustomerService {
     };
   }
 
+  /**
+   * The pairs as two equality joins (a hash join each), not one self-join on
+   * `email = email OR (last4 = last4 AND name = name)`: Postgres can only run
+   * that OR as a nested loop, n² comparisons (31 s at 20k customers, UI-4e).
+   * Same pairs and reasons: a pair sharing the email is `same_email` even when
+   * name and last four also match, so the second branch leaves those out.
+   */
   private duplicatePairsSql(businessId: string, limit: number | null) {
     return Prisma.sql`
-      SELECT a.id AS a_id, b.id AS b_id,
-             CASE WHEN a.email_index IS NOT NULL AND a.email_index = b.email_index
-                  THEN 'same_email' ELSE 'same_name_phone_last4' END AS reason
-      FROM customers a
-      JOIN customers b
-        ON b.business_id = a.business_id
-       AND b.id > a.id
-       AND b.status IN ('active', 'inactive')
-       AND (
-         (a.email_index IS NOT NULL AND a.email_index = b.email_index)
-         OR (a.phone_last4 IS NOT NULL AND a.phone_last4 = b.phone_last4
-             AND lower(btrim(a.name)) = lower(btrim(b.name)))
-       )
-      WHERE a.business_id = ${businessId}
-        AND a.status IN ('active', 'inactive')
-      ORDER BY a.created_at DESC
-      ${limit ? Prisma.sql`LIMIT ${limit}` : Prisma.empty}`;
+      WITH live AS (
+        SELECT id, email_index, phone_last4, lower(btrim(name)) AS nm, created_at
+        FROM customers
+        WHERE business_id = ${businessId}
+          AND status IN ('active', 'inactive')
+      ), pairs AS (
+        SELECT a.id AS a_id, b.id AS b_id, a.created_at, 'same_email' AS reason
+        FROM live a
+        JOIN live b ON b.email_index = a.email_index AND b.id > a.id
+        WHERE a.email_index IS NOT NULL
+        UNION ALL
+        SELECT a.id, b.id, a.created_at, 'same_name_phone_last4'
+        FROM live a
+        JOIN live b ON b.phone_last4 = a.phone_last4 AND b.nm = a.nm AND b.id > a.id
+        WHERE a.phone_last4 IS NOT NULL
+          AND (a.email_index IS NULL OR a.email_index IS DISTINCT FROM b.email_index)
+      )
+      SELECT a_id, b_id, reason FROM pairs
+      ${limit ? Prisma.sql`ORDER BY created_at DESC LIMIT ${limit}` : Prisma.empty}`;
   }
 
   private async countDuplicatePairs(businessId: string): Promise<number> {

@@ -64,6 +64,39 @@ export class CustomerStatsResponseDto {
   stats: CustomerStatsDto;
 }
 
+/** UI-4e: one month of the "who comes back" chart (counts only). */
+export class CustomerActivityMonthDto {
+  /** `YYYY-MM` on the business calendar. */
+  month: string;
+  /** Customers whose first completed order was this month. */
+  newCustomers: number;
+  /** Customers with a completed order this month and an earlier one before it. */
+  returningCustomers: number;
+}
+
+/** UI-4e: customers by time since their last visit × how many visits (counts only). */
+export class CustomerActivityCellDto {
+  @ApiProperty({ enum: ['r30', 'r90', 'r180', 'r365', 'older'] })
+  recency: 'r30' | 'r90' | 'r180' | 'r365' | 'older';
+  @ApiProperty({ enum: ['f1', 'f2', 'f4', 'f10'] })
+  frequency: 'f1' | 'f2' | 'f4' | 'f10';
+  customers: number;
+}
+
+/** UI-4e: the customers page's charts. No names, contacts or money. */
+export class CustomerActivityResponseDto {
+  /** The last six months, oldest first, zeros filled. */
+  @ApiProperty({ type: [CustomerActivityMonthDto] })
+  months: CustomerActivityMonthDto[];
+  /** Every recency × frequency pair (5 × 4), zeros filled. */
+  @ApiProperty({ type: [CustomerActivityCellDto] })
+  recency: CustomerActivityCellDto[];
+  /** Listed customers with no completed order. */
+  neverVisited: number;
+  /** Listed customers with at least one completed order. */
+  withVisits: number;
+}
+
 /** A decrypted customer record (create/update/lookup). */
 export class CustomerRecordDto {
   id: string;
@@ -140,6 +173,12 @@ export class CustomerProfileResponseDto {
 export class CustomerOrderRowDto {
   id: string;
   orderNumber: string;
+  /** The day's bill number ("#23"); null before one is given. */
+  @ApiProperty({ type: Number, nullable: true })
+  dailyNumber: number | null;
+  /** The invoice number once the order is invoiced. */
+  @ApiProperty({ type: String, nullable: true })
+  invoiceNumber: string | null;
   orderType: string;
   status: string;
   paymentStatus: string;

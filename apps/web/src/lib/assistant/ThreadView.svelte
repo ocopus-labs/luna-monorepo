@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { branchAgentSession, rateAgentMessage, toPresentedError } from '@ocopus/client-core';
   import { threadView } from '@ocopus/client-core/svelte';
+  import { m } from '@ocopus/i18n/messages';
   import { Button, ErrorState, Icon, Skeleton, toast } from '@ocopus/ui';
   import ComposerArea from './ComposerArea.svelte';
   import ConsentBlock from './ConsentBlock.svelte';
@@ -134,11 +135,11 @@
         size="icon"
         class="lg:hidden"
         href={`${ws.tenant}/assistant`}
-        aria-label="Back to conversations"
+        aria-label={m.ai_u4_missing_action()}
       >
         <Icon name="arrow-left" size={20} />
       </Button>
-      <h1 class="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</h1>
+      <h2 class="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</h2>
     </header>{/if}
 
   {#if notFound}
@@ -148,7 +149,7 @@
   {:else if loadError && view.messages.length === 0}
     <div class="px-4 py-6 sm:px-8">
       <ErrorState
-        title="Couldn't load this conversation"
+        title={m.ai_u4_thread_failed()}
         message={stateForCode(loadError.code, ws).body}
         onRetry={() => void thread.hydrate()}
         retrying={view.status === 'loading'}
@@ -173,12 +174,12 @@
             class="self-center text-muted-foreground"
             disabled={view.streaming || view.loadingEarlier}
             loading={view.loadingEarlier}
-            onclick={() => void thread.loadEarlier()}>Load earlier</Button
+            onclick={() => void thread.loadEarlier()}>{m.ai_u4_x_load_earlier()}</Button
           >
         {/if}
         {#if loading && view.messages.length === 0}
           <div class="flex flex-col gap-8" aria-busy="true">
-            <span class="sr-only">Loading the conversation…</span>
+            <span class="sr-only">{m.ai_u4_x_loading()}</span>
             {#each [0, 1] as i (i)}
               <div class="flex flex-col gap-3" aria-hidden="true">
                 <Skeleton class="h-10 w-56 self-end rounded-xl" />
@@ -210,7 +211,7 @@
         {/each}
         {#if interrupted && view.messages[view.messages.length - 1]?.role !== 'assistant'}
           <p class="text-sm text-muted-foreground" data-testid="interrupted">
-            Interrupted. The AI service stopped answering.
+            {m.ai_u4_x_interrupted()}
           </p>
         {/if}
         {#if interrupted}
@@ -221,14 +222,13 @@
             onclick={() => {
               const last = view.messages[view.messages.length - 1];
               if (last) void thread.regenerate(last.id);
-            }}>Regenerate</Button
+            }}>{m.ai_u4_x_regenerate()}</Button
           >
         {/if}
         <ConsentBlock onDone={() => composerRef?.focus()} />
         {#if otherStreamError}
           <p class="text-sm text-destructive" role="alert">
             {otherStreamError.title}. {otherStreamError.body}
-            <span class="text-xs text-muted-foreground">({otherStreamError.code})</span>
           </p>
         {/if}
       </div>
@@ -239,7 +239,7 @@
           variant="outline"
           size="sm"
           class="absolute -top-14 left-1/2 -translate-x-1/2 rounded-full shadow-sm"
-          onclick={toBottom}>Jump to latest</Button
+          onclick={toBottom}>{m.ai_u4_x_jump()}</Button
         >
       </div>
     {/if}

@@ -432,3 +432,25 @@ describe('CampaignService lifecycle', () => {
     ).toBe('CAMPAIGN_SETTINGS_INVALID');
   });
 });
+
+describe('CampaignService.getCampaign: came back (UI-4e funnel)', () => {
+  it('is null before sending started, with no return query', async () => {
+    const { service, prisma } = setup();
+    prisma.$queryRaw = jest.fn(async () => [{ customers: 9, open: false }]);
+    const res = await service.getCampaign(BIZ, ID);
+    expect(res.cameBack).toBeNull();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('after sending started, counts returns for this business and campaign', async () => {
+    const { service, prisma, row } = setup({ status: 'sent' });
+    row.sendStartedAt = new Date('2026-10-01T05:00:00Z');
+    prisma.$queryRaw = jest.fn(async () => [{ customers: 4, open: true }]);
+    const res = await service.getCampaign(BIZ, ID);
+    expect(res.cameBack).toEqual({ days: 14, customers: 4, open: true });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    const q = prisma.$queryRaw.mock.calls[0][0];
+    expect(q.values.filter((v: unknown) => v === BIZ)).toHaveLength(2);
+    expect(q.values).toContain(ID);
+  });
+});

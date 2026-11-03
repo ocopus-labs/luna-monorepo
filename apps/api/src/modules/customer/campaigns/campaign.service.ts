@@ -12,6 +12,7 @@ import {
   CAMPAIGN_FOOTER_VERSION,
   maskEmailAddress,
 } from '@ocopus/domain';
+import { campaignReturn } from './campaign-return';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MailService } from 'src/modules/mail';
 import {
@@ -206,8 +207,11 @@ export class CampaignService {
       this.load(businessId, id),
       this.context(businessId),
     ]);
-    const [campaign] = await this.view(businessId, [c]);
-    return { campaign, timezone: ctx.timezone };
+    const [[campaign], cameBack] = await Promise.all([
+      this.view(businessId, [c]),
+      campaignReturn(this.prisma, businessId, c.id, c.sendStartedAt),
+    ]);
+    return { campaign, timezone: ctx.timezone, cameBack };
   }
 
   /** Legacy stats route: the same figures as the detail. */

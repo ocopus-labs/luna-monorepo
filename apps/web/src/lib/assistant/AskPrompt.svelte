@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { Button, Field, Icon, Input, Popover } from '@ocopus/ui';
   import { assistantPanel } from './panel.svelte';
   import { handoffQuestion } from './handoff';
@@ -60,7 +61,7 @@
         {autofocus}
       />
     </Field.Root>
-    <Button type="submit" variant="outline" disabled={!question.trim()}>Ask</Button>
+    <Button type="submit" variant="outline" disabled={!question.trim()}>{m.ai_u4_x_ask()}</Button>
   </form>
 {/snippet}
 
@@ -80,8 +81,8 @@
     </Popover.Trigger>
     <Popover.Content align="end" sideOffset={6} class="flex w-[22rem] flex-col gap-3 p-4">
       <div class="flex flex-col gap-0.5">
-        <p class="text-sm font-medium text-foreground">Ask the assistant</p>
-        {#if about}<p class="text-sm text-muted-foreground">About {about}</p>{/if}
+        <p class="text-sm font-medium text-foreground">{m.ai_u4_x_ask_title()}</p>
+        {#if about}<p class="text-sm text-muted-foreground">{m.ai_u4_x_about({ subject: about })}</p>{/if}
       </div>
       {@render form(true)}
     </Popover.Content>

@@ -52,6 +52,13 @@ const PAGES = [
   { name: 'payments', path: '/payments' },
   { name: 'inventory', path: '/inventory' },
   { name: 'customers', path: '/customers' },
+  // UI-4e: the customer side and the assistant.
+  { name: 'loyalty', path: '/loyalty' },
+  { name: 'coupons', path: '/coupons' },
+  { name: 'campaigns', path: '/campaigns' },
+  { name: 'reviews', path: '/reviews' },
+  { name: 'privacy-requests', path: '/settings/privacy-requests' },
+  { name: 'assistant', path: '/assistant' },
   { name: 'team', path: '/team' },
   { name: 'settings', path: '/settings' },
   { name: 'menu', path: '/menu' },

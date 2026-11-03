@@ -21,6 +21,8 @@
     CopyButton,
     Icon,
     LedgerTable,
+    ListSkeleton,
+    Section,
     Skeleton,
     toast,
     type LedgerRow,
@@ -141,15 +143,14 @@
   }
 </script>
 
-<section class="flex flex-col gap-3 px-6 py-5" aria-labelledby="cus-loyalty-h">
-  <div class="flex min-h-9 items-center justify-between gap-3">
-    <h3 id="cus-loyalty-h" class="text-sm font-semibold text-foreground">{m.loyalty_title()}</h3>
+<Section level={3} title={m.loyalty_title()} class="gap-3 px-6 py-5">
+  {#snippet actions()}
     {#if access.adjust && !erased && summary.isSuccess}
       <Button variant="outline" size="sm" onclick={() => (adjustOpen = true)}
         ><Icon name="tune" size={16} />{m.loyalty_adjust()}</Button
       >
     {/if}
-  </div>
+  {/snippet}
 
   <SectionView
     state={summarySection}
@@ -183,7 +184,7 @@
             >{tierNext(s)}
           </p>
           {#if s.expiring && s.expiring.points > 0}
-            <p class="flex items-center gap-1.5 text-sm text-warning-soft-foreground tabular-nums">
+            <p class="flex items-center gap-1.5 text-sm text-warning-ink tabular-nums">
               <Icon name="time" size={16} />{m.loyalty_expire_on({
                 points: formatPoints(s.expiring.points),
                 day: shortDay(s.expiring.on),
@@ -238,11 +239,7 @@
           onRetry={() => ledger.refetch()}
           retrying={ledger.isFetching}
         >
-          {#snippet loading()}
-            {#each [0, 1, 2] as i (i)}<div class="flex justify-between py-2.5">
-                <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-24" />
-              </div>{/each}
-          {/snippet}
+          {#snippet loading()}<ListSkeleton rows={3} plain />{/snippet}
           {#snippet empty()}
             <p class="text-sm text-muted-foreground">
               {m.loyalty_history_empty()}
@@ -276,7 +273,7 @@
       </div>
     {/snippet}
   </SectionView>
-</section>
+</Section>
 
 {#if access.adjust && !erased && summary.data}
   <AdjustPointsDialog

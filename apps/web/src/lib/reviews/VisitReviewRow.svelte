@@ -32,8 +32,17 @@
     unhiding?: boolean;
   }
 
-  let { row, client, businessId, tenant, when, onChanged, onHide, onUnhide, unhiding = false }: Props =
-    $props();
+  let {
+    row,
+    client,
+    businessId,
+    tenant,
+    when,
+    onChanged,
+    onHide,
+    onUnhide,
+    unhiding = false,
+  }: Props = $props();
 
   let editing = $state(false);
   let draft = $state('');
@@ -87,7 +96,11 @@
   }
 </script>
 
-<li class={cn('flex flex-col gap-2 py-4', hidden && 'text-muted-foreground')} data-review-row data-review-id={row.id}>
+<li
+  class={cn('flex flex-col gap-2 py-4', hidden && 'text-muted-foreground')}
+  data-review-row
+  data-review-id={row.id}
+>
   <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
     <span class="flex flex-wrap items-center gap-2">
       <ReviewStars rating={row.rating} />
@@ -96,7 +109,9 @@
         {isPublic ? m.reviews_badge_public() : m.reviews_badge_private()}
       </Badge>
       {#if isPublic && row.displayName}
-        <span class="text-[0.8125rem] text-muted-foreground">{m.reviews_by_guest({ name: row.displayName })}</span>
+        <span class="text-[0.8125rem] text-muted-foreground"
+          >{m.reviews_by_guest({ name: row.displayName })}</span
+        >
       {/if}
     </span>
     <span class="text-[0.8125rem] text-muted-foreground">
@@ -112,7 +127,12 @@
   {/if}
 
   {#if row.comment}
-    <p class={cn('text-[0.9375rem] break-words whitespace-pre-line', hidden ? 'text-muted-foreground' : 'text-foreground')}>
+    <p
+      class={cn(
+        'text-[0.9375rem] break-words whitespace-pre-line',
+        hidden ? 'text-muted-foreground' : 'text-foreground',
+      )}
+    >
       {row.comment}
     </p>
   {/if}
@@ -136,8 +156,15 @@
       class="inline-flex min-h-11 items-center self-start text-[0.8125rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
     >
       {row.tableNumber
-        ? m.reviews_order_table({ number: row.orderNumber, type: orderTypeLabel(row.orderType), table: row.tableNumber })
-        : m.reviews_order({ number: row.orderNumber, type: orderTypeLabel(row.orderType) })}
+        ? m.reviews_order_table({
+            number: row.dailyNumber != null ? `#${row.dailyNumber}` : row.orderNumber,
+            type: orderTypeLabel(row.orderType),
+            table: row.tableNumber,
+          })
+        : m.reviews_order({
+            number: row.dailyNumber != null ? `#${row.dailyNumber}` : row.orderNumber,
+            type: orderTypeLabel(row.orderType),
+          })}
     </a>
   {/if}
 
@@ -157,29 +184,56 @@
         <Field.Error message={error} />
       </Field.Root>
       <div class="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" loading={saving} data-testid="reply-save">{m.reviews_reply_save()}</Button>
-        <Button variant="ghost" size="sm" onclick={() => (editing = false)}>{m.common_cancel()}</Button>
+        <Button type="submit" size="sm" class="min-h-10" loading={saving} data-testid="reply-save"
+          >{m.reviews_reply_save()}</Button
+        >
+        <Button variant="ghost" size="sm" class="min-h-10" onclick={() => (editing = false)}
+          >{m.common_cancel()}</Button
+        >
       </div>
     </form>
   {:else if row.reply}
-    <div class="mt-1 flex max-w-xl flex-col gap-1 border-l-2 border-border pl-3" data-testid="review-reply-text">
+    <div
+      class="mt-1 flex max-w-xl flex-col gap-1 border-l-2 border-border pl-3"
+      data-testid="review-reply-text"
+    >
       <p class="text-[0.8125rem] font-medium text-foreground">{m.reviews_reply_label()}</p>
       <p class="text-[0.9375rem] break-words whitespace-pre-line text-foreground">{row.reply}</p>
-      {#if row.repliedAt}<p class="text-[0.8125rem] text-muted-foreground">{when(row.repliedAt)}</p>{/if}
+      {#if row.repliedAt}<p class="text-[0.8125rem] text-muted-foreground">
+          {when(row.repliedAt)}
+        </p>{/if}
     </div>
   {/if}
 
   {#if !editing}
     <div class="-ml-2 flex flex-wrap items-center gap-1">
       {#if row.reply}
-        <Button variant="ghost" size="sm" onclick={startReply} data-testid="review-reply-{row.id}">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="min-h-10"
+          onclick={startReply}
+          data-testid="review-reply-{row.id}"
+        >
           <Icon name="chat" size={16} />{m.reviews_reply_edit()}
         </Button>
-        <Button variant="destructive-ghost" size="sm" onclick={() => (removeOpen = true)} data-testid="review-reply-remove-{row.id}">
+        <Button
+          variant="destructive-ghost"
+          size="sm"
+          class="min-h-10"
+          onclick={() => (removeOpen = true)}
+          data-testid="review-reply-remove-{row.id}"
+        >
           {m.reviews_reply_remove()}
         </Button>
       {:else}
-        <Button variant="ghost" size="sm" onclick={startReply} data-testid="review-reply-{row.id}">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="min-h-10"
+          onclick={startReply}
+          data-testid="review-reply-{row.id}"
+        >
           <Icon name="chat" size={16} />{m.reviews_reply()}
         </Button>
       {/if}
@@ -187,6 +241,7 @@
         <Button
           variant="ghost"
           size="sm"
+          class="min-h-10"
           loading={unhiding}
           onclick={() => onUnhide(row)}
           data-testid="review-unhide-{row.id}"
@@ -194,7 +249,13 @@
           <Icon name="eye" size={16} />{m.reviews_unhide()}
         </Button>
       {:else}
-        <Button variant="ghost" size="sm" onclick={() => onHide(row)} data-testid="review-hide-{row.id}">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="min-h-10"
+          onclick={() => onHide(row)}
+          data-testid="review-hide-{row.id}"
+        >
           <Icon name="eye-off" size={16} />{m.reviews_hide()}
         </Button>
       {/if}

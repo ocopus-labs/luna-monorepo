@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from '@ocopus/i18n/messages';
   import { ASSISTANT_DISCLOSURE_IS_DRAFT, assistantDisclosure } from '@ocopus/domain/browser';
   import { Button, Checkbox, Field } from '@ocopus/ui';
 
@@ -41,7 +42,7 @@
       {copy.heading}
     </h2>
     {#if ASSISTANT_DISCLOSURE_IS_DRAFT}
-      <p class="text-xs text-muted-foreground">Draft notice, pending legal review.</p>
+      <p class="text-xs text-muted-foreground">{m.ai_u4_x_draft_notice()}</p>
     {/if}
   </div>
   {#each copy.body as paragraph, i (i)}
@@ -49,7 +50,7 @@
   {/each}
   {#if readonly}
     {#if acknowledgedOn}
-      <p class="text-sm text-muted-foreground">Acknowledged on {acknowledgedOn}</p>
+      <p class="text-sm text-muted-foreground">{m.ai_u4_x_acknowledged_on({ date: acknowledgedOn })}</p>
     {/if}
   {:else}
     <div class="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
@@ -67,7 +68,7 @@
       </Button>
     </div>
     {#if failed}
-      <p class="text-sm text-destructive" role="alert">Couldn't save. Try again.</p>
+      <p class="text-sm text-destructive" role="alert">{m.ai_u4_x_save_failed()}</p>
     {/if}
   {/if}
 </section>

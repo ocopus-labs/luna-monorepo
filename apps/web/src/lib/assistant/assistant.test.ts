@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { USER_ROLES } from '@ocopus/domain/browser';
 import type { BusinessContext } from '@ocopus/client-core';
-import { codeForReason, composerNotice, stateForCode } from './states';
+import { blocksWholePage, codeForReason, composerNotice, stateForCode } from './states';
 import { suggestionsFor } from './suggestions';
 import { conversationMarkdown, exportFilename } from './export';
 import { assistantAccess } from '$lib/access/assistant-access';
@@ -12,12 +12,12 @@ const staff = { ...owner, canManage: false };
 
 describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
   it.each([
-    ['ROLE_REQUIRED', "The assistant isn't available for your role"],
-    ['NO_TOOLS', 'Your role has no assistant tools'],
+    ['ROLE_REQUIRED', "The assistant isn't part of your role"],
+    ['NO_TOOLS', 'Your role has nothing the assistant can look up'],
     ['NO_PROVIDER', "The assistant can't reach its AI service right now"],
     ['PROVIDER_ERROR', "The assistant can't reach its AI service right now"],
     ['NO_APPROVAL_SECRET', "The assistant isn't set up yet"],
-    ['ASSISTANT_NOT_AVAILABLE', "The assistant isn't available here yet"],
+    ['ASSISTANT_NOT_AVAILABLE', "The assistant isn't open to businesses yet"],
     ['SESSION_NOT_FOUND', 'This conversation was deleted or belongs to someone else'],
     ['NETWORK', "Couldn't reach the server"],
     ['SOMETHING_NEW', 'Something went wrong'],
@@ -37,7 +37,10 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
     expect(s.action).toBeUndefined();
   });
 
-  it('below Pro: only the owner sees the plans link', () => {
+  it('below its plan: names the plan from the registry; only the owner sees the plans link', () => {
+    expect(stateForCode('PLAN_FEATURE_REQUIRED', owner).title).toBe(
+      'The assistant comes with Growth',
+    );
     expect(stateForCode('PLAN_FEATURE_REQUIRED', owner).action?.label).toBe('See plans');
     expect(stateForCode('PLAN_FEATURE_REQUIRED', staff).action).toBeUndefined();
   });
@@ -67,6 +70,31 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
       code: 'SOMETHING_NEW',
       retry: true,
     });
+  });
+
+  it('the server kill switch never names a setting or env var', () => {
+    const s = stateForCode('ASSISTANT_NOT_AVAILABLE', owner);
+    expect(s.kind).toBe('blocked');
+    expect(`${s.title} ${s.body}`).not.toMatch(/AI_TENANT|ENABLE|GROQ|_API_KEY|env/);
+    expect(s.action).toBeUndefined();
+  });
+
+  it('whole-page blocks: switched off, not set up, plan and role; not grace or transient', () => {
+    for (const code of [
+      'ASSISTANT_NOT_AVAILABLE',
+      'NO_APPROVAL_SECRET',
+      'NO_TOOLS',
+      'FEATURE_NOT_IN_PLAN',
+    ])
+      expect(blocksWholePage(code)).toBe(true);
+    for (const code of ['FEATURE_GRACE_READONLY', 'NO_PROVIDER', 'NETWORK', 'RATE_LIMITED', null])
+      expect(blocksWholePage(code)).toBe(false);
+  });
+
+  it('roles are restricted, plans and switches locked', () => {
+    expect(stateForCode('ROLE_REQUIRED', staff).kind).toBe('restricted');
+    expect(stateForCode('FEATURE_DISABLED', staff).kind).toBe('locked');
+    expect(stateForCode('PLAN_FEATURE_REQUIRED', staff).kind).toBe('locked');
   });
 
   it('maps capability reasons to codes', () => {

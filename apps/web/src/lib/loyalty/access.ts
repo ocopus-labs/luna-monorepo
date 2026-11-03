@@ -1,4 +1,5 @@
 import type { CapabilityReason } from '@ocopus/domain/browser';
+import type { PageTab } from '@ocopus/ui';
 import { tenantBase } from '$lib/tenant/paths';
 import { m } from '@ocopus/i18n/messages';
 
@@ -79,4 +80,59 @@ export function loyaltyPage(data: {
           ? m.loyalty_noun_patients()
           : m.loyalty_noun_customers(),
   };
+}
+
+/** The Loyalty area's pages (one route each). */
+export type LoyaltySection = 'overview' | 'tiers' | 'promotions';
+
+/**
+ * The route tabs of the Loyalty area (UI-4e: in the shared `PageHeader`'s
+ * `tabs` slot): Overview, Tiers, Bonus points, as the role allows. None
+ * while the feature is off or the plan lacks it (the page is one gate), and
+ * none when only one would show.
+ */
+export function loyaltyTabs(
+  page: LoyaltyPage,
+  access: LoyaltyAccess,
+  current: LoyaltySection,
+): PageTab[] {
+  if (!access.featureOn || access.planLocked) return [];
+  const tabs = [
+    {
+      id: 'overview' as const,
+      href: `${page.tenant}/loyalty`,
+      label: m.loyalty_tab_overview(),
+      show: access.overview,
+    },
+    {
+      id: 'tiers' as const,
+      href: `${page.tenant}/loyalty/tiers`,
+      label: m.loyalty_tab_tiers(),
+      show: access.tiers,
+    },
+    {
+      id: 'promotions' as const,
+      href: `${page.tenant}/loyalty/promotions`,
+      label: m.mkt_u4_loyalty_tab_bonus(),
+      show: access.promotions,
+    },
+  ]
+    .filter((t) => t.show || t.id === current)
+    .map((t) => ({ href: t.href, label: t.label, current: t.id === current }));
+  return tabs.length > 1 ? tabs : [];
+}
+
+/** Why a Loyalty page can't open, or `null` when it can (UI-4e gate). */
+export type LoyaltyBlock = 'plan' | 'off' | 'role';
+
+export function loyaltyBlock(access: LoyaltyAccess, section: LoyaltySection): LoyaltyBlock | null {
+  if (access.planLocked) return 'plan';
+  if (!access.featureOn) return 'off';
+  const allowed =
+    section === 'overview'
+      ? access.overview
+      : section === 'tiers'
+        ? access.tiers
+        : access.promotions;
+  return allowed ? null : 'role';
 }

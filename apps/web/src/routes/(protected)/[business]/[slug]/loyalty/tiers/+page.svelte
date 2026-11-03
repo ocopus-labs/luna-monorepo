@@ -3,7 +3,6 @@
     ApiError,
     fetchLoyaltyTiers,
     formatCount,
-    formatPoints,
     invalidateLoyalty,
     loyaltyKeys,
     saveLoyaltyTiers,
@@ -13,14 +12,29 @@
     type LoyaltyTierInput,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { Alert, Button, Field, Icon, IconButton, Input, Skeleton, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    DataTable,
+    Field,
+    FormFooter,
+    Icon,
+    IconButton,
+    Input,
+    PageEmpty,
+    PageHeader,
+    PageTabs,
+    TableSkeleton,
+    countColumn,
+    createDataTable,
+    textColumn,
+    toast,
+  } from '@ocopus/ui';
   import { beforeNavigate } from '$app/navigation';
-  import { loyaltyPage } from '$lib/loyalty/access';
+  import { loyaltyBlock, loyaltyPage, loyaltyTabs } from '$lib/loyalty/access';
   import { multiplierLabel } from '$lib/loyalty/format';
-  import LoyaltyHeader from '$lib/loyalty/LoyaltyHeader.svelte';
+  import LoyaltyGate from '$lib/loyalty/LoyaltyGate.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
@@ -31,6 +45,11 @@
    * with lifetime points and never go down; the multiplier scales what each
    * order earns. Members per tier are the server's count. STAFF and the
    * accountant read it.
+   *
+   * UI-4e (List archetype): `PageHeader` with the area's tabs; read-only
+   * roles get the shared `DataTable`, editors the in-place rows with one
+   * sticky `FormFooter` (changes in words); no tiers yet is a first run with
+   * the starter set as its one step. Closed pages are one `LoyaltyGate`.
    */
   let { data }: PageProps = $props();
   const p = $derived(loyaltyPage(data));
@@ -45,6 +64,8 @@
   }));
   const section = $derived(toSectionState(tiers, { isEmpty: () => false }));
   const editable = $derived(!!access?.editTiers);
+  const block = $derived(access ? loyaltyBlock(access, 'tiers') : null);
+  const tabsList = $derived(p && access ? loyaltyTabs(p, access, 'tiers') : []);
 
   interface Row {
     key: string;
@@ -76,6 +97,52 @@
   let baseline = $state('[]');
   const dirty = $derived(editable && JSON.stringify(rows) !== baseline);
   const members = $derived(new Map((tiers.data ?? []).map((t) => [t.id, t.members])));
+  /** Tiers added, removed or changed since the last save (FormFooter, in words). */
+  const changes = $derived.by(() => {
+    if (!dirty) return 0;
+    const before = new Map((JSON.parse(baseline) as Row[]).map((r) => [r.key, JSON.stringify(r)]));
+    let n = 0;
+    for (const r of rows) if (before.get(r.key) !== JSON.stringify(r)) n += 1;
+    const keys = new Set(rows.map((r) => r.key));
+    for (const k of before.keys()) if (!keys.has(k)) n += 1;
+    return Math.max(n, 1);
+  });
+
+  const readModel = createDataTable<LoyaltyTier>({
+    get data() {
+      return tiers.data ?? [];
+    },
+    getRowId: (t) => t.id,
+    columns: [
+      textColumn<LoyaltyTier>({
+        id: 'name',
+        header: m.common_name(),
+        value: (t) => t.name,
+        sub: (t) => (t.perks.length ? t.perks.join(' · ') : null),
+        primary: true,
+        def: { enableSorting: false, size: 320 },
+      }),
+      // A tier that starts at 0 says so: here zero is the rule, not "none".
+      textColumn<LoyaltyTier>({
+        id: 'from',
+        header: m.loyalty_from_lifetime(),
+        value: (t) => formatCount(t.minPoints),
+        def: { enableSorting: false, meta: { numeric: true } },
+      }),
+      textColumn<LoyaltyTier>({
+        id: 'mult',
+        header: m.loyalty_multiplier(),
+        value: (t) => multiplierLabel(t.multiplier),
+        def: { enableSorting: false, meta: { numeric: true } },
+      }),
+      countColumn<LoyaltyTier>({
+        id: 'members',
+        header: m.loyalty_members(),
+        count: (t) => t.members,
+        def: { enableSorting: false },
+      }),
+    ],
+  });
 
   // Seed the draft from the server, and again after a save or a refetch
   // when nothing is being edited.
@@ -168,8 +235,8 @@
     seed(tiers.data ?? []);
   }
 
-  async function save(event: SubmitEvent) {
-    event.preventDefault();
+  async function save(event?: SubmitEvent) {
+    event?.preventDefault();
     touched = true;
     orderError = null;
     error = null;
@@ -215,32 +282,31 @@
   ></svelte:head
 >
 
+{#snippet header(description: string)}
+  <PageHeader title={m.loyalty_title()} {description}>
+    {#snippet actions()}
+      {#if access?.settings && !block}
+        <Button variant="outline" href={`${p!.tenant}/settings/loyalty`}
+          ><Icon name="settings" size={16} />{m.loyalty_programme_rules()}</Button
+        >
+      {/if}
+    {/snippet}
+    {#snippet tabs()}
+      {#if tabsList.length}<PageTabs label={m.loyalty_title()} tabs={tabsList} />{/if}
+    {/snippet}
+  </PageHeader>
+{/snippet}
+
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
-{:else if access.planLocked}
+{:else if block}
   <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="tiers" lead={m.loyalty_lead_short()} />
-    <PlanLockedNotice
-      feature="loyalty"
-      tenant={p.tenant}
-      owner={access.canEnableFeature}
-      body={m.loyalty_plan_body()}
-    />
-  </div>
-{:else if !access.featureOn || !access.tiers}
-  <div class="flex flex-col gap-8">
-    <LoyaltyHeader page={p} {access} current="tiers" lead={m.loyalty_tiers_lead_short()} />
-    <StateNotice
-      icon={!access.featureOn ? 'lock' : 'forbidden'}
-      title={!access.featureOn ? m.loyalty_off_title() : m.loyalty_tiers_forbidden()}
-      body={!access.featureOn ? m.loyalty_off_owner() : m.loyalty_role_forbidden()}
-      href={!access.featureOn && access.canEnableFeature ? `${p.tenant}/settings/features` : null}
-      action={m.loyalty_open_features()}
-    />
+    {@render header(m.loyalty_tiers_lead_short())}
+    <LoyaltyGate page={p} {access} {block} section="tiers" />
   </div>
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <LoyaltyHeader page={p} {access} current="tiers" lead={m.loyalty_tiers_lead()} />
+    {@render header(m.loyalty_tiers_lead())}
 
     <SectionView
       state={section}
@@ -250,66 +316,31 @@
       retrying={tiers.isFetching}
     >
       {#snippet loading()}
-        <div class="divide-y border-y">
-          {#each [0, 1, 2] as i (i)}
-            <div class="flex items-center gap-6 py-3.5">
-              <Skeleton class="h-4 w-28" /><Skeleton class="h-4 w-20" /><Skeleton
-                class="h-4 w-14"
-              /><Skeleton class="h-4 flex-1" />
-            </div>
-          {/each}
-        </div>
+        <TableSkeleton
+          label={m.loyalty_tab_tiers()}
+          headers={[
+            m.common_name(),
+            m.loyalty_from_lifetime(),
+            m.loyalty_multiplier(),
+            m.loyalty_members(),
+          ]}
+          rows={3}
+        />
       {/snippet}
       {#snippet empty()}{/snippet}
       {#snippet data(list)}
         {#if !editable}
           <!-- read-only: STAFF, the accountant, or the plan grace period -->
           {#if list.length}
-            <table class="w-full border-collapse text-[0.875rem]">
-              <caption class="sr-only">{m.loyalty_tiers_caption()}</caption>
-              <thead>
-                <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
-                  <th scope="col" class="py-2 pr-3 font-medium">{m.common_name()}</th>
-                  <th scope="col" class="py-2 pr-3 text-right font-medium"
-                    >{m.loyalty_from_lifetime()}</th
-                  >
-                  <th scope="col" class="py-2 pr-3 text-right font-medium"
-                    >{m.loyalty_multiplier()}</th
-                  >
-                  <th scope="col" class="py-2 pr-3 font-medium max-sm:hidden"
-                    >{m.loyalty_perks()}</th
-                  >
-                  <th scope="col" class="py-2 text-right font-medium">{m.loyalty_members()}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y">
-                {#each list as t (t.id)}
-                  <tr>
-                    <td class="py-3 pr-3 font-medium text-foreground">
-                      {t.name}
-                      {#if t.perks.length}<span
-                          class="block text-xs font-normal text-muted-foreground sm:hidden"
-                          >{t.perks.join(' · ')}</span
-                        >{/if}
-                    </td>
-                    <td class="py-3 pr-3 text-right text-foreground tabular-nums"
-                      >{formatPoints(t.minPoints)}</td
-                    >
-                    <td class="py-3 pr-3 text-right text-foreground tabular-nums"
-                      >{multiplierLabel(t.multiplier)}</td
-                    >
-                    <td class="py-3 pr-3 text-muted-foreground max-sm:hidden"
-                      >{t.perks.join(' · ') || '—'}</td
-                    >
-                    <td class="py-3 text-right text-foreground tabular-nums"
-                      >{formatCount(t.members)}</td
-                    >
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
+            <DataTable model={readModel} label={m.loyalty_tiers_caption()} />
           {:else}
-            <p class="text-sm text-muted-foreground">{m.loyalty_tiers_none_ro()}</p>
+            <PageEmpty
+              kind="first-run"
+              level={2}
+              icon="loyalty"
+              title={m.mkt_u4_loyalty_tiers_none_title()}
+              description={m.loyalty_tiers_none_ro()}
+            />
           {/if}
           {#if access.graceReadOnly}
             <p class="text-sm text-muted-foreground">
@@ -401,15 +432,33 @@
                 {/each}
               </ul>
             {:else}
-              <div class="flex flex-col items-start gap-3 py-2">
-                <p class="text-sm text-muted-foreground">
-                  {m.loyalty_tiers_none_edit()}
-                </p>
-                <Button variant="outline" onclick={useStarter}>{m.loyalty_starter_button()}</Button>
-              </div>
+              <PageEmpty
+                kind="first-run"
+                level={2}
+                icon="loyalty"
+                title={m.mkt_u4_loyalty_tiers_none_title()}
+                description={m.loyalty_tiers_none_edit()}
+                action={{ label: m.loyalty_starter_button(), onclick: useStarter }}
+                secondary={{ label: m.loyalty_add_tier(), onclick: addRow, icon: 'plus' }}
+              >
+                {#snippet preview()}
+                  <div
+                    class="flex max-w-xl flex-col divide-y divide-dashed rounded-2xl border border-dashed"
+                    aria-hidden="true"
+                  >
+                    {#each [m.loyalty_starter_silver(), m.loyalty_starter_gold(), m.loyalty_starter_platinum()] as name (name)}
+                      <div class="flex items-center gap-4 px-4 py-3 text-sm text-muted-foreground">
+                        <span class="size-8 shrink-0 rounded-full hatch text-border"></span>
+                        <span>{name}</span>
+                        <span class="ml-auto h-3 w-14 rounded hatch text-border"></span>
+                      </div>
+                    {/each}
+                  </div>
+                {/snippet}
+              </PageEmpty>
             {/if}
 
-            <div class="flex flex-col gap-1">
+            <div class="flex flex-col gap-1" class:hidden={!rows.length}>
               <Button variant="ghost" class="-ml-3 self-start px-3" onclick={addRow}
                 ><Icon name="plus" size={16} />{m.loyalty_add_tier()}</Button
               >
@@ -418,20 +467,15 @@
               </p>
             </div>
 
-            {#if error}<Alert tone="destructive">{error}</Alert>{/if}
-
             {#if dirty || saving}
-              <div
-                class="sticky bottom-0 -mx-1 flex flex-wrap items-center justify-end gap-2 border-t bg-background px-1 py-3 max-sm:bottom-16"
-              >
-                <span class="mr-auto text-sm text-muted-foreground">{m.loyalty_unsaved()}</span>
-                <Button variant="outline" onclick={discard} disabled={saving}
-                  >{m.common_discard()}</Button
-                >
-                <Button type="submit" disabled={saving}
-                  >{saving ? m.common_saving() : m.loyalty_save_tiers()}</Button
-                >
-              </div>
+              <FormFooter
+                {changes}
+                {saving}
+                error={error ??
+                  (touched && (orderError || duplicateName) ? m.settings_save_unsaved() : null)}
+                onSave={() => void save()}
+                onDiscard={discard}
+              />
             {/if}
           </form>
         {/if}

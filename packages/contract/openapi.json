@@ -10029,6 +10029,16 @@
       },
       "CampaignDetailResponseDto": {
         "properties": {
+          "cameBack": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignReturnDto"
+              }
+            ],
+            "description": "Null until sending started.",
+            "nullable": true,
+            "type": "object"
+          },
           "campaign": {
             "$ref": "#/components/schemas/CampaignViewDto"
           },
@@ -10039,7 +10049,8 @@
         },
         "required": [
           "campaign",
-          "timezone"
+          "timezone",
+          "cameBack"
         ],
         "type": "object"
       },
@@ -10186,6 +10197,28 @@
         },
         "required": [
           "campaigns"
+        ],
+        "type": "object"
+      },
+      "CampaignReturnDto": {
+        "properties": {
+          "customers": {
+            "description": "Distinct recipients sent the email who ordered within `days` of it.",
+            "type": "number"
+          },
+          "days": {
+            "description": "The window after each recipient's email, in days (14).",
+            "type": "number"
+          },
+          "open": {
+            "description": "Some windows are still open, so the figure can still grow.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "days",
+          "customers",
+          "open"
         ],
         "type": "object"
       },
@@ -12273,11 +12306,15 @@
               "$ref": "#/components/schemas/CouponRedemptionRowDto"
             },
             "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/CouponUsageDto"
           }
         },
         "required": [
           "coupon",
-          "redemptions"
+          "redemptions",
+          "usage"
         ],
         "type": "object"
       },
@@ -12380,6 +12417,60 @@
           "expired",
           "inactive",
           "archived"
+        ],
+        "type": "object"
+      },
+      "CouponUsageDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "discount": {
+            "description": "Discount given over the 26 weeks on the uses that stand, a decimal string.",
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/CouponUsageWeekDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "timeZone",
+          "currency",
+          "weeks",
+          "discount"
+        ],
+        "type": "object"
+      },
+      "CouponUsageWeekDto": {
+        "properties": {
+          "discount": {
+            "description": "Discount given on the uses that stand, a decimal string.",
+            "type": "string"
+          },
+          "released": {
+            "description": "Uses given back (order cancelled, refunded in full, coupon removed).",
+            "type": "number"
+          },
+          "uses": {
+            "description": "Uses that still stand.",
+            "type": "number"
+          },
+          "weekStart": {
+            "description": "Monday of the week, `YYYY-MM-DD` in the business time zone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weekStart",
+          "uses",
+          "released",
+          "discount"
         ],
         "type": "object"
       },
@@ -16383,6 +16474,93 @@
         ],
         "type": "object"
       },
+      "CustomerActivityCellDto": {
+        "properties": {
+          "customers": {
+            "type": "number"
+          },
+          "frequency": {
+            "enum": [
+              "f1",
+              "f2",
+              "f4",
+              "f10"
+            ],
+            "type": "string"
+          },
+          "recency": {
+            "enum": [
+              "r30",
+              "r90",
+              "r180",
+              "r365",
+              "older"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "recency",
+          "frequency",
+          "customers"
+        ],
+        "type": "object"
+      },
+      "CustomerActivityMonthDto": {
+        "properties": {
+          "month": {
+            "description": "`YYYY-MM` on the business calendar.",
+            "type": "string"
+          },
+          "newCustomers": {
+            "description": "Customers whose first completed order was this month.",
+            "type": "number"
+          },
+          "returningCustomers": {
+            "description": "Customers with a completed order this month and an earlier one before it.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "newCustomers",
+          "returningCustomers"
+        ],
+        "type": "object"
+      },
+      "CustomerActivityResponseDto": {
+        "properties": {
+          "months": {
+            "description": "The last six months, oldest first, zeros filled.",
+            "items": {
+              "$ref": "#/components/schemas/CustomerActivityMonthDto"
+            },
+            "type": "array"
+          },
+          "neverVisited": {
+            "description": "Listed customers with no completed order.",
+            "type": "number"
+          },
+          "recency": {
+            "description": "Every recency × frequency pair (5 × 4), zeros filled.",
+            "items": {
+              "$ref": "#/components/schemas/CustomerActivityCellDto"
+            },
+            "type": "array"
+          },
+          "withVisits": {
+            "description": "Listed customers with at least one completed order.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "months",
+          "recency",
+          "neverVisited",
+          "withVisits"
+        ],
+        "type": "object"
+      },
       "CustomerAddressDto": {
         "properties": {
           "city": {
@@ -17051,7 +17229,17 @@
           "createdAt": {
             "type": "string"
           },
+          "dailyNumber": {
+            "description": "The day's bill number (\"#23\"); null before one is given.",
+            "nullable": true,
+            "type": "number"
+          },
           "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "description": "The invoice number once the order is invoiced.",
+            "nullable": true,
             "type": "string"
           },
           "orderNumber": {
@@ -17073,6 +17261,8 @@
           }
         },
         "required": [
+          "dailyNumber",
+          "invoiceNumber",
           "id",
           "orderNumber",
           "orderType",
@@ -80345,6 +80535,37 @@
             "description": ""
           }
         },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/activity": {
+      "get": {
+        "operationId": "CustomerController_getActivity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerActivityResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Who comes back (UI-4e): new vs returning customers by month and recency ×\nfrequency buckets. Counts only, no personal data: the figure strip's roles.",
         "tags": [
           "Customer"
         ]

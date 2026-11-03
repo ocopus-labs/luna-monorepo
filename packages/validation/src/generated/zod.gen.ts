@@ -2226,6 +2226,12 @@ export const zCampaignFrequencyCapViewDto = z.object({
     days: z.number()
 });
 
+export const zCampaignReturnDto = z.object({
+    customers: z.number(),
+    days: z.number(),
+    open: z.boolean()
+});
+
 export const zCampaignSegmentRefDto = z.object({
     id: z.string(),
     name: z.string()
@@ -2287,6 +2293,7 @@ export const zCampaignViewDto = z.object({
 });
 
 export const zCampaignDetailResponseDto = z.object({
+    cameBack: zCampaignReturnDto.nullable(),
     campaign: zCampaignViewDto,
     timezone: z.string()
 });
@@ -2744,6 +2751,20 @@ export const zCouponStatusCountsDto = z.object({
     scheduled: z.number()
 });
 
+export const zCouponUsageWeekDto = z.object({
+    discount: z.string(),
+    released: z.number(),
+    uses: z.number(),
+    weekStart: z.string()
+});
+
+export const zCouponUsageDto = z.object({
+    currency: z.string(),
+    discount: z.string(),
+    timeZone: z.string(),
+    weeks: z.array(zCouponUsageWeekDto)
+});
+
 export const zCouponViewDto = z.object({
     active: z.boolean(),
     archivedAt: z.iso.datetime().nullable(),
@@ -2769,7 +2790,8 @@ export const zCouponViewDto = z.object({
 
 export const zCouponDetailResponseDto = z.object({
     coupon: zCouponViewDto,
-    redemptions: z.array(zCouponRedemptionRowDto)
+    redemptions: z.array(zCouponRedemptionRowDto),
+    usage: zCouponUsageDto
 });
 
 export const zCouponListResponseDto = z.object({
@@ -3403,6 +3425,36 @@ export const zCurrentClockResponseDto = z.object({
     shift: zClockShiftDto.nullable()
 });
 
+export const zCustomerActivityCellDto = z.object({
+    customers: z.number(),
+    frequency: z.enum([
+        'f1',
+        'f2',
+        'f4',
+        'f10'
+    ]),
+    recency: z.enum([
+        'r30',
+        'r90',
+        'r180',
+        'r365',
+        'older'
+    ])
+});
+
+export const zCustomerActivityMonthDto = z.object({
+    month: z.string(),
+    newCustomers: z.number(),
+    returningCustomers: z.number()
+});
+
+export const zCustomerActivityResponseDto = z.object({
+    months: z.array(zCustomerActivityMonthDto),
+    neverVisited: z.number(),
+    recency: z.array(zCustomerActivityCellDto),
+    withVisits: z.number()
+});
+
 export const zCustomerAddressDto = z.object({
     city: z.string().max(100).optional(),
     postalCode: z.string().regex(/^\d{6}$/).optional(),
@@ -3555,7 +3607,9 @@ export const zCustomerOrderItemDto = z.object({
 
 export const zCustomerOrderRowDto = z.object({
     createdAt: z.string(),
+    dailyNumber: z.number().nullable(),
     id: z.string(),
+    invoiceNumber: z.string().nullable(),
     orderNumber: z.string(),
     orderType: z.string(),
     paymentStatus: z.string(),
@@ -20991,6 +21045,12 @@ export const zCustomerControllerCreatePath = z.object({
 });
 
 export const zCustomerControllerCreateResponse = zCustomerRecordResponseDto;
+
+export const zCustomerControllerGetActivityPath = z.object({
+    businessId: z.string()
+});
+
+export const zCustomerControllerGetActivityResponse = zCustomerActivityResponseDto;
 
 export const zCustomerControllerConsentNoticePath = z.object({
     businessId: z.string()

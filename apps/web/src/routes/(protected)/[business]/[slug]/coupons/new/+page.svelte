@@ -1,15 +1,18 @@
 <script lang="ts">
-  import { Button, Icon } from '@ocopus/ui';
+  import { PageEmpty, PageHeader } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { couponsPage } from '$lib/coupons/access';
   import CouponForm from '$lib/coupons/CouponForm.svelte';
-  import CouponsNotice from '$lib/coupons/CouponsNotice.svelte';
-  import StateNotice from '$lib/section/StateNotice.svelte';
+  import CouponsGate from '$lib/coupons/CouponsGate.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
   import { m } from '@ocopus/i18n/messages';
 
-  /** New coupon (customers-brief §5.5): the builder with its summary rail. */
+  /**
+   * New coupon (customers-brief §5.5): the builder with its summary rail.
+   * UI-4e: under the shared `PageHeader` (back to Coupons); closed or
+   * read-only states are `PageEmpty`.
+   */
   let { data }: PageProps = $props();
   const p = $derived(couponsPage(data));
   const access = $derived(data.coupons);
@@ -28,30 +31,20 @@
   <!-- the tenant layout renders the outcome -->
 {:else}
   <div class="flex flex-col gap-8 pb-8">
-    <header class="flex flex-col gap-3">
-      <Button
-        variant="ghost"
-        size="sm"
-        href={`${p.tenant}/coupons`}
-        class="-ml-3 self-start text-muted-foreground"
-        ><Icon name="arrow-left" size={16} />{m.coupons_title()}</Button
-      >
-      <div class="flex flex-col gap-1">
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {m.coupons_new()}
-        </h1>
-        <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          {m.coupons_new_lead()}
-        </p>
-      </div>
-    </header>
+    <PageHeader
+      title={m.coupons_new()}
+      description={m.coupons_new_lead()}
+      back={{ href: `${p.tenant}/coupons`, label: m.coupons_title() }}
+    />
     {#if !access.read}
-      <CouponsNotice page={p} {access} />
+      <CouponsGate page={p} {access} />
     {:else if !access.create}
-      <StateNotice
-        icon="lock"
+      <PageEmpty
+        kind="locked"
+        level={2}
+        icon="coupons"
         title={m.coupons_new_wait_title()}
-        body={m.coupons_new_wait_body()}
+        description={m.coupons_new_wait_body()}
       />
     {:else}
       <CouponForm

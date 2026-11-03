@@ -110,9 +110,10 @@ test('store credit: a top-up from the customer profile', async ({ page }) => {
   await signInAs(page, host.email);
 
   await openPage(page, host, '/customers');
+  // The customer book (the "Who comes back" charts carry their own data tables).
   await page
-    .locator('table')
-    .getByRole('button', { name: new RegExp(`^${customerName}`) })
+    .getByRole('table', { name: 'Customers' })
+    .getByRole('link', { name: new RegExp(`^${customerName}`) })
     .click();
   const sheet = page.getByRole('dialog', { name: customerName });
   const section = sheet.locator('[data-customer-store-credit]');

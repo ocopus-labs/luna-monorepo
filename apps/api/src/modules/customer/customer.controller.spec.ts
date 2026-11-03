@@ -48,6 +48,7 @@ const ALL_ROUTES = [
   'search',
   'lookup',
   'getStats',
+  'getActivity',
   'getInsights',
   'exportCsv',
   'duplicates',
@@ -78,7 +79,10 @@ const MANAGER_ONLY = [
 ] as const;
 
 const TILL = ALL_ROUTES.filter(
-  (m) => m !== 'getStats' && !(MANAGER_ONLY as readonly string[]).includes(m),
+  (m) =>
+    m !== 'getStats' &&
+    m !== 'getActivity' &&
+    !(MANAGER_ONLY as readonly string[]).includes(m),
 );
 
 describe('CustomerController — role metadata', () => {
@@ -120,11 +124,15 @@ describe('CustomerController — role metadata', () => {
     expect(rolesFor('getStats')).toEqual([...FLOOR, R.ACCOUNTANT]);
   });
 
-  it('stats is the only route the accountant can reach', () => {
+  it('activity (counts only) adds ACCOUNTANT to the floor, like stats', () => {
+    expect(rolesFor('getActivity')).toEqual([...FLOOR, R.ACCOUNTANT]);
+  });
+
+  it('stats and activity are the only routes the accountant can reach', () => {
     const reachable = ALL_ROUTES.filter((m) =>
       rolesFor(m)?.includes(R.ACCOUNTANT),
     );
-    expect(reachable).toEqual(['getStats']);
+    expect(reachable).toEqual(['getStats', 'getActivity']);
   });
 });
 

@@ -38,6 +38,9 @@ async function as(page: Page, email: string) {
   await page.waitForLoadState('networkidle');
 }
 
+/** The customer book (the "Who comes back" charts carry their own data tables). */
+const book = (page: Page) => page.getByRole('table', { name: 'Customers' });
+
 /** Search, retrying the fill until the hydrated page has run the query. */
 async function search(page: Page, term: string, expectText: string | RegExp) {
   const box = page.getByRole('searchbox', { name: /Search customers/ });
@@ -51,12 +54,12 @@ test('STAFF: masked list, full phone on an opened profile, no manager actions', 
   await as(page, f.staff.email);
   await expect(page.getByRole('heading', { name: 'Customers', level: 1 })).toBeVisible();
   await expect(page.getByText(/partly hidden in the list/)).toBeVisible();
-  const table = page.locator('table');
+  const table = book(page);
   await expect(table.getByText(shown(f.asha.phone))).toHaveCount(0);
   await expect(table.getByText('•••• 3210').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'More customer actions' })).toHaveCount(0);
 
-  await table.getByRole('button', { name: /^Ravi Kumar/ }).click();
+  await table.getByRole('link', { name: /^Ravi Kumar/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Ravi Kumar' });
   await expect(sheet.getByText(shown(f.ravi.phone))).toBeVisible();
   await expect(sheet.getByRole('button', { name: /More for/ })).toHaveCount(0);
@@ -70,9 +73,9 @@ test('search finds the same customer from any phone form; the term never reaches
   for (const form of [local10(f.ravi.phone), `0${local10(f.ravi.phone)}`, `+91 ${local10(f.ravi.phone).slice(0, 5)} ${local10(f.ravi.phone).slice(5)}`]) {
     await expect(async () => {
       await box.fill(form);
-      await expect(page.locator('table tbody tr')).toHaveCount(1, { timeout: 3_000 });
+      await expect(book(page).locator('tbody tr')).toHaveCount(1, { timeout: 3_000 });
     }).toPass({ timeout: 20_000 });
-    await expect(page.locator('table').getByText('Ravi Kumar')).toBeVisible();
+    await expect(book(page).getByText('Ravi Kumar')).toBeVisible();
     expect(page.url()).not.toContain(local10(f.ravi.phone).slice(-6));
   }
   await search(page, local10(f.ravi.phone).slice(0, 6), /Phone and email need the full number/);
@@ -83,7 +86,7 @@ test('search finds the same customer from any phone form; the term never reaches
 
 test('manager records email consent and the history shows it', async ({ page }) => {
   await as(page, f.manager.email);
-  await page.locator('table').getByRole('button', { name: /^Meera Iyer/ }).click();
+  await book(page).getByRole('link', { name: /^Meera Iyer/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Meera Iyer' });
   await sheet.getByRole('button', { name: 'Record consent' }).click();
   const dialog = page.getByRole('dialog', { name: 'Record email consent' });
@@ -112,7 +115,7 @@ test('manager merges the duplicate: orders add up and the duplicate stops findin
 
 test('manager erases a customer: kept as "Erased customer", not findable by phone', async ({ page }) => {
   await as(page, f.manager.email);
-  await page.locator('table').getByRole('button', { name: /^Ravi Kumar/ }).click();
+  await book(page).getByRole('link', { name: /^Ravi Kumar/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Ravi Kumar' });
   await sheet.getByRole('button', { name: 'More for Ravi Kumar' }).click();
   await page.getByRole('menuitem', { name: 'Erase this customer' }).click();
@@ -126,11 +129,11 @@ test('manager erases a customer: kept as "Erased customer", not findable by phon
 
   await search(page, f.ravi.phone, 'Nobody matches');
   await page.goto(`${list()}?status=erased`);
-  await expect(page.locator('table').getByText(/Erased customer/)).toBeVisible();
+  await expect(book(page).getByText(/Erased customer/)).toBeVisible();
 });
 
 test('ACCOUNTANT sees the figures only', async ({ page }) => {
   await as(page, f.accountant.email);
   await expect(page.getByText('Customer details are limited to managers and staff')).toBeVisible();
-  await expect(page.locator('table')).toHaveCount(0);
+  await expect(book(page)).toHaveCount(0);
 });

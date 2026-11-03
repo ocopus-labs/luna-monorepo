@@ -26,22 +26,27 @@
   import {
     Badge,
     Button,
-    EmptyState,
-    Field,
+    FilterBar,
     Icon,
+    Kpi,
+    KpiGrid,
+    ListSkeleton,
+    PageEmpty,
+    PageHeader,
     PageTabs,
+    Section,
     Select,
-    Skeleton,
     cn,
     toast,
     type PageTab,
   } from '@ocopus/ui';
+  import { BarList, type BarListItem } from '@ocopus/ui/charts';
+  import { verticalOf } from '@ocopus/domain/browser';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { m } from '@ocopus/i18n/messages';
   import HideReviewDialog from '$lib/reviews/HideReviewDialog.svelte';
   import ReviewStars from '$lib/reviews/ReviewStars.svelte';
-  import ReviewSummaryStrip from '$lib/reviews/ReviewSummaryStrip.svelte';
   import VisitReviewRow from '$lib/reviews/VisitReviewRow.svelte';
   import { deliveryReasonLabel, hideReasonLabel } from '$lib/reviews/labels';
   import SectionView from '$lib/section/SectionView.svelte';
@@ -52,7 +57,9 @@
   /**
    * Reviews (consumer-pages-plan v2 §7.2, CX9), owners and managers only:
    * what guests said about their visit (public and private), their dish
-   * thumbs, and the private delivery ratings. A summary strip on top;
+   * thumbs, and the private delivery ratings (UI-4e Overview). The summary
+   * leads with the average visit rating and how the stars split; the tiles
+   * are things to act on (unreplied, private); zeros fold away;
    * filters live in the URL. The owner replies in place and may hide a
    * review only with a listed reason (a platform admin can restore it).
    * Delivery reasons are listed per rider for coaching: no score, no rank.
@@ -70,7 +77,11 @@
   const PAGE = 25;
   const params = $derived(page.url.searchParams);
   const tab = $derived<Tab>(
-    params.get('tab') === 'dishes' ? 'dishes' : params.get('tab') === 'delivery' ? 'delivery' : 'visits',
+    params.get('tab') === 'dishes'
+      ? 'dishes'
+      : params.get('tab') === 'delivery'
+        ? 'delivery'
+        : 'visits',
   );
   const rating = $derived.by(() => {
     const n = Number(params.get('stars'));
@@ -92,7 +103,9 @@
       : null,
   );
   const thumbs = $derived<Thumbs | null>(
-    params.get('thumbs') === 'up' || params.get('thumbs') === 'down' ? (params.get('thumbs') as Thumbs) : null,
+    params.get('thumbs') === 'up' || params.get('thumbs') === 'down'
+      ? (params.get('thumbs') as Thumbs)
+      : null,
   );
   const driverId = $derived(params.get('rider') || null);
   const skip = $derived(Math.max(0, Number(params.get('from')) || 0));
@@ -132,10 +145,16 @@
     enabled: enabled && tab === 'delivery',
     placeholderData: (prev: DeliveryFeedbackList | undefined) => prev,
   }));
-  const visitState = $derived(toSectionState(visits, { isEmpty: (d) => d.total === 0 && !filtered }));
-  const dishState = $derived(toSectionState(dishes, { isEmpty: (d) => d.total === 0 && !filtered }));
+  const visitState = $derived(
+    toSectionState(visits, { isEmpty: (d) => d.total === 0 && !filtered }),
+  );
+  const dishState = $derived(
+    toSectionState(dishes, { isEmpty: (d) => d.total === 0 && !filtered }),
+  );
   const deliveryState = $derived(
-    toSectionState(delivery, { isEmpty: (d) => d.total === 0 && !filtered && d.drivers.length === 0 }),
+    toSectionState(delivery, {
+      isEmpty: (d) => d.total === 0 && !filtered && d.drivers.length === 0,
+    }),
   );
   const total = $derived(
     tab === 'visits'
@@ -162,11 +181,69 @@
   const setParam = (k: string, v: string) =>
     goto(href({ [k]: v || null }), { replaceState: true, keepFocus: true, noScroll: true });
 
-  const tabs = $derived<PageTab[]>([
-    { href: href({}, 'visits'), label: m.reviews_tab_visits(), count: null, current: tab === 'visits' },
-    { href: href({}, 'dishes'), label: m.reviews_tab_dishes(), count: null, current: tab === 'dishes' },
-    { href: href({}, 'delivery'), label: m.reviews_tab_delivery(), count: null, current: tab === 'delivery' },
+  // Item words by vertical: a shop's guests rate products, a salon's services.
+  const vertical = $derived(verticalOf(ctx?.business.type));
+  const itemsTab = $derived(
+    vertical === 'restaurant'
+      ? m.reviews_tab_dishes()
+      : vertical === 'retail'
+        ? m.cust_u4_rev_tab_products()
+        : vertical === 'services'
+          ? m.cust_u4_rev_tab_services()
+          : m.cust_u4_rev_tab_items(),
+  );
+  const itemsLiked = $derived(
+    vertical === 'restaurant'
+      ? m.reviews_stat_dishes()
+      : vertical === 'retail'
+        ? m.cust_u4_rev_products_liked()
+        : vertical === 'services'
+          ? m.cust_u4_rev_services_liked()
+          : m.cust_u4_rev_items_liked(),
+  );
+  // Delivery ratings only matter to a food business, or one that has some.
+  const showDelivery = $derived(
+    vertical === 'restaurant' || (summary.data?.delivery.count ?? 0) > 0 || tab === 'delivery',
+  );
+  const pageTabs = $derived<PageTab[]>([
+    {
+      href: href({}, 'visits'),
+      label: m.reviews_tab_visits(),
+      count: null,
+      current: tab === 'visits',
+    },
+    { href: href({}, 'dishes'), label: itemsTab, count: null, current: tab === 'dishes' },
+    ...(showDelivery
+      ? [
+          {
+            href: href({}, 'delivery'),
+            label: m.reviews_tab_delivery(),
+            count: null,
+            current: tab === 'delivery',
+          },
+        ]
+      : []),
   ]);
+
+  // ── The summary (counts only; owners and managers) ──
+  const sum = $derived(summary.data ?? null);
+  const nothingYet = $derived(
+    !!sum && sum.visits.count === 0 && sum.dishes.count === 0 && sum.delivery.count === 0,
+  );
+  const STAR_TONE = { 5: 1, 4: 1, 3: 'muted', 2: 'warning', 1: 'destructive' } as const;
+  const stars = $derived<BarListItem[]>(
+    sum
+      ? ([5, 4, 3, 2, 1] as const).map((n) => ({
+          id: `s${n}`,
+          label: m.reviews_stars_short({ n }),
+          value: sum.visits.distribution[String(n) as '1' | '2' | '3' | '4' | '5'] ?? 0,
+          display: String(sum.visits.distribution[String(n) as '1' | '2' | '3' | '4' | '5'] ?? 0),
+          tone: STAR_TONE[n],
+        }))
+      : [],
+  );
+  const unreplied = $derived(sum ? Math.max(0, sum.visits.count - sum.visits.repliedCount) : 0);
+  const avg = (n: number | null | undefined) => (n == null ? null : n.toFixed(1));
 
   const starOptions = $derived([
     { value: '', label: m.common_all() },
@@ -200,7 +277,9 @@
     { value: '', label: m.reviews_driver_any() },
     ...riders.map((d) => ({ value: d.driverId, label: d.name })),
     // A rider not in this list (an old link): named as "a rider", never by a raw id.
-    ...(driverId && !riders.some((d) => d.driverId === driverId) ? [{ value: driverId, label: m.reviews_delivery_no_rider() }] : []),
+    ...(driverId && !riders.some((d) => d.driverId === driverId)
+      ? [{ value: driverId, label: m.reviews_delivery_no_rider() }]
+      : []),
   ]);
 
   const when = (iso: string | Date) => formatDateTime(iso, { timeZone: timezone });
@@ -275,320 +354,496 @@
   {/if}
 {/snippet}
 
-{#snippet loadingRows()}
-  <div class="divide-y border-y" aria-busy="true">
-    {#each [0, 1, 2, 3, 4] as i (i)}
-      <div class="flex flex-col gap-2 py-4">
-        <Skeleton class="h-4 w-24" /><Skeleton class="h-4 w-64 max-w-full" />
-      </div>
-    {/each}
-  </div>
-{/snippet}
+{#snippet loadingRows()}<ListSkeleton rows={5} plain />{/snippet}
 
 {#snippet noneMatching()}
-  <p class="border-y py-10 text-sm text-muted-foreground">{m.reviews_none_matching()}</p>
+  <PageEmpty
+    kind="filtered"
+    title={m.reviews_none_matching()}
+    onClear={() =>
+      goto(
+        href({ stars: null, who: null, hidden: null, replied: null, thumbs: null, rider: null }),
+      )}
+  />
 {/snippet}
 
-{#snippet filter(label: string, key: string, value: string, options: { value: string; label: string }[])}
-  <Field.Root class="w-full min-w-0 sm:w-48">
-    <Field.Label>{label}</Field.Label>
-    <Select {value} {options} onValueChange={(v) => setParam(key, v)} />
-  </Field.Root>
+{#snippet filter(
+  label: string,
+  key: string,
+  value: string,
+  options: { value: string; label: string }[],
+)}
+  <Select
+    {value}
+    {options}
+    aria-label={`${label}: ${options.find((o) => o.value === value)?.label ?? ''}`}
+    onValueChange={(v) => setParam(key, v)}
+    class="w-full min-w-0 sm:w-52"
+  />
 {/snippet}
 
 {#if !ctx || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
-  <div class="flex flex-col gap-6 pb-40 sm:pb-8" data-reviews-page>
-    <div class="flex flex-col gap-4">
-      <header class="flex min-w-0 flex-col gap-1">
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {m.reviews_title()}
-        </h1>
-        <p class="text-[0.875rem] leading-6 text-muted-foreground">{m.reviews_lead()}</p>
-      </header>
-      {#if access.read}
-        {#if summary.isError && !summary.data}
-          <div class="flex flex-wrap items-center justify-between gap-3 border-y py-3 text-sm" role="status">
-            <p class="text-muted-foreground">{m.reviews_summary_failed()}</p>
-            <Button variant="outline" size="sm" loading={summary.isFetching} onclick={() => summary.refetch()}
-              >{m.common_retry()}</Button
-            >
-          </div>
-        {:else}
-          <ReviewSummaryStrip summary={summary.data} loading={summary.isPending} />
-        {/if}
-        <div class="border-b"><PageTabs label={m.reviews_tabs()} {tabs} /></div>
-      {/if}
-    </div>
+  <div class="flex flex-col gap-10 pb-40 sm:pb-8" data-reviews-page>
+    <PageHeader title={m.reviews_title()} description={m.reviews_lead()}>
+      {#snippet tabs()}
+        {#if access.read && !nothingYet}<PageTabs label={m.reviews_tabs()} tabs={pageTabs} />{/if}
+      {/snippet}
+    </PageHeader>
 
     {#if !access.read}
-      <EmptyState
+      <PageEmpty
+        kind="restricted"
         icon="reviews"
-        align="start"
         title={m.reviews_no_access_title()}
         description={m.reviews_no_access_body()}
       />
-    {:else if tab === 'visits'}
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div class="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap">
-          {@render filter(m.reviews_filter_stars(), 'stars', rating ? String(rating) : '', starOptions)}
-          {@render filter(m.reviews_filter_visibility(), 'who', visibility ?? '', visibilityOptions)}
-          {@render filter(m.reviews_filter_replied(), 'replied', replied ?? '', repliedOptions)}
-          {@render filter(m.reviews_filter_hidden(), 'hidden', hidden ?? '', hiddenOptions)}
-        </div>
-        {#if visits.data?.average != null}
-          <p class="text-sm text-muted-foreground" data-reviews-average>
-            {m.reviews_average({ average: visits.data.average.toFixed(1) })}
-          </p>
-        {/if}
-      </div>
-
-      <SectionView
-        state={visitState}
-        noun={m.reviews_noun()}
-        featureLabel={m.reviews_title()}
-        featureHref={null}
-        onRetry={() => visits.refetch()}
-        retrying={visits.isFetching}
-      >
-        {#snippet loading()}{@render loadingRows()}{/snippet}
-        {#snippet empty()}
-          <EmptyState
-            icon="reviews"
-            align="start"
-            title={m.reviews_visits_empty_title()}
-            description={m.reviews_visits_empty_body()}
-          />
-        {/snippet}
-        {#snippet data(d)}
-          {#if d.items.length === 0}
-            {@render noneMatching()}
-          {:else}
-            <ul
-              class={cn('flex flex-col divide-y border-y', visits.isPlaceholderData && 'opacity-70')}
-              aria-label={m.reviews_tab_visits()}
-            >
-              {#each d.items as r (r.id)}
-                <VisitReviewRow
-                  row={r}
-                  {client}
-                  {businessId}
-                  {tenant}
-                  {when}
-                  onChanged={refresh}
-                  onHide={(row: VisitFeedbackRow) => askHide('visit', row.id)}
-                  onUnhide={(row: VisitFeedbackRow) => unhide('visit', row.id)}
-                  unhiding={unhiding === r.id}
-                />
-              {/each}
-            </ul>
-            {@render pager()}
-          {/if}
-        {/snippet}
-      </SectionView>
-    {:else if tab === 'dishes'}
-      <div class="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap">
-        {@render filter(m.reviews_filter_stars(), 'stars', rating ? String(rating) : '', starOptions)}
-        {@render filter(m.reviews_filter_hidden(), 'hidden', hidden ?? '', hiddenOptions)}
-      </div>
-
-      <SectionView
-        state={dishState}
-        noun={m.reviews_noun()}
-        featureLabel={m.reviews_title()}
-        featureHref={null}
-        onRetry={() => dishes.refetch()}
-        retrying={dishes.isFetching}
-      >
-        {#snippet loading()}{@render loadingRows()}{/snippet}
-        {#snippet empty()}
-          <EmptyState
-            icon="reviews"
-            align="start"
-            title={m.reviews_dishes_empty_title()}
-            description={m.reviews_dishes_empty_lead()}
-          />
-        {/snippet}
-        {#snippet data(d)}
-          {#if d.reviews.length === 0}
-            {@render noneMatching()}
-          {:else}
-            <ul
-              class={cn('flex flex-col divide-y border-y', dishes.isPlaceholderData && 'opacity-70')}
-              aria-label={m.reviews_tab_dishes()}
-            >
-              {#each d.reviews as r (r.id)}
-                {@const isHidden = !!r.hiddenAt}
-                <li class="flex flex-col gap-1.5 py-4" data-dish-review-row data-review-id={r.id}>
-                  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                    <span class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                      <ReviewStars rating={r.rating} kind={r.kind} />
-                      <span
-                        class={cn(
-                          'truncate text-[0.9375rem] font-medium',
-                          isHidden ? 'text-muted-foreground' : 'text-foreground',
-                        )}>{r.menuItemName}</span
-                      >
-                    </span>
-                    <span class="text-[0.8125rem] text-muted-foreground">{when(r.createdAt)}</span>
-                  </div>
-                  {#if isHidden && r.hiddenReason}
-                    <p class="flex items-center gap-1.5 text-[0.8125rem] font-medium text-muted-foreground">
-                      <Icon name="eye-off" size={16} />
-                      {m.reviews_hidden_line({ reason: hideReasonLabel(r.hiddenReason) })}
-                    </p>
-                  {/if}
-                  {#if r.comment}
-                    <p
-                      class={cn(
-                        'text-[0.9375rem] break-words',
-                        isHidden ? 'text-muted-foreground' : 'text-foreground',
-                      )}
-                    >
-                      {r.comment}
-                    </p>
-                  {/if}
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-[0.8125rem] text-muted-foreground">{r.authorName}</span>
-                    {#if isHidden}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        loading={unhiding === r.id}
-                        onclick={() => unhide('dish', r.id)}
-                        data-testid="review-unhide-{r.id}"><Icon name="eye" size={16} />{m.reviews_unhide()}</Button
-                      >
-                    {:else}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onclick={() => askHide('dish', r.id)}
-                        data-testid="review-hide-{r.id}"
-                        ><Icon name="eye-off" size={16} />{m.reviews_hide()}</Button
-                      >
-                    {/if}
-                  </div>
-                </li>
-              {/each}
-            </ul>
-            {@render pager()}
-          {/if}
-        {/snippet}
-      </SectionView>
+    {:else if nothingYet}
+      <PageEmpty
+        kind="first-run"
+        icon="reviews"
+        title={m.cust_u4_rev_empty_title()}
+        description={m.cust_u4_rev_empty_body()}
+      />
     {:else}
-      <p class="flex items-start gap-2 text-sm text-muted-foreground" data-testid="delivery-private-note">
-        <Icon name="lock" size={16} class="mt-0.5 shrink-0" />
-        <span>{m.reviews_delivery_private_note()}</span>
-      </p>
-      <div class="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap">
-        {@render filter(m.reviews_filter_thumbs(), 'thumbs', thumbs ?? '', thumbsOptions)}
-        {@render filter(m.reviews_filter_driver(), 'rider', driverId ?? '', riderOptions)}
+      <div data-testid="reviews-summary">
+        <KpiGrid
+          label={m.reviews_summary_label()}
+          loading={summary.isPending}
+          error={summary.isError && !sum
+            ? {
+                message: m.reviews_summary_failed(),
+                onRetry: () => void summary.refetch(),
+                retrying: summary.isFetching,
+              }
+            : null}
+        >
+          {#snippet lead()}
+            <Kpi
+              emphasis="lead"
+              label={m.cust_u4_rev_average()}
+              value={sum ? (avg(sum.visits.average) ?? m.reviews_stat_none()) : null}
+              sub={sum && sum.visits.count > 0
+                ? m.cust_u4_rev_average_sub({ count: sum.visits.count })
+                : null}
+              loading={summary.isPending}
+            >
+              {#if sum && sum.visits.count > 0}
+                <BarList
+                  label={m.cust_u4_rev_stars_label()}
+                  items={stars}
+                  total={sum.visits.count}
+                />
+              {/if}
+            </Kpi>
+          {/snippet}
+          {#if sum}
+            <Kpi
+              label={m.reviews_stat_last30()}
+              value={String(sum.visits.last30Count)}
+              sub={sum.visits.last30Average != null
+                ? m.reviews_stat_last30_hint({ average: avg(sum.visits.last30Average)! })
+                : m.cust_u4_rev_none_30()}
+            />
+            {#if sum.visits.count > 0}
+              <!-- Unreplied reviews; none left folds to one quiet line. -->
+              <Kpi
+                label={m.cust_u4_rev_unreplied()}
+                value={String(unreplied)}
+                quietLine={unreplied === 0 ? m.cust_u4_rev_all_replied() : null}
+                tone={unreplied > 0 ? 'warning' : 'default'}
+                sub={unreplied > 0
+                  ? m.cust_u4_rev_replied_sub({
+                      replied: sum.visits.repliedCount,
+                      count: sum.visits.count,
+                    })
+                  : null}
+                action={unreplied > 0
+                  ? { href: href({ replied: 'no' }, 'visits'), label: m.cust_u4_rev_reply_now() }
+                  : null}
+              />
+            {/if}
+            {#if sum.visits.privateCount > 0}
+              <Kpi
+                label={m.cust_u4_rev_private()}
+                value={String(sum.visits.privateCount)}
+                sub={m.cust_u4_rev_private_sub()}
+                action={{ href: href({ who: 'private' }, 'visits'), label: m.cust_u4_rev_read() }}
+              />
+            {/if}
+            {#if sum.dishes.count > 0}
+              <Kpi
+                label={itemsLiked}
+                value={sum.dishes.likedPercent != null
+                  ? m.reviews_percent({ n: sum.dishes.likedPercent })
+                  : m.reviews_stat_none()}
+                sub={m.reviews_stat_dishes_hint({ count: sum.dishes.count })}
+              />
+            {/if}
+            {#if sum.delivery.count > 0}
+              <Kpi
+                label={m.reviews_stat_delivery()}
+                value={m.reviews_stat_delivery_value({
+                  up: sum.delivery.up,
+                  down: sum.delivery.down,
+                })}
+                sub={m.reviews_stat_delivery_hint({ count: sum.delivery.count })}
+                tone={sum.delivery.down > sum.delivery.up ? 'warning' : 'default'}
+              />
+            {/if}
+          {/if}
+        </KpiGrid>
       </div>
 
-      <SectionView
-        state={deliveryState}
-        noun={m.reviews_noun()}
-        featureLabel={m.reviews_title()}
-        featureHref={null}
-        onRetry={() => delivery.refetch()}
-        retrying={delivery.isFetching}
-      >
-        {#snippet loading()}{@render loadingRows()}{/snippet}
-        {#snippet empty()}
-          <EmptyState
-            icon="delivery"
-            align="start"
-            title={m.reviews_delivery_empty_title()}
-            description={m.reviews_delivery_empty_body()}
-          />
-        {/snippet}
-        {#snippet data(d)}
-          {#if d.items.length === 0}
-            {@render noneMatching()}
-          {:else}
-            <ul
-              class={cn('flex flex-col divide-y border-y', delivery.isPlaceholderData && 'opacity-70')}
-              aria-label={m.reviews_tab_delivery()}
+      {#if tab === 'visits'}
+        <Section
+          title={m.reviews_tab_visits()}
+          count={visits.data && visitState.status !== 'empty' ? visits.data.total : null}
+        >
+          {#if visitState.status !== 'empty'}
+            <FilterBar
+              count={visits.data?.average != null
+                ? m.reviews_average({ average: visits.data.average.toFixed(1) })
+                : null}
             >
-              {#each d.items as r (r.id)}
-                {@const up = r.thumbs === 'up'}
-                <li class="flex flex-col gap-1.5 py-4" data-testid="delivery-row">
-                  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                    <span class="inline-flex items-center gap-1.5 text-[0.9375rem] font-medium text-foreground">
-                      <Icon
-                        name={up ? 'thumb-up' : 'thumb-down'}
-                        variant="duotone"
-                        size={16}
-                        class={up ? 'text-success' : 'text-muted-foreground'}
-                      />
-                      {up ? m.reviews_delivery_up() : m.reviews_delivery_down()}
-                    </span>
-                    <span class="text-[0.8125rem] text-muted-foreground">{when(r.createdAt)}</span>
-                  </div>
-                  {#if r.reasons.length > 0}
-                    <ul class="flex flex-wrap gap-1.5" aria-label={m.common_reason()}>
-                      {#each r.reasons as reason (reason)}
-                        <li><Badge tone="neutral">
-                          {deliveryReasonLabel(reason)}</Badge
+              {#snippet filters()}
+                {@render filter(
+                  m.reviews_filter_stars(),
+                  'stars',
+                  rating ? String(rating) : '',
+                  starOptions,
+                )}
+                {@render filter(
+                  m.reviews_filter_visibility(),
+                  'who',
+                  visibility ?? '',
+                  visibilityOptions,
+                )}
+                {@render filter(
+                  m.reviews_filter_replied(),
+                  'replied',
+                  replied ?? '',
+                  repliedOptions,
+                )}
+                {@render filter(m.reviews_filter_hidden(), 'hidden', hidden ?? '', hiddenOptions)}
+              {/snippet}
+            </FilterBar>
+          {/if}
+          <SectionView
+            state={visitState}
+            noun={m.reviews_noun()}
+            featureLabel={m.reviews_title()}
+            featureHref={null}
+            onRetry={() => visits.refetch()}
+            retrying={visits.isFetching}
+          >
+            {#snippet loading()}{@render loadingRows()}{/snippet}
+            {#snippet empty()}
+              <PageEmpty
+                kind="first-run"
+                icon="reviews"
+                title={m.reviews_visits_empty_title()}
+                description={m.reviews_visits_empty_body()}
+              />
+            {/snippet}
+            {#snippet data(d)}
+              {#if d.items.length === 0}
+                {@render noneMatching()}
+              {:else}
+                <ul
+                  class={cn(
+                    'flex flex-col divide-y border-y',
+                    visits.isPlaceholderData && 'opacity-70',
+                  )}
+                  aria-label={m.reviews_tab_visits()}
+                >
+                  {#each d.items as r (r.id)}
+                    <VisitReviewRow
+                      row={r}
+                      {client}
+                      {businessId}
+                      {tenant}
+                      {when}
+                      onChanged={refresh}
+                      onHide={(row: VisitFeedbackRow) => askHide('visit', row.id)}
+                      onUnhide={(row: VisitFeedbackRow) => unhide('visit', row.id)}
+                      unhiding={unhiding === r.id}
+                    />
+                  {/each}
+                </ul>
+                {@render pager()}
+              {/if}
+            {/snippet}
+          </SectionView>
+        </Section>
+      {:else if tab === 'dishes'}
+        <Section
+          title={itemsTab}
+          count={dishes.data && dishState.status !== 'empty' ? dishes.data.total : null}
+        >
+          {#if dishState.status !== 'empty'}
+            <FilterBar>
+              {#snippet filters()}
+                {@render filter(
+                  m.reviews_filter_stars(),
+                  'stars',
+                  rating ? String(rating) : '',
+                  starOptions,
+                )}
+                {@render filter(m.reviews_filter_hidden(), 'hidden', hidden ?? '', hiddenOptions)}
+              {/snippet}
+            </FilterBar>
+          {/if}
+
+          <SectionView
+            state={dishState}
+            noun={m.reviews_noun()}
+            featureLabel={m.reviews_title()}
+            featureHref={null}
+            onRetry={() => dishes.refetch()}
+            retrying={dishes.isFetching}
+          >
+            {#snippet loading()}{@render loadingRows()}{/snippet}
+            {#snippet empty()}
+              <PageEmpty
+                kind="first-run"
+                icon="reviews"
+                title={m.reviews_dishes_empty_title()}
+                description={m.reviews_dishes_empty_lead()}
+              />
+            {/snippet}
+            {#snippet data(d)}
+              {#if d.reviews.length === 0}
+                {@render noneMatching()}
+              {:else}
+                <ul
+                  class={cn(
+                    'flex flex-col divide-y border-y',
+                    dishes.isPlaceholderData && 'opacity-70',
+                  )}
+                  aria-label={m.reviews_tab_dishes()}
+                >
+                  {#each d.reviews as r (r.id)}
+                    {@const isHidden = !!r.hiddenAt}
+                    <li
+                      class="flex flex-col gap-1.5 py-4"
+                      data-dish-review-row
+                      data-review-id={r.id}
+                    >
+                      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <span class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                          <ReviewStars rating={r.rating} kind={r.kind} />
+                          <span
+                            class={cn(
+                              'truncate text-[0.9375rem] font-medium',
+                              isHidden ? 'text-muted-foreground' : 'text-foreground',
+                            )}>{r.menuItemName}</span
                           >
+                        </span>
+                        <span class="text-[0.8125rem] text-muted-foreground"
+                          >{when(r.createdAt)}</span
+                        >
+                      </div>
+                      {#if isHidden && r.hiddenReason}
+                        <p
+                          class="flex items-center gap-1.5 text-[0.8125rem] font-medium text-muted-foreground"
+                        >
+                          <Icon name="eye-off" size={16} />
+                          {m.reviews_hidden_line({ reason: hideReasonLabel(r.hiddenReason) })}
+                        </p>
+                      {/if}
+                      {#if r.comment}
+                        <p
+                          class={cn(
+                            'text-[0.9375rem] break-words',
+                            isHidden ? 'text-muted-foreground' : 'text-foreground',
+                          )}
+                        >
+                          {r.comment}
+                        </p>
+                      {/if}
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[0.8125rem] text-muted-foreground">{r.authorName}</span>
+                        {#if isHidden}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            class="min-h-10"
+                            loading={unhiding === r.id}
+                            onclick={() => unhide('dish', r.id)}
+                            data-testid="review-unhide-{r.id}"
+                            ><Icon name="eye" size={16} />{m.reviews_unhide()}</Button
+                          >
+                        {:else}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            class="min-h-10"
+                            onclick={() => askHide('dish', r.id)}
+                            data-testid="review-hide-{r.id}"
+                            ><Icon name="eye-off" size={16} />{m.reviews_hide()}</Button
+                          >
+                        {/if}
+                      </div>
+                    </li>
+                  {/each}
+                </ul>
+                {@render pager()}
+              {/if}
+            {/snippet}
+          </SectionView>
+        </Section>
+      {:else}
+        <Section
+          title={m.reviews_tab_delivery()}
+          count={delivery.data && deliveryState.status !== 'empty' ? delivery.data.total : null}
+        >
+          <p
+            class="flex items-start gap-2 text-sm text-muted-foreground"
+            data-testid="delivery-private-note"
+          >
+            <Icon name="lock" size={16} class="mt-0.5 shrink-0" />
+            <span>{m.reviews_delivery_private_note()}</span>
+          </p>
+          {#if deliveryState.status !== 'empty'}
+            <FilterBar>
+              {#snippet filters()}
+                {@render filter(m.reviews_filter_thumbs(), 'thumbs', thumbs ?? '', thumbsOptions)}
+                {@render filter(m.reviews_filter_driver(), 'rider', driverId ?? '', riderOptions)}
+              {/snippet}
+            </FilterBar>
+          {/if}
+          <SectionView
+            state={deliveryState}
+            noun={m.reviews_noun()}
+            featureLabel={m.reviews_title()}
+            featureHref={null}
+            onRetry={() => delivery.refetch()}
+            retrying={delivery.isFetching}
+          >
+            {#snippet loading()}{@render loadingRows()}{/snippet}
+            {#snippet empty()}
+              <PageEmpty
+                kind="first-run"
+                icon="delivery"
+                title={m.reviews_delivery_empty_title()}
+                description={m.reviews_delivery_empty_body()}
+              />
+            {/snippet}
+            {#snippet data(d)}
+              {#if d.items.length === 0}
+                {@render noneMatching()}
+              {:else}
+                <ul
+                  class={cn(
+                    'flex flex-col divide-y border-y',
+                    delivery.isPlaceholderData && 'opacity-70',
+                  )}
+                  aria-label={m.reviews_tab_delivery()}
+                >
+                  {#each d.items as r (r.id)}
+                    {@const up = r.thumbs === 'up'}
+                    <li class="flex flex-col gap-1.5 py-4" data-testid="delivery-row">
+                      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <span
+                          class="inline-flex items-center gap-1.5 text-[0.9375rem] font-medium text-foreground"
+                        >
+                          <Icon
+                            name={up ? 'thumb-up' : 'thumb-down'}
+                            variant="duotone"
+                            size={16}
+                            class={up ? 'text-success' : 'text-muted-foreground'}
+                          />
+                          {up ? m.reviews_delivery_up() : m.reviews_delivery_down()}
+                        </span>
+                        <span class="text-[0.8125rem] text-muted-foreground"
+                          >{when(r.createdAt)}</span
+                        >
+                      </div>
+                      {#if r.reasons.length > 0}
+                        <ul class="flex flex-wrap gap-1.5" aria-label={m.common_reason()}>
+                          {#each r.reasons as reason (reason)}
+                            <li>
+                              <Badge tone="neutral">
+                                {deliveryReasonLabel(reason)}</Badge
+                              >
+                            </li>
+                          {/each}
+                        </ul>
+                      {/if}
+                      <p class="text-[0.8125rem] text-muted-foreground">
+                        {r.driverName ?? m.reviews_delivery_no_rider()} · {m.reviews_order_short({
+                          number: r.dailyNumber != null ? `#${r.dailyNumber}` : r.orderNumber,
+                        })}
+                      </p>
+                    </li>
+                  {/each}
+                </ul>
+                {@render pager()}
+              {/if}
+
+              {#if riders.length > 0}
+                <div data-testid="driver-reasons" class="mt-6">
+                  <Section
+                    level={3}
+                    title={m.reviews_delivery_by_rider()}
+                    description={m.reviews_delivery_by_rider_lead()}
+                  >
+                    <ul class="flex flex-col divide-y border-y">
+                      {#each riders as d (d.driverId)}
+                        {@const reasons = DELIVERY_FEEDBACK_REASONS.filter(
+                          (x) => (d.reasons[x] ?? 0) > 0,
+                        )}
+                        <li class="flex flex-col gap-1.5 py-3" data-driver={d.driverId}>
+                          <div
+                            class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5"
+                          >
+                            <span class="text-[0.9375rem] font-medium text-foreground"
+                              >{d.name}</span
+                            >
+                            <span class="text-[0.8125rem] text-muted-foreground tabular-nums"
+                              >{m.reviews_delivery_rider_line({
+                                count: d.count,
+                                down: d.down,
+                              })}</span
+                            >
+                          </div>
+                          {#if reasons.length > 0}
+                            <ul class="flex flex-wrap gap-1.5">
+                              {#each reasons as reason (reason)}
+                                <li>
+                                  <Badge tone="neutral">
+                                    {m.reviews_delivery_reason_count({
+                                      reason: deliveryReasonLabel(reason),
+                                      count: d.reasons[reason],
+                                    })}</Badge
+                                  >
+                                </li>
+                              {/each}
+                            </ul>
+                          {:else}
+                            <p class="text-[0.8125rem] text-muted-foreground">
+                              {m.reviews_delivery_no_down()}
+                            </p>
+                          {/if}
                         </li>
                       {/each}
                     </ul>
-                  {/if}
-                  <p class="text-[0.8125rem] text-muted-foreground">
-                    {r.driverName ?? m.reviews_delivery_no_rider()} · {m.reviews_order_short({
-                      number: r.orderNumber,
-                    })}
-                  </p>
-                </li>
-              {/each}
-            </ul>
-            {@render pager()}
-          {/if}
-
-          {#if riders.length > 0}
-            <section class="mt-6 flex flex-col gap-3" aria-labelledby="by-rider" data-testid="driver-reasons">
-              <div class="flex flex-col gap-1">
-                <h2 id="by-rider" class="text-base font-semibold text-foreground">
-                  {m.reviews_delivery_by_rider()}
-                </h2>
-                <p class="text-sm text-muted-foreground">{m.reviews_delivery_by_rider_lead()}</p>
-              </div>
-              <ul class="flex flex-col divide-y border-y">
-                {#each riders as d (d.driverId)}
-                  {@const reasons = DELIVERY_FEEDBACK_REASONS.filter((x) => (d.reasons[x] ?? 0) > 0)}
-                  <li class="flex flex-col gap-1.5 py-3" data-driver={d.driverId}>
-                    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-                      <span class="text-[0.9375rem] font-medium text-foreground">{d.name}</span>
-                      <span class="text-[0.8125rem] text-muted-foreground tabular-nums"
-                        >{m.reviews_delivery_rider_line({ count: d.count, down: d.down })}</span
-                      >
-                    </div>
-                    {#if reasons.length > 0}
-                      <ul class="flex flex-wrap gap-1.5">
-                        {#each reasons as reason (reason)}
-                          <li><Badge tone="neutral">
-                            {m.reviews_delivery_reason_count({
-                              reason: deliveryReasonLabel(reason),
-                              count: d.reasons[reason],
-                            })}</Badge
-                          >
-                        </li>
-                        {/each}
-                      </ul>
-                    {:else}
-                      <p class="text-[0.8125rem] text-muted-foreground">{m.reviews_delivery_no_down()}</p>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-            </section>
-          {/if}
-        {/snippet}
-      </SectionView>
+                  </Section>
+                </div>
+              {/if}
+            {/snippet}
+          </SectionView>
+        </Section>
+      {/if}
     {/if}
   </div>
 
-  <HideReviewDialog bind:open={hideOpen} busy={hideBusy} error={hideError} onConfirm={confirmHide} />
+  <HideReviewDialog
+    bind:open={hideOpen}
+    busy={hideBusy}
+    error={hideError}
+    onConfirm={confirmHide}
+  />
 {/if}

@@ -30,6 +30,7 @@ import {
 } from 'src/lib/loyalty';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCouponDto, UpdateCouponDto } from './dto/coupon.dto';
+import { couponUsage } from './coupon-usage';
 import {
   releaseCouponsForOrderTx,
   syncCouponRedemptionAmountTx,
@@ -172,15 +173,23 @@ export class CouponService {
       }));
   }
 
-  /** One coupon with its redemptions (customer name or "Guest", no PII). */
+  /**
+   * One coupon with its redemptions (customer name or "Guest", no PII) and
+   * its use per week (counts and discount only, UI-4e).
+   */
   async get(businessId: string, id: string) {
     const coupon = await this.getOwned(businessId, id);
-    const redemptions = await this.prisma.couponRedemption.findMany({
-      where: { businessId, couponId: id },
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-      include: { customer: { select: { id: true, name: true, status: true } } },
-    });
+    const [redemptions, usage] = await Promise.all([
+      this.prisma.couponRedemption.findMany({
+        where: { businessId, couponId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        include: {
+          customer: { select: { id: true, name: true, status: true } },
+        },
+      }),
+      couponUsage(this.prisma, businessId, id),
+    ]);
     const orderIds = redemptions
       .map((r) => r.orderId)
       .filter((v): v is string => Boolean(v));
@@ -193,6 +202,7 @@ export class CouponService {
     const numberOf = new Map(orders.map((o) => [o.id, o.orderNumber]));
     return {
       coupon: CouponService.view(coupon, new Date()),
+      usage,
       redemptions: redemptions.map((r) => ({
         id: r.id,
         createdAt: r.createdAt,

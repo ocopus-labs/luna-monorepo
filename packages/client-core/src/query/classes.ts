@@ -215,6 +215,10 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
   [['biz', '*', 'daily-summary', '**'], { class: 'C' }],
   [['biz', '*', 'customers', '**'], { class: 'C' }],
   [['biz', '*', 'loyalty', '**'], { class: 'C' }],
+  // UI-4e: coupon detail carries redemption names and the discount given;
+  // campaign detail masked recipients and the came-back count.
+  [['biz', '*', 'coupons', 'detail', '**'], { class: 'C' }],
+  [['biz', '*', 'campaigns', 'detail', '**'], { class: 'C' }],
   [['biz', '*', 'billing', '**'], { class: 'C' }],
   [['biz', '*', 'agent', '**'], { class: 'C' }],
   [['biz', '*', 'payment-credentials', '**'], { class: 'C' }],

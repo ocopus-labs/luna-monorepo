@@ -1,13 +1,14 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { fetchAgentSession, toPresentedError } from '@ocopus/client-core';
+  import { agentErrorOf, fetchAgentSession, toPresentedError } from '@ocopus/client-core';
+  import { m } from '@ocopus/i18n/messages';
   import { publicEnv } from '$lib/env';
   import { tenantBase } from '$lib/tenant/paths';
-  import StateNotice from '$lib/section/StateNotice.svelte';
-  import { Button, toast } from '@ocopus/ui';
+  import { PageEmpty, PageHeader, toast } from '@ocopus/ui';
+  import BlockedState from '$lib/assistant/BlockedState.svelte';
   import SessionsPanel from '$lib/assistant/SessionsPanel.svelte';
-  import { codeForReason, stateForCode } from '$lib/assistant/states';
+  import { blocksWholePage, codeForReason, stateForCode } from '$lib/assistant/states';
   import { conversationMarkdown, downloadText, exportFilename } from '$lib/assistant/export';
   import { assistantWorkspace } from '$lib/assistant/workspace.svelte';
   import type { LayoutProps } from './$types';
@@ -45,12 +46,12 @@
     try {
       pageData = await fetchAgentSession(client, workspace.businessId, activeId);
     } catch (error) {
-      toast.error("Couldn't export this conversation", {
+      toast.error(m.ai_u4_export_failed(), {
         description: toPresentedError(error).message,
       });
       return;
     }
-    const title = pageData.session.title ?? 'Conversation';
+    const title = pageData.session.title ?? m.ai_u4_conversation();
     downloadText(
       exportFilename(title),
       conversationMarkdown(title, pageData.messages, workspace.timezone),
@@ -71,7 +72,7 @@
       void goto(`${tenant}/assistant/new`);
     } else if (event.key === '/') {
       const search = [
-        ...document.querySelectorAll<HTMLInputElement>('input[aria-label="Search conversations"]'),
+        ...document.querySelectorAll<HTMLInputElement>('input[data-assistant-search]'),
       ].find((el) => el.offsetParent !== null);
       if (search) {
         event.preventDefault();
@@ -92,20 +93,55 @@
         })
       : null,
   );
+
+  // The server can still refuse an allowed page (the assistant isn't open to
+  // businesses yet, not set up, no tools): then the whole page is that state,
+  // with no live list or composer behind it (UI-0: the off state kept a live
+  // New button and search). Grace and transient failures keep the workspace.
+  const statusCode = $derived.by(() => {
+    if (!workspace) return null;
+    if (workspace.statusError) return agentErrorOf(workspace.statusError).code;
+    const st = workspace.status;
+    return st && !st.ready ? st.code : null;
+  });
+  const wholePageBlock = $derived(blocksWholePage(statusCode) ? statusCode : null);
+  let retrying = $state(false);
 </script>
 
 <svelte:window onkeydown={onKeydown} />
-<svelte:head><title>Assistant · {env.PUBLIC_APP_NAME}</title></svelte:head>
+<svelte:head><title>{m.ai_u4_x_head_title({ app: env.PUBLIC_APP_NAME })}</title></svelte:head>
 
 {#if refused}
-  <div data-testid="assistant-refused" data-code={refused.code}>
-    <StateNotice title={refused.title} body={refused.body} icon={refused.icon}>
-      {#snippet actions()}
-        {#if refused.action}<Button variant="outline" href={refused.action.href}
-            >{refused.action.label}</Button
-          >{/if}
-      {/snippet}
-    </StateNotice>
+  <div class="flex flex-col gap-8" data-testid="assistant-refused" data-code={refused.code}>
+    <PageHeader title={m.ai_u4_title()} description={m.ai_u4_lead()} />
+    <PageEmpty
+      kind={refused.kind === 'restricted' ? 'restricted' : 'locked'}
+      title={refused.title}
+      description={refused.body}
+      icon={refused.icon}
+      action={refused.action ? { label: refused.action.label, href: refused.action.href } : null}
+    />
+  </div>
+{:else if access?.allowed && wholePageBlock}
+  <div
+    class="mx-auto flex w-full max-w-[76rem] flex-col gap-8 px-4 pt-8 pb-10 sm:px-6 lg:px-12 lg:pt-11"
+    data-testid="assistant-blocked"
+    data-code={wholePageBlock}
+  >
+    <PageHeader title={m.ai_u4_title()} description={m.ai_u4_lead()} />
+    <BlockedState
+      code={wholePageBlock}
+      preview
+      {retrying}
+      onRetry={async () => {
+        retrying = true;
+        try {
+          await workspace?.refreshStatus();
+        } finally {
+          retrying = false;
+        }
+      }}
+    />
   </div>
 {:else if access?.allowed}
   <div class="flex min-h-0 flex-1" data-testid="assistant-workspace">

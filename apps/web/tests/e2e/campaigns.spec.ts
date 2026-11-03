@@ -95,7 +95,7 @@ test('a schedule at 22:00 is refused', async ({ page }) => {
   await page.getByRole('textbox', { name: /^Subject/ }).fill('Late');
   await page.getByRole('textbox', { name: /^Message/ }).fill('Late');
   await page.getByRole('button', { name: /^Next/ }).click();
-  await page.getByRole('radio', { name: /Schedule/ }).click();
+  await page.getByRole('radio', { name: /^Schedule/ }).click();
   await page.getByLabel(/Time/).fill('22:30');
   await expect(
     page.getByText('Emails go out between 08:00 and 22:00.', { exact: true }),
@@ -189,7 +189,7 @@ test('the unsubscribe page works anonymously and the next audience excludes that
 
 test('the segment builder shows a live count and masked rows only', async ({ page }) => {
   await as(page, f.manager.email, `${biz()}/campaigns/segments`);
-  await expect(page.getByRole('cell', { name: 'Regulars', exact: true })).toBeVisible();
+  await expect(page.getByText('Regulars', { exact: true })).toBeVisible();
   await page
     .getByRole('button', { name: /New segment/ })
     .filter({ visible: true })
@@ -206,7 +206,7 @@ test('the segment builder shows a live count and masked rows only', async ({ pag
   await expect(sheet.getByText(/asha\./)).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Save segment' }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('cell', { name: 'Tagged regulars', exact: true })).toBeVisible();
+  await expect(page.getByText('Tagged regulars', { exact: true })).toBeVisible();
 });
 
 test('staff can’t open campaigns', async ({ page }) => {

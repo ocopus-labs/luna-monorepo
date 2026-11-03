@@ -1,4 +1,7 @@
+import { m } from '@ocopus/i18n/messages';
 import type { IconName } from '@ocopus/ui';
+import { getFeatureBySlug } from '@ocopus/domain/browser';
+import { tierLabel } from '$lib/settings/feature-labels';
 import type { CapabilityReason } from '@ocopus/domain/browser';
 
 /**
@@ -8,8 +11,14 @@ import type { CapabilityReason } from '@ocopus/domain/browser';
  */
 
 export interface AssistantState {
-  /** The code the state was chosen for (shown small for support on unknowns). */
+  /** The code the state was chosen for (never shown; tests and data-code). */
   code: string;
+  /**
+   * How the page draws it (archetypes §5): `locked` (plan or a switch the
+   * owner controls), `restricted` (the role), `blocked` (switched off or not
+   * set up by us), `missing` (gone), `error` (try again).
+   */
+  kind: 'locked' | 'restricted' | 'blocked' | 'missing' | 'error';
   title: string;
   body: string;
   icon: IconName;
@@ -26,129 +35,155 @@ export interface StateContext {
   supportEmail?: string;
 }
 
+/** The plan the assistant starts on, from the registry (pricing v3: Growth). */
+function assistantPlan(): string {
+  const tier = getFeatureBySlug('ai-assistant')?.minimumTier ?? 'GROWTH';
+  return tierLabel(tier);
+}
+
+type StateBody = Omit<AssistantState, 'code'>;
+type StateBuilder = (ctx: StateContext) => StateBody;
+
+const roleRefused: StateBuilder = () => ({
+  kind: 'restricted',
+  title: m.ai_u4_role_title(),
+  body: m.ai_u4_role_body(),
+  icon: 'forbidden',
+});
+
+const planLocked: StateBuilder = (ctx) => ({
+  kind: 'locked',
+  title: m.ai_u4_plan_title({ plan: assistantPlan() }),
+  body: ctx.canManage ? m.ai_u4_plan_body_owner() : m.ai_u4_plan_body(),
+  icon: 'assistant',
+  ...(ctx.canManage
+    ? { action: { label: m.ai_u4_see_plans(), href: `${ctx.tenant}/settings/billing` } }
+    : {}),
+});
+
+const messageGone: StateBuilder = () => ({
+  kind: 'missing',
+  title: m.ai_u4_gone_title(),
+  body: m.ai_u4_gone_body(),
+  icon: 'not-found',
+});
+
+const providerDown: StateBuilder = () => ({
+  kind: 'error',
+  title: m.ai_u4_provider_title(),
+  body: m.ai_u4_provider_body(),
+  icon: 'unreachable',
+  retry: true,
+});
+
+const featureOff: StateBuilder = (ctx) =>
+  ctx.canManage
+    ? {
+        kind: 'locked',
+        title: m.ai_u4_off_title_owner({ business: ctx.businessName }),
+        body: m.ai_u4_off_body_owner(),
+        icon: 'assistant',
+        action: { label: m.ai_u4_off_action(), href: `${ctx.tenant}/settings/features` },
+      }
+    : { kind: 'locked', title: m.ai_u4_off_title(), body: m.ai_u4_off_body(), icon: 'assistant' };
+
+// The plan dropped below the assistant's tier and grace is running:
+// conversations stay readable, nothing can be sent.
+const graceReadonly: StateBuilder = (ctx) =>
+  ctx.canManage
+    ? {
+        kind: 'locked',
+        title: m.ai_u4_grace_title_owner(),
+        body: m.ai_u4_grace_body_owner(),
+        icon: 'assistant',
+        action: { label: m.ai_u4_grace_action(), href: `${ctx.tenant}/settings/billing` },
+      }
+    : {
+        kind: 'locked',
+        title: m.ai_u4_grace_title(),
+        body: m.ai_u4_grace_body(),
+        icon: 'assistant',
+      };
+
+const STATES: Readonly<Record<string, StateBuilder>> = {
+  ROLE_REQUIRED: roleRefused,
+  FORBIDDEN: roleRefused,
+  NO_TOOLS: () => ({
+    kind: 'restricted',
+    title: m.ai_u4_tools_title(),
+    body: m.ai_u4_tools_body(),
+    icon: 'forbidden',
+  }),
+  FEATURE_DISABLED: featureOff,
+  PLAN_FEATURE_REQUIRED: planLocked,
+  FEATURE_NOT_IN_PLAN: planLocked,
+  FEATURE_GRACE_READONLY: graceReadonly,
+  MESSAGE_NOT_FOUND: messageGone,
+  NOTHING_TO_REGENERATE: messageGone,
+  NO_PROVIDER: providerDown,
+  PROVIDER_ERROR: providerDown,
+  // The server's kill switch (compliance PR-1): never name the setting.
+  ASSISTANT_NOT_AVAILABLE: () => ({
+    kind: 'blocked',
+    title: m.ai_u4_not_yet_title(),
+    body: m.ai_u4_not_yet_body(),
+    icon: 'privacy',
+  }),
+  NO_APPROVAL_SECRET: (ctx) => ({
+    kind: 'blocked',
+    title: m.ai_u4_setup_title(),
+    body: ctx.supportEmail
+      ? m.ai_u4_setup_body({ email: ctx.supportEmail })
+      : m.ai_u4_setup_body_plain(),
+    icon: 'maintenance',
+  }),
+  SESSION_NOT_FOUND: (ctx) => ({
+    kind: 'missing',
+    title: m.ai_u4_missing_title(),
+    body: m.ai_u4_missing_body(),
+    icon: 'not-found',
+    action: { label: m.ai_u4_missing_action(), href: `${ctx.tenant}/assistant` },
+  }),
+  NETWORK: () => ({
+    kind: 'error',
+    title: m.ai_u4_network_title(),
+    body: m.ai_u4_network_body(),
+    icon: 'wifi-off',
+    retry: true,
+  }),
+};
+
+const somethingWrong: StateBuilder = () => ({
+  kind: 'error',
+  title: m.ai_u4_error_title(),
+  body: m.ai_u4_error_body(),
+  icon: 'error',
+  retry: true,
+});
+
 export function stateForCode(code: string, ctx: StateContext): AssistantState {
-  switch (code) {
-    case 'ROLE_REQUIRED':
-    case 'FORBIDDEN':
-      return {
-        code,
-        title: "The assistant isn't available for your role",
-        body: 'Ask the owner if you think you should have it.',
-        icon: 'forbidden',
-      };
-    case 'NO_TOOLS':
-      return {
-        code,
-        title: 'Your role has no assistant tools',
-        body: 'Ask the owner to adjust your permissions.',
-        icon: 'forbidden',
-      };
-    case 'FEATURE_DISABLED':
-      return ctx.canManage
-        ? {
-            code,
-            title: `The assistant is off for ${ctx.businessName}`,
-            body: 'Turn it on to ask about orders, menu, stock and team.',
-            icon: 'assistant',
-            action: { label: 'Turn on in Features', href: `${ctx.tenant}/settings/features` },
-          }
-        : {
-            code,
-            title: 'The assistant is off',
-            body: 'Ask the owner to turn it on.',
-            icon: 'assistant',
-          };
-    case 'PLAN_FEATURE_REQUIRED':
-    case 'FEATURE_NOT_IN_PLAN':
-      return ctx.canManage
-        ? {
-            code,
-            title: 'The assistant is part of Pro',
-            body: 'Upgrade to ask about orders, menu, stock and team.',
-            icon: 'assistant',
-            action: { label: 'See plans', href: `${ctx.tenant}/settings/billing` },
-          }
-        : {
-            code,
-            title: 'Available on Pro',
-            body: 'Ask the owner about upgrading.',
-            icon: 'assistant',
-          };
-    case 'FEATURE_GRACE_READONLY':
-      // The plan dropped below the assistant's tier and grace is running:
-      // conversations stay readable, nothing can be sent.
-      return ctx.canManage
-        ? {
-            code,
-            title: 'Your plan no longer includes the assistant',
-            body: 'Past conversations stay readable until the grace period ends. Choose a plan to keep asking.',
-            icon: 'assistant',
-            action: { label: 'Update billing', href: `${ctx.tenant}/settings/billing` },
-          }
-        : {
-            code,
-            title: 'The assistant is paused',
-            body: 'Past conversations stay readable. Ask the owner about the plan.',
-            icon: 'assistant',
-          };
-    case 'MESSAGE_NOT_FOUND':
-    case 'NOTHING_TO_REGENERATE':
-      return {
-        code,
-        title: 'That message is no longer in this conversation',
-        body: 'The conversation changed. Reload it to see the latest.',
-        icon: 'not-found',
-      };
-    case 'NO_PROVIDER':
-    case 'PROVIDER_ERROR':
-      return {
-        code,
-        title: "The assistant can't reach its AI service right now",
-        body: 'Your conversation is saved. Try again in a moment.',
-        icon: 'unreachable',
-        retry: true,
-      };
-    case 'ASSISTANT_NOT_AVAILABLE':
-      return {
-        code,
-        title: "The assistant isn't available here yet",
-        body: 'It is switched off for this business while we finish the privacy notice for the AI services it uses.',
-        icon: 'maintenance',
-      };
-    case 'NO_APPROVAL_SECRET':
-      return {
-        code,
-        title: "The assistant isn't set up yet",
-        body: ctx.supportEmail
-          ? `An administrator has to finish setup. Contact ${ctx.supportEmail} if this keeps happening.`
-          : 'An administrator has to finish setup.',
-        icon: 'maintenance',
-      };
-    case 'SESSION_NOT_FOUND':
-      return {
-        code,
-        title: 'This conversation was deleted or belongs to someone else',
-        body: 'Your other conversations are still in the list.',
-        icon: 'not-found',
-        action: { label: 'Back to conversations', href: `${ctx.tenant}/assistant` },
-      };
-    case 'NETWORK':
-      return {
-        code,
-        title: "Couldn't reach the server",
-        body: 'Check the connection and try again. Your conversation is saved.',
-        icon: 'wifi-off',
-        retry: true,
-      };
-    default:
-      return {
-        code,
-        title: 'Something went wrong',
-        body: 'Your conversation is saved. Try again.',
-        icon: 'error',
-        retry: true,
-      };
-  }
+  const build = (Object.hasOwn(STATES, code) ? STATES[code] : undefined) ?? somethingWrong;
+  return { code, ...build(ctx) };
+}
+
+/**
+ * Codes that block the whole assistant page (no conversation list, no
+ * composer): the server says the assistant can't be used here at all.
+ * Grace (past conversations readable) and transient failures are not.
+ */
+const WHOLE_PAGE = new Set([
+  'ASSISTANT_NOT_AVAILABLE',
+  'NO_APPROVAL_SECRET',
+  'NO_TOOLS',
+  'FEATURE_DISABLED',
+  'PLAN_FEATURE_REQUIRED',
+  'FEATURE_NOT_IN_PLAN',
+  'ROLE_REQUIRED',
+  'FORBIDDEN',
+]);
+
+export function blocksWholePage(code: string | null): boolean {
+  return code !== null && WHOLE_PAGE.has(code);
 }
 
 /** The capability-map reason for a refused page, as a code. */
