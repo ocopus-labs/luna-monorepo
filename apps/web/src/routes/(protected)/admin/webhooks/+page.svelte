@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countTotal } from '$lib/admin/counts';
   import {
     WEBHOOK_STATUS,
     adminConsoleKeys,
@@ -121,10 +122,8 @@
     queryFn: () => fetchAdminDaily(client, from, to),
     ...listFreshness,
   }));
-  const failedTotal = $derived((daily.data?.days ?? []).reduce((a, d) => a + d.webhooksFailed, 0));
-  const receivedTotal = $derived(
-    (daily.data?.days ?? []).reduce((a, d) => a + d.webhooksReceived, 0),
-  );
+  const failedTotal = $derived(countTotal(daily.data?.days ?? [], (d) => d.webhooksFailed));
+  const receivedTotal = $derived(countTotal(daily.data?.days ?? [], (d) => d.webhooksReceived));
   const failureBars = $derived<BarDatum[]>(
     (daily.data?.days ?? []).map((d) => ({
       id: d.day,

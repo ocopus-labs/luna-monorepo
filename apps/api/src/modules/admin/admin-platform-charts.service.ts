@@ -8,6 +8,7 @@ import {
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import type { ReportingClient } from 'src/lib/reporting';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PLATFORM_CURRENCY } from './admin-metrics.service';
 import type {
   AdminDailyDto,
   AdminPlatformMixDto,
@@ -15,7 +16,7 @@ import type {
 
 /** At most a year and a day of daily rows per read (a calendar heatmap). */
 export const DAILY_MAX_DAYS = 366;
-/** The signup funnel's cohort: businesses created in the last 90 IST days. */
+/** The signup funnel's cohort: businesses created in the last 90 days (rolling). */
 export const FUNNEL_DAYS = 90;
 
 const DAY = 86_400_000;
@@ -145,7 +146,8 @@ export class AdminPlatformChartsService {
    * codes and spellings to the Survey of India boundaries), and the funnel
    * of the last {@link FUNNEL_DAYS} days' new businesses: created, made a
    * first invoiced sale, and (of those) paying through the payment
-   * provider. Each step is inside the one before, so the funnel narrows.
+   * provider: the overview's paying rule (`mrrOfRow`: gateway-billed, active
+   * or past due, a recurring amount, in the platform currency). Each step is inside the one before, so the funnel narrows.
    */
   async mix(now = new Date()): Promise<AdminPlatformMixDto> {
     const live = Prisma.join([...LIVE_STATUSES]);
@@ -180,7 +182,9 @@ export class AdminPlatformChartsService {
                  EXISTS (SELECT 1 FROM subscriptions s
                           WHERE s.business_id = b.id
                             AND s.status IN ('active', 'past_due')
-                            AND s.source IN (${paid})) AS paid
+                            AND s.source IN (${paid})
+                            AND s.currency = ${PLATFORM_CURRENCY}
+                            AND COALESCE(s.recurring_amount_paise, 0) > 0) AS paid
             FROM businesses b
            WHERE b.status <> 'deleted' AND b.created_at >= ${since})
         SELECT COUNT(*)::int AS created,

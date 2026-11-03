@@ -1,6 +1,7 @@
 import type { AdminPlatformMix } from '@ocopus/client-core';
 import type { FunnelStep, GeoDatum, PartDatum } from '@ocopus/ui/charts';
 import { indiaStateCode } from '@ocopus/ui/charts';
+import { countTotal } from './counts';
 
 /**
  * The Overview's business-base charts (UI-4g): counts from
@@ -11,6 +12,11 @@ import { indiaStateCode } from '@ocopus/ui/charts';
 
 const fmt = new Intl.NumberFormat('en-IN');
 const businesses = (n: number) => `${fmt.format(n)} ${n === 1 ? 'business' : 'businesses'}`;
+
+/** Every business that isn't deleted: the plans' counts added up (counts, never money). */
+export function businessesTotal(rows: AdminPlatformMix['byPlan']): number {
+  return countTotal(rows, (r) => r.businesses);
+}
 
 export function planMixParts(rows: AdminPlatformMix['byPlan']): PartDatum[] {
   return rows

@@ -29,7 +29,7 @@
     updatedWords,
   } from '$lib/admin/list/freshness.svelte';
   import { businessTypeLabel, dateOrDash } from '$lib/admin/format';
-  import { planMixParts, stateMix, funnelSteps } from '$lib/admin/platform-mix';
+  import { businessesTotal, funnelSteps, planMixParts, stateMix } from '$lib/admin/platform-mix';
   import { count } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -67,7 +67,7 @@
 
   const f = $derived(overview.data?.figures);
   const totalBusinesses = $derived(
-    mix.data ? mix.data.byPlan.reduce((n, p) => n + p.businesses, 0) : null,
+    mix.data ? businessesTotal(mix.data.byPlan) : null,
   );
   const paying = $derived(f ? f.payingBusinesses : 0);
   const atRisk = $derived(f ? f.pastDue + f.onHold : 0);

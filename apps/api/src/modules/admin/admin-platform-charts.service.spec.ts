@@ -35,7 +35,8 @@ beforeAll(async () => {
       onboarding_completed_at timestamp(3), created_at timestamp(3) NOT NULL);
     CREATE TABLE subscription_plans (id text PRIMARY KEY, slug text NOT NULL, display_name text NOT NULL);
     CREATE TABLE subscriptions (id text PRIMARY KEY, business_id text NOT NULL, plan_id text NOT NULL,
-      status text NOT NULL, source text NOT NULL);
+      status text NOT NULL, source text NOT NULL, currency text NOT NULL DEFAULT 'INR',
+      recurring_amount_paise int);
     CREATE TABLE orders (id text PRIMARY KEY, business_id text NOT NULL, invoiced_at timestamp(3));
   `);
   const ins = (table: string, cols: string[], rows: unknown[][]) =>
@@ -111,18 +112,30 @@ beforeAll(async () => {
         d('2026-10-04'),
       ], // never counted
       ['b6', 'active', '{}', null, d('2026-10-20')], // pays, never sold
+      ['b7', 'active', '{}', null, d('2026-10-21')], // sold; a USD gateway row
+      ['b8', 'active', '{}', null, d('2026-10-22')], // sold; a gateway row charging nothing
     ],
   );
   await ins(
     'subscriptions',
-    ['id', 'business_id', 'plan_id', 'status', 'source'],
     [
-      ['s1', 'b1', 'p-pro', 'active', 'razorpay'],
-      ['s1-old', 'b1', 'p-pro', 'canceled', 'razorpay'], // not live
-      ['s2', 'b2', 'p-pro', 'trialing', 'trial'],
-      ['s3', 'b3', 'p-free', 'active', 'free'],
-      ['s5', 'b5', 'p-pro', 'active', 'razorpay'],
-      ['s6', 'b6', 'p-pro', 'active', 'razorpay'],
+      'id',
+      'business_id',
+      'plan_id',
+      'status',
+      'source',
+      'currency',
+      'recurring_amount_paise',
+    ],
+    [
+      ['s1', 'b1', 'p-pro', 'active', 'razorpay', 'INR', 49_900],
+      ['s1-old', 'b1', 'p-pro', 'canceled', 'razorpay', 'INR', 49_900], // not live
+      ['s2', 'b2', 'p-pro', 'trialing', 'trial', 'INR', null],
+      ['s3', 'b3', 'p-free', 'active', 'free', 'INR', null],
+      ['s5', 'b5', 'p-pro', 'active', 'razorpay', 'INR', 49_900],
+      ['s6', 'b6', 'p-pro', 'active', 'razorpay', 'INR', 49_900],
+      ['s7', 'b7', 'p-pro', 'active', 'razorpay', 'USD', 900], // not the platform currency
+      ['s8', 'b8', 'p-pro', 'past_due', 'razorpay', 'INR', 0], // no recurring amount
     ],
   );
   await ins(
@@ -132,6 +145,8 @@ beforeAll(async () => {
       ['o1', 'b1', d('2026-10-05')],
       ['o2', 'b1', d('2026-10-06')], // two sales: one business
       ['o3', 'b2', null], // never invoiced
+      ['o7', 'b7', d('2026-10-23')],
+      ['o8', 'b8', d('2026-10-23')],
     ],
   );
 });
@@ -215,7 +230,7 @@ describe('mix', () => {
   it('counts businesses by live plan and state, deleted left out', async () => {
     const r = await service().mix(NOW);
     expect(r.byPlan).toEqual([
-      { slug: 'pro', name: 'Pro', businesses: 3 }, // b1, b2 (trial), b6
+      { slug: 'pro', name: 'Pro', businesses: 5 }, // b1, b2 (trial), b6, b7, b8
       { slug: 'free', name: 'Free', businesses: 2 }, // b3 on Free + b4 with no live row
     ]);
     expect(r.byState).toEqual(
@@ -223,19 +238,21 @@ describe('mix', () => {
         { state: 'MH', businesses: 1 },
         { state: 'Maharashtra', businesses: 1 },
         { state: 'KA', businesses: 1 },
-        { state: null, businesses: 2 }, // blank and missing
+        { state: null, businesses: 4 }, // blank and missing
       ]),
     );
-    expect(r.byState.reduce((n, s) => n + s.businesses, 0)).toBe(5);
+    expect(r.byState.reduce((n, s) => n + s.businesses, 0)).toBe(7);
   });
 
   it('the funnel follows the last 90 days of new businesses', async () => {
     const r = await service().mix(NOW);
     expect(r.funnel).toEqual({
       days: 90,
-      created: 4, // b1, b2, b3, b6
-      firstSale: 1,
-      paying: 1, // b6 pays but never sold: not in the last step
+      created: 6, // b1, b2, b3, b6, b7, b8
+      firstSale: 3, // b1, b7, b8
+      // b1 only: b6 never sold; b7 pays in USD and b8 pays nothing, so
+      // the overview's paying rule (`mrrOfRow`) leaves them out too.
+      paying: 1,
     });
   });
 });

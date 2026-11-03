@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { countTotal } from '$lib/admin/counts';
   import {
     adminConsoleKeys,
     adminExportPath,
@@ -139,7 +140,7 @@
       short: String(d.auditEntries),
     })),
   );
-  const yearTotal = $derived(days.reduce((a, d) => a + (d.value ?? 0), 0));
+  const yearTotal = $derived(countTotal(days, (d) => d.value));
   const pickedDay = $derived(
     list.view.from && list.view.from === list.view.to ? list.view.from : null,
   );
