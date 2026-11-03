@@ -12407,9 +12407,7 @@
   "settings_brand_joined_on": "Joined",
   "settings_brand_lead": "Join a brand with the code its HQ gave you, choose what HQ can do here, hand the outlet to a new owner or leave.",
   "settings_brand_leave_button": "Leave {brand}",
-  "settings_brand_leave_confirm_body": "HQ loses access to this outlet now and the brand's items leave your menu on every device. To come back you need a new code from HQ.",
   "settings_brand_leave_confirm_title": "Leave {brand}?",
-  "settings_brand_leave_desc": "HQ loses access at once and the brand's items leave your menu. Your own items, orders and figures stay.",
   "settings_brand_leave_title": "Leave the brand",
   "settings_brand_left": "You left {brand}",
   "settings_brand_membership": "Brand",
@@ -12507,7 +12505,6 @@
   "settings_dev_enter_code": "Enter this code on the device",
   "settings_dev_enter_code_desc": "Scan the QR with the device’s camera to open the app on it, or open the app, choose {pair} and type the code. It works once.",
   "settings_dev_erase": "Also erase its saved data",
-  "settings_dev_erase_desc": "For a lost or sold device. It deletes the menu and orders kept on the device, after sending anything not yet synced.",
   "settings_dev_erase_requested": "data erase requested",
   "settings_dev_err_name": "Give it a name.",
   "settings_dev_err_name_long": "Keep it under {max} characters.",
@@ -22717,6 +22714,34 @@
   "settings_u4_hours_not_set_body": "Until you save hours, your online store doesn't know when you're open.",
   "settings_u4_brand_not_covered": "Not covered",
   "settings_u4_brand_access_level": "What HQ can open",
+  "settings_u4_brand_leave_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "HQ loses access at once and the brand's items leave your menu. Your own items, orders and figures stay.",
+        "vertical=*": "HQ loses access at once and the brand's products leave your catalogue. Your own products, orders and figures stay."
+      }
+    }
+  ],
+  "settings_u4_brand_leave_confirm_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "HQ loses access to this outlet now and the brand's items leave your menu on every device. To come back you need a new code from HQ.",
+        "vertical=*": "HQ loses access to this outlet now and the brand's products leave your catalogue on every device. To come back you need a new code from HQ."
+      }
+    }
+  ],
   "settings_u4_features_picks": "Free picks",
   "settings_u4_features_picks_none": "None picked yet.",
   "settings_u4_features_always_on": "Always on: {list}.",
@@ -22729,6 +22754,25 @@
   "settings_u4_features_other_plans_other": "These come with a bigger plan. The owner can upgrade.",
   "settings_u4_features_catalog_retail": "Products, sizes, colours and prices.",
   "settings_u4_tags_blank_uses": "Left blank, the tag prints: {value}",
+  "settings_u4_dev_erase_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "For a lost or sold device. It deletes the menu and orders kept on the device, after sending anything not yet synced.",
+        "vertical=*": "For a lost or sold device. It deletes the products and orders kept on the device, after sending anything not yet synced."
+      }
+    }
+  ],
+  "settings_u4_guest_action_products": "See the products",
+  "settings_u4_guest_landing_order_hint": "Straight to the products with the cart. Falls back to the home page while online orders are off.",
+  "settings_u4_guest_featured_gone": "Some featured products aren't in your catalogue any more. Pick them again.",
+  "settings_u4_guest_languages_lead": "The languages guests can read your store pages in. A guest whose phone is set to one you offer sees it straight away; everyone else gets the default. Guests can switch from the top of the page.",
+  "settings_u4_guest_link_placeholder": "Price list (PDF)",
   "settings_u4o_unit_min": "min",
   "settings_u4o_online_lead": [
     {

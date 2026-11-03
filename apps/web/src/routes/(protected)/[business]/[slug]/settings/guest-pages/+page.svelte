@@ -201,7 +201,9 @@
       case 'STOREFRONT_IMAGE_NOT_OURS':
         return m.err_storefront_image_not_ours();
       case 'STOREFRONT_FEATURED_UNKNOWN_ITEM':
-        return m.err_storefront_featured_unknown_item();
+        return tables
+          ? m.err_storefront_featured_unknown_item()
+          : m.settings_u4_guest_featured_gone();
       default:
         return m.settings_guest_too_long();
     }
@@ -346,7 +348,7 @@
 
   function addLink() {
     if (!form.draft || form.draft.links.length >= LIMITS.links) return;
-    form.draft.links.push({ key: linkKey(), label: '', url: '', kind: 'menu' });
+    form.draft.links.push({ key: linkKey(), label: '', url: '', kind: tables ? 'menu' : 'other' });
   }
   function removeLink(key: string) {
     if (!form.draft) return;
@@ -354,7 +356,11 @@
     touched = {};
   }
   const kindOptions = $derived(
-    STOREFRONT_LINK_KINDS.map((k) => ({
+    // A shop has no menu or table bookings: only "Other" links (an older
+    // saved kind stays selectable so it still reads).
+    STOREFRONT_LINK_KINDS.filter(
+      (k) => tables || k === 'other' || (form.draft?.links ?? []).some((l) => l.kind === k),
+    ).map((k) => ({
       value: k,
       label:
         k === 'menu'
@@ -380,7 +386,9 @@
           ? m.settings_guest_home_landing_auto_hint()
           : v === 'home'
             ? m.settings_guest_home_landing_home_hint()
-            : m.settings_guest_home_landing_order_hint(),
+            : tables
+              ? m.settings_guest_home_landing_order_hint()
+              : m.settings_u4_guest_landing_order_hint(),
     })),
   );
   /** The home's actions, in page order (book: online table bookings, CX12). */
@@ -397,7 +405,9 @@
     a === 'order'
       ? m.settings_guest_home_action_order()
       : a === 'menu'
-        ? m.settings_guest_home_action_menu()
+        ? tables
+          ? m.settings_guest_home_action_menu()
+          : m.settings_u4_guest_action_products()
         : a === 'book'
           ? m.settings_guest_home_action_book()
           : a === 'reviews'
@@ -659,6 +669,7 @@
       </Button>
       {#if form.draft && !wide}
         <Button
+          variant="outline"
           size="sm"
           onclick={() => (previewOpen = true)}
           aria-haspopup="dialog"
@@ -1090,7 +1101,9 @@
           <SettingsGroup
             id="languages"
             title={m.settings_guest_languages()}
-            description={m.settings_guest_languages_lead()}
+            description={tables
+              ? m.settings_guest_languages_lead()
+              : m.settings_u4_guest_languages_lead()}
           >
             <div class={ROW}>
               <fieldset
@@ -1442,7 +1455,9 @@
                       <Input
                         bind:value={link.label}
                         maxlength={LIMITS.linkLabel}
-                        placeholder={m.settings_guest_link_label_placeholder()}
+                        placeholder={tables
+                          ? m.settings_guest_link_label_placeholder()
+                          : m.settings_u4_guest_link_placeholder()}
                         onblur={leave(`links.${i}.label`)}
                         disabled={ro}
                       />

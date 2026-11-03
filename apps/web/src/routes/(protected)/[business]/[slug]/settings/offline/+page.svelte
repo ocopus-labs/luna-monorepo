@@ -352,21 +352,24 @@
               {/if}
             {/snippet}
           </SettingRow>
-          <SettingRow
-            label={m.settings_off_upi_max()}
-            description={m.settings_off_upi_hint()}
-            error={errors.upiPerTxn}
-          >
-            {#snippet control()}
-              {#if ro}
-                <span class="block text-right text-sm text-foreground tabular-nums"
-                  >{money(d.upiPerTxn)}</span
-                >
-              {:else}
-                <MoneyInput bind:value={form.draft!.upiPerTxn} {currency} class="w-36" />
-              {/if}
-            {/snippet}
-          </SettingRow>
+          {#if d.tenders.includes('upi_unverified')}
+            <SettingRow
+              indent
+              label={m.settings_off_upi_max()}
+              description={m.settings_off_upi_hint()}
+              error={errors.upiPerTxn}
+            >
+              {#snippet control()}
+                {#if ro}
+                  <span class="block text-right text-sm text-foreground tabular-nums"
+                    >{money(d.upiPerTxn)}</span
+                  >
+                {:else}
+                  <MoneyInput bind:value={form.draft!.upiPerTxn} {currency} class="w-36" />
+                {/if}
+              {/snippet}
+            </SettingRow>
+          {/if}
           {#snippet footnote()}
             {#if errors.tenders}
               <p class="text-sm font-medium text-destructive" role="alert">{errors.tenders}</p>

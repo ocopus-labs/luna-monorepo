@@ -250,7 +250,7 @@
         </div>
       {/snippet}
     </SettingsGroup>
-  {/if}
 
-  <SettingsSave {forms} />
+    <SettingsSave {forms} />
+  {/if}
 </div>

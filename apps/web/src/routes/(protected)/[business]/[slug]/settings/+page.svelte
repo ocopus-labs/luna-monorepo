@@ -28,6 +28,7 @@
     FileButton,
     FormSkeleton,
     Icon,
+    Img,
     Input,
     MoneyInput,
     PageHeader,
@@ -38,6 +39,7 @@
     toast,
   } from '@ocopus/ui';
   import { businessVertical } from '$lib/i18n/vertical';
+  import { cloudImage } from '$lib/media/image';
   import { imageToDataUrl, timezoneOptions } from '$lib/onboarding/essentials';
   import { MANAGERS_PLUS, OWNERS_ONLY } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
@@ -561,11 +563,17 @@
                   class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted"
                 >
                   {#if business.data?.logo}
-                    <img
-                      src={business.data.logo}
+                    <Img
+                      image={cloudImage(business.data.logo, 'logo')}
                       alt={m.settings_general_logo_alt({ name: ws.name })}
                       class="size-full object-contain"
-                    />
+                    >
+                      {#snippet fallback()}<Icon
+                          name="image"
+                          size={24}
+                          class="text-muted-foreground"
+                        />{/snippet}
+                    </Img>
                   {:else}
                     <Icon name="image" size={24} class="text-muted-foreground" />
                   {/if}

@@ -127,19 +127,22 @@
             <Switch bind:checked={d.publicBoard} disabled={ro} />
           {/snippet}
         </SettingRow>
-        <SettingRow
-          label={m.settings_board_ready_window()}
-          description={m.settings_board_ready_window_hint()}
-        >
-          {#snippet control()}
-            <Select
-              options={windowOptions}
-              bind:value={d.readyWindowMinutes}
-              disabled={ro}
-              class="w-40"
-            />
-          {/snippet}
-        </SettingRow>
+        {#if d.publicBoard}
+          <SettingRow
+            indent
+            label={m.settings_board_ready_window()}
+            description={m.settings_board_ready_window_hint()}
+          >
+            {#snippet control()}
+              <Select
+                options={windowOptions}
+                bind:value={d.readyWindowMinutes}
+                disabled={ro}
+                class="w-40"
+              />
+            {/snippet}
+          </SettingRow>
+        {/if}
       </SettingsGroup>
 
       {#if live}

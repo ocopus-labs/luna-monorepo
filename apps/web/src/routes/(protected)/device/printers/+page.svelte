@@ -219,7 +219,7 @@
     description={m.device_printers_lead()}
   >
     {#snippet actions()}
-      {#if transport && ready}
+      {#if transport && ready && cfg.printers.length > 0}
         <Button size="touch" onclick={add}
           ><Icon name="plus" size={20} />{m.device_printers_add()}</Button
         >

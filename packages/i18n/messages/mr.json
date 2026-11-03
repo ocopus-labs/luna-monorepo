@@ -12379,9 +12379,7 @@
   "settings_brand_joined_on": "सामील झाल्याची तारीख",
   "settings_brand_lead": "HQ ने दिलेल्या कोडने ब्रँडमध्ये सामील व्हा, HQ इथे काय करू शकते ते ठरवा, आउटलेट नवीन मालकाला द्या किंवा ब्रँड सोडा.",
   "settings_brand_leave_button": "{brand} सोडा",
-  "settings_brand_leave_confirm_body": "HQ चा या आउटलेटवरील ॲक्सेस आता जाईल आणि प्रत्येक डिव्हाइसवर ब्रँडचे आयटम मेनूमधून जातील. परत सामील होण्यासाठी HQ कडून नवीन कोड लागेल.",
   "settings_brand_leave_confirm_title": "{brand} सोडायचा?",
-  "settings_brand_leave_desc": "HQ चा ॲक्सेस लगेच जाईल आणि ब्रँडचे आयटम तुमच्या मेनूमधून जातील. तुमचे स्वतःचे आयटम, ऑर्डर आणि आकडे राहतील.",
   "settings_brand_leave_title": "ब्रँड सोडा",
   "settings_brand_left": "तुम्ही {brand} सोडला",
   "settings_brand_membership": "ब्रँड",
@@ -12479,7 +12477,6 @@
   "settings_dev_enter_code": "हा कोड डिव्हाइसवर टाका",
   "settings_dev_enter_code_desc": "ॲप उघडण्यासाठी डिव्हाइसच्या कॅमेऱ्याने QR स्कॅन करा, किंवा ॲप उघडा, {pair} निवडा आणि कोड लिहा. तो एकदाच चालतो.",
   "settings_dev_erase": "त्याचा सेव्ह केलेला डेटाही पुसा",
-  "settings_dev_erase_desc": "हरवलेल्या किंवा विकलेल्या डिव्हाइससाठी. अजून सिंक न झालेले पाठवल्यानंतर, हे डिव्हाइसवर ठेवलेला मेनू आणि ऑर्डर पुसते.",
   "settings_dev_erase_requested": "डेटा पुसण्याची विनंती",
   "settings_dev_err_name": "त्याला नाव द्या.",
   "settings_dev_err_name_long": "{max} अक्षरांपेक्षा कमी ठेवा.",
@@ -22633,6 +22630,34 @@
   "settings_u4_hours_not_set_body": "तुम्ही वेळा सेव्ह करेपर्यंत, तुमचे ऑनलाइन स्टोअर तुम्ही कधी उघडे आहात हे जाणत नाही.",
   "settings_u4_brand_not_covered": "कव्हर नाही",
   "settings_u4_brand_access_level": "HQ काय उघडू शकते",
+  "settings_u4_brand_leave_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "HQ चा प्रवेश लगेच बंद होतो आणि ब्रँडचे आयटम तुमच्या मेन्यूमधून जातात. तुमचे स्वतःचे आयटम, ऑर्डर आणि आकडे राहतात.",
+        "vertical=*": "HQ चा प्रवेश लगेच बंद होतो आणि ब्रँडचे प्रॉडक्ट तुमच्या कॅटलॉगमधून जातात. तुमचे स्वतःचे प्रॉडक्ट, ऑर्डर आणि आकडे राहतात."
+      }
+    }
+  ],
+  "settings_u4_brand_leave_confirm_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "HQ चा या आउटलेटवरील प्रवेश आता बंद होईल आणि ब्रँडचे आयटम प्रत्येक डिव्हाइसवर तुमच्या मेन्यूमधून जातील. परत येण्यासाठी HQ कडून नवा कोड लागेल.",
+        "vertical=*": "HQ चा या आउटलेटवरील प्रवेश आता बंद होईल आणि ब्रँडचे प्रॉडक्ट प्रत्येक डिव्हाइसवर तुमच्या कॅटलॉगमधून जातील. परत येण्यासाठी HQ कडून नवा कोड लागेल."
+      }
+    }
+  ],
   "settings_u4_features_picks": "मोफत निवडी",
   "settings_u4_features_picks_none": "अजून काहीही निवडले नाही.",
   "settings_u4_features_always_on": "नेहमी सुरू: {list}.",
@@ -22645,6 +22670,25 @@
   "settings_u4_features_other_plans_other": "हे मोठ्या प्लॅनसोबत येतात. मालक अपग्रेड करू शकतात.",
   "settings_u4_features_catalog_retail": "प्रॉडक्ट, साइझ, रंग आणि किमती.",
   "settings_u4_tags_blank_uses": "रिकामे ठेवल्यास टॅगवर छापले जाईल: {value}",
+  "settings_u4_dev_erase_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "हरवलेल्या किंवा विकलेल्या डिव्हाइससाठी. अजून सिंक न झालेले पाठवल्यानंतर, हे डिव्हाइसवरील मेन्यू आणि ऑर्डर पुसते.",
+        "vertical=*": "हरवलेल्या किंवा विकलेल्या डिव्हाइससाठी. अजून सिंक न झालेले पाठवल्यानंतर, हे डिव्हाइसवरील प्रॉडक्ट आणि ऑर्डर पुसते."
+      }
+    }
+  ],
+  "settings_u4_guest_action_products": "प्रॉडक्ट पहा",
+  "settings_u4_guest_landing_order_hint": "थेट कार्टसह प्रॉडक्टवर. ऑनलाइन ऑर्डर बंद असताना होम पेज दिसते.",
+  "settings_u4_guest_featured_gone": "काही खास प्रॉडक्ट आता तुमच्या कॅटलॉगमध्ये नाहीत. ते पुन्हा निवडा.",
+  "settings_u4_guest_languages_lead": "ज्या भाषांमध्ये पाहुणे तुमची स्टोअर पाने वाचू शकतात. ज्यांचा फोन तुम्ही दिलेल्या भाषेत आहे त्यांना ती लगेच दिसते; बाकी सर्वांना डीफॉल्ट. पाहुणे पानाच्या वरून बदलू शकतात.",
+  "settings_u4_guest_link_placeholder": "किंमत यादी (PDF)",
   "settings_u4o_unit_min": "मिनिटे",
   "settings_u4o_online_lead": [
     {

@@ -12379,9 +12379,7 @@
   "settings_brand_joined_on": "जुड़ने की तारीख",
   "settings_brand_lead": "HQ से मिले कोड से ब्रांड में जुड़ें, तय करें कि HQ यहाँ क्या कर सकता है, आउटलेट नए मालिक को सौंपें या ब्रांड छोड़ें।",
   "settings_brand_leave_button": "{brand} छोड़ें",
-  "settings_brand_leave_confirm_body": "HQ का इस आउटलेट से एक्सेस अभी हट जाएगा और हर डिवाइस पर ब्रांड के आइटम मेनू से हट जाएँगे। वापस जुड़ने के लिए HQ से नया कोड चाहिए होगा।",
   "settings_brand_leave_confirm_title": "{brand} छोड़ें?",
-  "settings_brand_leave_desc": "HQ का एक्सेस तुरंत हट जाएगा और ब्रांड के आइटम आपके मेनू से हट जाएँगे। आपके अपने आइटम, ऑर्डर और आँकड़े बने रहेंगे।",
   "settings_brand_leave_title": "ब्रांड छोड़ें",
   "settings_brand_left": "आपने {brand} छोड़ दिया",
   "settings_brand_membership": "ब्रांड",
@@ -12479,7 +12477,6 @@
   "settings_dev_enter_code": "यह कोड डिवाइस पर डालें",
   "settings_dev_enter_code_desc": "ऐप खोलने के लिए डिवाइस के कैमरे से QR स्कैन करें, या ऐप खोलें, {pair} चुनें और कोड लिखें। यह एक ही बार चलता है।",
   "settings_dev_erase": "इसका सेव डेटा भी मिटाएँ",
-  "settings_dev_erase_desc": "खोए या बेचे गए डिवाइस के लिए। जो अभी सिंक नहीं हुआ उसे भेजने के बाद, यह डिवाइस पर रखे मेन्यू और ऑर्डर मिटा देता है।",
   "settings_dev_erase_requested": "डेटा मिटाने का अनुरोध",
   "settings_dev_err_name": "इसका नाम दें।",
   "settings_dev_err_name_long": "{max} अक्षरों से कम रखें।",
@@ -22633,6 +22630,34 @@
   "settings_u4_hours_not_set_body": "जब तक आप घंटे सेव नहीं करते, आपका ऑनलाइन स्टोर नहीं जानता कि आप कब खुले हैं।",
   "settings_u4_brand_not_covered": "कवर नहीं",
   "settings_u4_brand_access_level": "HQ क्या खोल सकता है",
+  "settings_u4_brand_leave_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "HQ की पहुँच तुरंत खत्म हो जाती है और ब्रांड के आइटम आपके मेन्यू से हट जाते हैं। आपके अपने आइटम, ऑर्डर और आँकड़े बने रहते हैं।",
+        "vertical=*": "HQ की पहुँच तुरंत खत्म हो जाती है और ब्रांड के प्रोडक्ट आपके कैटलॉग से हट जाते हैं। आपके अपने प्रोडक्ट, ऑर्डर और आँकड़े बने रहते हैं।"
+      }
+    }
+  ],
+  "settings_u4_brand_leave_confirm_body": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "HQ की इस आउटलेट तक पहुँच अभी खत्म हो जाएगी और ब्रांड के आइटम हर डिवाइस पर आपके मेन्यू से हट जाएँगे। वापस जुड़ने के लिए HQ से नया कोड चाहिए।",
+        "vertical=*": "HQ की इस आउटलेट तक पहुँच अभी खत्म हो जाएगी और ब्रांड के प्रोडक्ट हर डिवाइस पर आपके कैटलॉग से हट जाएँगे। वापस जुड़ने के लिए HQ से नया कोड चाहिए।"
+      }
+    }
+  ],
   "settings_u4_features_picks": "मुफ़्त चुनाव",
   "settings_u4_features_picks_none": "अभी कुछ नहीं चुना।",
   "settings_u4_features_always_on": "हमेशा चालू: {list}।",
@@ -22645,6 +22670,25 @@
   "settings_u4_features_other_plans_other": "ये बड़े प्लान के साथ आते हैं। मालिक अपग्रेड कर सकते हैं।",
   "settings_u4_features_catalog_retail": "प्रोडक्ट, साइज़, रंग और दाम।",
   "settings_u4_tags_blank_uses": "खाली छोड़ने पर टैग पर छपेगा: {value}",
+  "settings_u4_dev_erase_desc": [
+    {
+      "declarations": [
+        "input vertical"
+      ],
+      "selectors": [
+        "vertical"
+      ],
+      "match": {
+        "vertical=restaurant": "खोए या बेचे गए डिवाइस के लिए। जो अभी सिंक नहीं हुआ उसे भेजने के बाद, यह डिवाइस पर रखा मेन्यू और ऑर्डर मिटा देता है।",
+        "vertical=*": "खोए या बेचे गए डिवाइस के लिए। जो अभी सिंक नहीं हुआ उसे भेजने के बाद, यह डिवाइस पर रखे प्रोडक्ट और ऑर्डर मिटा देता है।"
+      }
+    }
+  ],
+  "settings_u4_guest_action_products": "प्रोडक्ट देखें",
+  "settings_u4_guest_landing_order_hint": "सीधे कार्ट के साथ प्रोडक्ट पर। ऑनलाइन ऑर्डर बंद होने पर होम पेज दिखता है।",
+  "settings_u4_guest_featured_gone": "कुछ खास प्रोडक्ट अब आपके कैटलॉग में नहीं हैं। उन्हें फिर से चुनें।",
+  "settings_u4_guest_languages_lead": "वे भाषाएँ जिनमें मेहमान आपके स्टोर पेज पढ़ सकते हैं। जिसका फ़ोन आपकी दी गई भाषा में है उसे वही तुरंत दिखती है; बाकी सबको डिफ़ॉल्ट। मेहमान पेज के ऊपर से बदल सकते हैं।",
+  "settings_u4_guest_link_placeholder": "मूल्य सूची (PDF)",
   "settings_u4o_unit_min": "मिनट",
   "settings_u4o_online_lead": [
     {

@@ -34,6 +34,7 @@
     hqSeesLabels,
     relationLabel,
   } from '$lib/settings/brand/labels';
+  import { businessVertical } from '$lib/i18n/vertical';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
 
@@ -269,7 +270,7 @@
         <SettingsGroup
           id="brand-leave"
           title={m.settings_brand_leave_title()}
-          description={m.settings_brand_leave_desc()}
+          description={m.settings_u4_brand_leave_desc({ vertical: businessVertical() })}
         >
           <SettingRow label={m.settings_brand_leave_button({ brand: data.franchise.name })}>
             {#snippet control()}
@@ -290,7 +291,7 @@
       bind:open={leaveOpen}
       tone="destructive"
       title={m.settings_brand_leave_confirm_title({ brand: data.franchise.name })}
-      description={m.settings_brand_leave_confirm_body()}
+      description={m.settings_u4_brand_leave_confirm_body({ vertical: businessVertical() })}
       confirmLabel={m.settings_brand_leave_title()}
       cancelLabel={m.common_cancel()}
       busy={leaving}

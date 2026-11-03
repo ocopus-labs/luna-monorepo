@@ -131,7 +131,11 @@
     {:else}
       <Button
         block
-        variant={a.kind === 'cancel' || a.kind === 'downgrade' ? 'outline' : 'primary'}
+        variant={a.kind === 'cancel' ||
+        a.kind === 'downgrade' ||
+        (suggestedSlug !== null && suggestedSlug !== plan.slug)
+          ? 'outline'
+          : 'primary'}
         loading={busySlug === plan.slug}
         disabled={busySlug !== null && busySlug !== plan.slug}
         onclick={() => onChoose(plan, a)}

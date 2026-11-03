@@ -659,7 +659,7 @@
     <div class="flex flex-col gap-0.5">
       <Field.Label>{m.settings_dev_erase()}</Field.Label>
       <Field.Description>
-        {m.settings_dev_erase_desc()}
+        {m.settings_u4_dev_erase_desc({ vertical: businessVertical() })}
       </Field.Description>
     </div>
   </Field.Root>
