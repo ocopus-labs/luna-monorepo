@@ -15,8 +15,9 @@ const needsSomeone = (r: LiveListItem) =>
 
 /** The verb under an attention line ("Review", "Reorder"); calm lines have none. */
 function verbOf(r: LiveListItem, attention: boolean): string | null {
-  if (!r.href || !attention || !r.status) return null;
-  return r.status.word === m.dash_now_needs_you() ? m.dash_need_review() : r.status.word;
+  const word = attention ? r.status?.word : undefined;
+  if (!word || !r.href) return null;
+  return word === m.dash_now_needs_you() ? m.dash_need_review() : word;
 }
 
 function detailOf(r: LiveListItem, attention: boolean): string | null {
