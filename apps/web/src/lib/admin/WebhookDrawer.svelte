@@ -22,7 +22,7 @@
     type Fact,
   } from '@ocopus/ui';
   import { providerLabel, webhookEventLabel } from './webhook-words';
-  import { subscriptionStatusLabel } from './format';
+  import { statusWords } from './format';
 
   /**
    * pa14 Webhook detail: what arrived, how often it ran, why it failed, the
@@ -135,8 +135,8 @@
           {#if e.subscription}<a
               href="/admin/subscriptions?open={e.subscription.id}"
               class="inline-flex min-h-10 items-center hover:underline"
-              >{e.subscription.plan.displayName} subscription · {subscriptionStatusLabel(
-                e.subscription.status,
+              >{e.subscription.plan.displayName} subscription · {statusWords(
+                e.subscription,
               ).toLowerCase()}</a
             >{/if}
         </p>

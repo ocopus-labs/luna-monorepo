@@ -53,21 +53,14 @@ const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
   failed: 'Failed',
 };
 
-/** A subscription row's status in words ("past_due" → "Payment failed"). */
-export const subscriptionStatusLabel = (status: string) =>
-  SUBSCRIPTION_STATUS_LABELS[status] ?? words(status);
-
 /**
- * A subscription timeline item's status in words. It is an MRR kind, a
- * webhook event type, a payment status or an admin action, so known ones
- * have a label and the rest are spelled out ("subscription.renewed" →
- * "Subscription renewed").
+ * A subscription's (or a timeline item's) status in words: known ones have
+ * a label ("past_due" → "Payment failed"), the rest are spelled out
+ * ("subscription.renewed" → "Subscription renewed").
  */
-export function timelineStatusWords(status: string): string {
-  return SUBSCRIPTION_STATUS_LABELS[status] ?? words(status);
-}
-
-function words(s: string): string {
-  const t = s.replace(/[._]+/g, ' ').trim();
+export function statusWords(row: { status: string }): string {
+  const known = SUBSCRIPTION_STATUS_LABELS[row.status];
+  if (known) return known;
+  const t = row.status.replace(/[._]+/g, ' ').trim();
   return t.charAt(0).toUpperCase() + t.slice(1);
 }

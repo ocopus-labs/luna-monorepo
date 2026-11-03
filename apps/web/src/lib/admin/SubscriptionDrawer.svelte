@@ -36,7 +36,7 @@
   } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { billingDate, paise } from '$lib/billing/copy';
-  import { timelineStatusWords } from './format';
+  import { statusWords } from './format';
 
   /**
    * pa07, the subscription drawer (phase A, read only; UI-4g): the facts
@@ -353,7 +353,7 @@
                   {#if item.error}<span class="text-sm text-destructive">{item.error}</span>{/if}
                   <time class="text-xs text-muted-foreground tabular-nums" datetime={item.at}
                     >{formatDateTime(item.at)}{item.status
-                      ? ` · ${timelineStatusWords(item.status)}`
+                      ? ` · ${statusWords({ status: item.status })}`
                       : ''}</time
                   >
                 </div>

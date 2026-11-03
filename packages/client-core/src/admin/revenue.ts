@@ -139,12 +139,9 @@ export const MONITORING_POLL_MS = 10_000;
 /** UI-4g: counts per IST day (audit entries, webhooks received and failed), ≤ 366 days. */
 export function fetchAdminDaily(
   client: PolicyClient,
-  from: string,
-  to: string,
+  range: { readonly from: string; readonly to: string },
 ): Promise<AdminDaily> {
-  return unwrap(
-    client.api.GET('/api/v1/admin/metrics/daily', { params: { query: { from, to } } }),
-  );
+  return unwrap(client.api.GET('/api/v1/admin/metrics/daily', { params: { query: range } }));
 }
 
 /** UI-4g: businesses by plan and by state, and the 90-day signup funnel (counts only). */

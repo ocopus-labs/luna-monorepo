@@ -29,7 +29,13 @@ export function isCalendarDay(d: string): boolean {
 }
 
 /** Every `YYYY-MM-DD` from `from` to `to`, inclusive. */
-export function dayKeys(from: string, to: string): string[] {
+/** A day range, both ends `YYYY-MM-DD` and included. */
+export interface DayRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+export function dayKeys({ from, to }: DayRange): string[] {
   const out: string[] = [];
   for (
     let t = Date.parse(`${from}T00:00:00Z`);
@@ -41,45 +47,87 @@ export function dayKeys(from: string, to: string): string[] {
   return out;
 }
 
+function badRange(message: string): BadRequestException {
+  return new BadRequestException({ code: 'VALIDATION_ERROR', message });
+}
+
+/** The DTO checks the shape; a real calendar day is checked here (2026-02-30 is a 400). */
+function assertCalendarDay(d: string | undefined): void {
+  if (d !== undefined && !isCalendarDay(d))
+    throw badRange(`${d} is not a calendar day.`);
+}
+
+/** Days from `start` to `end`, both included, counted from the instants. */
+function spanDays({ from, to }: DayRange): number {
+  return (
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY + 1
+  );
+}
+
 /**
  * The IST day range a daily read covers: the last 30 days by default,
  * never past today, at most {@link DAILY_MAX_DAYS} days.
  */
 export function dailyRange(
-  from: string | undefined,
-  to: string | undefined,
+  q: { readonly from?: string; readonly to?: string },
   now: Date,
-): { from: string; to: string } {
-  for (const d of [from, to]) {
-    // The DTO checks the shape; a real calendar day is checked here
-    // (2026-13-01 or 2026-02-30 is a 400, not a Postgres error).
-    if (d !== undefined && !isCalendarDay(d)) {
-      throw new BadRequestException({
-        code: 'VALIDATION_ERROR',
-        message: `${d} is not a calendar day.`,
-      });
-    }
-  }
+): DayRange {
+  const { from, to } = q;
+  assertCalendarDay(from);
+  assertCalendarDay(to);
   const today = formatDateOnlyInTz(now, PLATFORM_TIME_ZONE);
   const end = to && to < today ? to : today;
   const start = from ?? dayKey(Date.parse(`${end}T00:00:00Z`) - 29 * DAY);
-  if (start > end) {
-    throw new BadRequestException({
-      code: 'VALIDATION_ERROR',
-      message: 'from must be on or before to.',
-    });
-  }
-  // Counted from the instants, before any list of days is built.
-  const span =
-    (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / DAY +
-    1;
-  if (span > DAILY_MAX_DAYS) {
-    throw new BadRequestException({
-      code: 'VALIDATION_ERROR',
-      message: `A daily read covers at most ${DAILY_MAX_DAYS} days.`,
-    });
+  if (start > end) throw badRange('from must be on or before to.');
+  if (spanDays({ from: start, to: end }) > DAILY_MAX_DAYS) {
+    throw badRange(`A daily read covers at most ${DAILY_MAX_DAYS} days.`);
   }
   return { from: start, to: end };
+}
+
+type PlanRow = { slug: string | null; name: string | null; n: number };
+type StateRow = { state: string | null; n: number };
+type FunnelRow = { created: number; first_sale: number; paying: number };
+
+/** Plan rows (no live row = Free) merged by slug, largest first, a tie A→Z. */
+export function planMix(
+  rows: readonly PlanRow[],
+): AdminPlatformMixDto['byPlan'] {
+  const byPlan = new Map<
+    string,
+    { slug: string; name: string; businesses: number }
+  >();
+  for (const r of rows) {
+    const slug = r.slug ?? 'free';
+    const prev = byPlan.get(slug);
+    byPlan.set(slug, {
+      slug,
+      name: r.name ?? prev?.name ?? 'Free',
+      businesses: (prev?.businesses ?? 0) + Number(r.n),
+    });
+  }
+  return [...byPlan.values()].sort(
+    (a, b) => b.businesses - a.businesses || a.name.localeCompare(b.name),
+  );
+}
+
+function stateMixOf(rows: readonly StateRow[]): AdminPlatformMixDto['byState'] {
+  return rows
+    .map((r) => ({ state: r.state, businesses: Number(r.n) }))
+    .sort(
+      (a, b) =>
+        b.businesses - a.businesses ||
+        (a.state ?? '').localeCompare(b.state ?? ''),
+    );
+}
+
+function funnelOf(f: FunnelRow | undefined): AdminPlatformMixDto['funnel'] {
+  return {
+    days: FUNNEL_DAYS,
+    created: Number(f?.created ?? 0),
+    firstSale: Number(f?.first_sale ?? 0),
+    paying: Number(f?.paying ?? 0),
+  };
 }
 
 /**
@@ -102,7 +150,8 @@ export class AdminPlatformChartsService {
     q: { from?: string; to?: string },
     now = new Date(),
   ): Promise<AdminDailyDto> {
-    const { from, to } = dailyRange(q.from, q.to, now);
+    const range = dailyRange(q, now);
+    const { from, to } = range;
     const tz = PLATFORM_TIME_ZONE;
     // The window as instants: IST midnight of `from` to IST midnight after `to`.
     const istDay = (col: string) =>
@@ -131,7 +180,7 @@ export class AdminPlatformChartsService {
       asOf: now,
       from,
       to,
-      days: dayKeys(from, to).map((day) => ({
+      days: dayKeys(range).map((day) => ({
         day,
         auditEntries: auditBy.get(day) ?? 0,
         webhooksReceived: Number(hooksBy.get(day)?.n ?? 0),
@@ -150,81 +199,57 @@ export class AdminPlatformChartsService {
    * or past due, a recurring amount, in the platform currency). Each step is inside the one before, so the funnel narrows.
    */
   async mix(now = new Date()): Promise<AdminPlatformMixDto> {
-    const live = Prisma.join([...LIVE_STATUSES]);
-    const paid = Prisma.join([...GATEWAY_BILLED_SOURCES]);
-    const since = new Date(now.getTime() - FUNNEL_DAYS * DAY);
     const [plans, states, funnel] = await Promise.all([
-      this.raw.$queryRaw<
-        Array<{ slug: string | null; name: string | null; n: number }>
-      >(Prisma.sql`
-        SELECT p.slug, p.display_name AS name, COUNT(*)::int AS n
-          FROM businesses b
-          LEFT JOIN subscriptions s ON s.business_id = b.id AND s.status IN (${live})
-          LEFT JOIN subscription_plans p ON p.id = s.plan_id
-         WHERE b.status <> 'deleted'
-         GROUP BY 1, 2`),
-      this.raw.$queryRaw<Array<{ state: string; n: number }>>(Prisma.sql`
-        SELECT NULLIF(TRIM(b.address->>'state'), '') AS state, COUNT(*)::int AS n
-          FROM businesses b
-         WHERE b.status <> 'deleted'
-         GROUP BY 1`),
-      this.raw.$queryRaw<
-        Array<{
-          created: number;
-          first_sale: number;
-          paying: number;
-        }>
-      >(Prisma.sql`
-        WITH cohort AS (
-          SELECT b.id,
-                 EXISTS (SELECT 1 FROM orders o
-                          WHERE o.business_id = b.id AND o.invoiced_at IS NOT NULL) AS sold,
-                 EXISTS (SELECT 1 FROM subscriptions s
-                          WHERE s.business_id = b.id
-                            AND s.status IN ('active', 'past_due')
-                            AND s.source IN (${paid})
-                            AND s.currency = ${PLATFORM_CURRENCY}
-                            AND COALESCE(s.recurring_amount_paise, 0) > 0) AS paid
-            FROM businesses b
-           WHERE b.status <> 'deleted' AND b.created_at >= ${since})
-        SELECT COUNT(*)::int AS created,
-               COUNT(*) FILTER (WHERE sold)::int AS first_sale,
-               COUNT(*) FILTER (WHERE sold AND paid)::int AS paying
-          FROM cohort`),
+      this.planRows(),
+      this.stateRows(),
+      this.funnelRows(new Date(now.getTime() - FUNNEL_DAYS * DAY)),
     ]);
-
-    const byPlan = new Map<
-      string,
-      { slug: string; name: string; businesses: number }
-    >();
-    for (const r of plans) {
-      const slug = r.slug ?? 'free';
-      const prev = byPlan.get(slug);
-      byPlan.set(slug, {
-        slug,
-        name: r.name ?? prev?.name ?? 'Free',
-        businesses: (prev?.businesses ?? 0) + Number(r.n),
-      });
-    }
-    const f = funnel[0];
     return {
       asOf: now,
-      byPlan: [...byPlan.values()].sort(
-        (a, b) => b.businesses - a.businesses || a.name.localeCompare(b.name),
-      ),
-      byState: states
-        .map((r) => ({ state: r.state, businesses: Number(r.n) }))
-        .sort(
-          (a, b) =>
-            b.businesses - a.businesses ||
-            (a.state ?? '').localeCompare(b.state ?? ''),
-        ),
-      funnel: {
-        days: FUNNEL_DAYS,
-        created: Number(f?.created ?? 0),
-        firstSale: Number(f?.first_sale ?? 0),
-        paying: Number(f?.paying ?? 0),
-      },
+      byPlan: planMix(plans),
+      byState: stateMixOf(states),
+      funnel: funnelOf(funnel[0]),
     };
+  }
+
+  private planRows(): Promise<PlanRow[]> {
+    const live = Prisma.join([...LIVE_STATUSES]);
+    return this.raw.$queryRaw<PlanRow[]>(Prisma.sql`
+      SELECT p.slug, p.display_name AS name, COUNT(*)::int AS n
+        FROM businesses b
+        LEFT JOIN subscriptions s ON s.business_id = b.id AND s.status IN (${live})
+        LEFT JOIN subscription_plans p ON p.id = s.plan_id
+       WHERE b.status <> 'deleted'
+       GROUP BY 1, 2`);
+  }
+
+  private stateRows(): Promise<StateRow[]> {
+    return this.raw.$queryRaw<StateRow[]>(Prisma.sql`
+      SELECT NULLIF(TRIM(b.address->>'state'), '') AS state, COUNT(*)::int AS n
+        FROM businesses b
+       WHERE b.status <> 'deleted'
+       GROUP BY 1`);
+  }
+
+  /** Each step inside the one before; paying = the overview's rule (`mrrOfRow`). */
+  private funnelRows(since: Date): Promise<FunnelRow[]> {
+    const paid = Prisma.join([...GATEWAY_BILLED_SOURCES]);
+    return this.raw.$queryRaw<FunnelRow[]>(Prisma.sql`
+      WITH cohort AS (
+        SELECT b.id,
+               EXISTS (SELECT 1 FROM orders o
+                        WHERE o.business_id = b.id AND o.invoiced_at IS NOT NULL) AS sold,
+               EXISTS (SELECT 1 FROM subscriptions s
+                        WHERE s.business_id = b.id
+                          AND s.status IN ('active', 'past_due')
+                          AND s.source IN (${paid})
+                          AND s.currency = ${PLATFORM_CURRENCY}
+                          AND COALESCE(s.recurring_amount_paise, 0) > 0) AS paid
+          FROM businesses b
+         WHERE b.status <> 'deleted' AND b.created_at >= ${since})
+      SELECT COUNT(*)::int AS created,
+             COUNT(*) FILTER (WHERE sold)::int AS first_sale,
+             COUNT(*) FILTER (WHERE sold AND paid)::int AS paying
+        FROM cohort`);
   }
 }

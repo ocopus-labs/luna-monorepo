@@ -157,35 +157,39 @@ afterAll(async () => {
 
 describe('dailyRange', () => {
   it('defaults to the last 30 IST days and never passes today', () => {
-    expect(dailyRange(undefined, undefined, NOW)).toEqual({
+    expect(dailyRange({}, NOW)).toEqual({
       from: '2026-10-05',
       to: '2026-11-03',
     });
-    expect(dailyRange('2026-11-01', '2026-12-31', NOW).to).toBe('2026-11-03');
+    expect(dailyRange({ from: '2026-11-01', to: '2026-12-31' }, NOW).to).toBe(
+      '2026-11-03',
+    );
   });
 
   it('refuses a reversed or too long range', () => {
-    expect(() => dailyRange('2026-11-03', '2026-11-01', NOW)).toThrow(
-      BadRequestException,
-    );
-    expect(() => dailyRange('2024-01-01', '2026-11-03', NOW)).toThrow(
-      BadRequestException,
-    );
-    const from = dayKeys('2025-11-03', '2026-11-03');
+    expect(() =>
+      dailyRange({ from: '2026-11-03', to: '2026-11-01' }, NOW),
+    ).toThrow(BadRequestException);
+    expect(() =>
+      dailyRange({ from: '2024-01-01', to: '2026-11-03' }, NOW),
+    ).toThrow(BadRequestException);
+    const from = dayKeys({ from: '2025-11-03', to: '2026-11-03' });
     expect(from.length).toBe(DAILY_MAX_DAYS);
-    expect(() => dailyRange('2025-11-03', '2026-11-03', NOW)).not.toThrow();
+    expect(() =>
+      dailyRange({ from: '2025-11-03', to: '2026-11-03' }, NOW),
+    ).not.toThrow();
   });
 });
 
 describe('impossible days', () => {
   it('are a 400 before any SQL runs', () => {
-    expect(() => dailyRange('2026-13-01', undefined, NOW)).toThrow(
+    expect(() => dailyRange({ from: '2026-13-01' }, NOW)).toThrow(
       BadRequestException,
     );
-    expect(() => dailyRange(undefined, '2026-02-30', NOW)).toThrow(
+    expect(() => dailyRange({ to: '2026-02-30' }, NOW)).toThrow(
       BadRequestException,
     );
-    expect(() => dailyRange('0001-01-01', undefined, NOW)).toThrow(
+    expect(() => dailyRange({ from: '0001-01-01' }, NOW)).toThrow(
       BadRequestException,
     );
   });

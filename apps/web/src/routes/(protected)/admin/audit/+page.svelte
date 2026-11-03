@@ -128,7 +128,7 @@
   const from = shiftDay(to, -364);
   const volume = createQuery(() => ({
     queryKey: adminRevenueKeys.daily(from, to),
-    queryFn: () => fetchAdminDaily(client, from, to),
+    queryFn: () => fetchAdminDaily(client, { from, to }),
     ...listFreshness,
   }));
   const fmt = new Intl.NumberFormat('en-IN');

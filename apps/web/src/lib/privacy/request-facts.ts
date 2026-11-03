@@ -22,19 +22,6 @@ export function requestFacts(
   request: PrivacyRequestDetail,
   options: { admin?: boolean } = {},
 ): Fact[] {
-  const clock = request.clock;
-  const due: Fact = {
-    id: 'due',
-    label: m.privacy_panel_due(),
-    value:
-      clock.state === 'not_started'
-        ? '—'
-        : clock.state === 'closed'
-          ? m.privacy_clock_closed()
-          : daysRemainingLabel(clock.daysRemaining),
-    sub: request.dueAt ? formatDate(request.dueAt) : null,
-    tone: clock.state === 'overdue' ? 'destructive' : clock.state === 'alert' ? 'warning' : 'default',
-  };
   const facts: Fact[] = [
     {
       id: 'kind',
@@ -48,36 +35,72 @@ export function requestFacts(
       value: subjectKindLabel(request.subjectKind),
       sub: options.admin && request.businessName ? request.businessName : null,
     },
-    {
-      id: 'received',
-      label: m.privacy_head_received(),
-      value: request.receivedAt
-        ? formatDateTime(request.receivedAt)
-        : m.privacy_panel_waiting_check(),
-      sub: channelLabel(request.channel),
-    },
-    due,
-    {
-      id: 'status',
-      label: m.privacy_head_status(),
-      value: statusLabel(request.status),
-      sub: request.resolution
-        ? resolutionLabel(request.resolution)
-        : `${m.privacy_panel_law()}: ${regimeLabel(request.regime)}`,
-    },
+    receivedFact(request),
+    dueFact(request),
+    statusFact(request),
   ];
-  // The row that did the work (`audit_logs:<id>`, `data_export_jobs:<id>`): evidence, so
-  // its id stays, short on the value line and whole on the sub-line.
-  if (request.auditRef) {
-    const id = request.auditRef.split(':').pop() ?? request.auditRef;
-    facts.push({
-      id: 'done-by',
-      label: m.privacy_panel_done_by(),
-      value: `#${id.slice(0, 8)}`,
-      sub: request.auditRef,
-    });
-  }
+  const doneBy = doneByFact(request);
+  if (doneBy) facts.push(doneBy);
   return facts;
+}
+
+function receivedFact(request: PrivacyRequestDetail): Fact {
+  return {
+    id: 'received',
+    label: m.privacy_head_received(),
+    value: request.receivedAt
+      ? formatDateTime(request.receivedAt)
+      : m.privacy_panel_waiting_check(),
+    sub: channelLabel(request.channel),
+  };
+}
+
+const CLOCK_TONE: Partial<Record<string, Fact['tone']>> = {
+  overdue: 'destructive',
+  alert: 'warning',
+};
+
+function dueFact(request: PrivacyRequestDetail): Fact {
+  const clock = request.clock;
+  const value =
+    clock.state === 'not_started'
+      ? '—'
+      : clock.state === 'closed'
+        ? m.privacy_clock_closed()
+        : daysRemainingLabel(clock.daysRemaining);
+  return {
+    id: 'due',
+    label: m.privacy_panel_due(),
+    value,
+    sub: request.dueAt ? formatDate(request.dueAt) : null,
+    tone: CLOCK_TONE[clock.state] ?? 'default',
+  };
+}
+
+function statusFact(request: PrivacyRequestDetail): Fact {
+  return {
+    id: 'status',
+    label: m.privacy_head_status(),
+    value: statusLabel(request.status),
+    sub: request.resolution
+      ? resolutionLabel(request.resolution)
+      : `${m.privacy_panel_law()}: ${regimeLabel(request.regime)}`,
+  };
+}
+
+/**
+ * The row that did the work (`audit_logs:<id>`, `data_export_jobs:<id>`):
+ * evidence, so its id stays, short on the value line and whole on the sub-line.
+ */
+function doneByFact(request: PrivacyRequestDetail): Fact | null {
+  if (!request.auditRef) return null;
+  const id = request.auditRef.split(':').pop() ?? request.auditRef;
+  return {
+    id: 'done-by',
+    label: m.privacy_panel_done_by(),
+    value: `#${id.slice(0, 8)}`,
+    sub: request.auditRef,
+  };
 }
 
 /** What the person wrote on the public form (reading it is audited). */

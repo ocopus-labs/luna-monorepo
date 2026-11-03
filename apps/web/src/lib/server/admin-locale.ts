@@ -1,6 +1,6 @@
 import { BASE_LOCALE } from '@ocopus/i18n';
 import { getServerAsyncLocalStorage } from '@ocopus/i18n/runtime';
-import type { RequestEvent } from '@sveltejs/kit';
+import type { RequestEvent, ResolveOptions } from '@sveltejs/kit';
 import { isAdminPath } from '$lib/i18n/admin-path';
 
 /**
@@ -16,4 +16,14 @@ export function pinAdminLocale(event: Pick<RequestEvent, 'url' | 'locals'>): boo
   const store = getServerAsyncLocalStorage()?.getStore() as { locale?: string } | undefined;
   if (store) store.locale = BASE_LOCALE;
   return true;
+}
+
+/** `resolve` that pins the admin console to English first (`hooks.server.ts`). */
+export function withAdminLocale(
+  resolve: (event: RequestEvent, opts?: ResolveOptions) => Response | Promise<Response>,
+): (event: RequestEvent, opts?: ResolveOptions) => Response | Promise<Response> {
+  return (event, opts) => {
+    pinAdminLocale(event);
+    return resolve(event, opts);
+  };
 }

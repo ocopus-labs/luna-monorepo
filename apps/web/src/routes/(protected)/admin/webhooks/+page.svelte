@@ -119,7 +119,7 @@
   const from = shiftDay(to, -29);
   const daily = createQuery(() => ({
     queryKey: adminRevenueKeys.daily(from, to),
-    queryFn: () => fetchAdminDaily(client, from, to),
+    queryFn: () => fetchAdminDaily(client, { from, to }),
     ...listFreshness,
   }));
   const failedTotal = $derived(countTotal(daily.data?.days ?? [], (d) => d.webhooksFailed));
