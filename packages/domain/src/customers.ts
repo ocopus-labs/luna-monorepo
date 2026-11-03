@@ -139,13 +139,16 @@ export function maskEmailAddress(email: string | null | undefined): string {
 }
 
 /**
- * True when a value is the AES-GCM field envelope (`iv:tag:ct`, base64). The
- * UI renders such a value as "Unavailable" (CRM-FR-40), and contract tests
- * assert no response contains one.
+ * True when a value is the AES-GCM field envelope: today's versioned
+ * `v1:<kid>:iv:tag:ct` (kid = 8 hex chars) or the legacy `iv:tag:ct`, base64
+ * parts. The UI renders such a value as "Unavailable" (CRM-FR-40), and
+ * contract tests assert no response contains one.
  */
 export function isCiphertextEnvelope(value: unknown): boolean {
   if (typeof value !== 'string') return false;
-  return /^[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]+={0,2}$/.test(value);
+  return /^(?:v\d+:[0-9a-f]{8}:)?[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]+={0,2}$/.test(
+    value,
+  );
 }
 
 /**

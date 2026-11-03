@@ -111,6 +111,11 @@ describe('isCiphertextEnvelope', () => {
     expect(isCiphertextEnvelope(`${iv}:${tag}:YQ==`)).toBe(true);
   });
 
+  it('true for the versioned envelope written today (v1:<kid>:iv:tag:ct)', () => {
+    expect(isCiphertextEnvelope(`v1:35dd864c:${iv}:${tag}:c2VjcmV0IHBob25l`)).toBe(true);
+    expect(isCiphertextEnvelope(`v1:nothex!:${iv}:${tag}:YQ==`)).toBe(false);
+  });
+
   it.each(['+919876543210', 'a:b:c', '12:30 pm', `${iv}:${tag}`, `${iv}:short==:YQ==`, ''])(
     'false for %j',
     (v) => {
