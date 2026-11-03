@@ -4187,29 +4187,33 @@
       }
     }
   ],
+  "dash_outlets_all_body": "आज अब तक, सबसे व्यस्त पहले। किसी पर जाने के लिए उसे खोलें।",
+  "dash_outlets_all_title": "आज आपके सभी आउटलेट",
   "dash_outlets_closed": "बंद",
-  "dash_outlets_loading": "आपके दूसरे आउटलेट लोड हो रहे हैं…",
-  "dash_outlets_net_sales": "{amount} नेट बिक्री",
-  "dash_outlets_open": "खुला",
-  "dash_outlets_orders": [
+  "dash_outlets_col_orders": "ऑर्डर",
+  "dash_outlets_col_outlet": "आउटलेट",
+  "dash_outlets_col_sales": "नेट बिक्री",
+  "dash_outlets_nothing_yet": [
     {
       "declarations": [
         "input count",
         "input shown",
+        "input names",
         "local countPlural = count: plural"
       ],
       "selectors": [
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{shown} ऑर्डर",
-        "countPlural=other": "{shown} ऑर्डर"
+        "countPlural=one": "आज अभी तक {shown} आउटलेट पर कुछ नहीं: {names}।",
+        "countPlural=other": "आज अभी तक {shown} आउटलेट पर कुछ नहीं: {names}।"
       }
     }
   ],
+  "dash_outlets_noun": "आपके दूसरे आउटलेट",
   "dash_outlets_sales_hidden": "आपके रोल के लिए बिक्री नहीं दिखाई जाती",
-  "dash_outlets_switch": "बदलें",
-  "dash_outlets_switch_to": "{name} पर जाएँ",
+  "dash_outlets_search": "आउटलेट खोजें",
+  "dash_outlets_see_all": "सभी {count} आउटलेट देखें",
   "dash_outlets_title": "आज आपके दूसरे आउटलेट",
   "dash_outlets_total": "सभी आउटलेट, इसे मिलाकर: {amount} नेट बिक्री",
   "dash_owner_alerts": "अलर्ट",

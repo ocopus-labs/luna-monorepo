@@ -4187,29 +4187,33 @@
       }
     }
   ],
+  "dash_outlets_all_body": "Today so far, busiest first. Open one to switch to it.",
+  "dash_outlets_all_title": "All your outlets today",
   "dash_outlets_closed": "Closed",
-  "dash_outlets_loading": "Loading your other outlets…",
-  "dash_outlets_net_sales": "{amount} net sales",
-  "dash_outlets_open": "Open",
-  "dash_outlets_orders": [
+  "dash_outlets_col_orders": "Orders",
+  "dash_outlets_col_outlet": "Outlet",
+  "dash_outlets_col_sales": "Net sales",
+  "dash_outlets_nothing_yet": [
     {
       "declarations": [
         "input count",
         "input shown",
+        "input names",
         "local countPlural = count: plural"
       ],
       "selectors": [
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "{shown} order",
-        "countPlural=other": "{shown} orders"
+        "countPlural=one": "Nothing yet today at {shown} outlet: {names}.",
+        "countPlural=other": "Nothing yet today at {shown} outlets: {names}."
       }
     }
   ],
+  "dash_outlets_noun": "your other outlets",
   "dash_outlets_sales_hidden": "sales not shown for your role",
-  "dash_outlets_switch": "Switch",
-  "dash_outlets_switch_to": "Switch to {name}",
+  "dash_outlets_search": "Search outlets",
+  "dash_outlets_see_all": "See all {count} outlets",
   "dash_outlets_title": "Your other outlets today",
   "dash_outlets_total": "All outlets, including this one: {amount} net sales",
   "dash_owner_alerts": "Alerts",
