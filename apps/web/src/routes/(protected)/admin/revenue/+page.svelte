@@ -31,6 +31,8 @@
   import { istDay, istMonth, monthLabel, monthShortLabel, shiftMonth } from '$lib/admin/months';
   import { movementSteps, preRevenue } from '$lib/admin/revenue-view';
   import { tableStatus } from '$lib/admin/list/table-status';
+  import { setUrlParams } from '$lib/admin/url';
+  import { page } from '$app/state';
   import { count, paise } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -49,7 +51,14 @@
 
   const thisMonth = istMonth();
   const from = shiftMonth(thisMonth, -11);
-  let month = $state(thisMonth);
+  // The month is in the URL (`?month=2026-10`), so a view can be shared.
+  const monthKeys = Array.from({ length: 12 }, (_, i) => shiftMonth(thisMonth, -i));
+  const month = $derived.by(() => {
+    const m = page.url.searchParams.get('month');
+    return m && monthKeys.includes(m) ? m : thisMonth;
+  });
+  const chooseMonth = (m: string) =>
+    setUrlParams(page.url, { month: m === thisMonth ? null : m }, true);
 
   const overview = createQuery(() => ({
     queryKey: adminRevenueKeys.metricsOverview(),
@@ -188,7 +197,13 @@
     {/snippet}
     {#snippet actions()}
       {#if !empty}
-        <Select class="w-52" aria-label="Month" options={monthOptions} bind:value={month} />
+        <Select
+          class="w-64"
+          aria-label="Month"
+          options={monthOptions}
+          value={month}
+          onValueChange={chooseMonth}
+        />
       {/if}
     {/snippet}
   </PageHeader>
@@ -253,6 +268,7 @@
               : undefined}
           loading={collected.isPending}
           onRetry={collected.isError ? () => void collected.refetch() : null}
+          quietLine={collected.data && !(inr?.netPaise ?? 0) ? `Nothing collected ${word}` : null}
           sub={collected.data ? `${paise(inr?.netPaise ?? 0)} with GST, after refunds` : null}
         />
       {/if}
@@ -295,7 +311,7 @@
           }
         : null}
     >
-      {#if selected}
+      {#if selected && steps.length > 2}
         <WaterfallChart
           label="MRR movement, {monthLabel(month)}"
           scale={{ kind: 'money', currency: 'INR' }}
@@ -305,7 +321,8 @@
       {/if}
       {#snippet footnote()}
         {#if selected && steps.length === 2}
-          Nothing changed {word}: no new, returning, upgraded, downgraded or cancelled business.
+          Nothing changed {word}: MRR stayed at {paise(selected.mrrEndPaise)}, with no new,
+          returning, upgraded, downgraded or cancelled business.
         {:else if selected?.partial}
           The month is still running: its steps are hatched.
         {/if}
