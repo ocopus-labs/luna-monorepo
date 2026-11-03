@@ -76,8 +76,7 @@
   {#if view.ranked.length >= 2 && view.more}
     <Button
       variant="link"
-      size="sm"
-      class="h-auto self-start px-0"
+      class="self-start px-0"
       onclick={() => (allOpen = true)}
       data-outlets-see-all
     >

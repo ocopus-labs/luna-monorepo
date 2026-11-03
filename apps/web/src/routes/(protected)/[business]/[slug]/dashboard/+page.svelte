@@ -503,7 +503,7 @@
   <Section title={m.dash_recent_sales({ noun: resourceNoun(ordersLabel) })} id="recent-{variant}">
     {#snippet actions()}
       {#if access?.links.orders}
-        <Button variant="ghost" size="sm" href="{base}/orders"
+        <Button variant="ghost" href="{base}/orders"
           >{m.dash_view_all()}<Icon name="chevron-right" size={16} /></Button
         >
       {/if}
